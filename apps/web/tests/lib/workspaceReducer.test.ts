@@ -425,4 +425,54 @@ describe("workspaceReducer", () => {
     expect(state.threadDetails["thread-1"]?.turns[0]?.assistantMessage).toBe("Final");
     expect(state.threadDetails["thread-1"]?.turns[0]?.thinkingText).toBe("Done");
   });
+
+  test("syncEpoch tracks freshness and invalidates on wsReconnected, rewound, and agent.deleted", () => {
+    const agent = makeAgent("a-1", "t-agent");
+    let state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "threadDetailLoaded",
+      detail: makeDetail("t-1"),
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "agentDetailLoaded",
+      detail: {
+        agent,
+        primaryThread: makeDetail("t-agent"),
+        memories: [],
+        issues: [],
+        delegations: [],
+        checkIns: [],
+      },
+    });
+    state = reduceWorkspaceState(state, { kind: "delegationLinksLoaded", links: [] });
+    state = reduceWorkspaceState(state, {
+      kind: "threadDelegationsLoaded",
+      threadId: "t-1",
+      delegations: [],
+    });
+    expect(state.syncEpoch).toBe(0);
+    expect(state.threadDetailEpochs["t-1"]).toBe(0);
+    expect(state.agentWorkEpochs["a-1"]).toBe(0);
+    expect(state.delegationLinksEpoch).toBe(0);
+    expect(state.threadDelegationEpochs["t-1"]).toBe(0);
+
+    state = reduceWorkspaceState(state, { kind: "wsReconnected" });
+    expect(state.syncEpoch).toBe(1);
+    expect(state.threadDetailEpochs["t-1"]).toBe(0);
+
+    state = reduceWorkspaceState(state, { kind: "threadDetailLoaded", detail: makeDetail("t-1") });
+    expect(state.threadDetailEpochs["t-1"]).toBe(1);
+
+    state = reduceWorkspaceState(state, {
+      kind: "push",
+      event: { kind: "thread.rewound", threadId: ThreadId.make("t-1"), checkpointOrdinal: 0 },
+    });
+    expect(state.threadDetailEpochs["t-1"]).toBeUndefined();
+
+    state = reduceWorkspaceState(state, {
+      kind: "push",
+      event: { kind: "agent.deleted", agentId: agent.id },
+    });
+    expect(state.agentWork["a-1"]).toBeUndefined();
+    expect(state.agentWorkEpochs["a-1"]).toBeUndefined();
+  });
 });

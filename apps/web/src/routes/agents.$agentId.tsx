@@ -37,28 +37,47 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const work = useWorkspaceSelector((s) => s.agentWork[agentId]);
   const primaryThreadId = agent?.primaryThreadId ?? null;
   const detail = useThreadDetail(primaryThreadId ?? "");
+  const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
+  const workEpoch = useWorkspaceSelector((s) => s.agentWorkEpochs[agentId]);
+  const detailEpoch = useWorkspaceSelector((s) =>
+    primaryThreadId ? s.threadDetailEpochs[primaryThreadId] : undefined,
+  );
+  const isFresh =
+    agent !== undefined &&
+    work !== undefined &&
+    detail !== undefined &&
+    workEpoch === syncEpoch &&
+    detailEpoch === syncEpoch;
   const { loadAgentDetail, updateAgent, deleteAgent, setActiveThread } = useWorkspaceActions();
-  const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  const [load, setLoad] = useState<LoadState>(() =>
+    isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
+  );
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    setLoad({ kind: "loading" });
     if (!isAgentId(agentId)) {
       setLoad({ kind: "error", message: "This agent link is not valid." });
       return;
     }
-    loadAgentDetail(agentId).then(
-      () => active && setLoad({ kind: "loaded" }),
-      (error: unknown) =>
-        active &&
-        setLoad({ kind: "error", message: describeApiError(error, "Failed to load agent.") }),
+    let active = true;
+    if (agent === undefined || work === undefined || detail === undefined) {
+      setLoad({ kind: "loading" });
+    }
+    void loadAgentDetail(agentId).then(
+      () => {
+        if (active) setLoad((prev) => (prev.kind === "loaded" ? prev : { kind: "loaded" }));
+      },
+      (error: unknown) => {
+        if (active) {
+          setLoad({ kind: "error", message: describeApiError(error, "Failed to load agent.") });
+        }
+      },
     );
     return () => {
       active = false;
     };
-  }, [agentId]);
+  }, [agentId, syncEpoch, loadAgentDetail]);
 
   useEffect(() => {
     setActiveThread(primaryThreadId);

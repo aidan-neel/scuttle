@@ -71,12 +71,16 @@ export function ThreadGitPopover({
   target,
   fallbackBranch,
   refreshKey,
+  paused = false,
 }: {
   readonly target: GitTargetRef;
   readonly fallbackBranch: string;
   readonly refreshKey: string;
+  readonly paused?: boolean;
 }) {
-  const { status, error, loading, refresh, replace } = useGitStatus(target, refreshKey);
+  const { status, error, loading, refresh, replace } = useGitStatus(target, refreshKey, {
+    paused,
+  });
   const pillId = useId();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<TabId>("changes");

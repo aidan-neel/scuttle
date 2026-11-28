@@ -28,14 +28,19 @@ export function useThreadLocationControls({
 
   useEffect(() => {
     void loadBranches(thread.projectId).catch(() => {});
-  }, [thread.projectId]);
+  }, [thread.projectId, loadBranches]);
 
   const handleRuntimeChange = (nextRuntime: ThreadRuntime) => {
     if (nextRuntime === thread.runtime || busy || disabled) return;
     onError(null);
     setBusy(true);
     void onRuntimeUpdate(nextRuntime)
-      .then(() => Promise.all([loadThreadDetail(thread.id), loadBranches(thread.projectId)]))
+      .then(() =>
+        Promise.all([
+          loadThreadDetail(thread.id, { force: true }),
+          loadBranches(thread.projectId, { force: true }),
+        ]),
+      )
       .catch((error: unknown) => {
         onError(describeApiError(error, "Failed to switch runtime."));
       })
@@ -55,7 +60,12 @@ export function useThreadLocationControls({
           { branch: nextBranch },
         ),
       )
-      .then(() => Promise.all([loadThreadDetail(thread.id), loadBranches(thread.projectId)]))
+      .then(() =>
+        Promise.all([
+          loadThreadDetail(thread.id, { force: true }),
+          loadBranches(thread.projectId, { force: true }),
+        ]),
+      )
       .catch((error: unknown) => {
         onError(describeApiError(error, "Failed to switch branch."));
       })

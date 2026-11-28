@@ -6,10 +6,9 @@ import {
   StopIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import { DelegationLink, type Thread } from "@scuttle/contracts";
+import type { DelegationLink, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import {
   type MouseEvent,
   type RefObject,
@@ -23,7 +22,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
@@ -53,8 +51,6 @@ type SidebarRow =
       readonly isFirst: boolean;
       readonly isLast: boolean;
     };
-
-const decodeLinks = Schema.decodeUnknownOption(Schema.Array(DelegationLink));
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recent" },
@@ -92,38 +88,20 @@ export function ThreadList({
   const loading = useWorkspaceSelector((s) => s.loading);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
-  const { settleThread, deleteThread, interruptTurn } = useWorkspaceActions();
+  const links = useWorkspaceSelector((s) => s.delegationLinks);
+  const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
+  const { settleThread, deleteThread, interruptTurn, loadDelegationLinks } = useWorkspaceActions();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
-  const [links, setLinks] = useState<ReadonlyArray<DelegationLink>>([]);
   const [collapsedParents, setCollapsedParents] = useState<ReadonlySet<string>>(new Set());
   const listRef = useRef<HTMLUListElement | null>(null);
 
-  const threadRefreshKey = `${threads.length}:${threads.filter((t) => t.status.kind === "running" || t.status.kind === "needs-input").length}`;
-
   useEffect(() => {
-    let active = true;
-    void (async () => {
-      try {
-        const bridge = getDesktopBridge();
-        const base = bridge === null ? "" : (await bridge.getDesktopInfo()).serverUrl;
-        const res = await fetch(`${base}/api/delegations`);
-        if (!res.ok || !active) return;
-        const decoded = decodeLinks(await res.json());
-        if (active && decoded._tag === "Some") {
-          setLinks(decoded.value);
-        }
-      } catch {
-        // ignore transient fetch errors
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [threadRefreshKey]);
+    void loadDelegationLinks();
+  }, [syncEpoch, loadDelegationLinks]);
 
   const allOpen = sortThreads(
     threads.filter(

@@ -1,9 +1,11 @@
 import {
   EMPTY_SCOPED_MODEL_TIERS,
   type Agent,
+  type AgentDelegation,
   type AgentDetail,
   type AgentIssue,
   type AgentIssueActivity,
+  type DelegationLink,
   type GitBranchInfo,
   type ModelSelection,
   type Project,
@@ -16,7 +18,7 @@ import {
   type ThreadTurn,
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { type AgentSlice, agentDetailLoaded, applyAgentEvent } from "./agentState.ts";
+import { type AgentSlice, agentDetailLoaded, applyAgentEvent, removeKey } from "./agentState.ts";
 import { compareIsoDesc, upsertById } from "./collections.ts";
 import {
   FALLBACK_SELECTION,
@@ -37,12 +39,14 @@ import {
 
 export interface WorkspaceState extends AgentSlice {
   readonly loading: boolean;
+  readonly syncEpoch: number;
   readonly projects: ReadonlyArray<Project>;
   readonly threads: ReadonlyArray<Thread>;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly skills: ReadonlyArray<ScuttleSkill>;
   readonly modelTiers: ScopedModelTierConfigs;
   readonly threadDetails: Readonly<Record<string, ThreadDetail>>;
+  readonly threadDetailEpochs: Readonly<Record<string, number>>;
   readonly branchesByProject: Readonly<Record<string, ReadonlyArray<GitBranchInfo>>>;
   readonly selectedProjectId: ProjectId | null;
   readonly activeThreadId: string | null;
@@ -64,6 +68,7 @@ export type Action =
       readonly modelTiers?: ScopedModelTierConfigs | undefined;
     }
   | { readonly kind: "error"; readonly message: string | null }
+  | { readonly kind: "wsReconnected" }
   | { readonly kind: "selectProject"; readonly projectId: ProjectId | null }
   | { readonly kind: "setActiveThread"; readonly threadId: string | null }
   | { readonly kind: "setModelSelection"; readonly selection: ModelSelection }
@@ -72,6 +77,15 @@ export type Action =
       readonly kind: "branchesLoaded";
       readonly projectId: string;
       readonly branches: ReadonlyArray<GitBranchInfo>;
+    }
+  | {
+      readonly kind: "delegationLinksLoaded";
+      readonly links: ReadonlyArray<DelegationLink>;
+    }
+  | {
+      readonly kind: "threadDelegationsLoaded";
+      readonly threadId: string;
+      readonly delegations: ReadonlyArray<AgentDelegation>;
     }
   | { readonly kind: "threadDetailLoaded"; readonly detail: ThreadDetail }
   | { readonly kind: "agentDetailLoaded"; readonly detail: AgentDetail }
@@ -85,16 +99,23 @@ export type Action =
 
 export const createInitialWorkspaceState = (): WorkspaceState => ({
   loading: true,
+  syncEpoch: 0,
   projects: [],
   threads: [],
   providers: [],
   skills: [],
   modelTiers: EMPTY_SCOPED_MODEL_TIERS,
   threadDetails: {},
+  threadDetailEpochs: {},
   agents: [],
   agentWork: {},
+  agentWorkEpochs: {},
   issues: [],
   issueActivities: {},
+  delegationLinks: [],
+  delegationLinksEpoch: null,
+  threadDelegations: {},
+  threadDelegationEpochs: {},
   branchesByProject: {},
   selectedProjectId: null,
   activeThreadId: null,
@@ -153,6 +174,31 @@ const flushPendingDeltas = (
     : { ...state, threadDetails: nextThreadDetails };
 };
 
+const mapDetailTurns = (
+  state: WorkspaceState,
+  threadId: string,
+  mapTurn: (turn: ThreadTurn) => ThreadTurn,
+): WorkspaceState => {
+  const detail = state.threadDetails[threadId];
+  if (!detail) return state;
+  let changed = false;
+  const turns = detail.turns.map((turn) => {
+    const next = mapTurn(turn);
+    if (next !== turn) changed = true;
+    return next;
+  });
+  if (!changed) return state;
+  return {
+    ...state,
+    threadDetails: touchThreadDetail(
+      state.threadDetails,
+      threadId,
+      { ...detail, turns },
+      state.activeThreadId,
+    ),
+  };
+};
+
 const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): WorkspaceState => {
   switch (event.kind) {
     case "project.upserted": {
@@ -176,10 +222,7 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
         ? touchThreadDetail(
             state.threadDetails,
             event.thread.id,
-            {
-              ...existingDetail,
-              thread: event.thread,
-            },
+            { ...existingDetail, thread: event.thread },
             state.activeThreadId,
           )
         : state.threadDetails;
@@ -187,8 +230,9 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
     }
     case "thread.deleted": {
       const threads = state.threads.filter((t) => t.id !== event.threadId);
-      const { [event.threadId]: _removed, ...restDetails } = state.threadDetails;
-      return { ...state, threads, threadDetails: restDetails };
+      const threadDetails = removeKey(state.threadDetails, event.threadId);
+      const threadDetailEpochs = removeKey(state.threadDetailEpochs, event.threadId);
+      return { ...state, threads, threadDetails, threadDetailEpochs };
     }
     case "turn.upserted": {
       const detail = state.threadDetails[event.turn.threadId];
@@ -199,91 +243,33 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
         threadDetails: touchThreadDetail(
           state.threadDetails,
           event.turn.threadId,
-          {
-            ...detail,
-            turns,
-          },
+          { ...detail, turns },
           state.activeThreadId,
         ),
       };
     }
-    case "turn.delta": {
-      const detail = state.threadDetails[event.threadId];
-      if (!detail) return state;
-      let changed = false;
-      const turns = detail.turns.map((turn): ThreadTurn => {
+    case "turn.delta":
+      return mapDetailTurns(state, event.threadId, (turn) => {
         if (turn.id !== event.turnId) return turn;
         if (event.channel === "assistant") {
           const next = applyChannelDelta(turn.assistantMessage, event.delta, event.offset);
-          if (next === turn.assistantMessage) return turn;
-          changed = true;
-          return { ...turn, assistantMessage: next };
+          return next === turn.assistantMessage ? turn : { ...turn, assistantMessage: next };
         }
         const next = applyChannelDelta(turn.thinkingText, event.delta, event.offset);
-        if (next === turn.thinkingText) return turn;
-        changed = true;
-        return { ...turn, thinkingText: next };
+        return next === turn.thinkingText ? turn : { ...turn, thinkingText: next };
       });
-      if (!changed) return state;
-      return {
-        ...state,
-        threadDetails: touchThreadDetail(
-          state.threadDetails,
-          event.threadId,
-          {
-            ...detail,
-            turns,
-          },
-          state.activeThreadId,
-        ),
-      };
-    }
-    case "turn.activity": {
-      const detail = state.threadDetails[event.activity.threadId];
-      if (!detail) return state;
-      let changed = false;
-      const turns = detail.turns.map((turn): ThreadTurn => {
-        if (turn.id !== event.activity.turnId) return turn;
-        changed = true;
-        return { ...turn, activities: [...upsertById(turn.activities, event.activity, false)] };
-      });
-      if (!changed) return state;
-      return {
-        ...state,
-        threadDetails: touchThreadDetail(
-          state.threadDetails,
-          event.activity.threadId,
-          {
-            ...detail,
-            turns,
-          },
-          state.activeThreadId,
-        ),
-      };
-    }
-    case "approval.updated": {
-      const detail = state.threadDetails[event.approval.threadId];
-      if (!detail) return state;
-      let changed = false;
-      const turns = detail.turns.map((turn): ThreadTurn => {
-        if (turn.id !== event.approval.turnId) return turn;
-        changed = true;
-        return { ...turn, approvals: [...upsertById(turn.approvals, event.approval, false)] };
-      });
-      if (!changed) return state;
-      return {
-        ...state,
-        threadDetails: touchThreadDetail(
-          state.threadDetails,
-          event.approval.threadId,
-          {
-            ...detail,
-            turns,
-          },
-          state.activeThreadId,
-        ),
-      };
-    }
+    case "turn.activity":
+      return mapDetailTurns(state, event.activity.threadId, (turn) =>
+        turn.id === event.activity.turnId
+          ? { ...turn, activities: [...upsertById(turn.activities, event.activity, false)] }
+          : turn,
+      );
+    case "approval.updated":
+      return mapDetailTurns(state, event.approval.threadId, (turn) =>
+        turn.id === event.approval.turnId
+          ? { ...turn, approvals: [...upsertById(turn.approvals, event.approval, false)] }
+          : turn,
+      );
     case "provider.updated": {
       const providers = upsertById(state.providers, event.provider, false);
       const defaultModelSelection = pickBestSelection(
@@ -298,12 +284,25 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
       return { ...state, perfRevision: state.perfRevision + 1 };
     default: {
       const threadId = threadIdOfExtrasEvent(event);
+      const threadDetailEpochs =
+        event.kind === "thread.rewound"
+          ? removeKey(state.threadDetailEpochs, event.threadId)
+          : state.threadDetailEpochs;
       const detail = threadId === null ? undefined : state.threadDetails[threadId];
-      if (threadId === null || detail === undefined) return state;
+      if (threadId === null || detail === undefined) {
+        return threadDetailEpochs === state.threadDetailEpochs
+          ? state
+          : { ...state, threadDetailEpochs };
+      }
       const next = applyThreadExtrasEvent(detail, event);
-      if (next === detail) return state;
+      if (next === detail) {
+        return threadDetailEpochs === state.threadDetailEpochs
+          ? state
+          : { ...state, threadDetailEpochs };
+      }
       return {
         ...state,
+        threadDetailEpochs,
         threadDetails: touchThreadDetail(state.threadDetails, threadId, next, state.activeThreadId),
       };
     }
@@ -366,6 +365,26 @@ const applyPushBatch = (
   return flushPendingDeltas(nextState, pendingByThread);
 };
 
+const withLoadedThreadDetail = (
+  state: WorkspaceState,
+  incoming: ThreadDetail,
+  extra?: Partial<WorkspaceState>,
+): WorkspaceState => {
+  const merged = mergeThreadDetailSnapshot(state.threadDetails[incoming.thread.id], incoming);
+  return {
+    ...state,
+    ...extra,
+    threads: upsertById(state.threads, merged.thread, true),
+    threadDetails: touchThreadDetail(
+      state.threadDetails,
+      merged.thread.id,
+      merged,
+      state.activeThreadId,
+    ),
+    threadDetailEpochs: { ...state.threadDetailEpochs, [merged.thread.id]: state.syncEpoch },
+  };
+};
+
 export const reduceWorkspaceState = (state: WorkspaceState, action: Action): WorkspaceState => {
   switch (action.kind) {
     case "loaded": {
@@ -395,6 +414,8 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     }
     case "error":
       return { ...state, loading: false, error: action.message };
+    case "wsReconnected":
+      return { ...state, syncEpoch: state.syncEpoch + 1 };
     case "selectProject":
       return { ...state, selectedProjectId: action.projectId };
     case "setActiveThread":
@@ -424,40 +445,29 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         ...state,
         branchesByProject: { ...state.branchesByProject, [action.projectId]: action.branches },
       };
-    case "threadDetailLoaded": {
-      const merged = mergeThreadDetailSnapshot(
-        state.threadDetails[action.detail.thread.id],
-        action.detail,
-      );
+    case "delegationLinksLoaded":
       return {
         ...state,
-        threads: upsertById(state.threads, merged.thread, true),
-        threadDetails: touchThreadDetail(
-          state.threadDetails,
-          merged.thread.id,
-          merged,
-          state.activeThreadId,
-        ),
+        delegationLinks: action.links,
+        delegationLinksEpoch: state.syncEpoch,
       };
-    }
-    case "agentDetailLoaded": {
-      const primary = mergeThreadDetailSnapshot(
-        state.threadDetails[action.detail.primaryThread.thread.id],
-        action.detail.primaryThread,
-      );
-      const agentSlice = agentDetailLoaded(state, action.detail);
+    case "threadDelegationsLoaded":
       return {
         ...state,
+        threadDelegations: { ...state.threadDelegations, [action.threadId]: action.delegations },
+        threadDelegationEpochs: {
+          ...state.threadDelegationEpochs,
+          [action.threadId]: state.syncEpoch,
+        },
+      };
+    case "threadDetailLoaded":
+      return withLoadedThreadDetail(state, action.detail);
+    case "agentDetailLoaded": {
+      const agentSlice = agentDetailLoaded(state, action.detail, state.syncEpoch);
+      return withLoadedThreadDetail(state, action.detail.primaryThread, {
         ...agentSlice,
         agentThreadIds: computeAgentThreadIds(agentSlice.agents),
-        threads: upsertById(state.threads, primary.thread, true),
-        threadDetails: touchThreadDetail(
-          state.threadDetails,
-          primary.thread.id,
-          primary,
-          state.activeThreadId,
-        ),
-      };
+      });
     }
     case "issueActivitiesLoaded":
       return {

@@ -7,6 +7,7 @@ import type {
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
+  DelegationLink,
   ServerPushEvent,
 } from "@scuttle/contracts";
 import { upsertById } from "./collections.ts";
@@ -22,12 +23,26 @@ export interface AgentWork {
 export interface AgentSlice {
   readonly agents: ReadonlyArray<Agent>;
   readonly agentWork: Readonly<Record<string, AgentWork>>;
+  readonly agentWorkEpochs: Readonly<Record<string, number>>;
   readonly issues: ReadonlyArray<AgentIssue>;
   readonly issueActivities: Readonly<Record<string, ReadonlyArray<AgentIssueActivity>>>;
+  readonly delegationLinks: ReadonlyArray<DelegationLink>;
+  readonly delegationLinksEpoch: number | null;
+  readonly threadDelegations: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>;
+  readonly threadDelegationEpochs: Readonly<Record<string, number>>;
 }
 
 export const isAgentThread = (agents: ReadonlyArray<Agent>, threadId: string): boolean =>
   agents.some((agent) => agent.primaryThreadId === threadId);
+
+export const removeKey = <T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): Readonly<Record<string, T>> => {
+  if (!Object.hasOwn(record, key)) return record;
+  const { [key]: _removed, ...rest } = record;
+  return rest;
+};
 
 const withWork = (
   slice: AgentSlice,
@@ -45,6 +60,46 @@ const withoutKeys = <T>(
 ): Readonly<Record<string, T>> =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)));
 
+const toDelegationLink = (delegation: AgentDelegation): DelegationLink => ({
+  delegationId: delegation.id,
+  parentThreadId: delegation.parentThreadId,
+  childThreadId: delegation.childThreadId,
+  status: delegation.status,
+  title: delegation.title,
+  role: delegation.role,
+  providerId: delegation.modelSelection.providerId,
+  model: delegation.modelSelection.model,
+});
+
+const upsertDelegationLink = (
+  links: ReadonlyArray<DelegationLink>,
+  delegation: AgentDelegation,
+): ReadonlyArray<DelegationLink> => {
+  const nextLink = toDelegationLink(delegation);
+  const index = links.findIndex((link) => link.delegationId === delegation.id);
+  if (index === -1) return [nextLink, ...links];
+  const copy = [...links];
+  copy[index] = nextLink;
+  return copy;
+};
+
+const pruneThreadDelegationsForThread = (
+  record: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>,
+  threadId: string,
+): Readonly<Record<string, ReadonlyArray<AgentDelegation>>> => {
+  let changed = Object.hasOwn(record, threadId);
+  const next: Record<string, ReadonlyArray<AgentDelegation>> = {};
+  for (const [parentId, items] of Object.entries(record)) {
+    if (parentId === threadId) continue;
+    const filtered = items.filter((item) => item.childThreadId !== threadId);
+    if (filtered.length !== items.length) {
+      changed = true;
+    }
+    next[parentId] = filtered;
+  }
+  return changed ? next : record;
+};
+
 export const removeAgents = (
   slice: AgentSlice,
   predicate: (agent: Agent) => boolean,
@@ -55,8 +110,10 @@ export const removeAgents = (
     .filter((issue) => removed.includes(issue.agentId))
     .map((issue) => issue.id);
   return {
+    ...slice,
     agents: slice.agents.filter((agent) => !removed.includes(agent.id)),
     agentWork: withoutKeys(slice.agentWork, removed),
+    agentWorkEpochs: withoutKeys(slice.agentWorkEpochs, removed),
     issues: slice.issues.filter((issue) => !removed.includes(issue.agentId)),
     issueActivities:
       removedIssueIds.length > 0
@@ -68,6 +125,7 @@ export const removeAgents = (
 export const agentDetailLoaded = (
   slice: AgentSlice,
   detail: Omit<AgentDetail, "primaryThread">,
+  syncEpoch: number,
 ): AgentSlice => {
   const otherIssues = slice.issues.filter((issue) => issue.agentId !== detail.agent.id);
   return {
@@ -83,6 +141,10 @@ export const agentDetailLoaded = (
         questions: slice.agentWork[detail.agent.id]?.questions ?? [],
         checkIns: detail.checkIns,
       },
+    },
+    agentWorkEpochs: {
+      ...slice.agentWorkEpochs,
+      [detail.agent.id]: syncEpoch,
     },
   };
 };
@@ -137,12 +199,23 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
         },
       };
     }
-    case "agent.delegation.upserted":
-      if (!event.delegation.agentId) return slice;
-      return withWork(slice, event.delegation.agentId, (work) => ({
+    case "agent.delegation.upserted": {
+      const delegation = event.delegation;
+      const existingParent = slice.threadDelegations[delegation.parentThreadId] ?? [];
+      const nextSlice: AgentSlice = {
+        ...slice,
+        delegationLinks: upsertDelegationLink(slice.delegationLinks, delegation),
+        threadDelegations: {
+          ...slice.threadDelegations,
+          [delegation.parentThreadId]: upsertById(existingParent, delegation),
+        },
+      };
+      if (!delegation.agentId) return nextSlice;
+      return withWork(nextSlice, delegation.agentId, (work) => ({
         ...work,
-        delegations: upsertById(work.delegations, event.delegation),
+        delegations: upsertById(work.delegations, delegation),
       }));
+    }
     case "agent.delegation.question.upserted":
       if (!event.question.agentId) return slice;
       return withWork(slice, event.question.agentId, (work) => ({
@@ -156,8 +229,36 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
       }));
     case "project.deleted":
       return removeAgents(slice, (agent) => agent.projectId === event.projectId);
-    case "thread.deleted":
-      return removeAgents(slice, (agent) => agent.primaryThreadId === event.threadId);
+    case "thread.deleted": {
+      const base = removeAgents(slice, (agent) => agent.primaryThreadId === event.threadId);
+      const delegationLinks = base.delegationLinks.some(
+        (link) => link.parentThreadId === event.threadId || link.childThreadId === event.threadId,
+      )
+        ? base.delegationLinks.filter(
+            (link) =>
+              link.parentThreadId !== event.threadId && link.childThreadId !== event.threadId,
+          )
+        : base.delegationLinks;
+      const threadDelegations = pruneThreadDelegationsForThread(
+        base.threadDelegations,
+        event.threadId,
+      );
+      const threadDelegationEpochs = removeKey(base.threadDelegationEpochs, event.threadId);
+      if (
+        base === slice &&
+        delegationLinks === base.delegationLinks &&
+        threadDelegations === base.threadDelegations &&
+        threadDelegationEpochs === base.threadDelegationEpochs
+      ) {
+        return slice;
+      }
+      return {
+        ...base,
+        delegationLinks,
+        threadDelegations,
+        threadDelegationEpochs,
+      };
+    }
     default:
       return slice;
   }

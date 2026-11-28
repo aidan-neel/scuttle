@@ -4,39 +4,24 @@ import {
   type ScuttleApiClient,
   type WsSupervisorHandle,
 } from "@scuttle/client-runtime";
-import type {
-  CompactThreadInput,
-  CompactThreadResult,
-  CreateThreadInput,
-  DirectoryListing,
-  EditQueuedTurnInput,
-  GitBranchInfo,
-  ModelPerfQueryInput,
-  ModelPerfRun,
-  ModelPerformanceSummary,
-  ModelSelection,
-  ModelTierConfig,
-  ModelTierScope,
-  Project,
-  ProviderConfigPatch,
-  ProviderSnapshot,
-  QueuedTurn,
-  RateModelRunInput,
-  RespondApprovalInput,
-  RewindThreadInput,
-  RewindThreadResult,
-  ScopedModelTierConfigs,
-  ScuttleSkillDetail,
-  SendTurnInput,
-  SendTurnResult,
-  ServerPushEvent,
-  Thread,
-  ThreadDetail,
-  UpdateThreadInput,
+import {
+  AgentDelegation,
+  type AgentDetail,
+  DelegationLink,
+  type GitBranchInfo,
+  type ModelSelection,
+  type Project,
+  type QueuedTurn,
+  type SendTurnResult,
+  type ServerPushEvent,
+  type Thread,
+  type ThreadDetail,
 } from "@scuttle/contracts";
-import type { ProjectId } from "@scuttle/shared/ids";
+import type { AgentId, ProjectId } from "@scuttle/shared/ids";
+import * as Schema from "effect/Schema";
 import {
   createContext,
+  type Context,
   type ReactNode,
   use,
   useEffect,
@@ -48,62 +33,56 @@ import { getDesktopBridge } from "./desktopBridge.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
 import { createInitialWorkspaceState, type WorkspaceState } from "./workspaceReducer.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
+import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
 
 export type { WorkspaceState } from "./workspaceReducer.ts";
 
-export interface WorkspaceActions extends AgentActions {
+export interface LoadOptions {
+  readonly force?: boolean;
+}
+
+type ApiPassthroughKeys =
+  | "listDirectory"
+  | "createThread"
+  | "sendTurn"
+  | "rewindThread"
+  | "editQueuedTurn"
+  | "cancelQueuedTurn"
+  | "promoteQueuedTurn"
+  | "getPerformanceSummary"
+  | "rateModelRun"
+  | "deletePerformanceRun"
+  | "interruptTurn"
+  | "compactThread"
+  | "updateThread"
+  | "deleteThread"
+  | "respondApproval"
+  | "refreshProviders"
+  | "updateProvider"
+  | "getSkillDetail"
+  | "updateModelTiers";
+
+export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, ApiPassthroughKeys> {
   readonly selectProject: (projectId: ProjectId | null) => void;
   readonly setActiveThread: (threadId: string | null) => void;
   readonly setDefaultModelSelection: (selection: ModelSelection) => void;
   readonly reconcileDefaultModelSelection: () => void;
   readonly refreshWorkspace: () => Promise<void>;
-  readonly loadBranches: (projectId: ProjectId) => Promise<ReadonlyArray<GitBranchInfo>>;
+  readonly loadBranches: (
+    projectId: ProjectId,
+    options?: LoadOptions,
+  ) => Promise<ReadonlyArray<GitBranchInfo>>;
+  readonly loadDelegationLinks: (options?: LoadOptions) => Promise<ReadonlyArray<DelegationLink>>;
+  readonly loadThreadDelegations: (
+    threadId: string,
+    options?: LoadOptions,
+  ) => Promise<ReadonlyArray<AgentDelegation>>;
+  readonly cancelThreadDelegation: (delegationId: string) => Promise<AgentDelegation | null>;
   readonly addProject: (path: string, name?: string) => Promise<Project>;
   readonly deleteProject: (projectId: ProjectId) => Promise<void>;
-  readonly listDirectory: (
-    dirPath?: string,
-    options?: { readonly includeFiles?: boolean },
-  ) => Promise<DirectoryListing>;
-  readonly loadThreadDetail: (threadId: string) => Promise<ThreadDetail>;
-  readonly createThread: (input: CreateThreadInput) => Promise<ThreadDetail>;
-  readonly sendTurn: (threadId: string, input: SendTurnInput) => Promise<SendTurnResult>;
-  readonly rewindThread: (
-    threadId: string,
-    input: RewindThreadInput,
-  ) => Promise<RewindThreadResult>;
-  readonly editQueuedTurn: (
-    threadId: string,
-    queuedId: string,
-    input: EditQueuedTurnInput,
-  ) => Promise<QueuedTurn>;
-  readonly cancelQueuedTurn: (threadId: string, queuedId: string) => Promise<void>;
-  readonly promoteQueuedTurn: (threadId: string, queuedId: string) => Promise<SendTurnResult>;
-  readonly getPerformanceSummary: (query?: ModelPerfQueryInput) => Promise<ModelPerformanceSummary>;
-  readonly rateModelRun: (input: RateModelRunInput) => Promise<ModelPerfRun>;
-  readonly deletePerformanceRun: (runId: string) => Promise<void>;
-  readonly interruptTurn: (threadId: string) => Promise<void>;
+  readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
+  readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;
   readonly settleThread: (threadId: string, settled: boolean) => Promise<Thread>;
-  readonly compactThread: (
-    threadId: string,
-    input?: CompactThreadInput,
-  ) => Promise<CompactThreadResult>;
-  readonly updateThread: (threadId: string, input: UpdateThreadInput) => Promise<Thread>;
-  readonly deleteThread: (threadId: string) => Promise<void>;
-  readonly respondApproval: (
-    threadId: string,
-    approvalId: string,
-    input: RespondApprovalInput,
-  ) => Promise<void>;
-  readonly refreshProviders: () => Promise<ReadonlyArray<ProviderSnapshot>>;
-  readonly updateProvider: (
-    providerId: string,
-    patch: ProviderConfigPatch,
-  ) => Promise<ProviderSnapshot>;
-  readonly getSkillDetail: (id: string, file?: string) => Promise<ScuttleSkillDetail>;
-  readonly updateModelTiers: (
-    scope: ModelTierScope,
-    config: ModelTierConfig,
-  ) => Promise<ScopedModelTierConfigs>;
 }
 
 export interface Workspace extends WorkspaceState, WorkspaceActions {}
@@ -111,18 +90,90 @@ export interface Workspace extends WorkspaceState, WorkspaceActions {}
 const WorkspaceStoreContext = createContext<WorkspaceStore | null>(null);
 const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 
+const decodeDelegationLinks = Schema.decodeUnknownOption(Schema.Array(DelegationLink));
+const decodeThreadDelegations = Schema.decodeUnknownOption(Schema.Array(AgentDelegation));
+const decodeDelegation = Schema.decodeUnknownOption(AgentDelegation);
+
+const getCachedAgentDetail = (state: WorkspaceState, agentId: string): AgentDetail | undefined => {
+  const agent = state.agents.find((candidate) => candidate.id === agentId);
+  const work = state.agentWork[agentId];
+  const primaryThread = agent ? state.threadDetails[agent.primaryThreadId] : undefined;
+  if (
+    !agent ||
+    !work ||
+    !primaryThread ||
+    state.agentWorkEpochs[agentId] !== state.syncEpoch ||
+    state.threadDetailEpochs[agent.primaryThreadId] !== state.syncEpoch
+  ) {
+    return undefined;
+  }
+  return { agent, primaryThread, ...work };
+};
+
 interface WorkspaceController {
   readonly store: WorkspaceStore;
   readonly actions: WorkspaceActions;
-  readonly setBaseUrl: (baseUrl: string | undefined) => void;
-  readonly setSupervisor: (supervisor: WsSupervisorHandle | null) => void;
-  readonly fetchWorkspace: () => Promise<boolean>;
+  readonly start: () => () => void;
 }
 
 const createWorkspaceController = (): WorkspaceController => {
-  let api: ScuttleApiClient = createScuttleApiClient();
+  let resolvedBaseUrl: string | undefined =
+    typeof window !== "undefined" ? getDesktopBridge()?.info?.serverUrl : undefined;
+  let api: ScuttleApiClient = createScuttleApiClient(resolvedBaseUrl);
   let wsSupervisor: WsSupervisorHandle | null = null;
+  let syncController: WorkspaceSyncController | null = null;
   const store = createWorkspaceStore(createInitialWorkspaceState());
+
+  const resolveBaseUrl = async (): Promise<string> => {
+    if (resolvedBaseUrl !== undefined) return resolvedBaseUrl.replace(/\/+$/, "");
+    const bridge = typeof window !== "undefined" ? getDesktopBridge() : null;
+    if (bridge === null) return "";
+    const url = bridge.info?.serverUrl ?? (await bridge.getDesktopInfo()).serverUrl;
+    resolvedBaseUrl = url;
+    return url.replace(/\/+$/, "");
+  };
+
+  async function fetchDecoded<A>(
+    path: string,
+    decode: (
+      input: unknown,
+    ) => { readonly _tag: "Some"; readonly value: A } | { readonly _tag: "None" },
+    init?: RequestInit,
+  ): Promise<A | null> {
+    try {
+      const base = await resolveBaseUrl();
+      const res = await fetch(`${base}${path}`, init);
+      if (!res.ok) return null;
+      const decoded = decode(await res.json());
+      return decoded._tag === "Some" ? decoded.value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function cachedLoader<T, K extends string = string>(
+    getCached: (state: WorkspaceState, key: K) => T | undefined,
+    run: (key: K) => Promise<T>,
+  ) {
+    const inFlight = new Map<string, Promise<T>>();
+    return (key: K, options?: LoadOptions): Promise<T> => {
+      const force = options?.force === true;
+      if (!force) {
+        const cached = getCached(store.getState(), key);
+        if (cached !== undefined) return Promise.resolve(cached);
+      }
+      const existing = !force ? inFlight.get(key) : undefined;
+      if (existing !== undefined) return existing;
+      const promise = run(key).finally(() => {
+        if (inFlight.get(key) === promise) inFlight.delete(key);
+      });
+      inFlight.set(key, promise);
+      return promise;
+    };
+  }
+
+  const dispatchPush = (event: ServerPushEvent) => store.dispatch({ kind: "push", event });
+  const pushThread = (thread: Thread) => dispatchPush({ kind: "thread.upserted", thread });
 
   const fetchWorkspace = async (): Promise<boolean> => {
     try {
@@ -182,6 +233,16 @@ const createWorkspaceController = (): WorkspaceController => {
       store.dispatch({ kind: "issueActivitiesLoaded", issueId, activities }),
   });
 
+  const loadDelegationLinksCached = cachedLoader(
+    (s) => (s.delegationLinksEpoch === s.syncEpoch ? s.delegationLinks : undefined),
+    async () => {
+      const links = await fetchDecoded("/api/delegations", decodeDelegationLinks);
+      if (links === null) return store.getState().delegationLinks;
+      store.dispatch({ kind: "delegationLinksLoaded", links });
+      return links;
+    },
+  );
+
   const actions: WorkspaceActions = {
     ...agentActions,
     selectProject: (projectId) => store.dispatch({ kind: "selectProject", projectId }),
@@ -190,33 +251,69 @@ const createWorkspaceController = (): WorkspaceController => {
       store.dispatch({ kind: "setModelSelection", selection }),
     reconcileDefaultModelSelection: () => store.dispatch({ kind: "reconcileModelSelection" }),
     refreshWorkspace: async () => {
-      await fetchWorkspace();
+      if (syncController) await syncController.refresh();
+      else await fetchWorkspace();
     },
-    loadBranches: async (projectId) => {
-      const branches = await api.listBranches(projectId);
-      store.dispatch({ kind: "branchesLoaded", projectId, branches });
-      return branches;
+    loadBranches: cachedLoader(
+      (s, projectId: ProjectId) => s.branchesByProject[projectId],
+      async (projectId) => {
+        const branches = await api.listBranches(projectId);
+        store.dispatch({ kind: "branchesLoaded", projectId, branches });
+        return branches;
+      },
+    ),
+    loadDelegationLinks: (options) => loadDelegationLinksCached("all", options),
+    loadThreadDelegations: cachedLoader(
+      (s, threadId) =>
+        s.threadDelegationEpochs[threadId] === s.syncEpoch
+          ? (s.threadDelegations[threadId] ?? [])
+          : undefined,
+      async (threadId) => {
+        const delegations = await fetchDecoded(
+          `/api/threads/${encodeURIComponent(threadId)}/delegations`,
+          decodeThreadDelegations,
+        );
+        if (delegations === null) return store.getState().threadDelegations[threadId] ?? [];
+        store.dispatch({ kind: "threadDelegationsLoaded", threadId, delegations });
+        return delegations;
+      },
+    ),
+    cancelThreadDelegation: async (delegationId) => {
+      const delegation = await fetchDecoded(
+        `/api/delegations/${encodeURIComponent(delegationId)}/cancel`,
+        decodeDelegation,
+        { method: "POST" },
+      );
+      if (delegation !== null) dispatchPush({ kind: "agent.delegation.upserted", delegation });
+      return delegation;
     },
     addProject: async (path, name) => {
       const project = await api.createProject({
         path,
         ...(name !== undefined && name.trim().length > 0 ? { name } : {}),
       });
-      store.dispatch({ kind: "push", event: { kind: "project.upserted", project } });
+      dispatchPush({ kind: "project.upserted", project });
       store.dispatch({ kind: "selectProject", projectId: project.id });
       return project;
     },
     deleteProject: async (projectId) => {
       await api.deleteProject(projectId);
-      store.dispatch({ kind: "push", event: { kind: "project.deleted", projectId } });
+      dispatchPush({ kind: "project.deleted", projectId });
     },
     listDirectory: (dirPath, options) => api.listDirectory(dirPath, options),
-    loadThreadDetail: async (threadId) => {
-      const detail = await api.getThreadDetail(threadId);
-      wsSupervisor?.flush();
-      store.dispatch({ kind: "threadDetailLoaded", detail });
-      return detail;
-    },
+    loadThreadDetail: cachedLoader(
+      (s, threadId) =>
+        s.threadDetailEpochs[threadId] === s.syncEpoch ? s.threadDetails[threadId] : undefined,
+      async (threadId) => {
+        const detail = await api.getThreadDetail(threadId);
+        wsSupervisor?.flush();
+        store.dispatch({ kind: "threadDetailLoaded", detail });
+        return detail;
+      },
+    ),
+    loadAgentDetail: cachedLoader(getCachedAgentDetail, (agentId: AgentId) =>
+      agentActions.loadAgentDetail(agentId),
+    ),
     createThread: async (input) => {
       const detail = await api.createThread(input);
       wsSupervisor?.flush();
@@ -264,176 +361,112 @@ const createWorkspaceController = (): WorkspaceController => {
     interruptTurn: (threadId) => api.interruptTurn(threadId),
     settleThread: async (threadId, settled) => {
       const thread = await api.settleThread(threadId, { settled });
-      store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread } });
+      pushThread(thread);
       return thread;
     },
     compactThread: async (threadId, input) => {
       const result = await api.compactThread(threadId, input);
-      store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread: result.thread } });
+      pushThread(result.thread);
       return result;
     },
     updateThread: async (threadId, input) => {
       const thread = await api.updateThread(threadId, input);
-      store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread } });
+      pushThread(thread);
       return thread;
     },
-    deleteThread: async (threadId) => {
-      await api.deleteThread(threadId);
-    },
+    deleteThread: (threadId) => api.deleteThread(threadId),
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
     refreshProviders: async () => {
       const providers = await api.refreshProviders();
-      for (const provider of providers) {
-        store.dispatch({ kind: "push", event: { kind: "provider.updated", provider } });
-      }
+      for (const provider of providers) dispatchPush({ kind: "provider.updated", provider });
       return providers;
     },
     updateProvider: async (providerId, patch) => {
       const provider = await api.updateProvider(providerId, patch);
-      store.dispatch({ kind: "push", event: { kind: "provider.updated", provider } });
+      dispatchPush({ kind: "provider.updated", provider });
       return provider;
     },
     getSkillDetail: (id, file) => api.getSkillDetail(id, file),
     updateModelTiers: async (scope, config) => {
       const modelTiers = await api.updateModelTiers(scope, config);
-      store.dispatch({ kind: "push", event: { kind: "modelTiers.updated", modelTiers } });
+      dispatchPush({ kind: "modelTiers.updated", modelTiers });
       return modelTiers;
     },
   };
 
-  return {
-    store,
-    actions,
-    setBaseUrl: (baseUrl) => {
-      api = createScuttleApiClient(baseUrl);
-    },
-    setSupervisor: (supervisor) => {
-      wsSupervisor = supervisor;
-    },
-    fetchWorkspace,
-  };
-};
-
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [{ store, actions, setBaseUrl, setSupervisor, fetchWorkspace }] =
-    useState(createWorkspaceController);
-
-  useEffect(() => {
+  const start = (): (() => void) => {
     let active = true;
     let supervisor: WsSupervisorHandle | null = null;
-    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-    let fetchInFlight = false;
-    let hasLoadedOnce = false;
-    let pendingRefresh = false;
-    let bufferedEvents: Array<ServerPushEvent> = [];
+    let sync: WorkspaceSyncController | null = null;
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       store.dispatch({ kind: "pushBatch", events });
       for (const event of events) {
         if (event.kind !== "thread.rewound") continue;
         if (store.getState().threadDetails[event.threadId] === undefined) continue;
-        void actions.loadThreadDetail(event.threadId).catch(() => undefined);
+        void actions.loadThreadDetail(event.threadId, { force: true }).catch(() => undefined);
       }
     };
 
-    const clearFallbackTimer = () => {
-      if (fallbackTimer !== null) {
-        clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
-    };
-
-    const loadInitialOrRefresh = async () => {
+    const startSync = (baseUrl: string | undefined) => {
       if (!active) return;
-      if (fetchInFlight) {
-        pendingRefresh = true;
-        return;
-      }
-      fetchInFlight = true;
-      try {
-        const ok = await fetchWorkspace();
-        if (!active) return;
-        if (ok) {
-          hasLoadedOnce = true;
-          if (bufferedEvents.length > 0) {
-            const drained = bufferedEvents;
-            bufferedEvents = [];
-            dispatchEvents(drained);
-          }
-        }
-      } finally {
-        fetchInFlight = false;
-        if (active && pendingRefresh) {
-          pendingRefresh = false;
-          void loadInitialOrRefresh();
-        }
-      }
-    };
-
-    const bootstrap = async () => {
-      const bridge = getDesktopBridge();
-      const baseUrl = bridge === null ? undefined : (await bridge.getDesktopInfo()).serverUrl;
-      if (!active) return;
-      setBaseUrl(baseUrl);
+      resolvedBaseUrl = baseUrl;
+      api = createScuttleApiClient(baseUrl);
+      sync = createWorkspaceSync({ fetchWorkspace, onDispatchBatch: dispatchEvents });
+      syncController = sync;
       supervisor = createWsSupervisor({
         ...(baseUrl !== undefined ? { baseUrl } : {}),
-        onEvents: (events) => {
-          if (!hasLoadedOnce) {
-            bufferedEvents.push(...events);
-            return;
-          }
-          dispatchEvents(events);
-        },
+        onEvents: (events) => sync?.handleWsEvents(events),
         onOpen: ({ isReconnect }) => {
-          clearFallbackTimer();
-          if (isReconnect || (!hasLoadedOnce && !fetchInFlight)) {
-            void loadInitialOrRefresh();
-          }
+          if (isReconnect) store.dispatch({ kind: "wsReconnected" });
+          sync?.handleWsOpen({ isReconnect });
         },
       });
-      setSupervisor(supervisor);
-      fallbackTimer = setTimeout(() => {
-        fallbackTimer = null;
-        if (!active || hasLoadedOnce || fetchInFlight) return;
-        void loadInitialOrRefresh();
-      }, 250);
+      wsSupervisor = supervisor;
+      sync.start();
     };
 
-    void bootstrap();
+    const bridge = getDesktopBridge();
+    if (bridge === null) startSync(undefined);
+    else if (bridge.info?.serverUrl) startSync(bridge.info.serverUrl);
+    else void bridge.getDesktopInfo().then((info) => startSync(info.serverUrl));
+
     return () => {
       active = false;
-      clearFallbackTimer();
-      setSupervisor(null);
+      syncController = null;
+      sync?.dispose();
+      wsSupervisor = null;
       supervisor?.close();
     };
-  }, [store, actions, setBaseUrl, setSupervisor, fetchWorkspace]);
+  };
+
+  return { store, actions, start };
+};
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const [controller] = useState(createWorkspaceController);
+  useEffect(() => controller.start(), [controller]);
 
   return (
-    <WorkspaceStoreContext value={store}>
-      <WorkspaceActionsContext value={actions}>{children}</WorkspaceActionsContext>
+    <WorkspaceStoreContext value={controller.store}>
+      <WorkspaceActionsContext value={controller.actions}>{children}</WorkspaceActionsContext>
     </WorkspaceStoreContext>
   );
 }
 
-const useWorkspaceStore = (): WorkspaceStore => {
-  const store = use(WorkspaceStoreContext);
-  if (store === null) {
-    throw new Error("useWorkspaceStore must be called inside <WorkspaceProvider>.");
-  }
-  return store;
-};
+function useRequiredContext<T>(ctx: Context<T | null>, hookName: string): T {
+  const value = use(ctx);
+  if (value === null) throw new Error(`${hookName} must be called inside <WorkspaceProvider>.`);
+  return value;
+}
 
 export function useWorkspaceActions(): WorkspaceActions {
-  const actions = use(WorkspaceActionsContext);
-  if (actions === null) {
-    throw new Error("useWorkspaceActions must be called inside <WorkspaceProvider>.");
-  }
-  return actions;
+  return useRequiredContext(WorkspaceActionsContext, "useWorkspaceActions");
 }
 
 export function useWorkspaceSelector<T>(selector: (state: WorkspaceState) => T): T {
-  const store = useWorkspaceStore();
+  const store = useRequiredContext(WorkspaceStoreContext, "useWorkspaceStore");
   return useSyncExternalStore(
     store.subscribe,
     () => selector(store.getState()),

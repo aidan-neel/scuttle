@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ConversationPageSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { easeOut } from "@/lib/motion.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/threads/$threadId")({
@@ -52,6 +53,7 @@ function ThreadPage() {
   const { threadId } = Route.useParams();
   const navigate = useNavigate();
   const detail = useThreadDetail(threadId);
+  const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const { loadThreadDetail, setActiveThread } = useWorkspaceActions();
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -72,7 +74,7 @@ function ThreadPage() {
     return () => {
       active = false;
     };
-  }, [threadId]);
+  }, [threadId, syncEpoch, loadThreadDetail]);
 
   if (loadError) {
     return (
@@ -220,13 +222,16 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
     void updateThread(thread.id, { interactionMode });
   };
 
+  const software = isSoftwareRenderer();
+
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <WorkspaceHeaderActions>
         <ThreadGitPopover
           target={{ projectId: thread.projectId, threadId: thread.id }}
           fallbackBranch={thread.branch}
-          refreshKey={`${thread.status.kind}:${turns.length}:${thread.branch}:${thread.runtime}`}
+          refreshKey={`${thread.status.kind === "idle" ? turns.length : "busy"}:${thread.branch}:${thread.runtime}`}
+          paused={isRunning}
         />
         {isRunning && (
           <Button variant="destructive" size="sm" onClick={handleStop}>
@@ -238,9 +243,9 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
 
       <motion.div
         key={thread.id}
-        initial={{ opacity: 0 }}
+        initial={software ? false : { opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.11, ease: easeOut }}
+        transition={software ? { duration: 0 } : { duration: 0.11, ease: easeOut }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
         <ScrollRuler
@@ -255,7 +260,7 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
           className="flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <div className="mx-auto w-full max-w-composer">
-            <ThreadDelegationsBar threadId={thread.id} projectId={thread.projectId} />
+            <ThreadDelegationsBar threadId={thread.id} />
             <ThreadTurnList
               turns={turns}
               threadId={thread.id}

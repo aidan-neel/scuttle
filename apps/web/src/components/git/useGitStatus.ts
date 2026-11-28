@@ -11,22 +11,54 @@ export interface GitStatusState {
   readonly replace: (status: GitStatus) => void;
 }
 
-const statusCache = new Map<string, GitStatus>();
+const GIT_STATUS_TTL_MS = 30_000;
+
+interface CachedGitStatus {
+  readonly status: GitStatus;
+  readonly fetchedAt: number;
+}
+
+const statusCache = new Map<string, CachedGitStatus>();
+const lastRefreshKeys = new Map<string, string>();
+const inFlightRequests = new Map<string, Promise<GitStatus>>();
 
 const targetCacheKey = (target: GitTargetRef) => `${target.projectId}:${target.threadId ?? ""}`;
 
-export function useGitStatus(target: GitTargetRef, refreshKey: string): GitStatusState {
+const fetchGitStatus = (cacheKey: string, target: GitTargetRef): Promise<GitStatus> => {
+  const existing = inFlightRequests.get(cacheKey);
+  if (existing !== undefined) return existing;
+  const request = (async () => {
+    const api = await getGitApi();
+    const next = await api.getGitStatus(target);
+    statusCache.set(cacheKey, { status: next, fetchedAt: Date.now() });
+    return next;
+  })().finally(() => {
+    if (inFlightRequests.get(cacheKey) === request) {
+      inFlightRequests.delete(cacheKey);
+    }
+  });
+  inFlightRequests.set(cacheKey, request);
+  return request;
+};
+
+export function useGitStatus(
+  target: GitTargetRef,
+  refreshKey: string,
+  options?: { readonly paused?: boolean },
+): GitStatusState {
+  const paused = options?.paused ?? false;
   const cacheKey = targetCacheKey(target);
-  const [status, setStatus] = useState<GitStatus | null>(() => statusCache.get(cacheKey) ?? null);
+  const [status, setStatus] = useState<GitStatus | null>(
+    () => statusCache.get(cacheKey)?.status ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const load = async (isActive: () => boolean) => {
     setLoading(true);
     try {
-      const api = await getGitApi();
-      const next = await api.getGitStatus(target);
-      statusCache.set(cacheKey, next);
+      const next = await fetchGitStatus(cacheKey, target);
+      lastRefreshKeys.set(cacheKey, refreshKey);
       if (isActive()) {
         setStatus(next);
         setError(null);
@@ -41,13 +73,29 @@ export function useGitStatus(target: GitTargetRef, refreshKey: string): GitStatu
     let active = true;
     const cached = statusCache.get(cacheKey);
     if (cached !== undefined) {
-      setStatus(cached);
+      setStatus(cached.status);
+    }
+    if (paused) {
+      return () => {
+        active = false;
+      };
+    }
+    const isFresh = cached !== undefined && Date.now() - cached.fetchedAt < GIT_STATUS_TTL_MS;
+    const prevRefreshKey = lastRefreshKeys.get(cacheKey);
+    const refreshKeyChanged = prevRefreshKey !== undefined && prevRefreshKey !== refreshKey;
+    if (isFresh && !refreshKeyChanged) {
+      if (prevRefreshKey === undefined) {
+        lastRefreshKeys.set(cacheKey, refreshKey);
+      }
+      return () => {
+        active = false;
+      };
     }
     void load(() => active);
     return () => {
       active = false;
     };
-  }, [cacheKey, refreshKey]);
+  }, [cacheKey, refreshKey, paused]);
 
   return {
     status,
@@ -55,7 +103,8 @@ export function useGitStatus(target: GitTargetRef, refreshKey: string): GitStatu
     loading,
     refresh: () => load(() => true),
     replace: (next) => {
-      statusCache.set(cacheKey, next);
+      statusCache.set(cacheKey, { status: next, fetchedAt: Date.now() });
+      lastRefreshKeys.set(cacheKey, refreshKey);
       setStatus(next);
       setError(null);
     },
