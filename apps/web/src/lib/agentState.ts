@@ -31,6 +31,7 @@ export interface AgentSlice {
   readonly delegationLinksEpoch: number | null;
   readonly threadDelegations: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>;
   readonly threadDelegationEpochs: Readonly<Record<string, number>>;
+  readonly pushedDelegationIds: ReadonlySet<string>;
 }
 
 export const countNeedsYou = (issues: ReadonlyArray<AgentIssue>): number => {
@@ -103,7 +104,7 @@ export const mergeDelegation = (
   }
   if (existing.bounceCount > incoming.bounceCount) return existing;
   if (incoming.bounceCount > existing.bounceCount) return incoming;
-  if (existing.status === "waiting_parent" && incoming.status === "running") return existing;
+  if (existing.status === "running" && incoming.status === "waiting_parent") return existing;
   return incoming;
 };
 
@@ -115,44 +116,47 @@ export const mergeDelegationLink = (
   const existingTerminal = isTerminalDelegationStatus(existing.status);
   const incomingTerminal = isTerminalDelegationStatus(incoming.status);
   if (existingTerminal && !incomingTerminal) return existing;
-  if (incomingTerminal && !existingTerminal) return incoming;
-  if (
-    !existingTerminal &&
-    !incomingTerminal &&
-    existing.status === "waiting_parent" &&
-    incoming.status === "running"
-  ) {
-    return existing;
-  }
   return incoming;
 };
 
 export const mergeThreadDelegations = (
   existing: ReadonlyArray<AgentDelegation> | undefined,
   incoming: ReadonlyArray<AgentDelegation>,
+  pushedDelegationIds: ReadonlySet<string>,
 ): ReadonlyArray<AgentDelegation> => {
-  if (existing === undefined || existing.length === 0) return incoming;
+  if (existing === undefined || existing.length === 0 || pushedDelegationIds.size === 0) {
+    return incoming;
+  }
   const existingById = new Map(existing.map((item) => [item.id, item]));
   const incomingIds = new Set<string>();
-  let latestIncomingCreatedAt = "";
   const mergedIncoming = incoming.map((item) => {
     incomingIds.add(item.id);
-    if (item.createdAt > latestIncomingCreatedAt) latestIncomingCreatedAt = item.createdAt;
+    if (!pushedDelegationIds.has(item.id)) return item;
     return mergeDelegation(existingById.get(item.id), item);
   });
-  const preservedNewer = existing.filter(
-    (item) => !incomingIds.has(item.id) && item.createdAt > latestIncomingCreatedAt,
+  const preservedPushed = existing.filter(
+    (item) => !incomingIds.has(item.id) && pushedDelegationIds.has(item.id),
   );
-  return preservedNewer.length > 0 ? [...preservedNewer, ...mergedIncoming] : mergedIncoming;
+  return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
 };
 
 export const mergeDelegationLinks = (
   existing: ReadonlyArray<DelegationLink>,
   incoming: ReadonlyArray<DelegationLink>,
+  pushedDelegationIds: ReadonlySet<string>,
 ): ReadonlyArray<DelegationLink> => {
-  if (existing.length === 0) return incoming;
+  if (existing.length === 0 || pushedDelegationIds.size === 0) return incoming;
   const existingById = new Map(existing.map((link) => [link.delegationId, link]));
-  return incoming.map((link) => mergeDelegationLink(existingById.get(link.delegationId), link));
+  const incomingIds = new Set<string>();
+  const mergedIncoming = incoming.map((link) => {
+    incomingIds.add(link.delegationId);
+    if (!pushedDelegationIds.has(link.delegationId)) return link;
+    return mergeDelegationLink(existingById.get(link.delegationId), link);
+  });
+  const preservedPushed = existing.filter(
+    (link) => !incomingIds.has(link.delegationId) && pushedDelegationIds.has(link.delegationId),
+  );
+  return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
 };
 
 const upsertDelegationLink = (
@@ -296,6 +300,9 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
     case "agent.delegation.upserted": {
       const delegation = event.delegation;
       const existingParent = slice.threadDelegations[delegation.parentThreadId] ?? [];
+      const pushedDelegationIds = slice.pushedDelegationIds.has(delegation.id)
+        ? slice.pushedDelegationIds
+        : new Set([...slice.pushedDelegationIds, delegation.id]);
       const nextSlice: AgentSlice = {
         ...slice,
         delegationLinks: upsertDelegationLink(slice.delegationLinks, delegation),
@@ -303,6 +310,7 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
           ...slice.threadDelegations,
           [delegation.parentThreadId]: upsertById(existingParent, delegation),
         },
+        pushedDelegationIds,
       };
       if (!delegation.agentId) return nextSlice;
       return withWork(nextSlice, delegation.agentId, (work) => ({

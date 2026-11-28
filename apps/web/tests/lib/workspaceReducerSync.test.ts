@@ -175,8 +175,28 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
       links: [runningLink],
       syncEpoch: 0,
     });
-    expect(state.delegationLinks[0]?.status).toBe("completed");
+    expect(state.delegationLinks.map((l) => [l.delegationId, l.status])).toEqual([
+      [newerPushedDel.id, "running"],
+      [completedDel.id, "completed"],
+    ]);
 
+    state = reduceWorkspaceState(state, {
+      kind: "loaded",
+      projects: [
+        {
+          id: ProjectId.make("proj-1"),
+          name: "Scuttle",
+          path: "/tmp/scuttle",
+          isGitRepo: true,
+          defaultBranch: "main",
+          createdAt: "2026-11-26T00:00:00.000Z",
+          updatedAt: "2026-11-26T00:00:00.000Z",
+        },
+      ],
+      threads: [],
+      providers: [],
+      agents: [],
+    });
     state = reduceWorkspaceState(state, {
       kind: "branchesLoaded",
       projectId: "proj-1",
@@ -188,5 +208,74 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
       event: { kind: "project.deleted", projectId: ProjectId.make("proj-1") },
     });
     expect(state.branchesByProject["proj-1"]).toBeUndefined();
+    state = reduceWorkspaceState(state, {
+      kind: "branchesLoaded",
+      projectId: "proj-1",
+      branches: [{ name: "main", isCurrent: true, isDefault: true, isWorktree: false }],
+    });
+    expect(state.branchesByProject["proj-1"]).toBeUndefined();
+  });
+
+  test("reconnect snapshot updates waiting_parent to running at equal bounceCount and clears deleted delegations", () => {
+    const waitingDel: AgentDelegation = {
+      id: AgentDelegationId.make("del-1"),
+      parentThreadId: ThreadId.make("t-parent"),
+      childThreadId: ThreadId.make("t-child-1"),
+      role: "medium",
+      kind: "task",
+      title: "Task 1",
+      brief: "Do work",
+      modelSelection: DEFAULT_SELECTION,
+      status: "waiting_parent",
+      bounceCount: 1,
+      maxBounces: 3,
+      createdAt: "2026-11-26T00:00:00.000Z",
+    };
+    const resumedDel: AgentDelegation = { ...waitingDel, status: "running" };
+    const resumedLink: DelegationLink = {
+      delegationId: resumedDel.id,
+      parentThreadId: resumedDel.parentThreadId,
+      childThreadId: resumedDel.childThreadId,
+      status: "running",
+      title: resumedDel.title,
+      role: resumedDel.role,
+      providerId: resumedDel.modelSelection.providerId,
+      model: resumedDel.modelSelection.model,
+    };
+
+    let state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: waitingDel },
+    });
+    state = reduceWorkspaceState(state, { kind: "wsReconnected" });
+    state = reduceWorkspaceState(state, {
+      kind: "threadDelegationsLoaded",
+      threadId: "t-parent",
+      delegations: [resumedDel],
+      syncEpoch: 1,
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "delegationLinksLoaded",
+      links: [resumedLink],
+      syncEpoch: 1,
+    });
+    expect(state.threadDelegations["t-parent"]?.[0]?.status).toBe("running");
+    expect(state.delegationLinks[0]?.status).toBe("running");
+
+    // Empty reconnect snapshot clears delegations deleted while disconnected.
+    state = reduceWorkspaceState(state, { kind: "wsReconnected" });
+    state = reduceWorkspaceState(state, {
+      kind: "threadDelegationsLoaded",
+      threadId: "t-parent",
+      delegations: [],
+      syncEpoch: 2,
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "delegationLinksLoaded",
+      links: [],
+      syncEpoch: 2,
+    });
+    expect(state.threadDelegations["t-parent"]).toEqual([]);
+    expect(state.delegationLinks).toEqual([]);
   });
 });

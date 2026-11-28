@@ -87,10 +87,12 @@ function TurnImageThumbnail({
 }
 
 export function TurnAttachmentLightbox({
+  open,
   attachment,
   src,
   onClose,
 }: {
+  readonly open?: boolean;
   readonly attachment: ImageAttachment | null;
   readonly src: string | undefined;
   readonly onClose: () => void;
@@ -106,7 +108,7 @@ export function TurnAttachmentLightbox({
 
   return (
     <DialogShell
-      open={attachment !== null}
+      open={open ?? attachment !== null}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}

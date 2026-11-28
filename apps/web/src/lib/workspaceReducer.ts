@@ -135,6 +135,7 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   delegationLinksEpoch: null,
   threadDelegations: {},
   threadDelegationEpochs: {},
+  pushedDelegationIds: new Set<string>(),
   branchesByProject: {},
   selectedProjectId: null,
   activeThreadId: null,
@@ -406,7 +407,12 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
     case "error":
       return { ...state, loading: false, error: action.message };
     case "wsReconnected":
-      return { ...state, syncEpoch: state.syncEpoch + 1 };
+      return {
+        ...state,
+        syncEpoch: state.syncEpoch + 1,
+        pushedDelegationIds:
+          state.pushedDelegationIds.size === 0 ? state.pushedDelegationIds : new Set<string>(),
+      };
     case "selectProject":
       return { ...state, selectedProjectId: action.projectId };
     case "setActiveThread":
@@ -432,6 +438,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       return { ...state, defaultModelSelection: next };
     }
     case "branchesLoaded":
+      if (!state.projects.some((project) => project.id === action.projectId)) return state;
       return {
         ...state,
         branchesByProject: { ...state.branchesByProject, [action.projectId]: action.branches },
@@ -440,7 +447,11 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
       return {
         ...state,
-        delegationLinks: mergeDelegationLinks(state.delegationLinks, action.links),
+        delegationLinks: mergeDelegationLinks(
+          state.delegationLinks,
+          action.links,
+          state.pushedDelegationIds,
+        ),
         delegationLinksEpoch: state.syncEpoch,
       };
     case "threadDelegationsLoaded":
@@ -452,6 +463,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
           [action.threadId]: mergeThreadDelegations(
             state.threadDelegations[action.threadId],
             action.delegations,
+            state.pushedDelegationIds,
           ),
         },
         threadDelegationEpochs: {

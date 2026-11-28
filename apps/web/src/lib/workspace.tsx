@@ -77,6 +77,7 @@ const createWorkspaceController = (): WorkspaceController => {
   let api: ScuttleApiClient = createScuttleApiClient(resolvedBaseUrl);
   let wsSupervisor: WsSupervisorHandle | null = null;
   let syncController: WorkspaceSyncController | null = null;
+  let activeGeneration = 0;
   const branchCacheMeta = new Map<
     string,
     { readonly syncEpoch: number; readonly fetchedAt: number }
@@ -119,6 +120,7 @@ const createWorkspaceController = (): WorkspaceController => {
   const fetchWorkspace = async (options?: {
     readonly allowPrefetch?: boolean;
   }): Promise<boolean> => {
+    const fetchGen = activeGeneration;
     try {
       let snapshotPromise: Promise<WorkspaceSnapshot>;
       if (
@@ -134,6 +136,7 @@ const createWorkspaceController = (): WorkspaceController => {
         snapshotPromise = api.getWorkspace();
       }
       const snapshot = await snapshotPromise;
+      if (activeGeneration !== fetchGen) return false;
       store.dispatch({
         kind: "loaded",
         projects: snapshot.projects,
@@ -146,6 +149,7 @@ const createWorkspaceController = (): WorkspaceController => {
       });
       return true;
     } catch (error) {
+      if (activeGeneration !== fetchGen) return false;
       store.dispatch({
         kind: "error",
         message: error instanceof Error ? error.message : "Failed to load workspace.",
@@ -224,7 +228,8 @@ const createWorkspaceController = (): WorkspaceController => {
       },
       async (projectId, startEpoch) => {
         const branches = await api.listBranches(projectId);
-        if (store.getState().syncEpoch === startEpoch) {
+        const current = store.getState();
+        if (current.syncEpoch === startEpoch && current.projects.some((p) => p.id === projectId)) {
           branchCacheMeta.set(projectId, { syncEpoch: startEpoch, fetchedAt: Date.now() });
           store.dispatch({ kind: "branchesLoaded", projectId, branches });
         }
@@ -384,6 +389,7 @@ const createWorkspaceController = (): WorkspaceController => {
   };
 
   const start = (): (() => void) => {
+    activeGeneration += 1;
     let active = true;
     let supervisor: WsSupervisorHandle | null = null;
     let sync: WorkspaceSyncController | null = null;
@@ -426,6 +432,7 @@ const createWorkspaceController = (): WorkspaceController => {
     else void bridge.getDesktopInfo().then((info) => startSync(info.serverUrl || undefined));
 
     return () => {
+      activeGeneration += 1;
       active = false;
       syncController = null;
       sync?.dispose();

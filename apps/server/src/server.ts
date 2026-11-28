@@ -169,7 +169,7 @@ const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
     return null;
   }
   const manifest = new Map<string, StaticAssetEntry>();
-  const visitedDirs = new Set<string>([rootDir]);
+  const activeDirs = new Set<string>([rootDir]);
   const walk = (dir: string, prefix: string): void => {
     let entries: ReadonlyArray<NodeFS.Dirent>;
     try {
@@ -195,9 +195,13 @@ const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
         }
       }
       if (isDir) {
-        if (visitedDirs.has(realPath)) continue;
-        visitedDirs.add(realPath);
-        walk(realPath, rel);
+        if (activeDirs.has(realPath)) continue;
+        activeDirs.add(realPath);
+        try {
+          walk(realPath, rel);
+        } finally {
+          activeDirs.delete(realPath);
+        }
       } else if (isFile) {
         const cacheControl = rel.startsWith("/assets/")
           ? "public, max-age=31536000, immutable"
@@ -234,24 +238,18 @@ const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
   return { rootDir, manifest, indexBytes, indexFilePath };
 };
 
+const INDEX_HTML_HEADERS = {
+  "Cache-Control": "no-cache",
+  "Content-Type": "text/html; charset=utf-8",
+};
+
 const serveIndexFallback = (cache: StaticAssetCache): Response | null => {
   if (cache.indexBytes !== null) {
-    return new Response(cache.indexBytes, {
-      headers: {
-        "Cache-Control": "no-cache",
-        "Content-Type": "text/html; charset=utf-8",
-      },
-    });
+    return new Response(cache.indexBytes, { headers: INDEX_HTML_HEADERS });
   }
-  if (cache.indexFilePath !== null) {
-    return new Response(Bun.file(cache.indexFilePath), {
-      headers: {
-        "Cache-Control": "no-cache",
-        "Content-Type": "text/html; charset=utf-8",
-      },
-    });
-  }
-  return null;
+  return cache.indexFilePath !== null
+    ? new Response(Bun.file(cache.indexFilePath), { headers: INDEX_HTML_HEADERS })
+    : null;
 };
 
 const serveStaticFile = (cache: StaticAssetCache, pathname: string): Response | null => {

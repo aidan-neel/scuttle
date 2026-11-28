@@ -1,6 +1,6 @@
 import { describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type { GitStatus } from "@scuttle/contracts";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getGitApi } from "./gitApi.ts";
 
 export interface GitStatusState {
@@ -49,7 +49,9 @@ export function useGitStatus(
   const paused = options?.paused ?? false;
   const cacheKey = targetCacheKey(target);
   const activeKeyRef = useRef(cacheKey);
-  activeKeyRef.current = cacheKey;
+  useLayoutEffect(() => {
+    activeKeyRef.current = cacheKey;
+  }, [cacheKey]);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;

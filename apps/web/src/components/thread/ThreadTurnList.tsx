@@ -99,9 +99,11 @@ export function ThreadTurnList({
   onRespondApproval,
 }: ThreadTurnListProps) {
   const [preview, setPreview] = useState<{
+    readonly threadId: string;
     readonly attachment: ImageAttachment;
     readonly src: string | undefined;
   } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [lightboxMounted, setLightboxMounted] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchorRef = useRef<{ readonly height: number; readonly top: number } | null>(null);
@@ -153,10 +155,6 @@ export function ThreadTurnList({
     return () => observer.disconnect();
   }, [scrollRef, visibleStart]);
 
-  useEffect(() => {
-    setPreview(null);
-  }, [threadId]);
-
   const handleLoadEarlierClick = () => {
     const el = scrollRef.current;
     if (el) {
@@ -167,7 +165,8 @@ export function ThreadTurnList({
 
   const handlePreviewAttachment = (attachment: ImageAttachment, src: string | undefined) => {
     setLightboxMounted(true);
-    setPreview({ attachment, src });
+    setPreview({ threadId, attachment, src });
+    setPreviewOpen(true);
   };
 
   const vizByTurn = groupVisualizationsByTurn(visualizations);
@@ -225,9 +224,10 @@ export function ThreadTurnList({
       </div>
       {(lightboxMounted || preview !== null) && (
         <TurnAttachmentLightbox
+          open={previewOpen && preview !== null && preview.threadId === threadId}
           attachment={preview?.attachment ?? null}
           src={preview?.src}
-          onClose={() => setPreview(null)}
+          onClose={() => setPreviewOpen(false)}
         />
       )}
     </>
