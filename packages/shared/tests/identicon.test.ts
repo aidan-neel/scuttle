@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { IDENTICON_GRID, identicon } from "../src/identicon.ts";
+import {
+  dicebearIdenticonUrl,
+  IDENTICON_GRID,
+  identicon,
+  identiconFallbackSvg,
+  localIdenticonPath,
+} from "../src/identicon.ts";
 
 describe("identicon", () => {
   test("returns the same identicon for the same name", () => {
@@ -40,5 +46,18 @@ describe("identicon", () => {
       identicon(`cache-fill-${i}`);
     }
     expect(identicon("cache-eviction-seed")).toEqual(baseline);
+  });
+
+  test("builds DiceBear upstream URLs, local cache paths, and fallback SVGs", () => {
+    expect(dicebearIdenticonUrl("my repo", "identicon")).toBe(
+      "https://api.dicebear.com/10.x/identicon/svg?seed=my%20repo&scale=0.72",
+    );
+    expect(dicebearIdenticonUrl("my repo", "bottts-neutral")).toBe(
+      "https://api.dicebear.com/10.x/bottts-neutral/svg?seed=my%20repo",
+    );
+    expect(localIdenticonPath("my repo", "shapes")).toBe("/api/identicons/shapes?seed=my%20repo");
+    const svg = identiconFallbackSvg("scuttle");
+    expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg"');
+    expect(svg).toContain("<path d=");
   });
 });

@@ -3,7 +3,7 @@ import { columnIsNotNull, migrateV0ColumnsAndBackfill } from "./legacyDelegation
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -302,6 +302,7 @@ const SCHEMA_TABLES_SQL = `
 const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_threads_project_id ON threads(project_id);
   CREATE INDEX IF NOT EXISTS idx_threads_updated_at ON threads(updated_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';
   CREATE INDEX IF NOT EXISTS idx_turns_thread_id ON turns(thread_id, seq);
   CREATE INDEX IF NOT EXISTS idx_turns_thread_cost ON turns(thread_id, cost_usd);
   CREATE INDEX IF NOT EXISTS idx_turns_started_at ON turns(started_at);
@@ -336,6 +337,16 @@ export const applyScuttleMigrations = (db: Database): void => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version >= CURRENT_SCHEMA_VERSION) return;
+
+  if (version === 1) {
+    db.transaction(() => {
+      db.run(
+        `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
+      );
+      db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+    })();
+    return;
+  }
 
   // Check any non-sqlite user table so partial legacy test schemas also run v0 column backfills.
   const wasExisting =

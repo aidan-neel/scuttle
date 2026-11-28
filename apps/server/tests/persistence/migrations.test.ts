@@ -18,7 +18,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("initializes fresh DB at user_version 1 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 2 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -27,7 +27,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(1);
+      expect(version).toBe(2);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -51,6 +51,7 @@ describe("versioned migrations and skill header scanning", () => {
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
         .map((r) => r.name);
+      expect(indexes).toContain("idx_threads_non_idle");
       expect(indexes).toContain("idx_turns_running");
       expect(indexes).toContain("idx_activities_running");
       expect(indexes).toContain("idx_approvals_pending");
@@ -62,7 +63,30 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(1);
+      expect(versionAfterSecond).toBe(2);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("upgrades v1 DB to v2 by adding idx_threads_non_idle", () => {
+    const db = new Database(":memory:");
+    try {
+      db.run("PRAGMA foreign_keys = ON;");
+      applyScuttleMigrations(db);
+      db.run("DROP INDEX idx_threads_non_idle;");
+      db.run("PRAGMA user_version = 1;");
+
+      applyScuttleMigrations(db);
+
+      expect(
+        db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
+      ).toBe(2);
+      const indexes = db
+        .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .all()
+        .map((r) => r.name);
+      expect(indexes).toContain("idx_threads_non_idle");
     } finally {
       db.close();
     }
@@ -106,7 +130,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(1);
+      ).toBe(2);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);

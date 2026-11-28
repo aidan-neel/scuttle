@@ -32,6 +32,7 @@ export interface AgentSlice {
   readonly threadDelegations: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>;
   readonly threadDelegationEpochs: Readonly<Record<string, number>>;
   readonly pushedDelegationIds: ReadonlySet<string>;
+  readonly deletedThreadIds: ReadonlySet<string>;
 }
 
 export const countNeedsYou = (issues: ReadonlyArray<AgentIssue>): number => {
@@ -115,27 +116,39 @@ export const mergeDelegationLink = (
   if (existing === undefined) return incoming;
   const existingTerminal = isTerminalDelegationStatus(existing.status);
   const incomingTerminal = isTerminalDelegationStatus(incoming.status);
-  if (existingTerminal && !incomingTerminal) return existing;
-  return incoming;
+  if (!existingTerminal && incomingTerminal) return incoming;
+  return existing;
 };
 
 export const mergeThreadDelegations = (
   existing: ReadonlyArray<AgentDelegation> | undefined,
   incoming: ReadonlyArray<AgentDelegation>,
   pushedDelegationIds: ReadonlySet<string>,
+  deletedThreadIds: ReadonlySet<string>,
 ): ReadonlyArray<AgentDelegation> => {
+  const filteredIncoming =
+    deletedThreadIds.size === 0
+      ? incoming
+      : incoming.filter(
+          (item) =>
+            !deletedThreadIds.has(item.parentThreadId) && !deletedThreadIds.has(item.childThreadId),
+        );
   if (existing === undefined || existing.length === 0 || pushedDelegationIds.size === 0) {
-    return incoming;
+    return filteredIncoming;
   }
   const existingById = new Map(existing.map((item) => [item.id, item]));
   const incomingIds = new Set<string>();
-  const mergedIncoming = incoming.map((item) => {
+  const mergedIncoming = filteredIncoming.map((item) => {
     incomingIds.add(item.id);
     if (!pushedDelegationIds.has(item.id)) return item;
     return mergeDelegation(existingById.get(item.id), item);
   });
   const preservedPushed = existing.filter(
-    (item) => !incomingIds.has(item.id) && pushedDelegationIds.has(item.id),
+    (item) =>
+      !incomingIds.has(item.id) &&
+      pushedDelegationIds.has(item.id) &&
+      !deletedThreadIds.has(item.parentThreadId) &&
+      !deletedThreadIds.has(item.childThreadId),
   );
   return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
 };
@@ -144,17 +157,29 @@ export const mergeDelegationLinks = (
   existing: ReadonlyArray<DelegationLink>,
   incoming: ReadonlyArray<DelegationLink>,
   pushedDelegationIds: ReadonlySet<string>,
+  deletedThreadIds: ReadonlySet<string>,
 ): ReadonlyArray<DelegationLink> => {
-  if (existing.length === 0 || pushedDelegationIds.size === 0) return incoming;
+  const filteredIncoming =
+    deletedThreadIds.size === 0
+      ? incoming
+      : incoming.filter(
+          (link) =>
+            !deletedThreadIds.has(link.parentThreadId) && !deletedThreadIds.has(link.childThreadId),
+        );
+  if (existing.length === 0 || pushedDelegationIds.size === 0) return filteredIncoming;
   const existingById = new Map(existing.map((link) => [link.delegationId, link]));
   const incomingIds = new Set<string>();
-  const mergedIncoming = incoming.map((link) => {
+  const mergedIncoming = filteredIncoming.map((link) => {
     incomingIds.add(link.delegationId);
     if (!pushedDelegationIds.has(link.delegationId)) return link;
     return mergeDelegationLink(existingById.get(link.delegationId), link);
   });
   const preservedPushed = existing.filter(
-    (link) => !incomingIds.has(link.delegationId) && pushedDelegationIds.has(link.delegationId),
+    (link) =>
+      !incomingIds.has(link.delegationId) &&
+      pushedDelegationIds.has(link.delegationId) &&
+      !deletedThreadIds.has(link.parentThreadId) &&
+      !deletedThreadIds.has(link.childThreadId),
   );
   return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
 };
@@ -212,6 +237,41 @@ export const removeAgents = (
         : slice.issueActivities,
   };
 };
+
+export const delegationLinksLoaded = (
+  slice: AgentSlice,
+  links: ReadonlyArray<DelegationLink>,
+  syncEpoch: number,
+): Pick<AgentSlice, "delegationLinks" | "delegationLinksEpoch"> => ({
+  delegationLinks: mergeDelegationLinks(
+    slice.delegationLinks,
+    links,
+    slice.pushedDelegationIds,
+    slice.deletedThreadIds,
+  ),
+  delegationLinksEpoch: syncEpoch,
+});
+
+export const threadDelegationsLoaded = (
+  slice: AgentSlice,
+  threadId: string,
+  delegations: ReadonlyArray<AgentDelegation>,
+  syncEpoch: number,
+): Pick<AgentSlice, "threadDelegations" | "threadDelegationEpochs"> => ({
+  threadDelegations: {
+    ...slice.threadDelegations,
+    [threadId]: mergeThreadDelegations(
+      slice.threadDelegations[threadId],
+      delegations,
+      slice.pushedDelegationIds,
+      slice.deletedThreadIds,
+    ),
+  },
+  threadDelegationEpochs: {
+    ...slice.threadDelegationEpochs,
+    [threadId]: syncEpoch,
+  },
+});
 
 export const agentDetailLoaded = (
   slice: AgentSlice,
@@ -346,11 +406,15 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
         event.threadId,
       );
       const threadDelegationEpochs = removeKey(base.threadDelegationEpochs, event.threadId);
+      const deletedThreadIds = base.deletedThreadIds.has(event.threadId)
+        ? base.deletedThreadIds
+        : new Set([...base.deletedThreadIds, event.threadId]);
       if (
         base === slice &&
         delegationLinks === base.delegationLinks &&
         threadDelegations === base.threadDelegations &&
-        threadDelegationEpochs === base.threadDelegationEpochs
+        threadDelegationEpochs === base.threadDelegationEpochs &&
+        deletedThreadIds === base.deletedThreadIds
       ) {
         return slice;
       }
@@ -359,6 +423,7 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
         delegationLinks,
         threadDelegations,
         threadDelegationEpochs,
+        deletedThreadIds,
       };
     }
     default:

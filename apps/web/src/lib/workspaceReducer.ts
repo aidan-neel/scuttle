@@ -23,9 +23,9 @@ import {
   agentDetailLoaded,
   applyAgentEvent,
   countNeedsYou,
-  mergeDelegationLinks,
-  mergeThreadDelegations,
+  delegationLinksLoaded,
   removeKey,
+  threadDelegationsLoaded,
 } from "./agentState.ts";
 import { upsertById, upsertByUpdatedAtDesc } from "./collections.ts";
 import {
@@ -136,6 +136,7 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   threadDelegations: {},
   threadDelegationEpochs: {},
   pushedDelegationIds: new Set<string>(),
+  deletedThreadIds: new Set<string>(),
   branchesByProject: {},
   selectedProjectId: null,
   activeThreadId: null,
@@ -412,6 +413,8 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         syncEpoch: state.syncEpoch + 1,
         pushedDelegationIds:
           state.pushedDelegationIds.size === 0 ? state.pushedDelegationIds : new Set<string>(),
+        deletedThreadIds:
+          state.deletedThreadIds.size === 0 ? state.deletedThreadIds : new Set<string>(),
       };
     case "selectProject":
       return { ...state, selectedProjectId: action.projectId };
@@ -445,34 +448,25 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       };
     case "delegationLinksLoaded":
       if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
-      return {
-        ...state,
-        delegationLinks: mergeDelegationLinks(
-          state.delegationLinks,
-          action.links,
-          state.pushedDelegationIds,
-        ),
-        delegationLinksEpoch: state.syncEpoch,
-      };
+      return { ...state, ...delegationLinksLoaded(state, action.links, state.syncEpoch) };
     case "threadDelegationsLoaded":
-      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
+      if (
+        (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) ||
+        state.deletedThreadIds.has(action.threadId)
+      ) {
+        return state;
+      }
       return {
         ...state,
-        threadDelegations: {
-          ...state.threadDelegations,
-          [action.threadId]: mergeThreadDelegations(
-            state.threadDelegations[action.threadId],
-            action.delegations,
-            state.pushedDelegationIds,
-          ),
-        },
-        threadDelegationEpochs: {
-          ...state.threadDelegationEpochs,
-          [action.threadId]: state.syncEpoch,
-        },
+        ...threadDelegationsLoaded(state, action.threadId, action.delegations, state.syncEpoch),
       };
     case "threadDetailLoaded":
-      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
+      if (
+        (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) ||
+        state.deletedThreadIds.has(action.detail.thread.id)
+      ) {
+        return state;
+      }
       return withLoadedThreadDetail(state, action.detail);
     case "agentDetailLoaded": {
       if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;

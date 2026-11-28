@@ -1,5 +1,3 @@
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,6 +16,7 @@ import * as EventBus from "./services/EventBus.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
+import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
@@ -26,6 +25,7 @@ import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
 import * as UsageService from "./services/UsageService.ts";
+import { buildStaticAssetCache, serveStaticFile } from "./staticAssets.ts";
 
 export interface ScuttleServerHandle {
   readonly host: string;
@@ -61,6 +61,7 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
   );
+  const identiconCacheLayer = IdenticonCacheService.layer.pipe(Layer.provide(configLayer));
   const skillLayer = SkillService.layer.pipe(Layer.provide(configLayer));
   const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
   const modelTierLayer = ModelTierService.layer.pipe(
@@ -118,6 +119,7 @@ export const makeAppLayer = (
     modelPerformanceLayer,
     healthLayer,
     attachmentLayer,
+    identiconCacheLayer,
     skillLayer,
     usageLayer,
     modelTierLayer,
@@ -141,139 +143,6 @@ const appendVaryHeader = (headers: Headers, token: string): void => {
   if (!existing.split(",").some((part) => part.trim().toLowerCase() === needle)) {
     headers.set("Vary", `${existing}, ${token}`);
   }
-};
-
-const INDEX_CACHE_MAX_BYTES = 256 * 1024;
-
-interface StaticAssetEntry {
-  readonly filePath: string;
-  readonly cacheControl?: string;
-}
-
-interface StaticAssetCache {
-  readonly rootDir: string;
-  readonly manifest: Map<string, StaticAssetEntry>;
-  readonly indexBytes: Uint8Array<ArrayBuffer> | null;
-  readonly indexFilePath: string | null;
-}
-
-const isWithinDir = (rootDir: string, targetPath: string): boolean =>
-  targetPath === rootDir || targetPath.startsWith(`${rootDir}${NodePath.sep}`);
-
-const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
-  let rootDir: string;
-  try {
-    rootDir = NodeFS.realpathSync(NodePath.resolve(webDistDir));
-    if (!NodeFS.statSync(rootDir).isDirectory()) return null;
-  } catch {
-    return null;
-  }
-  const manifest = new Map<string, StaticAssetEntry>();
-  const activeDirs = new Set<string>([rootDir]);
-  const walk = (dir: string, prefix: string): void => {
-    let entries: ReadonlyArray<NodeFS.Dirent>;
-    try {
-      entries = NodeFS.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const fullPath = NodePath.join(dir, entry.name);
-      const rel = `${prefix}/${entry.name}`;
-      let realPath = fullPath;
-      let isDir = entry.isDirectory();
-      let isFile = entry.isFile();
-      if (entry.isSymbolicLink()) {
-        try {
-          realPath = NodeFS.realpathSync(fullPath);
-          if (!isWithinDir(rootDir, realPath)) continue;
-          const stat = NodeFS.statSync(realPath);
-          isDir = stat.isDirectory();
-          isFile = stat.isFile();
-        } catch {
-          continue;
-        }
-      }
-      if (isDir) {
-        if (activeDirs.has(realPath)) continue;
-        activeDirs.add(realPath);
-        try {
-          walk(realPath, rel);
-        } finally {
-          activeDirs.delete(realPath);
-        }
-      } else if (isFile) {
-        const cacheControl = rel.startsWith("/assets/")
-          ? "public, max-age=31536000, immutable"
-          : rel === "/index.html"
-            ? "no-cache"
-            : undefined;
-        manifest.set(
-          rel,
-          cacheControl !== undefined
-            ? { filePath: realPath, cacheControl }
-            : { filePath: realPath },
-        );
-      }
-    }
-  };
-  walk(rootDir, "");
-
-  const indexEntry = manifest.get("/index.html");
-  let indexBytes: Uint8Array<ArrayBuffer> | null = null;
-  const indexFilePath = indexEntry?.filePath ?? null;
-  if (indexFilePath !== null) {
-    try {
-      const size = NodeFS.statSync(indexFilePath).size;
-      if (size <= INDEX_CACHE_MAX_BYTES) {
-        const buf = NodeFS.readFileSync(indexFilePath);
-        const copy = new Uint8Array(buf.byteLength);
-        copy.set(buf);
-        indexBytes = copy;
-      }
-    } catch {
-      // Fall back to Bun.file streaming if index.html read fails.
-    }
-  }
-  return { rootDir, manifest, indexBytes, indexFilePath };
-};
-
-const INDEX_HTML_HEADERS = {
-  "Cache-Control": "no-cache",
-  "Content-Type": "text/html; charset=utf-8",
-};
-
-const serveIndexFallback = (cache: StaticAssetCache): Response | null => {
-  if (cache.indexBytes !== null) {
-    return new Response(cache.indexBytes, { headers: INDEX_HTML_HEADERS });
-  }
-  return cache.indexFilePath !== null
-    ? new Response(Bun.file(cache.indexFilePath), { headers: INDEX_HTML_HEADERS })
-    : null;
-};
-
-const serveStaticFile = (cache: StaticAssetCache, pathname: string): Response | null => {
-  const safePath = pathname === "/" ? "/index.html" : pathname;
-  if (safePath.includes("..") || safePath.includes("\\")) {
-    const resolved = NodePath.resolve(cache.rootDir, `.${safePath}`);
-    if (resolved !== cache.rootDir && !resolved.startsWith(`${cache.rootDir}${NodePath.sep}`)) {
-      return new Response("Forbidden", { status: 403 });
-    }
-  }
-  if (safePath === "/index.html") {
-    const cachedIndex = serveIndexFallback(cache);
-    if (cachedIndex !== null) return cachedIndex;
-  }
-  const entry = cache.manifest.get(safePath);
-  if (entry !== undefined) {
-    if (entry.cacheControl !== undefined) {
-      return new Response(Bun.file(entry.filePath), {
-        headers: { "Cache-Control": entry.cacheControl },
-      });
-    }
-    return new Response(Bun.file(entry.filePath));
-  }
-  return serveIndexFallback(cache);
 };
 
 const isAllowedLocalOrigin = (origin: string | null): origin is string => {

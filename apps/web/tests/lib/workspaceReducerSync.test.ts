@@ -278,4 +278,79 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
     expect(state.threadDelegations["t-parent"]).toEqual([]);
     expect(state.delegationLinks).toEqual([]);
   });
+
+  test("same-epoch late delegation links preserve live WS transitions and thread.deleted blocks resurrection", () => {
+    const runningDel: AgentDelegation = {
+      id: AgentDelegationId.make("del-live"),
+      parentThreadId: ThreadId.make("t-parent"),
+      childThreadId: ThreadId.make("t-child-live"),
+      role: "medium",
+      kind: "task",
+      title: "Live task",
+      brief: "Do work",
+      modelSelection: DEFAULT_SELECTION,
+      status: "running",
+      bounceCount: 0,
+      maxBounces: 3,
+      createdAt: "2026-11-26T00:00:00.000Z",
+    };
+    const waitingDel: AgentDelegation = { ...runningDel, status: "waiting_parent", bounceCount: 1 };
+    const resumedDel: AgentDelegation = { ...waitingDel, status: "running" };
+    const makeLink = (status: AgentDelegation["status"]): DelegationLink => ({
+      delegationId: runningDel.id,
+      parentThreadId: runningDel.parentThreadId,
+      childThreadId: runningDel.childThreadId,
+      status,
+      title: runningDel.title,
+      role: runningDel.role,
+      providerId: runningDel.modelSelection.providerId,
+      model: runningDel.modelSelection.model,
+    });
+
+    // WS pushed waiting_parent, then a late same-epoch HTTP snapshot reports older running.
+    let state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: waitingDel },
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "delegationLinksLoaded",
+      links: [makeLink("running")],
+      syncEpoch: 0,
+    });
+    expect(state.delegationLinks[0]?.status).toBe("waiting_parent");
+
+    // WS then pushes resumed running, then a late same-epoch HTTP snapshot reports older waiting_parent.
+    state = reduceWorkspaceState(state, {
+      kind: "push",
+      event: { kind: "agent.delegation.upserted", delegation: resumedDel },
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "delegationLinksLoaded",
+      links: [makeLink("waiting_parent")],
+      syncEpoch: 0,
+    });
+    expect(state.delegationLinks[0]?.status).toBe("running");
+
+    // Deleting the child thread prevents same-epoch late HTTP snapshots from resurrecting it.
+    state = reduceWorkspaceState(state, {
+      kind: "push",
+      event: { kind: "thread.deleted", threadId: runningDel.childThreadId },
+    });
+    expect(state.delegationLinks).toEqual([]);
+    expect(state.threadDelegations["t-parent"]).toEqual([]);
+
+    state = reduceWorkspaceState(state, {
+      kind: "delegationLinksLoaded",
+      links: [makeLink("running")],
+      syncEpoch: 0,
+    });
+    state = reduceWorkspaceState(state, {
+      kind: "threadDelegationsLoaded",
+      threadId: "t-parent",
+      delegations: [resumedDel],
+      syncEpoch: 0,
+    });
+    expect(state.delegationLinks).toEqual([]);
+    expect(state.threadDelegations["t-parent"]).toEqual([]);
+  });
 });
