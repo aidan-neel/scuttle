@@ -199,35 +199,6 @@ const make = (options: ProviderServiceOptions = {}) =>
         ? serverConfigOpt.value.dataDir
         : ServerConfig.defaultServerConfig().dataDir;
 
-    const existingCols = new Set(
-      db
-        .query<{ readonly name: string }, []>("PRAGMA table_info(provider_configs)")
-        .all()
-        .map((c) => c.name),
-    );
-    for (const col of ["home_path", "shadow_home_path", "env_json", "acp_registry_json"]) {
-      if (!existingCols.has(col)) db.run(`ALTER TABLE provider_configs ADD COLUMN ${col} TEXT;`);
-    }
-
-    const now = new Date().toISOString();
-    const insertDefault = db.prepare(
-      `INSERT OR IGNORE INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    for (const c of defaultProviderConfigs()) {
-      insertDefault.run(
-        c.id,
-        c.kind,
-        c.name,
-        1,
-        c.binaryPath,
-        c.launchArgs,
-        c.defaultModel ?? null,
-        c.defaultEffort ?? null,
-        now,
-        now,
-      );
-    }
-
     const readConfigs = (): ReadonlyArray<ProviderConfig> =>
       db
         .query<ProviderConfigRow, []>(
@@ -239,8 +210,35 @@ const make = (options: ProviderServiceOptions = {}) =>
           return p ? [p] : [];
         });
 
+    let configs = readConfigs();
+    const existingIds = new Set(configs.map((c) => c.id));
+    const missingDefaults = defaultProviderConfigs().filter((c) => !existingIds.has(c.id));
+    if (missingDefaults.length > 0) {
+      const now = new Date().toISOString();
+      db.transaction(() => {
+        const insertDefault = db.prepare(
+          `INSERT OR IGNORE INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const c of missingDefaults) {
+          insertDefault.run(
+            c.id,
+            c.kind,
+            c.name,
+            1,
+            c.binaryPath,
+            c.launchArgs,
+            c.defaultModel ?? null,
+            c.defaultEffort ?? null,
+            now,
+            now,
+          );
+        }
+      })();
+      configs = readConfigs();
+    }
+
     const snapshots = new Map<string, ProviderSnapshot>();
-    for (const config of readConfigs()) snapshots.set(config.id, initialProbingSnapshot(config));
+    for (const config of configs) snapshots.set(config.id, initialProbingSnapshot(config));
 
     const allocateUniqueId = (prefix: string, nameOrSlug: string): string => {
       const suffix = slugify(nameOrSlug);

@@ -4,19 +4,21 @@ import {
   type ActivityKind,
   type ActivityStatus,
   ApprovalOption,
-  ModelSelection,
+  type ModelSelection,
   type PendingApproval,
   type Thread,
   type ThreadTurn,
   type TurnOrigin,
   type TurnStatus,
-  TurnUsage,
   UserInputAnswers,
   UserInputQuestion,
 } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { lookupEnum, parseModelSelection, parseTurnUsage, safeJsonParse } from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
+
+export { lookupEnum, safeJsonParse };
 
 export interface TurnRow {
   readonly id: string;
@@ -96,22 +98,6 @@ const ACTIVITY_STATUSES = {
   failed: "failed",
 } as const satisfies Record<ActivityStatus, ActivityStatus>;
 
-export const lookupEnum = <T>(
-  table: Readonly<Record<string, T>>,
-  value: string | null | undefined,
-): T | undefined =>
-  value !== null && value !== undefined && Object.hasOwn(table, value) ? table[value] : undefined;
-
-export const safeJsonParse = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-};
-
-export const decodeTurnUsage = Schema.decodeUnknownOption(TurnUsage);
-const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
 const decodeApprovalOptions = Schema.decodeUnknownOption(Schema.Array(ApprovalOption));
 const decodeUserInputQuestions = Schema.decodeUnknownOption(Schema.Array(UserInputQuestion));
 const decodeUserInputAnswers = Schema.decodeUnknownOption(UserInputAnswers);
@@ -161,11 +147,14 @@ export const rowToTurn = (
   fallbackModelSelection: ModelSelection,
   activities: ActivityItem[],
   approvals: PendingApproval[],
+  preparsedModelSelection?: ModelSelection,
 ): ThreadTurn => {
   const origin = lookupEnum(TURN_ORIGINS, row.origin);
   const status = lookupEnum(TURN_STATUSES, row.status) ?? "completed";
-  const msOpt = decodeModelSelection(safeJsonParse(row.model_selection_json));
-  const usageOpt = row.usage_json ? decodeTurnUsage(safeJsonParse(row.usage_json)) : null;
+  const modelSelection =
+    preparsedModelSelection ??
+    parseModelSelection(row.model_selection_json, fallbackModelSelection);
+  const usage = parseTurnUsage(row.usage_json);
   return {
     id: TurnId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
@@ -179,9 +168,9 @@ export const rowToTurn = (
     ...(row.completed_at ? { completedAt: row.completed_at } : {}),
     ...(row.duration_ms !== null ? { durationMs: row.duration_ms } : {}),
     ...(row.cost_usd > 0 ? { costUsd: row.cost_usd } : {}),
-    ...(usageOpt && usageOpt._tag === "Some" ? { usage: usageOpt.value } : {}),
+    ...(usage !== undefined ? { usage } : {}),
     ...(row.error ? { error: row.error } : {}),
-    modelSelection: msOpt._tag === "Some" ? msOpt.value : fallbackModelSelection,
+    modelSelection,
     activities,
     approvals,
   };
@@ -214,14 +203,25 @@ export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<
     approvalsByTurn.set(row.turn_id, list);
   }
 
-  return turnRows.map((row) =>
-    rowToTurn(
+  let lastModelSelectionJson: string | null = null;
+  let lastModelSelection = thread.modelSelection;
+  return turnRows.map((row) => {
+    let modelSelection: ModelSelection;
+    if (row.model_selection_json === lastModelSelectionJson) {
+      modelSelection = lastModelSelection;
+    } else {
+      modelSelection = parseModelSelection(row.model_selection_json, thread.modelSelection);
+      lastModelSelectionJson = row.model_selection_json;
+      lastModelSelection = modelSelection;
+    }
+    return rowToTurn(
       row,
       thread.modelSelection,
       activitiesByTurn.get(row.id) ?? [],
       approvalsByTurn.get(row.id) ?? [],
-    ),
-  );
+      modelSelection,
+    );
+  });
 };
 
 export const readTurnChildren = (

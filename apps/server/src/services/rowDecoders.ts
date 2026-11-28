@@ -1,0 +1,155 @@
+import type {
+  EffortLevel,
+  ModelSelection,
+  ProviderKind,
+  ThreadRuntime,
+  ThreadStatus,
+  TurnUsage,
+} from "@scuttle/contracts";
+import { ApprovalId, ProviderId } from "@scuttle/shared/ids";
+
+export const lookupEnum = <T>(
+  table: Readonly<Record<string, T>>,
+  value: string | null | undefined,
+): T | undefined =>
+  value !== null && value !== undefined && Object.hasOwn(table, value) ? table[value] : undefined;
+
+export const safeJsonParse = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const THREAD_RUNTIMES = {
+  local: "local",
+  worktree: "worktree",
+} as const satisfies Record<ThreadRuntime, ThreadRuntime>;
+
+export const PROVIDER_KINDS = {
+  claude: "claude",
+  codex: "codex",
+  antigravity: "antigravity",
+  opencode: "opencode",
+  copilot: "copilot",
+  "acp-registry": "acp-registry",
+} as const satisfies Record<ProviderKind, ProviderKind>;
+
+export const EFFORT_LEVELS = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "max",
+} as const satisfies Record<EffortLevel, EffortLevel>;
+
+export const FALLBACK_MODEL: ModelSelection = {
+  providerId: ProviderId.make("claude"),
+  providerKind: "claude",
+  model: "claude-opus-5-5",
+  effort: "high",
+};
+
+const IDLE_STATUS: ThreadStatus = { kind: "idle" };
+
+export const parseThreadStatus = (raw: string): ThreadStatus => {
+  if (raw === '{"kind":"idle"}') return IDLE_STATUS;
+  const parsed = safeJsonParse(raw);
+  if (!isRecord(parsed) || typeof parsed.kind !== "string") return IDLE_STATUS;
+  switch (parsed.kind) {
+    case "idle":
+      return IDLE_STATUS;
+    case "running":
+      if (
+        typeof parsed.startedAt === "string" &&
+        (parsed.phase === "thinking" || parsed.phase === "working")
+      ) {
+        return { kind: "running", startedAt: parsed.startedAt, phase: parsed.phase };
+      }
+      return IDLE_STATUS;
+    case "needs-input":
+      if (typeof parsed.approvalId === "string" && parsed.approvalId.length > 0) {
+        return { kind: "needs-input", approvalId: ApprovalId.make(parsed.approvalId) };
+      }
+      return IDLE_STATUS;
+    case "error":
+      if (typeof parsed.message === "string") {
+        return { kind: "error", message: parsed.message };
+      }
+      return IDLE_STATUS;
+    default:
+      return IDLE_STATUS;
+  }
+};
+
+const isOptionalNumber = (value: unknown): value is number | undefined =>
+  value === undefined || (typeof value === "number" && Number.isFinite(value));
+
+export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | undefined => {
+  if (!raw) return undefined;
+  const parsed = safeJsonParse(raw);
+  if (!isRecord(parsed)) return undefined;
+  const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, contextWindowTokens } =
+    parsed;
+  if (
+    typeof inputTokens !== "number" ||
+    !Number.isFinite(inputTokens) ||
+    typeof outputTokens !== "number" ||
+    !Number.isFinite(outputTokens) ||
+    !isOptionalNumber(cacheReadTokens) ||
+    !isOptionalNumber(cacheCreationTokens) ||
+    !isOptionalNumber(contextWindowTokens)
+  ) {
+    return undefined;
+  }
+  return {
+    inputTokens,
+    outputTokens,
+    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+    ...(cacheCreationTokens !== undefined ? { cacheCreationTokens } : {}),
+    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+  };
+};
+
+export const parseModelSelection = (raw: string, fallback: ModelSelection): ModelSelection => {
+  const parsed = safeJsonParse(raw);
+  if (!isRecord(parsed)) return fallback;
+  const { providerId, providerKind, model, effort } = parsed;
+  if (typeof providerId !== "string" || providerId.length === 0 || typeof model !== "string") {
+    return fallback;
+  }
+  const kind =
+    typeof providerKind === "string" ? lookupEnum(PROVIDER_KINDS, providerKind) : undefined;
+  if (kind === undefined) return fallback;
+  if (effort !== undefined) {
+    const parsedEffort = typeof effort === "string" ? lookupEnum(EFFORT_LEVELS, effort) : undefined;
+    if (parsedEffort === undefined) return fallback;
+    return {
+      providerId: ProviderId.make(providerId),
+      providerKind: kind,
+      model,
+      effort: parsedEffort,
+    };
+  }
+  return {
+    providerId: ProviderId.make(providerId),
+    providerKind: kind,
+    model,
+  };
+};
+
+export const parseStringArray = (raw: string): string[] => {
+  if (raw === "[]") return [];
+  const parsed = safeJsonParse(raw);
+  if (!Array.isArray(parsed)) return [];
+  const out: string[] = [];
+  for (const item of parsed) {
+    if (typeof item !== "string") return [];
+    out.push(item);
+  }
+  return out;
+};

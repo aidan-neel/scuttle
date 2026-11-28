@@ -1,30 +1,33 @@
 import type { Database } from "bun:sqlite";
 import {
   type ActivityItem,
-  type EffortLevel,
   type InteractionMode,
   type ModelSelection,
   type PendingApproval,
-  type ProviderKind,
   type RuntimeMode,
   type Thread,
   ThreadAttachment,
-  type ThreadRuntime,
-  ThreadStatus,
   type ThreadTurn,
 } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import {
+  EFFORT_LEVELS,
+  PROVIDER_KINDS,
+  THREAD_RUNTIMES,
+  lookupEnum,
+  parseModelSelection,
+  parseThreadStatus,
+  parseTurnUsage,
+  safeJsonParse,
+} from "./rowDecoders.ts";
+import {
   type ActivityRow,
   type ApprovalRow,
-  decodeTurnUsage,
-  lookupEnum,
   readTurnChildren,
   rowToActivity,
   rowToApproval,
   rowToTurn as baseRowToTurn,
-  safeJsonParse,
   type TurnRow as BaseTurnRow,
 } from "./turnQueries.ts";
 
@@ -48,8 +51,15 @@ export const rowToTurn = (
   fallbackModelSelection: ModelSelection,
   activities: ActivityItem[],
   approvals: PendingApproval[],
+  preparsedModelSelection?: ModelSelection,
 ): ThreadTurn => {
-  const base = baseRowToTurn(row, fallbackModelSelection, activities, approvals);
+  const base = baseRowToTurn(
+    row,
+    fallbackModelSelection,
+    activities,
+    approvals,
+    preparsedModelSelection,
+  );
   const attOpt = row.attachments_json
     ? decodeAttachments(safeJsonParse(row.attachments_json))
     : null;
@@ -106,14 +116,25 @@ export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<
     approvalsByTurn.set(row.turn_id, list);
   }
 
-  return turnRows.map((row) =>
-    rowToTurn(
+  let lastModelSelectionJson: string | null = null;
+  let lastModelSelection = thread.modelSelection;
+  return turnRows.map((row) => {
+    let modelSelection: ModelSelection;
+    if (row.model_selection_json === lastModelSelectionJson) {
+      modelSelection = lastModelSelection;
+    } else {
+      modelSelection = parseModelSelection(row.model_selection_json, thread.modelSelection);
+      lastModelSelectionJson = row.model_selection_json;
+      lastModelSelection = modelSelection;
+    }
+    return rowToTurn(
       row,
       thread.modelSelection,
       activitiesByTurn.get(row.id) ?? [],
       approvalsByTurn.get(row.id) ?? [],
-    ),
-  );
+      modelSelection,
+    );
+  });
 };
 
 export const readTurnById = (
@@ -155,28 +176,6 @@ export interface ThreadRow {
   readonly updated_at: string;
 }
 
-const RUNTIMES = {
-  local: "local",
-  worktree: "worktree",
-} as const satisfies Record<ThreadRuntime, ThreadRuntime>;
-
-const PROVIDER_KINDS = {
-  claude: "claude",
-  codex: "codex",
-  antigravity: "antigravity",
-  opencode: "opencode",
-  copilot: "copilot",
-  "acp-registry": "acp-registry",
-} as const satisfies Record<ProviderKind, ProviderKind>;
-
-const EFFORT_LEVELS = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-  xhigh: "xhigh",
-  max: "max",
-} as const satisfies Record<EffortLevel, EffortLevel>;
-
 const RUNTIME_MODES = {
   auto: "auto",
   "approval-required": "approval-required",
@@ -188,18 +187,14 @@ const INTERACTION_MODES = {
   plan: "plan",
 } as const satisfies Record<InteractionMode, InteractionMode>;
 
-const decodeThreadStatus = Schema.decodeUnknownOption(ThreadStatus);
-
 export const rowToThread = (row: ThreadRow): Thread => {
-  const runtime = lookupEnum(RUNTIMES, row.runtime) ?? "local";
+  const runtime = lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local";
   const providerKind = lookupEnum(PROVIDER_KINDS, row.provider_kind) ?? "claude";
   const effort = lookupEnum(EFFORT_LEVELS, row.effort);
   const runtimeMode = lookupEnum(RUNTIME_MODES, row.runtime_mode) ?? "auto";
   const interactionMode = lookupEnum(INTERACTION_MODES, row.interaction_mode) ?? "default";
-  const statusOpt = decodeThreadStatus(safeJsonParse(row.status_json));
-  const lastUsageOpt = row.last_usage_json
-    ? decodeTurnUsage(safeJsonParse(row.last_usage_json))
-    : null;
+  const status = parseThreadStatus(row.status_json);
+  const lastUsage = parseTurnUsage(row.last_usage_json);
 
   return {
     id: ThreadId.make(row.id),
@@ -218,13 +213,13 @@ export const rowToThread = (row: ThreadRow): Thread => {
     },
     runtimeMode,
     interactionMode,
-    status: statusOpt._tag === "Some" ? statusOpt.value : { kind: "idle" },
+    status,
     ...(typeof row.cost_usd === "number" && row.cost_usd > 0 ? { costUsd: row.cost_usd } : {}),
     ...(row.settled_at ? { settledAt: row.settled_at } : {}),
     ...(row.provider_session_id ? { providerSessionId: row.provider_session_id } : {}),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     ...(row.active_summary ? { activeSummary: row.active_summary } : {}),
-    ...(lastUsageOpt && lastUsageOpt._tag === "Some" ? { lastUsage: lastUsageOpt.value } : {}),
+    ...(lastUsage !== undefined ? { lastUsage } : {}),
     ...(typeof row.compact_at_tokens === "number" && row.compact_at_tokens > 0
       ? { compactAtTokens: row.compact_at_tokens }
       : {}),
@@ -284,27 +279,67 @@ export const updateThreadContextHash = (
 };
 
 export const recoverInterruptedThreads = (db: Database): void => {
+  const hasRunningTurns =
+    db
+      .query<{ readonly present: number }, []>(
+        "SELECT 1 AS present FROM turns WHERE status = 'running' LIMIT 1",
+      )
+      .get() !== null;
+  const hasRunningActivities =
+    db
+      .query<{ readonly present: number }, []>(
+        "SELECT 1 AS present FROM activities WHERE status = 'running' LIMIT 1",
+      )
+      .get() !== null;
+  const hasPendingApprovals =
+    db
+      .query<{ readonly present: number }, []>(
+        "SELECT 1 AS present FROM approvals WHERE status = 'pending' LIMIT 1",
+      )
+      .get() !== null;
+  const hasNonIdleThreads =
+    db
+      .query<{ readonly present: number }, []>(
+        `SELECT 1 AS present FROM threads
+         WHERE status_json != '{"kind":"idle"}'
+           AND (status_json LIKE '%"running"%' OR status_json LIKE '%"needs-input"%')
+         LIMIT 1`,
+      )
+      .get() !== null;
+  if (!hasRunningTurns && !hasRunningActivities && !hasPendingApprovals && !hasNonIdleThreads) {
+    return;
+  }
   const now = new Date().toISOString();
-  db.query(
-    `UPDATE turns
-     SET status = 'interrupted', completed_at = COALESCE(completed_at, ?), error = COALESCE(error, 'Server restarted while running')
-     WHERE status = 'running'`,
-  ).run(now);
-  db.query(
-    `UPDATE activities
-     SET status = 'failed', completed_at = COALESCE(completed_at, ?)
-     WHERE status = 'running'`,
-  ).run(now);
-  db.query(
-    `UPDATE approvals
-     SET status = 'resolved'
-     WHERE status = 'pending'`,
-  ).run();
-  db.query(
-    `UPDATE threads
-     SET status_json = ?
-     WHERE status_json LIKE '%"running"%' OR status_json LIKE '%"needs-input"%'`,
-  ).run(JSON.stringify({ kind: "idle" }));
+  db.transaction(() => {
+    if (hasRunningTurns) {
+      db.query(
+        `UPDATE turns
+         SET status = 'interrupted', completed_at = COALESCE(completed_at, ?), error = COALESCE(error, 'Server restarted while running')
+         WHERE status = 'running'`,
+      ).run(now);
+    }
+    if (hasRunningActivities) {
+      db.query(
+        `UPDATE activities
+         SET status = 'failed', completed_at = COALESCE(completed_at, ?)
+         WHERE status = 'running'`,
+      ).run(now);
+    }
+    if (hasPendingApprovals) {
+      db.query(
+        `UPDATE approvals
+         SET status = 'resolved'
+         WHERE status = 'pending'`,
+      ).run();
+    }
+    if (hasNonIdleThreads) {
+      db.query(
+        `UPDATE threads
+         SET status_json = ?
+         WHERE status_json LIKE '%"running"%' OR status_json LIKE '%"needs-input"%'`,
+      ).run('{"kind":"idle"}');
+    }
+  })();
 };
 
 export const TITLE_LIMIT = 72;

@@ -44,9 +44,29 @@ export const parseSkillFrontmatter = (
   };
 };
 
+const HEADER_READ_BYTES = 4096;
+
+const readSkillHeader = (skillPath: string): string => {
+  const fd = NodeFS.openSync(skillPath, "r");
+  try {
+    const buf = Buffer.allocUnsafe(HEADER_READ_BYTES);
+    const bytesRead = NodeFS.readSync(fd, buf, 0, HEADER_READ_BYTES, 0);
+    const prefix = buf.toString("utf8", 0, bytesRead);
+    if (bytesRead < HEADER_READ_BYTES || !prefix.startsWith("---")) {
+      return prefix;
+    }
+    const firstBreak = prefix.indexOf("\n");
+    if (firstBreak !== -1 && prefix.indexOf("\n---", firstBreak) !== -1) {
+      return prefix;
+    }
+  } finally {
+    NodeFS.closeSync(fd);
+  }
+  return NodeFS.readFileSync(skillPath, "utf8");
+};
+
 export const scanVendoredSkills = (skillsRoot: string): ReadonlyArray<ScuttleSkill> => {
   const skillsDir = NodePath.join(skillsRoot, "skills");
-  if (!NodeFS.existsSync(skillsDir)) return [];
   let entries: ReadonlyArray<NodeFS.Dirent>;
   try {
     entries = NodeFS.readdirSync(skillsDir, { withFileTypes: true });
@@ -58,9 +78,8 @@ export const scanVendoredSkills = (skillsRoot: string): ReadonlyArray<ScuttleSki
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
     const id = entry.name;
     const skillPath = NodePath.join(skillsDir, id, "SKILL.md");
-    if (!NodeFS.existsSync(skillPath)) continue;
     try {
-      const content = NodeFS.readFileSync(skillPath, "utf8");
+      const content = readSkillHeader(skillPath);
       const meta = parseSkillFrontmatter(content, id);
       result.push({
         id,
@@ -72,7 +91,7 @@ export const scanVendoredSkills = (skillsRoot: string): ReadonlyArray<ScuttleSki
         hidden: meta.hidden,
       });
     } catch {
-      // Skip unreadable skill files.
+      // Skip missing or unreadable skill files.
     }
   }
   return result.toSorted((a, b) => a.id.localeCompare(b.id));
@@ -190,13 +209,19 @@ export class SkillService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
-  const cached = getCachedVendoredSkills(config.skillsRoot);
+  let cached: ReadonlyArray<ScuttleSkill> | undefined;
+  const getSkills = (): ReadonlyArray<ScuttleSkill> => {
+    cached ??= getCachedVendoredSkills(config.skillsRoot);
+    return cached;
+  };
 
   return {
     skillsRoot: config.skillsRoot,
-    list: () => Effect.succeed(cached),
-    getDetail: (id: string, file?: string) => Effect.succeed(readSkillDetail(cached, id, file)),
-    resolveInvocation: (prompt: string) => Effect.succeed(matchSkillInvocation(cached, prompt)),
+    list: () => Effect.sync(getSkills),
+    getDetail: (id: string, file?: string) =>
+      Effect.sync(() => readSkillDetail(getSkills(), id, file)),
+    resolveInvocation: (prompt: string) =>
+      Effect.sync(() => matchSkillInvocation(getSkills(), prompt)),
   };
 });
 

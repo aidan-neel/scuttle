@@ -1,25 +1,24 @@
 import type { Database } from "bun:sqlite";
-import {
-  type AgentDelegation,
+import type {
+  AgentDelegation,
   AgentDelegationKind,
-  type AgentDelegationQuestion,
+  AgentDelegationQuestion,
   AgentDelegationQuestionKind,
   AgentDelegationQuestionStatus,
   AgentDelegationStatus,
   AgentModelRole,
-  type DelegationLink,
-  ModelSelection,
+  DelegationLink,
 } from "@scuttle/contracts";
 import {
   AgentDelegationId,
   AgentDelegationQuestionId,
   AgentId,
   AgentIssueId,
-  ProviderId,
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
-import * as Schema from "effect/Schema";
+import { migrateLegacyDelegationTables } from "../../persistence/legacyDelegationMigration.ts";
+import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
 
 export {
   deleteIssueRow,
@@ -77,34 +76,51 @@ interface QuestionRow {
   readonly answered_at: string | null;
 }
 
-const decodeRole = Schema.decodeUnknownOption(AgentModelRole);
-const decodeKind = Schema.decodeUnknownOption(AgentDelegationKind);
-const decodeStatus = Schema.decodeUnknownOption(AgentDelegationStatus);
-const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
-const decodeQuestionKind = Schema.decodeUnknownOption(AgentDelegationQuestionKind);
-const decodeQuestionStatus = Schema.decodeUnknownOption(AgentDelegationQuestionStatus);
+const AGENT_MODEL_ROLES = {
+  nano: "nano",
+  small: "small",
+  medium: "medium",
+  large: "large",
+  xlarge: "xlarge",
+  max: "max",
+  design: "design",
+  agent: "agent",
+  workhorse: "workhorse",
+  review: "review",
+  fast: "fast",
+} as const satisfies Record<AgentModelRole, AgentModelRole>;
 
-const FALLBACK_MODEL: ModelSelection = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude",
-  model: "claude-opus-5-5",
-  effort: "high",
-};
+const DELEGATION_KINDS = {
+  task: "task",
+  pr: "pr",
+  review: "review",
+  issue: "issue",
+} as const satisfies Record<AgentDelegationKind, AgentDelegationKind>;
 
-const safeJsonParse = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-};
+const DELEGATION_STATUSES = {
+  running: "running",
+  waiting_parent: "waiting_parent",
+  completed: "completed",
+  failed: "failed",
+  canceled: "canceled",
+} as const satisfies Record<AgentDelegationStatus, AgentDelegationStatus>;
+
+const QUESTION_KINDS = {
+  missing_context: "missing_context",
+  test_failure: "test_failure",
+  unexpected_error: "unexpected_error",
+  plan_conflict: "plan_conflict",
+  other: "other",
+} as const satisfies Record<AgentDelegationQuestionKind, AgentDelegationQuestionKind>;
+
+const QUESTION_STATUSES = {
+  pending: "pending",
+  answered: "answered",
+  failed: "failed",
+  canceled: "canceled",
+} as const satisfies Record<AgentDelegationQuestionStatus, AgentDelegationQuestionStatus>;
 
 const migratedDatabases = new WeakSet<Database>();
-const columnIsNotNull = (db: Database, table: string, column: string): boolean =>
-  db
-    .query<{ readonly name: string; readonly notnull: number }, []>(`PRAGMA table_info(${table})`)
-    .all()
-    .some((col) => col.name === column && col.notnull === 1);
 
 const DELEGATION_COLS =
   "id, agent_id, parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
@@ -113,40 +129,13 @@ const QUESTION_COLS =
 
 export const ensureDelegationSchema = (db: Database): void => {
   if (migratedDatabases.has(db)) return;
-  const migrateDelegations = columnIsNotNull(db, "agent_delegations", "agent_id");
-  const migrateQuestions = columnIsNotNull(db, "agent_delegation_questions", "agent_id");
-  if (migrateDelegations || migrateQuestions) {
-    const fkEnabled =
-      db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys ===
-      1;
-    if (fkEnabled) db.run("PRAGMA foreign_keys = OFF;");
-    try {
-      db.transaction(() => {
-        if (migrateDelegations) {
-          db.run(`
-            CREATE TABLE agent_delegations_next (id TEXT PRIMARY KEY NOT NULL, agent_id TEXT REFERENCES agents(id) ON DELETE CASCADE, parent_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, child_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, role TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, brief TEXT NOT NULL, model_selection_json TEXT NOT NULL, status TEXT NOT NULL, bounce_count INTEGER NOT NULL DEFAULT 0, max_bounces INTEGER NOT NULL DEFAULT 3, issue_id TEXT REFERENCES agent_issues(id) ON DELETE SET NULL, pr_url TEXT, result_summary TEXT, parent_notified_at TEXT, created_at TEXT NOT NULL, completed_at TEXT);
-            INSERT INTO agent_delegations_next (${DELEGATION_COLS}) SELECT id, agent_id, parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, status, COALESCE(bounce_count, 0), COALESCE(max_bounces, 3), issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at FROM agent_delegations;
-            DROP TABLE agent_delegations;
-            ALTER TABLE agent_delegations_next RENAME TO agent_delegations;
-            CREATE INDEX IF NOT EXISTS idx_agent_delegations_agent_id ON agent_delegations(agent_id, created_at DESC);
-            CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_thread_id ON agent_delegations(child_thread_id);
-          `);
-        }
-        if (migrateQuestions) {
-          db.run(`
-            CREATE TABLE agent_delegation_questions_next (id TEXT PRIMARY KEY NOT NULL, delegation_id TEXT NOT NULL REFERENCES agent_delegations(id) ON DELETE CASCADE, agent_id TEXT REFERENCES agents(id) ON DELETE CASCADE, child_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, parent_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, parent_turn_id TEXT REFERENCES turns(id) ON DELETE SET NULL, kind TEXT NOT NULL DEFAULT 'other', question TEXT NOT NULL, attempted TEXT, context TEXT, status TEXT NOT NULL, answer TEXT, error TEXT, bounce_number INTEGER NOT NULL, created_at TEXT NOT NULL, answered_at TEXT);
-            INSERT INTO agent_delegation_questions_next (${QUESTION_COLS}) SELECT ${QUESTION_COLS} FROM agent_delegation_questions;
-            DROP TABLE agent_delegation_questions;
-            ALTER TABLE agent_delegation_questions_next RENAME TO agent_delegation_questions;
-            CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_delegation_id ON agent_delegation_questions(delegation_id, created_at ASC);
-            CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_agent_status ON agent_delegation_questions(agent_id, status, created_at ASC);
-          `);
-        }
-      })();
-    } finally {
-      if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");
-    }
+  const version =
+    db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+  if (version >= 1) {
+    migratedDatabases.add(db);
+    return;
   }
+  migrateLegacyDelegationTables(db);
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);
@@ -154,55 +143,45 @@ export const ensureDelegationSchema = (db: Database): void => {
   migratedDatabases.add(db);
 };
 
-const rowToDelegation = (row: DelegationRow): AgentDelegation => {
-  const roleOpt = decodeRole(row.role);
-  const kindOpt = decodeKind(row.kind);
-  const statusOpt = decodeStatus(row.status);
-  const modelOpt = decodeModelSelection(safeJsonParse(row.model_selection_json));
-  return {
-    id: AgentDelegationId.make(row.id),
-    ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
-    parentThreadId: ThreadId.make(row.parent_thread_id),
-    childThreadId: ThreadId.make(row.child_thread_id),
-    role: roleOpt._tag === "Some" ? roleOpt.value : "workhorse",
-    kind: kindOpt._tag === "Some" ? kindOpt.value : "task",
-    title: row.title,
-    brief: row.brief,
-    modelSelection: modelOpt._tag === "Some" ? modelOpt.value : FALLBACK_MODEL,
-    status: statusOpt._tag === "Some" ? statusOpt.value : "running",
-    bounceCount: row.bounce_count ?? 0,
-    maxBounces: row.max_bounces ?? 3,
-    ...(row.issue_id !== null ? { issueId: AgentIssueId.make(row.issue_id) } : {}),
-    ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
-    ...(row.result_summary !== null ? { resultSummary: row.result_summary } : {}),
-    ...(row.parent_notified_at !== null ? { parentNotifiedAt: row.parent_notified_at } : {}),
-    createdAt: row.created_at,
-    ...(row.completed_at !== null ? { completedAt: row.completed_at } : {}),
-  };
-};
+const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
+  id: AgentDelegationId.make(row.id),
+  ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
+  parentThreadId: ThreadId.make(row.parent_thread_id),
+  childThreadId: ThreadId.make(row.child_thread_id),
+  role: lookupEnum(AGENT_MODEL_ROLES, row.role) ?? "workhorse",
+  kind: lookupEnum(DELEGATION_KINDS, row.kind) ?? "task",
+  title: row.title,
+  brief: row.brief,
+  modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
+  status: lookupEnum(DELEGATION_STATUSES, row.status) ?? "running",
+  bounceCount: row.bounce_count ?? 0,
+  maxBounces: row.max_bounces ?? 3,
+  ...(row.issue_id !== null ? { issueId: AgentIssueId.make(row.issue_id) } : {}),
+  ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
+  ...(row.result_summary !== null ? { resultSummary: row.result_summary } : {}),
+  ...(row.parent_notified_at !== null ? { parentNotifiedAt: row.parent_notified_at } : {}),
+  createdAt: row.created_at,
+  ...(row.completed_at !== null ? { completedAt: row.completed_at } : {}),
+});
 
-const rowToQuestion = (row: QuestionRow): AgentDelegationQuestion => {
-  const kindOpt = decodeQuestionKind(row.kind);
-  const statusOpt = decodeQuestionStatus(row.status);
-  return {
-    id: AgentDelegationQuestionId.make(row.id),
-    delegationId: AgentDelegationId.make(row.delegation_id),
-    ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
-    childThreadId: ThreadId.make(row.child_thread_id),
-    parentThreadId: ThreadId.make(row.parent_thread_id),
-    ...(row.parent_turn_id !== null ? { parentTurnId: TurnId.make(row.parent_turn_id) } : {}),
-    kind: kindOpt._tag === "Some" ? kindOpt.value : "other",
-    question: row.question,
-    ...(row.attempted !== null ? { attempted: row.attempted } : {}),
-    ...(row.context !== null ? { context: row.context } : {}),
-    status: statusOpt._tag === "Some" ? statusOpt.value : "pending",
-    ...(row.answer !== null ? { answer: row.answer } : {}),
-    ...(row.error !== null ? { error: row.error } : {}),
-    bounceNumber: row.bounce_number,
-    createdAt: row.created_at,
-    ...(row.answered_at !== null ? { answeredAt: row.answered_at } : {}),
-  };
-};
+const rowToQuestion = (row: QuestionRow): AgentDelegationQuestion => ({
+  id: AgentDelegationQuestionId.make(row.id),
+  delegationId: AgentDelegationId.make(row.delegation_id),
+  ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
+  childThreadId: ThreadId.make(row.child_thread_id),
+  parentThreadId: ThreadId.make(row.parent_thread_id),
+  ...(row.parent_turn_id !== null ? { parentTurnId: TurnId.make(row.parent_turn_id) } : {}),
+  kind: lookupEnum(QUESTION_KINDS, row.kind) ?? "other",
+  question: row.question,
+  ...(row.attempted !== null ? { attempted: row.attempted } : {}),
+  ...(row.context !== null ? { context: row.context } : {}),
+  status: lookupEnum(QUESTION_STATUSES, row.status) ?? "pending",
+  ...(row.answer !== null ? { answer: row.answer } : {}),
+  ...(row.error !== null ? { error: row.error } : {}),
+  bounceNumber: row.bounce_number,
+  createdAt: row.created_at,
+  ...(row.answered_at !== null ? { answeredAt: row.answered_at } : {}),
+});
 
 const queryDelegations = (db: Database, sql: string, ...params: (string | number)[]) =>
   db
@@ -478,13 +457,32 @@ export const listPendingQuestionIdsByAgent = (
 
 export const recoverStaleDelegations = (db: Database): void => {
   ensureDelegationSchema(db);
+  const hasActiveDelegations =
+    db
+      .query<{ readonly present: number }, []>(
+        "SELECT 1 AS present FROM agent_delegations WHERE status IN ('running', 'waiting_parent') LIMIT 1",
+      )
+      .get() !== null;
+  const hasPendingQuestions =
+    db
+      .query<{ readonly present: number }, []>(
+        "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' LIMIT 1",
+      )
+      .get() !== null;
+  if (!hasActiveDelegations && !hasPendingQuestions) return;
   const now = new Date().toISOString();
-  db.prepare(
-    `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
-     WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`,
-  ).run(now);
-  db.prepare(
-    `UPDATE agent_delegation_questions SET status = 'canceled', error = COALESCE(error, 'Interrupted before parent answered'), answered_at = COALESCE(answered_at, ?)
-     WHERE status = 'pending' AND (NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.id = agent_delegation_questions.delegation_id AND d.status = 'waiting_parent') OR NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegation_questions.child_thread_id AND t.status = 'running'))`,
-  ).run(now);
+  db.transaction(() => {
+    if (hasActiveDelegations) {
+      db.prepare(
+        `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
+         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`,
+      ).run(now);
+    }
+    if (hasPendingQuestions) {
+      db.prepare(
+        `UPDATE agent_delegation_questions SET status = 'canceled', error = COALESCE(error, 'Interrupted before parent answered'), answered_at = COALESCE(answered_at, ?)
+         WHERE status = 'pending' AND (NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.id = agent_delegation_questions.delegation_id AND d.status = 'waiting_parent') OR NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegation_questions.child_thread_id AND t.status = 'running'))`,
+      ).run(now);
+    }
+  })();
 };

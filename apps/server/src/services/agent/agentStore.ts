@@ -3,13 +3,19 @@ import {
   type Agent,
   type AgentCheckIn,
   AgentModelStack,
-  IdenticonStyle,
-  ModelSelection,
-  ThreadRuntime,
+  type IdenticonStyle,
   type UpdateAgentInput,
 } from "@scuttle/contracts";
-import { AgentCheckInId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import { IDENTICON_STYLE_IDS } from "@scuttle/shared/identicon";
+import { AgentCheckInId, AgentId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import {
+  FALLBACK_MODEL,
+  THREAD_RUNTIMES,
+  lookupEnum,
+  parseModelSelection,
+  safeJsonParse,
+} from "../rowDecoders.ts";
 
 export {
   deleteMemoryRow,
@@ -57,25 +63,11 @@ interface CheckInRow {
   readonly created_at: string;
 }
 
-const decodeRuntime = Schema.decodeUnknownOption(ThreadRuntime);
-const decodeIdenticonStyle = Schema.decodeUnknownOption(IdenticonStyle);
-const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
+const IDENTICON_STYLES: Readonly<Record<string, IdenticonStyle>> = Object.fromEntries(
+  IDENTICON_STYLE_IDS.map((id) => [id, id]),
+);
+
 const decodeModelStack = Schema.decodeUnknownOption(AgentModelStack);
-
-const FALLBACK_MODEL: ModelSelection = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude",
-  model: "claude-opus-5-5",
-  effort: "high",
-};
-
-const safeJsonParse = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-};
 
 const normalizeModelStack = (raw: unknown): unknown => {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
@@ -92,23 +84,26 @@ const normalizeModelStack = (raw: unknown): unknown => {
   return normalized;
 };
 
+const parseModelStack = (raw: string): AgentModelStack => {
+  if (raw === "{}") return {};
+  const stackOpt = decodeModelStack(normalizeModelStack(safeJsonParse(raw)));
+  return stackOpt._tag === "Some" ? stackOpt.value : {};
+};
+
 const rowToAgent = (row: AgentJoinRow): Agent => {
-  const runtimeOpt = decodeRuntime(row.runtime);
-  const styleOpt = row.identicon_style !== null ? decodeIdenticonStyle(row.identicon_style) : null;
-  const modelOpt = decodeModelSelection(safeJsonParse(row.model_selection_json));
-  const stackOpt = decodeModelStack(normalizeModelStack(safeJsonParse(row.model_stack_json)));
+  const identiconStyle = lookupEnum(IDENTICON_STYLES, row.identicon_style);
   return {
     id: AgentId.make(row.id),
     projectId: ProjectId.make(row.project_id),
     projectName: row.project_name,
     projectPath: row.project_path,
     name: row.name,
-    ...(styleOpt !== null && styleOpt._tag === "Some" ? { identiconStyle: styleOpt.value } : {}),
+    ...(identiconStyle !== undefined ? { identiconStyle } : {}),
     purpose: row.purpose,
     primaryThreadId: ThreadId.make(row.primary_thread_id),
-    runtime: runtimeOpt._tag === "Some" ? runtimeOpt.value : "local",
-    modelSelection: modelOpt._tag === "Some" ? modelOpt.value : FALLBACK_MODEL,
-    modelStack: stackOpt._tag === "Some" ? stackOpt.value : {},
+    runtime: lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local",
+    modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
+    modelStack: parseModelStack(row.model_stack_json),
     instructionsMd: row.instructions_md,
     ...(row.check_in_interval_minutes !== null
       ? { checkInIntervalMinutes: row.check_in_interval_minutes }
@@ -135,7 +130,7 @@ const rowToCheckIn = (row: CheckInRow): AgentCheckIn => ({
   createdAt: row.created_at,
 });
 
-const AGENT_SELECT = `
+const AGENT_SELECT_SINGLE = `
   SELECT a.*, p.name AS project_name, p.path AS project_path,
          (SELECT COUNT(*) FROM agent_delegations d
           WHERE d.agent_id = a.id AND d.status IN ('running', 'waiting_parent')) AS active_delegation_count
@@ -143,22 +138,37 @@ const AGENT_SELECT = `
   JOIN projects p ON p.id = a.project_id
 `;
 
+const AGENT_LIST_SELECT = `
+  SELECT a.*, p.name AS project_name, p.path AS project_path,
+         COALESCE(dc.active_delegation_count, 0) AS active_delegation_count
+  FROM agents a
+  JOIN projects p ON p.id = a.project_id
+  LEFT JOIN (
+    SELECT agent_id, COUNT(*) AS active_delegation_count
+    FROM agent_delegations
+    WHERE status IN ('running', 'waiting_parent')
+    GROUP BY agent_id
+  ) dc ON dc.agent_id = a.id
+`;
+
 export const listAgents = (db: Database): ReadonlyArray<Agent> =>
   db
     .query<AgentJoinRow, []>(
-      `${AGENT_SELECT} ORDER BY a.pinned DESC, a.needs_attention DESC, a.updated_at DESC`,
+      `${AGENT_LIST_SELECT} ORDER BY a.pinned DESC, a.needs_attention DESC, a.updated_at DESC`,
     )
     .all()
     .map(rowToAgent);
 
 export const readAgentById = (db: Database, agentId: string): Agent | null => {
-  const row = db.query<AgentJoinRow, [string]>(`${AGENT_SELECT} WHERE a.id = ?`).get(agentId);
+  const row = db
+    .query<AgentJoinRow, [string]>(`${AGENT_SELECT_SINGLE} WHERE a.id = ?`)
+    .get(agentId);
   return row ? rowToAgent(row) : null;
 };
 
 export const readAgentByPrimaryThreadId = (db: Database, threadId: string): Agent | null => {
   const row = db
-    .query<AgentJoinRow, [string]>(`${AGENT_SELECT} WHERE a.primary_thread_id = ?`)
+    .query<AgentJoinRow, [string]>(`${AGENT_SELECT_SINGLE} WHERE a.primary_thread_id = ?`)
     .get(threadId);
   return row ? rowToAgent(row) : null;
 };

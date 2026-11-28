@@ -1,15 +1,15 @@
 import type { Database } from "bun:sqlite";
-import {
-  type AgentIssue,
-  type AgentIssueActivity,
+import type {
+  AgentIssue,
+  AgentIssueActivity,
   AgentIssueActivityKind,
-  type AgentIssueAssignee,
+  AgentIssueAssignee,
   AgentIssuePriority,
   AgentIssueState,
   IssueActorKind,
 } from "@scuttle/contracts";
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
-import * as Schema from "effect/Schema";
+import { lookupEnum, parseStringArray } from "../rowDecoders.ts";
 
 interface IssueRow {
   readonly id: string;
@@ -45,19 +45,38 @@ interface IssueActivityRow {
   readonly created_at: string;
 }
 
-const decodeIssueState = Schema.decodeUnknownOption(AgentIssueState);
-const decodeIssuePriority = Schema.decodeUnknownOption(AgentIssuePriority);
-const decodeActorKind = Schema.decodeUnknownOption(IssueActorKind);
-const decodeActivityKind = Schema.decodeUnknownOption(AgentIssueActivityKind);
-const decodeLabels = Schema.decodeUnknownOption(Schema.Array(Schema.String));
+const ISSUE_STATES = {
+  needs_you: "needs_you",
+  in_review: "in_review",
+  in_progress: "in_progress",
+  waiting: "waiting",
+  todo: "todo",
+  backlog: "backlog",
+  done: "done",
+  canceled: "canceled",
+} as const satisfies Record<AgentIssueState, AgentIssueState>;
 
-const safeJsonParse = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-};
+const ISSUE_PRIORITIES = {
+  urgent: "urgent",
+  high: "high",
+  normal: "normal",
+  low: "low",
+  none: "none",
+} as const satisfies Record<AgentIssuePriority, AgentIssuePriority>;
+
+const ISSUE_ACTOR_KINDS = {
+  user: "user",
+  agent: "agent",
+} as const satisfies Record<IssueActorKind, IssueActorKind>;
+
+const ISSUE_ACTIVITY_KINDS = {
+  comment: "comment",
+  created: "created",
+  state_changed: "state_changed",
+  assignee_changed: "assignee_changed",
+  priority_changed: "priority_changed",
+  updated: "updated",
+} as const satisfies Record<AgentIssueActivityKind, AgentIssueActivityKind>;
 
 const decodeAssignee = (kind: string, agentId: string | null): AgentIssueAssignee => {
   if (kind === "user") return { kind: "user" };
@@ -67,61 +86,62 @@ const decodeAssignee = (kind: string, agentId: string | null): AgentIssueAssigne
   return { kind: "unassigned" };
 };
 
-const ISSUE_SELECT = `
+const ISSUE_SELECT_SINGLE = `
   SELECT i.*,
          (SELECT COUNT(*) FROM agent_issue_activities act
           WHERE act.issue_id = i.id AND act.kind = 'comment') AS comment_count
   FROM agent_issues i
 `;
 
-const rowToIssue = (row: IssueRow): AgentIssue => {
-  const stateOpt = decodeIssueState(row.state);
-  const priorityOpt = decodeIssuePriority(row.priority);
-  const createdByOpt = decodeActorKind(row.created_by);
-  const labelsOpt = decodeLabels(safeJsonParse(row.labels_json));
-  return {
-    id: AgentIssueId.make(row.id),
-    agentId: AgentId.make(row.agent_id),
-    key: row.key,
-    title: row.title,
-    description: row.description,
-    state: stateOpt._tag === "Some" ? stateOpt.value : "backlog",
-    priority: priorityOpt._tag === "Some" ? priorityOpt.value : "normal",
-    assignee: decodeAssignee(row.assignee_kind, row.assignee_agent_id),
-    createdBy: createdByOpt._tag === "Some" ? createdByOpt.value : "user",
-    labels: labelsOpt._tag === "Some" ? [...labelsOpt.value] : [],
-    ...(row.due_date !== null ? { dueDate: row.due_date } : {}),
-    ...(row.related_issue_id !== null
-      ? { relatedIssueId: AgentIssueId.make(row.related_issue_id) }
-      : {}),
-    ...(typeof row.comment_count === "number" && row.comment_count > 0
-      ? { commentCount: row.comment_count }
-      : {}),
-    ...(row.external_url !== null ? { externalUrl: row.external_url } : {}),
-    ...(row.assigned_thread_id !== null
-      ? { assignedThreadId: ThreadId.make(row.assigned_thread_id) }
-      : {}),
-    ...(row.pr_number !== null ? { prNumber: row.pr_number } : {}),
-    ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-};
+const ISSUE_LIST_SELECT = `
+  SELECT i.*, COALESCE(cc.comment_count, 0) AS comment_count
+  FROM agent_issues i
+  LEFT JOIN (
+    SELECT issue_id, COUNT(*) AS comment_count
+    FROM agent_issue_activities
+    WHERE kind = 'comment'
+    GROUP BY issue_id
+  ) cc ON cc.issue_id = i.id
+`;
 
-const rowToActivity = (row: IssueActivityRow): AgentIssueActivity => {
-  const actorOpt = decodeActorKind(row.actor_kind);
-  const kindOpt = decodeActivityKind(row.kind);
-  return {
-    id: AgentIssueActivityId.make(row.id),
-    issueId: AgentIssueId.make(row.issue_id),
-    agentId: AgentId.make(row.agent_id),
-    actorKind: actorOpt._tag === "Some" ? actorOpt.value : "user",
-    ...(row.actor_agent_id !== null ? { actorAgentId: AgentId.make(row.actor_agent_id) } : {}),
-    kind: kindOpt._tag === "Some" ? kindOpt.value : "updated",
-    body: row.body,
-    createdAt: row.created_at,
-  };
-};
+const rowToIssue = (row: IssueRow): AgentIssue => ({
+  id: AgentIssueId.make(row.id),
+  agentId: AgentId.make(row.agent_id),
+  key: row.key,
+  title: row.title,
+  description: row.description,
+  state: lookupEnum(ISSUE_STATES, row.state) ?? "backlog",
+  priority: lookupEnum(ISSUE_PRIORITIES, row.priority) ?? "normal",
+  assignee: decodeAssignee(row.assignee_kind, row.assignee_agent_id),
+  createdBy: lookupEnum(ISSUE_ACTOR_KINDS, row.created_by) ?? "user",
+  labels: parseStringArray(row.labels_json),
+  ...(row.due_date !== null ? { dueDate: row.due_date } : {}),
+  ...(row.related_issue_id !== null
+    ? { relatedIssueId: AgentIssueId.make(row.related_issue_id) }
+    : {}),
+  ...(typeof row.comment_count === "number" && row.comment_count > 0
+    ? { commentCount: row.comment_count }
+    : {}),
+  ...(row.external_url !== null ? { externalUrl: row.external_url } : {}),
+  ...(row.assigned_thread_id !== null
+    ? { assignedThreadId: ThreadId.make(row.assigned_thread_id) }
+    : {}),
+  ...(row.pr_number !== null ? { prNumber: row.pr_number } : {}),
+  ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+const rowToActivity = (row: IssueActivityRow): AgentIssueActivity => ({
+  id: AgentIssueActivityId.make(row.id),
+  issueId: AgentIssueId.make(row.issue_id),
+  agentId: AgentId.make(row.agent_id),
+  actorKind: lookupEnum(ISSUE_ACTOR_KINDS, row.actor_kind) ?? "user",
+  ...(row.actor_agent_id !== null ? { actorAgentId: AgentId.make(row.actor_agent_id) } : {}),
+  kind: lookupEnum(ISSUE_ACTIVITY_KINDS, row.kind) ?? "updated",
+  body: row.body,
+  createdAt: row.created_at,
+});
 
 export const issueKeyPrefix = (projectName: string): string => {
   const cleaned = projectName
@@ -149,11 +169,13 @@ export const nextIssueKey = (db: Database, agentId: string, projectName: string)
 };
 
 export const listAllIssues = (db: Database): ReadonlyArray<AgentIssue> =>
-  db.query<IssueRow, []>(`${ISSUE_SELECT} ORDER BY i.updated_at DESC`).all().map(rowToIssue);
+  db.query<IssueRow, []>(`${ISSUE_LIST_SELECT} ORDER BY i.updated_at DESC`).all().map(rowToIssue);
 
 export const listIssues = (db: Database, agentId: string): ReadonlyArray<AgentIssue> =>
   db
-    .query<IssueRow, [string]>(`${ISSUE_SELECT} WHERE i.agent_id = ? ORDER BY i.updated_at DESC`)
+    .query<IssueRow, [string]>(
+      `${ISSUE_LIST_SELECT} WHERE i.agent_id = ? ORDER BY i.updated_at DESC`,
+    )
     .all(agentId)
     .map(rowToIssue);
 
@@ -163,7 +185,7 @@ export const listIssuesAssignedToAgent = (
 ): ReadonlyArray<AgentIssue> =>
   db
     .query<IssueRow, [string, string]>(
-      `${ISSUE_SELECT}
+      `${ISSUE_LIST_SELECT}
        WHERE i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?)
        ORDER BY i.updated_at DESC`,
     )
@@ -176,14 +198,14 @@ export const readIssueById = (
   issueId: string,
 ): AgentIssue | null => {
   const row = db
-    .query<IssueRow, [string, string]>(`${ISSUE_SELECT} WHERE i.id = ? AND i.agent_id = ?`)
+    .query<IssueRow, [string, string]>(`${ISSUE_SELECT_SINGLE} WHERE i.id = ? AND i.agent_id = ?`)
     .get(issueId, agentId);
   return row ? rowToIssue(row) : null;
 };
 
 export const readIssueByKey = (db: Database, agentId: string, key: string): AgentIssue | null => {
   const row = db
-    .query<IssueRow, [string, string]>(`${ISSUE_SELECT} WHERE i.key = ? AND i.agent_id = ?`)
+    .query<IssueRow, [string, string]>(`${ISSUE_SELECT_SINGLE} WHERE i.key = ? AND i.agent_id = ?`)
     .get(key, agentId);
   return row ? rowToIssue(row) : null;
 };

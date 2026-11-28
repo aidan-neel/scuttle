@@ -143,32 +143,121 @@ const appendVaryHeader = (headers: Headers, token: string): void => {
   }
 };
 
-const serveStaticFile = (webDistDir: string, pathname: string): Response | null => {
-  const safePath = pathname === "/" ? "/index.html" : pathname;
-  const resolved = NodePath.resolve(webDistDir, `.${safePath}`);
-  if (!resolved.startsWith(NodePath.resolve(webDistDir))) {
-    return new Response("Forbidden", { status: 403 });
+const INDEX_CACHE_MAX_BYTES = 256 * 1024;
+
+interface StaticAssetEntry {
+  readonly filePath: string;
+  readonly cacheControl?: string;
+}
+
+interface StaticAssetCache {
+  readonly rootDir: string;
+  readonly manifest: Map<string, StaticAssetEntry>;
+  readonly indexBytes: Uint8Array<ArrayBuffer> | null;
+  readonly indexFilePath: string | null;
+}
+
+const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
+  const rootDir = NodePath.resolve(webDistDir);
+  try {
+    if (!NodeFS.statSync(rootDir).isDirectory()) return null;
+  } catch {
+    return null;
   }
-  if (NodeFS.existsSync(resolved) && NodeFS.statSync(resolved).isFile()) {
-    if (safePath.startsWith("/assets/")) {
-      return new Response(Bun.file(resolved), {
-        headers: { "Cache-Control": "public, max-age=31536000, immutable" },
-      });
+  const manifest = new Map<string, StaticAssetEntry>();
+  const walk = (dir: string, prefix: string): void => {
+    let entries: ReadonlyArray<NodeFS.Dirent>;
+    try {
+      entries = NodeFS.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
     }
-    if (safePath === "/index.html") {
-      return new Response(Bun.file(resolved), {
-        headers: { "Cache-Control": "no-cache" },
-      });
+    for (const entry of entries) {
+      const fullPath = NodePath.join(dir, entry.name);
+      const rel = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(fullPath, rel);
+      } else if (entry.isFile()) {
+        const cacheControl = rel.startsWith("/assets/")
+          ? "public, max-age=31536000, immutable"
+          : rel === "/index.html"
+            ? "no-cache"
+            : undefined;
+        manifest.set(
+          rel,
+          cacheControl !== undefined
+            ? { filePath: fullPath, cacheControl }
+            : { filePath: fullPath },
+        );
+      }
     }
-    return new Response(Bun.file(resolved));
+  };
+  walk(rootDir, "");
+
+  const indexEntry = manifest.get("/index.html");
+  let indexBytes: Uint8Array<ArrayBuffer> | null = null;
+  const indexFilePath = indexEntry?.filePath ?? null;
+  if (indexFilePath !== null) {
+    try {
+      const size = NodeFS.statSync(indexFilePath).size;
+      if (size <= INDEX_CACHE_MAX_BYTES) {
+        const buf = NodeFS.readFileSync(indexFilePath);
+        const copy = new Uint8Array(buf.byteLength);
+        copy.set(buf);
+        indexBytes = copy;
+      }
+    } catch {
+      // Fall back to Bun.file streaming if index.html read fails.
+    }
   }
-  const indexHtml = NodePath.join(webDistDir, "index.html");
-  if (NodeFS.existsSync(indexHtml)) {
-    return new Response(Bun.file(indexHtml), {
-      headers: { "Cache-Control": "no-cache" },
+  return { rootDir, manifest, indexBytes, indexFilePath };
+};
+
+const serveIndexFallback = (cache: StaticAssetCache): Response | null => {
+  if (cache.indexBytes !== null) {
+    return new Response(cache.indexBytes, {
+      headers: {
+        "Cache-Control": "no-cache",
+        "Content-Type": "text/html; charset=utf-8",
+      },
+    });
+  }
+  if (cache.indexFilePath !== null) {
+    return new Response(Bun.file(cache.indexFilePath), {
+      headers: {
+        "Cache-Control": "no-cache",
+        "Content-Type": "text/html; charset=utf-8",
+      },
     });
   }
   return null;
+};
+
+const serveStaticFile = (cache: StaticAssetCache, pathname: string): Response | null => {
+  const safePath = pathname === "/" ? "/index.html" : pathname;
+  if (safePath.includes("..") || safePath.includes("\\")) {
+    const resolved = NodePath.resolve(cache.rootDir, `.${safePath}`);
+    if (resolved !== cache.rootDir && !resolved.startsWith(`${cache.rootDir}${NodePath.sep}`)) {
+      return new Response("Forbidden", { status: 403 });
+    }
+  }
+  if (safePath === "/index.html") {
+    const cachedIndex = serveIndexFallback(cache);
+    if (cachedIndex !== null) return cachedIndex;
+  }
+  const entry = cache.manifest.get(safePath);
+  if (entry !== undefined) {
+    if (entry.cacheControl !== undefined) {
+      return new Response(Bun.file(entry.filePath), {
+        headers: {
+          "Cache-Control": entry.cacheControl,
+          ...(safePath === "/index.html" ? { "Content-Type": "text/html; charset=utf-8" } : {}),
+        },
+      });
+    }
+    return new Response(Bun.file(entry.filePath));
+  }
+  return serveIndexFallback(cache);
 };
 
 const isAllowedLocalOrigin = (origin: string | null): origin is string => {
@@ -260,6 +349,8 @@ export const startScuttleServer = async (
   overrides?: Partial<ServerConfig.ServerConfigValues>,
 ): Promise<ScuttleServerHandle> => {
   const config = ServerConfig.defaultServerConfig(overrides);
+  const staticAssets =
+    config.webDistDir !== undefined ? buildStaticAssetCache(config.webDistDir) : null;
   const mcpRegistry = makeMcpSessionRegistry();
   const runtime = ManagedRuntime.make(makeAppLayer(config, undefined, undefined, mcpRegistry));
 
@@ -346,8 +437,8 @@ export const startScuttleServer = async (
         return withCors(Response.json({ error: "Not found" }, { status: 404 }), origin);
       }
 
-      if (config.webDistDir !== undefined) {
-        const staticResponse = serveStaticFile(config.webDistDir, url.pathname);
+      if (staticAssets !== null) {
+        const staticResponse = serveStaticFile(staticAssets, url.pathname);
         if (staticResponse !== null) {
           return staticResponse;
         }
