@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   computeListWindow,
   computeVariableListWindow,
+  shouldReuseWindow,
 } from "../../../src/components/shell/useListWindow.ts";
 
 function buildOffsets(heights: ReadonlyArray<number>, gap = 0): Float64Array {
@@ -184,5 +185,18 @@ describe("computeVariableListWindow", () => {
       paddingTop: 57,
       paddingBottom: 0,
     });
+  });
+});
+
+describe("shouldReuseWindow", () => {
+  test("reuses window while visible rows stay inside overscan buffer", () => {
+    expect(shouldReuseWindow({ startIndex: 0, endIndex: 14 }, 1, 8, 0, 14, 50, 6)).toBe(true);
+    expect(shouldReuseWindow({ startIndex: 0, endIndex: 14 }, 4, 12, 0, 18, 50, 6)).toBe(true);
+    expect(shouldReuseWindow({ startIndex: 0, endIndex: 14 }, 5, 13, 0, 19, 50, 6)).toBe(false);
+  });
+
+  test("re-windows when count shrinks below previous endIndex or span is oversized", () => {
+    expect(shouldReuseWindow({ startIndex: 0, endIndex: 24 }, 0, 6, 0, 12, 50, 6)).toBe(false);
+    expect(shouldReuseWindow({ startIndex: 0, endIndex: 20 }, 0, 6, 0, 12, 15, 6)).toBe(false);
   });
 });

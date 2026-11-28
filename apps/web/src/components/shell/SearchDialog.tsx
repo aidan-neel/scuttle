@@ -13,6 +13,22 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const THREAD_LIMIT = 12;
 
+const threadSearchCache = new WeakMap<Thread, string>();
+const agentSearchCache = new WeakMap<Agent, string>();
+const projectSearchCache = new WeakMap<Project, string>();
+
+function getCachedHaystack<T extends object>(
+  cache: WeakMap<T, string>,
+  item: T,
+  build: (item: T) => string,
+): string {
+  const cached = cache.get(item);
+  if (cached !== undefined) return cached;
+  const computed = build(item).toLowerCase();
+  cache.set(item, computed);
+  return computed;
+}
+
 interface SearchDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -56,26 +72,39 @@ function SearchDialogContent({
   const [activeIndex, setActiveIndex] = useState(0);
 
   const q = query.trim().toLowerCase();
-  const matchedAgents = agents.filter(
-    (a) =>
+  const matchedAgents =
+    q.length === 0
+      ? agents
+      : agents.filter((a) =>
+          getCachedHaystack(
+            agentSearchCache,
+            a,
+            (item) => `${item.name}\0${item.purpose}\0${item.projectName}`,
+          ).includes(q),
+        );
+  const matchedThreads: Thread[] = [];
+  for (const t of threads) {
+    if (agentThreadIds.has(t.id)) continue;
+    if (
       q.length === 0 ||
-      a.name.toLowerCase().includes(q) ||
-      a.purpose.toLowerCase().includes(q) ||
-      a.projectName.toLowerCase().includes(q),
-  );
-  const matchedThreads = threads
-    .filter(
-      (t) =>
-        !agentThreadIds.has(t.id) &&
-        (q.length === 0 ||
-          t.title.toLowerCase().includes(q) ||
-          t.projectName.toLowerCase().includes(q) ||
-          t.branch.toLowerCase().includes(q)),
-    )
-    .slice(0, THREAD_LIMIT);
-  const matchedProjects = projects.filter(
-    (p) => q.length === 0 || p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q),
-  );
+      getCachedHaystack(
+        threadSearchCache,
+        t,
+        (item) => `${item.title}\0${item.projectName}\0${item.branch}`,
+      ).includes(q)
+    ) {
+      matchedThreads.push(t);
+      if (matchedThreads.length >= THREAD_LIMIT) break;
+    }
+  }
+  const matchedProjects =
+    q.length === 0
+      ? projects
+      : projects.filter((p) =>
+          getCachedHaystack(projectSearchCache, p, (item) => `${item.name}\0${item.path}`).includes(
+            q,
+          ),
+        );
   const results: ReadonlyArray<Result> = [
     ...matchedAgents.map((agent): Result => ({ kind: "agent", agent })),
     ...matchedThreads.map((thread): Result => ({ kind: "thread", thread })),

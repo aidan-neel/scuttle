@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 const INITIAL_WINDOW = 24;
 
@@ -18,6 +18,30 @@ export interface UseListWindowOptions {
   readonly listRef: RefObject<HTMLElement | null>;
   readonly overscan?: number;
   readonly enabled?: boolean;
+}
+
+export function shouldReuseWindow(
+  prev: { readonly startIndex: number; readonly endIndex: number },
+  visibleStart: number,
+  visibleEnd: number,
+  targetStart: number,
+  targetEnd: number,
+  count: number,
+  overscan: number,
+): boolean {
+  if (prev.startIndex < 0 || prev.endIndex > count || prev.startIndex > prev.endIndex) {
+    return false;
+  }
+  const pad = Math.max(0, overscan);
+  const margin = pad >= 3 ? Math.max(1, Math.floor(pad / 3)) : 0;
+  const topCovered =
+    visibleStart >= prev.startIndex &&
+    (prev.startIndex === 0 || visibleStart >= prev.startIndex + margin);
+  const bottomCovered =
+    visibleEnd <= prev.endIndex && (prev.endIndex >= count || visibleEnd <= prev.endIndex - margin);
+  if (!topCovered || !bottomCovered) return false;
+  const maxSpan = targetEnd - targetStart + pad;
+  return prev.endIndex - prev.startIndex <= maxSpan;
 }
 
 export function computeListWindow(
@@ -119,8 +143,26 @@ export function useListWindow({
   enabled = true,
 }: UseListWindowOptions): ListWindow {
   const effectiveCount = rowHeights !== undefined ? Math.min(count, rowHeights.length) : count;
-  const offsets =
-    rowHeights !== undefined ? buildRowOffsets(rowHeights, effectiveCount, rowGap) : null;
+  const offsetsCacheRef = useRef<{
+    rowHeights: ReadonlyArray<number> | undefined;
+    effectiveCount: number;
+    rowGap: number;
+    offsets: Float64Array | null;
+  }>({ rowHeights: undefined, effectiveCount: -1, rowGap: -1, offsets: null });
+  if (
+    offsetsCacheRef.current.rowHeights !== rowHeights ||
+    offsetsCacheRef.current.effectiveCount !== effectiveCount ||
+    offsetsCacheRef.current.rowGap !== rowGap
+  ) {
+    offsetsCacheRef.current = {
+      rowHeights,
+      effectiveCount,
+      rowGap,
+      offsets:
+        rowHeights !== undefined ? buildRowOffsets(rowHeights, effectiveCount, rowGap) : null,
+    };
+  }
+  const offsets = offsetsCacheRef.current.offsets;
   const totalHeight = offsets !== null ? (offsets[effectiveCount] ?? 0) : 0;
 
   const [range, setRange] = useState(() => ({
@@ -134,61 +176,93 @@ export function useListWindow({
     const listEl = listRef.current;
     if (scrollEl === null || listEl === null) return;
 
-    const measure = () => {
-      const offset =
+    let cachedOffset = 0;
+    let cachedViewportHeight = 0;
+    const measureGeometry = () => {
+      cachedViewportHeight = scrollEl.clientHeight;
+      cachedOffset =
         listEl === scrollEl
           ? 0
           : listEl.getBoundingClientRect().top -
             scrollEl.getBoundingClientRect().top +
             scrollEl.scrollTop;
-      const next =
-        offsets !== null
-          ? computeVariableListWindow(
-              scrollEl.scrollTop,
-              scrollEl.clientHeight,
-              offset,
-              offsets,
-              totalHeight,
-              overscan,
-            )
-          : computeListWindow(
-              scrollEl.scrollTop,
-              scrollEl.clientHeight,
-              offset,
-              effectiveCount,
-              rowStride,
-              overscan,
-            );
-      setRange((p) =>
-        p.startIndex === next.startIndex && p.endIndex === next.endIndex
-          ? p
-          : { startIndex: next.startIndex, endIndex: next.endIndex },
-      );
     };
 
-    measure();
-    let frameId: number | null = null;
-    const onSchedule = () => {
-      if (frameId !== null) return;
-      frameId = requestAnimationFrame(() => {
-        frameId = null;
-        measure();
+    const updateWindow = (useHysteresis: boolean) => {
+      const scrollTop = scrollEl.scrollTop;
+      const visible =
+        offsets !== null
+          ? computeVariableListWindow(
+              scrollTop,
+              cachedViewportHeight,
+              cachedOffset,
+              offsets,
+              totalHeight,
+              0,
+            )
+          : computeListWindow(
+              scrollTop,
+              cachedViewportHeight,
+              cachedOffset,
+              effectiveCount,
+              rowStride,
+              0,
+            );
+      const pad = Math.max(0, overscan);
+      const targetStart = Math.max(0, Math.min(effectiveCount, visible.startIndex - pad));
+      const targetEnd = Math.max(targetStart, Math.min(effectiveCount, visible.endIndex + pad));
+      setRange((p) => {
+        if (p.startIndex === targetStart && p.endIndex === targetEnd) return p;
+        if (
+          useHysteresis &&
+          shouldReuseWindow(
+            p,
+            visible.startIndex,
+            visible.endIndex,
+            targetStart,
+            targetEnd,
+            effectiveCount,
+            pad,
+          )
+        ) {
+          return p;
+        }
+        return { startIndex: targetStart, endIndex: targetEnd };
       });
     };
 
-    scrollEl.addEventListener("scroll", onSchedule, { passive: true });
-    const observer = new ResizeObserver(onSchedule);
+    measureGeometry();
+    updateWindow(false);
+
+    let scrollFrameId: number | null = null;
+    let resizeFrameId: number | null = null;
+    const onScroll = () => {
+      if (scrollFrameId !== null) return;
+      scrollFrameId = requestAnimationFrame(() => {
+        scrollFrameId = null;
+        updateWindow(true);
+      });
+    };
+    const onResize = () => {
+      if (resizeFrameId !== null) return;
+      resizeFrameId = requestAnimationFrame(() => {
+        resizeFrameId = null;
+        measureGeometry();
+        updateWindow(false);
+      });
+    };
+
+    scrollEl.addEventListener("scroll", onScroll, { passive: true });
+    const observer = new ResizeObserver(onResize);
     observer.observe(scrollEl);
-    if (listEl !== scrollEl) {
-      observer.observe(listEl);
-    }
     const firstChild = scrollEl.firstElementChild;
     if (firstChild !== null && firstChild !== scrollEl && firstChild !== listEl) {
       observer.observe(firstChild);
     }
     return () => {
-      if (frameId !== null) cancelAnimationFrame(frameId);
-      scrollEl.removeEventListener("scroll", onSchedule);
+      if (scrollFrameId !== null) cancelAnimationFrame(scrollFrameId);
+      if (resizeFrameId !== null) cancelAnimationFrame(resizeFrameId);
+      scrollEl.removeEventListener("scroll", onScroll);
       observer.disconnect();
     };
   }, [effectiveCount, enabled, listRef, offsets, overscan, rowStride, scrollRef, totalHeight]);

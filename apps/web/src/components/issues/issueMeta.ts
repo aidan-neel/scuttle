@@ -13,6 +13,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import type { IconSvgElement } from "@hugeicons/react";
 import type { AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
+import { compareIsoDesc } from "@/lib/collections.ts";
 
 export interface IssueStateMeta {
   readonly state: AgentIssueState;
@@ -164,6 +165,17 @@ export interface IssueFilterCriteria {
   readonly priority: AgentIssuePriority | null;
 }
 
+const issueHaystackCache = new WeakMap<AgentIssue, string>();
+
+export const getIssueHaystack = (issue: AgentIssue): string => {
+  const cached = issueHaystackCache.get(issue);
+  if (cached !== undefined) return cached;
+  const computed =
+    `${issue.key} ${issue.title} ${issue.description} ${issue.labels.join(" ")}`.toLowerCase();
+  issueHaystackCache.set(issue, computed);
+  return computed;
+};
+
 export const filterIssues = (
   issues: ReadonlyArray<AgentIssue>,
   criteria: IssueFilterCriteria,
@@ -204,10 +216,8 @@ export const filterIssues = (
       case "all":
         break;
     }
-    if (q.length > 0) {
-      const hay =
-        `${issue.key} ${issue.title} ${issue.description} ${issue.labels.join(" ")}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+    if (q.length > 0 && !getIssueHaystack(issue).includes(q)) {
+      return false;
     }
     return true;
   });
@@ -233,7 +243,7 @@ export const groupIssuesByState = (
     groups[state].sort((a, b) => {
       const rankDiff = ISSUE_PRIORITY_META[a.priority].rank - ISSUE_PRIORITY_META[b.priority].rank;
       if (rankDiff !== 0) return rankDiff;
-      return b.updatedAt.localeCompare(a.updatedAt);
+      return compareIsoDesc(a.updatedAt, b.updatedAt);
     });
   }
   return groups;

@@ -3,6 +3,7 @@ import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ComponentProps, ReactNode } from "react";
 import { easeOut, spring } from "@/lib/motion.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
@@ -28,7 +29,8 @@ export function DialogShell({
   className,
   children,
 }: DialogShellProps) {
-  const still = useReducedMotion() === true;
+  const software = isSoftwareRenderer();
+  const still = useReducedMotion() === true || software;
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
@@ -43,7 +45,10 @@ export function DialogShell({
                   exit={{ opacity: 0, transition: { duration: 0.12, ease: easeOut } }}
                 />
               }
-              className="scrim-backdrop fixed inset-0 z-50 backdrop-blur-[2px]"
+              className={cn(
+                "scrim-backdrop fixed inset-0 z-50",
+                !software && "backdrop-blur-[2px]",
+              )}
             />
             <Dialog.Popup
               initialFocus={initialFocus}
@@ -51,7 +56,11 @@ export function DialogShell({
               render={
                 <motion.div
                   initial={still ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1, transition: spring.snappy }}
+                  animate={
+                    still
+                      ? { opacity: 1, transition: { duration: 0.12, ease: easeOut } }
+                      : { opacity: 1, y: 0, scale: 1, transition: spring.snappy }
+                  }
                   exit={
                     still
                       ? { opacity: 0, transition: { duration: 0.12 } }

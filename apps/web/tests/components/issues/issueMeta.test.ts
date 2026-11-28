@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentIssue } from "@scuttle/contracts";
 import { AgentId, AgentIssueId } from "@scuttle/shared/ids";
-import { filterIssues, groupIssuesByState } from "../../../src/components/issues/issueMeta.ts";
+import {
+  filterIssues,
+  getIssueHaystack,
+  groupIssuesByState,
+} from "../../../src/components/issues/issueMeta.ts";
 
 const AGENT_A = AgentId.make("agent-a");
 const AGENT_B = AgentId.make("agent-b");
@@ -91,17 +95,85 @@ describe("issueMeta", () => {
     ).toEqual([AgentIssueId.make("i-2")]);
   });
 
-  it("groups issues by state and sorts by priority rank", () => {
+  it("groups issues by state and sorts by priority rank then updatedAt descending", () => {
     const unsorted: ReadonlyArray<AgentIssue> = [
-      makeIssue({ id: AgentIssueId.make("low-1"), state: "todo", priority: "low" }),
-      makeIssue({ id: AgentIssueId.make("urg-1"), state: "todo", priority: "urgent" }),
-      makeIssue({ id: AgentIssueId.make("high-1"), state: "todo", priority: "high" }),
+      makeIssue({
+        id: AgentIssueId.make("low-1"),
+        state: "todo",
+        priority: "low",
+        updatedAt: "2026-01-05T00:00:00.000Z",
+      }),
+      makeIssue({
+        id: AgentIssueId.make("urg-old"),
+        state: "todo",
+        priority: "urgent",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      makeIssue({
+        id: AgentIssueId.make("urg-new"),
+        state: "todo",
+        priority: "urgent",
+        updatedAt: "2026-01-03T00:00:00.000Z",
+      }),
+      makeIssue({
+        id: AgentIssueId.make("urg-mid"),
+        state: "todo",
+        priority: "urgent",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      }),
+      makeIssue({
+        id: AgentIssueId.make("high-1"),
+        state: "todo",
+        priority: "high",
+        updatedAt: "2026-01-04T00:00:00.000Z",
+      }),
     ];
     const grouped = groupIssuesByState(unsorted);
     expect(grouped.todo.map((i) => i.id)).toEqual([
-      AgentIssueId.make("urg-1"),
+      AgentIssueId.make("urg-new"),
+      AgentIssueId.make("urg-mid"),
+      AgentIssueId.make("urg-old"),
       AgentIssueId.make("high-1"),
       AgentIssueId.make("low-1"),
     ]);
+  });
+
+  it("caches lowercased issue haystacks per object reference", () => {
+    let descriptionReads = 0;
+    const issue: AgentIssue = {
+      ...makeIssue({
+        id: AgentIssueId.make("cache-1"),
+        key: "SCUT-99",
+        title: "Virtualize Board",
+        labels: ["Perf", "UI"],
+      }),
+      get description() {
+        descriptionReads += 1;
+        return "Software Renderer Optimization";
+      },
+    };
+
+    expect(getIssueHaystack(issue)).toBe(
+      "scut-99 virtualize board software renderer optimization perf ui",
+    );
+    expect(descriptionReads).toBe(1);
+
+    const matched = filterIssues([issue], {
+      preset: "all",
+      query: "OPTIMIZATION",
+      agentId: null,
+      priority: null,
+    });
+    expect(matched.map((i) => i.id)).toEqual([AgentIssueId.make("cache-1")]);
+    expect(descriptionReads).toBe(1);
+
+    const miss = filterIssues([issue], {
+      preset: "all",
+      query: "nonexistent",
+      agentId: null,
+      priority: null,
+    });
+    expect(miss).toEqual([]);
+    expect(descriptionReads).toBe(1);
   });
 });

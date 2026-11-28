@@ -1,9 +1,19 @@
 import { Calendar03Icon, Comment01Icon, GitBranchIcon, UserIcon } from "@hugeicons/core-free-icons";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
+import { memo } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { ISSUE_PRIORITY_META } from "./issueMeta.ts";
+
+export function hasIssueCardFooter(issue: AgentIssue): boolean {
+  return (
+    issue.labels.length > 0 ||
+    issue.prNumber !== undefined ||
+    issue.dueDate !== undefined ||
+    (issue.commentCount ?? 0) > 0
+  );
+}
 
 interface IssueCardProps {
   readonly issue: AgentIssue;
@@ -14,7 +24,7 @@ interface IssueCardProps {
   readonly onDragStart: (issue: AgentIssue) => void;
 }
 
-export function IssueCard({
+export const IssueCard = memo(function IssueCard({
   issue,
   agent,
   assigneeAgent,
@@ -23,11 +33,7 @@ export function IssueCard({
   onDragStart,
 }: IssueCardProps) {
   const priorityMeta = ISSUE_PRIORITY_META[issue.priority];
-  const hasFooter =
-    issue.labels.length > 0 ||
-    issue.prNumber !== undefined ||
-    issue.dueDate !== undefined ||
-    (issue.commentCount ?? 0) > 0;
+  const hasFooter = hasIssueCardFooter(issue);
 
   return (
     <button
@@ -105,4 +111,4 @@ export function IssueCard({
       )}
     </button>
   );
-}
+});
