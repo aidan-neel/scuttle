@@ -65,11 +65,11 @@ const findDisplayForFrame = (frame: {
 // SW_MAXIMIZE expands the client area to the full monitor bounds rather than
 // rcWork, pushing the bottom (or whichever edge holds the taskbar) behind it.
 // Report the work-area overflow in logical DIPs so the shell pads cleanly clear.
-const resolveMaximizedWorkAreaInsets = (mainWindow: BrowserWindow): WindowInsets => {
-  if (process.platform !== "win32") {
-    return ZERO_INSETS;
-  }
-  if (!mainWindow.isMaximized() || mainWindow.isFullScreen()) {
+const resolveMaximizedWorkAreaInsets = (
+  mainWindow: BrowserWindow,
+  maximized: boolean,
+): WindowInsets => {
+  if (process.platform !== "win32" || !maximized || mainWindow.isFullScreen()) {
     return ZERO_INSETS;
   }
   const frame = mainWindow.getFrame();
@@ -94,13 +94,21 @@ export const DESKTOP_WINDOW_CHROME = {
 export const attachWindowControls = (mainWindow: BrowserWindow): void => {
   applyDesktopWindowIcon(mainWindow);
 
-  const pushWindowState = () => {
+  let lastPushedPayload: string | null = null;
+  let pushTimer: ReturnType<typeof setTimeout> | null = null;
+  let maximizeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pushWindowState = (force = false): void => {
     let maximized = false;
     let insets = ZERO_INSETS;
     try {
       maximized = mainWindow.isMaximized();
-      insets = resolveMaximizedWorkAreaInsets(mainWindow);
+      insets = resolveMaximizedWorkAreaInsets(mainWindow, maximized);
     } catch {
+      return;
+    }
+    const webview = mainWindow.webview;
+    if (!webview) {
       return;
     }
     const payload = JSON.stringify({
@@ -108,19 +116,44 @@ export const attachWindowControls = (mainWindow: BrowserWindow): void => {
       maximized,
       insets,
     });
-    mainWindow.webview?.executeJavascript(`window.__scuttleDesktopEmit?.(${payload});`);
+    if (!force && payload === lastPushedPayload) {
+      return;
+    }
+    lastPushedPayload = payload;
+    webview.executeJavascript(`window.__scuttleDesktopEmit?.(${payload});`);
   };
 
-  mainWindow.on("resize", () => {
-    pushWindowState();
-  });
+  const schedulePush = (): void => {
+    if (pushTimer !== null) {
+      return;
+    }
+    pushTimer = setTimeout(() => {
+      pushTimer = null;
+      pushWindowState(false);
+    }, 16);
+  };
+
+  mainWindow.on("resize", schedulePush);
 
   mainWindow.on("move", () => {
-    pushWindowState();
+    if (process.platform === "win32") {
+      schedulePush();
+    }
+  });
+
+  mainWindow.on("close", () => {
+    if (pushTimer !== null) {
+      clearTimeout(pushTimer);
+      pushTimer = null;
+    }
+    if (maximizeTimer !== null) {
+      clearTimeout(maximizeTimer);
+      maximizeTimer = null;
+    }
   });
 
   mainWindow.webview?.on("dom-ready", () => {
-    pushWindowState();
+    pushWindowState(true);
   });
 
   Electrobun.events.on(`host-message-${mainWindow.webviewId}`, (event: unknown) => {
@@ -139,14 +172,20 @@ export const attachWindowControls = (mainWindow: BrowserWindow): void => {
         } else {
           mainWindow.maximize();
         }
-        pushWindowState();
-        setTimeout(pushWindowState, 60);
+        pushWindowState(false);
+        if (maximizeTimer !== null) {
+          clearTimeout(maximizeTimer);
+        }
+        maximizeTimer = setTimeout(() => {
+          maximizeTimer = null;
+          pushWindowState(false);
+        }, 60);
         break;
       case "window.close":
         mainWindow.requestClose();
         break;
       case "window.sync":
-        pushWindowState();
+        pushWindowState(true);
         break;
       case "open-external":
         Utils.openExternal(command.url);

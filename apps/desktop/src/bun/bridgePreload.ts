@@ -20,9 +20,10 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
   });
   const initialMaximized = options.initialMaximized === true;
   return `(() => {
-    const info = ${payload};
+    const info = Object.freeze(${payload});
     const zeroInsets = { top: 0, right: 0, bottom: 0, left: 0 };
     let windowState = { maximized: ${initialMaximized}, insets: zeroInsets };
+    let synced = false;
     const listeners = new Set();
 
     const clampInset = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
@@ -39,14 +40,29 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       value: (event) => {
         if (!event || typeof event !== "object") return;
         if (event.kind === "window-state" && typeof event.maximized === "boolean") {
+          synced = true;
           const rawInsets = event.insets && typeof event.insets === "object" ? event.insets : zeroInsets;
+          const nextMaximized = event.maximized;
+          const nextTop = clampInset(rawInsets.top);
+          const nextRight = clampInset(rawInsets.right);
+          const nextBottom = clampInset(rawInsets.bottom);
+          const nextLeft = clampInset(rawInsets.left);
+          if (
+            windowState.maximized === nextMaximized &&
+            windowState.insets.top === nextTop &&
+            windowState.insets.right === nextRight &&
+            windowState.insets.bottom === nextBottom &&
+            windowState.insets.left === nextLeft
+          ) {
+            return;
+          }
           windowState = {
-            maximized: event.maximized,
+            maximized: nextMaximized,
             insets: {
-              top: clampInset(rawInsets.top),
-              right: clampInset(rawInsets.right),
-              bottom: clampInset(rawInsets.bottom),
-              left: clampInset(rawInsets.left),
+              top: nextTop,
+              right: nextRight,
+              bottom: nextBottom,
+              left: nextLeft,
             },
           };
           for (const listener of listeners) {
@@ -63,6 +79,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
 
     Object.defineProperty(window, "scuttleDesktop", {
       value: Object.freeze({
+        info,
         getDesktopInfo: () => Promise.resolve(info),
         openExternal: (url) => {
           if (!postToHost({ kind: "open-external", url })) {
@@ -83,12 +100,20 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           return Promise.resolve();
         },
         getWindowState: () => {
-          postToHost({ kind: "window.sync" });
+          if (!synced) {
+            postToHost({ kind: "window.sync" });
+          }
           return Promise.resolve(windowState);
         },
         onWindowStateChange: (listener) => {
           listeners.add(listener);
-          postToHost({ kind: "window.sync" });
+          if (synced) {
+            try {
+              listener(windowState);
+            } catch {}
+          } else {
+            postToHost({ kind: "window.sync" });
+          }
           return () => {
             listeners.delete(listener);
           };

@@ -23,6 +23,7 @@ export interface DesktopWindowState {
 }
 
 export interface DesktopBridge {
+  readonly info?: DesktopInfo;
   readonly getDesktopInfo: () => Promise<DesktopInfo>;
   readonly openExternal: (url: string) => Promise<void>;
   readonly minimizeWindow?: () => Promise<void>;

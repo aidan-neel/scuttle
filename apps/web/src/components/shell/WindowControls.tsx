@@ -5,6 +5,13 @@ import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 const ZERO_INSETS: DesktopWindowInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const INITIAL_WINDOW_STATE: DesktopWindowState = { maximized: false, insets: ZERO_INSETS };
 
+const isSameWindowState = (a: DesktopWindowState, b: DesktopWindowState): boolean =>
+  a.maximized === b.maximized &&
+  a.insets.top === b.insets.top &&
+  a.insets.right === b.insets.right &&
+  a.insets.bottom === b.insets.bottom &&
+  a.insets.left === b.insets.left;
+
 export interface DesktopChromeState {
   readonly isDesktop: boolean;
   readonly platform: DesktopPlatform | null;
@@ -15,24 +22,34 @@ export interface DesktopChromeState {
 
 export function useDesktopChrome(): DesktopChromeState {
   const bridge = getDesktopBridge();
-  const [platform, setPlatform] = useState<DesktopPlatform | null>(null);
+  const [platform, setPlatform] = useState<DesktopPlatform | null>(bridge?.info?.platform ?? null);
   const [windowState, setWindowState] = useState<DesktopWindowState>(INITIAL_WINDOW_STATE);
 
   useEffect(() => {
     if (bridge === null) return;
     let active = true;
-    void bridge.getDesktopInfo().then((info) => {
-      if (active) setPlatform(info.platform);
-    });
-    void bridge.getWindowState?.().then((state) => {
-      if (active) setWindowState(state);
-    });
-    const unsubscribe = bridge.onWindowStateChange?.((state) => {
-      if (active) setWindowState(state);
-    });
+    const updateWindowState = (next: DesktopWindowState) => {
+      if (!active) return;
+      setWindowState((prev) => (isSameWindowState(prev, next) ? prev : next));
+    };
+
+    if (bridge.info === undefined) {
+      void bridge.getDesktopInfo().then((info) => {
+        if (active) setPlatform(info.platform);
+      });
+    }
+
+    if (bridge.onWindowStateChange !== undefined) {
+      const unsubscribe = bridge.onWindowStateChange(updateWindowState);
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
+
+    void bridge.getWindowState?.().then(updateWindowState);
     return () => {
       active = false;
-      unsubscribe?.();
     };
   }, [bridge]);
 
