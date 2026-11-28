@@ -253,6 +253,28 @@ describe("createWorkspaceSync", () => {
     expect(fetchCount).toBe(2);
     sync.dispose();
   });
+
+  test("startImmediately uses allowPrefetch on initial load and allowPrefetch=false on WS open reconciliation", async () => {
+    const allowPrefetchCalls: Array<boolean | undefined> = [];
+    const sync = createWorkspaceSync({
+      fetchWorkspace: async (options) => {
+        allowPrefetchCalls.push(options?.allowPrefetch);
+        return true;
+      },
+      onDispatchBatch: () => {},
+      startImmediately: true,
+      fallbackDelayMs: 500,
+    });
+
+    sync.start();
+    await delay(10);
+    expect(allowPrefetchCalls).toEqual([true]);
+
+    sync.handleWsOpen({ isReconnect: false });
+    await delay(10);
+    expect(allowPrefetchCalls).toEqual([true, false]);
+    sync.dispose();
+  });
 });
 
 describe("delegation push updates and pruning", () => {

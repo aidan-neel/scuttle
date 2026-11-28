@@ -132,6 +132,19 @@ function buildRowOffsets(
   return offsets;
 }
 
+function sameRowHeights(
+  prev: ReadonlyArray<number> | undefined,
+  next: ReadonlyArray<number> | undefined,
+  count: number,
+): boolean {
+  if (prev === next) return true;
+  if (prev === undefined || next === undefined) return false;
+  for (let i = 0; i < count; i += 1) {
+    if (prev[i] !== next[i]) return false;
+  }
+  return true;
+}
+
 export function useListWindow({
   count,
   rowStride = 0,
@@ -150,9 +163,9 @@ export function useListWindow({
     offsets: Float64Array | null;
   }>({ rowHeights: undefined, effectiveCount: -1, rowGap: -1, offsets: null });
   if (
-    offsetsCacheRef.current.rowHeights !== rowHeights ||
     offsetsCacheRef.current.effectiveCount !== effectiveCount ||
-    offsetsCacheRef.current.rowGap !== rowGap
+    offsetsCacheRef.current.rowGap !== rowGap ||
+    !sameRowHeights(offsetsCacheRef.current.rowHeights, rowHeights, effectiveCount)
   ) {
     offsetsCacheRef.current = {
       rowHeights,

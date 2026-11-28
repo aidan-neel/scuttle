@@ -174,7 +174,7 @@ export const listAllIssues = (db: Database): ReadonlyArray<AgentIssue> =>
 export const listIssues = (db: Database, agentId: string): ReadonlyArray<AgentIssue> =>
   db
     .query<IssueRow, [string]>(
-      `${ISSUE_LIST_SELECT} WHERE i.agent_id = ? ORDER BY i.updated_at DESC`,
+      `${ISSUE_SELECT_SINGLE} WHERE i.agent_id = ? ORDER BY i.updated_at DESC`,
     )
     .all(agentId)
     .map(rowToIssue);
@@ -185,7 +185,7 @@ export const listIssuesAssignedToAgent = (
 ): ReadonlyArray<AgentIssue> =>
   db
     .query<IssueRow, [string, string]>(
-      `${ISSUE_LIST_SELECT}
+      `${ISSUE_SELECT_SINGLE}
        WHERE i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?)
        ORDER BY i.updated_at DESC`,
     )

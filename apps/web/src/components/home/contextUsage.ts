@@ -83,16 +83,7 @@ interface TurnCharCounts {
   readonly convo: number;
 }
 
-interface PrefixTotals {
-  readonly firstTurn: ContextTurn;
-  readonly count: number;
-  readonly sessionEpoch: number | undefined;
-  readonly tools: number;
-  readonly convo: number;
-}
-
 const turnCharCache = new WeakMap<ContextTurn, TurnCharCounts>();
-const prefixTotalsCache = new WeakMap<ContextTurn, PrefixTotals>();
 
 function getTurnChars(turn: ContextTurn): TurnCharCounts {
   const cached = turnCharCache.get(turn);
@@ -111,40 +102,9 @@ function sumTurns(
   sessionEpoch: number | undefined,
 ): TurnCharCounts {
   if (count <= 0) return { tools: 0, convo: 0 };
-  const firstTurn = turns[0];
-  const lastTurn = turns[count - 1];
-  if (firstTurn === undefined || lastTurn === undefined) return { tools: 0, convo: 0 };
-
-  const cached = prefixTotalsCache.get(lastTurn);
-  if (
-    cached !== undefined &&
-    cached.count === count &&
-    cached.firstTurn === firstTurn &&
-    cached.sessionEpoch === sessionEpoch
-  ) {
-    return { tools: cached.tools, convo: cached.convo };
-  }
-
   let tools = 0;
   let convo = 0;
-  let startIndex = 0;
-
-  if (count > 1) {
-    const prevLast = turns[count - 2];
-    const prevCached = prevLast !== undefined ? prefixTotalsCache.get(prevLast) : undefined;
-    if (
-      prevCached !== undefined &&
-      prevCached.count === count - 1 &&
-      prevCached.firstTurn === firstTurn &&
-      prevCached.sessionEpoch === sessionEpoch
-    ) {
-      tools = prevCached.tools;
-      convo = prevCached.convo;
-      startIndex = count - 1;
-    }
-  }
-
-  for (let i = startIndex; i < count; i++) {
+  for (let i = 0; i < count; i++) {
     const turn = turns[i];
     if (turn === undefined) continue;
     if (sessionEpoch === undefined || (turn.sessionEpoch ?? 0) === sessionEpoch) {
@@ -153,14 +113,6 @@ function sumTurns(
       convo += chars.convo;
     }
   }
-
-  prefixTotalsCache.set(lastTurn, {
-    firstTurn,
-    count,
-    sessionEpoch,
-    tools,
-    convo,
-  });
   return { tools, convo };
 }
 
@@ -252,18 +204,11 @@ export function estimateContextUsage({
     return result;
   }
 
-  const prefixCount = turns.length > 0 ? turns.length - 1 : 0;
-  const prefix = sumTurns(turns, prefixCount, sessionEpoch);
-  const lastTurn = turns.length > 0 ? turns[turns.length - 1] : undefined;
-  const lastChars =
-    lastTurn !== undefined &&
-    (sessionEpoch === undefined || (lastTurn.sessionEpoch ?? 0) === sessionEpoch)
-      ? getTurnChars(lastTurn)
-      : { tools: 0, convo: 0 };
+  const totals = sumTurns(turns, turns.length, sessionEpoch);
   const summaryChars = activeSummary?.trim().length ?? 0;
 
-  const estTools = toTokens(prefix.tools + lastChars.tools);
-  const estConversation = toTokens(summaryChars + prefix.convo + lastChars.convo);
+  const estTools = toTokens(totals.tools);
+  const estConversation = toTokens(summaryChars + totals.convo);
 
   const segments: ReadonlyArray<ContextSegment> = [
     { key: "system", label: "System prompt", tokens: estSystem },

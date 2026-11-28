@@ -1,6 +1,6 @@
 import { describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type { GitStatus } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getGitApi } from "./gitApi.ts";
 
 export interface GitStatusState {
@@ -48,6 +48,15 @@ export function useGitStatus(
 ): GitStatusState {
   const paused = options?.paused ?? false;
   const cacheKey = targetCacheKey(target);
+  const activeKeyRef = useRef(cacheKey);
+  activeKeyRef.current = cacheKey;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [status, setStatus] = useState<GitStatus | null>(
     () => statusCache.get(cacheKey)?.status ?? null,
   );
@@ -72,10 +81,10 @@ export function useGitStatus(
   useEffect(() => {
     let active = true;
     const cached = statusCache.get(cacheKey);
-    if (cached !== undefined) {
-      setStatus(cached.status);
-    }
-    if (paused) {
+    setStatus(cached?.status ?? null);
+    setError(null);
+    if (paused && cached !== undefined) {
+      setLoading(false);
       return () => {
         active = false;
       };
@@ -83,15 +92,16 @@ export function useGitStatus(
     const isFresh = cached !== undefined && Date.now() - cached.fetchedAt < GIT_STATUS_TTL_MS;
     const prevRefreshKey = lastRefreshKeys.get(cacheKey);
     const refreshKeyChanged = prevRefreshKey !== undefined && prevRefreshKey !== refreshKey;
-    if (isFresh && !refreshKeyChanged) {
+    if (!paused && isFresh && !refreshKeyChanged) {
       if (prevRefreshKey === undefined) {
         lastRefreshKeys.set(cacheKey, refreshKey);
       }
+      setLoading(false);
       return () => {
         active = false;
       };
     }
-    void load(() => active);
+    void load(() => active && mountedRef.current && activeKeyRef.current === cacheKey);
     return () => {
       active = false;
     };
@@ -101,7 +111,7 @@ export function useGitStatus(
     status,
     error,
     loading,
-    refresh: () => load(() => true),
+    refresh: () => load(() => mountedRef.current && activeKeyRef.current === cacheKey),
     replace: (next) => {
       statusCache.set(cacheKey, { status: next, fetchedAt: Date.now() });
       lastRefreshKeys.set(cacheKey, refreshKey);

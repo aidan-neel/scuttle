@@ -3,13 +3,17 @@ import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
 import { memo, useRef } from "react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { remToPx } from "@/lib/uiScale.ts";
 import { cn } from "@/lib/utils.ts";
-import { hasIssueCardFooter, IssueCard } from "./IssueCard.tsx";
+import {
+  hasIssueCardFooter,
+  ISSUE_CARD_BASE_REM,
+  ISSUE_CARD_FOOTER_REM,
+  IssueCard,
+} from "./IssueCard.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
 
-const ISSUE_CARD_BASE_HEIGHT = 86;
-const ISSUE_CARD_FOOTER_HEIGHT = 116;
-const ISSUE_COLUMN_GAP = 8;
+const ISSUE_COLUMN_GAP_REM = 0.5;
 
 interface IssueColumnProps {
   readonly state: AgentIssueState;
@@ -45,13 +49,14 @@ export const IssueColumn = memo(function IssueColumn({
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const meta = ISSUE_STATE_META[state];
-  const rowHeights = items.map((issue) =>
-    hasIssueCardFooter(issue) ? ISSUE_CARD_FOOTER_HEIGHT : ISSUE_CARD_BASE_HEIGHT,
-  );
+  const baseHeight = remToPx(ISSUE_CARD_BASE_REM);
+  const footerHeight = remToPx(ISSUE_CARD_FOOTER_REM);
+  const rowGap = remToPx(ISSUE_COLUMN_GAP_REM);
+  const rowHeights = items.map((issue) => (hasIssueCardFooter(issue) ? footerHeight : baseHeight));
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
     count: items.length,
     rowHeights,
-    rowGap: ISSUE_COLUMN_GAP,
+    rowGap,
     scrollRef,
     listRef,
     overscan: 6,
@@ -59,14 +64,11 @@ export const IssueColumn = memo(function IssueColumn({
   });
   const visibleItems = items.slice(startIndex, endIndex);
 
-  const pinnedItems: AgentIssue[] = [];
-  for (const pinnedId of [selectedIssueId, draggingIssueId]) {
-    if (pinnedId === null) continue;
-    if (pinnedItems.some((item) => item.id === pinnedId)) continue;
-    const idx = items.findIndex((item) => item.id === pinnedId);
+  let pinnedDragItem: AgentIssue | null = null;
+  if (draggingIssueId !== null) {
+    const idx = items.findIndex((item) => item.id === draggingIssueId);
     if (idx !== -1 && (idx < startIndex || idx >= endIndex)) {
-      const item = items[idx];
-      if (item !== undefined) pinnedItems.push(item);
+      pinnedDragItem = items[idx] ?? null;
     }
   }
 
@@ -132,12 +134,13 @@ export const IssueColumn = memo(function IssueColumn({
             className="relative flex flex-col gap-2 [contain:layout_style]"
           >
             {visibleItems.map(renderCard)}
-            {pinnedItems.length > 0 && (
+            {pinnedDragItem !== null && (
               <div
                 aria-hidden
+                inert
                 className="pointer-events-none absolute top-0 left-0 size-0 overflow-hidden opacity-0"
               >
-                {pinnedItems.map(renderCard)}
+                {renderCard(pinnedDragItem)}
               </div>
             )}
           </div>

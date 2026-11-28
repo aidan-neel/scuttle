@@ -40,6 +40,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       value: (event) => {
         if (!event || typeof event !== "object") return;
         if (event.kind === "window-state" && typeof event.maximized === "boolean") {
+          const wasSynced = synced;
           synced = true;
           const rawInsets = event.insets && typeof event.insets === "object" ? event.insets : zeroInsets;
           const nextMaximized = event.maximized;
@@ -48,6 +49,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           const nextBottom = clampInset(rawInsets.bottom);
           const nextLeft = clampInset(rawInsets.left);
           if (
+            wasSynced &&
             windowState.maximized === nextMaximized &&
             windowState.insets.top === nextTop &&
             windowState.insets.right === nextRight &&

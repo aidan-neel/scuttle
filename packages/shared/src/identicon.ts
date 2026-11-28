@@ -42,15 +42,6 @@ export const IDENTICON_STYLE_LABELS: Readonly<Record<IdenticonStyle, string>> = 
 export const isIdenticonStyle = (value: unknown): value is IdenticonStyle =>
   typeof value === "string" && (IDENTICON_STYLE_IDS as ReadonlyArray<string>).includes(value);
 
-export const dicebearIdenticonUrl = (
-  name: string,
-  style: IdenticonStyle = DEFAULT_IDENTICON_STYLE,
-): string => {
-  const seed = encodeURIComponent(name);
-  const query = style === "identicon" ? `seed=${seed}&scale=0.72` : `seed=${seed}`;
-  return `https://api.dicebear.com/10.x/${style}/svg?${query}`;
-};
-
 const hueChannel = (m1: number, m2: number, hue: number): number => {
   const h = ((hue % 1) + 1) % 1;
   if (h < 1 / 6) return m1 + (m2 - m1) * h * 6;

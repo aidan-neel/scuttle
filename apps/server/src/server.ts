@@ -157,14 +157,19 @@ interface StaticAssetCache {
   readonly indexFilePath: string | null;
 }
 
+const isWithinDir = (rootDir: string, targetPath: string): boolean =>
+  targetPath === rootDir || targetPath.startsWith(`${rootDir}${NodePath.sep}`);
+
 const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
-  const rootDir = NodePath.resolve(webDistDir);
+  let rootDir: string;
   try {
+    rootDir = NodeFS.realpathSync(NodePath.resolve(webDistDir));
     if (!NodeFS.statSync(rootDir).isDirectory()) return null;
   } catch {
     return null;
   }
   const manifest = new Map<string, StaticAssetEntry>();
+  const visitedDirs = new Set<string>([rootDir]);
   const walk = (dir: string, prefix: string): void => {
     let entries: ReadonlyArray<NodeFS.Dirent>;
     try {
@@ -175,9 +180,25 @@ const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
     for (const entry of entries) {
       const fullPath = NodePath.join(dir, entry.name);
       const rel = `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(fullPath, rel);
-      } else if (entry.isFile()) {
+      let realPath = fullPath;
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+      if (entry.isSymbolicLink()) {
+        try {
+          realPath = NodeFS.realpathSync(fullPath);
+          if (!isWithinDir(rootDir, realPath)) continue;
+          const stat = NodeFS.statSync(realPath);
+          isDir = stat.isDirectory();
+          isFile = stat.isFile();
+        } catch {
+          continue;
+        }
+      }
+      if (isDir) {
+        if (visitedDirs.has(realPath)) continue;
+        visitedDirs.add(realPath);
+        walk(realPath, rel);
+      } else if (isFile) {
         const cacheControl = rel.startsWith("/assets/")
           ? "public, max-age=31536000, immutable"
           : rel === "/index.html"
@@ -186,8 +207,8 @@ const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | null => {
         manifest.set(
           rel,
           cacheControl !== undefined
-            ? { filePath: fullPath, cacheControl }
-            : { filePath: fullPath },
+            ? { filePath: realPath, cacheControl }
+            : { filePath: realPath },
         );
       }
     }
@@ -249,10 +270,7 @@ const serveStaticFile = (cache: StaticAssetCache, pathname: string): Response | 
   if (entry !== undefined) {
     if (entry.cacheControl !== undefined) {
       return new Response(Bun.file(entry.filePath), {
-        headers: {
-          "Cache-Control": entry.cacheControl,
-          ...(safePath === "/index.html" ? { "Content-Type": "text/html; charset=utf-8" } : {}),
-        },
+        headers: { "Cache-Control": entry.cacheControl },
       });
     }
     return new Response(Bun.file(entry.filePath));

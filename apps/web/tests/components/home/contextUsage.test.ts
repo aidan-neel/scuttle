@@ -125,7 +125,7 @@ describe("estimateContextUsage", () => {
     expect(duringStream).toBe(initial);
   });
 
-  test("caches prefix totals across streaming updates without lastUsage and invalidates on sessionEpoch change", () => {
+  test("caches per-turn char counts without stale totals when an interior turn is replaced", () => {
     const completedA = {
       ...turn("a".repeat(400), "b".repeat(400), "c".repeat(396)),
       sessionEpoch: 0,
@@ -149,42 +149,51 @@ describe("estimateContextUsage", () => {
     expect(delta1.segments.find((s) => s.key === "tools")?.tokens).toBe(201);
     expect(delta1.segments.find((s) => s.key === "conversation")?.tokens).toBe(411);
 
-    const poisonedA = {
-      sessionEpoch: 0,
-      status: "completed",
-      get userMessage(): string {
-        throw new Error("should use cached prefix for earlier turns");
-      },
-      assistantMessage: "",
-      thinkingText: "",
-      activities: [],
-      approvals: [],
-    };
-    const poisonedB = {
+    // Replacing an interior turn immediately updates token totals instead of serving stale cached prefix sums.
+    const replacedB = {
+      ...turn("d".repeat(800), "e".repeat(800), "f".repeat(796)),
       sessionEpoch: 1,
       status: "completed",
-      get userMessage(): string {
-        throw new Error("should use cached prefix for earlier turns");
-      },
-      assistantMessage: "",
-      thinkingText: "",
-      activities: [],
-      approvals: [],
     };
-    // Warm cache with real turns, then verify streaming tail update uses prefix cache.
-    const streamedDelta = estimateContextUsage({
+    const afterInteriorReplace = estimateContextUsage({
       turns: [
         completedA,
-        completedB,
+        replacedB,
         { ...turn("u1", "x".repeat(400), ""), sessionEpoch: 1, status: "running" },
       ],
       systemChars: 4_000,
       model: "claude-sonnet-4-5",
     });
-    expect(streamedDelta.segments.find((s) => s.key === "tools")?.tokens).toBe(201);
-    expect(streamedDelta.segments.find((s) => s.key === "conversation")?.tokens).toBe(501);
+    expect(afterInteriorReplace.segments.find((s) => s.key === "tools")?.tokens).toBe(301);
+    expect(afterInteriorReplace.segments.find((s) => s.key === "conversation")?.tokens).toBe(701);
 
-    // Changing sessionEpoch must recompute instead of reusing the unscoped prefix sum.
+    // Reusing cached turn references hits turnCharCache rather than re-reading turn fields.
+    let readCount = 0;
+    const trackedCompleted = {
+      sessionEpoch: 0,
+      status: "completed",
+      get userMessage(): string {
+        readCount += 1;
+        return "a".repeat(400);
+      },
+      assistantMessage: "b".repeat(400),
+      thinkingText: "",
+      activities: [],
+      approvals: [],
+    };
+    estimateContextUsage({
+      turns: [trackedCompleted, { ...turn("u1", "x".repeat(40), ""), status: "running" }],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+    });
+    estimateContextUsage({
+      turns: [trackedCompleted, { ...turn("u1", "x".repeat(80), ""), status: "running" }],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+    });
+    expect(readCount).toBe(1);
+
+    // Changing sessionEpoch scopes totals cleanly.
     const epochScoped = estimateContextUsage({
       turns: [
         completedA,
@@ -197,19 +206,6 @@ describe("estimateContextUsage", () => {
     });
     expect(epochScoped.segments.find((s) => s.key === "tools")?.tokens).toBe(101);
     expect(epochScoped.segments.find((s) => s.key === "conversation")?.tokens).toBe(301);
-
-    // Poisoned array with a different firstTurn reference misses prefix cache safely rather than misusing stale totals.
-    expect(() =>
-      estimateContextUsage({
-        turns: [
-          poisonedA,
-          poisonedB,
-          { ...turn("u1", "x".repeat(400), ""), sessionEpoch: 1, status: "running" },
-        ],
-        systemChars: 4_000,
-        model: "claude-sonnet-4-5",
-      }),
-    ).toThrow("should use cached prefix for earlier turns");
   });
 });
 

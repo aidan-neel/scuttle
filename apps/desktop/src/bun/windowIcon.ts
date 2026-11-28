@@ -1,7 +1,6 @@
 import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { BrowserWindow } from "electrobun/bun";
 
 const IMAGE_ICON = 1;
 const LR_LOADFROMFILE = 0x00000010;
@@ -205,7 +204,7 @@ const applyLinuxWindowIcon = (iconPath: string, winPtr: Pointer | null): boolean
   return false;
 };
 
-export const applyDesktopWindowIcon = (mainWindow: BrowserWindow): void => {
+export const applyDesktopWindowIcon = (mainWindow: { readonly ptr: Pointer | null }): void => {
   if (process.platform !== "win32" && process.platform !== "linux") {
     return;
   }

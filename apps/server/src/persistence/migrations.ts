@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { columnIsNotNull, migrateV0ColumnsAndBackfill } from "./legacyDelegationMigration.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
+// Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
 const CURRENT_SCHEMA_VERSION = 1;
 
 const SCHEMA_TABLES_SQL = `

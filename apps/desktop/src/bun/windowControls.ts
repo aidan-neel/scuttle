@@ -1,5 +1,30 @@
-import Electrobun, { type BrowserWindow, type Display, Screen, Utils } from "electrobun/bun";
+import type { Pointer } from "bun:ffi";
+import Electrobun, { type Display, Screen, Utils } from "electrobun/bun";
 import { applyDesktopWindowIcon } from "./windowIcon.ts";
+
+export interface WindowControlsWebview {
+  readonly on: (event: "dom-ready", listener: () => void) => void;
+  readonly executeJavascript: (code: string) => void;
+}
+
+export interface WindowControlsHost {
+  readonly ptr: Pointer | null;
+  readonly webviewId: number;
+  readonly webview?: WindowControlsWebview | undefined;
+  readonly isMaximized: () => boolean;
+  readonly isFullScreen: () => boolean;
+  readonly maximize: () => void;
+  readonly unmaximize: () => void;
+  readonly minimize: () => void;
+  readonly requestClose: () => void;
+  readonly getFrame: () => {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly on: (event: "resize" | "move" | "close", listener: () => void) => void;
+}
 
 type HostCommand =
   | { readonly kind: "window.minimize" }
@@ -66,7 +91,7 @@ const findDisplayForFrame = (frame: {
 // rcWork, pushing the bottom (or whichever edge holds the taskbar) behind it.
 // Report the work-area overflow in logical DIPs so the shell pads cleanly clear.
 const resolveMaximizedWorkAreaInsets = (
-  mainWindow: BrowserWindow,
+  mainWindow: WindowControlsHost,
   maximized: boolean,
 ): WindowInsets => {
   if (process.platform !== "win32" || !maximized || mainWindow.isFullScreen()) {
@@ -91,7 +116,7 @@ export const DESKTOP_WINDOW_CHROME = {
   trafficLightOffset: { x: 14, y: 14 },
 };
 
-export const attachWindowControls = (mainWindow: BrowserWindow): void => {
+export const attachWindowControls = (mainWindow: WindowControlsHost): void => {
   applyDesktopWindowIcon(mainWindow);
 
   let lastPushedPayload: string | null = null;

@@ -23,9 +23,11 @@ import {
   agentDetailLoaded,
   applyAgentEvent,
   countNeedsYou,
+  mergeDelegationLinks,
+  mergeThreadDelegations,
   removeKey,
 } from "./agentState.ts";
-import { compareIsoDesc, upsertById } from "./collections.ts";
+import { upsertById, upsertByUpdatedAtDesc } from "./collections.ts";
 import {
   FALLBACK_SELECTION,
   pickBestSelection,
@@ -87,14 +89,24 @@ export type Action =
   | {
       readonly kind: "delegationLinksLoaded";
       readonly links: ReadonlyArray<DelegationLink>;
+      readonly syncEpoch?: number;
     }
   | {
       readonly kind: "threadDelegationsLoaded";
       readonly threadId: string;
       readonly delegations: ReadonlyArray<AgentDelegation>;
+      readonly syncEpoch?: number;
     }
-  | { readonly kind: "threadDetailLoaded"; readonly detail: ThreadDetail }
-  | { readonly kind: "agentDetailLoaded"; readonly detail: AgentDetail }
+  | {
+      readonly kind: "threadDetailLoaded";
+      readonly detail: ThreadDetail;
+      readonly syncEpoch?: number;
+    }
+  | {
+      readonly kind: "agentDetailLoaded";
+      readonly detail: AgentDetail;
+      readonly syncEpoch?: number;
+    }
   | {
       readonly kind: "issueActivitiesLoaded";
       readonly issueId: string;
@@ -134,38 +146,6 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
 
 const computeAgentThreadIds = (agents: ReadonlyArray<Agent>): ReadonlySet<string> =>
   new Set(agents.map((agent) => agent.primaryThreadId));
-
-const upsertThreadSorted = (
-  threads: ReadonlyArray<Thread>,
-  nextThread: Thread,
-): ReadonlyArray<Thread> => {
-  const index = threads.findIndex((thread) => thread.id === nextThread.id);
-  if (index === -1) {
-    const first = threads[0];
-    if (first === undefined || nextThread.updatedAt >= first.updatedAt) {
-      return [nextThread, ...threads];
-    }
-    return [nextThread, ...threads].toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
-  }
-
-  const prev = threads[index];
-  const before = index > 0 ? threads[index - 1] : undefined;
-  const after = index < threads.length - 1 ? threads[index + 1] : undefined;
-  const unchangedOrder =
-    prev?.updatedAt === nextThread.updatedAt ||
-    ((before === undefined || before.updatedAt >= nextThread.updatedAt) &&
-      (after === undefined || nextThread.updatedAt >= after.updatedAt));
-
-  if (unchangedOrder) {
-    const copy = [...threads];
-    copy[index] = nextThread;
-    return copy;
-  }
-
-  const copy = [...threads];
-  copy[index] = nextThread;
-  return copy.toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
-};
 
 const flushPendingDeltas = (
   state: WorkspaceState,
@@ -216,14 +196,15 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
     case "project.deleted": {
       const projects = state.projects.filter((p) => p.id !== event.projectId);
       const threads = state.threads.filter((t) => t.projectId !== event.projectId);
+      const branchesByProject = removeKey(state.branchesByProject, event.projectId);
       const selectedProjectId =
         state.selectedProjectId === event.projectId
           ? (projects[0]?.id ?? null)
           : state.selectedProjectId;
-      return { ...state, projects, threads, selectedProjectId };
+      return { ...state, projects, threads, branchesByProject, selectedProjectId };
     }
     case "thread.upserted": {
-      const threads = upsertThreadSorted(state.threads, event.thread);
+      const threads = upsertByUpdatedAtDesc(state.threads, event.thread);
       const existingDetail = state.threadDetails[event.thread.id];
       const threadDetails = existingDetail
         ? touchThreadDetail(
@@ -456,23 +437,33 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         branchesByProject: { ...state.branchesByProject, [action.projectId]: action.branches },
       };
     case "delegationLinksLoaded":
+      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
       return {
         ...state,
-        delegationLinks: action.links,
+        delegationLinks: mergeDelegationLinks(state.delegationLinks, action.links),
         delegationLinksEpoch: state.syncEpoch,
       };
     case "threadDelegationsLoaded":
+      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
       return {
         ...state,
-        threadDelegations: { ...state.threadDelegations, [action.threadId]: action.delegations },
+        threadDelegations: {
+          ...state.threadDelegations,
+          [action.threadId]: mergeThreadDelegations(
+            state.threadDelegations[action.threadId],
+            action.delegations,
+          ),
+        },
         threadDelegationEpochs: {
           ...state.threadDelegationEpochs,
           [action.threadId]: state.syncEpoch,
         },
       };
     case "threadDetailLoaded":
+      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
       return withLoadedThreadDetail(state, action.detail);
     case "agentDetailLoaded": {
+      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
       const agentSlice = agentDetailLoaded(state, action.detail, state.syncEpoch);
       return withLoadedThreadDetail(state, action.detail.primaryThread, {
         ...agentSlice,

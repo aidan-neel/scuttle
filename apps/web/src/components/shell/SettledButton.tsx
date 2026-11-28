@@ -37,6 +37,8 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState<Thread | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmMounted, setConfirmMounted] = useState(false);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -159,7 +161,14 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
                     Unsettle thread
                   </ContextMenuItem>
                   <ContextMenuSeparator />
-                  <ContextMenuItem danger onClick={() => setDeleting(menuThread)}>
+                  <ContextMenuItem
+                    danger
+                    onClick={() => {
+                      setDeleting(menuThread);
+                      setConfirmMounted(true);
+                      setConfirmOpen(true);
+                    }}
+                  >
                     <Icon icon={Delete02Icon} />
                     Delete thread
                   </ContextMenuItem>
@@ -169,11 +178,11 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
           )}
         </div>
       )}
-      {deleting !== null && (
+      {confirmMounted && deleting !== null && (
         <Suspense fallback={null}>
           <LazyConfirmDialog
-            open
-            onOpenChange={(next) => !next && setDeleting(null)}
+            open={confirmOpen}
+            onOpenChange={setConfirmOpen}
             title="Delete thread?"
             description={`“${deleting.title}” and its conversation history will be permanently deleted.`}
             confirmLabel="Delete thread"

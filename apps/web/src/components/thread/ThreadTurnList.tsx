@@ -102,6 +102,7 @@ export function ThreadTurnList({
     readonly attachment: ImageAttachment;
     readonly src: string | undefined;
   } | null>(null);
+  const [lightboxMounted, setLightboxMounted] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchorRef = useRef<{ readonly height: number; readonly top: number } | null>(null);
   const prevThreadIdRef = useRef(threadId);
@@ -152,6 +153,10 @@ export function ThreadTurnList({
     return () => observer.disconnect();
   }, [scrollRef, visibleStart]);
 
+  useEffect(() => {
+    setPreview(null);
+  }, [threadId]);
+
   const handleLoadEarlierClick = () => {
     const el = scrollRef.current;
     if (el) {
@@ -161,6 +166,7 @@ export function ThreadTurnList({
   };
 
   const handlePreviewAttachment = (attachment: ImageAttachment, src: string | undefined) => {
+    setLightboxMounted(true);
     setPreview({ attachment, src });
   };
 
@@ -217,10 +223,10 @@ export function ThreadTurnList({
           </div>
         )}
       </div>
-      {preview !== null && (
+      {(lightboxMounted || preview !== null) && (
         <TurnAttachmentLightbox
-          attachment={preview.attachment}
-          src={preview.src}
+          attachment={preview?.attachment ?? null}
+          src={preview?.src}
           onClose={() => setPreview(null)}
         />
       )}

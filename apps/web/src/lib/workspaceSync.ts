@@ -6,8 +6,9 @@ export const WORKSPACE_RETRY_MAX_MS = 8_000;
 export const WORKSPACE_MAX_BUFFERED_EVENTS = 500;
 
 export interface WorkspaceSyncOptions {
-  readonly fetchWorkspace: () => Promise<boolean>;
+  readonly fetchWorkspace: (options?: { readonly allowPrefetch?: boolean }) => Promise<boolean>;
   readonly onDispatchBatch: (events: ReadonlyArray<ServerPushEvent>) => void;
+  readonly startImmediately?: boolean;
   readonly fallbackDelayMs?: number;
   readonly retryBaseMs?: number;
   readonly retryMaxMs?: number;
@@ -103,7 +104,7 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
 
     let needsOverflowRefresh = false;
     try {
-      const ok = await options.fetchWorkspace();
+      const ok = await options.fetchWorkspace({ allowPrefetch: !fromWsOpen });
       if (disposed) return;
       if (ok) {
         clearFallbackTimer();
@@ -147,6 +148,10 @@ export const createWorkspaceSync = (options: WorkspaceSyncOptions): WorkspaceSyn
   return {
     start: () => {
       if (disposed || hasLoadedOnce || fetchInFlight || fallbackTimer !== null) return;
+      if (options.startImmediately === true) {
+        void runLoad(wsOpened);
+        return;
+      }
       fallbackTimer = setTimeout(() => {
         fallbackTimer = null;
         if (disposed || hasLoadedOnce || fetchInFlight) return;

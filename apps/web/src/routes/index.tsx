@@ -50,7 +50,7 @@ function HomePage() {
   useEffect(() => {
     if (!activeProject) return;
     let cancelled = false;
-    void loadBranches(activeProject.id)
+    void loadBranches(activeProject.id, { force: true })
       .then((list) => {
         if (cancelled) return;
         const preferred =

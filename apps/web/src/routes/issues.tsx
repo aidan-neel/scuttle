@@ -362,9 +362,9 @@ function IssuesPage() {
           ))}
         </div>
 
-        <AnimatePresence>
-          {selectedIssue && (
-            <Suspense fallback={null}>
+        <Suspense fallback={null}>
+          <AnimatePresence>
+            {selectedIssue && (
               <LazyIssueDetailDrawer
                 key={selectedIssue.id}
                 issue={selectedIssue}
@@ -373,9 +373,9 @@ function IssuesPage() {
                 onClose={() => setSelectedIssueId(null)}
                 onSelectIssue={(next) => setSelectedIssueId(next.id)}
               />
-            </Suspense>
-          )}
-        </AnimatePresence>
+            )}
+          </AnimatePresence>
+        </Suspense>
       </div>
 
       {createOpen && (

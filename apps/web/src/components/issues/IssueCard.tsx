@@ -6,6 +6,9 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { ISSUE_PRIORITY_META } from "./issueMeta.ts";
 
+export const ISSUE_CARD_BASE_REM = 5.625;
+export const ISSUE_CARD_FOOTER_REM = 7.625;
+
 export function hasIssueCardFooter(issue: AgentIssue): boolean {
   return (
     issue.labels.length > 0 ||
@@ -46,7 +49,8 @@ export const IssueCard = memo(function IssueCard({
       }}
       onClick={() => onSelect(issue)}
       className={cn(
-        "group/card flex w-full cursor-pointer flex-col gap-2 rounded-card bg-panel p-3 text-left shadow-raised outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
+        "group/card flex w-full cursor-pointer flex-col gap-2 overflow-hidden rounded-card bg-panel p-3 text-left shadow-raised outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
+        hasFooter ? "h-[7.625rem]" : "h-[5.625rem]",
         selected && "bg-raised ring-1 ring-primary/60",
       )}
     >
@@ -81,28 +85,28 @@ export const IssueCard = memo(function IssueCard({
       <p className="line-clamp-2 text-body leading-[1.35] font-medium text-fg">{issue.title}</p>
 
       {hasFooter && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+        <div className="mt-auto flex flex-nowrap items-center gap-1.5 overflow-hidden pt-0.5">
           {issue.labels.slice(0, 3).map((label) => (
             <span
               key={label}
-              className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 text-[0.6875rem] font-medium text-fg-secondary"
+              className="shrink-0 rounded-chip bg-fg/[0.06] px-1.5 py-0.5 text-[0.6875rem] font-medium text-fg-secondary"
             >
               {label}
             </span>
           ))}
           {issue.prNumber !== undefined && (
-            <span className="inline-flex items-center gap-1 rounded-chip bg-success/12 px-1.5 py-0.5 font-mono text-[0.6875rem] text-success">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-chip bg-success/12 px-1.5 py-0.5 font-mono text-[0.6875rem] text-success">
               <Icon icon={GitBranchIcon} className="size-3" />#{issue.prNumber}
             </span>
           )}
           {issue.dueDate && (
-            <span className="inline-flex items-center gap-1 text-[0.6875rem] text-fg-muted">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-fg-muted">
               <Icon icon={Calendar03Icon} className="size-3" />
               {issue.dueDate}
             </span>
           )}
           {(issue.commentCount ?? 0) > 0 && (
-            <span className="ml-auto inline-flex items-center gap-1 text-[0.6875rem] text-fg-muted">
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-fg-muted">
               <Icon icon={Comment01Icon} className="size-3" />
               {issue.commentCount}
             </span>

@@ -80,6 +80,81 @@ const toDelegationLink = (delegation: AgentDelegation): DelegationLink => ({
   model: delegation.modelSelection.model,
 });
 
+const isTerminalDelegationStatus = (status: AgentDelegation["status"]): boolean =>
+  status === "completed" || status === "failed" || status === "canceled";
+
+export const mergeDelegation = (
+  existing: AgentDelegation | undefined,
+  incoming: AgentDelegation,
+): AgentDelegation => {
+  if (existing === undefined) return incoming;
+  const existingTerminal = isTerminalDelegationStatus(existing.status);
+  const incomingTerminal = isTerminalDelegationStatus(incoming.status);
+  if (existingTerminal && !incomingTerminal) return existing;
+  if (incomingTerminal && !existingTerminal) return incoming;
+  if (existingTerminal && incomingTerminal) {
+    if (existing.completedAt !== undefined && incoming.completedAt !== undefined) {
+      return existing.completedAt > incoming.completedAt ? existing : incoming;
+    }
+    if (existing.completedAt !== undefined && incoming.completedAt === undefined) {
+      return existing;
+    }
+    return incoming;
+  }
+  if (existing.bounceCount > incoming.bounceCount) return existing;
+  if (incoming.bounceCount > existing.bounceCount) return incoming;
+  if (existing.status === "waiting_parent" && incoming.status === "running") return existing;
+  return incoming;
+};
+
+export const mergeDelegationLink = (
+  existing: DelegationLink | undefined,
+  incoming: DelegationLink,
+): DelegationLink => {
+  if (existing === undefined) return incoming;
+  const existingTerminal = isTerminalDelegationStatus(existing.status);
+  const incomingTerminal = isTerminalDelegationStatus(incoming.status);
+  if (existingTerminal && !incomingTerminal) return existing;
+  if (incomingTerminal && !existingTerminal) return incoming;
+  if (
+    !existingTerminal &&
+    !incomingTerminal &&
+    existing.status === "waiting_parent" &&
+    incoming.status === "running"
+  ) {
+    return existing;
+  }
+  return incoming;
+};
+
+export const mergeThreadDelegations = (
+  existing: ReadonlyArray<AgentDelegation> | undefined,
+  incoming: ReadonlyArray<AgentDelegation>,
+): ReadonlyArray<AgentDelegation> => {
+  if (existing === undefined || existing.length === 0) return incoming;
+  const existingById = new Map(existing.map((item) => [item.id, item]));
+  const incomingIds = new Set<string>();
+  let latestIncomingCreatedAt = "";
+  const mergedIncoming = incoming.map((item) => {
+    incomingIds.add(item.id);
+    if (item.createdAt > latestIncomingCreatedAt) latestIncomingCreatedAt = item.createdAt;
+    return mergeDelegation(existingById.get(item.id), item);
+  });
+  const preservedNewer = existing.filter(
+    (item) => !incomingIds.has(item.id) && item.createdAt > latestIncomingCreatedAt,
+  );
+  return preservedNewer.length > 0 ? [...preservedNewer, ...mergedIncoming] : mergedIncoming;
+};
+
+export const mergeDelegationLinks = (
+  existing: ReadonlyArray<DelegationLink>,
+  incoming: ReadonlyArray<DelegationLink>,
+): ReadonlyArray<DelegationLink> => {
+  if (existing.length === 0) return incoming;
+  const existingById = new Map(existing.map((link) => [link.delegationId, link]));
+  return incoming.map((link) => mergeDelegationLink(existingById.get(link.delegationId), link));
+};
+
 const upsertDelegationLink = (
   links: ReadonlyArray<DelegationLink>,
   delegation: AgentDelegation,

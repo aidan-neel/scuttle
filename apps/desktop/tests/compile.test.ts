@@ -1,12 +1,12 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { DesktopBridge, DesktopWindowState } from "@scuttle/contracts";
-import type { BrowserWindow } from "electrobun/bun";
 import {
   DESKTOP_CHANNEL_META,
   getExpectedBundleFolderName,
   parseDesktopCompileArgs,
 } from "../../../scripts/desktop-compile-args.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "../src/bun/bridgePreload.ts";
+import type { WindowControlsHost } from "../src/bun/windowControls.ts";
 
 interface FakePreloadWindow {
   __electrobunSendToHost?: (message: unknown) => void;
@@ -59,7 +59,7 @@ const createFakeDesktopHost = (initial?: {
     workArea: { x: 0, y: 0, width: 1920, height: 1032 },
   };
 
-  const fakeWindow = {
+  const fakeWindow: WindowControlsHost = {
     ptr: null,
     webviewId: 42,
     isMaximized: () => {
@@ -277,15 +277,29 @@ describe("desktop bridge preload", () => {
 
     const initialRef = await bridge.getWindowState?.();
     expect(sentMessages).toEqual([{ kind: "window.sync" }, { kind: "window.sync" }]);
+    expect(initialRef).toEqual({
+      maximized: false,
+      insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
 
     win.__scuttleDesktopEmit({
       kind: "window-state",
       maximized: false,
       insets: { top: 0, right: 0, bottom: 0, left: 0 },
     });
-    expect(received).toEqual([]);
-    expect(await bridge.getWindowState?.()).toBe(initialRef);
+    expect(received).toEqual([
+      { maximized: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    ]);
+    const syncedRef = await bridge.getWindowState?.();
     expect(sentMessages).toHaveLength(2);
+
+    win.__scuttleDesktopEmit({
+      kind: "window-state",
+      maximized: false,
+      insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    expect(received).toHaveLength(1);
+    expect(await bridge.getWindowState?.()).toBe(syncedRef);
 
     win.__scuttleDesktopEmit({
       kind: "window-state",
@@ -293,17 +307,18 @@ describe("desktop bridge preload", () => {
       insets: { top: 0, right: 0, bottom: 48, left: 0 },
     });
     expect(received).toEqual([
+      { maximized: false, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
       { maximized: true, insets: { top: 0, right: 0, bottom: 48, left: 0 } },
     ]);
     const maximizedRef = await bridge.getWindowState?.();
-    expect(maximizedRef).not.toBe(initialRef);
+    expect(maximizedRef).not.toBe(syncedRef);
 
     win.__scuttleDesktopEmit({
       kind: "window-state",
       maximized: true,
       insets: { top: 0, right: 0, bottom: 48, left: 0 },
     });
-    expect(received).toHaveLength(1);
+    expect(received).toHaveLength(2);
     expect(await bridge.getWindowState?.()).toBe(maximizedRef);
 
     const lateReceived: DesktopWindowState[] = [];
@@ -318,6 +333,45 @@ describe("desktop bridge preload", () => {
     unsubscribe?.();
     unsubscribeLate?.();
   });
+
+  it("delivers the first host window-state notification even when initialMaximized is true", async () => {
+    const { win } = evalPreload({
+      platform: "win32",
+      appVersion: "0.1.0-dev",
+      serverUrl: "http://127.0.0.1:4312",
+      initialMaximized: true,
+    });
+    const bridge = win.scuttleDesktop;
+    if (!bridge || !win.__scuttleDesktopEmit) {
+      throw new Error("Expected preload bridge to initialize");
+    }
+
+    const received: DesktopWindowState[] = [];
+    const unsubscribe = bridge.onWindowStateChange?.((state) => {
+      received.push(state);
+    });
+
+    win.__scuttleDesktopEmit({
+      kind: "window-state",
+      maximized: true,
+      insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    expect(received).toEqual([
+      { maximized: true, insets: { top: 0, right: 0, bottom: 0, left: 0 } },
+    ]);
+
+    win.__scuttleDesktopEmit({
+      kind: "window-state",
+      maximized: true,
+      insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    expect(received).toHaveLength(1);
+    expect(await bridge.getWindowState?.()).toEqual({
+      maximized: true,
+      insets: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+    unsubscribe?.();
+  });
 });
 
 describe("desktop window controls IPC deduping and coalescing", () => {
@@ -329,7 +383,7 @@ describe("desktop window controls IPC deduping and coalescing", () => {
     const originalDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
     Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     try {
-      attachWindowControls(host.fakeWindow as unknown as BrowserWindow);
+      attachWindowControls(host.fakeWindow);
 
       host.emitWebview("dom-ready");
       expect(host.getCounts().executed).toBe(1);
@@ -395,7 +449,7 @@ describe("desktop window controls IPC deduping and coalescing", () => {
     const originalDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
     Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     try {
-      attachWindowControls(host.fakeWindow as unknown as BrowserWindow);
+      attachWindowControls(host.fakeWindow);
 
       Object.defineProperty(process, "platform", { value: "win32", configurable: true });
       host.emitWebview("dom-ready");
