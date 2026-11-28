@@ -28,6 +28,20 @@ describe("identicon", () => {
     }
   });
 
+  test("returns the same cached identicon reference for repeated calls", () => {
+    const first = identicon("scuttle");
+    const second = identicon("scuttle");
+    expect(second).toBe(first);
+  });
+
+  test("evicts oldest entries once cache exceeds bound without changing output", () => {
+    const baseline = identicon("cache-eviction-seed");
+    for (let i = 0; i < 600; i += 1) {
+      identicon(`cache-fill-${i}`);
+    }
+    expect(identicon("cache-eviction-seed")).toEqual(baseline);
+  });
+
   test("builds encoded DiceBear identicon URLs", () => {
     expect(dicebearIdenticonUrl("scuttle")).toBe(
       "https://api.dicebear.com/10.x/identicon/svg?seed=scuttle&scale=0.72",

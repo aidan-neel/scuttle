@@ -19,25 +19,40 @@ import {
   useState,
 } from "react";
 import { Skeleton } from "skullet/react";
-import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { remToPx } from "@/lib/uiScale.ts";
-import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
-import { ThreadRow } from "./ThreadRow.tsx";
+import { SubagentChildRow, ThreadRow } from "./ThreadRow.tsx";
 import { useListWindow } from "./useListWindow.ts";
 
 type ThreadSort = "recent" | "oldest";
 
 const ROW_HEIGHT_REM = 3.5;
+const CHILD_ROW_HEIGHT_REM = 2;
+
+type SidebarRow =
+  | {
+      readonly kind: "thread";
+      readonly thread: Thread;
+      readonly subagentCount: number;
+      readonly subagentRunningCount: number;
+      readonly expanded: boolean;
+    }
+  | {
+      readonly kind: "child";
+      readonly parentId: string;
+      readonly link: DelegationLink;
+      readonly thread: Thread;
+      readonly isFirst: boolean;
+      readonly isLast: boolean;
+    };
 
 const decodeLinks = Schema.decodeUnknownOption(Schema.Array(DelegationLink));
 
@@ -57,14 +72,6 @@ const resolveThreadId = (target: EventTarget | null) =>
   target instanceof Element
     ? (target.closest("[data-thread-id]")?.getAttribute("data-thread-id") ?? null)
     : null;
-
-const CHILD_DOT: Record<DelegationLink["status"], string> = {
-  running: "bg-input",
-  waiting_parent: "bg-input",
-  completed: "bg-success",
-  failed: "bg-danger",
-  canceled: "bg-fg-muted/60",
-};
 
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
@@ -143,27 +150,64 @@ export function ThreadList({
   }
 
   const open = allOpen.filter((thread) => !hiddenChildIds.has(thread.id));
-  const hasAnyExpandedChildren = open.some(
-    (thread) =>
-      (childrenByParent.get(thread.id)?.length ?? 0) > 0 && !collapsedParents.has(thread.id),
-  );
+  const rows: SidebarRow[] = [];
+  for (const thread of open) {
+    const children = childrenByParent.get(thread.id) ?? [];
+    const expanded = children.length > 0 && !collapsedParents.has(thread.id);
+    let runningChildren = 0;
+    for (const child of children) {
+      if (
+        child.thread.status.kind === "running" ||
+        child.link.status === "running" ||
+        child.link.status === "waiting_parent"
+      ) {
+        runningChildren += 1;
+      }
+    }
+    rows.push({
+      kind: "thread",
+      thread,
+      subagentCount: children.length,
+      subagentRunningCount: runningChildren,
+      expanded,
+    });
+    if (expanded) {
+      for (let i = 0; i < children.length; i += 1) {
+        const entry = children[i];
+        if (!entry) continue;
+        rows.push({
+          kind: "child",
+          parentId: thread.id,
+          link: entry.link,
+          thread: entry.thread,
+          isFirst: i === 0,
+          isLast: i === children.length - 1,
+        });
+      }
+    }
+  }
+
+  const parentHeight = remToPx(ROW_HEIGHT_REM);
+  const childHeight = remToPx(CHILD_ROW_HEIGHT_REM);
+  const rowHeights = rows.map((row) => (row.kind === "child" ? childHeight : parentHeight));
   const idle = allOpen.filter((thread) => thread.status.kind === "idle");
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
-    count: open.length,
-    rowStride: remToPx(ROW_HEIGHT_REM) + 1,
+    count: rows.length,
+    rowHeights,
+    rowGap: 1,
     scrollRef,
     listRef,
     overscan: 8,
-    enabled: !hasAnyExpandedChildren,
+    enabled: true,
   });
-  const visibleThreads = hasAnyExpandedChildren ? open : open.slice(startIndex, endIndex);
-  const menuThread = menuThreadId ? (allOpen.find((t) => t.id === menuThreadId) ?? null) : null;
+  const visibleRows = rows.slice(startIndex, endIndex);
+  const menuThread = menuThreadId ? (openById.get(menuThreadId) ?? null) : null;
 
   const openThreadById = (threadId: Thread["id"]) => {
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
 
-  const toggleParentExpanded = (parentId: string) => {
+  const toggleParentExpanded = (parentId: Thread["id"]) => {
     setCollapsedParents((prev) => {
       const next = new Set(prev);
       if (next.has(parentId)) next.delete(parentId);
@@ -256,91 +300,38 @@ export function ThreadList({
         >
           <ul
             ref={listRef}
-            style={{
-              paddingTop: hasAnyExpandedChildren ? 0 : paddingTop,
-              paddingBottom: hasAnyExpandedChildren ? 0 : paddingBottom,
-            }}
+            style={{ paddingTop, paddingBottom }}
             className="mt-0.5 flex flex-col gap-px"
           >
-            {visibleThreads.map((thread) => {
-              const children = childrenByParent.get(thread.id) ?? [];
-              const expanded = children.length > 0 && !collapsedParents.has(thread.id);
-              const runningChildren = children.filter(
-                (c) =>
-                  c.thread.status.kind === "running" ||
-                  c.link.status === "running" ||
-                  c.link.status === "waiting_parent",
-              ).length;
-              return (
-                <li
-                  key={thread.id}
-                  data-thread-id={thread.id}
-                  className={children.length > 0 ? undefined : "h-14"}
-                >
+            {visibleRows.map((row) =>
+              row.kind === "thread" ? (
+                <li key={row.thread.id} data-thread-id={row.thread.id} className="h-14">
                   <ThreadRow
-                    thread={thread}
-                    selected={pathname === `/threads/${thread.id}`}
+                    thread={row.thread}
+                    selected={pathname === `/threads/${row.thread.id}`}
                     onSelect={openThreadById}
                     onSettle={settleThreadRow}
-                    subagentCount={children.length}
-                    subagentRunningCount={runningChildren}
-                    subagentsExpanded={expanded}
-                    onToggleSubagents={() => toggleParentExpanded(thread.id)}
+                    subagentCount={row.subagentCount}
+                    subagentRunningCount={row.subagentRunningCount}
+                    subagentsExpanded={row.expanded}
+                    onToggleSubagents={toggleParentExpanded}
                   />
-                  {expanded && (
-                    <ul className="mt-0.5 mb-1 ml-3 flex flex-col gap-px border-l border-border/60 pl-2">
-                      {children.map(({ link, thread: child }) => {
-                        const childSelected = pathname === `/threads/${child.id}`;
-                        const childActive =
-                          child.status.kind === "running" ||
-                          link.status === "running" ||
-                          link.status === "waiting_parent";
-                        const dotClass =
-                          child.status.kind === "error" ? "bg-danger" : CHILD_DOT[link.status];
-                        return (
-                          <li key={child.id} data-thread-id={child.id}>
-                            <button
-                              type="button"
-                              aria-current={childSelected}
-                              onClick={() => openThreadById(child.id)}
-                              className={cn(
-                                "flex w-full cursor-pointer items-center gap-1.5 rounded-row px-2 py-1.5 text-left outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
-                                childSelected
-                                  ? "bg-fg/7 text-fg"
-                                  : "text-fg-secondary hover:bg-fg/4",
-                              )}
-                            >
-                              {childActive ? (
-                                <DotSpinner
-                                  variant="working"
-                                  label="Running"
-                                  className="size-2.5 shrink-0 text-input"
-                                />
-                              ) : (
-                                <span
-                                  aria-hidden
-                                  className={cn("size-1.5 shrink-0 rounded-full", dotClass)}
-                                />
-                              )}
-                              <span className="min-w-0 flex-1 truncate text-label">
-                                {child.title}
-                              </span>
-                              <BrandLogo
-                                brand={child.modelSelection.providerKind}
-                                className="size-2.5 shrink-0"
-                              />
-                              <span className="max-w-16 shrink-0 truncate text-meta text-fg-muted">
-                                {link.model}
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
                 </li>
-              );
-            })}
+              ) : (
+                <li
+                  key={row.thread.id}
+                  data-thread-id={row.thread.id}
+                  className="ml-3 h-8 border-l border-border/60 pl-2"
+                >
+                  <SubagentChildRow
+                    thread={row.thread}
+                    link={row.link}
+                    selected={pathname === `/threads/${row.thread.id}`}
+                    onSelect={openThreadById}
+                  />
+                </li>
+              ),
+            )}
             {open.length === 0 &&
               (loading ? (
                 <li>

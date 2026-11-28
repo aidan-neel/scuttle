@@ -7,7 +7,7 @@ import {
   HelpCircleIcon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
-import type { Thread, ThreadStatus } from "@scuttle/contracts";
+import type { DelegationLink, Thread, ThreadStatus } from "@scuttle/contracts";
 import { memo } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -15,6 +15,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { cn } from "@/lib/utils";
 
 const TITLE_TONE: Record<ThreadStatus["kind"], string> = {
   "needs-input": "font-medium text-fg",
@@ -67,7 +68,7 @@ interface ThreadRowProps {
   readonly subagentCount?: number;
   readonly subagentRunningCount?: number;
   readonly subagentsExpanded?: boolean;
-  readonly onToggleSubagents?: () => void;
+  readonly onToggleSubagents?: (threadId: Thread["id"]) => void;
 }
 
 export const ThreadRow = memo(function ThreadRow({
@@ -114,7 +115,7 @@ export const ThreadRow = memo(function ThreadRow({
             aria-expanded={subagentsExpanded}
             onClick={(event) => {
               event.stopPropagation();
-              onToggleSubagents();
+              onToggleSubagents(thread.id);
             }}
             className="pointer-events-auto relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-fg/7 px-1.5 py-0.5 text-meta font-medium text-fg-secondary tabular-nums transition-colors hover:bg-fg/12 focus-visible:shadow-focus"
           >
@@ -147,5 +148,54 @@ export const ThreadRow = memo(function ThreadRow({
         <Icon icon={Tick02Icon} />
       </Button>
     </div>
+  );
+});
+
+const CHILD_DOT: Record<DelegationLink["status"], string> = {
+  running: "bg-input",
+  waiting_parent: "bg-input",
+  completed: "bg-success",
+  failed: "bg-danger",
+  canceled: "bg-fg-muted/60",
+};
+
+interface SubagentChildRowProps {
+  readonly thread: Thread;
+  readonly link: DelegationLink;
+  readonly selected: boolean;
+  readonly onSelect: (threadId: Thread["id"]) => void;
+}
+
+export const SubagentChildRow = memo(function SubagentChildRow({
+  thread,
+  link,
+  selected,
+  onSelect,
+}: SubagentChildRowProps) {
+  const active =
+    thread.status.kind === "running" ||
+    link.status === "running" ||
+    link.status === "waiting_parent";
+  const dotClass = thread.status.kind === "error" ? "bg-danger" : CHILD_DOT[link.status];
+
+  return (
+    <button
+      type="button"
+      aria-current={selected}
+      onClick={() => onSelect(thread.id)}
+      className={cn(
+        "flex h-full w-full cursor-pointer items-center gap-1.5 rounded-row px-2 text-left outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
+        selected ? "bg-fg/7 text-fg" : "text-fg-secondary hover:bg-fg/4",
+      )}
+    >
+      {active ? (
+        <DotSpinner variant="working" label="Running" className="size-2.5 shrink-0 text-input" />
+      ) : (
+        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass)} />
+      )}
+      <span className="min-w-0 flex-1 truncate text-label">{thread.title}</span>
+      <BrandLogo brand={thread.modelSelection.providerKind} className="size-2.5 shrink-0" />
+      <span className="max-w-16 shrink-0 truncate text-meta text-fg-muted">{link.model}</span>
+    </button>
   );
 });

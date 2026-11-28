@@ -73,7 +73,12 @@ const hlsToHex = (hue: number, lightness: number, saturation: number): string =>
   return `#${channels.join("")}`;
 };
 
+const IDENTICON_CACHE_MAX = 512;
+const identiconCache = new Map<string, Identicon>();
+
 export const identicon = (name: string): Identicon => {
+  const cached = identiconCache.get(name);
+  if (cached !== undefined) return cached;
   const digest = md5(utf8ToBytes(name));
   const byte = (index: number) => digest[index] ?? 0;
   const hue = ((byte(0) * 7 + byte(5)) % 256) / 255;
@@ -84,9 +89,15 @@ export const identicon = (name: string): Identicon => {
       return ((bits >> (row * 3 + mirrored)) & 1) === 1;
     }),
   );
-  return {
+  const result: Identicon = {
     foreground: hlsToHex(hue, 0.68, 0.55),
     background: hlsToHex(hue, 0.17, 0.3),
     cells,
   };
+  if (identiconCache.size >= IDENTICON_CACHE_MAX) {
+    const oldest = identiconCache.keys().next().value;
+    if (oldest !== undefined) identiconCache.delete(oldest);
+  }
+  identiconCache.set(name, result);
+  return result;
 };
