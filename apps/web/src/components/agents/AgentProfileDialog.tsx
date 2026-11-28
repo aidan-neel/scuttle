@@ -22,7 +22,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx";
 import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { spring } from "@/lib/motion.ts";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 interface AgentProfileDialogProps {
   readonly agent: Agent | null;
@@ -52,7 +52,9 @@ function ProfileForm({
 }) {
   const navigate = useNavigate();
   const still = useReducedMotion() === true;
-  const { providers, modelTiers, updateAgent } = useWorkspace();
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const modelTiers = useWorkspaceSelector((s) => s.modelTiers);
+  const { updateAgent } = useWorkspaceActions();
   const agentOverrideCount = Object.keys(modelTiers.agents[agent.id] ?? {}).length;
   const savedIdenticonStyle = agent.identiconStyle ?? DEFAULT_IDENTICON_STYLE;
   const [name, setName] = useState(agent.name);

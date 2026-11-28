@@ -21,7 +21,7 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 export interface AgentMenuHandlers {
   readonly onOpenProfile: () => void;
@@ -98,7 +98,7 @@ export function AgentContextMenuContent({
   readonly agent: Agent;
   readonly handlers: AgentMenuHandlers;
 }) {
-  const { updateAgent } = useWorkspace();
+  const { updateAgent } = useWorkspaceActions();
   const entries = buildAgentMenuEntries(
     agent,
     () => void updateAgent(agent.id, { pinned: !agent.pinned }),
@@ -128,7 +128,7 @@ export function AgentHeaderMenu({
   readonly agent: Agent;
   readonly handlers: AgentMenuHandlers;
 }) {
-  const { updateAgent } = useWorkspace();
+  const { updateAgent } = useWorkspaceActions();
   const entries = buildAgentMenuEntries(
     agent,
     () => void updateAgent(agent.id, { pinned: !agent.pinned }),

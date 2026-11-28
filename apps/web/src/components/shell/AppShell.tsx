@@ -30,6 +30,19 @@ function WorkspaceBootSplash() {
   const loading = useWorkspaceSelector((s) => s.loading);
   const software = isSoftwareRenderer();
 
+  if (software) {
+    if (!loading) return null;
+    return (
+      <div
+        role="status"
+        aria-label="Loading workspace"
+        className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-canvas"
+      >
+        <ScuttleMark className="size-11 opacity-90" />
+      </div>
+    );
+  }
+
   return (
     <AnimatePresence>
       {loading && (
@@ -41,11 +54,7 @@ function WorkspaceBootSplash() {
           transition={{ duration: 0.14, ease: easeOut }}
           className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-canvas"
         >
-          <ScuttleMark
-            className={
-              software ? "size-11 opacity-90" : "size-11 animate-pulse motion-reduce:animate-none"
-            }
-          />
+          <ScuttleMark className="size-11 animate-pulse motion-reduce:animate-none" />
         </motion.div>
       )}
     </AnimatePresence>

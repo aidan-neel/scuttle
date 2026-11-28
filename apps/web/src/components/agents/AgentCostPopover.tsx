@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const PALETTE = [
   "#60a5fa",
@@ -48,7 +48,9 @@ interface AgentCostPopoverProps {
 }
 
 export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCostPopoverProps) {
-  const { agents, threads, providers } = useWorkspace();
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const threads = useWorkspaceSelector((s) => s.threads);
+  const providers = useWorkspaceSelector((s) => s.providers);
   const navigate = useNavigate();
   const pillId = useId();
   const [open, setOpen] = useState(false);

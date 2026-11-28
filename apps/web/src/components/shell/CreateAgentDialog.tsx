@@ -22,7 +22,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx";
 import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { formatAgentName } from "@/lib/format.ts";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
 
 interface CreateAgentDialogProps {
@@ -31,8 +31,11 @@ interface CreateAgentDialogProps {
 }
 
 export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps) {
-  const { projects, providers, selectedProjectId, defaultModelSelection, createAgent } =
-    useWorkspace();
+  const projects = useWorkspaceSelector((s) => s.projects);
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
+  const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
+  const { createAgent } = useWorkspaceActions();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");

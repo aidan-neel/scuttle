@@ -18,7 +18,13 @@ import {
   type ThreadTurn,
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { type AgentSlice, agentDetailLoaded, applyAgentEvent, removeKey } from "./agentState.ts";
+import {
+  type AgentSlice,
+  agentDetailLoaded,
+  applyAgentEvent,
+  countNeedsYou,
+  removeKey,
+} from "./agentState.ts";
 import { compareIsoDesc, upsertById } from "./collections.ts";
 import {
   FALLBACK_SELECTION,
@@ -111,6 +117,7 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   agentWork: {},
   agentWorkEpochs: {},
   issues: [],
+  needsYouIssueCount: 0,
   issueActivities: {},
   delegationLinks: [],
   delegationLinksEpoch: null,
@@ -396,6 +403,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         action.providers,
         readStoredSelection() ?? state.defaultModelSelection,
       );
+      const issues = action.issues ?? state.issues;
       return {
         ...state,
         loading: false,
@@ -403,7 +411,9 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         threads: action.threads,
         providers: action.providers,
         agents: action.agents,
-        issues: action.issues ?? state.issues,
+        issues,
+        needsYouIssueCount:
+          action.issues !== undefined ? countNeedsYou(issues) : state.needsYouIssueCount,
         skills: action.skills ?? state.skills,
         modelTiers: action.modelTiers ?? state.modelTiers,
         agentThreadIds: computeAgentThreadIds(action.agents),

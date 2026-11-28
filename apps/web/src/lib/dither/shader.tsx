@@ -793,7 +793,7 @@ export const DitherShader = ({
     if (loopState !== "running") {
       drawRef.current?.();
     }
-  });
+  }, [loopState, palette, matrix, cell, speed, stillTime, field, uniforms]);
 
   const state: DitherShaderState = hasFrame ? loopState : "fallback";
 

@@ -3,11 +3,9 @@ import { AlertCircleIcon, HelpCircleIcon } from "@hugeicons/core-free-icons";
 import type { Agent, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
-import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
@@ -21,6 +19,15 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+
+const LazyAgentProfileDialog = lazy(() =>
+  import("@/components/agents/AgentProfileDialog.tsx").then((m) => ({
+    default: m.AgentProfileDialog,
+  })),
+);
+const LazyConfirmDialog = lazy(() =>
+  import("@/components/ui/ConfirmDialog.tsx").then((m) => ({ default: m.ConfirmDialog })),
+);
 
 type AgentSort = "recent" | "name";
 
@@ -132,7 +139,19 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
+  const [profileMounted, setProfileMounted] = useState(false);
   const [removing, setRemoving] = useState<Agent | null>(null);
+  const [removeMounted, setRemoveMounted] = useState(false);
+
+  const openProfile = (agent: Agent) => {
+    setProfileMounted(true);
+    setProfileAgent(agent);
+  };
+
+  const requestRemove = (agent: Agent) => {
+    setRemoveMounted(true);
+    setRemoving(agent);
+  };
 
   const threadsById = new Map<string, Thread>();
   for (const thread of threads) {
@@ -231,8 +250,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                   <AgentContextMenuContent
                     agent={agent}
                     handlers={{
-                      onOpenProfile: () => setProfileAgent(agent),
-                      onRequestRemove: () => setRemoving(agent),
+                      onOpenProfile: () => openProfile(agent),
+                      onRequestRemove: () => requestRemove(agent),
                       isFiltered,
                       onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
                     }}
@@ -297,8 +316,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                 <AgentContextMenuContent
                   agent={agent}
                   handlers={{
-                    onOpenProfile: () => setProfileAgent(agent),
-                    onRequestRemove: () => setRemoving(agent),
+                    onOpenProfile: () => openProfile(agent),
+                    onRequestRemove: () => requestRemove(agent),
                     isFiltered,
                     onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
                   }}
@@ -338,25 +357,33 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           ))}
       </ul>
 
-      <AgentProfileDialog
-        agent={liveProfileAgent}
-        open={liveProfileAgent !== null}
-        onOpenChange={(next) => !next && setProfileAgent(null)}
-      />
+      {(profileMounted || liveProfileAgent !== null) && (
+        <Suspense fallback={null}>
+          <LazyAgentProfileDialog
+            agent={liveProfileAgent}
+            open={liveProfileAgent !== null}
+            onOpenChange={(next) => !next && setProfileAgent(null)}
+          />
+        </Suspense>
+      )}
 
-      <ConfirmDialog
-        open={removing !== null}
-        onOpenChange={(next) => !next && setRemoving(null)}
-        title={`Remove ${removing?.name ?? "agent"}?`}
-        description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
-        confirmLabel="Remove agent"
-        onConfirm={async () => {
-          if (removing === null) return;
-          await deleteAgent(removing.id);
-          if (filterProjectId === removing.projectId) onFilterChange(null);
-          if (pathname === `/agents/${removing.id}`) void navigate({ to: "/" });
-        }}
-      />
+      {(removeMounted || removing !== null) && (
+        <Suspense fallback={null}>
+          <LazyConfirmDialog
+            open={removing !== null}
+            onOpenChange={(next) => !next && setRemoving(null)}
+            title={`Remove ${removing?.name ?? "agent"}?`}
+            description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
+            confirmLabel="Remove agent"
+            onConfirm={async () => {
+              if (removing === null) return;
+              await deleteAgent(removing.id);
+              if (filterProjectId === removing.projectId) onFilterChange(null);
+              if (pathname === `/agents/${removing.id}`) void navigate({ to: "/" });
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

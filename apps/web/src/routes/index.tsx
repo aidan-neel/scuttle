@@ -1,11 +1,16 @@
 import type { GitBranchInfo, InteractionMode, ThreadRuntime } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { DitherHorizon } from "@/components/dithercn/dither-horizon.tsx";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
-import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+const LazyAddProjectDialog = lazy(() =>
+  import("@/components/shell/AddProjectDialog.tsx").then((m) => ({
+    default: m.AddProjectDialog,
+  })),
+);
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -26,7 +31,13 @@ function HomePage() {
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
+  const [addProjectMounted, setAddProjectMounted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const openAddProject = () => {
+    setAddProjectMounted(true);
+    setAddProjectOpen(true);
+  };
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
 
@@ -69,7 +80,7 @@ function HomePage() {
 
   const handleSubmit = async (payload: ComposerSubmitPayload) => {
     if (!activeProject) {
-      setAddProjectOpen(true);
+      openAddProject();
       return;
     }
     setSubmitError(null);
@@ -119,7 +130,7 @@ function HomePage() {
             projects,
             activeProject,
             onSelectProject: (project) => selectProject(project.id),
-            onAddProject: () => setAddProjectOpen(true),
+            onAddProject: openAddProject,
           }}
           status={{
             runtime,
@@ -130,7 +141,11 @@ function HomePage() {
           filesRoot={activeProject?.path}
         />
       </div>
-      <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+      {(addProjectMounted || addProjectOpen) && (
+        <Suspense fallback={null}>
+          <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+        </Suspense>
+      )}
     </section>
   );
 }

@@ -19,7 +19,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { cn } from "@/lib/utils";
-import { useWorkspace } from "@/lib/workspace.tsx";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 const LISTING_LIMIT = 100;
 
@@ -82,7 +82,7 @@ function filterEntries(entries: ReadonlyArray<DirectoryEntry>, query: string) {
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDialogProps) {
-  const { addProject, listDirectory } = useWorkspace();
+  const { addProject, listDirectory } = useWorkspaceActions();
   const baseId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);

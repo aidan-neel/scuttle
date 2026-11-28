@@ -10,9 +10,8 @@ import type { ConnectionState } from "@scuttle/client-runtime";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue } from "motion/react";
-import { useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { SectionId } from "@/components/settings/sections.ts";
-import { SettingsSidebarNav } from "@/components/settings/SettingsNav.tsx";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
@@ -20,10 +19,21 @@ import { easeOut } from "@/lib/motion";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
-import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
-import { SearchDialog } from "./SearchDialog.tsx";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
 import { ThreadList } from "./ThreadList.tsx";
+
+const loadCreateAgentDialog = () => import("./CreateAgentDialog.tsx");
+const loadSearchDialog = () => import("./SearchDialog.tsx");
+
+const LazyCreateAgentDialog = lazy(() =>
+  loadCreateAgentDialog().then((m) => ({ default: m.CreateAgentDialog })),
+);
+const LazySearchDialog = lazy(() => loadSearchDialog().then((m) => ({ default: m.SearchDialog })));
+const LazySettingsSidebarNav = lazy(() =>
+  import("@/components/settings/SettingsNav.tsx").then((m) => ({
+    default: m.SettingsSidebarNav,
+  })),
+);
 
 interface SidebarProps {
   readonly connection: ConnectionState;
@@ -49,9 +59,7 @@ export function Sidebar({
   onNewThread,
 }: SidebarProps) {
   const projects = useWorkspaceSelector((s) => s.projects);
-  const needsYouCount = useWorkspaceSelector(
-    (s) => s.issues.filter((issue) => issue.state === "needs_you").length,
-  );
+  const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const { settleThread } = useWorkspaceActions();
@@ -62,8 +70,36 @@ export function Sidebar({
     : null;
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
+  const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMounted, setSearchMounted] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchMounted(true);
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const openSearch = () => {
+    setSearchMounted(true);
+    setSearchOpen(true);
+  };
+
+  const openCreateAgent = () => {
+    setCreateAgentMounted(true);
+    setCreateAgentOpen(true);
+  };
+
+  const prefetchSearch = () => {
+    void loadSearchDialog();
+  };
 
   const leaveSettings = () => {
     void navigate({ to: backTo });
@@ -105,7 +141,9 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               aria-label="Search (Ctrl+K)"
-              onClick={() => setSearchOpen(true)}
+              onClick={openSearch}
+              onMouseEnter={prefetchSearch}
+              onFocus={prefetchSearch}
             >
               <Icon icon={Search01Icon} />
             </Button>
@@ -120,7 +158,9 @@ export function Sidebar({
 
         {isSettings ? (
           <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
-            <SettingsSidebarNav active={settingsSection} />
+            <Suspense fallback={null}>
+              <LazySettingsSidebarNav active={settingsSection} />
+            </Suspense>
           </div>
         ) : (
           <div className="relative mt-5 flex min-h-0 flex-1 flex-col">
@@ -132,7 +172,7 @@ export function Sidebar({
               <AgentList
                 filterProjectId={filterProjectId}
                 onFilterChange={setProjectFilter}
-                onCreateAgent={() => setCreateAgentOpen(true)}
+                onCreateAgent={openCreateAgent}
               />
               <ThreadList
                 filterProjectId={filterProjectId}
@@ -235,7 +275,9 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               aria-label="Search (Ctrl+K)"
-              onClick={() => setSearchOpen(true)}
+              onClick={openSearch}
+              onMouseEnter={prefetchSearch}
+              onFocus={prefetchSearch}
             >
               <Icon icon={Search01Icon} />
             </Button>
@@ -281,8 +323,16 @@ export function Sidebar({
         )}
       </motion.div>
 
-      <CreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+      {(createAgentMounted || createAgentOpen) && (
+        <Suspense fallback={null}>
+          <LazyCreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
+        </Suspense>
+      )}
+      {(searchMounted || searchOpen) && (
+        <Suspense fallback={null}>
+          <LazySearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -10,15 +10,16 @@ import type { DelegationLink, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  lazy,
   type MouseEvent,
   type RefObject,
+  Suspense,
   type TouchEvent,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { Skeleton } from "skullet/react";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
@@ -29,6 +30,10 @@ import { SettledSection } from "./SettledButton.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { SubagentChildRow, ThreadRow } from "./ThreadRow.tsx";
 import { useListWindow } from "./useListWindow.ts";
+
+const LazyConfirmDialog = lazy(() =>
+  import("@/components/ui/ConfirmDialog.tsx").then((m) => ({ default: m.ConfirmDialog })),
+);
 
 type ThreadSort = "recent" | "oldest";
 
@@ -95,6 +100,7 @@ export function ThreadList({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
+  const [deleteMounted, setDeleteMounted] = useState(false);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
   const [collapsedParents, setCollapsedParents] = useState<ReadonlySet<string>>(new Set());
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -366,7 +372,13 @@ export function ThreadList({
               </ContextMenuItem>
             )}
             <ContextMenuSeparator />
-            <ContextMenuItem danger onClick={() => setDeleting(menuThread)}>
+            <ContextMenuItem
+              danger
+              onClick={() => {
+                setDeleteMounted(true);
+                setDeleting(menuThread);
+              }}
+            >
               <Icon icon={Delete02Icon} />
               Delete thread
             </ContextMenuItem>
@@ -374,14 +386,18 @@ export function ThreadList({
         )}
       </ContextMenu.Root>
       <SettledSection projectId={filterProjectId} />
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(next) => !next && setDeleting(null)}
-        title="Delete thread?"
-        description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
-        confirmLabel="Delete thread"
-        onConfirm={confirmDelete}
-      />
+      {(deleteMounted || deleting !== null) && (
+        <Suspense fallback={null}>
+          <LazyConfirmDialog
+            open={deleting !== null}
+            onOpenChange={(next) => !next && setDeleting(null)}
+            title="Delete thread?"
+            description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
+            confirmLabel="Delete thread"
+            onConfirm={confirmDelete}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

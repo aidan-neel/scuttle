@@ -67,48 +67,54 @@ import { postJson, requestJson, requestVoid } from "./httpHelpers.ts";
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
 
-const decodeWorkspace = Schema.decodeUnknownEffect(WorkspaceSnapshot);
-const decodeAgents = Schema.decodeUnknownEffect(Schema.Array(Agent));
-const decodeAgent = Schema.decodeUnknownEffect(Agent);
-const decodeAgentDetail = Schema.decodeUnknownEffect(AgentDetail);
-const decodeAgentMemories = Schema.decodeUnknownEffect(Schema.Array(AgentMemory));
-const decodeAgentMemory = Schema.decodeUnknownEffect(AgentMemory);
-const decodeAgentIssues = Schema.decodeUnknownEffect(Schema.Array(AgentIssue));
-const decodeAgentIssue = Schema.decodeUnknownEffect(AgentIssue);
-const decodeAgentIssueActivities = Schema.decodeUnknownEffect(Schema.Array(AgentIssueActivity));
-const decodeAgentIssueActivity = Schema.decodeUnknownEffect(AgentIssueActivity);
-const decodeAgentDelegation = Schema.decodeUnknownEffect(AgentDelegation);
-const decodeAgentDelegationQuestion = Schema.decodeUnknownEffect(AgentDelegationQuestion);
-const decodeAgentDelegationQuestions = Schema.decodeUnknownEffect(
-  Schema.Array(AgentDelegationQuestion),
-);
-const decodeAssignIssueResult = Schema.decodeUnknownEffect(AssignAgentIssueResult);
-const decodeAgentCheckIn = Schema.decodeUnknownEffect(AgentCheckIn);
-const decodeProject = Schema.decodeUnknownEffect(Project);
-const decodeBranches = Schema.decodeUnknownEffect(Schema.Array(GitBranchInfo));
-const decodeDirectory = Schema.decodeUnknownEffect(DirectoryListing);
-const decodeProviders = Schema.decodeUnknownEffect(Schema.Array(ProviderSnapshot));
-const decodeProvider = Schema.decodeUnknownEffect(ProviderSnapshot);
-const decodeAcpRegistryAgents = Schema.decodeUnknownEffect(Schema.Array(AcpRegistryAgentSummary));
-const decodeThread = Schema.decodeUnknownEffect(Thread);
-const decodeThreadDetail = Schema.decodeUnknownEffect(ThreadDetail);
-const decodeCompactThreadResult = Schema.decodeUnknownEffect(CompactThreadResult);
-const decodeTurn = Schema.decodeUnknownEffect(ThreadTurn);
-const decodeUploadedAttachment = Schema.decodeUnknownEffect(UploadedAttachment);
-const decodeSkills = Schema.decodeUnknownEffect(Schema.Array(ScuttleSkill));
-const decodeSkillDetail = Schema.decodeUnknownEffect(ScuttleSkillDetail);
-const decodeModelTiers = Schema.decodeUnknownEffect(ScopedModelTierConfigs);
-const decodeUsageReport = Schema.decodeUnknownEffect(UsageReport);
-const decodeSendTurnResponse = Schema.decodeUnknownEffect(
-  Schema.Union([SendTurnResult, ThreadTurn]),
-);
-const decodeRewindResult = Schema.decodeUnknownEffect(RewindThreadResult);
-const decodeQueuedTurn = Schema.decodeUnknownEffect(QueuedTurn);
-const decodeQueuedTurns = Schema.decodeUnknownEffect(Schema.Array(QueuedTurn));
-const decodeSendTurnResult = Schema.decodeUnknownEffect(SendTurnResult);
-const decodeVisualizations = Schema.decodeUnknownEffect(Schema.Array(ThreadVisualization));
-const decodePerformanceSummary = Schema.decodeUnknownEffect(ModelPerformanceSummary);
-const decodePerfRun = Schema.decodeUnknownEffect(ModelPerfRun);
+const lazyDecode = <A>(
+  schema: Schema.Decoder<A>,
+): ((input: unknown) => Effect.Effect<A, unknown>) => {
+  let fn: ((input: unknown) => Effect.Effect<A, unknown>) | undefined;
+  return (input) => {
+    if (fn === undefined) fn = Schema.decodeUnknownEffect(schema);
+    return fn(input);
+  };
+};
+
+const decodeWorkspace = lazyDecode(WorkspaceSnapshot);
+const decodeAgents = lazyDecode(Schema.Array(Agent));
+const decodeAgent = lazyDecode(Agent);
+const decodeAgentDetail = lazyDecode(AgentDetail);
+const decodeAgentMemories = lazyDecode(Schema.Array(AgentMemory));
+const decodeAgentMemory = lazyDecode(AgentMemory);
+const decodeAgentIssues = lazyDecode(Schema.Array(AgentIssue));
+const decodeAgentIssue = lazyDecode(AgentIssue);
+const decodeAgentIssueActivities = lazyDecode(Schema.Array(AgentIssueActivity));
+const decodeAgentIssueActivity = lazyDecode(AgentIssueActivity);
+const decodeAgentDelegation = lazyDecode(AgentDelegation);
+const decodeAgentDelegationQuestion = lazyDecode(AgentDelegationQuestion);
+const decodeAgentDelegationQuestions = lazyDecode(Schema.Array(AgentDelegationQuestion));
+const decodeAssignIssueResult = lazyDecode(AssignAgentIssueResult);
+const decodeAgentCheckIn = lazyDecode(AgentCheckIn);
+const decodeProject = lazyDecode(Project);
+const decodeBranches = lazyDecode(Schema.Array(GitBranchInfo));
+const decodeDirectory = lazyDecode(DirectoryListing);
+const decodeProviders = lazyDecode(Schema.Array(ProviderSnapshot));
+const decodeProvider = lazyDecode(ProviderSnapshot);
+const decodeAcpRegistryAgents = lazyDecode(Schema.Array(AcpRegistryAgentSummary));
+const decodeThread = lazyDecode(Thread);
+const decodeThreadDetail = lazyDecode(ThreadDetail);
+const decodeCompactThreadResult = lazyDecode(CompactThreadResult);
+const decodeTurn = lazyDecode(ThreadTurn);
+const decodeUploadedAttachment = lazyDecode(UploadedAttachment);
+const decodeSkills = lazyDecode(Schema.Array(ScuttleSkill));
+const decodeSkillDetail = lazyDecode(ScuttleSkillDetail);
+const decodeModelTiers = lazyDecode(ScopedModelTierConfigs);
+const decodeUsageReport = lazyDecode(UsageReport);
+const decodeSendTurnResponse = lazyDecode(Schema.Union([SendTurnResult, ThreadTurn]));
+const decodeRewindResult = lazyDecode(RewindThreadResult);
+const decodeQueuedTurn = lazyDecode(QueuedTurn);
+const decodeQueuedTurns = lazyDecode(Schema.Array(QueuedTurn));
+const decodeSendTurnResult = lazyDecode(SendTurnResult);
+const decodeVisualizations = lazyDecode(Schema.Array(ThreadVisualization));
+const decodePerformanceSummary = lazyDecode(ModelPerformanceSummary);
+const decodePerfRun = lazyDecode(ModelPerfRun);
 
 const toSendTurnResult = (response: SendTurnResult | ThreadTurn): SendTurnResult =>
   "kind" in response ? response : { kind: "started", turn: response };

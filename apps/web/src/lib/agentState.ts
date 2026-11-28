@@ -25,12 +25,21 @@ export interface AgentSlice {
   readonly agentWork: Readonly<Record<string, AgentWork>>;
   readonly agentWorkEpochs: Readonly<Record<string, number>>;
   readonly issues: ReadonlyArray<AgentIssue>;
+  readonly needsYouIssueCount: number;
   readonly issueActivities: Readonly<Record<string, ReadonlyArray<AgentIssueActivity>>>;
   readonly delegationLinks: ReadonlyArray<DelegationLink>;
   readonly delegationLinksEpoch: number | null;
   readonly threadDelegations: Readonly<Record<string, ReadonlyArray<AgentDelegation>>>;
   readonly threadDelegationEpochs: Readonly<Record<string, number>>;
 }
+
+export const countNeedsYou = (issues: ReadonlyArray<AgentIssue>): number => {
+  let count = 0;
+  for (const issue of issues) {
+    if (issue.state === "needs_you") count += 1;
+  }
+  return count;
+};
 
 export const isAgentThread = (agents: ReadonlyArray<Agent>, threadId: string): boolean =>
   agents.some((agent) => agent.primaryThreadId === threadId);
@@ -109,12 +118,15 @@ export const removeAgents = (
   const removedIssueIds = slice.issues
     .filter((issue) => removed.includes(issue.agentId))
     .map((issue) => issue.id);
+  const issues = slice.issues.filter((issue) => !removed.includes(issue.agentId));
   return {
     ...slice,
     agents: slice.agents.filter((agent) => !removed.includes(agent.id)),
     agentWork: withoutKeys(slice.agentWork, removed),
     agentWorkEpochs: withoutKeys(slice.agentWorkEpochs, removed),
-    issues: slice.issues.filter((issue) => !removed.includes(issue.agentId)),
+    issues,
+    needsYouIssueCount:
+      issues.length === slice.issues.length ? slice.needsYouIssueCount : countNeedsYou(issues),
     issueActivities:
       removedIssueIds.length > 0
         ? withoutKeys(slice.issueActivities, removedIssueIds)
@@ -128,10 +140,12 @@ export const agentDetailLoaded = (
   syncEpoch: number,
 ): AgentSlice => {
   const otherIssues = slice.issues.filter((issue) => issue.agentId !== detail.agent.id);
+  const issues = [...detail.issues, ...otherIssues];
   return {
     ...slice,
     agents: upsertById(slice.agents, detail.agent),
-    issues: [...detail.issues, ...otherIssues],
+    issues,
+    needsYouIssueCount: countNeedsYou(issues),
     agentWork: {
       ...slice.agentWork,
       [detail.agent.id]: {
@@ -166,9 +180,11 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
         memories: work.memories.filter((memory) => memory.id !== event.memoryId),
       }));
     case "agent.issue.upserted": {
+      const issues = upsertById(slice.issues, event.issue);
       const nextSlice: AgentSlice = {
         ...slice,
-        issues: upsertById(slice.issues, event.issue),
+        issues,
+        needsYouIssueCount: countNeedsYou(issues),
       };
       return withWork(nextSlice, event.issue.agentId, (work) => ({
         ...work,
@@ -177,9 +193,12 @@ export const applyAgentEvent = (slice: AgentSlice, event: ServerPushEvent): Agen
     }
     case "agent.issue.deleted": {
       const { [event.issueId]: _removed, ...restActivities } = slice.issueActivities;
+      const issues = slice.issues.filter((issue) => issue.id !== event.issueId);
       const nextSlice: AgentSlice = {
         ...slice,
-        issues: slice.issues.filter((issue) => issue.id !== event.issueId),
+        issues,
+        needsYouIssueCount:
+          issues.length === slice.issues.length ? slice.needsYouIssueCount : countNeedsYou(issues),
         issueActivities: restActivities,
       };
       return withWork(nextSlice, event.agentId, (work) => ({
