@@ -62,17 +62,15 @@ import {
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { postJson, requestJson, requestVoid } from "./httpHelpers.ts";
+import { postJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
 
-const lazyDecode = <A>(
-  schema: Schema.Decoder<A>,
-): ((input: unknown) => Effect.Effect<A, unknown>) => {
-  let fn: ((input: unknown) => Effect.Effect<A, unknown>) | undefined;
+const lazyDecode = <A>(schema: Schema.Decoder<A>): ((input: unknown) => A) => {
+  let fn: ((input: unknown) => A) | undefined;
   return (input) => {
-    if (fn === undefined) fn = Schema.decodeUnknownEffect(schema);
+    if (fn === undefined) fn = Schema.decodeUnknownSync(schema);
     return fn(input);
   };
 };
@@ -262,11 +260,8 @@ export interface ScuttleApiClient {
 }
 
 export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
-  const json = <A>(
-    path: string,
-    init: RequestInit | undefined,
-    decode: (input: unknown) => Effect.Effect<A, unknown>,
-  ) => Effect.runPromise(requestJson(baseUrl, path, init, decode));
+  const json = <A>(path: string, init: RequestInit | undefined, decode: (input: unknown) => A) =>
+    Effect.runPromise(requestJsonSync(baseUrl, path, init, decode));
   const empty = (path: string, init: RequestInit | undefined) =>
     Effect.runPromise(requestVoid(baseUrl, path, init));
   const agentPath = (agentId: string, suffix = "") =>

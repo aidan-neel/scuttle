@@ -124,6 +124,93 @@ describe("estimateContextUsage", () => {
     });
     expect(duringStream).toBe(initial);
   });
+
+  test("caches prefix totals across streaming updates without lastUsage and invalidates on sessionEpoch change", () => {
+    const completedA = {
+      ...turn("a".repeat(400), "b".repeat(400), "c".repeat(396)),
+      sessionEpoch: 0,
+      status: "completed",
+    };
+    const completedB = {
+      ...turn("d".repeat(400), "e".repeat(400), "f".repeat(396)),
+      sessionEpoch: 1,
+      status: "completed",
+    };
+
+    const delta1 = estimateContextUsage({
+      turns: [
+        completedA,
+        completedB,
+        { ...turn("u1", "x".repeat(40), ""), sessionEpoch: 1, status: "running" },
+      ],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+    });
+    expect(delta1.segments.find((s) => s.key === "tools")?.tokens).toBe(201);
+    expect(delta1.segments.find((s) => s.key === "conversation")?.tokens).toBe(411);
+
+    const poisonedA = {
+      sessionEpoch: 0,
+      status: "completed",
+      get userMessage(): string {
+        throw new Error("should use cached prefix for earlier turns");
+      },
+      assistantMessage: "",
+      thinkingText: "",
+      activities: [],
+      approvals: [],
+    };
+    const poisonedB = {
+      sessionEpoch: 1,
+      status: "completed",
+      get userMessage(): string {
+        throw new Error("should use cached prefix for earlier turns");
+      },
+      assistantMessage: "",
+      thinkingText: "",
+      activities: [],
+      approvals: [],
+    };
+    // Warm cache with real turns, then verify streaming tail update uses prefix cache.
+    const streamedDelta = estimateContextUsage({
+      turns: [
+        completedA,
+        completedB,
+        { ...turn("u1", "x".repeat(400), ""), sessionEpoch: 1, status: "running" },
+      ],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+    });
+    expect(streamedDelta.segments.find((s) => s.key === "tools")?.tokens).toBe(201);
+    expect(streamedDelta.segments.find((s) => s.key === "conversation")?.tokens).toBe(501);
+
+    // Changing sessionEpoch must recompute instead of reusing the unscoped prefix sum.
+    const epochScoped = estimateContextUsage({
+      turns: [
+        completedA,
+        completedB,
+        { ...turn("u1", "x".repeat(400), ""), sessionEpoch: 1, status: "running" },
+      ],
+      systemChars: 4_000,
+      model: "claude-sonnet-4-5",
+      sessionEpoch: 1,
+    });
+    expect(epochScoped.segments.find((s) => s.key === "tools")?.tokens).toBe(101);
+    expect(epochScoped.segments.find((s) => s.key === "conversation")?.tokens).toBe(301);
+
+    // Poisoned array with a different firstTurn reference misses prefix cache safely rather than misusing stale totals.
+    expect(() =>
+      estimateContextUsage({
+        turns: [
+          poisonedA,
+          poisonedB,
+          { ...turn("u1", "x".repeat(400), ""), sessionEpoch: 1, status: "running" },
+        ],
+        systemChars: 4_000,
+        model: "claude-sonnet-4-5",
+      }),
+    ).toThrow("should use cached prefix for earlier turns");
+  });
 });
 
 describe("contextWindowFor", () => {

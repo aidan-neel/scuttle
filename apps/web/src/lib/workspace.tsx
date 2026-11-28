@@ -8,16 +8,15 @@ import {
   AgentDelegation,
   type AgentDetail,
   DelegationLink,
-  type GitBranchInfo,
-  type ModelSelection,
-  type Project,
   type QueuedTurn,
   type SendTurnResult,
   type ServerPushEvent,
   type Thread,
   type ThreadDetail,
+  type WorkspaceSnapshot,
 } from "@scuttle/contracts";
 import type { AgentId, ProjectId } from "@scuttle/shared/ids";
+import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   createContext,
@@ -28,71 +27,50 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { type AgentActions, createAgentActions } from "./agentActions.ts";
+import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
 import { createInitialWorkspaceState, type WorkspaceState } from "./workspaceReducer.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
+import type { LoadOptions, Workspace, WorkspaceActions } from "./workspaceTypes.ts";
 
 export type { WorkspaceState } from "./workspaceReducer.ts";
-
-export interface LoadOptions {
-  readonly force?: boolean;
-}
-
-type ApiPassthroughKeys =
-  | "listDirectory"
-  | "createThread"
-  | "sendTurn"
-  | "rewindThread"
-  | "editQueuedTurn"
-  | "cancelQueuedTurn"
-  | "promoteQueuedTurn"
-  | "getPerformanceSummary"
-  | "rateModelRun"
-  | "deletePerformanceRun"
-  | "interruptTurn"
-  | "compactThread"
-  | "updateThread"
-  | "deleteThread"
-  | "respondApproval"
-  | "refreshProviders"
-  | "updateProvider"
-  | "getSkillDetail"
-  | "updateModelTiers";
-
-export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, ApiPassthroughKeys> {
-  readonly selectProject: (projectId: ProjectId | null) => void;
-  readonly setActiveThread: (threadId: string | null) => void;
-  readonly setDefaultModelSelection: (selection: ModelSelection) => void;
-  readonly reconcileDefaultModelSelection: () => void;
-  readonly refreshWorkspace: () => Promise<void>;
-  readonly loadBranches: (
-    projectId: ProjectId,
-    options?: LoadOptions,
-  ) => Promise<ReadonlyArray<GitBranchInfo>>;
-  readonly loadDelegationLinks: (options?: LoadOptions) => Promise<ReadonlyArray<DelegationLink>>;
-  readonly loadThreadDelegations: (
-    threadId: string,
-    options?: LoadOptions,
-  ) => Promise<ReadonlyArray<AgentDelegation>>;
-  readonly cancelThreadDelegation: (delegationId: string) => Promise<AgentDelegation | null>;
-  readonly addProject: (path: string, name?: string) => Promise<Project>;
-  readonly deleteProject: (projectId: ProjectId) => Promise<void>;
-  readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
-  readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;
-  readonly settleThread: (threadId: string, settled: boolean) => Promise<Thread>;
-}
-
-export interface Workspace extends WorkspaceState, WorkspaceActions {}
+export type { LoadOptions, Workspace, WorkspaceActions } from "./workspaceTypes.ts";
 
 const WorkspaceStoreContext = createContext<WorkspaceStore | null>(null);
 const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
 
-const decodeDelegationLinks = Schema.decodeUnknownOption(Schema.Array(DelegationLink));
-const decodeThreadDelegations = Schema.decodeUnknownOption(Schema.Array(AgentDelegation));
-const decodeDelegation = Schema.decodeUnknownOption(AgentDelegation);
+function lazyDecodeOption<A>(schema: Schema.Decoder<A>): (input: unknown) => Option.Option<A> {
+  let fn: ((input: unknown) => Option.Option<A>) | undefined;
+  return (input) => {
+    if (fn === undefined) fn = Schema.decodeUnknownOption(schema);
+    return fn(input);
+  };
+}
+
+const decodeDelegationLinks = lazyDecodeOption(Schema.Array(DelegationLink));
+const decodeThreadDelegations = lazyDecodeOption(Schema.Array(AgentDelegation));
+const decodeDelegation = lazyDecodeOption(AgentDelegation);
+
+interface PendingWorkspacePrefetch {
+  readonly baseUrl: string | undefined;
+  readonly promise: Promise<WorkspaceSnapshot>;
+}
+
+let pendingWorkspacePrefetch: PendingWorkspacePrefetch | null = null;
+
+export function prefetchInitialWorkspace(): void {
+  if (typeof window === "undefined" || pendingWorkspacePrefetch !== null) return;
+  const bridge = getDesktopBridge();
+  let baseUrl: string | undefined;
+  if (bridge === null) baseUrl = undefined;
+  else if (bridge.info?.serverUrl) baseUrl = bridge.info.serverUrl;
+  else return;
+  const promise = createScuttleApiClient(baseUrl).getWorkspace();
+  void promise.catch(() => undefined);
+  pendingWorkspacePrefetch = { baseUrl, promise };
+}
 
 const getCachedAgentDetail = (state: WorkspaceState, agentId: string): AgentDetail | undefined => {
   const agent = state.agents.find((candidate) => candidate.id === agentId);
@@ -135,9 +113,7 @@ const createWorkspaceController = (): WorkspaceController => {
 
   async function fetchDecoded<A>(
     path: string,
-    decode: (
-      input: unknown,
-    ) => { readonly _tag: "Some"; readonly value: A } | { readonly _tag: "None" },
+    decode: (input: unknown) => Option.Option<A>,
     init?: RequestInit,
   ): Promise<A | null> {
     try {
@@ -177,7 +153,10 @@ const createWorkspaceController = (): WorkspaceController => {
 
   const fetchWorkspace = async (): Promise<boolean> => {
     try {
-      const snapshot = await api.getWorkspace();
+      const prefetched =
+        pendingWorkspacePrefetch?.baseUrl === resolvedBaseUrl ? pendingWorkspacePrefetch : null;
+      if (prefetched !== null) pendingWorkspacePrefetch = null;
+      const snapshot = await (prefetched !== null ? prefetched.promise : api.getWorkspace());
       store.dispatch({
         kind: "loaded",
         projects: snapshot.projects,
@@ -204,13 +183,10 @@ const createWorkspaceController = (): WorkspaceController => {
   ) => {
     const detail = store.getState().threadDetails[threadId];
     if (detail === undefined) return;
-    store.dispatch({
-      kind: "push",
-      event: {
-        kind: "queue.updated",
-        threadId: detail.thread.id,
-        queuedTurns: update(detail.queuedTurns ?? []),
-      },
+    dispatchPush({
+      kind: "queue.updated",
+      threadId: detail.thread.id,
+      queuedTurns: update(detail.queuedTurns ?? []),
     });
   };
 
@@ -220,11 +196,11 @@ const createWorkspaceController = (): WorkspaceController => {
       replaceQueue(threadId, (queued) => [...queued.filter((q) => q.id !== item.id), item]);
       return;
     }
-    store.dispatch({ kind: "push", event: { kind: "turn.upserted", turn: result.turn } });
+    dispatchPush({ kind: "turn.upserted", turn: result.turn });
   };
 
   const agentActions = createAgentActions(() => api, {
-    onEvent: (event) => store.dispatch({ kind: "push", event }),
+    onEvent: dispatchPush,
     onDetail: (detail) => {
       wsSupervisor?.flush();
       store.dispatch({ kind: "agentDetailLoaded", detail });

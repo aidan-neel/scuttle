@@ -4,10 +4,12 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import { initTheme } from "./components/settings/preferences.ts";
 import { initRenderMode } from "./lib/renderMode.ts";
+import { prefetchInitialWorkspace } from "./lib/workspace.tsx";
 import { routeTree } from "./routeTree.gen.ts";
 
 initTheme();
 initRenderMode();
+prefetchInitialWorkspace();
 
 const router = createRouter({
   routeTree,

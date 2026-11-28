@@ -159,9 +159,11 @@ export function useStickToBottom(
       resizeRafRef.current = requestAnimationFrame(() => {
         resizeRafRef.current = null;
         if (!pinnedRef.current || autoScrollingRef.current) return;
-        el.scrollTop = el.scrollHeight;
-        prevScrollTopRef.current = el.scrollTop;
-        prevDistanceRef.current = distanceFromBottom(el);
+        const sh = el.scrollHeight;
+        const ch = el.clientHeight;
+        el.scrollTop = sh;
+        prevScrollTopRef.current = Math.max(0, sh - ch);
+        prevDistanceRef.current = 0;
         setIsAtBottom(true);
       });
     });

@@ -1,6 +1,6 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useEffect, useState } from "react";
+import { memo, type RefObject, useEffect, useState } from "react";
 import { easeOut } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,52 @@ const turnLabel = (turn: ThreadTurn) =>
     ? previewText(turn.assistantMessage) || "Introduction"
     : previewText(turn.userMessage);
 
-export function ScrollRuler({
+function nonThinkingActivityCount(turn: ThreadTurn): number {
+  let count = 0;
+  for (const activity of turn.activities) {
+    if (activity.kind !== "thinking") count += 1;
+  }
+  return count;
+}
+
+export function areScrollRulerPropsEqual(prev: ScrollRulerProps, next: ScrollRulerProps): boolean {
+  if (
+    prev.scrollRef !== next.scrollRef ||
+    prev.mountedStart !== next.mountedStart ||
+    prev.onEnsureTurnVisible !== next.onEnsureTurnVisible ||
+    prev.onBeforeJump !== next.onBeforeJump
+  ) {
+    return false;
+  }
+  const prevTurns = prev.turns;
+  const nextTurns = next.turns;
+  if (prevTurns === nextTurns) return true;
+  const len = prevTurns.length;
+  if (len !== nextTurns.length) return false;
+  if (len === 0) return true;
+
+  const prevLast = prevTurns[len - 1];
+  const nextLast = nextTurns[len - 1];
+  if (prevLast === undefined || nextLast === undefined) return false;
+  if (prevLast !== nextLast) {
+    if (
+      prevLast.id !== nextLast.id ||
+      prevLast.origin === "system" ||
+      nextLast.origin === "system" ||
+      prevLast.userMessage !== nextLast.userMessage ||
+      (prevLast.activities !== nextLast.activities &&
+        nonThinkingActivityCount(prevLast) !== nonThinkingActivityCount(nextLast))
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < len - 1; i++) {
+    if (prevTurns[i] !== nextTurns[i]) return false;
+  }
+  return true;
+}
+
+export const ScrollRuler = memo(function ScrollRuler({
   turns,
   scrollRef,
   mountedStart = 0,
@@ -217,4 +262,4 @@ export function ScrollRuler({
       </AnimatePresence>
     </div>
   );
-}
+}, areScrollRulerPropsEqual);

@@ -8,9 +8,8 @@ import {
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { type MouseEvent, type TouchEvent, useRef, useState } from "react";
+import { lazy, type MouseEvent, Suspense, type TouchEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
@@ -18,6 +17,10 @@ import { SwapText } from "@/components/ui/SwapText.tsx";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useListWindow } from "./useListWindow.ts";
+
+const LazyConfirmDialog = lazy(() =>
+  import("@/components/ui/ConfirmDialog.tsx").then((m) => ({ default: m.ConfirmDialog })),
+);
 
 const SETTLED_ROW_HEIGHT_REM = 2;
 
@@ -166,18 +169,21 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
           )}
         </div>
       )}
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(next) => !next && setDeleting(null)}
-        title="Delete thread?"
-        description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
-        confirmLabel="Delete thread"
-        onConfirm={async () => {
-          if (deleting === null) return;
-          await deleteThread(deleting.id);
-          if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
-        }}
-      />
+      {deleting !== null && (
+        <Suspense fallback={null}>
+          <LazyConfirmDialog
+            open
+            onOpenChange={(next) => !next && setDeleting(null)}
+            title="Delete thread?"
+            description={`“${deleting.title}” and its conversation history will be permanently deleted.`}
+            confirmLabel="Delete thread"
+            onConfirm={async () => {
+              await deleteThread(deleting.id);
+              if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

@@ -1,14 +1,20 @@
 import type { GitBranchInfo, InteractionMode, ThreadRuntime } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { DitherHorizon } from "@/components/dithercn/dither-horizon.tsx";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const LazyAddProjectDialog = lazy(() =>
   import("@/components/shell/AddProjectDialog.tsx").then((m) => ({
     default: m.AddProjectDialog,
+  })),
+);
+
+const LazyDitherHorizon = lazy(() =>
+  import("@/components/dithercn/dither-horizon.tsx").then((m) => ({
+    default: m.DitherHorizon,
   })),
 );
 
@@ -103,12 +109,14 @@ function HomePage() {
 
   return (
     <section className="group/home flex flex-1 flex-col items-center justify-center px-4 pb-32">
-      {ditherBackground && (
+      {ditherBackground && !isSoftwareRenderer() && (
         <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-55 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-70">
-          <DitherHorizon
-            intensity={0.48}
-            className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2"
-          />
+          <Suspense fallback={null}>
+            <LazyDitherHorizon
+              intensity={0.48}
+              className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2"
+            />
+          </Suspense>
         </div>
       )}
       <h1 className="sr-only">New thread</h1>

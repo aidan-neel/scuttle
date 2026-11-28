@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   closeOpenTab,
-  pruneOpenTabs,
   readStoredTabs,
   tabFromPathname,
   tabKey,
@@ -33,6 +32,29 @@ import {
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
+
+const agentMapCache = new WeakMap<ReadonlyArray<Agent>, Map<string, Agent>>();
+const threadMapCache = new WeakMap<ReadonlyArray<Thread>, Map<string, Thread>>();
+
+const getAgentMap = (agents: ReadonlyArray<Agent>): Map<string, Agent> => {
+  let map = agentMapCache.get(agents);
+  if (map === undefined) {
+    map = new Map<string, Agent>();
+    for (const agent of agents) map.set(agent.id, agent);
+    agentMapCache.set(agents, map);
+  }
+  return map;
+};
+
+const getThreadMap = (threads: ReadonlyArray<Thread>): Map<string, Thread> => {
+  let map = threadMapCache.get(threads);
+  if (map === undefined) {
+    map = new Map<string, Thread>();
+    for (const thread of threads) map.set(thread.id, thread);
+    threadMapCache.set(threads, map);
+  }
+  return map;
+};
 
 interface WorkspaceTabBarProps {
   readonly pathname: string;
@@ -184,11 +206,17 @@ export function WorkspaceTabBar({
 
   useEffect(() => {
     if (loading) return;
-    const validAgents = new Set<string>(agents.map((a) => a.id));
-    const validThreads = new Set<string>(threads.map((t) => t.id));
+    const validAgents = getAgentMap(agents);
+    const validThreads = getThreadMap(threads);
     setTabs((prev) => {
-      const next = pruneOpenTabs(prev, validAgents, validThreads);
-      if (next !== prev) writeStoredTabs(next);
+      const allValid = prev.every((tab) =>
+        tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
+      );
+      if (allValid) return prev;
+      const next = prev.filter((tab) =>
+        tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
+      );
+      writeStoredTabs(next);
       return next;
     });
   }, [loading, agents, threads]);
@@ -202,8 +230,8 @@ export function WorkspaceTabBar({
 
   if (!visible) return null;
 
-  const agentMap = new Map<string, Agent>(agents.map((a) => [a.id, a]));
-  const threadMap = new Map<string, Thread>(threads.map((t) => [t.id, t]));
+  const agentMap = getAgentMap(agents);
+  const threadMap = getThreadMap(threads);
 
   const delegationByChildThread = new Map<
     string,

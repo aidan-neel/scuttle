@@ -79,4 +79,36 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    chunkSizeWarningLimit: 1000,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|scheduler|@tanstack)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: "vendor-effect",
+              test: /node_modules[\\/]effect[\\/]/,
+              priority: 25,
+            },
+            {
+              name: "vendor-motion",
+              test: /node_modules[\\/](motion|motion-dom|motion-utils)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: "boot",
+              tags: ["$initial"],
+              minSize: 20_000,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

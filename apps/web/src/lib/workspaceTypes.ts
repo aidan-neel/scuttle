@@ -1,0 +1,64 @@
+import type { ScuttleApiClient } from "@scuttle/client-runtime";
+import type {
+  AgentDelegation,
+  AgentDetail,
+  DelegationLink,
+  GitBranchInfo,
+  ModelSelection,
+  Project,
+  Thread,
+  ThreadDetail,
+} from "@scuttle/contracts";
+import type { AgentId, ProjectId } from "@scuttle/shared/ids";
+import type { AgentActions } from "./agentActions.ts";
+import type { WorkspaceState } from "./workspaceReducer.ts";
+
+export interface LoadOptions {
+  readonly force?: boolean;
+}
+
+type ApiPassthroughKeys =
+  | "listDirectory"
+  | "createThread"
+  | "sendTurn"
+  | "rewindThread"
+  | "editQueuedTurn"
+  | "cancelQueuedTurn"
+  | "promoteQueuedTurn"
+  | "getPerformanceSummary"
+  | "rateModelRun"
+  | "deletePerformanceRun"
+  | "interruptTurn"
+  | "compactThread"
+  | "updateThread"
+  | "deleteThread"
+  | "respondApproval"
+  | "refreshProviders"
+  | "updateProvider"
+  | "getSkillDetail"
+  | "updateModelTiers";
+
+export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, ApiPassthroughKeys> {
+  readonly selectProject: (projectId: ProjectId | null) => void;
+  readonly setActiveThread: (threadId: string | null) => void;
+  readonly setDefaultModelSelection: (selection: ModelSelection) => void;
+  readonly reconcileDefaultModelSelection: () => void;
+  readonly refreshWorkspace: () => Promise<void>;
+  readonly loadBranches: (
+    projectId: ProjectId,
+    options?: LoadOptions,
+  ) => Promise<ReadonlyArray<GitBranchInfo>>;
+  readonly loadDelegationLinks: (options?: LoadOptions) => Promise<ReadonlyArray<DelegationLink>>;
+  readonly loadThreadDelegations: (
+    threadId: string,
+    options?: LoadOptions,
+  ) => Promise<ReadonlyArray<AgentDelegation>>;
+  readonly cancelThreadDelegation: (delegationId: string) => Promise<AgentDelegation | null>;
+  readonly addProject: (path: string, name?: string) => Promise<Project>;
+  readonly deleteProject: (projectId: ProjectId) => Promise<void>;
+  readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
+  readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;
+  readonly settleThread: (threadId: string, settled: boolean) => Promise<Thread>;
+}
+
+export interface Workspace extends WorkspaceState, WorkspaceActions {}

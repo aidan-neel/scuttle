@@ -30,6 +30,7 @@ interface ThreadTurnViewProps {
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
+  readonly onPreviewAttachment: (attachment: ImageAttachment, src: string | undefined) => void;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -37,7 +38,7 @@ interface ThreadTurnViewProps {
   ) => Promise<void>;
 }
 
-type ImageAttachment = ThreadAttachment & { readonly id: string };
+export type ImageAttachment = ThreadAttachment & { readonly id: string };
 
 const isImageAttachment = (att: ThreadAttachment): att is ImageAttachment =>
   typeof att.id === "string" &&
@@ -85,7 +86,7 @@ function TurnImageThumbnail({
   );
 }
 
-function TurnAttachmentLightbox({
+export function TurnAttachmentLightbox({
   attachment,
   src,
   onClose,
@@ -173,13 +174,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   checkpoint,
   visualizations = [],
   onRewind,
+  onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const isDesktop = getDesktopBridge() !== null;
   const [desktopBaseUrl, setDesktopBaseUrl] = useState<string | undefined>(
     getCachedAttachmentBaseUrl,
   );
-  const [previewAttachment, setPreviewAttachment] = useState<ImageAttachment | null>(null);
 
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
   const needsDesktopUrl = isDesktop && imageAttachments.length > 0 && desktopBaseUrl === undefined;
@@ -225,7 +226,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                   key={att.id}
                   attachment={att}
                   src={srcFor(att.id)}
-                  onPreview={() => setPreviewAttachment(att)}
+                  onPreview={() => onPreviewAttachment(att, srcFor(att.id))}
                 />
               ))}
             </div>
@@ -284,12 +285,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           </div>
         )}
       </div>
-
-      <TurnAttachmentLightbox
-        attachment={previewAttachment}
-        src={previewAttachment ? srcFor(previewAttachment.id) : undefined}
-        onClose={() => setPreviewAttachment(null)}
-      />
     </article>
   );
 });

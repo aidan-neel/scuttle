@@ -28,11 +28,10 @@ const buildHeaders = (init: RequestInit | undefined): Headers => {
   return headers;
 };
 
-export const requestJson = <A>(
+const fetchJsonPayload = (
   baseUrl: string | undefined,
   path: string,
   init: RequestInit | undefined,
-  decode: (input: unknown) => Effect.Effect<A, unknown>,
 ) =>
   Effect.gen(function* () {
     const endpoint = `${resolveBaseHttpUrl(baseUrl)}${path}`;
@@ -57,9 +56,34 @@ export const requestJson = <A>(
         cause: new Error(msg),
       });
     }
+    return { endpoint, payload };
+  });
+
+export const requestJson = <A>(
+  baseUrl: string | undefined,
+  path: string,
+  init: RequestInit | undefined,
+  decode: (input: unknown) => Effect.Effect<A, unknown>,
+) =>
+  Effect.gen(function* () {
+    const { endpoint, payload } = yield* fetchJsonPayload(baseUrl, path, init);
     return yield* decode(payload).pipe(
       Effect.mapError((cause) => new ServerFetchError({ endpoint, cause })),
     );
+  });
+
+export const requestJsonSync = <A>(
+  baseUrl: string | undefined,
+  path: string,
+  init: RequestInit | undefined,
+  decode: (input: unknown) => A,
+) =>
+  Effect.gen(function* () {
+    const { endpoint, payload } = yield* fetchJsonPayload(baseUrl, path, init);
+    return yield* Effect.try({
+      try: () => decode(payload),
+      catch: (cause) => new ServerFetchError({ endpoint, cause }),
+    });
   });
 
 export const requestVoid = (

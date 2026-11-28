@@ -4,10 +4,10 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
-import { ThreadTurnView } from "./ThreadTurnView.tsx";
+import { type ImageAttachment, ThreadTurnView, TurnAttachmentLightbox } from "./ThreadTurnView.tsx";
 
 export const INITIAL_VISIBLE_TURNS = 24;
 export const LOAD_EARLIER_BATCH = 24;
@@ -18,10 +18,15 @@ export function computeInitialVisibleStart(total: number, windowSize: number): n
 }
 
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
+const NO_CHECKPOINTS: ReadonlyArray<ThreadCheckpoint> = [];
+const EMPTY_VIZ_MAP: ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> = new Map();
+const EMPTY_CHECKPOINT_MAP: ReadonlyMap<string, ThreadCheckpoint> = new Map();
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
 export const groupVisualizationsByTurn = (
   visualizations: ReadonlyArray<ThreadVisualization>,
 ): ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> => {
+  if (visualizations.length === 0) return EMPTY_VIZ_MAP;
   const byTurn = new Map<string, Array<ThreadVisualization>>();
   for (const viz of visualizations) {
     if (viz.turnId === undefined) continue;
@@ -45,6 +50,7 @@ export const rewindableTurnIds = (
   turns: ReadonlyArray<ThreadTurn>,
   checkpoints: ReadonlyArray<ThreadCheckpoint>,
 ): ReadonlySet<string> => {
+  if (checkpoints.length === 0 || turns.length === 0) return EMPTY_STRING_SET;
   const ids = new Set<string>();
   turns.forEach((turn, index) => {
     if (turn.origin !== "system" && rewindTargetFor(turns, checkpoints, index) !== undefined) {
@@ -87,11 +93,15 @@ export function ThreadTurnList({
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
   onLoadEarlier,
-  checkpoints = [],
+  checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   onRespondApproval,
 }: ThreadTurnListProps) {
+  const [preview, setPreview] = useState<{
+    readonly attachment: ImageAttachment;
+    readonly src: string | undefined;
+  } | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchorRef = useRef<{ readonly height: number; readonly top: number } | null>(null);
   const prevThreadIdRef = useRef(threadId);
@@ -150,12 +160,23 @@ export function ThreadTurnList({
     onLoadEarlier();
   };
 
+  const handlePreviewAttachment = (attachment: ImageAttachment, src: string | undefined) => {
+    setPreview({ attachment, src });
+  };
+
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(turns, visualizations);
-  const rewindable = onRewind === undefined ? null : rewindableTurnIds(turns, checkpoints);
-  const checkpointByTurn = new Map<string, ThreadCheckpoint>();
-  for (const cp of checkpoints) {
-    if (cp.turnId !== undefined) checkpointByTurn.set(cp.turnId, cp);
+  const rewindable =
+    onRewind === undefined || checkpoints.length === 0
+      ? EMPTY_STRING_SET
+      : rewindableTurnIds(turns, checkpoints);
+  let checkpointByTurn = EMPTY_CHECKPOINT_MAP;
+  if (checkpoints.length > 0) {
+    const map = new Map<string, ThreadCheckpoint>();
+    for (const cp of checkpoints) {
+      if (cp.turnId !== undefined) map.set(cp.turnId, cp);
+    }
+    checkpointByTurn = map;
   }
 
   if (turns.length === 0 && unlinked.length === 0) return null;
@@ -163,36 +184,46 @@ export function ThreadTurnList({
   const visibleTurns = visibleStart > 0 ? turns.slice(visibleStart) : turns;
 
   return (
-    <div ref={contentRef} className="flex flex-col gap-8">
-      {visibleStart > 0 && (
-        <div ref={sentinelRef} className="flex justify-center pb-1">
-          <button
-            type="button"
-            onClick={handleLoadEarlierClick}
-            className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
-          >
-            Show earlier messages ({visibleStart} more)
-          </button>
-        </div>
-      )}
-      {visibleTurns.map((turn) => (
-        <ThreadTurnView
-          key={turn.id}
-          turn={turn}
-          minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
-          checkpoint={checkpointByTurn.get(turn.id)}
-          visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-          onRewind={rewindable?.has(turn.id) ? onRewind : undefined}
-          onRespondApproval={onRespondApproval}
+    <>
+      <div ref={contentRef} className="flex flex-col gap-8">
+        {visibleStart > 0 && (
+          <div ref={sentinelRef} className="flex justify-center pb-1">
+            <button
+              type="button"
+              onClick={handleLoadEarlierClick}
+              className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
+            >
+              Show earlier messages ({visibleStart} more)
+            </button>
+          </div>
+        )}
+        {visibleTurns.map((turn) => (
+          <ThreadTurnView
+            key={turn.id}
+            turn={turn}
+            minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
+            checkpoint={checkpointByTurn.get(turn.id)}
+            visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+            onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+            onPreviewAttachment={handlePreviewAttachment}
+            onRespondApproval={onRespondApproval}
+          />
+        ))}
+        {unlinked.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {unlinked.map((viz) => (
+              <ScuttleVizCard key={viz.id} spec={viz.spec} />
+            ))}
+          </div>
+        )}
+      </div>
+      {preview !== null && (
+        <TurnAttachmentLightbox
+          attachment={preview.attachment}
+          src={preview.src}
+          onClose={() => setPreview(null)}
         />
-      ))}
-      {unlinked.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {unlinked.map((viz) => (
-            <ScuttleVizCard key={viz.id} spec={viz.spec} />
-          ))}
-        </div>
       )}
-    </div>
+    </>
   );
 }
