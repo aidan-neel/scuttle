@@ -153,7 +153,8 @@ export interface ComposerStatus {
   readonly branch?: string;
   readonly branches?: ReadonlyArray<GitBranchInfo>;
   readonly busy?: boolean;
-  readonly disabled?: boolean;
+  readonly branchLocked?: boolean;
+  readonly pendingNote?: string | null;
   readonly onRuntimeChange?: (runtime: ThreadRuntime) => void;
   readonly onBranchChange?: (branch: string) => void;
 }
@@ -181,7 +182,7 @@ export function ComposerBottomBar({
   modelSelection,
   onModelSelectionChange,
 }: ComposerBottomBarProps) {
-  const controlsDisabled = Boolean(status?.disabled || status?.busy);
+  const busy = Boolean(status?.busy);
   const branch = status?.branch;
   const branches: ReadonlyArray<GitBranchInfo> =
     status && status.branches && status.branches.length > 0
@@ -202,7 +203,7 @@ export function ComposerBottomBar({
                 label="Runtime"
                 variant="ghost"
                 side="top"
-                disabled={controlsDisabled}
+                disabled={busy}
                 value={status.runtime}
                 options={RUNTIMES}
                 onValueChange={status.onRuntimeChange}
@@ -223,7 +224,7 @@ export function ComposerBottomBar({
               <BranchPicker
                 side="top"
                 align="start"
-                disabled={controlsDisabled}
+                disabled={busy || Boolean(status.branchLocked)}
                 branches={branches}
                 value={branch}
                 onValueChange={status.onBranchChange}
@@ -241,6 +242,15 @@ export function ComposerBottomBar({
       )}
 
       <span className="min-w-2 flex-1" />
+
+      {status?.pendingNote && (
+        <span
+          title={status.pendingNote}
+          className="shrink-0 rounded-row bg-fg/5 px-1.5 py-0.5 text-meta text-fg-muted"
+        >
+          Next turn
+        </span>
+      )}
 
       <div className="flex min-w-0 items-center gap-1">
         <ModelPicker

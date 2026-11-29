@@ -7,6 +7,7 @@ import type {
   SendTurnInput,
   SendTurnResult,
   Thread,
+  ThreadPendingSettings,
   ThreadStatus,
   ThreadTurn,
   TurnOrigin,
@@ -28,6 +29,7 @@ import {
 } from "./threadQueueStore.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
 import { readThreadById } from "./threadStore.ts";
+import { stripAppliedSettings } from "./threadUpdate.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
 const SUPERSEDED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
@@ -186,14 +188,16 @@ export const drainNextQueuedTurn = async (input: {
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly providers: ProviderService.ProviderService["Service"];
   readonly threadId: ThreadId;
+  readonly appliedSettings?: ThreadPendingSettings | undefined;
   readonly isClosed: () => boolean;
   readonly startTurn: (existing: Thread, next: QueuedTurn, providerConfig: ProviderConfig) => void;
 }): Promise<void> => {
   const { db, eventBus, runnerDeps, updateThreadStatus, providers, threadId, isClosed } = input;
   if (isClosed() || runnerDeps.activeRuns.has(threadId)) return;
   if (!readThreadById(db, threadId)) return;
-  const next = popNextQueuedTurn(db, threadId);
-  if (!next) return;
+  const popped = popNextQueuedTurn(db, threadId);
+  if (!popped) return;
+  const next = stripAppliedSettings(popped, input.appliedSettings);
 
   publishQueue(db, eventBus, threadId);
 

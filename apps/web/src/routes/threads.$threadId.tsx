@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/SkeletonSamples.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { effectiveThreadSettings } from "@/lib/threadSettings.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -195,9 +196,10 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
 
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateThread(thread.id, { runtime });
 
+  const effective = effectiveThreadSettings(thread);
   const status = useThreadLocationControls({
     thread,
-    disabled: isRunning,
+    running: isRunning,
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
@@ -333,12 +335,12 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
                 draftKey={thread.id}
                 compact
                 providers={providers}
-                modelSelection={thread.modelSelection}
+                modelSelection={effective.modelSelection}
                 onModelSelectionChange={handleModelSelectionChange}
                 running={isRunning}
                 onSubmit={handleSubmit}
                 onStop={handleStop}
-                interactionMode={thread.interactionMode}
+                interactionMode={effective.interactionMode}
                 onInteractionModeChange={handleInteractionModeChange}
                 onCompact={compacting ? undefined : handleCompact}
                 filesRoot={thread.cwd}

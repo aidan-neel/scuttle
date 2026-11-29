@@ -86,6 +86,7 @@ export type ThreadWorker = typeof ThreadWorker.Type;
 
 export const ThreadPendingSettings = Schema.Struct({
   runtime: Schema.optionalKey(ThreadRuntime),
+  branch: Schema.optionalKey(Schema.String),
   modelSelection: Schema.optionalKey(ModelSelection),
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),

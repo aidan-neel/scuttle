@@ -2,6 +2,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { GitBranchInfo, Thread, ThreadRuntime } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { getGitApi } from "@/components/git/gitApi.ts";
+import { effectiveThreadSettings } from "@/lib/threadSettings.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { ComposerStatus } from "./ComposerBottomBar.tsx";
 
@@ -9,14 +10,14 @@ const EMPTY_BRANCHES: ReadonlyArray<GitBranchInfo> = [];
 
 interface UseThreadLocationOptions {
   readonly thread: Thread;
-  readonly disabled: boolean;
+  readonly running: boolean;
   readonly onRuntimeUpdate: (runtime: ThreadRuntime) => Promise<unknown>;
   readonly onError: (message: string | null) => void;
 }
 
 export function useThreadLocationControls({
   thread,
-  disabled,
+  running,
   onRuntimeUpdate,
   onError,
 }: UseThreadLocationOptions): ComposerStatus {
@@ -25,13 +26,14 @@ export function useThreadLocationControls({
   );
   const { loadBranches, loadThreadDetail } = useWorkspaceActions();
   const [busy, setBusy] = useState(false);
+  const effective = effectiveThreadSettings(thread);
 
   useEffect(() => {
     void loadBranches(thread.projectId).catch(() => {});
   }, [thread.projectId, loadBranches]);
 
   const handleRuntimeChange = (nextRuntime: ThreadRuntime) => {
-    if (nextRuntime === thread.runtime || busy || disabled) return;
+    if (nextRuntime === effective.runtime || busy) return;
     onError(null);
     setBusy(true);
     void onRuntimeUpdate(nextRuntime)
@@ -50,7 +52,7 @@ export function useThreadLocationControls({
   };
 
   const handleBranchChange = (nextBranch: string) => {
-    if (nextBranch === thread.branch || busy || disabled) return;
+    if (nextBranch === thread.branch || busy || running) return;
     onError(null);
     setBusy(true);
     void getGitApi()
@@ -75,11 +77,12 @@ export function useThreadLocationControls({
   };
 
   return {
-    runtime: thread.runtime,
+    runtime: effective.runtime,
     branch: thread.branch,
     branches,
     busy,
-    disabled,
+    branchLocked: running,
+    pendingNote: effective.pendingNote,
     onRuntimeChange: handleRuntimeChange,
     onBranchChange: handleBranchChange,
   };

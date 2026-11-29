@@ -118,23 +118,25 @@ describe("turn guards and deferred commit", () => {
             .pipe(Effect.flip);
           expect(midRunSend.message).toContain("already has a turn running");
 
-          const midRunUpdate = yield* threads
-            .update(created.thread.id, {
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
-            })
-            .pipe(Effect.flip);
-          expect(midRunUpdate.message).toBe(
-            "Stop the running turn before changing runtime or model.",
-          );
+          const midRunUpdate = yield* threads.update(created.thread.id, {
+            modelSelection: {
+              providerId: ProviderId.make("codex"),
+              providerKind: "codex",
+              model: "gpt-5-codex",
+            },
+          });
+          expect(midRunUpdate.modelSelection.model).toBe("claude-sonnet-4-5");
+          expect(midRunUpdate.pendingSettings?.modelSelection?.model).toBe("gpt-5-codex");
 
           const stillRunning = readThreadById(db, created.thread.id)!;
           expect(stillRunning.sessionEpoch ?? 0).toBe(0);
           expect(stillRunning.modelSelection.model).toBe("claude-sonnet-4-5");
           expect(stillRunning.activeSummary).toBeUndefined();
+
+          const reverted = yield* threads.update(created.thread.id, {
+            modelSelection: stillRunning.modelSelection,
+          });
+          expect(reverted.pendingSettings).toBeUndefined();
 
           db.prepare(
             "UPDATE threads SET session_epoch = 1, provider_session_id = NULL, last_usage_json = NULL WHERE id = ?",
@@ -182,7 +184,7 @@ describe("turn guards and deferred commit", () => {
     }
   });
 
-  it("rejects AgentService.update modelSelection changes while primary thread is running and keeps agent and thread unchanged", async () => {
+  it("defers AgentService.update modelSelection changes while the primary thread runs and applies them once the turn settles", async () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
 
@@ -232,25 +234,19 @@ describe("turn guards and deferred commit", () => {
           });
           yield* Effect.promise(() => turnStarted);
 
-          const updateErr = yield* agents
-            .update(seeded.id, {
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
-            })
-            .pipe(Effect.flip);
-
-          expect(updateErr).toBeInstanceOf(AgentService.AgentServiceError);
-          expect(updateErr.reason).toBe("rejected");
-          expect(updateErr.message).toBe("Stop the running turn before changing runtime or model.");
+          const nextSelection = {
+            providerId: ProviderId.make("codex"),
+            providerKind: "codex" as const,
+            model: "gpt-5-codex",
+          };
+          yield* agents.update(seeded.id, { modelSelection: nextSelection });
 
           const agentRow = readAgentById(db, seeded.id)!;
           const threadRow = readThreadById(db, seeded.primaryThreadId)!;
-          expect(agentRow.modelSelection).toEqual(originalSelection);
+          expect(agentRow.modelSelection).toEqual(nextSelection);
           expect(threadRow.modelSelection.providerId).toBe(ProviderId.make("claude"));
           expect(threadRow.modelSelection.model).toBe("claude-sonnet-4-5");
+          expect(threadRow.pendingSettings?.modelSelection).toEqual(nextSelection);
           expect(threadRow.sessionEpoch ?? 0).toBe(0);
 
           releaseTurn();
@@ -264,6 +260,13 @@ describe("turn guards and deferred commit", () => {
               ),
             ),
           );
+          yield* Effect.promise(() =>
+            waitUntil(
+              () =>
+                readThreadById(db, seeded.primaryThreadId)?.modelSelection.model === "gpt-5-codex",
+            ),
+          );
+          expect(readThreadById(db, seeded.primaryThreadId)?.pendingSettings).toBeUndefined();
           unsub();
         }),
       );

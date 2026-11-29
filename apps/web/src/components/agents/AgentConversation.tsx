@@ -37,6 +37,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
+import { effectiveThreadSettings } from "@/lib/threadSettings.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useTask } from "./useTask.ts";
 
@@ -124,9 +125,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     ...(thread.activeSummary ? { activeSummary: thread.activeSummary } : {}),
   });
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateAgent(agent.id, { runtime });
+  const effective = effectiveThreadSettings(thread);
   const status = useThreadLocationControls({
     thread,
-    disabled: isRunning,
+    running: isRunning,
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
@@ -290,9 +292,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               compact
               placeholder={`Message ${agent.name}, / for commands, @ for context`}
               providers={providers}
-              modelSelection={thread.modelSelection}
+              modelSelection={effective.modelSelection}
               onModelSelectionChange={handleModelSelectionChange}
-              interactionMode={thread.interactionMode}
+              interactionMode={effective.interactionMode}
               onInteractionModeChange={handleInteractionModeChange}
               onCompact={compacting ? undefined : handleCompact}
               filesRoot={thread.cwd}

@@ -7,6 +7,7 @@ import type {
   RewindThreadInput,
   SendTurnInput,
   Thread,
+  ThreadPendingSettings,
   ThreadStatus,
   TurnOrigin,
   UpdateThreadInput,
@@ -62,8 +63,8 @@ import {
   createThreadAndStartTurn,
   insertThreadWithProject,
   startPreparedTurn,
-  updateThreadState,
 } from "./threadTurnDispatch.ts";
+import { describePendingApplyFailure, updateThreadState } from "./threadUpdate.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 
@@ -94,6 +95,7 @@ const make = Effect.gen(function* () {
   const activeRuns = new Map<string, ActiveRun>();
   const pendingApprovals = new Map<string, PendingApprovalResolver>();
   const deletingThreads = new Set<string>();
+  const pendingApplications = new Map<string, Promise<ThreadPendingSettings | undefined>>();
   const liveTurnBuffer = new LiveTurnBuffer(db);
   let disposed = false;
 
@@ -134,6 +136,7 @@ const make = Effect.gen(function* () {
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
     updateThreadStatus,
+    applyPendingSettings: (threadId) => applyPendingSettings(threadId),
     isDisposed: () => disposed,
   });
 
@@ -220,6 +223,10 @@ const make = Effect.gen(function* () {
     input: SendTurnInput,
     options?: { readonly origin?: TurnOrigin },
   ) {
+    yield* Effect.tryPromise({
+      try: () => applyPendingSettings(threadId),
+      catch: (cause) => new ThreadServiceError({ detail: describePendingApplyFailure(cause) }),
+    });
     const existing = yield* requireThread(threadId);
     const providerConfig = yield* requireEnabledProvider(
       (input.modelSelection ?? existing.modelSelection).providerId,
@@ -393,6 +400,18 @@ const make = Effect.gen(function* () {
       input,
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
+
+  const applyPendingSettings = (threadId: ThreadId): Promise<ThreadPendingSettings | undefined> => {
+    const inFlight = pendingApplications.get(threadId);
+    if (inFlight !== undefined) return inFlight;
+    const pending = readThreadById(db, threadId)?.pendingSettings;
+    if (pending === undefined || activeRuns.has(threadId)) return Promise.resolve(undefined);
+    const applying = Effect.runPromise(update(threadId, {}))
+      .then(() => pending)
+      .finally(() => pendingApplications.delete(threadId));
+    pendingApplications.set(threadId, applying);
+    return applying;
+  };
 
   const remove = Effect.fn("ThreadService.remove")(function* (threadId: ThreadId) {
     const existing = yield* requireThread(threadId);
