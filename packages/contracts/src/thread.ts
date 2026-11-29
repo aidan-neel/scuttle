@@ -79,6 +79,19 @@ export const TurnUsage = Schema.Struct({
 });
 export type TurnUsage = typeof TurnUsage.Type;
 
+export const ThreadWorker = Schema.Struct({
+  summary: Schema.String,
+});
+export type ThreadWorker = typeof ThreadWorker.Type;
+
+export const ThreadPendingSettings = Schema.Struct({
+  runtime: Schema.optionalKey(ThreadRuntime),
+  modelSelection: Schema.optionalKey(ModelSelection),
+  runtimeMode: Schema.optionalKey(RuntimeMode),
+  interactionMode: Schema.optionalKey(InteractionMode),
+});
+export type ThreadPendingSettings = typeof ThreadPendingSettings.Type;
+
 export const Thread = Schema.Struct({
   id: ThreadId,
   projectId: ProjectId,
@@ -99,6 +112,8 @@ export const Thread = Schema.Struct({
   activeSummary: Schema.optionalKey(Schema.String),
   lastUsage: Schema.optionalKey(TurnUsage),
   compactAtTokens: Schema.optionalKey(Schema.Number),
+  worker: Schema.optionalKey(ThreadWorker),
+  pendingSettings: Schema.optionalKey(ThreadPendingSettings),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 });

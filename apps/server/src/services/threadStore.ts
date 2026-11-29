@@ -8,6 +8,7 @@ import {
   type Thread,
   ThreadAttachment,
   type ThreadTurn,
+  type ThreadWorker,
 } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
@@ -18,6 +19,7 @@ import {
   lookupEnum,
   parseModelSelection,
   parseThreadStatus,
+  parsePendingSettings,
   parseTurnUsage,
   safeJsonParse,
 } from "./rowDecoders.ts";
@@ -172,6 +174,8 @@ export interface ThreadRow {
   readonly last_context_hash?: string | null;
   readonly last_usage_json?: string | null;
   readonly compact_at_tokens?: number | null;
+  readonly worker_summary?: string | null;
+  readonly pending_settings_json?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -195,6 +199,7 @@ export const rowToThread = (row: ThreadRow): Thread => {
   const interactionMode = lookupEnum(INTERACTION_MODES, row.interaction_mode) ?? "default";
   const status = parseThreadStatus(row.status_json);
   const lastUsage = parseTurnUsage(row.last_usage_json);
+  const pendingSettings = parsePendingSettings(row.pending_settings_json);
 
   return {
     id: ThreadId.make(row.id),
@@ -223,6 +228,8 @@ export const rowToThread = (row: ThreadRow): Thread => {
     ...(typeof row.compact_at_tokens === "number" && row.compact_at_tokens > 0
       ? { compactAtTokens: row.compact_at_tokens }
       : {}),
+    ...(typeof row.worker_summary === "string" ? { worker: { summary: row.worker_summary } } : {}),
+    ...(pendingSettings !== undefined ? { pendingSettings } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -381,13 +388,14 @@ export const insertThreadRow = (
     readonly runtimeMode: Thread["runtimeMode"];
     readonly interactionMode: Thread["interactionMode"];
     readonly status: Thread["status"];
+    readonly worker?: ThreadWorker;
     readonly now: string;
   },
 ): Thread | null => {
   db.query(
     `INSERT INTO threads
-       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)`,
+       (id, project_id, project_name, title, runtime, branch, worktree_path, cwd, provider_id, provider_kind, model, effort, runtime_mode, interaction_mode, status_json, settled_at, provider_session_id, worker_summary, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)`,
   ).run(
     input.id,
     input.projectId,
@@ -404,6 +412,7 @@ export const insertThreadRow = (
     input.runtimeMode,
     input.interactionMode,
     JSON.stringify(input.status),
+    input.worker?.summary ?? null,
     input.now,
     input.now,
   );

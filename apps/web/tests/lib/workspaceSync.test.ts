@@ -297,6 +297,7 @@ describe("delegation push updates and pruning", () => {
     childThreadId: ThreadId.make(childThreadId),
     role: "medium",
     kind: "task",
+    key: "SCUT-1",
     title: `Delegation ${id}`,
     brief: "Do the work",
     modelSelection: selection,

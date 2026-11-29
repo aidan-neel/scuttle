@@ -83,7 +83,7 @@ export const refreshThreadTitleOnSettle = (
     if (readAgentByPrimaryThreadId(db, threadId) !== null) return;
     if (!shouldRefreshThreadTitle(readCompletedTurnCount(db, threadId))) return;
     const current = readThreadById(db, threadId);
-    if (!current) return;
+    if (!current || current.worker !== undefined) return;
     const nextTitle = deriveThreadTitle(readRecentCompletedTitleTurns(db, threadId, 3));
     if (nextTitle.length === 0 || nextTitle === current.title) return;
     db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(

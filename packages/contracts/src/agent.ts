@@ -199,6 +199,7 @@ export const AgentDelegation = Schema.Struct({
   childThreadId: ThreadId,
   role: AgentModelRole,
   kind: AgentDelegationKind,
+  key: Schema.String,
   title: Schema.String,
   brief: Schema.String,
   modelSelection: ModelSelection,
@@ -383,6 +384,12 @@ export const DelegateAgentTaskInput = Schema.Struct({
   ),
 });
 export type DelegateAgentTaskInput = typeof DelegateAgentTaskInput.Type;
+
+export const DelegateAgentTaskResult = Schema.Struct({
+  ...AgentDelegation.fields,
+  link: Schema.String,
+});
+export type DelegateAgentTaskResult = typeof DelegateAgentTaskResult.Type;
 
 export const CreateThreadDelegationInput = Schema.Struct({
   title: NonEmpty,

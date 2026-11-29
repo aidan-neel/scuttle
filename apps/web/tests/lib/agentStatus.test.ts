@@ -59,6 +59,7 @@ const makeDelegation = (status: AgentDelegation["status"]): AgentDelegation => (
   childThreadId: ThreadId.make("thread-child"),
   role: "workhorse",
   kind: "task",
+  key: "SCUT-1",
   title: "Subtask",
   brief: "Do work",
   modelSelection: MODEL,

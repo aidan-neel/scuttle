@@ -10,6 +10,7 @@ import type {
 } from "@scuttle/contracts";
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { lookupEnum, parseStringArray } from "../rowDecoders.ts";
+import { allocateEntityKey, entityKeyPrefix } from "../../persistence/entityKeys.ts";
 
 interface IssueRow {
   readonly id: string;
@@ -143,30 +144,8 @@ const rowToActivity = (row: IssueActivityRow): AgentIssueActivity => ({
   createdAt: row.created_at,
 });
 
-export const issueKeyPrefix = (projectName: string): string => {
-  const cleaned = projectName
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 4);
-  return cleaned.length >= 2 ? cleaned : "TASK";
-};
-
-export const nextIssueKey = (db: Database, agentId: string, projectName: string): string => {
-  const prefix = issueKeyPrefix(projectName);
-  const rows = db
-    .query<{ readonly key: string }, [string]>("SELECT key FROM agent_issues WHERE agent_id = ?")
-    .all(agentId);
-  let maxNum = 0;
-  const matcher = new RegExp(`^${prefix}-(\\d+)$`);
-  for (const row of rows) {
-    const match = matcher.exec(row.key);
-    if (match !== null) {
-      const n = Number.parseInt(match[1]!, 10);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
-  }
-  return `${prefix}-${maxNum + 1}`;
-};
+export const nextIssueKey = (db: Database, projectId: string, projectName: string): string =>
+  allocateEntityKey(db, projectId, entityKeyPrefix(projectName));
 
 export const listAllIssues = (db: Database): ReadonlyArray<AgentIssue> =>
   db.query<IssueRow, []>(`${ISSUE_LIST_SELECT} ORDER BY i.updated_at DESC`).all().map(rowToIssue);

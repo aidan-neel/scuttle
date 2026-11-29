@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
 import type { FetchFn } from "../gitForge/forgeHttp.ts";
+import { reserveEntityKey } from "../../persistence/entityKeys.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { readAgentById, updateAgentRow } from "./agentStore.ts";
 import {
@@ -168,7 +169,8 @@ export const makeAgentIssueOps = (deps: {
     input: CreateIssueInput,
   ) {
     const agent = yield* requireAgent(agentId);
-    const key = input.key?.trim() || nextIssueKey(db, agent.id, agent.projectName);
+    const customKey = input.key?.trim();
+    const key = customKey || nextIssueKey(db, agent.projectId, agent.projectName);
     if (readIssueByKey(db, agent.id, key) !== null) {
       return yield* new AgentServiceError({
         reason: "invalid",
@@ -197,6 +199,7 @@ export const makeAgentIssueOps = (deps: {
       updatedAt: now,
     };
     insertIssue(db, issue);
+    if (customKey) reserveEntityKey(db, agent.projectId, customKey);
     recordActivity({
       issueId: issue.id,
       agentId: agent.id,

@@ -9,6 +9,7 @@ import type {
   ThreadAttachment,
   ThreadStatus,
   ThreadTurn,
+  ThreadWorker,
   TurnOrigin,
   UpdateThreadInput,
 } from "@scuttle/contracts";
@@ -333,6 +334,7 @@ export const insertThreadWithProject = (deps: {
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly setupWorktree?: boolean;
+    readonly worker?: ThreadWorker;
     readonly initialStatus: ThreadStatus;
   };
 }) =>

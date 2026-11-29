@@ -15,6 +15,7 @@ import type {
   CreateIssueInput,
   CreateMemoryInput,
   DelegateAgentTaskInput,
+  DelegateAgentTaskResult,
   SendTurnInput,
   SetupAgentStartInput,
   ThreadTurn,
@@ -109,7 +110,7 @@ export interface AgentServiceShape {
   readonly delegateTask: (
     agentId: AgentId,
     input: DelegateAgentTaskInput,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  ) => Effect.Effect<DelegateAgentTaskResult, AgentServiceError>;
   readonly cancelDelegation: (
     agentId: AgentId,
     delegationId: AgentDelegationId,

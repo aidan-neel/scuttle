@@ -2,6 +2,7 @@ import type {
   Agent,
   AgentDelegation,
   AgentDelegationQuestion,
+  DelegateAgentTaskResult,
   AgentDetail,
   AskDelegationParentInput,
   CreateAgentInput,
@@ -73,7 +74,7 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
   readonly delegateFromThread: (
     parentThreadId: ThreadId,
     input: CreateThreadDelegationInput,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  ) => Effect.Effect<DelegateAgentTaskResult, AgentServiceError>;
   readonly getDelegation: (
     delegationId: AgentDelegationId,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;

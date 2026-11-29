@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as AgentService from "../services/AgentService.ts";
-import { formatThreadLink } from "../services/agent/agentLinks.ts";
+import { formatDelegationLink, formatThreadLink } from "../services/agent/agentLinks.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
@@ -55,6 +55,7 @@ type DelRow = {
   id: string;
   agent_id: string | null;
   child_thread_id: string;
+  key: string;
   title: string;
   status: string;
   model_selection_json: string;
@@ -62,7 +63,7 @@ type DelRow = {
 };
 const run = Effect.runPromise;
 const DEL_SQL =
-  "SELECT id, agent_id, child_thread_id, title, status, model_selection_json, result_summary FROM agent_delegations";
+  "SELECT id, agent_id, child_thread_id, key, title, status, model_selection_json, result_summary FROM agent_delegations";
 
 const snapSel = (
   s: C.ProviderSnapshot,
@@ -256,8 +257,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         delegationId: d.id,
         childThreadId: d.childThreadId,
         status: d.status,
+        key: d.key,
         title: d.title,
-        link: formatThreadLink(d.title, d.childThreadId),
+        link: d.link,
       };
     },
     getTaskStatus: async (_ctx, input) => {
@@ -283,8 +285,11 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         delegationId: delId,
         childThreadId: childId,
         status,
+        ...(aRow ? { key: aRow.key } : {}),
         title,
-        link: formatThreadLink(title ?? "Subagent", childId),
+        link: aRow
+          ? formatDelegationLink({ key: aRow.key, childThreadId: childId })
+          : formatThreadLink(title ?? "Subagent", childId),
         model: sel?.model,
         providerId: sel?.providerId,
         summary:

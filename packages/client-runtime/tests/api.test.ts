@@ -79,6 +79,7 @@ describe("client-runtime Agent API", () => {
       childThreadId: ThreadId.make("thread-2"),
       role: "workhorse" as const,
       kind: "pr" as const,
+      key: "SCUT-1",
       title: "SCUT-1: Ship UI",
       brief: "Build it",
       modelSelection: MODEL,

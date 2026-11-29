@@ -24,7 +24,6 @@ export {
   deleteIssueRow,
   insertIssue,
   insertIssueActivity,
-  issueKeyPrefix,
   listAllIssues,
   listIssueActivities,
   listIssues,
@@ -43,6 +42,7 @@ interface DelegationRow {
   readonly child_thread_id: string;
   readonly role: string;
   readonly kind: string;
+  readonly key: string;
   readonly title: string;
   readonly brief: string;
   readonly model_selection_json: string;
@@ -123,7 +123,7 @@ const QUESTION_STATUSES = {
 const migratedDatabases = new WeakSet<Database>();
 
 const DELEGATION_COLS =
-  "id, agent_id, parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
+  "id, agent_id, parent_thread_id, child_thread_id, role, kind, key, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
 const QUESTION_COLS =
   "id, delegation_id, agent_id, child_thread_id, parent_thread_id, parent_turn_id, kind, question, attempted, context, status, answer, error, bounce_number, created_at, answered_at";
 
@@ -150,6 +150,7 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   childThreadId: ThreadId.make(row.child_thread_id),
   role: lookupEnum(AGENT_MODEL_ROLES, row.role) ?? "workhorse",
   kind: lookupEnum(DELEGATION_KINDS, row.kind) ?? "task",
+  key: row.key,
   title: row.title,
   brief: row.brief,
   modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
@@ -295,17 +296,19 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
   );
 };
 
-export const insertDelegation = (db: Database, d: AgentDelegation): void => {
+export const insertDelegation = (db: Database, d: AgentDelegation, projectId: string): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (project_id, ${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
+    projectId,
     d.id,
     d.agentId ?? null,
     d.parentThreadId,
     d.childThreadId,
     d.role,
     d.kind,
+    d.key,
     d.title,
     d.brief,
     JSON.stringify(d.modelSelection),

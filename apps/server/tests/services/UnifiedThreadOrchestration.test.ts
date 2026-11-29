@@ -109,24 +109,29 @@ describe("Unified thread orchestration", () => {
         "d1",
       ]);
 
-      insertDelegation(db, {
-        id: "d2" as AgentDelegation["id"],
-        parentThreadId: "t-parent" as AgentDelegation["parentThreadId"],
-        childThreadId: "t-child" as AgentDelegation["childThreadId"],
-        role: "fast",
-        kind: "task",
-        title: "Thread-owned",
-        brief: "No agent",
-        modelSelection: {
-          providerId: ProviderId.make("claude"),
-          providerKind: "claude",
-          model: "claude-opus-5-5",
+      insertDelegation(
+        db,
+        {
+          id: "d2" as AgentDelegation["id"],
+          parentThreadId: "t-parent" as AgentDelegation["parentThreadId"],
+          childThreadId: "t-child" as AgentDelegation["childThreadId"],
+          role: "fast",
+          kind: "task",
+          key: "TASK-2",
+          title: "Thread-owned",
+          brief: "No agent",
+          modelSelection: {
+            providerId: ProviderId.make("claude"),
+            providerKind: "claude",
+            model: "claude-opus-5-5",
+          },
+          status: "running",
+          bounceCount: 0,
+          maxBounces: 3,
+          createdAt: "2026-11-26T00:00:01Z",
         },
-        status: "running",
-        bounceCount: 0,
-        maxBounces: 3,
-        createdAt: "2026-11-26T00:00:01Z",
-      });
+        "p1",
+      );
       expect(String(readDelegationByChildThreadId(db, "t-child")?.id)).toBe("d2");
     } finally {
       db.close();

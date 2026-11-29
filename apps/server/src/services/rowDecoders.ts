@@ -1,12 +1,15 @@
-import type {
-  EffortLevel,
-  ModelSelection,
-  ProviderKind,
-  ThreadRuntime,
-  ThreadStatus,
-  TurnUsage,
+import {
+  type EffortLevel,
+  type ModelSelection,
+  type ProviderKind,
+  ThreadPendingSettings,
+  type ThreadRuntime,
+  type ThreadStatus,
+  type TurnUsage,
 } from "@scuttle/contracts";
 import { ApprovalId, ProviderId } from "@scuttle/shared/ids";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 export const lookupEnum = <T>(
   table: Readonly<Record<string, T>>,
@@ -152,4 +155,14 @@ export const parseStringArray = (raw: string): string[] => {
     out.push(item);
   }
   return out;
+};
+
+const decodePendingSettings = Schema.decodeUnknownOption(ThreadPendingSettings);
+
+export const parsePendingSettings = (
+  raw: string | null | undefined,
+): ThreadPendingSettings | undefined => {
+  if (!raw) return undefined;
+  const decoded = Option.getOrUndefined(decodePendingSettings(safeJsonParse(raw)));
+  return decoded !== undefined && Object.keys(decoded).length > 0 ? decoded : undefined;
 };

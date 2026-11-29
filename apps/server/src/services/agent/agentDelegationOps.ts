@@ -9,6 +9,7 @@ import type {
   AssignAgentIssueResult,
   CreateThreadDelegationInput,
   DelegateAgentTaskInput,
+  DelegateAgentTaskResult,
   ModelSelection,
   Project,
   SendTurnInput,
@@ -22,6 +23,7 @@ import {
   type ThreadId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { allocateEntityKey, entityKeyPrefix } from "../../persistence/entityKeys.ts";
 import { checkAntigravityAutomationByProviderId } from "../../providers/antigravityPolicy.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitForgeService from "../GitForgeService.ts";
@@ -37,6 +39,7 @@ import {
 } from "./agentBounceDispatcher.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
+import { formatDelegationLink } from "./agentLinks.ts";
 import { buildDelegationBrief, pickDefaultModelSelection } from "./agentPrompts.ts";
 import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
@@ -156,14 +159,20 @@ export const makeAgentDelegationOps = (deps: {
     }
     const maxBounces = input.maxBounces ?? 3;
     const delegationId = AgentDelegationId.make(crypto.randomUUID());
+    const key = allocateEntityKey(
+      db,
+      input.project.id,
+      entityKeyPrefix(input.agent?.name ?? input.project.name),
+    );
     const childThread = yield* threads
       .createIdle({
         projectId: input.project.id,
-        title: input.title,
+        title: key,
         runtime,
         branch: input.branch?.trim() || input.project.defaultBranch,
         modelSelection: resolved,
         setupWorktree: runtime === "worktree",
+        worker: { summary: input.title },
       })
       .pipe(
         Effect.mapError(
@@ -201,6 +210,7 @@ export const makeAgentDelegationOps = (deps: {
       childThreadId: childThread.id,
       role: input.role,
       kind: input.kind,
+      key,
       title: input.title,
       brief: input.brief,
       modelSelection: resolved,
@@ -210,7 +220,7 @@ export const makeAgentDelegationOps = (deps: {
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
       createdAt: now,
     };
-    insertDelegation(db, delegation);
+    insertDelegation(db, delegation, input.project.id);
     const sendResult = yield* threads
       .sendTurn(childThread.id, { prompt: fullBrief })
       .pipe(Effect.result);
@@ -243,7 +253,11 @@ export const makeAgentDelegationOps = (deps: {
       const refreshed = readAgentById(db, input.agent.id);
       if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
     }
-    return delegation;
+    const result: DelegateAgentTaskResult = {
+      ...delegation,
+      link: formatDelegationLink(delegation),
+    };
+    return result;
   });
 
   const getProject = (projectId: Project["id"]) =>

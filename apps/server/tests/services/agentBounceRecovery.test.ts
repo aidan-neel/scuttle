@@ -445,13 +445,14 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
                (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, cost_usd, model_selection_json)
              VALUES (?, ?, 1, 'user', 0, 'work', '', '', 'running', ?, 0, ?)`,
           ).run(TurnId.make("turn-crash-1"), child.id, now, JSON.stringify(agent.modelSelection));
-          insertDelegation(db, {
+          const delegationRow: Parameters<typeof insertDelegation>[1] = {
             id: delId,
             agentId: agent.id,
             parentThreadId: agent.primaryThreadId,
             childThreadId: child.id,
             role: "workhorse",
             kind: "task",
+            key: "REST-1",
             title: "Restarted child",
             brief: "Work",
             modelSelection: agent.modelSelection,
@@ -459,7 +460,8 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             bounceCount: 1,
             maxBounces: 3,
             createdAt: now,
-          });
+          };
+          insertDelegation(db, delegationRow, agent.projectId);
           insertQuestion(db, {
             id: qId,
             delegationId: delId,

@@ -13,6 +13,7 @@ import type {
   ThreadDetail,
   ThreadTurn,
   ThreadVisualization,
+  ThreadWorker,
   TurnOrigin,
   UpdateThreadInput,
   UserInputAnswers,
@@ -68,6 +69,7 @@ export interface ThreadServiceShape {
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly setupWorktree?: boolean;
+    readonly worker?: ThreadWorker;
   }) => Effect.Effect<Thread, ThreadServiceError>;
   readonly sendTurn: (
     threadId: ThreadId,

@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { columnIsNotNull, migrateV0ColumnsAndBackfill } from "./legacyDelegationMigration.ts";
+import { migrateToV3 } from "./migrationV3.ts";
 import { ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -335,25 +336,20 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_usage_buckets_hour ON usage_buckets(bucket_hour, provider_kind);
 `;
 
-export const applyScuttleMigrations = (db: Database): void => {
-  const version =
-    db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  if (version >= CURRENT_SCHEMA_VERSION) {
+const readSchemaVersion = (db: Database): number =>
+  db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+
+const migrateV1ToV2 = (db: Database): void => {
+  db.transaction(() => {
+    db.run(
+      `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
+    );
     ensurePlatformSchemas(db);
-    return;
-  }
+    db.run("PRAGMA user_version = 2;");
+  })();
+};
 
-  if (version === 1) {
-    db.transaction(() => {
-      db.run(
-        `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
-      );
-      ensurePlatformSchemas(db);
-      db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
-    })();
-    return;
-  }
-
+const migrateFromV0 = (db: Database): void => {
   // Check any non-sqlite user table so partial legacy test schemas also run v0 column backfills.
   const wasExisting =
     db
@@ -380,9 +376,23 @@ export const applyScuttleMigrations = (db: Database): void => {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
       }
       db.run(SCHEMA_INDEXES_SQL);
-      db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+      db.run("PRAGMA user_version = 2;");
     })();
   } finally {
     if (fkEnabled) db.run("PRAGMA foreign_keys = ON;");
   }
+};
+
+export const applyScuttleMigrations = (db: Database): void => {
+  const version = readSchemaVersion(db);
+  if (version >= CURRENT_SCHEMA_VERSION) {
+    ensurePlatformSchemas(db);
+    return;
+  }
+  if (version === 0) migrateFromV0(db);
+  else if (version === 1) migrateV1ToV2(db);
+  db.transaction(() => {
+    migrateToV3(db);
+    db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
+  })();
 };

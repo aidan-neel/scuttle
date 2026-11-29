@@ -4,10 +4,12 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import { DelegateAgentTaskResult } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
+import { entityKeyPrefix } from "../../src/persistence/entityKeys.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeAppLayer } from "../../src/server.ts";
+import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { formatPrLink, formatThreadLink } from "../../src/services/agent/agentLinks.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
@@ -41,12 +43,17 @@ describe("scuttle MCP delegation links", () => {
     while (tempRoots.length > 0) NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
   });
 
-  it("returns clickable subagent links from delegate_task, task_status, and thread_list", async () => {
+  const makeRepo = (): string => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-mcp-links-"));
     tempRoots.push(root);
     const repo = NodePath.join(root, "repo");
     NodeFS.mkdirSync(repo, { recursive: true });
     Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
+    return repo;
+  };
+
+  it("returns the keyed subagent link from delegate_task, task_status, and thread_list", async () => {
+    const repo = makeRepo();
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({
       finalText: "Done",
     }));
@@ -70,8 +77,10 @@ describe("scuttle MCP delegation links", () => {
           const delegated = yield* Effect.promise(async () =>
             deps.delegateTask(ctx, { title: "Audit cache", brief: "Check prompt caching" }),
           );
-          const link = `[Audit cache](scuttle-thread://${delegated.childThreadId})`;
+          const key = `${entityKeyPrefix(agent.name)}-1`;
+          const link = `[${key}](scuttle-thread://${delegated.childThreadId})`;
           expect(delegated.title).toBe("Audit cache");
+          expect(delegated.key).toBe(key);
           expect(delegated.link).toBe(link);
 
           const status = yield* Effect.promise(async () =>
@@ -88,6 +97,46 @@ describe("scuttle MCP delegation links", () => {
     } finally {
       spy.mockRestore();
       await runtime.dispose();
+    }
+  });
+
+  it("includes the same keyed link in the POST /api/agents/:id/delegations response", async () => {
+    const repo = makeRepo();
+    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({
+      finalText: "Done",
+    }));
+    const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    try {
+      const json = { "Content-Type": "application/json" };
+      const projRes = await fetch(`${server.url}/api/projects`, {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify({ path: repo, name: "links" }),
+      });
+      const proj = Schema.decodeUnknownSync(Schema.Struct({ id: Schema.String }))(
+        await projRes.json(),
+      );
+      const agentsRes = await fetch(`${server.url}/api/agents`);
+      const agent = Schema.decodeUnknownSync(
+        Schema.Array(
+          Schema.Struct({ id: Schema.String, name: Schema.String, projectId: Schema.String }),
+        ),
+      )(await agentsRes.json()).find((a) => a.projectId === proj.id)!;
+
+      const res = await fetch(`${server.url}/api/agents/${agent.id}/delegations`, {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify({ role: "small", kind: "task", title: "Audit cache", brief: "Check" }),
+      });
+      expect(res.status).toBe(201);
+      const body = Schema.decodeUnknownSync(DelegateAgentTaskResult)(await res.json());
+      const key = `${entityKeyPrefix(agent.name)}-1`;
+      expect(body.key).toBe(key);
+      expect(body.title).toBe("Audit cache");
+      expect(body.link).toBe(`[${key}](scuttle-thread://${body.childThreadId})`);
+    } finally {
+      spy.mockRestore();
+      await server.stop();
     }
   });
 });

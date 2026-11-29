@@ -6,6 +6,7 @@ import type {
   Thread,
   ThreadRuntime,
   ThreadStatus,
+  ThreadWorker,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -90,6 +91,7 @@ export const createThreadWithLocation = (input: {
   readonly runtimeMode?: CreateThreadInput["runtimeMode"];
   readonly interactionMode?: CreateThreadInput["interactionMode"];
   readonly setupWorktree?: boolean;
+  readonly worker?: ThreadWorker;
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
@@ -103,7 +105,7 @@ export const createThreadWithLocation = (input: {
         .createWorktree({
           repoPath: input.project.path,
           baseBranch: input.branch,
-          titleHint: input.title,
+          titleHint: input.worker?.summary ?? input.title,
           threadId,
         })
         .pipe(Effect.mapError((err) => err.message));
@@ -126,6 +128,7 @@ export const createThreadWithLocation = (input: {
       runtimeMode: input.runtimeMode ?? "auto",
       interactionMode: input.interactionMode ?? "default",
       status: input.initialStatus,
+      ...(input.worker !== undefined ? { worker: input.worker } : {}),
       now,
     });
     if (!thread) {
