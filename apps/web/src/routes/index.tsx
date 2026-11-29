@@ -141,6 +141,7 @@ function HomePage() {
           </div>
         )}
         <Composer
+          draftKey="home"
           providers={providers}
           modelSelection={defaultModelSelection}
           onModelSelectionChange={setDefaultModelSelection}

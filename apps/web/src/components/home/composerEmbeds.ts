@@ -3,68 +3,74 @@ import {
   describeApiError,
   resolveBaseHttpUrl,
 } from "@scuttle/client-runtime";
-import type { ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import { type ScuttleSkill, ThreadAttachment, type UploadedAttachment } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
-export type ContextTarget = "agent" | "thread" | "folder" | "file";
+export const ContextTarget = Schema.Literals(["agent", "thread", "folder", "file"]);
+export type ContextTarget = typeof ContextTarget.Type;
 
-export type ComposerEmbed =
-  | {
-      readonly kind: "image";
-      readonly id: string;
-      readonly name: string;
-      readonly mimeType?: string;
-      readonly sizeBytes: number;
-      readonly previewUrl: string | null;
-      readonly attachment: ThreadAttachment;
-    }
-  | {
-      readonly kind: "file";
-      readonly id: string;
-      readonly name: string;
-      readonly mimeType?: string;
-      readonly sizeBytes: number;
-      readonly attachment: ThreadAttachment;
-    }
-  | {
-      readonly kind: "skill";
-      readonly id: string;
-      readonly skillId: string;
-      readonly command: string;
-      readonly name: string;
-      readonly description: string;
-    }
-  | {
-      readonly kind: "command";
-      readonly id: string;
-      readonly command: "plan";
-      readonly label: string;
-    }
-  | {
-      readonly kind: "context";
-      readonly id: string;
-      readonly target: ContextTarget;
-      readonly key: string;
-      readonly label: string;
-      readonly path?: string;
-      readonly subtitle?: string;
-      readonly token: string;
-    }
-  | {
-      readonly kind: "snippet";
-      readonly id: string;
-      readonly label: string;
-      readonly content: string;
-      readonly lineCount: number;
-    };
+export const ComposerEmbed = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("image"),
+    id: Schema.String,
+    name: Schema.String,
+    mimeType: Schema.optionalKey(Schema.String),
+    sizeBytes: Schema.Number,
+    previewUrl: Schema.NullOr(Schema.String),
+    attachment: ThreadAttachment,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("file"),
+    id: Schema.String,
+    name: Schema.String,
+    mimeType: Schema.optionalKey(Schema.String),
+    sizeBytes: Schema.Number,
+    attachment: ThreadAttachment,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("skill"),
+    id: Schema.String,
+    skillId: Schema.String,
+    command: Schema.String,
+    name: Schema.String,
+    description: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("command"),
+    id: Schema.String,
+    command: Schema.Literal("plan"),
+    label: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("context"),
+    id: Schema.String,
+    target: ContextTarget,
+    key: Schema.String,
+    label: Schema.String,
+    path: Schema.optionalKey(Schema.String),
+    subtitle: Schema.optionalKey(Schema.String),
+    token: Schema.String,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("snippet"),
+    id: Schema.String,
+    label: Schema.String,
+    content: Schema.String,
+    lineCount: Schema.Number,
+  }),
+]);
+export type ComposerEmbed = typeof ComposerEmbed.Type;
 
 export type ComposerEmbedKind = ComposerEmbed["kind"];
 export type EmbedOf<K extends ComposerEmbedKind> = Extract<ComposerEmbed, { kind: K }>;
 
-export type ComposerSegment =
-  | { readonly kind: "text"; readonly text: string }
-  | { readonly kind: "embed"; readonly embed: ComposerEmbed };
+export const ComposerSegment = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("text"), text: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("embed"), embed: ComposerEmbed }),
+]);
+export type ComposerSegment = typeof ComposerSegment.Type;
 
 export interface ComposerDraft {
   readonly prompt: string;

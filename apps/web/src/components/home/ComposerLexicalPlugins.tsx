@@ -1,6 +1,7 @@
 import type { InitialConfigType } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getNodeByKey,
@@ -70,6 +71,7 @@ export const COMPOSER_EDITOR_CONFIG: InitialConfigType = {
 };
 
 export const COMPOSER_HISTORY_TAG = "composer-history";
+export const COMPOSER_SUBMIT_CLEAR_TAG = "composer-submit-clear";
 export type ComposerHistoryBrowse = HistoryBrowse<EditorState>;
 
 const $inlineChildren = (): ReadonlyArray<ReadonlyArray<LexicalNode>> =>
@@ -264,6 +266,22 @@ export function $setComposerPlainText(text: string, placeAtStart = false): void 
   $clearComposer();
   $rangeSelection().insertRawText(text);
   if (placeAtStart) $getRoot().selectStart();
+}
+
+export function $setComposerSegments(segments: ReadonlyArray<ComposerSegment>): void {
+  const paragraph = $createParagraphNode();
+  for (const segment of segments) {
+    if (segment.kind === "embed") {
+      paragraph.append($createComposerEmbedNode(segment.embed));
+      continue;
+    }
+    segment.text.split("\n").forEach((line, index) => {
+      if (index > 0) paragraph.append($createLineBreakNode());
+      if (line.length > 0) paragraph.append($createTextNode(line));
+    });
+  }
+  $getRoot().clear().append(paragraph);
+  paragraph.selectEnd();
 }
 
 export const snapshotPlainText = (snapshot: EditorSnapshot): string =>

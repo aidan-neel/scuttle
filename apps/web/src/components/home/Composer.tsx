@@ -37,6 +37,8 @@ import {
   resolveSendMode,
 } from "./ComposerBottomBar.tsx";
 import type { ComposerProjectControl } from "./ComposerContextBar.tsx";
+import { COMPOSER_DRAFT_RESTORE_TAG, ComposerDraftPlugin } from "./ComposerDraftPlugin.tsx";
+import { countSnippetEmbeds } from "./composerDraftStorage.ts";
 import { ComposerDropOverlay, EmbedTokenContext } from "./ComposerEmbedNode.tsx";
 import {
   ComposerEmbedPreviewDialog,
@@ -55,6 +57,7 @@ import {
   $setComposerPlainText,
   COMPOSER_EDITOR_CONFIG,
   COMPOSER_HISTORY_TAG,
+  COMPOSER_SUBMIT_CLEAR_TAG,
   ComposerEditorPlugin,
   type ComposerHistoryBrowse,
   classifyComposerPaste,
@@ -91,6 +94,7 @@ export interface ComposerHandle {
 interface ComposerProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
+  readonly draftKey?: string | undefined;
   readonly placeholder?: string | undefined;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
@@ -114,7 +118,6 @@ interface ComposerProps {
 }
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
-const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 
 export function Composer(props: ComposerProps) {
   return (
@@ -127,6 +130,7 @@ export function Composer(props: ComposerProps) {
 function ComposerEditor({
   ref,
   id = COMPOSER_ID,
+  draftKey,
   placeholder = "Ask anything, / for commands, @ for context",
   providers,
   modelSelection,
@@ -237,7 +241,7 @@ function ComposerEditor({
 
   const onEditorUpdate = (next: EditorSnapshot, tags: ReadonlySet<string>) => {
     setSnapshot(next);
-    const recalled = tags.has(COMPOSER_HISTORY_TAG);
+    const recalled = tags.has(COMPOSER_HISTORY_TAG) || tags.has(COMPOSER_DRAFT_RESTORE_TAG);
     if (!recalled) {
       historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
       reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
@@ -245,7 +249,7 @@ function ComposerEditor({
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {
       planNodeRef.current = hasPlan;
-      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled) {
+      if (!tags.has(COMPOSER_SUBMIT_CLEAR_TAG) && !recalled) {
         onInteractionModeChange?.(hasPlan ? "plan" : "default");
       }
     }
@@ -273,7 +277,7 @@ function ComposerEditor({
     const mode = resolveSendMode(running, activeTurnDispatch, flip);
     const shouldClearImmediately = running || mode === undefined;
     const clearSubmitted = () => {
-      editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
+      editor.update(() => $clearComposer(), { tag: COMPOSER_SUBMIT_CLEAR_TAG });
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
       snippetCountRef.current = 0;
     };
@@ -364,6 +368,15 @@ function ComposerEditor({
         onUpdate={onEditorUpdate}
       />
       <HistoryPlugin />
+      {draftKey !== undefined && (
+        <ComposerDraftPlugin
+          draftKey={draftKey}
+          planActive={interactionMode === "plan"}
+          onRestore={(segments) => {
+            snippetCountRef.current = countSnippetEmbeds(segments);
+          }}
+        />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();

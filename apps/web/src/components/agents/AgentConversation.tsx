@@ -283,8 +283,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onRespond={(approvalId, input) => respondApproval(thread.id, approvalId, input)}
             />
             <Composer
+              key={thread.id}
               ref={composerRef}
               id={composerId}
+              draftKey={thread.id}
               compact
               placeholder={`Message ${agent.name}, / for commands, @ for context`}
               providers={providers}
