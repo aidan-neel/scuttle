@@ -375,7 +375,8 @@ export const buildTurnRunnerDeps = (deps: {
     liveTurnBuffer: deps.liveTurnBuffer,
     checkpointService: deps.checkpointService,
     recordPerformance: (input) =>
-      deps.perfService.isTrackingEnabledSync()
+      deps.perfService.isTrackingEnabledSync() &&
+      (input.threadId === undefined || readThreadById(deps.db, input.threadId) !== null)
         ? Effect.runPromise(deps.perfService.recordMeasuredRun(input)).catch(() => null)
         : Promise.resolve(null),
     onTurnSettled: (threadId) => {

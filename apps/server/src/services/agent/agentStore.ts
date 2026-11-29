@@ -193,7 +193,8 @@ export const listProjectsMissingAgents = (
     >(
       `SELECT p.id, p.name, p.path, p.default_branch
        FROM projects p
-       WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
+       WHERE p.agent_removed = 0
+         AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
     )
     .all();
 
@@ -263,13 +264,6 @@ export const updateAgentCheckInMeta = (
      SET last_check_in_at = ?, last_summary = ?, updated_at = ?
      WHERE id = ?`,
   ).run(meta.lastCheckInAt, meta.lastSummary, meta.updatedAt, agentId);
-};
-
-export const deleteAgentRow = (db: Database, agentId: string): void => {
-  db.transaction(() => {
-    db.prepare("DELETE FROM agent_memories_fts WHERE agent_id = ?").run(agentId);
-    db.prepare("DELETE FROM agents WHERE id = ?").run(agentId);
-  })();
 };
 
 export const listCheckIns = (

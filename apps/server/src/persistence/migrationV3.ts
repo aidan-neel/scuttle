@@ -51,6 +51,7 @@ export const migrateToV3 = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "project_id", "TEXT");
   ensureColumn(db, "threads", "worker_summary", "TEXT");
   ensureColumn(db, "threads", "pending_settings_json", "TEXT");
+  ensureColumn(db, "projects", "agent_removed", "INTEGER NOT NULL DEFAULT 0");
   seedCountersFromIssues(db);
   backfillDelegationKeys(db);
   db.run(

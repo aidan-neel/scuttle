@@ -29,6 +29,11 @@ import * as ProviderService from "./ProviderService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
+import {
+  collectAgentFootprint,
+  finishAgentThreadCleanup,
+  purgeAgentRecords,
+} from "./agent/agentDeletion.ts";
 import { buildAgentContextBlock } from "./agent/agentContext.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
@@ -42,7 +47,6 @@ import {
 import type { AgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
   buildUpdatedAgent,
-  deleteAgentRow,
   insertAgent,
   listAgents,
   listCheckIns,
@@ -365,8 +369,20 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId) {
       const existing = yield* requireAgent(agentId);
       bounceOps.cancelPendingForAgent(existing.id, "Agent was deleted.");
-      deleteAgentRow(db, existing.id);
-      yield* threads.remove(existing.primaryThreadId).pipe(Effect.ignore);
+      const footprint = collectAgentFootprint(db, existing.id, existing.primaryThreadId);
+      purgeAgentRecords(db, existing.id, footprint);
+      for (const threadId of footprint.threadIds) {
+        yield* threads
+          .remove(threadId)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning(`Could not clean up thread ${threadId} of a deleted agent.`, error),
+            ),
+          );
+      }
+      for (const threadId of finishAgentThreadCleanup(db, footprint)) {
+        eventBus.publishSync({ kind: "thread.deleted", threadId });
+      }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
     });
 

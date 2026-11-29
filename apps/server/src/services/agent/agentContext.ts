@@ -25,6 +25,7 @@ import {
   updateThreadContextHash,
 } from "../threadStore.ts";
 import { formatPrLink, formatThreadLink } from "./agentLinks.ts";
+import { formatAgentRoster } from "./agentRoster.ts";
 import {
   listMemories,
   readAgentByPrimaryThreadId,
@@ -51,7 +52,7 @@ export const AGENT_VOICE_GUIDELINES = [
   "Lead with the real state or outcome in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the request, and sign-offs.",
   "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
   "Use compact bold lead-ins ('Waiting on you:', 'Backlog:', 'Blocked:') and tight numbered items only for distinct decisions or items.",
-  "Link subagents inline with the `link` their tool returned, verbatim (`[Title](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Mention issues by key (`AID-30`).",
+  "Link subagents inline with the `link` their tool returned, verbatim (`[SCUT-142](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Mention issues by key (`AID-30`).",
   "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
   "Skip verbose test or lint logs unless something failed. When a decision is needed, give your call ('I'd go with X. Say the word and I'll start.') and note anything you left untouched.",
   "No emojis, no filler, no fluff.",
@@ -150,6 +151,8 @@ const buildStableContextWithIds = (input: {
     "",
     "Model Stack (Agent -> Project -> Global):",
     formatModelStack(agent, resolvedTiers),
+    "",
+    formatAgentRoster(db, agent),
     "",
     "Pinned Invariants:",
     formatMemoryLines(pinnedMemories),
