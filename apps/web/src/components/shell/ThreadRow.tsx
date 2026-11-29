@@ -208,7 +208,10 @@ export const SubagentChildRow = memo(function SubagentChildRow({
       ) : (
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass)} />
       )}
-      <span className="min-w-0 flex-1 truncate text-label">{thread.title}</span>
+      <span className="min-w-0 flex-1 truncate text-label">
+        {thread.title}
+        {thread.worker && <span className="ml-1.5 text-fg-muted">{thread.worker.summary}</span>}
+      </span>
       <BrandLogo brand={thread.modelSelection.providerKind} className="size-[0.6875rem] shrink-0" />
       <span className="max-w-16 shrink-0 truncate text-meta text-fg-muted">{link.model}</span>
     </button>

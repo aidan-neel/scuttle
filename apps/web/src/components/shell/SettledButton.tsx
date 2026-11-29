@@ -21,6 +21,7 @@ import { SwapText } from "@/components/ui/SwapText.tsx";
 import { spring } from "@/lib/motion";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
+import { isWorkerThread } from "@/lib/sidebarThreadRows.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useListWindow } from "./useListWindow.ts";
 
@@ -50,6 +51,7 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
     (thread) =>
       thread.settledAt !== undefined &&
       !agentThreadIds.has(thread.id) &&
+      !isWorkerThread(thread) &&
       (projectId === null || thread.projectId === projectId),
   );
 

@@ -15,7 +15,6 @@ import {
   closeOpenTab,
   closeOtherTabs,
   closeTabsToRight,
-  readStoredTabs,
   syncTabLabels,
   tabFromPathname,
   tabKey,
@@ -23,8 +22,8 @@ import {
   upsertOpenTab,
   type TabCloseResult,
   type WorkspaceTab,
-  writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
+import { updateOpenTabs, useOpenTabs } from "@/lib/workspaceTabsStore.ts";
 import { ExpandSidebarButton } from "./SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
@@ -94,18 +93,12 @@ export function WorkspaceTabBar({
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
 
-  const [tabs, setTabs] = useState<ReadonlyArray<WorkspaceTab>>(() => {
-    const stored = readStoredTabs();
-    return activeTab ? upsertOpenTab(stored, activeTab) : stored;
-  });
+  const storedTabs = useOpenTabs();
+  const tabs = activeTab ? upsertOpenTab(storedTabs, activeTab) : storedTabs;
 
   useEffect(() => {
     if (activeTab === null) return;
-    setTabs((prev) => {
-      const next = upsertOpenTab(prev, activeTab);
-      if (next !== prev) writeStoredTabs(next);
-      return next;
-    });
+    updateOpenTabs((prev) => upsertOpenTab(prev, activeTab));
   }, [activeKey]);
 
   useEffect(() => {
@@ -116,7 +109,7 @@ export function WorkspaceTabBar({
     for (const agent of agents) agentLabels.set(agent.id, agent.name);
     const threadLabels = new Map<string, string>();
     for (const thread of threads) threadLabels.set(thread.id, thread.title);
-    setTabs((prev) => {
+    updateOpenTabs((prev) => {
       const allValid = prev.every((tab) =>
         tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
       );
@@ -125,9 +118,7 @@ export function WorkspaceTabBar({
         : prev.filter((tab) =>
             tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
           );
-      const next = syncTabLabels(pruned, agentLabels, threadLabels);
-      if (next !== prev) writeStoredTabs(next);
-      return next;
+      return syncTabLabels(pruned, agentLabels, threadLabels);
     });
   }, [loading, agents, threads]);
 
@@ -136,8 +127,7 @@ export function WorkspaceTabBar({
 
   const applyTabClose = (result: TabCloseResult) => {
     if (result.tabs === tabs) return;
-    setTabs(result.tabs);
-    writeStoredTabs(result.tabs);
+    updateOpenTabs(() => result.tabs);
     const isOpen = (list: ReadonlyArray<WorkspaceTab>) =>
       list.some((tab) => tabKey(tab) === activeKey);
     if (activeKey === null || !isOpen(tabs) || isOpen(result.tabs)) return;
@@ -286,10 +276,11 @@ export function WorkspaceTabBar({
             );
           }
           const delegationMatch = delegationByChildThread.get(thread.id);
+          const workerSummary = thread.worker?.summary;
           return (
             <WorkspaceTabButton
               key={key}
-              label={thread.title}
+              label={workerSummary ? `${thread.title} · ${workerSummary}` : thread.title}
               active={isActive}
               menu={tabMenu(key, index)}
               onSelect={() =>
@@ -318,6 +309,9 @@ export function WorkspaceTabBar({
                 />
               )}
               <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
+              {workerSummary && (
+                <span className="max-w-[9rem] truncate text-fg-muted">{workerSummary}</span>
+              )}
               <TabStatus cue={threadTabCue(thread)} />
             </WorkspaceTabButton>
           );

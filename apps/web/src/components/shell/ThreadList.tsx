@@ -6,7 +6,7 @@ import {
   Stop as StopIcon,
   Check as CheckIcon,
 } from "@mynaui/icons-react";
-import type { DelegationLink, Thread } from "@scuttle/contracts";
+import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -24,8 +24,10 @@ import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/compo
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
+import { buildSidebarThreadRows } from "@/lib/sidebarThreadRows.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { openThreadTabIds, useOpenTabs } from "@/lib/workspaceTabsStore.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { SubagentChildRow, ThreadRow } from "./ThreadRow.tsx";
@@ -35,23 +37,6 @@ type ThreadSort = "recent" | "oldest";
 
 const ROW_HEIGHT_REM = 3.5;
 const CHILD_ROW_HEIGHT_REM = 2;
-
-type SidebarRow =
-  | {
-      readonly kind: "thread";
-      readonly thread: Thread;
-      readonly subagentCount: number;
-      readonly subagentRunningCount: number;
-      readonly expanded: boolean;
-    }
-  | {
-      readonly kind: "child";
-      readonly parentId: string;
-      readonly link: DelegationLink;
-      readonly thread: Thread;
-      readonly isFirst: boolean;
-      readonly isLast: boolean;
-    };
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recent" },
@@ -91,6 +76,7 @@ export function ThreadList({
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
+  const openTabs = useOpenTabs();
   const { settleThread, deleteThread, interruptTurn, loadDelegationLinks, loadThreadDetail } =
     useWorkspaceActions();
   const navigate = useNavigate();
@@ -118,60 +104,17 @@ export function ThreadList({
   const openById = new Map<string, Thread>();
   for (const thread of allOpen) openById.set(thread.id, thread);
 
-  const childrenByParent = new Map<string, { link: DelegationLink; thread: Thread }[]>();
-  const hiddenChildIds = new Set<string>();
-  for (const link of links) {
-    if (!openById.has(link.parentThreadId)) continue;
-    const childThread = openById.get(link.childThreadId);
-    if (!childThread) continue;
-    hiddenChildIds.add(childThread.id);
-    const group = childrenByParent.get(link.parentThreadId) ?? [];
-    group.push({ link, thread: childThread });
-    childrenByParent.set(link.parentThreadId, group);
-  }
-
-  const open = allOpen.filter((thread) => !hiddenChildIds.has(thread.id));
+  const { topLevel: open, rows } = buildSidebarThreadRows({
+    threads: allOpen,
+    links,
+    openTabThreadIds: openThreadTabIds(openTabs),
+    collapsedParents,
+  });
 
   useEffect(() => {
     if (loading || filterProjectId !== null) return;
     patchSidebarSkeletonHints({ openThreads: open.length });
   }, [loading, filterProjectId, open.length]);
-  const rows: SidebarRow[] = [];
-  for (const thread of open) {
-    const children = childrenByParent.get(thread.id) ?? [];
-    const expanded = children.length > 0 && !collapsedParents.has(thread.id);
-    let runningChildren = 0;
-    for (const child of children) {
-      if (
-        child.thread.status.kind === "running" ||
-        child.link.status === "running" ||
-        child.link.status === "waiting_parent"
-      ) {
-        runningChildren += 1;
-      }
-    }
-    rows.push({
-      kind: "thread",
-      thread,
-      subagentCount: children.length,
-      subagentRunningCount: runningChildren,
-      expanded,
-    });
-    if (expanded) {
-      for (let i = 0; i < children.length; i += 1) {
-        const entry = children[i];
-        if (!entry) continue;
-        rows.push({
-          kind: "child",
-          parentId: thread.id,
-          link: entry.link,
-          thread: entry.thread,
-          isFirst: i === 0,
-          isLast: i === children.length - 1,
-        });
-      }
-    }
-  }
 
   const parentHeight = remToPx(ROW_HEIGHT_REM);
   const childHeight = remToPx(CHILD_ROW_HEIGHT_REM);
