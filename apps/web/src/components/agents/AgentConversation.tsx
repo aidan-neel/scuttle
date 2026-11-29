@@ -6,7 +6,7 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import {
   Composer,
@@ -128,12 +128,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
-
-  const needsPurpose = !isRunning && agent.purpose.trim().length === 0;
-
-  const focusComposer = () => {
-    document.getElementById(composerId)?.focus();
-  };
 
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
@@ -267,31 +261,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onRewind={isRunning ? undefined : rewind.requestRewind}
               onRespondApproval={respondApproval}
             />
-
-            <AnimatePresence initial={false}>
-              {needsPurpose && (
-                <motion.div
-                  key="waiting-prompt"
-                  initial={{ opacity: 0, y: 4, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: -4, height: 0 }}
-                  transition={{ duration: 0.22, ease: easeOut }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-8 text-center text-label text-fg-muted">
-                    <DotSpinner variant="thinking" label="Waiting" className="text-fg-muted" />
-                    <span>Waiting on</span>
-                    <button
-                      type="button"
-                      onClick={focusComposer}
-                      className="cursor-pointer text-input outline-none hover:underline focus-visible:shadow-focus"
-                    >
-                      you to tell {agent.name} its purpose and the first piece of work
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
         </div>
         <div
