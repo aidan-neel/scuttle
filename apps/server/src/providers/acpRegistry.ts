@@ -290,7 +290,12 @@ const runCmd = async (
 ): Promise<string> => {
   let proc: ReturnType<typeof Bun.spawn>;
   try {
-    proc = Bun.spawn([cmd, ...args], { stdout: "pipe", stderr: "pipe", env });
+    proc = Bun.spawn([cmd, ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env,
+      windowsHide: true,
+    });
   } catch (c) {
     return fail("runner_unavailable", `Failed to spawn '${cmd}'.`, c);
   }

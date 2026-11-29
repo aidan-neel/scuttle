@@ -1,12 +1,21 @@
-import { Tick02Icon } from "@hugeicons/core-free-icons";
+import { Check as CheckIcon, VolumeHigh as VolumeHighIcon } from "@mynaui/icons-react";
+import { useEffect, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { usePrefersReducedMotion } from "@/lib/dither";
-import { THEMES, type ThemeDefinition } from "@/lib/themes.ts";
+import { applyTheme, THEMES, type ThemeDefinition } from "@/lib/themes.ts";
+import {
+  getBrowserNotificationPermission,
+  playTurnSound,
+  requestBrowserNotificationPermission,
+} from "@/lib/turnNotifications.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
+import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
+import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import {
   type ActiveTurnDispatch,
   type EnterBehavior,
@@ -33,7 +42,6 @@ function DefaultModelRow() {
   return (
     <SettingsRow
       title="Default model"
-      description="The model new threads and agents start with."
       control={
         <ModelPicker
           providers={providers}
@@ -48,6 +56,78 @@ function DefaultModelRow() {
   );
 }
 
+function NotificationsGroup() {
+  const { notifyOnTurnComplete, soundOnTurnComplete, notifyOnlyWhenUnfocused } = usePreferences();
+  const [permission, setPermission] = useState(getBrowserNotificationPermission);
+
+  const toggleDesktopNotify = async (checked: boolean) => {
+    writePreference("notifyOnTurnComplete", checked);
+    if (checked && permission === "default") {
+      setPermission(await requestBrowserNotificationPermission());
+    }
+  };
+
+  return (
+    <SettingsGroup title="Notifications">
+      <SettingsRow
+        title="Desktop notifications"
+        description={permission === "denied" ? "Blocked in browser settings." : undefined}
+        control={
+          <div className="flex items-center gap-2">
+            {notifyOnTurnComplete && permission === "default" && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void requestBrowserNotificationPermission().then(setPermission)}
+              >
+                Allow
+              </Button>
+            )}
+            <Switch
+              checked={notifyOnTurnComplete}
+              aria-label="Desktop notifications"
+              onCheckedChange={(checked) => void toggleDesktopNotify(checked)}
+            />
+          </div>
+        }
+      />
+      <SettingsRow
+        title="Completion sound"
+        control={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Preview completion sound"
+              className="text-fg-muted hover:text-fg"
+              onClick={() => {
+                playTurnSound("completed");
+              }}
+            >
+              <Icon icon={VolumeHighIcon} />
+            </Button>
+            <Switch
+              checked={soundOnTurnComplete}
+              aria-label="Completion sound"
+              onCheckedChange={(checked) => writePreference("soundOnTurnComplete", checked)}
+            />
+          </div>
+        }
+      />
+      <SettingsRow
+        title="Only when away"
+        control={
+          <Switch
+            checked={notifyOnlyWhenUnfocused}
+            aria-label="Only when away"
+            onCheckedChange={(checked) => writePreference("notifyOnlyWhenUnfocused", checked)}
+          />
+        }
+      />
+    </SettingsGroup>
+  );
+}
+
 export function GeneralSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
   return (
@@ -56,9 +136,7 @@ export function GeneralSection() {
         <SettingsRow
           title="Enter behavior"
           description={
-            enterBehavior === "enter"
-              ? "Enter sends the message. Shift+Enter adds a new line."
-              : `${MOD}+Enter sends the message. Enter adds a new line.`
+            enterBehavior === "enter" ? "Shift+Enter for new line." : "Enter for new line."
           }
           control={
             <Picker
@@ -71,11 +149,7 @@ export function GeneralSection() {
         />
         <SettingsRow
           title="While a turn is running"
-          description={
-            activeTurnDispatch === "steer"
-              ? "Sending steers the active turn immediately. Alt+Enter queues it instead."
-              : "Sending queues the message for after the active turn. Alt+Enter steers instead."
-          }
+          description={activeTurnDispatch === "steer" ? "Alt+Enter queues." : "Alt+Enter steers."}
           control={
             <Picker
               label="While a turn is running"
@@ -86,6 +160,7 @@ export function GeneralSection() {
           }
         />
       </SettingsGroup>
+      <NotificationsGroup />
       <SettingsGroup title="New threads">
         <DefaultModelRow />
       </SettingsGroup>
@@ -97,10 +172,12 @@ function ThemeCard({
   theme,
   active,
   onSelect,
+  onPreview,
 }: {
   readonly theme: ThemeDefinition;
   readonly active: boolean;
   readonly onSelect: () => void;
+  readonly onPreview: () => void;
 }) {
   const { swatch } = theme;
   return (
@@ -109,6 +186,8 @@ function ThemeCard({
       role="radio"
       aria-checked={active}
       onClick={onSelect}
+      onMouseEnter={onPreview}
+      onFocus={onPreview}
       className={cn(
         "group relative flex cursor-pointer flex-col gap-2 rounded-row p-2 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
         active
@@ -119,12 +198,9 @@ function ThemeCard({
       <div
         aria-hidden="true"
         className="flex h-16 w-full overflow-hidden rounded-chip border"
-        style={{ backgroundColor: swatch.canvas, borderColor: swatch.line }}
+        style={{ backgroundColor: swatch.chrome, borderColor: swatch.line }}
       >
-        <div
-          className="flex w-[30%] flex-col gap-1.5 border-r p-2"
-          style={{ backgroundColor: swatch.sidebar, borderColor: swatch.line }}
-        >
+        <div className="flex w-[30%] flex-col gap-1.5 p-2">
           <span
             className="h-1.5 w-7 rounded-full opacity-80"
             style={{ backgroundColor: swatch.fg }}
@@ -138,7 +214,13 @@ function ThemeCard({
             style={{ backgroundColor: swatch.fgMuted }}
           />
         </div>
-        <div className="flex flex-1 flex-col justify-between p-2">
+        <div
+          className="my-1 mr-1 flex flex-1 flex-col justify-between rounded-[4px] border p-1.5"
+          style={{
+            backgroundColor: swatch.canvas,
+            borderColor: swatch.canvasEdge,
+          }}
+        >
           <div className="space-y-1">
             <span
               className="block h-1.5 w-14 rounded-full opacity-80"
@@ -175,7 +257,7 @@ function ThemeCard({
               : "scale-75 bg-fg/8 text-transparent opacity-0",
           )}
         >
-          <Icon icon={Tick02Icon} className="size-2.5" />
+          <Icon icon={CheckIcon} className="size-[0.6875rem]" />
         </span>
       </div>
     </button>
@@ -185,12 +267,21 @@ function ThemeCard({
 export function AppearanceSection() {
   const { theme, ditherBackground } = usePreferences();
   const reducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => () => applyTheme(theme), [theme]);
+
   return (
     <>
       <SettingsGroup title="Theme">
         <div
           role="radiogroup"
           aria-label="Theme"
+          onMouseLeave={() => applyTheme(theme)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              applyTheme(theme);
+            }
+          }}
           className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3"
         >
           {THEMES.map((entry) => (
@@ -199,14 +290,15 @@ export function AppearanceSection() {
               theme={entry}
               active={entry.id === theme}
               onSelect={() => writePreference("theme", entry.id)}
+              onPreview={() => applyTheme(entry.id)}
             />
           ))}
         </div>
       </SettingsGroup>
+      <FontSettingsGroup />
       <SettingsGroup title="Background">
         <SettingsRow
           title="Horizon dither"
-          description="The animated dither glow behind the home composer."
           control={
             <Switch
               checked={ditherBackground}
@@ -219,7 +311,6 @@ export function AppearanceSection() {
       <SettingsGroup title="Motion">
         <SettingsRow
           title="Reduced motion"
-          description="Scuttle follows your system setting and shortens animations when it is on."
           control={
             <span className="text-label text-fg-secondary">
               {reducedMotion ? "On (system)" : "Off (system)"}
@@ -267,7 +358,17 @@ export function ShortcutsSection() {
     <>
       <ShortcutGroup
         title="Anywhere"
-        shortcuts={[{ action: "Search threads and projects", keys: [MOD, "K"] }]}
+        shortcuts={[
+          { action: "Focus composer", keys: ["/"] },
+          { action: "Search threads and projects", keys: [MOD, "K"] },
+          { action: "Toggle sidebar", keys: [MOD, "B"] },
+          { action: "New thread", keys: [MOD, "Shift", "N"] },
+          { action: "Open or close settings", keys: [MOD, ","] },
+          { action: "Next open tab", keys: ["Ctrl", "Tab"] },
+          { action: "Previous open tab", keys: ["Ctrl", "Shift", "Tab"] },
+          { action: "Cycle tabs", keys: ["Alt", "[", "]"] },
+          { action: "Close active tab", keys: ["Alt", "W"] },
+        ]}
       />
       <ShortcutGroup
         title="Composer"
@@ -284,6 +385,7 @@ export function ShortcutsSection() {
           { action: "Stop the running agent", keys: ["Esc"] },
         ]}
       />
+      <DictationShortcutGroup />
       <ShortcutGroup
         title="Reasoning effort"
         shortcuts={[

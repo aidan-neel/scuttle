@@ -1,9 +1,9 @@
 import {
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  Cancel01Icon,
-  GitBranchIcon,
-} from "@hugeicons/core-free-icons";
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  X as XIcon,
+  GitBranch as GitBranchIcon,
+} from "@mynaui/icons-react";
 import type { AgentDelegation, Thread } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
@@ -78,7 +78,7 @@ function ThreadDelegationCards({
                   <DotSpinner
                     variant="working"
                     label={STATUS_TEXT[d.status]}
-                    className="size-3 text-input"
+                    className="size-[0.8125rem] text-input"
                   />
                 ) : (
                   <span
@@ -108,24 +108,24 @@ function ThreadDelegationCards({
                   onClick={() => void handleCancel(d.id)}
                   className="size-5 shrink-0 text-fg-muted hover:text-danger"
                 >
-                  <Icon icon={Cancel01Icon} className="size-3" />
+                  <Icon icon={XIcon} className="size-[0.8125rem]" />
                 </Button>
               )}
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 text-meta text-fg-muted">
-              <span className="inline-flex items-center gap-1 rounded bg-fg/6 px-1.5 py-0.5 text-fg-secondary">
-                <BrandLogo brand={d.modelSelection.providerKind} className="size-2.5" />
+              <span className="inline-flex h-5 items-center gap-1 rounded bg-fg/6 px-1.5 text-fg-secondary">
+                <BrandLogo brand={d.modelSelection.providerKind} className="size-[0.6875rem]" />
                 <span className="max-w-32 truncate">{d.modelSelection.model}</span>
               </span>
-              <span className="rounded bg-fg/5 px-1.5 py-0.5">{d.role}</span>
+              <span className="inline-flex h-5 items-center rounded bg-fg/5 px-1.5">{d.role}</span>
               {childThread?.branch && (
-                <span className="inline-flex items-center gap-0.5 truncate">
-                  <Icon icon={GitBranchIcon} className="size-3 shrink-0" />
+                <span className="inline-flex h-5 items-center gap-0.5 truncate">
+                  <Icon icon={GitBranchIcon} className="size-[0.8125rem] shrink-0" />
                   <span className="max-w-28 truncate">{childThread.branch}</span>
                 </span>
               )}
-              <span className="ml-auto tabular-nums">
+              <span className="ml-auto inline-flex h-5 items-center tabular-nums">
                 {d.bounceCount}/{d.maxBounces} bounces
               </span>
             </div>
@@ -167,11 +167,11 @@ export function ThreadDelegationsBar({ threadId }: ThreadDelegationsBarProps) {
         className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left outline-none transition-colors hover:bg-fg/3 focus-visible:shadow-focus"
       >
         <Icon
-          icon={expanded ? ArrowDown01Icon : ArrowRight01Icon}
-          className="size-3.5 shrink-0 text-fg-muted"
+          icon={expanded ? ChevronDownIcon : ChevronRightIcon}
+          className="size-[0.9375rem] shrink-0 text-fg-muted"
         />
         <span className="text-label font-medium text-fg">Subagents</span>
-        <span className="rounded-full bg-fg/7 px-1.5 py-0.5 text-meta font-medium text-fg-secondary tabular-nums">
+        <span className="inline-flex h-[1.125rem] items-center rounded-full bg-fg/7 px-1.5 text-meta leading-none font-medium text-fg-secondary tabular-nums">
           {activeCount > 0 ? `${activeCount} running · ${delegations.length}` : delegations.length}
         </span>
       </button>

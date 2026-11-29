@@ -1,4 +1,4 @@
-import { type InitialConfigType, LexicalComposer } from "@lexical/react/LexicalComposer";
+import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
@@ -11,13 +11,7 @@ import type {
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  $getSelection,
-  $isRangeSelection,
-  CLEAR_HISTORY_COMMAND,
-  HISTORIC_TAG,
-  type LexicalEditor,
-} from "lexical";
+import { $getSelection, CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
@@ -28,6 +22,9 @@ import {
 } from "react";
 import { isSubmitKey, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
+import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
+import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
@@ -40,7 +37,7 @@ import {
   resolveSendMode,
 } from "./ComposerBottomBar.tsx";
 import type { ComposerProjectControl } from "./ComposerContextBar.tsx";
-import { ComposerDropOverlay, ComposerEmbedNode, EmbedTokenContext } from "./ComposerEmbedNode.tsx";
+import { ComposerDropOverlay, EmbedTokenContext } from "./ComposerEmbedNode.tsx";
 import {
   ComposerEmbedPreviewDialog,
   type PreviewableEmbed,
@@ -54,9 +51,17 @@ import {
   $replaceEmbedWithText,
   $replaceRangeWithEmbed,
   $replaceRangeWithText,
+  $readSnapshot,
+  $setComposerPlainText,
+  COMPOSER_EDITOR_CONFIG,
+  COMPOSER_HISTORY_TAG,
   ComposerEditorPlugin,
+  type ComposerHistoryBrowse,
+  classifyComposerPaste,
   EMPTY_SNAPSHOT,
   type EditorSnapshot,
+  snapshotPlainText,
+  stepComposerHistory,
 } from "./ComposerLexicalPlugins.tsx";
 import { ComposerPalette, paletteOptionId } from "./ComposerPalette.tsx";
 import {
@@ -66,8 +71,8 @@ import {
   extractInlineSkillCommand,
   reconcileTrackedBlobUrls,
   serializeComposerSegments,
-  shouldEmbedPastedText,
 } from "./composerEmbeds.ts";
+import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { useComposerFileIngest } from "./useComposerFileIngest.ts";
 import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.ts";
@@ -108,20 +113,12 @@ interface ComposerProps {
   readonly compact?: boolean;
 }
 
-const EDITOR_CONFIG: InitialConfigType = {
-  namespace: "scuttle-composer",
-  nodes: [ComposerEmbedNode],
-  onError: (error) => {
-    throw error;
-  },
-};
-
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
 const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 
 export function Composer(props: ComposerProps) {
   return (
-    <LexicalComposer initialConfig={EDITOR_CONFIG}>
+    <LexicalComposer initialConfig={COMPOSER_EDITOR_CONFIG}>
       <ComposerEditor {...props} />
     </LexicalComposer>
   );
@@ -162,6 +159,7 @@ function ComposerEditor({
   const blobUrlsRef = useRef(new Set<string>());
   const planNodeRef = useRef(false);
   const snippetCountRef = useRef(0);
+  const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
 
   const revokeBlobUrls = () => {
     for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
@@ -184,12 +182,7 @@ function ComposerEditor({
     });
 
   useImperativeHandle(ref, () => ({
-    setDraft: (text) =>
-      edit(() => {
-        $clearComposer();
-        const selection = $getSelection();
-        if ($isRangeSelection(selection)) selection.insertRawText(text);
-      }),
+    setDraft: (text) => edit(() => $setComposerPlainText(text)),
   }));
 
   useEffect(() => {
@@ -244,14 +237,20 @@ function ComposerEditor({
 
   const onEditorUpdate = (next: EditorSnapshot, tags: ReadonlySet<string>) => {
     setSnapshot(next);
-    reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
+    const recalled = tags.has(COMPOSER_HISTORY_TAG);
+    if (!recalled) {
+      historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
+      reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
+    }
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {
       planNodeRef.current = hasPlan;
-      if (!tags.has(SUBMIT_CLEAR_TAG)) onInteractionModeChange?.(hasPlan ? "plan" : "default");
+      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled) {
+        onInteractionModeChange?.(hasPlan ? "plan" : "default");
+      }
     }
     const caret = next.caret;
-    if (tags.has(HISTORIC_TAG) || caret === null) return;
+    if (tags.has(HISTORIC_TAG) || recalled || caret === null) return;
     const promoted = extractInlineSkillCommand(caret.text.slice(0, caret.offset), skills);
     if (!promoted) return;
     const embed = createSkillEmbed(promoted.skill);
@@ -260,25 +259,46 @@ function ComposerEditor({
     );
   };
 
-  const canSend = draft !== null && !disabled && !submitting && uploadingCount === 0;
+  const voice = useComposerVoice({ editorRef, submit: () => submit() });
+  const ready = !disabled && !submitting && uploadingCount === 0;
+  const canSend = (draft !== null || voice.dictating) && ready;
 
   const submit = (flip = false) => {
     const editor = editorRef.current;
-    if (!canSend || draft === null || editor === null) return;
+    if (voice.interceptSubmit() || editor === null || !ready) return;
+    const submittedDraft = serializeComposerSegments(editor.read($readSnapshot).segments);
+    if (submittedDraft === null) return;
+    recordHistoryPrompt(submittedDraft.prompt);
+    historyRef.current = IDLE_HISTORY;
     const mode = resolveSendMode(running, activeTurnDispatch, flip);
+    const shouldClearImmediately = running || mode === undefined;
+    const clearSubmitted = () => {
+      editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
+      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+      snippetCountRef.current = 0;
+    };
+    if (shouldClearImmediately) clearSubmitted();
     setSubmitting(true);
     const run = async () => {
       const outcome = await onSubmit({
-        prompt: draft.prompt,
+        prompt: submittedDraft.prompt,
         modelSelection,
-        attachments: draft.attachments,
+        attachments: submittedDraft.attachments,
         ...(mode !== undefined ? { mode } : {}),
       });
-      if (outcome?.kind === "failed") return;
-      editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+      if (outcome?.kind === "failed") {
+        if (shouldClearImmediately) {
+          editor.update(() => {
+            const current = editor.getEditorState().read(() => $getSelection());
+            if (current === null || editor.getRootElement()?.textContent?.trim() === "") {
+              $setComposerPlainText(submittedDraft.prompt);
+            }
+          });
+        }
+        return;
+      }
+      if (!shouldClearImmediately) clearSubmitted();
       revokeBlobUrls();
-      snippetCountRef.current = 0;
     };
     void run().finally(() => setSubmitting(false));
   };
@@ -286,6 +306,15 @@ function ComposerEditor({
   const onEditorKeyDown = (event: KeyboardEvent): boolean => {
     if (event.isComposing) return false;
     if (palette.handleKeyDown(event)) return true;
+    const editor = editorRef.current;
+    const stepped =
+      editor && palette.content === null
+        ? stepComposerHistory(editor, event, historyRef.current)
+        : null;
+    if (stepped !== null) {
+      historyRef.current = stepped;
+      return true;
+    }
     if (event.key === "Escape" && running && onStop) {
       event.preventDefault();
       onStop();
@@ -303,21 +332,15 @@ function ComposerEditor({
   };
 
   const onEditorPaste = (event: ClipboardEvent): boolean => {
-    const data = event.clipboardData;
-    if (!data) return false;
-    const files = Array.from(data.files);
-    if (files.length > 0) {
-      event.preventDefault();
-      void addFiles(files);
+    const paste = classifyComposerPaste(event);
+    if (paste === null) return false;
+    event.preventDefault();
+    if (paste.kind === "files") {
+      void addFiles(paste.files);
       return true;
     }
-    const text = data.getData("text/plain");
-    if (data.types.includes("application/x-lexical-editor") || !shouldEmbedPastedText(text)) {
-      return false;
-    }
-    event.preventDefault();
     snippetCountRef.current += 1;
-    const snippet = createSnippetEmbed(text, snippetCountRef.current);
+    const snippet = createSnippetEmbed(paste.text, snippetCountRef.current);
     edit(() => $insertEmbedsAtSelection([snippet]));
     return true;
   };
@@ -365,6 +388,7 @@ function ComposerEditor({
                 <ContentEditable
                   ref={rootRef}
                   id={id}
+                  data-composer-input=""
                   role="combobox"
                   aria-label="Task"
                   aria-multiline
@@ -418,8 +442,10 @@ function ComposerEditor({
           onDismissUploadError={clearUploadError}
           running={running}
           canSend={canSend}
-          hasDraft={draft !== null}
+          hasDraft={draft !== null || voice.dictating}
           onStop={onStop}
+          voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
+          voicePill={<ComposerVoicePill composerVoice={voice} inline />}
         />
         <ComposerDropOverlay active={dragging} />
       </form>

@@ -4,10 +4,11 @@ html[data-appearance="light"] {
   --color-edge-strong: rgb(15 23 42 / 18%);
   --color-edge-highlight: rgb(255 255 255 / 75%);
   --color-edge-outline: rgb(15 23 42 / 8%);
+  --color-canvas-edge: rgb(15 23 42 / 15%);
   --color-dialog-line: rgb(15 23 42 / 8%);
   --color-switch-thumb: #ffffff;
   --skullet-base: rgb(15 23 42 / 6%);
-  --skullet-highlight: rgb(15 23 42 / 12%);
+  --skullet-highlight: rgb(15 23 42 / 13%);
   --wash: rgb(15 23 42 / 5%);
   --wash-strong: rgb(15 23 42 / 9%);
   --fill-raised-top: rgb(255 255 255 / 96%);
@@ -26,7 +27,7 @@ html[data-appearance="light"] {
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 2px 8px rgb(15 23 42 / 6%), 0 1px 2px rgb(15 23 42 / 4%);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 14px rgb(15 23 42 / 9%);
-  --shadow-sidebar: inset -1px 0 0 var(--color-line);
+  --shadow-canvas: 0 1px 2px rgb(15 23 42 / 4%), 0 4px 12px -4px rgb(15 23 42 / 6%);
   --shadow-focus: 0 0 0 2px color-mix(in oklab, var(--color-primary) 42%, transparent);
   --shadow-dialog:
     inset 0 0 0 1px var(--color-edge), 0 24px 56px -16px rgb(15 23 42 / 22%),
@@ -35,10 +36,14 @@ html[data-appearance="light"] {
     inset 0 0 0 1px var(--color-edge), 0 12px 32px -8px rgb(15 23 42 / 16%),
     0 4px 10px rgb(15 23 42 / 8%);
   --scrim-bg: rgb(15 23 42 / 32%);
+  --brand-mark-top: #d6d7de;
+  --brand-mark-bottom: #9e9fa8;
+  --brand-mark-shadow: #52535c;
+  --brand-mark-highlight-opacity: 0.65;
 }
 
 html[data-theme="midnight"] {
-  --color-chrome: #070a10;
+  --color-chrome: #090c14;
   --color-sidebar: #0c111b;
   --color-canvas: #101622;
   --color-panel: #151d2c;
@@ -66,7 +71,7 @@ html[data-theme="midnight"] {
 }
 
 html[data-theme="nord"] {
-  --color-chrome: #21252e;
+  --color-chrome: #22262f;
   --color-sidebar: #272c36;
   --color-canvas: #2e3440;
   --color-panel: #353c4a;
@@ -97,7 +102,7 @@ html[data-theme="nord"] {
 }
 
 html[data-theme="espresso"] {
-  --color-chrome: #0d0b0a;
+  --color-chrome: #100d0b;
   --color-sidebar: #14110f;
   --color-canvas: #181512;
   --color-panel: #1f1b17;
@@ -128,8 +133,8 @@ html[data-theme="espresso"] {
 }
 
 html[data-theme="daylight"] {
-  --color-chrome: #ececef;
-  --color-sidebar: #f3f3f6;
+  --color-chrome: #e9e9ed;
+  --color-sidebar: #efeff3;
   --color-canvas: #ffffff;
   --color-panel: #f7f7f9;
   --color-raised: #ffffff;
@@ -155,12 +160,12 @@ html[data-theme="daylight"] {
   --fill-primary-hover-bottom: #1d57d8;
   --fill-primary-press-top: #1d54d0;
   --fill-primary-press-bottom: #184bc0;
-  --dither-ink: #d9dfeb;
+  --dither-ink: #dcdfe8;
 }
 
 html[data-theme="paper"] {
-  --color-chrome: #e8e3da;
-  --color-sidebar: #f0ece3;
+  --color-chrome: #ebe6dd;
+  --color-sidebar: #eeeae1;
   --color-canvas: #f8f5ef;
   --color-panel: #fdfbf7;
   --color-raised: #ffffff;
@@ -170,6 +175,7 @@ html[data-theme="paper"] {
   --color-line: #e4ddd2;
   --color-edge: rgb(42 33 22 / 11%);
   --color-edge-strong: rgb(42 33 22 / 20%);
+  --color-canvas-edge: rgb(42 33 22 / 16%);
   --color-dialog-line: rgb(42 33 22 / 9%);
   --color-fg: #1f1b16;
   --color-fg-secondary: #433c34;

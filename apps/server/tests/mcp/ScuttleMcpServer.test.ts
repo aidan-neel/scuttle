@@ -3,13 +3,11 @@ import { describe, expect, it } from "bun:test";
 import type { ScuttleVizSpec } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  DEFAULT_MCP_SESSION_TTL_MS,
-  makeMcpSessionRegistry,
-} from "../../src/mcp/McpSessionRegistry.ts";
+import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { SCUTTLE_MCP_TOOL_NAMES } from "../../src/mcp/mcpToolDefs.ts";
 import { createScuttleMcpHandler, type ScuttleMcpDeps } from "../../src/mcp/ScuttleMcpServer.ts";
 import { runStdioBridge } from "../../src/mcp/stdioBridge.ts";
+import { formatThreadLink } from "../../src/services/agent/agentLinks.ts";
 import { makeModelPerformanceService } from "../../src/services/ModelPerformanceService.ts";
 
 const decodeRpc = Schema.decodeUnknownSync(
@@ -102,7 +100,8 @@ const makeHarness = () => {
           costUsd: 0.042,
         }),
       );
-      return { delegationId, childThreadId, status: "running" };
+      const link = formatThreadLink(input.title, childThreadId);
+      return { delegationId, childThreadId, status: "running", title: input.title, link };
     },
     getTaskStatus: async (_ctx, input) => {
       const entry = input.delegationId
@@ -116,6 +115,7 @@ const makeHarness = () => {
         delegationId: entry.delegationId,
         childThreadId: entry.childThreadId,
         status: entry.status,
+        link: formatThreadLink("Subagent", entry.childThreadId),
         providerId: entry.providerId,
         model: entry.model,
         summary: "Completed",
@@ -211,37 +211,6 @@ const withHarness = async (fn: (h: ReturnType<typeof makeHarness>) => Promise<vo
   }
 };
 
-describe("McpSessionRegistry", () => {
-  it("issues base64url tokens, tracks idle TTL, and revokes by threadId", () => {
-    let nowMs = 1_000_000;
-    const registry = makeMcpSessionRegistry({ now: () => nowMs });
-    const t1 = registry.issueToken({ threadId: "th-1", projectId: "proj-1" });
-    const t2 = registry.issueToken({ threadId: "th-1", projectId: "proj-1" });
-    const t3 = registry.issueToken({ threadId: "th-2", projectId: "proj-1" });
-    expect(t1.token.length).toBeGreaterThanOrEqual(40);
-    expect(t1.authorizationHeader).toBe(`Bearer ${t1.token}`);
-    expect(registry.verifyAuthorization(null)).toBeNull();
-    expect(registry.verifyAuthorization("Basic abc")).toBeNull();
-    expect(registry.verifyAuthorization("Bearer wrong")).toBeNull();
-    expect(registry.verifyAuthorization(t1.authorizationHeader)?.threadId).toBe("th-1");
-
-    nowMs += DEFAULT_MCP_SESSION_TTL_MS - 1_000;
-    expect(registry.verifyAuthorization(t1.authorizationHeader)).not.toBeNull();
-    nowMs += 2_000;
-    expect(registry.verifyAuthorization(t1.authorizationHeader)).not.toBeNull();
-    expect(registry.cleanupExpired()).toBe(2);
-    expect(registry.verifyAuthorization(t2.authorizationHeader)).toBeNull();
-    expect(registry.verifyAuthorization(t3.authorizationHeader)).toBeNull();
-
-    const t4 = registry.issueToken({ threadId: "th-1", projectId: "proj-1" });
-    const t5 = registry.issueToken({ threadId: "th-2", projectId: "proj-1" });
-    expect(registry.revokeThread("th-1")).toBe(2);
-    expect(registry.verifyAuthorization(t1.authorizationHeader)).toBeNull();
-    expect(registry.verifyAuthorization(t4.authorizationHeader)).toBeNull();
-    expect(registry.verifyAuthorization(t5.authorizationHeader)?.threadId).toBe("th-2");
-  });
-});
-
 describe("ScuttleMcpServer", () => {
   it("rejects missing or invalid Bearer tokens with 401 JSON-RPC error", () =>
     withHarness(async ({ handler, rpc }) => {
@@ -287,7 +256,7 @@ describe("ScuttleMcpServer", () => {
         Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
       )(list.envelope?.result).tools;
       expect(tools.map((t) => t.name)).toEqual([...SCUTTLE_MCP_TOOL_NAMES]);
-      expect(tools).toHaveLength(11);
+      expect(tools.length).toBeGreaterThanOrEqual(54);
 
       const del = await handler(
         new Request("http://scuttle.local/mcp", {

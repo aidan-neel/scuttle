@@ -1,4 +1,4 @@
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
+import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type {
   ProviderKind,
   UsageGranularity,
@@ -6,11 +6,11 @@ import type {
   UsageProviderSummary,
   UsageTimePoint,
 } from "@scuttle/contracts";
-import { motion } from "motion/react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { spring } from "@/lib/motion.ts";
+import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SettingsGroup } from "../primitives.tsx";
 import {
@@ -53,7 +53,7 @@ export function UsageProvidersCard({
               skullet-block=""
               className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px]"
             >
-              <BrandLogo brand={entry.providerKind} className="size-4 shrink-0" />
+              <BrandLogo brand={entry.providerKind} className="size-[1.0625rem] shrink-0" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
@@ -125,9 +125,9 @@ function SortHeaderButton({
     >
       {align === "right" && (
         <Icon
-          icon={ArrowDown01Icon}
+          icon={ChevronDownIcon}
           className={cn(
-            "size-3 shrink-0 transition-[transform,opacity] duration-150 ease-out",
+            "size-[0.8125rem] shrink-0 transition-[transform,opacity] duration-150 ease-out",
             active ? "opacity-100" : "opacity-0 group-hover:opacity-45",
             active && direction === "asc" && "rotate-180",
           )}
@@ -136,9 +136,9 @@ function SortHeaderButton({
       <span>{label}</span>
       {align === "left" && (
         <Icon
-          icon={ArrowDown01Icon}
+          icon={ChevronDownIcon}
           className={cn(
-            "size-3 shrink-0 transition-[transform,opacity] duration-150 ease-out",
+            "size-[0.8125rem] shrink-0 transition-[transform,opacity] duration-150 ease-out",
             active ? "opacity-100" : "opacity-0 group-hover:opacity-45",
             active && direction === "asc" && "rotate-180",
           )}
@@ -159,15 +159,12 @@ export function UsageBreakdownCard({
   readonly granularity: UsageGranularity;
   readonly isSample?: boolean;
 }) {
-  const pillId = useId();
   const [tab, setTab] = useState<BreakdownTab>("model");
-  const [expanded, setExpanded] = useState(false);
   const [sortColumn, setSortColumn] = useState<SortColumn>("tokens");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
 
   const handleTabChange = (nextTab: BreakdownTab) => {
     setTab(nextTab);
-    setExpanded(false);
     if (nextTab === "time") {
       setSortColumn("name");
       setSortDirection("desc");
@@ -200,7 +197,6 @@ export function UsageBreakdownCard({
         return (a.processedTokens - b.processedTokens) * dirMul;
     }
   });
-  const visibleModels = expanded ? sortedModels : sortedModels.slice(0, 8);
   const maxModelTokens = Math.max(
     1,
     models.reduce((max, item) => Math.max(max, item.processedTokens), 0),
@@ -226,7 +222,6 @@ export function UsageBreakdownCard({
         return (a.processedTokens - b.processedTokens) * dirMul;
     }
   });
-  const visibleSeries = expanded ? sortedSeries : sortedSeries.slice(0, 10);
 
   const timeLabel = granularity === "hour" ? "Hour" : "Day";
 
@@ -237,8 +232,13 @@ export function UsageBreakdownCard({
         <div
           role="tablist"
           aria-label="Breakdown view"
-          className="inline-flex rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
+          className="relative inline-flex rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
         >
+          <HorizontalSlidingIndicator
+            activeKey={tab}
+            instant={isSample}
+            className="rounded-[5px] bg-selected shadow-raised"
+          />
           {(
             [
               { id: "model", label: "Model" },
@@ -258,20 +258,6 @@ export function UsageBreakdownCard({
                   selected ? "text-fg" : "text-fg-muted hover:text-fg",
                 )}
               >
-                {selected &&
-                  (isSample ? (
-                    <span
-                      aria-hidden
-                      className="absolute inset-0 rounded-[5px] bg-selected shadow-raised"
-                    />
-                  ) : (
-                    <motion.span
-                      layoutId={`${pillId}-breakdown-tab`}
-                      transition={spring.snappy}
-                      aria-hidden
-                      className="absolute inset-0 rounded-[5px] bg-selected shadow-raised"
-                    />
-                  ))}
                 <span className="relative z-10">{item.label}</span>
               </button>
             );
@@ -314,13 +300,13 @@ export function UsageBreakdownCard({
       </div>
 
       {tab === "model" ? (
-        visibleModels.length === 0 ? (
+        sortedModels.length === 0 ? (
           <div className="px-4 py-6 text-center text-label text-fg-muted">
             No model activity in this period.
           </div>
         ) : (
-          <>
-            {visibleModels.map((entry, idx) => {
+          <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+            {sortedModels.map((entry, idx) => {
               const meta = PROVIDER_META[entry.providerKind];
               const barPct = Math.max(1, (entry.processedTokens / maxModelTokens) * 100);
               return (
@@ -335,7 +321,10 @@ export function UsageBreakdownCard({
                         skullet-block=""
                         className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px]"
                       >
-                        <BrandLogo brand={entry.providerKind} className="size-3.5 shrink-0" />
+                        <BrandLogo
+                          brand={entry.providerKind}
+                          className="size-[0.9375rem] shrink-0"
+                        />
                       </span>
                       <span title={entry.model} className="truncate font-mono text-label text-fg">
                         {entry.model}
@@ -363,24 +352,15 @@ export function UsageBreakdownCard({
                 </div>
               );
             })}
-            {sortedModels.length > 8 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((prev) => !prev)}
-                className="w-full cursor-pointer px-4 py-2 text-center text-meta font-medium text-fg-muted transition-colors hover:bg-white/[0.025] hover:text-fg"
-              >
-                {expanded ? "Show fewer models" : `Show all ${sortedModels.length} models`}
-              </button>
-            )}
-          </>
+          </ScrollFadeArea>
         )
-      ) : visibleSeries.length === 0 ? (
+      ) : sortedSeries.length === 0 ? (
         <div className="px-4 py-6 text-center text-label text-fg-muted">
           No activity in this period.
         </div>
       ) : (
-        <>
-          {visibleSeries.map((point, idx) => {
+        <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+          {sortedSeries.map((point, idx) => {
             const share = point.processedTokens / totalSeriesTokens;
             const barPct = Math.max(1, (point.processedTokens / maxSeriesTokens) * 100);
             const leadProvider = point.byProvider[0]?.providerKind;
@@ -422,16 +402,7 @@ export function UsageBreakdownCard({
               </div>
             );
           })}
-          {sortedSeries.length > 10 && (
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              className="w-full cursor-pointer px-4 py-2 text-center text-meta font-medium text-fg-muted transition-colors hover:bg-white/[0.025] hover:text-fg"
-            >
-              {expanded ? "Show fewer rows" : `Show all ${sortedSeries.length} rows`}
-            </button>
-          )}
-        </>
+        </ScrollFadeArea>
       )}
     </SettingsGroup>
   );

@@ -1,0 +1,372 @@
+import type { Database } from "bun:sqlite";
+import type {
+  CreateScheduledTaskInput,
+  ModelSelection,
+  ScheduledTask,
+  ScheduledTaskRun,
+  UpdateScheduledTaskInput,
+} from "@scuttle/contracts";
+import {
+  type ProjectId,
+  ScheduledTaskId,
+  ScheduledTaskRunId,
+  type ThreadId,
+} from "@scuttle/shared/ids";
+import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import {
+  allowsUnattendedAntigravity,
+  checkAntigravityAutomationByProviderId,
+} from "../providers/antigravityPolicy.ts";
+import * as EventBus from "./EventBus.ts";
+import * as ProjectService from "./ProjectService.ts";
+import * as ProviderService from "./ProviderService.ts";
+import { computeNextCronRun } from "./schedule/cronParser.ts";
+import {
+  prepareTaskParams,
+  rowToRun,
+  rowToTask,
+  type ScheduledTaskRow,
+  type ScheduledTaskRunRow,
+} from "./schedule/taskHelpers.ts";
+import * as ThreadService from "./ThreadService.ts";
+
+export class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()(
+  "ScheduledTaskError",
+  { detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export interface ScheduledTaskServiceOptions {
+  readonly tickIntervalMs?: number;
+  readonly enableScheduler?: boolean;
+  readonly now?: () => Date;
+}
+
+export class ScheduledTaskService extends Context.Service<
+  ScheduledTaskService,
+  {
+    readonly list: (projectId?: ProjectId) => Effect.Effect<ReadonlyArray<ScheduledTask>>;
+    readonly get: (taskId: ScheduledTaskId) => Effect.Effect<ScheduledTask, ScheduledTaskError>;
+    readonly create: (
+      input: CreateScheduledTaskInput,
+    ) => Effect.Effect<ScheduledTask, ScheduledTaskError>;
+    readonly update: (
+      taskId: ScheduledTaskId,
+      input: UpdateScheduledTaskInput,
+    ) => Effect.Effect<ScheduledTask, ScheduledTaskError>;
+    readonly remove: (taskId: ScheduledTaskId) => Effect.Effect<void, ScheduledTaskError>;
+    readonly runNow: (
+      taskId: ScheduledTaskId,
+    ) => Effect.Effect<ScheduledTaskRun, ScheduledTaskError>;
+    readonly listRuns: (
+      taskId: ScheduledTaskId,
+      limit?: number,
+    ) => Effect.Effect<ReadonlyArray<ScheduledTaskRun>, ScheduledTaskError>;
+    readonly tick: () => Effect.Effect<ReadonlyArray<ScheduledTaskRun>>;
+  }
+>()("scuttle/server/ScheduledTaskService") {}
+
+const readTaskRow = (db: Database, id: string) =>
+  db.query<ScheduledTaskRow, [string]>("SELECT * FROM scheduled_tasks WHERE id = ?").get(id);
+
+const readRunRow = (db: Database, id: string) =>
+  db.query<ScheduledTaskRunRow, [string]>("SELECT * FROM scheduled_task_runs WHERE id = ?").get(id);
+
+const failTask = (detail: string) => Effect.fail(new ScheduledTaskError({ detail }));
+
+const SQL = {
+  insertTask:
+    "INSERT INTO scheduled_tasks (id, project_id, thread_id, name, prompt, cron_expression, run_at, timezone, enabled, exact_timing, max_iterations, run_count, next_run_at, last_run_at, last_status, last_error, runtime, branch, model_selection_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?)",
+  updateTask:
+    "UPDATE scheduled_tasks SET name = ?, prompt = ?, cron_expression = ?, run_at = ?, timezone = ?, enabled = ?, exact_timing = ?, max_iterations = ?, next_run_at = ?, runtime = ?, branch = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
+  insertRun:
+    "INSERT INTO scheduled_task_runs (id, task_id, thread_id, status, error, started_at, completed_at) VALUES (?, ?, ?, 'running', NULL, ?, NULL)",
+  finishRun:
+    "UPDATE scheduled_task_runs SET status = ?, thread_id = ?, error = ?, completed_at = ? WHERE id = ?",
+  finishTask:
+    "UPDATE scheduled_tasks SET last_status = ?, last_error = ?, updated_at = ? WHERE id = ?",
+  dueTasks:
+    "SELECT * FROM scheduled_tasks WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC",
+  claimDue:
+    "UPDATE scheduled_tasks SET enabled = ?, run_count = ?, next_run_at = ?, last_run_at = ?, last_status = 'running', last_error = NULL, updated_at = ? WHERE id = ? AND enabled = 1 AND run_count = ? AND next_run_at = ?",
+  claimNow:
+    "UPDATE scheduled_tasks SET enabled = ?, run_count = ?, next_run_at = ?, last_run_at = ?, last_status = 'running', last_error = NULL, updated_at = ? WHERE id = ? AND run_count = ?",
+};
+
+const make = (options: ScheduledTaskServiceOptions = {}) =>
+  Effect.gen(function* () {
+    const { db } = yield* Sqlite.SqliteDatabase;
+    const eventBus = yield* EventBus.EventBus;
+    const projects = yield* ProjectService.ProjectService;
+    const providers = yield* ProviderService.ProviderService;
+    const threads = yield* ThreadService.ThreadService;
+    const now = options.now ?? (() => new Date());
+    let disposed = false;
+    yield* Effect.acquireRelease(Effect.void, () =>
+      Effect.sync(() => {
+        disposed = true;
+      }),
+    );
+
+    const get = Effect.fn("ScheduledTaskService.get")(function* (taskId: ScheduledTaskId) {
+      const row = readTaskRow(db, taskId);
+      return row ? rowToTask(row) : yield* failTask(`Scheduled task "${taskId}" was not found.`);
+    });
+
+    const list = (projectId?: ProjectId) =>
+      Effect.sync(() =>
+        db
+          .query<ScheduledTaskRow, string[]>(
+            projectId
+              ? "SELECT * FROM scheduled_tasks WHERE project_id = ? ORDER BY created_at DESC"
+              : "SELECT * FROM scheduled_tasks ORDER BY created_at DESC",
+          )
+          .all(...(projectId ? [projectId] : []))
+          .map(rowToTask),
+      );
+
+    const persistTask = (
+      id: ScheduledTaskId,
+      existing: ScheduledTask | null,
+      input: CreateScheduledTaskInput | UpdateScheduledTaskInput,
+      projectId?: ProjectId,
+      threadId?: ThreadId,
+    ) =>
+      Effect.try({
+        try: () => prepareTaskParams(id, existing, input, now()),
+        catch: (e) =>
+          new ScheduledTaskError({ detail: e instanceof Error ? e.message : String(e) }),
+      }).pipe(
+        Effect.flatMap((fields) => {
+          if (existing === null)
+            db.prepare(SQL.insertTask).run(id, projectId!, threadId ?? null, ...fields, fields[12]);
+          else db.prepare(SQL.updateTask).run(...fields, existing.id);
+          const saved = rowToTask(readTaskRow(db, id)!);
+          return eventBus.publish({ kind: "schedule.updated", task: saved }).pipe(Effect.as(saved));
+        }),
+      );
+
+    const mapErr = (e: { readonly message: string }) =>
+      new ScheduledTaskError({ detail: e.message });
+    const checkSelection = (sel: ModelSelection | null | undefined) => {
+      const err = sel
+        ? checkAntigravityAutomationByProviderId(
+            db,
+            sel.providerId,
+            sel.providerKind,
+            "scheduled tasks",
+          )
+        : null;
+      return err ? failTask(err) : Effect.void;
+    };
+
+    const create = Effect.fn("ScheduledTaskService.create")(function* (
+      input: CreateScheduledTaskInput,
+    ) {
+      yield* projects.get(input.projectId).pipe(Effect.mapError(mapErr));
+      let threadSelection: ModelSelection | undefined;
+      if (input.threadId) {
+        const detail = yield* threads.getDetail(input.threadId).pipe(Effect.mapError(mapErr));
+        if (detail.thread.projectId !== input.projectId) {
+          return yield* failTask(
+            `Thread "${input.threadId}" does not belong to project "${input.projectId}".`,
+          );
+        }
+        threadSelection = detail.thread.modelSelection;
+      }
+      yield* checkSelection(input.modelSelection ?? threadSelection);
+      const id = ScheduledTaskId.make(crypto.randomUUID());
+      return yield* persistTask(id, null, input, input.projectId, input.threadId);
+    });
+
+    const update = Effect.fn("ScheduledTaskService.update")(function* (
+      taskId: ScheduledTaskId,
+      input: UpdateScheduledTaskInput,
+    ) {
+      const existing = yield* get(taskId);
+      yield* checkSelection(
+        input.modelSelection === undefined ? existing.modelSelection : input.modelSelection,
+      );
+      return yield* persistTask(taskId, existing, input);
+    });
+
+    const remove = Effect.fn("ScheduledTaskService.remove")(function* (taskId: ScheduledTaskId) {
+      const existing = yield* get(taskId);
+      db.prepare("DELETE FROM scheduled_tasks WHERE id = ?").run(existing.id);
+      yield* eventBus.publish({ kind: "schedule.deleted", taskId: existing.id });
+    });
+
+    const listRuns = Effect.fn("ScheduledTaskService.listRuns")(function* (
+      taskId: ScheduledTaskId,
+      limit = 50,
+    ) {
+      yield* get(taskId);
+      return db
+        .query<ScheduledTaskRunRow, [string, number]>(
+          "SELECT * FROM scheduled_task_runs WHERE task_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?",
+        )
+        .all(taskId, Math.max(1, Math.min(200, Math.floor(limit))))
+        .map(rowToRun);
+    });
+
+    const dispatchTaskTarget = (task: ScheduledTask) =>
+      Effect.gen(function* () {
+        if (task.threadId) {
+          const detailOpt = yield* threads.getDetail(task.threadId).pipe(Effect.option);
+          if (detailOpt._tag === "Some") {
+            yield* checkSelection(task.modelSelection ?? detailOpt.value.thread.modelSelection);
+            yield* threads.dispatchTurn(
+              task.threadId,
+              {
+                prompt: task.prompt,
+                ...(task.modelSelection ? { modelSelection: task.modelSelection } : {}),
+              },
+              { origin: "system" },
+            );
+            return task.threadId;
+          }
+        }
+        const project = yield* projects.get(task.projectId);
+        let picked = task.modelSelection;
+        if (!picked) {
+          const snaps = (yield* providers.listSnapshots()).filter(allowsUnattendedAntigravity);
+          const p =
+            snaps.find((s) => s.enabled && s.status === "ready" && s.models.length > 0) ??
+            snaps.find((s) => s.enabled);
+          if (!p)
+            return yield* failTask(
+              "No enabled provider eligible for unattended scheduled tasks was found.",
+            );
+          const m =
+            p.models.find((x) => x.slug === p.defaultModel) ??
+            p.models.find((x) => x.isDefault) ??
+            p.models[0];
+          const effort =
+            p.defaultEffort && m?.efforts.includes(p.defaultEffort)
+              ? p.defaultEffort
+              : (m?.defaultEffort ?? m?.efforts[0]);
+          picked = {
+            providerId: p.id,
+            providerKind: p.kind,
+            model: m?.slug ?? p.defaultModel ?? "default",
+            ...(effort ? { effort } : {}),
+          };
+        }
+        yield* checkSelection(picked);
+        return (yield* threads.create({
+          projectId: project.id,
+          title: task.name,
+          prompt: task.prompt,
+          runtime: task.runtime,
+          branch: task.branch ?? (project.defaultBranch || "main"),
+          modelSelection: picked,
+        })).thread.id;
+      });
+
+    const claimAndRunRow = (row: ScheduledTaskRow, currentNow: Date, requireDueMatch: boolean) =>
+      Effect.gen(function* () {
+        const nowIso = currentNow.toISOString();
+        const nextCount = row.run_count + 1;
+        const done =
+          (row.cron_expression === null && row.run_at !== null) ||
+          (row.max_iterations !== null && nextCount >= row.max_iterations);
+        const nextEn = done ? 0 : requireDueMatch ? 1 : row.enabled;
+        const nextRunAt =
+          nextEn === 0
+            ? null
+            : row.cron_expression !== null &&
+                (requireDueMatch || !row.next_run_at || row.next_run_at <= nowIso)
+              ? computeNextCronRun(row.cron_expression, currentNow, {
+                  exactTiming: row.exact_timing === 1,
+                  seedKey: row.id,
+                  timezone: row.timezone,
+                }).toISOString()
+              : row.next_run_at;
+        const claimArgs = requireDueMatch
+          ? [nextEn, nextCount, nextRunAt, nowIso, nowIso, row.id, row.run_count, row.next_run_at]
+          : [nextEn, nextCount, nextRunAt, nowIso, nowIso, row.id, row.run_count];
+        if (
+          db.prepare(requireDueMatch ? SQL.claimDue : SQL.claimNow).run(...claimArgs).changes === 0
+        )
+          return null;
+
+        const claimedRow = readTaskRow(db, row.id);
+        if (!claimedRow) return null;
+        const task = rowToTask(claimedRow);
+        const runId = ScheduledTaskRunId.make(crypto.randomUUID());
+        db.prepare(SQL.insertRun).run(runId, task.id, task.threadId ?? null, nowIso);
+        yield* eventBus.publish({ kind: "schedule.updated", task });
+        yield* eventBus.publish({
+          kind: "schedule.run.upserted",
+          run: rowToRun(readRunRow(db, runId)!),
+        });
+
+        const outcome = yield* dispatchTaskTarget(task).pipe(
+          Effect.map((threadId) => ({ ok: true as const, threadId })),
+          Effect.catch((err) => Effect.succeed({ ok: false as const, error: err.message })),
+        );
+        const completedAt = now().toISOString();
+        const status = outcome.ok ? "completed" : "failed";
+        const errText = outcome.ok ? null : outcome.error;
+        const threadId = outcome.ok ? outcome.threadId : (task.threadId ?? null);
+        db.prepare(SQL.finishRun).run(status, threadId, errText, completedAt, runId);
+        db.prepare(SQL.finishTask).run(status, errText, completedAt, task.id);
+
+        const finalRun = rowToRun(readRunRow(db, runId)!);
+        const finalTask = readTaskRow(db, task.id);
+        if (finalTask)
+          yield* eventBus.publish({ kind: "schedule.updated", task: rowToTask(finalTask) });
+        yield* eventBus.publish({ kind: "schedule.run.upserted", run: finalRun });
+        return finalRun;
+      });
+
+    const tick = Effect.fn("ScheduledTaskService.tick")(function* () {
+      if (disposed) return [];
+      const currentNow = now();
+      const dueRows = db
+        .query<ScheduledTaskRow, [string]>(SQL.dueTasks)
+        .all(currentNow.toISOString());
+      const runs: ScheduledTaskRun[] = [];
+      for (const row of dueRows) {
+        const run = yield* claimAndRunRow(row, currentNow, true);
+        if (run) runs.push(run);
+      }
+      return runs;
+    });
+
+    const runNow = Effect.fn("ScheduledTaskService.runNow")(function* (taskId: ScheduledTaskId) {
+      const row = readTaskRow(db, taskId);
+      if (!row) return yield* failTask(`Scheduled task "${taskId}" was not found.`);
+      return (
+        (yield* claimAndRunRow(row, now(), false)) ??
+        (yield* failTask(`Scheduled task "${taskId}" could not be claimed.`))
+      );
+    });
+
+    if (options.enableScheduler ?? true) {
+      const interval = Duration.millis(options.tickIntervalMs ?? 15_000);
+      yield* Effect.sleep(interval).pipe(
+        Effect.andThen(
+          tick().pipe(
+            Effect.catchCause(() => Effect.void),
+            Effect.repeat(Schedule.spaced(interval)),
+          ),
+        ),
+        Effect.forkScoped,
+      );
+    }
+
+    return ScheduledTaskService.of({ list, get, create, update, remove, runNow, listRuns, tick });
+  });
+
+export const layer = (options: ScheduledTaskServiceOptions = {}) =>
+  Layer.effect(ScheduledTaskService, make(options));

@@ -1,10 +1,26 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { startScuttleServer } from "@scuttle/server/server";
-import { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
+import { BrowserWindow, BuildConfig, GlobalShortcut, Updater, Utils } from "electrobun/bun";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
+import { createDesktopUpdater } from "./desktopUpdater.ts";
+import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
+import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
+import { createVoiceHudController } from "./voiceHud.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
+import {
+  createDesktopRuntimeController,
+  resolveBundledWslServerScript,
+  startWslScuttleServer,
+} from "./wslBackend.ts";
+
+process.on("uncaughtException", (err) => {
+  console.error("[scuttle-desktop] uncaughtException:", err);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[scuttle-desktop] unhandledRejection:", reason);
+});
 
 const DEFAULT_DESKTOP_PORT = 4312;
 
@@ -88,32 +104,22 @@ const scuttleChannel =
     ? runtimeChannel
     : buildConfig.channel;
 
-initDesktopAppIdentity(
+const appIdentity =
   scuttleChannel === "dev"
-    ? "dev.scuttle.app.dev"
+    ? { appUserModelId: "dev.scuttle.app.dev", displayName: "Scuttle Dev" }
     : scuttleChannel === "canary"
-      ? "dev.scuttle.app.canary"
-      : "dev.scuttle.app",
-);
+      ? { appUserModelId: "dev.scuttle.app.canary", displayName: "Scuttle Canary" }
+      : { appUserModelId: "dev.scuttle.app", displayName: "Scuttle" };
+
+initDesktopAppIdentity(appIdentity);
 
 const webDistDir = isDevServer ? undefined : resolveBundledWebDistDir();
 const skillsRoot = isDevServer ? undefined : resolveBundledSkillsRoot();
-
-const server =
-  isDevServer || hasExternalServer
-    ? null
-    : await startEmbeddedServer({
-        dbPath: resolveDatabasePath(),
-        webDistDir,
-        skillsRoot,
-      });
-
-const resolvedServerUrl = hasExternalServer ? externalServerUrl : (server?.url ?? "");
-const windowUrl = isDevServer
-  ? devUrl
-  : server !== null && webDistDir !== undefined
-    ? server.url
-    : "views://mainview/index.html";
+const wslServerScript = isDevServer ? undefined : resolveBundledWslServerScript();
+const buildDefaultWslDistro =
+  typeof buildConfig.runtime?.["scuttleDefaultWslDistro"] === "string"
+    ? buildConfig.runtime["scuttleDefaultWslDistro"]
+    : null;
 
 const appVersion =
   isDevServer || scuttleChannel === "dev"
@@ -122,14 +128,92 @@ const appVersion =
       ? "0.1.0-canary"
       : "0.1.0";
 
+let activeMainWindow: BrowserWindow | null = null;
+
+const runtimeController =
+  isDevServer || hasExternalServer
+    ? undefined
+    : createDesktopRuntimeController({
+        platform: process.platform,
+        userDataDir: Utils.paths.userData,
+        buildDefaultWslDistro,
+        startLocalServer: () => {
+          const dbPath = resolveDatabasePath();
+          const bunExecutable = resolveBundledBunExecutable();
+          if (wslServerScript !== undefined && bunExecutable !== null) {
+            return startLocalServerSubprocess({
+              bunExecutable,
+              serverScript: wslServerScript,
+              dbPath,
+              preferredPort: resolvePreferredPort(),
+              ...(webDistDir !== undefined ? { webDistDir } : {}),
+              ...(skillsRoot !== undefined ? { skillsRoot } : {}),
+            });
+          }
+          return startEmbeddedServer({
+            dbPath,
+            webDistDir,
+            skillsRoot,
+          });
+        },
+        startWslServer: async (distro) => {
+          if (wslServerScript === undefined) {
+            throw new Error("Bundled WSL server entrypoint (wsl-server/server.mjs) not found.");
+          }
+          return startWslScuttleServer({
+            distro,
+            serverScriptWin: wslServerScript,
+            ...(webDistDir !== undefined ? { webDistWin: webDistDir } : {}),
+            ...(skillsRoot !== undefined ? { skillsRootWin: skillsRoot } : {}),
+            channel: scuttleChannel,
+            preferredPort: resolvePreferredPort(),
+          });
+        },
+        onNavigate: (nextUrl) => {
+          try {
+            activeMainWindow?.webview?.executeJavascript(
+              `window.location.replace(${JSON.stringify(nextUrl)});`,
+            );
+          } catch {
+            // Ignore if webview is already disposed.
+          }
+        },
+      });
+
+if (runtimeController !== undefined) {
+  await runtimeController.startInitial();
+}
+
+const resolvedServerUrl = hasExternalServer
+  ? externalServerUrl
+  : (runtimeController?.getServerUrl() ?? "");
+const windowUrl = isDevServer
+  ? devUrl
+  : resolvedServerUrl.length > 0 && webDistDir !== undefined
+    ? resolvedServerUrl
+    : "views://mainview/index.html";
+
 const preload = buildDesktopBridgePreload({
   platform: resolveDesktopPlatform(process.platform),
   appVersion,
   serverUrl: resolvedServerUrl,
+  channel: scuttleChannel,
+  ...(runtimeController !== undefined ? { initialRuntimeState: runtimeController.getState() } : {}),
+});
+
+const desktopUpdater = createDesktopUpdater({
+  appVersion,
+  channel: scuttleChannel,
+  nativeUpdater: Updater,
+  beforeApply: async () => {
+    if (runtimeController !== undefined) {
+      await runtimeController.stop();
+    }
+  },
 });
 
 const mainWindow = new BrowserWindow({
-  title: scuttleChannel === "dev" ? "Scuttle Dev" : "Scuttle",
+  title: appIdentity.displayName,
   url: windowUrl,
   preload,
   ...DESKTOP_WINDOW_CHROME,
@@ -140,12 +224,54 @@ const mainWindow = new BrowserWindow({
     height: 820,
   },
 });
+activeMainWindow = mainWindow;
 
-attachWindowControls(mainWindow);
+let isMainWindowFocused = true;
+mainWindow.on("focus", () => {
+  isMainWindowFocused = true;
+});
+mainWindow.on("blur", () => {
+  isMainWindowFocused = false;
+});
+
+const voiceHotkey = createGlobalVoiceHotkeyController({
+  globalShortcut: GlobalShortcut,
+  isWindowFocused: () => {
+    try {
+      if (mainWindow.isMinimized()) {
+        return false;
+      }
+    } catch {
+      // Ignore if platform lacks minimize query.
+    }
+    return isMainWindowFocused;
+  },
+  onTrigger: (event) => {
+    try {
+      mainWindow.webview?.executeJavascript(
+        `window.__scuttleDesktopEmit?.(${JSON.stringify({ kind: "voice-hotkey", event })});`,
+      );
+    } catch {
+      // Ignore if webview is already disposed during shutdown.
+    }
+  },
+});
+
+const voiceHud = createVoiceHudController();
+
+attachWindowControls(mainWindow, {
+  updater: desktopUpdater,
+  voiceHotkey,
+  voiceHud,
+  ...(runtimeController !== undefined ? { runtime: runtimeController } : {}),
+});
 
 const shutdown = async () => {
-  if (server !== null) {
-    await server.stop();
+  voiceHotkey.dispose();
+  voiceHud.dispose();
+  desktopUpdater.dispose();
+  if (runtimeController !== undefined) {
+    await runtimeController.stop();
   }
   process.exit(0);
 };

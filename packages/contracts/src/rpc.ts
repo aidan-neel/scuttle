@@ -2,7 +2,14 @@ import {
   AgentId,
   AgentIssueId,
   AgentMemoryId,
+  DesignArtboardId,
+  DesignCommentId,
+  DesignFileId,
+  McpServerId,
+  PreviewTabId,
   ProjectId,
+  PrWatchId,
+  ScheduledTaskId,
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
@@ -17,10 +24,22 @@ import {
   AgentMemory,
 } from "./agent.ts";
 import { ScopedModelTierConfigs } from "./astack.ts";
+import {
+  DesignArtboard,
+  DesignComment,
+  DesignFile,
+  DesignPresence,
+  DesignSelection,
+} from "./design.ts";
+import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
+import { PreviewTab } from "./preview.ts";
 import { ProviderSnapshot } from "./provider.ts";
+import { PrWatch } from "./prWatch.ts";
+import { ScheduledTask, ScheduledTaskRun } from "./schedule.ts";
 import { QueuedTurn, ThreadCheckpoint } from "./thread.ts";
 import { ThreadVisualization } from "./viz.ts";
+import { UpdateOverview } from "./update.ts";
 import { ActivityItem, PendingApproval, Project, Thread, ThreadTurn } from "./workspace.ts";
 
 export const RuntimeKind = Schema.Literals(["web", "desktop"]);
@@ -33,6 +52,8 @@ export const HealthStatus = Schema.Struct({
   uptimeMs: Schema.Number,
   databaseReady: Schema.Boolean,
   timestamp: Schema.String,
+  platform: Schema.optionalKey(Schema.String),
+  wslDistro: Schema.optionalKey(Schema.String),
 });
 export type HealthStatus = typeof HealthStatus.Type;
 
@@ -209,6 +230,110 @@ export const PerfRecordedEvent = Schema.Struct({
   run: ModelPerfRun,
 });
 
+export const PerfSettingsUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["perf.settings.updated"]),
+  trackingEnabled: Schema.Boolean,
+});
+
+export const PreviewTabUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["preview.updated"]),
+  tab: PreviewTab,
+});
+
+export const PreviewTabClosedEvent = Schema.Struct({
+  kind: Schema.Literals(["preview.closed"]),
+  tabId: PreviewTabId,
+  threadId: Schema.optionalKey(ThreadId),
+});
+
+export const PrWatchUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["prWatch.updated"]),
+  watch: PrWatch,
+});
+
+export const PrWatchDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["prWatch.deleted"]),
+  watchId: PrWatchId,
+  threadId: ThreadId,
+});
+
+export const ScheduleUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["schedule.updated"]),
+  task: ScheduledTask,
+});
+
+export const ScheduleDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["schedule.deleted"]),
+  taskId: ScheduledTaskId,
+});
+
+export const ScheduleRunUpsertedEvent = Schema.Struct({
+  kind: Schema.Literals(["schedule.run.upserted"]),
+  run: ScheduledTaskRun,
+});
+
+export const DesignFileUpsertedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.file.upserted"]),
+  file: DesignFile,
+});
+
+export const DesignFileDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.file.deleted"]),
+  fileId: DesignFileId,
+});
+
+export const DesignArtboardUpsertedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.artboard.upserted"]),
+  artboard: DesignArtboard,
+});
+
+export const DesignArtboardDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.artboard.deleted"]),
+  fileId: DesignFileId,
+  artboardId: DesignArtboardId,
+});
+
+export const DesignSelectionUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.selection.updated"]),
+  selection: DesignSelection,
+});
+
+export const DesignPresenceUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.presence.updated"]),
+  presence: DesignPresence,
+});
+
+export const DesignPresenceClearedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.presence.cleared"]),
+  threadId: ThreadId,
+});
+
+export const DesignCommentUpsertedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.comment.upserted"]),
+  comment: DesignComment,
+});
+
+export const DesignCommentDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["design.comment.deleted"]),
+  fileId: DesignFileId,
+  commentId: DesignCommentId,
+});
+
+export const McpServerUpsertedEvent = Schema.Struct({
+  kind: Schema.Literals(["mcpServer.upserted"]),
+  server: ExternalMcpServer,
+});
+
+export const McpServerDeletedEvent = Schema.Struct({
+  kind: Schema.Literals(["mcpServer.deleted"]),
+  serverId: McpServerId,
+});
+
+export const UpdateStatusEvent = Schema.Struct({
+  kind: Schema.Literals(["update.status"]),
+  overview: UpdateOverview,
+});
+
 export const ServerPushEvent = Schema.Union([
   ProjectUpsertedEvent,
   ProjectDeletedEvent,
@@ -235,6 +360,26 @@ export const ServerPushEvent = Schema.Union([
   QueueUpdatedEvent,
   VizUpsertedEvent,
   PerfRecordedEvent,
+  PerfSettingsUpdatedEvent,
+  PreviewTabUpdatedEvent,
+  PreviewTabClosedEvent,
+  PrWatchUpdatedEvent,
+  PrWatchDeletedEvent,
+  ScheduleUpdatedEvent,
+  ScheduleDeletedEvent,
+  ScheduleRunUpsertedEvent,
+  DesignFileUpsertedEvent,
+  DesignFileDeletedEvent,
+  DesignArtboardUpsertedEvent,
+  DesignArtboardDeletedEvent,
+  DesignSelectionUpdatedEvent,
+  DesignPresenceUpdatedEvent,
+  DesignPresenceClearedEvent,
+  DesignCommentUpsertedEvent,
+  DesignCommentDeletedEvent,
+  McpServerUpsertedEvent,
+  McpServerDeletedEvent,
+  UpdateStatusEvent,
 ]);
 export type ServerPushEvent = typeof ServerPushEvent.Type;
 
@@ -267,5 +412,25 @@ export const ServerWsMessage = Schema.Union([
   QueueUpdatedEvent,
   VizUpsertedEvent,
   PerfRecordedEvent,
+  PerfSettingsUpdatedEvent,
+  PreviewTabUpdatedEvent,
+  PreviewTabClosedEvent,
+  PrWatchUpdatedEvent,
+  PrWatchDeletedEvent,
+  ScheduleUpdatedEvent,
+  ScheduleDeletedEvent,
+  ScheduleRunUpsertedEvent,
+  DesignFileUpsertedEvent,
+  DesignFileDeletedEvent,
+  DesignArtboardUpsertedEvent,
+  DesignArtboardDeletedEvent,
+  DesignSelectionUpdatedEvent,
+  DesignPresenceUpdatedEvent,
+  DesignPresenceClearedEvent,
+  DesignCommentUpsertedEvent,
+  DesignCommentDeletedEvent,
+  McpServerUpsertedEvent,
+  McpServerDeletedEvent,
+  UpdateStatusEvent,
 ]);
 export type ServerWsMessage = typeof ServerWsMessage.Type;

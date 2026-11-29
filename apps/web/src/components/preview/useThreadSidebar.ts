@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import { isEditableElement } from "@/lib/globalShortcuts.ts";
+import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
+import {
+  activePreviewTab,
+  applyPreviewClosed,
+  applyPreviewUpdated,
+  initialSidebarState,
+  type LaunchableSurface,
+  mergeLoadedTabs,
+  resolveSidebarKey,
+  type SidebarState,
+  type SidebarSurface,
+  selectPreviewTab,
+  showSurface,
+} from "./sidebarModel.ts";
+
+const SHORTCUT_BLOCKERS =
+  '[role="application"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
+
+const shortcutsBlocked = (target: EventTarget | null) =>
+  isEditableElement(target) ||
+  (target instanceof Element && target.closest(SHORTCUT_BLOCKERS) !== null) ||
+  document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') !== null;
+
+export function useThreadSidebar(threadId: string) {
+  const [state, setState] = useState(() => initialSidebarState(threadId));
+  const current = state.threadId === threadId ? state : initialSidebarState(threadId);
+  if (state.threadId !== threadId) setState(current);
+
+  const update = (change: (s: SidebarState) => SidebarState) =>
+    setState((s) => (s.threadId === threadId ? change(s) : s));
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const loaded = await (await getPlatformApi()).listPreviewTabs(threadId);
+        if (active) {
+          setState((s) => (s.threadId === threadId ? mergeLoadedTabs(s, loaded) : s));
+        }
+      } catch {
+        // Live preview.updated events still populate the list.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [threadId]);
+
+  usePlatformEvents((event) => {
+    if (event.kind === "preview.updated") {
+      if (event.tab.threadId !== threadId) return;
+      update((s) => applyPreviewUpdated(s, event.tab));
+    } else if (event.kind === "preview.closed") {
+      update((s) => applyPreviewClosed(s, event.tabId));
+    }
+  });
+
+  return {
+    open: current.open,
+    surface: current.surface,
+    tabs: current.tabs,
+    activeTab: activePreviewTab(current),
+    tabCount: current.tabs.length,
+    setOpen: (open: boolean) => update((s) => ({ ...s, open })),
+    show: (surface: SidebarSurface) => update((s) => showSurface(s, surface)),
+    selectTab: (tabId: string) => update((s) => selectPreviewTab(s, tabId)),
+  };
+}
+
+export type ThreadSidebarController = ReturnType<typeof useThreadSidebar>;
+
+export function useSidebarShortcuts(
+  enabled: boolean,
+  onShow: (surface: LaunchableSurface) => void,
+  onClose: () => void,
+) {
+  const handlers = useRef({ onShow, onClose });
+  handlers.current = { onShow, onClose };
+
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = resolveSidebarKey(event, shortcutsBlocked(event.target));
+      if (action === null) return;
+      event.preventDefault();
+      if (action.kind === "close") handlers.current.onClose();
+      else handlers.current.onShow(action.surface);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [enabled]);
+}

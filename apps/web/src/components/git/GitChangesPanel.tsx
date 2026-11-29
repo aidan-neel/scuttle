@@ -1,4 +1,8 @@
-import { Download04Icon, GitCommitIcon, Upload04Icon } from "@hugeicons/core-free-icons";
+import {
+  Download as DownloadIcon,
+  GitCommit as GitCommitIcon,
+  Upload as UploadIcon,
+} from "@mynaui/icons-react";
 import { describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type {
   GitActionResult,
@@ -129,7 +133,7 @@ export function GitChangesPanel({
             disabled={busy !== null || status.upstream === null}
             onClick={() => void run("pull", async () => (await getGitApi()).pullGit(target))}
           >
-            <Icon icon={Download04Icon} />
+            <Icon icon={DownloadIcon} />
             {busy === "pull" ? "Pulling…" : status.behind > 0 ? `Pull ${status.behind}` : "Pull"}
           </Button>
           <Button
@@ -138,7 +142,7 @@ export function GitChangesPanel({
             disabled={busy !== null || status.branch === null || status.remote === null}
             onClick={() => void run("push", async () => (await getGitApi()).pushGit(target))}
           >
-            <Icon icon={Upload04Icon} />
+            <Icon icon={UploadIcon} />
             {busy === "push"
               ? "Pushing…"
               : status.upstream === null

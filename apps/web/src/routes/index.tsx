@@ -1,16 +1,13 @@
 import type { GitBranchInfo, InteractionMode, ThreadRuntime } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
+import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
+import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-
-const LazyAddProjectDialog = lazy(() =>
-  import("@/components/shell/AddProjectDialog.tsx").then((m) => ({
-    default: m.AddProjectDialog,
-  })),
-);
 
 const LazyDitherHorizon = lazy(() =>
   import("@/components/dithercn/dither-horizon.tsx").then((m) => ({
@@ -107,20 +104,37 @@ function HomePage() {
     }
   };
 
+  const software = isSoftwareRenderer();
+  const reducedMotion = useReducedMotion() === true;
+
   return (
-    <section className="group/home flex flex-1 flex-col items-center justify-center px-4 pb-32">
-      {ditherBackground && !isSoftwareRenderer() && (
-        <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-55 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-70">
-          <Suspense fallback={null}>
-            <LazyDitherHorizon
-              intensity={0.48}
-              className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2"
-            />
-          </Suspense>
-        </div>
+    <section className="group/home flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12">
+      {ditherBackground && !software && (
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.48, ease: easeOut }}
+          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+        >
+          <div className="absolute inset-0 opacity-48 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-60">
+            <Suspense fallback={null}>
+              <LazyDitherHorizon
+                intensity={0.42}
+                className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2"
+              />
+            </Suspense>
+          </div>
+        </motion.div>
       )}
       <h1 className="sr-only">New thread</h1>
-      <div className="w-full max-w-composer">
+      <motion.div
+        initial={software ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={
+          software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
+        }
+        className="my-auto w-full max-w-composer shrink-0"
+      >
         {submitError && (
           <div className="mb-2 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
             {submitError}
@@ -148,11 +162,9 @@ function HomePage() {
           }}
           filesRoot={activeProject?.path}
         />
-      </div>
+      </motion.div>
       {(addProjectMounted || addProjectOpen) && (
-        <Suspense fallback={null}>
-          <LazyAddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
-        </Suspense>
+        <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
       )}
     </section>
   );

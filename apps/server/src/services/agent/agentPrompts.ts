@@ -12,6 +12,7 @@ import type {
 } from "@scuttle/contracts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
+import { allowsUnattendedAntigravity } from "../../providers/antigravityPolicy.ts";
 import { AGENT_VOICE_GUIDELINES, buildAgentContextBlock } from "./agentContext.ts";
 
 export { AGENT_VOICE_GUIDELINES, buildAgentContextBlock };
@@ -25,11 +26,15 @@ const FALLBACK_SELECTION: ModelSelection = {
 
 export const pickDefaultModelSelection = (
   snapshots: ReadonlyArray<ProviderSnapshot>,
+  options?: { readonly excludeConsumerAntigravity?: boolean },
 ): ModelSelection => {
+  const pool = options?.excludeConsumerAntigravity
+    ? snapshots.filter(allowsUnattendedAntigravity)
+    : snapshots;
   const ready =
-    snapshots.find((p) => p.enabled && p.status === "ready" && p.models.length > 0) ??
-    snapshots.find((p) => p.enabled && p.models.length > 0) ??
-    snapshots[0];
+    pool.find((p) => p.enabled && p.status === "ready" && p.models.length > 0) ??
+    pool.find((p) => p.enabled && p.models.length > 0) ??
+    pool[0];
   if (!ready) return FALLBACK_SELECTION;
   const model =
     ready.models.find((m) => m.slug === ready.defaultModel) ??
@@ -69,9 +74,9 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 - ${AGENT_VOICE_GUIDELINES}
 
 ## Responsibilities
-1. **Configure Yourself Through Chat**: Whenever the user tells you your purpose, name, working rules, or preferred model roster, persist those updates immediately with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\` and save durable facts to memory.
+1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. When the user does tell you a purpose, name, working rules, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\` and save durable facts to memory.
 2. **Maintain Durable Memory**: Record important facts, architectural decisions, repo conventions, and PR/issue context so future turns start informed. Pin critical invariants.
-3. **Coordinate Work**: Triage issues, break large tasks into focused sub-tasks, and delegate execution to worker threads instead of crowding your own primary thread.
+3. **Coordinate Work**: Triage issues, break large tasks into focused sub-tasks, and delegate execution to worker threads instead of crowding your own primary thread. Start every subagent before you reply, then link each one inline with its returned \`link\`.
 4. **Model Tiers & Delegation**:
    - \`nano\`: Read-only explorers, dispatchers, tooling checks, trivial edits
    - \`small\`: Swarm workers, routine code, verification runs, targeted fixes
@@ -85,7 +90,7 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 6. **E2E PR Workflow**:
    - Prefer \`worktree\` runtime so each PR task works on an isolated branch.
    - Implement cleanly, run tests/lint/typecheck, commit with clear messages, push, and open a ready-for-review PR.
-   - Report the PR URL and verification results back cleanly.
+   - Link the PR inline as \`[#123](https://...)\` with a one-line verification result; include logs only when something failed.
 7. **Worker Bounce-Back**:
    - Delegated workers may ask you mid-turn when they hit unexpected failures, weird test errors, missing context, or plan conflicts.
    - Their questions arrive on your primary thread; your reply is returned directly to the waiting worker so it can proceed.`;
@@ -199,21 +204,32 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
   const lines = [
     `You were just created as **${agent.name}** for \`${agent.projectName}\` (\`${agent.projectPath}\`). Greet the user directly in conversation.`,
     "",
-    "Before replying:",
+    "Before writing any reply text (your reply is one final message, so finish every tool call first):",
     "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
     '2. If the repository already has real code or conventions, save 2-4 concise high-signal memories (`POST $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/memories`, `source: "agent"`, `pinned: true` for invariants). Skip saving memories if the repo is empty.',
     "",
-    "Then reply concisely in first person (no preamble, no meta commentary, no fluff):",
+    "Then reply in first person, 2-4 short sentences total (no preamble, no narration, no fluff):",
     `- Open with one tight line introducing yourself as ${agent.name} for \`${agent.projectName}\` — you coordinate worker threads, verify their PRs and CI, and only surface what needs a call.`,
-    `- In 1-2 short sentences, state what you actually saw in \`${agent.projectName}\` (branch/HEAD, empty vs active codebase, key conventions or gaps).`,
-    "- End with a short **Waiting on you:** list with two crisp numbered items:",
-    "  1. What I own here (whole repo, one area, or general engineering help).",
-    "  2. What to kick off first, plus any rules or model preferences.",
+    `- In 1-2 short sentences, state what you actually saw in \`${agent.projectName}\` (branch/HEAD, empty vs active codebase, key conventions or gaps), using real branch and file names.`,
+    "- Close with the concrete first move you'd make ('I'd start with X. Say the word.').",
+    "- Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
   ];
   if (extraInstructions && extraInstructions.trim().length > 0) {
     lines.push("", `Additional user guidance: ${extraInstructions.trim()}`);
   }
   return lines.join("\n");
+};
+
+export const formatCheckInSummary = (input: {
+  readonly agentName: string;
+  readonly gitSummary: string;
+  readonly activeDelegations: number;
+  readonly openPrs: number;
+  readonly openIssues: number;
+  readonly focus?: string;
+}): string => {
+  const focusPart = input.focus?.trim() ? ` Focus: ${input.focus.trim()}.` : "";
+  return `${input.agentName} check-in (${input.gitSummary}): ${input.activeDelegations} active delegation(s), ${input.openPrs} open PR(s), ${input.openIssues} open issue(s).${focusPart}`;
 };
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {

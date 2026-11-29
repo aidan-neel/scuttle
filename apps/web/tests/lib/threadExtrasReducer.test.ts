@@ -235,4 +235,13 @@ describe("workspace reducer wiring", () => {
     });
     expect(next.perfRevision).toBe(state.perfRevision + 1);
   });
+
+  test("perf.settings.updated bumps the performance revision", () => {
+    const state = createInitialWorkspaceState();
+    const next = reduceWorkspaceState(state, {
+      kind: "push",
+      event: { kind: "perf.settings.updated", trackingEnabled: false },
+    });
+    expect(next.perfRevision).toBe(state.perfRevision + 1);
+  });
 });

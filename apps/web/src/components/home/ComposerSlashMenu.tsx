@@ -1,11 +1,11 @@
 import {
-  AiBrain01Icon,
-  ArrowShrinkIcon,
-  CommandIcon,
-  CpuIcon,
-  Idea01Icon,
-  PencilEdit02Icon,
-} from "@hugeicons/core-free-icons";
+  Sparkles as SparklesIcon,
+  Minimize as MinimizeIcon,
+  Command as CommandIcon,
+  Microchip as MicrochipIcon,
+  Lamp as LampIcon,
+  EditOne as EditOneIcon,
+} from "@mynaui/icons-react";
 import type {
   EffortLevel,
   InteractionMode,
@@ -138,7 +138,7 @@ export function useSlashContent({
                 label: "Plan mode",
                 command: "/plan",
                 hint: "/plan",
-                icon: Idea01Icon,
+                icon: LampIcon,
                 ...(planOn ? { badge: "On" } : {}),
                 onSelect: () =>
                   planOn ? run(() => onInteractionModeChange("default")) : embed(createPlanEmbed()),
@@ -150,7 +150,7 @@ export function useSlashContent({
               {
                 id: "model",
                 label: "Model",
-                icon: CpuIcon,
+                icon: MicrochipIcon,
                 ...(currentEntry ? { hint: currentEntry.displayName } : {}),
                 drill: true,
                 onSelect: () => drill({ kind: "model" }),
@@ -162,7 +162,7 @@ export function useSlashContent({
               {
                 id: "reasoning",
                 label: "Reasoning",
-                icon: AiBrain01Icon,
+                icon: SparklesIcon,
                 ...(currentEffort ? { hint: EFFORT_LABELS[currentEffort] } : {}),
                 drill: true,
                 onSelect: () => drill({ kind: "reasoning" }),
@@ -174,7 +174,7 @@ export function useSlashContent({
           label: "New thread",
           command: "/new",
           hint: "/new",
-          icon: PencilEdit02Icon,
+          icon: EditOneIcon,
           onSelect: () => run(onNewThread),
         },
         ...(onCompact
@@ -184,7 +184,7 @@ export function useSlashContent({
                 label: "Compact",
                 command: "/compact",
                 hint: "/compact",
-                icon: ArrowShrinkIcon,
+                icon: MinimizeIcon,
                 onSelect: () => run(onCompact),
               },
             ]
@@ -230,7 +230,9 @@ export function useSlashContent({
               .map((entry) => ({
                 id: `model:${entry.key}`,
                 label: entry.displayName,
-                leading: <BrandLogo brand={entry.provider.kind} className="size-3.5 shrink-0" />,
+                leading: (
+                  <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
+                ),
                 hint: entry.provider.name,
                 ...(entry.key === currentKey ? { badge: "Current" } : {}),
                 onSelect: () => run(() => selectModel(entry)),
@@ -251,7 +253,7 @@ export function useSlashContent({
               .map((effort) => ({
                 id: `effort:${effort}`,
                 label: EFFORT_LABELS[effort],
-                icon: AiBrain01Icon,
+                icon: SparklesIcon,
                 ...(effort === currentEffort ? { badge: "Current" } : {}),
                 onSelect: () => run(() => onModelSelectionChange({ ...modelSelection, effort })),
               })),

@@ -251,6 +251,7 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
       "antigravity-acp",
     ]);
     expect(runtime.env.GEMINI_HOME).toBe(expectedProfile);
+    expect(runtime.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
     expect(runtime.env.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
     expect(runtime.env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("1");
     expect(runtime.env.TMPDIR).toBe(expectedTemp);

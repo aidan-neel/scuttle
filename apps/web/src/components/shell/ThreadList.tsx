@@ -1,39 +1,35 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
-  Copy01Icon,
-  Delete02Icon,
-  Message01Icon,
-  StopIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  Copy as CopyIcon,
+  TrashTwo as TrashTwoIcon,
+  Chat as ChatIcon,
+  Stop as StopIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import type { DelegationLink, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  lazy,
   type MouseEvent,
   type RefObject,
-  Suspense,
   type TouchEvent,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { Skeleton } from "skullet/react";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
+import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
+import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
-import { SettledSection } from "./SettledButton.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { SubagentChildRow, ThreadRow } from "./ThreadRow.tsx";
 import { useListWindow } from "./useListWindow.ts";
-
-const LazyConfirmDialog = lazy(() =>
-  import("@/components/ui/ConfirmDialog.tsx").then((m) => ({ default: m.ConfirmDialog })),
-);
 
 type ThreadSort = "recent" | "oldest";
 
@@ -95,14 +91,15 @@ export function ThreadList({
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
-  const { settleThread, deleteThread, interruptTurn, loadDelegationLinks } = useWorkspaceActions();
+  const { settleThread, deleteThread, interruptTurn, loadDelegationLinks, loadThreadDetail } =
+    useWorkspaceActions();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
-  const [deleteMounted, setDeleteMounted] = useState(false);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
   const [collapsedParents, setCollapsedParents] = useState<ReadonlySet<string>>(new Set());
+  const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
 
   useEffect(() => {
@@ -134,6 +131,11 @@ export function ThreadList({
   }
 
   const open = allOpen.filter((thread) => !hiddenChildIds.has(thread.id));
+
+  useEffect(() => {
+    if (loading || filterProjectId !== null) return;
+    patchSidebarSkeletonHints({ openThreads: open.length });
+  }, [loading, filterProjectId, open.length]);
   const rows: SidebarRow[] = [];
   for (const thread of open) {
     const children = childrenByParent.get(thread.id) ?? [];
@@ -189,6 +191,10 @@ export function ThreadList({
 
   const openThreadById = (threadId: Thread["id"]) => {
     void navigate({ to: "/threads/$threadId", params: { threadId } });
+  };
+
+  const prefetchThreadById = (threadId: Thread["id"]) => {
+    void loadThreadDetail(threadId).catch(() => undefined);
   };
 
   const toggleParentExpanded = (parentId: Thread["id"]) => {
@@ -276,128 +282,107 @@ export function ThreadList({
         onAdd={onNewThread}
         menu={menu}
       />
-      <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
-        <ContextMenu.Trigger
-          className="block"
-          onContextMenu={handleContextMenu}
-          onTouchStart={handleTouchStart}
-        >
-          <ul
-            ref={listRef}
-            style={{ paddingTop, paddingBottom }}
-            className="mt-0.5 flex flex-col gap-px"
-          >
-            {visibleRows.map((row) =>
-              row.kind === "thread" ? (
-                <li key={row.thread.id} data-thread-id={row.thread.id} className="h-14">
-                  <ThreadRow
-                    thread={row.thread}
-                    selected={pathname === `/threads/${row.thread.id}`}
-                    onSelect={openThreadById}
-                    onSettle={settleThreadRow}
-                    subagentCount={row.subagentCount}
-                    subagentRunningCount={row.subagentRunningCount}
-                    subagentsExpanded={row.expanded}
-                    onToggleSubagents={toggleParentExpanded}
-                  />
-                </li>
-              ) : (
-                <li
-                  key={row.thread.id}
-                  data-thread-id={row.thread.id}
-                  className="ml-3 h-8 border-l border-border/60 pl-2"
+      <Skeleton loading={loading && open.length === 0} label="Loading threads">
+        {loading && open.length === 0 ? (
+          <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
+        ) : (
+          <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
+            <ContextMenu.Trigger
+              className="block"
+              onContextMenu={handleContextMenu}
+              onTouchStart={handleTouchStart}
+            >
+              <ul
+                ref={listRef}
+                style={{ paddingTop, paddingBottom }}
+                className="mt-0.5 flex flex-col gap-px"
+              >
+                {visibleRows.map((row) =>
+                  row.kind === "thread" ? (
+                    <li key={row.thread.id} data-thread-id={row.thread.id} className="h-14">
+                      <ThreadRow
+                        thread={row.thread}
+                        selected={pathname === `/threads/${row.thread.id}`}
+                        onSelect={openThreadById}
+                        onPrefetch={prefetchThreadById}
+                        onSettle={settleThreadRow}
+                        subagentCount={row.subagentCount}
+                        subagentRunningCount={row.subagentRunningCount}
+                        subagentsExpanded={row.expanded}
+                        onToggleSubagents={toggleParentExpanded}
+                      />
+                    </li>
+                  ) : (
+                    <li
+                      key={row.thread.id}
+                      data-thread-id={row.thread.id}
+                      className="ml-3 h-8 border-l border-border/60 pl-2"
+                    >
+                      <SubagentChildRow
+                        thread={row.thread}
+                        link={row.link}
+                        selected={pathname === `/threads/${row.thread.id}`}
+                        onSelect={openThreadById}
+                        onPrefetch={prefetchThreadById}
+                      />
+                    </li>
+                  ),
+                )}
+                {open.length === 0 && !loading && filterProjectId !== null && (
+                  <li className="px-2 py-2 text-label text-fg-muted">
+                    No active threads in this project.
+                  </li>
+                )}
+              </ul>
+            </ContextMenu.Trigger>
+            {menuThread !== null && (
+              <ContextMenuPopup label={`${menuThread.title} actions`}>
+                <ContextMenuItem onClick={() => openThreadById(menuThread.id)}>
+                  <Icon icon={ChatIcon} className="text-fg-muted" />
+                  Open thread
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(menuThread.title);
+                  }}
                 >
-                  <SubagentChildRow
-                    thread={row.thread}
-                    link={row.link}
-                    selected={pathname === `/threads/${row.thread.id}`}
-                    onSelect={openThreadById}
-                  />
-                </li>
-              ),
+                  <Icon icon={CopyIcon} className="text-fg-muted" />
+                  Copy title
+                </ContextMenuItem>
+                {menuRunning ? (
+                  <ContextMenuItem onClick={() => void interruptTurn(menuThread.id)}>
+                    <Icon icon={StopIcon} className="text-fg-muted" />
+                    Stop turn
+                  </ContextMenuItem>
+                ) : (
+                  <ContextMenuItem onClick={() => settleThreadRow(menuThread)}>
+                    <Icon icon={CheckIcon} className="text-fg-muted" />
+                    Settle thread
+                  </ContextMenuItem>
+                )}
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  danger
+                  onClick={() => {
+                    setDeleting(menuThread);
+                  }}
+                >
+                  <Icon icon={TrashTwoIcon} />
+                  Delete thread
+                </ContextMenuItem>
+              </ContextMenuPopup>
             )}
-            {open.length === 0 &&
-              (loading ? (
-                <li>
-                  <Skeleton loading id="sidebar-threads" label="Loading threads">
-                    <div className="flex flex-col gap-px">
-                      {[
-                        "Migrate loading states to Skullet",
-                        "Polish settings model stack copy",
-                        "Add right sidebar skill viewer",
-                      ].map((title) => (
-                        <div key={title} className="flex h-14 flex-col justify-center px-2">
-                          <span className="truncate text-body font-medium text-fg">{title}</span>
-                          <span className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
-                            <span>scuttle</span>
-                            <span>4m</span>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </Skeleton>
-                </li>
-              ) : (
-                <li className="px-2 py-2 text-label text-fg-muted">
-                  {filterProjectId === null
-                    ? "No active threads. Start one from the composer."
-                    : "No active threads in this project."}
-                </li>
-              ))}
-          </ul>
-        </ContextMenu.Trigger>
-        {menuThread !== null && (
-          <ContextMenuPopup label={`${menuThread.title} actions`}>
-            <ContextMenuItem onClick={() => openThreadById(menuThread.id)}>
-              <Icon icon={Message01Icon} className="text-fg-muted" />
-              Open thread
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => {
-                void navigator.clipboard?.writeText(menuThread.title);
-              }}
-            >
-              <Icon icon={Copy01Icon} className="text-fg-muted" />
-              Copy title
-            </ContextMenuItem>
-            {menuRunning ? (
-              <ContextMenuItem onClick={() => void interruptTurn(menuThread.id)}>
-                <Icon icon={StopIcon} className="text-fg-muted" />
-                Stop turn
-              </ContextMenuItem>
-            ) : (
-              <ContextMenuItem onClick={() => settleThreadRow(menuThread)}>
-                <Icon icon={Tick02Icon} className="text-fg-muted" />
-                Settle thread
-              </ContextMenuItem>
-            )}
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              danger
-              onClick={() => {
-                setDeleteMounted(true);
-                setDeleting(menuThread);
-              }}
-            >
-              <Icon icon={Delete02Icon} />
-              Delete thread
-            </ContextMenuItem>
-          </ContextMenuPopup>
+          </ContextMenu.Root>
         )}
-      </ContextMenu.Root>
-      <SettledSection projectId={filterProjectId} />
-      {(deleteMounted || deleting !== null) && (
-        <Suspense fallback={null}>
-          <LazyConfirmDialog
-            open={deleting !== null}
-            onOpenChange={(next) => !next && setDeleting(null)}
-            title="Delete thread?"
-            description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
-            confirmLabel="Delete thread"
-            onConfirm={confirmDelete}
-          />
-        </Suspense>
-      )}
+      </Skeleton>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(next) => !next && setDeleting(null)}
+        title="Delete thread?"
+        description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
+        confirmLabel="Delete thread"
+        onConfirm={confirmDelete}
+      />
     </section>
   );
 }

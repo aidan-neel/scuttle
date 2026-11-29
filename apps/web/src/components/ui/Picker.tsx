@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
@@ -10,11 +10,12 @@ export interface PickerOption<Value extends string> {
   readonly value: Value;
   readonly label: string;
   readonly icon?: ReactNode;
+  readonly fontFamily?: string;
 }
 
 export interface PickerAction {
   readonly label: string;
-  readonly icon: IconSvgElement;
+  readonly icon: UiIcon;
   readonly onSelect: () => void;
 }
 
@@ -22,7 +23,7 @@ export type PickerVariant = "ghost" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(
-    "group/pill inline-flex min-w-0 shrink-0 cursor-default items-center whitespace-nowrap select-none outline-none",
+    "group/pill inline-flex min-w-0 shrink-0 cursor-pointer items-center whitespace-nowrap select-none outline-none",
     "transition-[background-color,color,box-shadow] duration-(--dur-hover) ease-hover",
     "disabled:pointer-events-none disabled:opacity-40",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -32,7 +33,7 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
           "hover:bg-(--wash) active:bg-(--wash-strong) active:duration-(--dur-tap)",
           "data-popup-open:bg-(--wash)",
           "focus-visible:shadow-focus",
-          "[&_svg:not([class*=size-])]:size-3.5",
+          "[&_svg:not([class*=size-])]:size-[0.9375rem]",
         ]
       : variant === "ghost"
         ? [
@@ -40,7 +41,7 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
             "hover:bg-(--wash) hover:text-fg active:bg-hover active:duration-(--dur-tap)",
             "data-popup-open:bg-(--wash) data-popup-open:text-fg",
             "focus-visible:shadow-focus",
-            "[&_svg:not([class*=size-])]:size-3",
+            "[&_svg:not([class*=size-])]:size-[0.8125rem]",
           ]
         : [
             "h-6.5 gap-1.5 rounded-control pr-1.5 pl-2 text-label text-fg-secondary",
@@ -48,7 +49,7 @@ export const pillTriggerClass = (className?: string, variant: PickerVariant = "p
             "hover:bg-raised hover:text-fg active:bg-hover active:duration-(--dur-tap)",
             "data-popup-open:bg-raised data-popup-open:text-fg data-popup-open:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
             "focus-visible:shadow-[var(--shadow-focus),inset_0_0_0_1px_var(--color-edge-strong)]",
-            "[&_svg:not([class*=size-])]:size-3.5",
+            "[&_svg:not([class*=size-])]:size-[0.9375rem]",
           ],
     className,
   );
@@ -67,8 +68,8 @@ export function PillLabel({ children, mono }: { children: string; mono?: boolean
 export function PillChevron() {
   return (
     <Icon
-      icon={ArrowDown01Icon}
-      className="size-3 text-fg-faint transition-[rotate,color] duration-150 ease-out group-hover/pill:text-fg-muted group-data-popup-open/pill:rotate-180 group-data-popup-open/pill:text-fg-muted"
+      icon={ChevronDownIcon}
+      className="size-[0.8125rem] text-fg-faint transition-[rotate,color] duration-150 ease-out group-hover/pill:text-fg-muted group-data-popup-open/pill:rotate-180 group-data-popup-open/pill:text-fg-muted"
     />
   );
 }
@@ -84,6 +85,7 @@ interface PickerProps<Value extends string> {
   side?: "top" | "bottom";
   disabled?: boolean;
   className?: string;
+  popupClassName?: string;
 }
 
 export function Picker<Value extends string>({
@@ -97,6 +99,7 @@ export function Picker<Value extends string>({
   side = "bottom",
   disabled = false,
   className,
+  popupClassName,
 }: PickerProps<Value>) {
   const current = options.find((option) => option.value === value);
 
@@ -108,10 +111,25 @@ export function Picker<Value extends string>({
         className={pillTriggerClass(className, variant)}
       >
         {icon ?? current?.icon}
-        {current && <PillLabel>{current.label}</PillLabel>}
+        {current && (
+          <span
+            title={current.label}
+            style={current.fontFamily ? { fontFamily: current.fontFamily } : undefined}
+            className="min-w-0 truncate leading-[1.125rem]"
+          >
+            {current.label}
+          </span>
+        )}
         <PillChevron />
       </Menu.Trigger>
-      <MenuPopup label={label} side={side} className="max-w-72">
+      <MenuPopup
+        label={label}
+        side={side}
+        className={cn(
+          "max-h-[min(18rem,var(--available-height,calc(100dvh-4rem)))] max-w-72",
+          popupClassName,
+        )}
+      >
         <Menu.RadioGroup
           value={value}
           onValueChange={(next: unknown) => {
@@ -122,7 +140,12 @@ export function Picker<Value extends string>({
           {options.map((option) => (
             <MenuRadioItem key={option.value} value={option.value}>
               {option.icon}
-              <span className="min-w-0 truncate leading-[1.125rem]">{option.label}</span>
+              <span
+                style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}
+                className="min-w-0 truncate leading-[1.125rem]"
+              >
+                {option.label}
+              </span>
             </MenuRadioItem>
           ))}
         </Menu.RadioGroup>
@@ -130,7 +153,7 @@ export function Picker<Value extends string>({
           <>
             <MenuSeparator />
             <Menu.Item className={MENU_ITEM_CLASS} onClick={action.onSelect}>
-              <Icon icon={action.icon} className="size-3.5 text-fg-muted" />
+              <Icon icon={action.icon} className="size-[0.9375rem] text-fg-muted" />
               {action.label}
             </Menu.Item>
           </>

@@ -1,4 +1,4 @@
-import { RefreshIcon } from "@hugeicons/core-free-icons";
+import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ForgeStatus } from "@scuttle/contracts";
 import { useEffect, useState } from "react";

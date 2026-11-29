@@ -53,6 +53,30 @@ export const formatClockTime = (iso: string): string => {
   return Number.isFinite(ts) ? CLOCK_FORMAT.format(ts) : "";
 };
 
+const TURN_TIMESTAMP_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+export const TURN_TIMESTAMP_GAP_MS = 30 * 60 * 1000;
+
+export const formatTurnTimestamp = (iso: string): string => {
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) ? TURN_TIMESTAMP_FORMAT.format(ts) : "";
+};
+
+export const shouldShowTurnTimestamp = (
+  previousIso: string | undefined,
+  currentIso: string,
+): boolean => {
+  const current = Date.parse(currentIso);
+  if (!Number.isFinite(current)) return false;
+  if (previousIso === undefined) return true;
+  const previous = Date.parse(previousIso);
+  return !Number.isFinite(previous) || current - previous >= TURN_TIMESTAMP_GAP_MS;
+};
+
 export const formatAgentName = (projectName: string): string => {
   const words = projectName
     .trim()

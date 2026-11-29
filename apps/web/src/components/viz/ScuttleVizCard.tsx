@@ -1,17 +1,19 @@
 import type { ScuttleVizSpec, VizBlock, VizCalloutBlock } from "@scuttle/contracts";
 import { Tabs } from "@base-ui/react/tabs";
 import {
-  Alert02Icon,
-  ArrowExpand01Icon,
-  Cancel01Icon,
-  Copy01Icon,
-  FilterHorizontalIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  DangerTriangle as DangerTriangleIcon,
+  Maximize as MaximizeIcon,
+  X as XIcon,
+  Copy as CopyIcon,
+  Filter as FilterIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import { useReducer, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogCloseButton, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { MorphHeight } from "@/components/ui/MorphHeight.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { VizChart } from "./VizChart.tsx";
 import { VizComparison } from "./VizComparison.tsx";
@@ -117,7 +119,7 @@ function BlockView({
 }
 
 const TAB =
-  "relative flex h-9 cursor-pointer items-center gap-1.5 px-2 text-label text-fg-muted outline-none select-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:text-fg data-active:text-fg after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent data-active:after:bg-fg";
+  "relative flex h-9 cursor-pointer items-center gap-1.5 px-2 text-label text-fg-muted outline-none select-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:text-fg data-active:text-fg";
 
 function CardBody({
   spec,
@@ -172,7 +174,9 @@ function CardBody({
             onClick={onCopy}
           >
             <Icon
-              icon={copy === "copied" ? Tick02Icon : copy === "failed" ? Alert02Icon : Copy01Icon}
+              icon={
+                copy === "copied" ? CheckIcon : copy === "failed" ? DangerTriangleIcon : CopyIcon
+              }
               className={cn(
                 copy === "copied" && "text-success",
                 copy === "failed" && "text-danger",
@@ -188,71 +192,81 @@ function CardBody({
               title="Expand"
               onClick={() => dispatch({ _tag: "SetExpanded", expanded: true })}
             >
-              <Icon icon={ArrowExpand01Icon} />
+              <Icon icon={MaximizeIcon} />
             </Button>
           )}
         </div>
       </header>
-      {spec.mode === "sandbox" ? (
-        <div className="px-4 pb-4">
-          <VizSandboxFrame title={spec.title} html={spec.html} height={spec.height} />
-        </div>
-      ) : (
-        <>
-          {spec.takeaway !== undefined && (
-            <p className="mx-4 mb-3.5 border-l-2 border-primary pl-3 text-body text-fg">
-              {spec.takeaway}
-            </p>
-          )}
-          {state.filter !== null && (
-            <div className="mx-4 mb-3 flex" role="status">
-              <span className="flex h-6 items-center gap-1.5 rounded-chip bg-primary/12 pr-0.5 pl-2 text-meta text-primary">
-                <Icon icon={FilterHorizontalIcon} className="size-3" />
-                <span className="text-fg-muted">{state.filter.key}</span>
-                <span className="font-medium">{state.filter.value}</span>
-                <button
-                  type="button"
-                  aria-label="Clear filter"
-                  onClick={() => onFilter(null)}
-                  className="grid size-5 cursor-pointer place-items-center rounded-chip outline-none hover:bg-primary/15 focus-visible:shadow-focus"
-                >
-                  <Icon icon={Cancel01Icon} className="size-3" />
-                </button>
-              </span>
-            </div>
-          )}
-          {(spec.blocks?.length ?? 0) > 0 && (
-            <div className="flex flex-col gap-6 px-4 pb-4">{blocks("root", spec.blocks ?? [])}</div>
-          )}
-          {tabs.length > 0 && (
-            <Tabs.Root
-              value={state.tabId ?? tabs[0]?.id}
-              onValueChange={(value) => {
-                if (typeof value === "string") dispatch({ _tag: "SelectTab", tabId: value });
-              }}
-            >
-              <Tabs.List className="flex items-center gap-1 border-y border-line px-2.5">
-                {tabs.map((tab) => (
-                  <Tabs.Tab key={tab.id} value={tab.id} className={TAB}>
-                    {tab.label}
-                    {tab.badge !== undefined && (
-                      <span className="rounded-chip bg-(--wash-strong) px-1 text-meta text-fg-muted tabular-nums">
-                        {tab.badge}
-                      </span>
-                    )}
-                  </Tabs.Tab>
-                ))}
-              </Tabs.List>
-              <Tabs.Panel
+      <MorphHeight>
+        {spec.mode === "sandbox" ? (
+          <div className="px-4 pb-4">
+            <VizSandboxFrame title={spec.title} html={spec.html} height={spec.height} />
+          </div>
+        ) : (
+          <>
+            {spec.takeaway !== undefined && (
+              <p className="mx-4 mb-3.5 border-l-2 border-primary pl-3 text-body text-fg">
+                {spec.takeaway}
+              </p>
+            )}
+            {state.filter !== null && (
+              <div className="mx-4 mb-3 flex" role="status">
+                <span className="flex h-6 items-center gap-1.5 rounded-chip bg-primary/12 pr-0.5 pl-2 text-meta text-primary">
+                  <Icon icon={FilterIcon} className="size-[0.8125rem]" />
+                  <span className="text-fg-muted">{state.filter.key}</span>
+                  <span className="font-medium">{state.filter.value}</span>
+                  <button
+                    type="button"
+                    aria-label="Clear filter"
+                    onClick={() => onFilter(null)}
+                    className="grid size-5 cursor-pointer place-items-center rounded-chip outline-none hover:bg-primary/15 focus-visible:shadow-focus"
+                  >
+                    <Icon icon={XIcon} className="size-[0.8125rem]" />
+                  </button>
+                </span>
+              </div>
+            )}
+            {(spec.blocks?.length ?? 0) > 0 && (
+              <div className="flex flex-col gap-6 px-4 pb-4">
+                {blocks("root", spec.blocks ?? [])}
+              </div>
+            )}
+            {tabs.length > 0 && (
+              <Tabs.Root
                 value={state.tabId ?? tabs[0]?.id}
-                className="flex flex-col gap-6 p-4 outline-none"
+                onValueChange={(value) => {
+                  if (typeof value === "string") dispatch({ _tag: "SelectTab", tabId: value });
+                }}
               >
-                {blocks(`tab:${state.tabId ?? ""}`, activeTabBlocks(spec, state.tabId))}
-              </Tabs.Panel>
-            </Tabs.Root>
-          )}
-        </>
-      )}
+                <Tabs.List className="relative flex items-center gap-1 border-y border-line px-2.5">
+                  {tabs.map((tab) => (
+                    <Tabs.Tab key={tab.id} value={tab.id} className={TAB}>
+                      {tab.label}
+                      {tab.badge !== undefined && (
+                        <span className="rounded-chip bg-(--wash-strong) px-1 text-meta text-fg-muted tabular-nums">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </Tabs.Tab>
+                  ))}
+                  <HorizontalSlidingIndicator
+                    activeKey={state.tabId ?? tabs[0]?.id}
+                    insetX={8}
+                    matchCross={false}
+                    className="-bottom-px h-0.5 rounded-full bg-fg"
+                  />
+                </Tabs.List>
+                <Tabs.Panel
+                  value={state.tabId ?? tabs[0]?.id}
+                  className="flex flex-col gap-6 p-4 outline-none"
+                >
+                  {blocks(`tab:${state.tabId ?? ""}`, activeTabBlocks(spec, state.tabId))}
+                </Tabs.Panel>
+              </Tabs.Root>
+            )}
+          </>
+        )}
+      </MorphHeight>
     </>
   );
 }

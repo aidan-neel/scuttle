@@ -2,6 +2,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
 import {
+  applyFonts,
+  DEFAULT_DISPLAY_FONT,
+  DEFAULT_MONO_FONT,
+  DEFAULT_SANS_FONT,
+  DisplayFontId,
+  MonoFontId,
+  SansFontId,
+} from "@/lib/fonts.ts";
+import {
   applyTheme,
   DEFAULT_THEME_ID,
   getTheme,
@@ -23,7 +32,13 @@ const StoredPreferences = Schema.Struct({
   activeTurnDispatch: Schema.optionalKey(ActiveTurnDispatch),
   ditherBackground: Schema.optionalKey(Schema.Boolean),
   theme: Schema.optionalKey(ThemeId),
+  sansFont: Schema.optionalKey(SansFontId),
+  displayFont: Schema.optionalKey(DisplayFontId),
+  monoFont: Schema.optionalKey(MonoFontId),
   compactAtByWindow: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
+  notifyOnTurnComplete: Schema.optionalKey(Schema.Boolean),
+  soundOnTurnComplete: Schema.optionalKey(Schema.Boolean),
+  notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
 });
 
 export interface Preferences {
@@ -31,7 +46,13 @@ export interface Preferences {
   readonly activeTurnDispatch: ActiveTurnDispatch;
   readonly ditherBackground: boolean;
   readonly theme: ThemeId;
+  readonly sansFont: SansFontId;
+  readonly displayFont: DisplayFontId;
+  readonly monoFont: MonoFontId;
   readonly compactAtByWindow: Readonly<Record<string, number>>;
+  readonly notifyOnTurnComplete: boolean;
+  readonly soundOnTurnComplete: boolean;
+  readonly notifyOnlyWhenUnfocused: boolean;
 }
 
 const DEFAULTS: Preferences = {
@@ -39,7 +60,13 @@ const DEFAULTS: Preferences = {
   activeTurnDispatch: "steer",
   ditherBackground: true,
   theme: DEFAULT_THEME_ID,
+  sansFont: DEFAULT_SANS_FONT,
+  displayFont: DEFAULT_DISPLAY_FONT,
+  monoFont: DEFAULT_MONO_FONT,
   compactAtByWindow: {},
+  notifyOnTurnComplete: true,
+  soundOnTurnComplete: true,
+  notifyOnlyWhenUnfocused: true,
 };
 
 const decodeStored = Schema.decodeUnknownOption(StoredPreferences);
@@ -81,6 +108,9 @@ export const writePreference = <Key extends keyof Preferences>(
   if (key === "theme") {
     applyTheme(next.theme);
   }
+  if (key === "sansFont" || key === "displayFont" || key === "monoFont") {
+    applyFonts(next);
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
@@ -90,12 +120,16 @@ export const writePreference = <Key extends keyof Preferences>(
 };
 
 export const initTheme = (): void => {
-  applyTheme(readPreferences().theme);
+  const prefs = readPreferences();
+  applyTheme(prefs.theme);
+  applyFonts(prefs);
 };
 
 const subscribe = (onChange: () => void) => {
   const handleStorage = () => {
-    applyTheme(readPreferences().theme);
+    const prefs = readPreferences();
+    applyTheme(prefs.theme);
+    applyFonts(prefs);
     onChange();
   };
   window.addEventListener(CHANGE_EVENT, onChange);

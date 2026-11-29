@@ -30,6 +30,7 @@ import {
   ModelPerformanceSummary,
   type ModelTierConfig,
   type ModelTierScope,
+  PerformanceSettings,
   Project,
   type ProviderConfigPatch,
   ProviderSnapshot,
@@ -62,18 +63,10 @@ import {
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { postJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
+import { lazyDecode, postJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
-
-const lazyDecode = <A>(schema: Schema.Decoder<A>): ((input: unknown) => A) => {
-  let fn: ((input: unknown) => A) | undefined;
-  return (input) => {
-    if (fn === undefined) fn = Schema.decodeUnknownSync(schema);
-    return fn(input);
-  };
-};
 
 const decodeWorkspace = lazyDecode(WorkspaceSnapshot);
 const decodeAgents = lazyDecode(Schema.Array(Agent));
@@ -112,6 +105,7 @@ const decodeQueuedTurns = lazyDecode(Schema.Array(QueuedTurn));
 const decodeSendTurnResult = lazyDecode(SendTurnResult);
 const decodeVisualizations = lazyDecode(Schema.Array(ThreadVisualization));
 const decodePerformanceSummary = lazyDecode(ModelPerformanceSummary);
+const decodePerformanceSettings = lazyDecode(PerformanceSettings);
 const decodePerfRun = lazyDecode(ModelPerfRun);
 
 const toSendTurnResult = (response: SendTurnResult | ThreadTurn): SendTurnResult =>
@@ -178,6 +172,8 @@ export interface ScuttleApiClient {
   readonly promoteQueuedTurn: (threadId: string, queuedId: string) => Promise<SendTurnResult>;
   readonly listVisualizations: (threadId: string) => Promise<ReadonlyArray<ThreadVisualization>>;
   readonly getPerformanceSummary: (query?: ModelPerfQueryInput) => Promise<ModelPerformanceSummary>;
+  readonly getPerformanceSettings: () => Promise<PerformanceSettings>;
+  readonly updatePerformanceSettings: (input: PerformanceSettings) => Promise<PerformanceSettings>;
   readonly rateModelRun: (input: RateModelRunInput) => Promise<ModelPerfRun>;
   readonly deletePerformanceRun: (runId: string) => Promise<void>;
   readonly uploadAttachment: (file: File) => Promise<UploadedAttachment>;
@@ -345,6 +341,14 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       json(threadPath(threadId, "/visualizations"), undefined, decodeVisualizations),
     getPerformanceSummary: (query) =>
       json(`/api/performance${performanceQueryString(query)}`, undefined, decodePerformanceSummary),
+    getPerformanceSettings: () =>
+      json("/api/performance/settings", undefined, decodePerformanceSettings),
+    updatePerformanceSettings: (input) =>
+      json(
+        "/api/performance/settings",
+        { method: "PUT", body: JSON.stringify(input) },
+        decodePerformanceSettings,
+      ),
     rateModelRun: (input) => json("/api/performance/rate", postJson(input), decodePerfRun),
     deletePerformanceRun: (runId) =>
       empty(`/api/performance/runs/${encodeURIComponent(runId)}`, { method: "DELETE" }),

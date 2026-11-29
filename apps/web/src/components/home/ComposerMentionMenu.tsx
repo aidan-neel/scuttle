@@ -1,4 +1,4 @@
-import { BubbleChatIcon, Folder01Icon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { Chat as ChatIcon, Folder as FolderIcon, Users as UsersIcon } from "@mynaui/icons-react";
 import type { Agent, DirectoryEntry, Thread } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { Identicon } from "@/components/ui/Identicon.tsx";
@@ -97,7 +97,7 @@ export function useMentionContent({
     id: `thread:${thread.id}`,
     label: thread.title,
     description: `${thread.projectName} · ${formatRelativeAge(thread.updatedAt)}`,
-    icon: BubbleChatIcon,
+    icon: ChatIcon,
     onSelect: () =>
       embed(
         createContextEmbed({
@@ -114,7 +114,7 @@ export function useMentionContent({
       id: "category:agents",
       label: "Agents",
       description: "Hand work to an agent",
-      icon: UserGroupIcon,
+      icon: UsersIcon,
       drill: true,
       onSelect: () => drill({ kind: "agents" }),
     },
@@ -122,7 +122,7 @@ export function useMentionContent({
       id: "category:threads",
       label: "Threads",
       description: "Reference another thread",
-      icon: BubbleChatIcon,
+      icon: ChatIcon,
       drill: true,
       onSelect: () => drill({ kind: "threads" }),
     },
@@ -133,7 +133,7 @@ export function useMentionContent({
             id: "category:files",
             label: "Files",
             description: "Files and folders in this workspace",
-            icon: Folder01Icon,
+            icon: FolderIcon,
             drill: true,
             onSelect: () => drill({ kind: "files", dir: filesRoot }),
           },
@@ -145,7 +145,7 @@ export function useMentionContent({
   const folderItem = (entry: DirectoryEntry): PaletteItem => ({
     id: `folder:${entry.path}`,
     label: entry.name,
-    icon: Folder01Icon,
+    icon: FolderIcon,
     drill: true,
     onSelect: () => drill({ kind: "files", dir: entry.path }),
   });
@@ -236,7 +236,7 @@ export function useMentionContent({
               {
                 id: `folder-use:${view.dir}`,
                 label: `Use ${relativeDir}/`,
-                icon: Folder01Icon,
+                icon: FolderIcon,
                 hint: "folder",
                 onSelect: () =>
                   embed(

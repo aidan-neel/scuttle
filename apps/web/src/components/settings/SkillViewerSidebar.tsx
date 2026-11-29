@@ -1,11 +1,12 @@
-import { Cancel01Icon, Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { X as XIcon, Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
 import type { ScuttleSkill, ScuttleSkillDetail } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
@@ -39,7 +40,6 @@ function SkillSidebarBody({
   readonly onClose: () => void;
 }) {
   const { getSkillDetail } = useWorkspace();
-  const pillId = useId();
   const [activeFile, setActiveFile] = useState("SKILL.md");
   const [copied, setCopied] = useState(false);
   const [fetched, setFetched] = useState<{
@@ -108,7 +108,7 @@ function SkillSidebarBody({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button variant="ghost" size="sm" onClick={copyCommand}>
-              <Icon icon={copied ? Tick02Icon : Copy01Icon} />
+              <Icon icon={copied ? CheckIcon : CopyIcon} />
               {copied ? "Copied" : "Copy"}
             </Button>
             <Button
@@ -117,7 +117,7 @@ function SkillSidebarBody({
               aria-label="Close skill viewer"
               onClick={onClose}
             >
-              <Icon icon={Cancel01Icon} />
+              <Icon icon={XIcon} />
             </Button>
           </div>
         </div>
@@ -132,8 +132,12 @@ function SkillSidebarBody({
           <div
             role="tablist"
             aria-label="Skill files"
-            className="scrollbar-none -mx-1 flex items-center gap-1 overflow-x-auto pt-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]"
+            className="scrollbar-none relative -mx-1 flex items-center gap-1 overflow-x-auto pt-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]"
           >
+            <HorizontalSlidingIndicator
+              activeKey={activeFile}
+              className="rounded-chip bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
+            />
             {files.map((file) => {
               const selected = file === activeFile;
               return (
@@ -150,14 +154,6 @@ function SkillSidebarBody({
                       : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                   )}
                 >
-                  {selected && (
-                    <motion.span
-                      layoutId={`${pillId}-skill-file`}
-                      transition={spring.snappy}
-                      aria-hidden
-                      className="absolute inset-0 rounded-chip bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-                    />
-                  )}
                   <span className="relative z-10">{file}</span>
                 </button>
               );
@@ -169,7 +165,6 @@ function SkillSidebarBody({
       <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
         <Skeleton
           loading={state.kind === "loading"}
-          id="skill-viewer-body"
           label={`Loading ${skill.command}`}
           error={
             state.kind === "error" ? (
@@ -186,7 +181,10 @@ function SkillSidebarBody({
               </pre>
             )
           ) : (
-            <MarkdownView content={SAMPLE_SKILL_MARKDOWN} streaming={false} />
+            <div>
+              <span skullet-own="" hidden />
+              <MarkdownView content={SAMPLE_SKILL_MARKDOWN} streaming={false} />
+            </div>
           )}
         </Skeleton>
       </div>

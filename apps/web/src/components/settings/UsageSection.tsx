@@ -1,4 +1,4 @@
-import { RefreshIcon } from "@hugeicons/core-free-icons";
+import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
 import type {
   ProviderKind,
@@ -7,13 +7,14 @@ import type {
   UsageReport,
 } from "@scuttle/contracts";
 import { motion } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
-import { easeOut, spring } from "@/lib/motion.ts";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
+import { easeOut } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { SettingsGroup } from "./primitives.tsx";
 import { SAMPLE_USAGE_REPORT } from "./usage/sampleUsage.ts";
@@ -44,7 +45,7 @@ const PROVIDER_PICKER_OPTIONS: ReadonlyArray<PickerOption<UsageProviderFilter>> 
   ...PROVIDER_ORDER.map((kind) => ({
     value: kind,
     label: PROVIDER_META[kind].label,
-    icon: <BrandLogo brand={kind} className="size-3.5 shrink-0" />,
+    icon: <BrandLogo brand={kind} className="size-[0.9375rem] shrink-0" />,
   })),
 ];
 
@@ -63,7 +64,6 @@ const TOKEN_TYPE_SEGMENTS = [
 ] as const;
 
 export function UsageSection() {
-  const pillId = useId();
   const [range, setRange] = useState<UsageRange>("7d");
   const [provider, setProvider] = useState<UsageProviderFilter>("all");
   const [report, setReport] = useState<UsageReport | null>(
@@ -145,33 +145,23 @@ export function UsageSection() {
         <div
           role="group"
           aria-label="Time range"
-          className="inline-flex rounded-control bg-panel p-0.5 shadow-raised"
+          className="relative inline-flex rounded-control bg-panel p-0.5 shadow-raised"
         >
-          {RANGE_OPTIONS.map((option) => {
-            const active = range === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setRange(option.value)}
-                className={cn(
-                  "relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover active:scale-[0.98] focus-visible:shadow-focus",
-                  active ? "text-fg" : "text-fg-muted hover:text-fg",
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId={`${pillId}-range`}
-                    transition={spring.snappy}
-                    aria-hidden
-                    className="absolute inset-0 rounded-[5px] bg-selected shadow-raised"
-                  />
-                )}
-                <span className="relative z-10">{option.label}</span>
-              </button>
-            );
-          })}
+          <HorizontalSlidingIndicator
+            activeKey={range}
+            className="rounded-[5px] bg-selected shadow-raised"
+          />
+          {RANGE_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={range === option.value}
+              onClick={() => setRange(option.value)}
+              className="relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg active:scale-[0.98] focus-visible:shadow-focus aria-pressed:text-fg"
+            >
+              <span className="relative z-10">{option.label}</span>
+            </button>
+          ))}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -271,11 +261,11 @@ function UsageReportContent({
           <p className="text-body font-medium text-fg">
             No token usage in the last {RANGE_OPTIONS.find((r) => r.value === range)?.label}
           </p>
-          <p className="text-label text-fg-muted">
-            {provider === "all"
-              ? "Run a session or widen the time range to view older local history."
-              : `No activity found for ${PROVIDER_META[provider].label} in this window.`}
-          </p>
+          {provider !== "all" && (
+            <p className="text-label text-fg-muted">
+              No activity for {PROVIDER_META[provider].label}.
+            </p>
+          )}
           <div className="mt-1 flex items-center gap-2">
             {provider !== "all" && (
               <Button variant="secondary" size="sm" onClick={() => onSelectProvider("all")}>

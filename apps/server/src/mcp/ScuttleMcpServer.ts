@@ -97,6 +97,8 @@ export interface DelegateTaskMcpResult {
   readonly delegationId: string;
   readonly childThreadId: string;
   readonly status: string;
+  readonly title: string;
+  readonly link: string;
 }
 export interface TaskTelemetry {
   readonly tokensPerSecond: number;
@@ -112,6 +114,7 @@ export interface TaskStatusMcpResult {
   readonly childThreadId: string;
   readonly status: string;
   readonly title?: string | undefined;
+  readonly link: string;
   readonly model?: string | undefined;
   readonly providerId?: string | undefined;
   readonly summary?: string | undefined;
@@ -145,6 +148,7 @@ export interface ScuttleMcpDeps {
     ctx: McpSessionContext,
     input: ModelPerfQueryInput,
   ) => MaybePromise<ModelPerformanceSummary>;
+  readonly isPerfTrackingEnabled?: () => boolean;
   readonly getCapabilities: (
     ctx: McpSessionContext,
     input: typeof CapabilitiesArgsSchema.Type,
@@ -170,6 +174,11 @@ export interface ScuttleMcpDeps {
     ctx: McpSessionContext,
     input: AskUserMcpInput,
   ) => MaybePromise<AskUserMcpResult>;
+  readonly dispatchExtension?: (
+    name: string,
+    args: Record<string, unknown>,
+    ctx: McpSessionContext,
+  ) => Promise<{ readonly handled: true; readonly result: unknown } | { readonly handled: false }>;
 }
 
 export interface ScuttleMcpServerOptions {
@@ -228,13 +237,40 @@ const jsonRpcError = (
     { status, ...(headers ? { headers } : {}) },
   );
 
-const toToolResult = (payload: unknown, isError = false): Record<string, unknown> => ({
-  content: [
-    { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) },
-  ],
-  structuredContent: typeof payload === "string" ? { error: payload } : payload,
-  isError,
-});
+const toToolResult = (payload: unknown, isError = false): Record<string, unknown> => {
+  if (!isError && isPlainRecord(payload)) {
+    const imgBase64 =
+      typeof payload.base64 === "string"
+        ? payload.base64
+        : typeof payload.screenshotBase64 === "string"
+          ? payload.screenshotBase64
+          : null;
+    if (imgBase64 && imgBase64.length > 0) {
+      const mimeType = typeof payload.mimeType === "string" ? payload.mimeType : "image/png";
+      const summary: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(payload)) {
+        if (k !== "base64" && k !== "dataUrl" && k !== "screenshotBase64") summary[k] = v;
+      }
+      return {
+        content: [
+          { type: "image", data: imgBase64, mimeType },
+          { type: "text", text: JSON.stringify(summary) },
+        ],
+        structuredContent: summary,
+        isError: false,
+      };
+    }
+  }
+  return {
+    content: [
+      { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) },
+    ],
+    structuredContent: typeof payload === "string" ? { error: payload } : payload,
+    isError,
+  };
+};
+
+const PERF_MCP_TOOL_NAMES = new Set(["scuttle_perf_record", "scuttle_perf_query"]);
 
 class UnknownToolError extends Error {
   constructor(toolName: string) {
@@ -266,6 +302,9 @@ const dispatchToolCall = async (
       });
     }
     case "scuttle_perf_record": {
+      if (deps.isPerfTrackingEnabled?.() === false) {
+        throw new Error("Performance tracking is disabled in Scuttle settings.");
+      }
       const hasLookup =
         args.runId !== undefined ||
         args.turnId !== undefined ||
@@ -284,6 +323,9 @@ const dispatchToolCall = async (
       return await deps.recordPerf(ctx, Schema.decodeUnknownSync(RateModelRunInput)(enriched));
     }
     case "scuttle_perf_query":
+      if (deps.isPerfTrackingEnabled?.() === false) {
+        throw new Error("Performance tracking is disabled in Scuttle settings.");
+      }
       return await deps.queryPerf(ctx, Schema.decodeUnknownSync(ModelPerfQueryInput)(args));
     case "scuttle_capabilities":
       return await deps.getCapabilities(
@@ -307,8 +349,13 @@ const dispatchToolCall = async (
       return await deps.readThread(ctx, Schema.decodeUnknownSync(ThreadReadArgsSchema)(args));
     case "scuttle_ask_user":
       return await deps.askUser(ctx, Schema.decodeUnknownSync(AskUserArgsSchema)(args));
-    default:
+    default: {
+      if (deps.dispatchExtension) {
+        const ext = await deps.dispatchExtension(name, args, ctx);
+        if (ext.handled) return ext.result;
+      }
       throw new UnknownToolError(name);
+    }
   }
 };
 
@@ -380,8 +427,13 @@ export const createScuttleMcpHandler = (
         );
       case "ping":
         return jsonRpcSuccess(requestId, {}, responseHeaders);
-      case "tools/list":
-        return jsonRpcSuccess(requestId, { tools: SCUTTLE_MCP_TOOLS }, responseHeaders);
+      case "tools/list": {
+        const tools =
+          deps.isPerfTrackingEnabled?.() === false
+            ? SCUTTLE_MCP_TOOLS.filter((tool) => !PERF_MCP_TOOL_NAMES.has(tool.name))
+            : SCUTTLE_MCP_TOOLS;
+        return jsonRpcSuccess(requestId, { tools }, responseHeaders);
+      }
       case "tools/call": {
         let callParams: typeof ToolCallParamsSchema.Type;
         try {

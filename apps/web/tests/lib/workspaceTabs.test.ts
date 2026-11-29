@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   closeOpenTab,
+  closeOtherTabs,
+  closeTabsToRight,
   pruneOpenTabs,
+  syncTabLabels,
   tabFromPathname,
   tabKey,
   tabPath,
@@ -57,5 +60,76 @@ describe("workspaceTabs", () => {
       { kind: "agent", agentId: "ag-1" },
       { kind: "thread", threadId: "th-1" },
     ]);
+  });
+
+  it("syncs cached labels for tabs and preserves reference when unchanged", () => {
+    const tabs: ReadonlyArray<WorkspaceTab> = [
+      { kind: "agent", agentId: "ag-1" },
+      { kind: "thread", threadId: "th-1" },
+    ];
+    const agentLabels = new Map([["ag-1", "Architect"]]);
+    const threadLabels = new Map([["th-1", "Fix layout shudders"]]);
+    const labeled = syncTabLabels(tabs, agentLabels, threadLabels);
+    expect(labeled).toEqual([
+      { kind: "agent", agentId: "ag-1", label: "Architect" },
+      { kind: "thread", threadId: "th-1", label: "Fix layout shudders" },
+    ]);
+    expect(syncTabLabels(labeled, agentLabels, threadLabels)).toBe(labeled);
+  });
+  const strip: ReadonlyArray<WorkspaceTab> = [
+    { kind: "agent", agentId: "ag-1" },
+    { kind: "thread", threadId: "th-1" },
+    { kind: "thread", threadId: "th-2" },
+  ];
+  const keyAt = (index: number) => tabKey(strip[index]!);
+
+  it("closes other tabs and keeps the active tab when it is the anchor", () => {
+    const result = closeOtherTabs(strip, keyAt(1), keyAt(1));
+    expect(result.tabs).toEqual([strip[1]!]);
+    expect(result.nextActive).toBeNull();
+  });
+
+  it("closes other tabs and activates the anchor when the active tab is closed", () => {
+    const result = closeOtherTabs(strip, keyAt(1), keyAt(2));
+    expect(result.tabs).toEqual([strip[1]!]);
+    expect(result.nextActive).toEqual(strip[1]!);
+  });
+
+  it("closes tabs to the right and keeps a surviving active tab", () => {
+    const result = closeTabsToRight(strip, keyAt(1), keyAt(0));
+    expect(result.tabs).toEqual([strip[0]!, strip[1]!]);
+    expect(result.nextActive).toBeNull();
+  });
+
+  it("closes tabs to the right and activates the anchor when the active tab is closed", () => {
+    const result = closeTabsToRight(strip, keyAt(0), keyAt(2));
+    expect(result.tabs).toEqual([strip[0]!]);
+    expect(result.nextActive).toEqual(strip[0]!);
+  });
+
+  it("returns the same tabs when closing to the right of the rightmost tab", () => {
+    const result = closeTabsToRight(strip, keyAt(2), keyAt(2));
+    expect(result.tabs).toBe(strip);
+    expect(result.nextActive).toBeNull();
+  });
+
+  it("returns the same tabs when the anchor key is unknown", () => {
+    expect(closeOtherTabs(strip, "thread:missing", keyAt(0)).tabs).toBe(strip);
+    expect(closeTabsToRight(strip, "thread:missing", keyAt(0)).tabs).toBe(strip);
+  });
+  it("closes tabs without navigating when no tab is active", () => {
+    const others = closeOtherTabs(strip, keyAt(0), null);
+    expect(others.tabs).toEqual([strip[0]!]);
+    expect(others.nextActive).toBeNull();
+    const right = closeTabsToRight(strip, keyAt(0), null);
+    expect(right.tabs).toEqual([strip[0]!]);
+    expect(right.nextActive).toBeNull();
+  });
+
+  it("returns the same tabs when closing others on a single tab", () => {
+    const single = [strip[0]!];
+    const result = closeOtherTabs(single, keyAt(0), keyAt(0));
+    expect(result.tabs).toBe(single);
+    expect(result.nextActive).toBeNull();
   });
 });

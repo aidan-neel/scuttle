@@ -1,9 +1,11 @@
-import { ArrowLeft02Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft as ArrowLeftIcon } from "@mynaui/icons-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { motion } from "motion/react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { spring } from "@/lib/motion.ts";
+import {
+  HorizontalSlidingIndicator,
+  VerticalSlidingIndicator,
+} from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SearchField } from "./primitives.tsx";
 import { filterSettingsGroups, SETTINGS_GROUPS, type SectionId } from "./sections.ts";
@@ -13,7 +15,6 @@ const ITEM =
 
 export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
   const navigate = useNavigate();
-  const pillId = useId();
   const [query, setQuery] = useState("");
   const groups = filterSettingsGroups(query);
   const first = groups[0]?.sections[0];
@@ -32,8 +33,9 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
       />
       <nav
         aria-label="Settings"
-        className="scrollbar-none flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]"
+        className="scrollbar-none relative flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pt-1 pb-4 mask-[linear-gradient(to_bottom,transparent,black_8px,black_calc(100%-24px),transparent)]"
       >
+        <VerticalSlidingIndicator activeKey={active} className="rounded-row bg-fg/7" />
         {groups.map((group) => (
           <div key={group.label} className="flex flex-col gap-px">
             <div className="px-2 pb-1 text-meta font-medium text-fg-muted">{group.label}</div>
@@ -50,16 +52,8 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                     selected ? "text-fg" : "text-fg-muted hover:bg-fg/4 hover:text-fg-secondary",
                   )}
                 >
-                  {selected && (
-                    <motion.span
-                      layoutId={`${pillId}-sidebar-nav`}
-                      transition={spring.snappy}
-                      aria-hidden
-                      className="absolute inset-0 rounded-row bg-fg/7"
-                    />
-                  )}
                   <span className="relative z-10 inline-flex min-w-0 items-center gap-2.5">
-                    <Icon icon={section.icon} className="size-4 shrink-0" />
+                    <Icon icon={section.icon} className="size-[1.0625rem] shrink-0" />
                     <span className="truncate">{section.label}</span>
                   </span>
                 </Link>
@@ -80,20 +74,20 @@ const revealInline = (node: HTMLAnchorElement | null) => {
 };
 
 export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
-  const pillId = useId();
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 py-2 md:hidden">
       <Link
         to="/"
         className="flex h-8 w-full items-center gap-2 rounded-row px-2 text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
       >
-        <Icon icon={ArrowLeft02Icon} className="size-4 shrink-0" />
+        <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
         <span>Settings</span>
       </Link>
       <nav
         aria-label="Settings"
-        className="scrollbar-none flex gap-1 overflow-x-auto px-0.5 pb-0.5"
+        className="scrollbar-none relative flex gap-1 overflow-x-auto px-0.5 pb-0.5"
       >
+        <HorizontalSlidingIndicator activeKey={active} className="rounded-chip bg-fg/7" />
         {SETTINGS_GROUPS.flatMap((group) => group.sections).map((section) => {
           const selected = section.id === active;
           return (
@@ -109,16 +103,8 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
                 selected ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
               )}
             >
-              {selected && (
-                <motion.span
-                  layoutId={`${pillId}-compact-nav`}
-                  transition={spring.snappy}
-                  aria-hidden
-                  className="absolute inset-0 rounded-chip bg-fg/7"
-                />
-              )}
               <span className="relative z-10 inline-flex items-center gap-1.5">
-                <Icon icon={section.icon} className="size-3.5 shrink-0" />
+                <Icon icon={section.icon} className="size-[0.9375rem] shrink-0" />
                 {section.label}
               </span>
             </Link>

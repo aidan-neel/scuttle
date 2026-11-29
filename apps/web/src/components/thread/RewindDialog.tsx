@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Alert02Icon } from "@hugeicons/core-free-icons";
+import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ThreadDetail } from "@scuttle/contracts";
 import { type RefObject, useState } from "react";
@@ -54,7 +54,7 @@ function RewindBody({
   return (
     <>
       <div className="flex flex-col gap-1.5 px-5 pt-5">
-        <Dialog.Title className="text-title font-semibold tracking-[-0.01em] text-fg">
+        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
           Rewind to before this message
         </Dialog.Title>
         <Dialog.Description className="text-label leading-5 text-fg-muted">
@@ -115,7 +115,7 @@ function RewindBody({
       </div>
       {restoreFiles && hasEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
-          <Icon icon={Alert02Icon} className="mt-px size-3.5 shrink-0" />
+          <Icon icon={DangerTriangleIcon} className="mt-px size-[0.9375rem] shrink-0" />
           Restoring files discards the {plan.changedCheckpoints === 1 ? "edit" : "edits"} made after
           this checkpoint, including any you made by hand.
         </p>

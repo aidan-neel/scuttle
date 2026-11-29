@@ -26,6 +26,7 @@ type ApiPassthroughKeys =
   | "cancelQueuedTurn"
   | "promoteQueuedTurn"
   | "getPerformanceSummary"
+  | "updatePerformanceSettings"
   | "rateModelRun"
   | "deletePerformanceRun"
   | "interruptTurn"

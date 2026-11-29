@@ -1,4 +1,4 @@
-import { GitPullRequestDraftIcon, GitPullRequestIcon } from "@hugeicons/core-free-icons";
+import { GitDiff as GitDiffIcon, GitPullRequest as GitPullRequestIcon } from "@mynaui/icons-react";
 import { describeApiError, type GitTargetRef } from "@scuttle/client-runtime";
 import type { ForgeKind, GitRepoStatus, PullRequest } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { type Feedback, FeedbackLine, GitInput, GitTextarea } from "./fields.tsx";
 import { getGitApi, openExternalUrl } from "./gitApi.ts";
+import { PrWatchSection } from "./PrWatchSection.tsx";
 
 const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
   {
@@ -71,9 +72,11 @@ function PullRequestRow({
         className="flex w-full items-start gap-2 rounded-chip px-2 py-1.5 text-left outline-none hover:bg-(--wash) focus-visible:shadow-focus"
       >
         <Icon
-          icon={item.isDraft ? GitPullRequestDraftIcon : GitPullRequestIcon}
+          icon={item.isDraft ? GitDiffIcon : GitPullRequestIcon}
           className={
-            item.isDraft ? "mt-0.5 size-3.5 text-fg-muted" : "mt-0.5 size-3.5 text-success"
+            item.isDraft
+              ? "mt-0.5 size-[0.9375rem] text-fg-muted"
+              : "mt-0.5 size-[0.9375rem] text-success"
           }
         />
         <span className="min-w-0 flex-1">
@@ -261,6 +264,11 @@ export function GitPullRequestsPanel({
 
   return (
     <div className="space-y-1">
+      <PrWatchSection
+        threadId={target.threadId ?? null}
+        openPullRequests={list.kind === "ready" ? list.items : []}
+        forge={forge}
+      />
       {list.kind === "error" ? (
         <div className="space-y-1 px-1 py-2">
           <FeedbackLine feedback={{ tone: "error", text: list.message }} />
@@ -273,17 +281,16 @@ export function GitPullRequestsPanel({
           </Link>
         </div>
       ) : (
-        <Skeleton
-          loading={list.kind === "loading"}
-          id={`git-prs-${forge}`}
-          label={`Loading ${noun.long}s`}
-        >
+        <Skeleton loading={list.kind === "loading"} label={`Loading ${noun.long}s`}>
           {list.kind === "loading" ? (
-            <ul className="max-h-60 overflow-hidden">
-              {SAMPLE_PULL_REQUESTS.map((item) => (
-                <PullRequestRow key={item.number} forge={forge} item={item} />
-              ))}
-            </ul>
+            <>
+              <span skullet-own="" hidden />
+              <ul className="max-h-60 overflow-hidden">
+                {SAMPLE_PULL_REQUESTS.map((item) => (
+                  <PullRequestRow key={item.number} forge={forge} item={item} />
+                ))}
+              </ul>
+            </>
           ) : list.items.length === 0 ? (
             <p className="px-2 py-3 text-label text-fg-muted">No open {noun.long}s.</p>
           ) : (

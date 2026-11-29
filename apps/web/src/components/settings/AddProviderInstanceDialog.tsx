@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
-import type { ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
+import type { AntigravityAuthMethod, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
 import { useRef, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -23,24 +23,35 @@ const KIND_OPTIONS: ReadonlyArray<PickerOption<AccountProviderKind>> = [
   {
     value: "claude",
     label: "Claude Code",
-    icon: <BrandLogo brand="claude" className="size-3.5" />,
+    icon: <BrandLogo brand="claude" className="size-[0.9375rem]" />,
   },
-  { value: "codex", label: "Codex", icon: <BrandLogo brand="codex" className="size-3.5" /> },
+  {
+    value: "codex",
+    label: "Codex",
+    icon: <BrandLogo brand="codex" className="size-[0.9375rem]" />,
+  },
   {
     value: "antigravity",
     label: "Antigravity",
-    icon: <BrandLogo brand="antigravity" className="size-3.5" />,
+    icon: <BrandLogo brand="antigravity" className="size-[0.9375rem]" />,
   },
   {
     value: "opencode",
     label: "OpenCode",
-    icon: <BrandLogo brand="opencode" className="size-3.5" />,
+    icon: <BrandLogo brand="opencode" className="size-[0.9375rem]" />,
   },
   {
     value: "copilot",
     label: "GitHub Copilot",
-    icon: <BrandLogo brand="copilot" className="size-3.5" />,
+    icon: <BrandLogo brand="copilot" className="size-[0.9375rem]" />,
   },
+];
+
+export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAuthMethod>> = [
+  { value: "oauth-personal", label: "Personal Google OAuth (interactive)" },
+  { value: "gemini-api-key", label: "Gemini API Key (gemini-api-key)" },
+  { value: "agent-platform", label: "Vertex AI / ADC (agent-platform)" },
+  { value: "oauth-business", label: "Gemini Enterprise (oauth-business)" },
 ];
 
 export const parseEnvLines = (raw: string): Record<string, string> => {
@@ -80,6 +91,7 @@ export function AddProviderInstanceDialog({
   const [name, setName] = useState("");
   const [homePath, setHomePath] = useState("");
   const [shadowHomePath, setShadowHomePath] = useState("");
+  const [authMethod, setAuthMethod] = useState<AntigravityAuthMethod>("oauth-personal");
   const [envText, setEnvText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +101,7 @@ export function AddProviderInstanceDialog({
     setName("");
     setHomePath("");
     setShadowHomePath("");
+    setAuthMethod("oauth-personal");
     setEnvText("");
     setSaving(false);
     setError(null);
@@ -106,6 +119,7 @@ export function AddProviderInstanceDialog({
         name: trimmedName,
         ...(homePath.trim() ? { homePath: homePath.trim() } : {}),
         ...(shadowHomePath.trim() ? { shadowHomePath: shadowHomePath.trim() } : {}),
+        ...(kind === "antigravity" ? { authMethod } : {}),
         ...(Object.keys(env).length > 0 ? { env } : {}),
       });
       await onCreated(snapshot);
@@ -129,12 +143,9 @@ export function AddProviderInstanceDialog({
     >
       <DialogCloseButton />
       <div className="px-5 pt-5 pb-3">
-        <Dialog.Title className="text-title font-semibold tracking-[-0.01em] text-fg">
+        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
           Add isolated account
         </Dialog.Title>
-        <Dialog.Description className="mt-1 text-label text-fg-muted">
-          Create an isolated shadow-home profile with separate credentials and environment.
-        </Dialog.Description>
       </div>
 
       <DialogSettings>
@@ -161,6 +172,24 @@ export function AddProviderInstanceDialog({
             className="h-8 w-56 rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
           />
         </DialogSettingRow>
+
+        {kind === "antigravity" && (
+          <>
+            <DialogSettingRow label="Auth method">
+              <Picker
+                label="Auth method"
+                value={authMethod}
+                options={ANTIGRAVITY_AUTH_OPTIONS}
+                onValueChange={setAuthMethod}
+                variant="field"
+              />
+            </DialogSettingRow>
+            <p className="py-2 text-meta text-fg-muted">
+              Use isolated profiles for separate environments (such as Gemini Enterprise or a Gemini
+              API key), not to rotate multiple consumer Google accounts.
+            </p>
+          </>
+        )}
 
         <DialogSettingRow label="Home path">
           <input

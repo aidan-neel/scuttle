@@ -1,8 +1,10 @@
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
 import { memo, useRef } from "react";
+import { Skeleton } from "skullet/react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { remToPx } from "@/lib/uiScale.ts";
 import { cn } from "@/lib/utils.ts";
 import {
@@ -15,9 +17,15 @@ import { ISSUE_STATE_META } from "./issueMeta.ts";
 
 const ISSUE_COLUMN_GAP_REM = 0.5;
 
+const SAMPLE_ISSUE_CARDS = [
+  { key: "ISS-18", title: "Wire optimistic Skullet loading across workspace views", age: "2h" },
+  { key: "ISS-14", title: "Cache search queries for instant repeat lookups", age: "6h" },
+] as const;
+
 interface IssueColumnProps {
   readonly state: AgentIssueState;
   readonly items: ReadonlyArray<AgentIssue>;
+  readonly loading?: boolean;
   readonly agentMap: ReadonlyMap<string, Agent>;
   readonly selectedIssueId: string | null;
   readonly draggingIssueId: string | null;
@@ -34,6 +42,7 @@ interface IssueColumnProps {
 export const IssueColumn = memo(function IssueColumn({
   state,
   items,
+  loading = false,
   agentMap,
   selectedIssueId,
   draggingIssueId,
@@ -105,7 +114,7 @@ export const IssueColumn = memo(function IssueColumn({
       )}
     >
       <div className="mb-2 flex h-8 shrink-0 items-center gap-2 rounded-row bg-panel/70 px-2.5">
-        <Icon icon={meta.icon} className={cn("size-3.5 shrink-0", meta.iconClass)} />
+        <Icon icon={meta.icon} className={cn("size-[0.9375rem] shrink-0", meta.iconClass)} />
         <span className="text-label font-medium text-fg">{meta.label}</span>
         <span className="font-mono text-meta text-fg-muted">{items.length}</span>
         <div className="flex-1" />
@@ -115,7 +124,7 @@ export const IssueColumn = memo(function IssueColumn({
           onClick={() => onCreateInColumn(state)}
           className="grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted transition-colors hover:bg-(--wash) hover:text-fg"
         >
-          <Icon icon={Add01Icon} className="size-3.5" />
+          <Icon icon={PlusIcon} className="size-[0.9375rem]" />
         </button>
       </div>
 
@@ -123,35 +132,57 @@ export const IssueColumn = memo(function IssueColumn({
         ref={scrollRef}
         className="scrollbar-none flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4"
       >
-        {items.length === 0 ? (
-          <div className="rounded-card px-3 py-6 text-center text-meta text-fg-faint">
-            No issues in {meta.label}
-          </div>
-        ) : (
-          <div
-            ref={listRef}
-            style={{ paddingTop, paddingBottom }}
-            className="relative flex flex-col gap-2 [contain:layout_style]"
-          >
-            {visibleItems.map(renderCard)}
-            {pinnedDragItem !== null && (
-              <div
-                aria-hidden
-                inert
-                className="pointer-events-none absolute top-0 left-0 size-0 overflow-hidden opacity-0"
-              >
-                {renderCard(pinnedDragItem)}
-              </div>
-            )}
-          </div>
-        )}
+        <Skeleton loading={loading} label={`Loading ${meta.label} issues`}>
+          {loading ? (
+            <div className="flex flex-col gap-2">
+              <SkulletSampleMarker />
+              {SAMPLE_ISSUE_CARDS.map((card) => (
+                <div
+                  key={card.key}
+                  className="flex flex-col gap-2 rounded-card bg-panel p-3 shadow-raised"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-meta text-fg-muted">{card.key}</span>
+                    <span className="text-meta text-fg-faint tabular-nums">{card.age}</span>
+                  </div>
+                  <p className="line-clamp-2 text-label font-medium text-fg">{card.title}</p>
+                  <div className="flex items-center gap-1.5">
+                    <span skullet-block="" className="size-4 rounded-[0.25rem]" />
+                    <span className="text-meta text-fg-muted">Architect</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : items.length === 0 ? (
+            <div className="rounded-card px-3 py-6 text-center text-meta text-fg-faint">
+              No issues in {meta.label}
+            </div>
+          ) : (
+            <div
+              ref={listRef}
+              style={{ paddingTop, paddingBottom }}
+              className="relative flex flex-col gap-2 [contain:layout_style]"
+            >
+              {visibleItems.map(renderCard)}
+              {pinnedDragItem !== null && (
+                <div
+                  aria-hidden
+                  inert
+                  className="pointer-events-none absolute top-0 left-0 size-0 overflow-hidden opacity-0"
+                >
+                  {renderCard(pinnedDragItem)}
+                </div>
+              )}
+            </div>
+          )}
+        </Skeleton>
 
         <button
           type="button"
           onClick={() => onCreateInColumn(state)}
           className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-2.5 text-label text-fg-faint transition-colors hover:bg-(--wash) hover:text-fg-secondary"
         >
-          <Icon icon={Add01Icon} className="size-3.5" />
+          <Icon icon={PlusIcon} className="size-[0.9375rem]" />
           <span>New issue</span>
         </button>
       </div>

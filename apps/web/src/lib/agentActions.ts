@@ -74,6 +74,7 @@ export interface AgentActions {
 }
 
 interface AgentActionSinks {
+  readonly getIssues?: () => ReadonlyArray<AgentIssue>;
   readonly onEvent: (event: ServerPushEvent) => void;
   readonly onDetail: (detail: AgentDetail) => void;
   readonly onIssueActivities: (
@@ -84,7 +85,7 @@ interface AgentActionSinks {
 
 export const createAgentActions = (
   api: () => ScuttleApiClient,
-  { onEvent, onDetail, onIssueActivities }: AgentActionSinks,
+  { getIssues, onEvent, onDetail, onIssueActivities }: AgentActionSinks,
 ): AgentActions => {
   const upsertAgent = (agent: Agent) => {
     onEvent({ kind: "agent.upserted", agent });
@@ -137,8 +138,35 @@ export const createAgentActions = (
     },
     createIssue: async (agentId, input) =>
       upsertIssue(await api().createAgentIssue(agentId, input)),
-    updateIssue: async (agentId, issueId, input) =>
-      upsertIssue(await api().updateAgentIssue(agentId, issueId, input)),
+    updateIssue: async (agentId, issueId, input) => {
+      const previous = getIssues?.().find((candidate) => candidate.id === issueId);
+      if (previous !== undefined) {
+        const { dueDate: _prevDue, ...rest } = previous;
+        const nextDue =
+          input.dueDate === null
+            ? undefined
+            : input.dueDate !== undefined
+              ? input.dueDate
+              : previous.dueDate;
+        upsertIssue({
+          ...rest,
+          ...(input.title !== undefined ? { title: input.title } : {}),
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.state !== undefined ? { state: input.state } : {}),
+          ...(input.priority !== undefined ? { priority: input.priority } : {}),
+          ...(input.assignee !== undefined ? { assignee: input.assignee } : {}),
+          ...(input.labels !== undefined ? { labels: input.labels } : {}),
+          ...(nextDue !== undefined ? { dueDate: nextDue } : {}),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      try {
+        return upsertIssue(await api().updateAgentIssue(agentId, issueId, input));
+      } catch (error) {
+        if (previous !== undefined) upsertIssue(previous);
+        throw error;
+      }
+    },
     deleteIssue: async (agentId, issueId) => {
       await api().deleteAgentIssue(agentId, issueId);
       onEvent({ kind: "agent.issue.deleted", agentId, issueId });

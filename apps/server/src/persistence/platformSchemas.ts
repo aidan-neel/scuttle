@@ -1,0 +1,185 @@
+import type { Database } from "bun:sqlite";
+import { ensureColumn } from "./legacyDelegationMigration.ts";
+
+export const ensurePlatformSchemas = (db: Database): void => {
+  ensureColumn(db, "provider_configs", "auth_method", "TEXT");
+  db.run(`
+    CREATE TABLE IF NOT EXISTS pr_watches (
+      id TEXT PRIMARY KEY NOT NULL,
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      forge TEXT NOT NULL DEFAULT 'github',
+      repo TEXT NOT NULL,
+      pr_number INTEGER NOT NULL,
+      url TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      until_mode TEXT NOT NULL DEFAULT 'checks',
+      status TEXT NOT NULL DEFAULT 'watching',
+      last_head_sha TEXT,
+      last_snapshot_json TEXT,
+      last_wake_reason TEXT,
+      last_error TEXT,
+      last_checked_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(thread_id, repo, pr_number)
+    );
+    CREATE INDEX IF NOT EXISTS idx_pr_watches_status ON pr_watches(status, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_pr_watches_thread ON pr_watches(thread_id);
+
+    CREATE TABLE IF NOT EXISTS scheduled_tasks (
+      id TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      cron_expression TEXT,
+      run_at TEXT,
+      timezone TEXT NOT NULL DEFAULT 'UTC',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      exact_timing INTEGER NOT NULL DEFAULT 0,
+      max_iterations INTEGER,
+      run_count INTEGER NOT NULL DEFAULT 0,
+      next_run_at TEXT,
+      last_run_at TEXT,
+      last_status TEXT,
+      last_error TEXT,
+      runtime TEXT NOT NULL DEFAULT 'local',
+      branch TEXT,
+      model_selection_json TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_scheduled_tasks_enabled_next
+    ON scheduled_tasks(enabled, next_run_at ASC);
+
+    CREATE TABLE IF NOT EXISTS scheduled_task_runs (
+      id TEXT PRIMARY KEY NOT NULL,
+      task_id TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+      thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+      status TEXT NOT NULL,
+      error TEXT,
+      started_at TEXT NOT NULL,
+      completed_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_scheduled_task_runs_task
+    ON scheduled_task_runs(task_id, started_at DESC);
+
+    CREATE TABLE IF NOT EXISTS design_files (
+      id TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT REFERENCES projects(id) ON DELETE SET NULL,
+      thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_files_updated ON design_files(updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_design_files_thread ON design_files(thread_id, updated_at DESC);
+
+    CREATE TABLE IF NOT EXISTS design_pages (
+      id TEXT PRIMARY KEY NOT NULL,
+      file_id TEXT NOT NULL REFERENCES design_files(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      order_index INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_pages_file ON design_pages(file_id, order_index ASC);
+
+    CREATE TABLE IF NOT EXISTS design_tokens (
+      file_id TEXT NOT NULL REFERENCES design_files(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      value TEXT NOT NULL,
+      token_group TEXT,
+      PRIMARY KEY (file_id, name)
+    );
+
+    CREATE TABLE IF NOT EXISTS design_artboards (
+      id TEXT PRIMARY KEY NOT NULL,
+      file_id TEXT NOT NULL REFERENCES design_files(id) ON DELETE CASCADE,
+      page_id TEXT NOT NULL REFERENCES design_pages(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      x REAL NOT NULL DEFAULT 0,
+      y REAL NOT NULL DEFAULT 0,
+      width REAL NOT NULL DEFAULT 1440,
+      height REAL NOT NULL DEFAULT 900,
+      fit_content INTEGER NOT NULL DEFAULT 0,
+      background TEXT NOT NULL DEFAULT '#ffffff',
+      html TEXT NOT NULL DEFAULT '',
+      css TEXT NOT NULL DEFAULT '',
+      working INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_artboards_page
+    ON design_artboards(page_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS design_comments (
+      id TEXT PRIMARY KEY NOT NULL,
+      file_id TEXT NOT NULL REFERENCES design_files(id) ON DELETE CASCADE,
+      artboard_id TEXT NOT NULL REFERENCES design_artboards(id) ON DELETE CASCADE,
+      node_id TEXT,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      body TEXT NOT NULL,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_comments_file
+    ON design_comments(file_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS external_mcp_servers (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      transport TEXT NOT NULL,
+      command TEXT,
+      args_json TEXT NOT NULL DEFAULT '[]',
+      env_json TEXT NOT NULL DEFAULT '{}',
+      url TEXT,
+      headers_json TEXT NOT NULL DEFAULT '{}',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_external_mcp_name_scope
+    ON external_mcp_servers(name, COALESCE(project_id, ''));
+    CREATE INDEX IF NOT EXISTS idx_external_mcp_project
+    ON external_mcp_servers(project_id, name ASC);
+
+    CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
+      turn_id UNINDEXED,
+      thread_id UNINDEXED,
+      user_message,
+      assistant_message
+    );
+
+    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_ai
+    AFTER INSERT ON turns
+    BEGIN
+      INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
+      VALUES (new.id, new.thread_id, new.user_message, new.assistant_message);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_au
+    AFTER UPDATE OF user_message, assistant_message ON turns
+    BEGIN
+      DELETE FROM turns_fts WHERE turn_id = old.id;
+      INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
+      VALUES (new.id, new.thread_id, new.user_message, new.assistant_message);
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_turns_fts_ad
+    AFTER DELETE ON turns
+    BEGIN
+      DELETE FROM turns_fts WHERE turn_id = old.id;
+    END;
+  `);
+
+  db.run(`
+    INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)
+    SELECT t.id, t.thread_id, t.user_message, t.assistant_message
+    FROM turns t
+    WHERE NOT EXISTS (SELECT 1 FROM turns_fts f WHERE f.turn_id = t.id);
+  `);
+};

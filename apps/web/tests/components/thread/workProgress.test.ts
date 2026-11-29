@@ -1,9 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { ActivityId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   formatElapsedTokens,
   isTurnWorking,
+  resolveLiveStepSummary,
+  WorkProgress,
 } from "../../../src/components/thread/WorkProgress.tsx";
 
 const makeTurn = (overrides: Partial<ThreadTurn> = {}): ThreadTurn => ({
@@ -91,5 +95,61 @@ describe("isTurnWorking", () => {
     ).toBe(false);
     expect(isTurnWorking(makeTurn({ assistantMessage: "Direct reply." }))).toBe(false);
     expect(isTurnWorking(makeTurn({ status: "completed" }))).toBe(false);
+  });
+});
+
+describe("resolveLiveStepSummary", () => {
+  it("prioritizes pending approvals, then running tools, then latest completed tool", () => {
+    expect(resolveLiveStepSummary(makeTurn({ status: "completed" }))).toBeNull();
+    expect(resolveLiveStepSummary(makeTurn())).toBeNull();
+    expect(resolveLiveStepSummary(makeTurn({ activities: [makeActivity("running")] }))).toBe(
+      "Running command",
+    );
+    expect(resolveLiveStepSummary(makeTurn({ activities: [makeActivity("completed")] }))).toBe(
+      "Ran command",
+    );
+    expect(
+      resolveLiveStepSummary(
+        makeTurn({
+          activities: [makeActivity("running")],
+          approvals: [
+            {
+              id: ApprovalId.make("app-1"),
+              turnId: TurnId.make("turn-1"),
+              threadId: ThreadId.make("thread-1"),
+              kind: "permission",
+              title: "Run git push",
+              status: "pending",
+              options: [],
+              createdAt: "2026-11-27T00:00:02.000Z",
+            },
+          ],
+        }),
+      ),
+    ).toBe("Waiting on you · Run git push");
+  });
+});
+
+describe("WorkProgress ticking summary markup", () => {
+  it("renders per-digit slots inside a unified shimmer wrapper while running and settles cleanly", () => {
+    const startedAt = new Date(Date.now() - 12_500).toISOString();
+    const liveHtml = renderToStaticMarkup(
+      createElement(WorkProgress, { turn: makeTurn({ startedAt }) }),
+    );
+    expect(liveHtml).toContain("work-shimmer");
+    expect(liveHtml).toContain("Working for");
+    expect(liveHtml).toContain("inline-grid");
+
+    const settledHtml = renderToStaticMarkup(
+      createElement(WorkProgress, {
+        turn: makeTurn({
+          status: "completed",
+          assistantMessage: "Done",
+          durationMs: 12_500,
+        }),
+      }),
+    );
+    expect(settledHtml).toContain("work-shimmer-settled");
+    expect(settledHtml).toContain("Worked for 12s");
   });
 });

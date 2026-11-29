@@ -1,10 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
-import { Add01Icon, MoreHorizontalIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Plus as PlusIcon, Dots as DotsIcon, Check as CheckIcon } from "@mynaui/icons-react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import {
   MENU_ITEM_CLASS,
-  MenuGroupLabel,
+  MenuGroup,
   MenuPopup,
   MenuRadioItem,
   MenuSeparator,
@@ -53,14 +54,13 @@ function MenuEntry({ entry }: { readonly entry: SectionMenuEntry }) {
         >
           <span className="min-w-0 flex-1">{entry.label}</span>
           <Menu.CheckboxItemIndicator className="text-fg">
-            <Icon icon={Tick02Icon} className="size-3.5" />
+            <Icon icon={CheckIcon} className="size-[0.9375rem]" />
           </Menu.CheckboxItemIndicator>
         </Menu.CheckboxItem>
       );
     case "choice":
       return (
-        <Menu.Group>
-          <MenuGroupLabel>{entry.label}</MenuGroupLabel>
+        <MenuGroup label={entry.label}>
           <Menu.RadioGroup
             value={entry.value}
             onValueChange={(next: unknown) => {
@@ -74,7 +74,7 @@ function MenuEntry({ entry }: { readonly entry: SectionMenuEntry }) {
               </MenuRadioItem>
             ))}
           </Menu.RadioGroup>
-        </Menu.Group>
+        </MenuGroup>
       );
     case "separator":
       return <MenuSeparator />;
@@ -96,16 +96,18 @@ export function SectionHeader({ id, title, addLabel, onAdd, menu }: SectionHeade
         {title}
       </h2>
       <Button variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>
-        <Icon icon={Add01Icon} />
+        <Icon icon={PlusIcon} />
       </Button>
       {menu !== undefined && (
         <Menu.Root>
-          <Menu.Trigger
-            aria-label={`${title} options`}
-            className={buttonClass("ghost", "icon-sm", "data-popup-open:bg-(--wash)")}
-          >
-            <Icon icon={MoreHorizontalIcon} />
-          </Menu.Trigger>
+          <Tooltip content={`${title} options`}>
+            <Menu.Trigger
+              aria-label={`${title} options`}
+              className={buttonClass("ghost", "icon-sm", "data-popup-open:bg-(--wash)")}
+            >
+              <Icon icon={DotsIcon} />
+            </Menu.Trigger>
+          </Tooltip>
           <MenuPopup label={`${title} options`}>
             {menu.map((entry, index) => (
               <MenuEntry key={`${entry.kind}-${index}`} entry={entry} />

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { columnIsNotNull, migrateV0ColumnsAndBackfill } from "./legacyDelegationMigration.ts";
+import { ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
@@ -35,6 +36,7 @@ const SCHEMA_TABLES_SQL = `
     home_path TEXT,
     shadow_home_path TEXT,
     env_json TEXT,
+    auth_method TEXT,
     acp_registry_json TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -336,13 +338,17 @@ const SCHEMA_INDEXES_SQL = `
 export const applyScuttleMigrations = (db: Database): void => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  if (version >= CURRENT_SCHEMA_VERSION) return;
+  if (version >= CURRENT_SCHEMA_VERSION) {
+    ensurePlatformSchemas(db);
+    return;
+  }
 
   if (version === 1) {
     db.transaction(() => {
       db.run(
         `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
       );
+      ensurePlatformSchemas(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     return;
@@ -369,6 +375,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     db.transaction(() => {
       db.run(SCHEMA_TABLES_SQL);
       ensureThreadFeatureSchemas(db);
+      ensurePlatformSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
       }

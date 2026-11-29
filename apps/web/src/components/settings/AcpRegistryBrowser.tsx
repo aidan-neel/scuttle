@@ -1,56 +1,50 @@
 import {
-  Download04Icon,
-  PlugSocketIcon,
-  RefreshIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  Download as DownloadIcon,
+  Refresh as RefreshIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
 import type { AcpRegistryAgentSummary, ProviderSnapshot } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
+import { Skeleton } from "skullet/react";
+import { AcpAgentLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { SearchField, SettingsGroup } from "./primitives.tsx";
+import { SearchField } from "./primitives.tsx";
+import { AcpRegistrySkeleton } from "./SettingsSkeletons.tsx";
 
 const apiClient = createScuttleApiClient();
+let cachedAcpAgents: ReadonlyArray<AcpRegistryAgentSummary> | null = null;
 
 interface AcpRegistryBrowserProps {
   readonly onInstalled: (snapshot: ProviderSnapshot) => void | Promise<void>;
 }
 
-function AgentIcon({ icon, name }: { readonly icon?: string; readonly name: string }) {
-  const [broken, setBroken] = useState(false);
-  if (icon && !broken) {
-    return (
-      <img
-        src={icon}
-        alt={name}
-        onError={() => setBroken(true)}
-        className="size-5 shrink-0 rounded-chip object-contain"
-      />
-    );
-  }
-  return <Icon icon={PlugSocketIcon} className="size-4.5 shrink-0 text-fg-muted" />;
-}
-
 export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
-  const [agents, setAgents] = useState<ReadonlyArray<AcpRegistryAgentSummary>>([]);
-  const [loading, setLoading] = useState(true);
+  const [agents, setAgents] = useState<ReadonlyArray<AcpRegistryAgentSummary>>(
+    () => cachedAcpAgents ?? [],
+  );
+  const [loading, setLoading] = useState(() => cachedAcpAgents === null);
   const [refreshing, setRefreshing] = useState(false);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<"all" | "installed">("all");
   const [error, setError] = useState<string | null>(null);
 
-  const loadRegistry = async (refresh = false) => {
+  const loadRegistry = async (refresh = false, silent = false) => {
     if (refresh) setRefreshing(true);
-    else setLoading(true);
+    else if (!silent) setLoading(true);
     setError(null);
     try {
       const list = await apiClient.listAcpRegistry(refresh ? { refresh: true } : undefined);
+      cachedAcpAgents = list;
       setAgents(list);
     } catch (err) {
-      setError(describeApiError(err, "Failed to load ACP registry."));
+      if (cachedAcpAgents === null || !silent) {
+        setError(describeApiError(err, "Failed to load ACP registry."));
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -58,7 +52,7 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
   };
 
   useEffect(() => {
-    void loadRegistry(false);
+    void loadRegistry(false, cachedAcpAgents !== null);
   }, []);
 
   const install = async (agent: AcpRegistryAgentSummary) => {
@@ -70,25 +64,29 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
       await onInstalled(snapshot);
       await loadRegistry(false);
     } catch (err) {
-      setError(describeApiError(err, "Failed to load ACP registry."));
+      setError(describeApiError(err, "Failed to install ACP agent."));
     } finally {
       setInstallingId(null);
     }
   };
 
+  const installedCount = agents.filter((a) => a.installed).length;
+  const effectiveFilter = installedCount > 0 ? filterMode : "all";
   const normalized = query.trim().toLowerCase();
-  const visible = agents.filter(
-    (agent) =>
+  const visible = agents.filter((agent) => {
+    if (effectiveFilter === "installed" && !agent.installed) return false;
+    return (
       normalized.length === 0 ||
       agent.name.toLowerCase().includes(normalized) ||
       agent.id.toLowerCase().includes(normalized) ||
-      agent.description.toLowerCase().includes(normalized),
-  );
+      agent.description.toLowerCase().includes(normalized)
+    );
+  });
 
   return (
-    <SettingsGroup
-      title="ACP Registry"
-      action={
+    <section className="space-y-2">
+      <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
+        <h2 className="text-label font-medium text-fg-secondary">ACP Registry</h2>
         <Button
           variant="ghost"
           size="sm"
@@ -98,88 +96,140 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
           <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
           Refresh registry
         </Button>
-      }
-    >
-      <div className="px-3 py-2.5">
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          placeholder="Search ACP agents (e.g. Devin, Copilot…)"
-        />
-        {error && (
-          <p role="alert" className="mt-2 px-1 text-label text-danger">
-            {error}
-          </p>
-        )}
       </div>
 
-      {loading && agents.length === 0 && (
-        <div className="flex items-center gap-2 px-4 py-5 text-label text-fg-muted">
-          <DotSpinner variant="working" label="Loading ACP Registry" />
-          Loading official ACP Registry…
-        </div>
-      )}
-
-      {!loading && visible.length === 0 && (
-        <div className="px-4 py-5 text-label text-fg-muted">
-          {agents.length === 0
-            ? "No ACP Registry agents available."
-            : `No registry agents match “${query.trim()}”.`}
-        </div>
-      )}
-
-      {visible.map((agent) => {
-        const busy = installingId === agent.id;
-        return (
-          <div key={agent.id} className="flex items-start justify-between gap-3 px-4 py-3">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-chip bg-fg/[0.05]">
-                <AgentIcon
-                  {...(agent.icon !== undefined ? { icon: agent.icon } : {})}
-                  name={agent.name}
-                />
+      <div className="overflow-hidden rounded-card bg-panel shadow-raised">
+        <div className="space-y-2 border-b border-line px-3 py-2.5">
+          <div className="flex items-center gap-2">
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder={
+                agents.length > 0
+                  ? `Search ${agents.length} ACP agents (e.g. Cursor, Devin, Goose…)`
+                  : "Search ACP agents (e.g. Cursor, Devin, Goose…)"
+              }
+              className="flex-1"
+            />
+            {installedCount > 0 && (
+              <div className="flex shrink-0 items-center gap-1">
+                {(["all", "installed"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={effectiveFilter === mode}
+                    onClick={() => setFilterMode(mode)}
+                    className={cn(
+                      "inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-meta transition-colors duration-(--dur-hover)",
+                      effectiveFilter === mode
+                        ? "bg-fg/10 text-fg shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                        : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
+                    )}
+                  >
+                    {mode === "all" ? "All" : `Installed (${installedCount})`}
+                  </button>
+                ))}
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-body font-medium text-fg">{agent.name}</span>
-                  <span className="font-mono text-meta text-fg-muted">v{agent.version}</span>
-                  {agent.distributions.map((dist) => (
-                    <span
-                      key={dist}
-                      className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted"
-                    >
-                      {dist}
-                    </span>
-                  ))}
-                </div>
-                <p className="mt-0.5 line-clamp-2 text-label text-fg-muted">{agent.description}</p>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
-              {agent.installed && (
-                <span className="inline-flex items-center gap-1 rounded-chip bg-success/15 px-2 py-1 text-meta font-medium text-success">
-                  <Icon icon={Tick02Icon} className="size-3" />
-                  Installed
-                </span>
-              )}
-              <Button
-                variant={agent.installed ? "ghost" : "secondary"}
-                size="sm"
-                disabled={installingId !== null || agent.distributions.length === 0}
-                onClick={() => void install(agent)}
-              >
-                {busy ? (
-                  <DotSpinner variant="working" label={`Installing ${agent.name}`} />
-                ) : (
-                  <Icon icon={Download04Icon} />
-                )}
-                {agent.installed ? "Add account" : "Install"}
-              </Button>
-            </div>
+            )}
+            {agents.length > 0 && (
+              <span className="shrink-0 px-1 font-mono text-meta text-fg-muted" aria-live="polite">
+                {visible.length === agents.length
+                  ? `${agents.length}`
+                  : `${visible.length}/${agents.length}`}
+              </span>
+            )}
           </div>
-        );
-      })}
-    </SettingsGroup>
+          {error && (
+            <p role="alert" className="px-1 text-label text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div className="max-h-[26rem] overflow-y-auto overscroll-contain">
+          <Skeleton
+            loading={loading && agents.length === 0}
+            id="acp-registry"
+            label="Loading ACP Registry"
+          >
+            {loading && agents.length === 0 ? (
+              <AcpRegistrySkeleton />
+            ) : visible.length === 0 ? (
+              <div className="px-4 py-5 text-label text-fg-muted">
+                {agents.length === 0
+                  ? "No ACP Registry agents available."
+                  : `No registry agents match “${query.trim()}”.`}
+              </div>
+            ) : (
+              <div className="divide-y divide-line">
+                {visible.map((agent) => {
+                  const busy = installingId === agent.id;
+                  return (
+                    <div
+                      key={agent.id}
+                      className="flex items-start justify-between gap-3 px-4 py-3 transition-colors duration-(--dur-hover) hover:bg-fg/[0.02]"
+                    >
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
+                          <AcpAgentLogo
+                            agentId={agent.id}
+                            name={agent.name}
+                            hasRemoteIcon={agent.icon !== undefined}
+                            className="size-[1.1875rem]"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-body font-medium text-fg">
+                              {agent.name}
+                            </span>
+                            <span className="font-mono text-meta text-fg-muted">
+                              v{agent.version}
+                            </span>
+                            {agent.distributions.map((dist) => (
+                              <span
+                                key={dist}
+                                className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted"
+                              >
+                                {dist}
+                              </span>
+                            ))}
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-label text-fg-muted">
+                            {agent.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {agent.installed && (
+                          <span className="inline-flex items-center gap-1 rounded-chip bg-success/15 px-2 py-1 text-meta font-medium text-success">
+                            <Icon icon={CheckIcon} className="size-[0.8125rem]" />
+                            Installed
+                          </span>
+                        )}
+                        <Button
+                          variant={agent.installed ? "ghost" : "secondary"}
+                          size="sm"
+                          disabled={installingId !== null || agent.distributions.length === 0}
+                          onClick={() => void install(agent)}
+                        >
+                          {busy ? (
+                            <DotSpinner variant="working" label={`Installing ${agent.name}`} />
+                          ) : (
+                            <Icon icon={DownloadIcon} />
+                          )}
+                          {agent.installed ? "Add account" : "Install"}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Skeleton>
+        </div>
+      </div>
+    </section>
   );
 }

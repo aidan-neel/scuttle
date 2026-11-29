@@ -1,12 +1,76 @@
 import type {
+  ModelSelection,
   QueuedTurn,
   RewindThreadResult,
   ServerPushEvent,
+  ThreadAttachment,
   ThreadCheckpoint,
   ThreadDetail,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
+import { TurnId } from "@scuttle/shared/ids";
+import { upsertById } from "./collections.ts";
+
+export const OPTIMISTIC_TURN_PREFIX = "optimistic:";
+
+export const isOptimisticTurnId = (turnId: string): boolean =>
+  turnId.startsWith(OPTIMISTIC_TURN_PREFIX);
+
+let optimisticCounter = 0;
+
+export const createOptimisticTurn = (input: {
+  readonly threadId: ThreadTurn["threadId"];
+  readonly prompt: string;
+  readonly modelSelection: ModelSelection;
+  readonly attachments?: ReadonlyArray<ThreadAttachment> | undefined;
+}): ThreadTurn => {
+  optimisticCounter += 1;
+  return {
+    id: TurnId.make(`${OPTIMISTIC_TURN_PREFIX}${Date.now()}-${optimisticCounter}`),
+    threadId: input.threadId,
+    userMessage: input.prompt,
+    assistantMessage: "",
+    thinkingText: "",
+    status: "running",
+    startedAt: new Date().toISOString(),
+    modelSelection: input.modelSelection,
+    activities: [],
+    approvals: [],
+    ...(input.attachments !== undefined && input.attachments.length > 0
+      ? { attachments: [...input.attachments] }
+      : {}),
+  };
+};
+
+export const upsertTurnWithOptimisticCleanup = (
+  turns: ReadonlyArray<ThreadTurn>,
+  incoming: ThreadTurn,
+): ReadonlyArray<ThreadTurn> => {
+  if (isOptimisticTurnId(incoming.id)) {
+    return upsertById(turns, incoming, false);
+  }
+  const optimisticIndex = turns.findIndex(
+    (turn) => isOptimisticTurnId(turn.id) && turn.userMessage === incoming.userMessage,
+  );
+  if (optimisticIndex !== -1) {
+    const withoutDuplicate = turns.filter(
+      (turn, idx) => idx === optimisticIndex || turn.id !== incoming.id,
+    );
+    return withoutDuplicate.map((turn) =>
+      isOptimisticTurnId(turn.id) && turn.userMessage === incoming.userMessage ? incoming : turn,
+    );
+  }
+  return upsertById(turns, incoming, false);
+};
+
+export const removeOptimisticTurn = (detail: ThreadDetail, turnId: string): ThreadDetail => {
+  if (!detail.turns.some((turn) => turn.id === turnId)) return detail;
+  return {
+    ...detail,
+    turns: detail.turns.filter((turn) => turn.id !== turnId),
+  };
+};
 
 const THREAD_DETAILS_CACHE_LIMIT = 12;
 

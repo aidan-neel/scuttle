@@ -1,17 +1,18 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Attachment01Icon,
-  BubbleChatIcon,
-  CommandIcon,
-  Folder01Icon,
-  PlusSignIcon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+  Paperclip as PaperclipIcon,
+  Chat as ChatIcon,
+  Command as CommandIcon,
+  Folder as FolderIcon,
+  Plus as PlusIcon,
+  Users as UsersIcon,
+} from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { RefObject } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
 
 export const ATTACH_SHORTCUT_LABEL = "Ctrl+/";
@@ -27,11 +28,11 @@ interface ComposerPlusMenuProps {
 const CATEGORIES: ReadonlyArray<{
   readonly category: MentionCategory;
   readonly label: string;
-  readonly icon: IconSvgElement;
+  readonly icon: UiIcon;
 }> = [
-  { category: "agents", label: "Agents", icon: UserGroupIcon },
-  { category: "threads", label: "Threads", icon: BubbleChatIcon },
-  { category: "files", label: "Files", icon: Folder01Icon },
+  { category: "agents", label: "Agents", icon: UsersIcon },
+  { category: "threads", label: "Threads", icon: ChatIcon },
+  { category: "files", label: "Files", icon: FolderIcon },
 ];
 
 export function ComposerPlusMenu({
@@ -43,25 +44,27 @@ export function ComposerPlusMenu({
 }: ComposerPlusMenuProps) {
   return (
     <Menu.Root>
-      <Menu.Trigger
-        aria-label="Add context"
-        className={buttonClass(
-          "ghost",
-          "icon",
-          "data-popup-open:bg-(--wash) data-popup-open:text-fg",
-        )}
-      >
-        <Icon icon={PlusSignIcon} />
-      </Menu.Trigger>
+      <Tooltip content="Add context">
+        <Menu.Trigger
+          aria-label="Add context"
+          className={buttonClass(
+            "ghost",
+            "icon",
+            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+          )}
+        >
+          <Icon icon={PlusIcon} />
+        </Menu.Trigger>
+      </Tooltip>
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
           <Menu.Popup
             aria-label="Add context"
             finalFocus={editorRef}
-            className="min-w-56 origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-180 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-110 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
+            className="min-w-56 origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
           >
             <Menu.Item onClick={onUpload} className={MENU_ITEM_CLASS}>
-              <Icon icon={Attachment01Icon} className="text-fg-muted" />
+              <Icon icon={PaperclipIcon} className="text-fg-muted" />
               <span className="flex-1">Upload attachment</span>
               <span className="font-mono text-meta text-fg-faint">{ATTACH_SHORTCUT_LABEL}</span>
             </Menu.Item>

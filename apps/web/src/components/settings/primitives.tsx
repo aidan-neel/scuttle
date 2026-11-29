@@ -1,4 +1,4 @@
-import { Search01Icon } from "@hugeicons/core-free-icons";
+import { Search as SearchIcon } from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 export function SettingsHeader({ title }: { readonly title: string }) {
   return (
     <header className="pb-1">
-      <h1 className="text-[1.3125rem] leading-7 font-semibold tracking-tight text-fg">{title}</h1>
+      <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
+        {title}
+      </h1>
     </header>
   );
 }
@@ -72,11 +74,17 @@ export function TextField({
   onChange,
   placeholder,
   label,
+  onEnter,
+  mono = true,
+  className,
 }: {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly placeholder: string;
   readonly label: string;
+  readonly onEnter?: () => void;
+  readonly mono?: boolean;
+  readonly className?: string;
 }) {
   return (
     <input
@@ -84,10 +92,19 @@ export function TextField({
       value={value}
       aria-label={label}
       onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || onEnter === undefined) return;
+        event.preventDefault();
+        onEnter();
+      }}
       placeholder={placeholder}
       spellCheck={false}
       autoComplete="off"
-      className="h-8 w-full rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60"
+      className={cn(
+        "h-8 w-full rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus sm:w-60",
+        mono && "font-mono",
+        className,
+      )}
     />
   );
 }
@@ -112,7 +129,7 @@ export function SearchField({
         className,
       )}
     >
-      <Icon icon={Search01Icon} className="size-3.5 shrink-0 text-fg-faint" />
+      <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
       <input
         type="search"
         value={value}

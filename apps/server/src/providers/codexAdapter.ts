@@ -216,12 +216,14 @@ export const codexAdapter: HarnessAdapter & {
           const item = params.item;
           const itemId = asString(item.id);
           const itemType = asString(item.type);
-          if (
-            !itemId ||
-            itemType === "agentMessage" ||
-            itemType === "userMessage" ||
-            itemType === "reasoning"
-          ) {
+          if (itemType === "agentMessage") {
+            if (streamedAssistant.length > 0 && !streamedAssistant.endsWith("\n")) {
+              streamedAssistant += "\n\n";
+              input.emit({ kind: "assistant.delta", text: "\n\n" });
+            }
+            return;
+          }
+          if (!itemId || itemType === "userMessage" || itemType === "reasoning") {
             return;
           }
           const pres = describeCodexItem(item);
@@ -373,7 +375,7 @@ export const codexAdapter: HarnessAdapter & {
         model: input.model,
         approvalPolicy: mapApprovalPolicy(input.runtimeMode),
         sandbox: mapSandbox(input.runtimeMode),
-        ...buildCodexMcpConfig(input.mcpServer),
+        ...buildCodexMcpConfig(input.mcpServer, input.externalMcpServers),
       };
       if (providerThreadId) {
         const resumed = await rpc

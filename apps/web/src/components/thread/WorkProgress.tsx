@@ -60,6 +60,29 @@ export const isTurnWorking = (turn: ThreadTurn): boolean => {
   return turn.assistantMessage.trim().length === 0;
 };
 
+export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
+  if (turn.status !== "running") return null;
+  const pendingApproval = turn.approvals.find((approval) => approval.status === "pending");
+  if (pendingApproval !== undefined) {
+    const title = pendingApproval.title.trim();
+    return title.length > 0 ? `Waiting on you · ${title}` : "Waiting on your input";
+  }
+  for (let i = turn.activities.length - 1; i >= 0; i -= 1) {
+    const activity = turn.activities[i];
+    if (activity === undefined || activity.kind === "thinking") continue;
+    if (activity.status === "running") {
+      return activity.activeLabel.trim() || activity.label.trim() || null;
+    }
+  }
+  for (let i = turn.activities.length - 1; i >= 0; i -= 1) {
+    const activity = turn.activities[i];
+    if (activity === undefined || activity.kind === "thinking") continue;
+    const text = activity.label.trim();
+    if (text.length > 0) return text;
+  }
+  return null;
+};
+
 const latestActivityEndMs = (activities: ReadonlyArray<ActivityItem>): number | null => {
   let latest: number | null = null;
   for (const activity of activities) {
@@ -116,20 +139,16 @@ function TickingSummary({
 }) {
   const reducedMotion = useReducedMotion() === true;
   const summaryText = formatPhaseText(bare, timed, ms);
-  const shimmerClass = live ? "work-shimmer" : undefined;
-
-  if (!live || reducedMotion || isSoftwareRenderer()) {
-    return <span className={shimmerClass}>{summaryText}</span>;
-  }
-
-  const tokens = ms >= 1000 ? formatElapsedTokens(ms) : null;
+  const shimmerClass = live ? "work-shimmer" : "work-shimmer-settled";
+  const animateDigits = live && !reducedMotion && !isSoftwareRenderer();
+  const tokens = animateDigits && ms >= 1000 ? formatElapsedTokens(ms) : null;
 
   return (
     <>
       <span className="sr-only">{summaryText}</span>
-      <span aria-hidden className={cn("inline-flex items-center leading-[1.2]", shimmerClass)}>
+      <span aria-hidden className={cn("inline-flex items-baseline leading-[1.25]", shimmerClass)}>
         {tokens === null ? (
-          <span>{bare}</span>
+          <span>{summaryText}</span>
         ) : (
           <>
             <span>{timed}&nbsp;</span>
@@ -137,15 +156,15 @@ function TickingSummary({
               token.isDigit ? (
                 <span
                   key={token.key}
-                  className="relative inline-grid overflow-hidden leading-[1.2]"
+                  className="relative inline-grid h-[1.25em] overflow-hidden align-baseline leading-[1.25] text-center"
                 >
                   <span className="invisible col-start-1 row-start-1">{token.char}</span>
                   <AnimatePresence initial={false}>
                     <motion.span
                       key={token.char}
-                      initial={{ y: "85%", opacity: 0 }}
+                      initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
-                      exit={{ y: "-85%", opacity: 0 }}
+                      exit={{ y: "-100%", opacity: 0 }}
                       transition={DIGIT_TICK_TRANSITION}
                       className="col-start-1 row-start-1"
                     >
@@ -276,12 +295,14 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           aria-controls={hasTrace ? panelId : undefined}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "inline-flex items-center py-0.5 text-[0.875rem] leading-[1.5] font-medium tabular-nums transition-colors",
+            "inline-flex max-w-full items-center gap-1.5 py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums transition-colors",
             displayStatus === "failed" ? "text-danger/80" : "text-fg-muted",
             "enabled:cursor-pointer enabled:hover:text-fg-secondary",
           )}
         >
-          <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={working} />
+          <span className="shrink-0">
+            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={working} />
+          </span>
         </button>
       </div>
 

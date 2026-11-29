@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
-  AgentCheckIn,
   AgentDelegation,
   AgentDelegationKind,
   AgentIssue,
@@ -14,17 +13,16 @@ import type {
   Project,
   SendTurnInput,
   ThreadTurn,
-  TriggerCheckInInput,
   TurnOrigin,
 } from "@scuttle/contracts";
 import {
-  AgentCheckInId,
   AgentDelegationId,
   type AgentId,
   type AgentIssueId,
   type ThreadId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { checkAntigravityAutomationByProviderId } from "../../providers/antigravityPolicy.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitForgeService from "../GitForgeService.ts";
 import type * as GitService from "../GitService.ts";
@@ -32,28 +30,17 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { readThreadById } from "../threadStore.ts";
-import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import {
   buildThreadDelegationBrief,
   resolveDelegationModelSelection,
   settleChildDelegationOutcome,
 } from "./agentBounceDispatcher.ts";
-import {
-  buildCheckInPrompt,
-  buildDelegationBrief,
-  pickDefaultModelSelection,
-} from "./agentPrompts.ts";
-import {
-  insertCheckIn,
-  listMemories,
-  readAgentById,
-  readAgentByPrimaryThreadId,
-  updateAgentCheckInMeta,
-} from "./agentStore.ts";
+import type { makeAgentBounceOps } from "./agentBounceOps.ts";
+import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
+import { buildDelegationBrief, pickDefaultModelSelection } from "./agentPrompts.ts";
+import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   insertDelegation,
-  listDelegations,
-  listIssues,
   readActiveDelegationByChildThread,
   readDelegationByDelegationId,
   readDelegationById,
@@ -94,7 +81,6 @@ export const makeAgentDelegationOps = (deps: {
     sendAgentTurn,
     bounceOps,
   } = deps;
-  const inFlightCheckIns = new Set<AgentId>();
 
   const handleTurnSettled = (turn: ThreadTurn) => {
     if (turn.status === "running" || bounceOps.handlePrimaryOrParentTurnSettled(turn)) return;
@@ -140,7 +126,7 @@ export const makeAgentDelegationOps = (deps: {
       fallback:
         input.agent?.modelSelection ??
         input.fallbackSelection ??
-        pickDefaultModelSelection(snapshots),
+        pickDefaultModelSelection(snapshots, { excludeConsumerAntigravity: true }),
       projectId: input.project.id,
       agent: input.agent,
       role: input.role,
@@ -155,6 +141,14 @@ export const makeAgentDelegationOps = (deps: {
         detail: `Provider "${resolved.missingProviderId}" was not found.`,
       });
     }
+    const agyBlocked = checkAntigravityAutomationByProviderId(
+      db,
+      resolved.providerId,
+      resolved.providerKind,
+      "delegated worker tasks",
+    );
+    if (agyBlocked !== null)
+      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
     let runtime = input.runtime ?? "worktree";
     if (runtime === "worktree") {
       const repoStatus = yield* git.status(input.project.path, { github: [], gitlab: [] });
@@ -410,69 +404,13 @@ export const makeAgentDelegationOps = (deps: {
     } satisfies AssignAgentIssueResult;
   });
 
-  const runCheckIn = Effect.fn("AgentService.runCheckIn")(function* (
-    agentId: AgentId,
-    input?: TriggerCheckInInput,
-  ) {
-    if (inFlightCheckIns.has(agentId))
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: "A check-in is already running for this agent.",
-      });
-    inFlightCheckIns.add(agentId);
-    return yield* Effect.gen(function* () {
-      const agent = yield* requireAgent(agentId);
-      const activeDelegations = listDelegations(db, agent.id, 50).filter(
-        (d) => d.status === "running" || d.status === "waiting_parent",
-      ).length;
-      const openIssues = listIssues(db, agent.id).filter(
-        (i) => i.state !== "done" && i.state !== "canceled",
-      ).length;
-      const repoStatus = yield* git.status(agent.projectPath, { github: [], gitlab: [] });
-      const prList = yield* gitForge
-        .listPullRequests({ projectId: agent.projectId, threadId: null })
-        .pipe(Effect.option);
-      const openPrs = prList._tag === "Some" ? prList.value.items.length : 0;
-      const latest = readAgentById(db, agent.id) ?? agent;
-      const gitPart =
-        repoStatus.kind === "repo"
-          ? `branch ${repoStatus.branch ?? "detached"}, ${repoStatus.summary.changed} dirty file(s)`
-          : "not a git repo";
-      const focusPart = input?.focus?.trim() ? ` Focus: ${input.focus.trim()}.` : "";
-      const summary = `${latest.name} check-in (${gitPart}): ${activeDelegations} active delegation(s), ${openPrs} open PR(s), ${openIssues} open issue(s).${focusPart}`;
-      const now = new Date().toISOString();
-      const checkIn: AgentCheckIn = {
-        id: AgentCheckInId.make(crypto.randomUUID()),
-        agentId: agent.id,
-        summary,
-        activeDelegations,
-        openPrs,
-        openIssues,
-        createdAt: now,
-      };
-      insertCheckIn(db, checkIn);
-      updateAgentCheckInMeta(db, agent.id, {
-        lastCheckInAt: now,
-        lastSummary: summary,
-        updatedAt: now,
-      });
-      const refreshed = readAgentById(db, agent.id);
-      eventBus.publishSync({ kind: "agent.checkin.created", checkIn });
-      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
-      if (input?.promptAgent === true)
-        yield* sendAgentTurn(
-          agent.id,
-          { prompt: buildCheckInPrompt(checkIn, input.focus) },
-          { origin: "system" },
-        );
-      return checkIn;
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          inFlightCheckIns.delete(agentId);
-        }),
-      ),
-    );
+  const runCheckIn = makeAgentCheckInOp({
+    db,
+    eventBus,
+    git,
+    gitForge,
+    requireAgent,
+    sendAgentTurn,
   });
 
   return {

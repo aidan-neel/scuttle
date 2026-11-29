@@ -1,4 +1,8 @@
-import { Copy01Icon, LinkSquare02Icon, Logout01Icon } from "@hugeicons/core-free-icons";
+import {
+  Copy as CopyIcon,
+  ExternalLink as ExternalLinkIcon,
+  Logout as LogoutIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { DeviceFlowStart, ForgeStatus } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
@@ -72,7 +76,7 @@ function DeviceFlowPanel({
           Cancel
         </Button>
         <Button variant="primary" size="sm" onClick={() => void copyAndOpen()}>
-          <Icon icon={copied ? LinkSquare02Icon : Copy01Icon} />
+          <Icon icon={copied ? ExternalLinkIcon : CopyIcon} />
           {copied ? "Open GitHub" : "Copy & open"}
         </Button>
       </div>
@@ -122,8 +126,7 @@ function TokenForm({
     >
       <div className="text-body text-fg">Personal access token</div>
       <div className="text-label text-fg-muted">
-        Needs the <code className="font-mono">{TOKEN_SCOPE[status.forge]}</code> scope. Stored
-        locally and never sent back to the app.
+        Requires <code className="font-mono">{TOKEN_SCOPE[status.forge]}</code> scope.
       </div>
       <div className="flex flex-wrap gap-2 pt-1">
         {isGitlab && (
@@ -223,7 +226,7 @@ export function ForgeCard({
   return (
     <SettingsGroup>
       <div className="flex items-center gap-3 px-4 py-3">
-        <ForgeLogo forge={status.forge} className="size-4.5" />
+        <ForgeLogo forge={status.forge} className="size-[1.1875rem]" />
         <div className="min-w-0 flex-1">
           <div className="text-body font-medium text-fg">{name}</div>
           <div className="mt-0.5 flex items-center gap-1.5 text-label text-fg-muted">
@@ -238,7 +241,7 @@ export function ForgeCard({
         </div>
         {status.hasStoredCredential && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => void signOut()}>
-            <Icon icon={Logout01Icon} />
+            <Icon icon={LogoutIcon} />
             {status.authSource === "gh-cli" || status.authSource === "glab-cli"
               ? "Remove saved login"
               : "Sign out"}

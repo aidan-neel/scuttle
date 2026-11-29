@@ -1,24 +1,24 @@
 import {
-  Alert02Icon,
-  AlertCircleIcon,
-  CancelCircleIcon,
-  CheckmarkCircle02Icon,
-  CircleIcon,
-  Clock01Icon,
-  Loading03Icon,
-  SignalFull02Icon,
-  SignalLow02Icon,
-  SignalMedium02Icon,
-  ZzzIcon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+  DangerTriangle as DangerTriangleIcon,
+  DangerCircle as DangerCircleIcon,
+  XCircle as XCircleIcon,
+  CheckCircle as CheckCircleIcon,
+  Circle as CircleIcon,
+  Clock4 as Clock4Icon,
+  Spinner as SpinnerIcon,
+  MobileSignalFive as MobileSignalFiveIcon,
+  MobileSignalOne as MobileSignalOneIcon,
+  MobileSignalThree as MobileSignalThreeIcon,
+  BellSnooze as BellSnoozeIcon,
+} from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 
 export interface IssueStateMeta {
   readonly state: AgentIssueState;
   readonly label: string;
-  readonly icon: IconSvgElement;
+  readonly icon: UiIcon;
   readonly iconClass: string;
   readonly pillClass: string;
   readonly primaryColumn: boolean;
@@ -39,7 +39,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   needs_you: {
     state: "needs_you",
     label: "Needs you",
-    icon: AlertCircleIcon,
+    icon: DangerCircleIcon,
     iconClass: "text-danger",
     pillClass: "text-danger border-danger/30 bg-danger/10",
     primaryColumn: true,
@@ -47,7 +47,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   in_review: {
     state: "in_review",
     label: "In review",
-    icon: CheckmarkCircle02Icon,
+    icon: CheckCircleIcon,
     iconClass: "text-success",
     pillClass: "text-success border-success/25 bg-success/10",
     primaryColumn: true,
@@ -55,7 +55,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   in_progress: {
     state: "in_progress",
     label: "In progress",
-    icon: Loading03Icon,
+    icon: SpinnerIcon,
     iconClass: "text-warning",
     pillClass: "text-warning border-warning/25 bg-warning/10",
     primaryColumn: true,
@@ -63,7 +63,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   waiting: {
     state: "waiting",
     label: "Waiting",
-    icon: ZzzIcon,
+    icon: BellSnoozeIcon,
     iconClass: "text-input",
     pillClass: "text-input border-input/25 bg-input/10",
     primaryColumn: true,
@@ -79,7 +79,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   backlog: {
     state: "backlog",
     label: "Backlog",
-    icon: Clock01Icon,
+    icon: Clock4Icon,
     iconClass: "text-fg-muted",
     pillClass: "text-fg-muted border-edge bg-panel",
     primaryColumn: false,
@@ -87,7 +87,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   done: {
     state: "done",
     label: "Done",
-    icon: CheckmarkCircle02Icon,
+    icon: CheckCircleIcon,
     iconClass: "text-primary",
     pillClass: "text-input border-primary/30 bg-primary/10",
     primaryColumn: false,
@@ -95,7 +95,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   canceled: {
     state: "canceled",
     label: "Canceled",
-    icon: CancelCircleIcon,
+    icon: XCircleIcon,
     iconClass: "text-fg-faint",
     pillClass: "text-fg-muted border-edge bg-panel",
     primaryColumn: false,
@@ -105,7 +105,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
 export interface IssuePriorityMeta {
   readonly priority: AgentIssuePriority;
   readonly label: string;
-  readonly icon: IconSvgElement;
+  readonly icon: UiIcon;
   readonly iconClass: string;
   readonly rank: number;
 }
@@ -122,28 +122,28 @@ export const ISSUE_PRIORITY_META: Readonly<Record<AgentIssuePriority, IssuePrior
   urgent: {
     priority: "urgent",
     label: "Urgent",
-    icon: Alert02Icon,
+    icon: DangerTriangleIcon,
     iconClass: "text-danger",
     rank: 0,
   },
   high: {
     priority: "high",
     label: "High",
-    icon: SignalFull02Icon,
+    icon: MobileSignalFiveIcon,
     iconClass: "text-warning",
     rank: 1,
   },
   normal: {
     priority: "normal",
     label: "Normal",
-    icon: SignalMedium02Icon,
+    icon: MobileSignalThreeIcon,
     iconClass: "text-fg-secondary",
     rank: 2,
   },
   low: {
     priority: "low",
     label: "Low",
-    icon: SignalLow02Icon,
+    icon: MobileSignalOneIcon,
     iconClass: "text-fg-muted",
     rank: 3,
   },

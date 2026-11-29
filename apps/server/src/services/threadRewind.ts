@@ -65,6 +65,7 @@ export const deleteGitCheckpointRefs = async (
         cwd,
         stdout: "ignore",
         stderr: "ignore",
+        windowsHide: true,
       });
       await proc.exited;
     } catch {

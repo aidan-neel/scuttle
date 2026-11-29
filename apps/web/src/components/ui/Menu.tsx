@@ -1,18 +1,18 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
-import { Tick02Icon } from "@hugeicons/core-free-icons";
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
 
 const POPUP_CLASS =
-  "min-w-42 origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-180 ease-out-quint data-ending-style:translate-y-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-110 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+  "max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-42 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:translate-y-0 data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
 export const MENU_ITEM_CLASS =
-  "flex h-7 cursor-default items-center gap-2 rounded-chip px-2 text-label text-fg-secondary outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-(--wash) data-highlighted:text-fg [&_svg:not([class*=size-])]:size-3.5";
+  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-fg-secondary outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-(--wash) data-highlighted:text-fg [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export const MENU_ITEM_DANGER_CLASS =
-  "flex h-7 cursor-default items-center gap-2 rounded-chip px-2 text-label text-danger/90 outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-3.5";
+  "flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-label text-danger/90 outline-none select-none data-disabled:pointer-events-none data-disabled:cursor-default data-disabled:opacity-40 data-highlighted:bg-danger/12 data-highlighted:text-danger [&_svg:not([class*=size-])]:size-[0.9375rem]";
 
 export function MenuPopup({
   children,
@@ -38,11 +38,20 @@ export function MenuPopup({
   );
 }
 
-export function MenuGroupLabel({ children }: { children: ReactNode }) {
+export function MenuGroup({
+  label,
+  children,
+}: {
+  readonly label: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
-    <Menu.GroupLabel className="px-2 pt-1 pb-0.5 text-meta font-medium text-fg-muted">
+    <Menu.Group>
+      <Menu.GroupLabel className="px-2 pt-1 pb-0.5 text-meta font-medium text-fg-muted">
+        {label}
+      </Menu.GroupLabel>
       {children}
-    </Menu.GroupLabel>
+    </Menu.Group>
   );
 }
 
@@ -67,7 +76,7 @@ export function MenuRadioItem({ value, children }: MenuRadioItemProps) {
         keepMounted
         className="text-fg transition-[opacity,scale] duration-150 ease-out-quint data-unchecked:scale-75 data-unchecked:opacity-0"
       >
-        <Icon icon={Tick02Icon} className="size-3.5" />
+        <Icon icon={CheckIcon} className="size-[0.9375rem]" />
       </Menu.RadioItemIndicator>
     </Menu.RadioItem>
   );

@@ -1,0 +1,247 @@
+import { PrCiLogsInput, PrReadInput, PrWatchUntil, WatchPrInput } from "@scuttle/contracts";
+import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as PrWatchService from "../services/PrWatchService.ts";
+import type { McpSessionContext } from "./McpSessionRegistry.ts";
+import type { McpToolDefinition } from "./mcpToolDefs.ts";
+
+const NonEmpty = Schema.String.check(Schema.isMinLength(1));
+const PosInt = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1));
+
+const WatchArgsSchema = Schema.Struct({
+  threadId: Schema.optionalKey(NonEmpty),
+  url: Schema.optionalKey(NonEmpty),
+  repo: Schema.optionalKey(NonEmpty),
+  number: Schema.optionalKey(PosInt),
+  until: Schema.optionalKey(PrWatchUntil),
+});
+
+const UnwatchArgsSchema = Schema.Struct({
+  watchId: Schema.optionalKey(NonEmpty),
+  threadId: Schema.optionalKey(NonEmpty),
+  repo: Schema.optionalKey(NonEmpty),
+  number: Schema.optionalKey(PosInt),
+});
+
+const ListWatchesArgsSchema = Schema.Struct({
+  threadId: Schema.optionalKey(NonEmpty),
+  allThreads: Schema.optionalKey(Schema.Boolean),
+});
+
+const ReadPrArgsSchema = Schema.Struct({
+  threadId: Schema.optionalKey(NonEmpty),
+  projectId: Schema.optionalKey(NonEmpty),
+  url: Schema.optionalKey(NonEmpty),
+  repo: Schema.optionalKey(NonEmpty),
+  number: Schema.optionalKey(PosInt),
+});
+
+const CiArgsSchema = Schema.Struct({
+  threadId: Schema.optionalKey(NonEmpty),
+  projectId: Schema.optionalKey(NonEmpty),
+  url: Schema.optionalKey(NonEmpty),
+  repo: Schema.optionalKey(NonEmpty),
+  number: Schema.optionalKey(PosInt),
+  check: Schema.optionalKey(NonEmpty),
+  tailLines: Schema.optionalKey(PosInt),
+});
+
+export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
+  {
+    name: "scuttle_pr_watch",
+    title: "Watch Pull Request",
+    description:
+      "Link and watch an open GitHub PR or GitLab MR for the current thread. Automatically wakes the thread on failed checks, all checks passing, new review comments, merge conflicts, or merge/close.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Full GitHub PR or GitLab MR URL." },
+        repo: { type: "string", description: "Repository slug (owner/repo)." },
+        number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        until: {
+          type: "string",
+          enum: ["checks", "merged"],
+          default: "checks",
+          description:
+            "Stop watching once checks pass ('checks') or until merged/closed ('merged').",
+        },
+        threadId: {
+          type: "string",
+          description: "Optional target thread ID (defaults to current thread).",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "scuttle_pr_unwatch",
+    title: "Unwatch Pull Request",
+    description:
+      "Stop watching a linked PR/MR by watchId, or by repo/number on the current thread.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        watchId: { type: "string", description: "Watch ID to remove." },
+        repo: { type: "string", description: "Repository slug (owner/repo)." },
+        number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        threadId: {
+          type: "string",
+          description: "Optional target thread ID (defaults to current thread).",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "scuttle_pr_list_watches",
+    title: "List PR Watches",
+    description: "List PR/MR watches for the current thread or across all threads.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threadId: {
+          type: "string",
+          description: "Optional thread ID filter (defaults to current thread).",
+        },
+        allThreads: {
+          type: "boolean",
+          default: false,
+          description: "List watches across all threads.",
+        },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "scuttle_pr_read",
+    title: "Read Pull Request Snapshot",
+    description: "Fetch live PR/MR status, mergeability, CI check summary, and review comments.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Full GitHub PR or GitLab MR URL." },
+        repo: { type: "string", description: "Repository slug (owner/repo)." },
+        number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        threadId: { type: "string" },
+        projectId: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "scuttle_pr_ci_logs",
+    title: "Read PR CI Failure Logs",
+    description: "Fetch tailed CI logs for failing checks (or a named check) on a PR/MR.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Full GitHub PR or GitLab MR URL." },
+        repo: { type: "string", description: "Repository slug (owner/repo)." },
+        number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        check: { type: "string", description: "Optional check name filter." },
+        tailLines: {
+          type: "integer",
+          minimum: 1,
+          default: 200,
+          description: "Trailing log lines to return.",
+        },
+        threadId: { type: "string" },
+        projectId: { type: "string" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "scuttle_pr_ci_rerun",
+    title: "Rerun Failed PR CI Checks",
+    description: "Rerun failed CI jobs on a PR/MR (or a specific named check).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        url: { type: "string", description: "Full GitHub PR or GitLab MR URL." },
+        repo: { type: "string", description: "Repository slug (owner/repo)." },
+        number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        check: { type: "string", description: "Optional check name to rerun." },
+        threadId: { type: "string" },
+        projectId: { type: "string" },
+      },
+      required: [],
+    },
+  },
+];
+
+export type PrWatchServiceInstance = PrWatchService.PrWatchService["Service"];
+
+const withSessionTarget = (
+  args: {
+    readonly threadId?: string | undefined;
+    readonly projectId?: string | undefined;
+    readonly url?: string | undefined;
+    readonly repo?: string | undefined;
+    readonly number?: number | undefined;
+  },
+  ctx: McpSessionContext,
+) => ({
+  ...args,
+  threadId: args.threadId ? ThreadId.make(args.threadId) : ThreadId.make(ctx.threadId),
+  projectId: args.projectId ? ProjectId.make(args.projectId) : ProjectId.make(ctx.projectId),
+});
+
+export const dispatchPrWatchMcpTool = async (
+  name: string,
+  args: Record<string, unknown>,
+  ctx: McpSessionContext,
+  service: PrWatchServiceInstance,
+): Promise<unknown> => {
+  switch (name) {
+    case "scuttle_pr_watch": {
+      const parsed = Schema.decodeUnknownSync(WatchArgsSchema)(args);
+      const input = Schema.decodeUnknownSync(WatchPrInput)({
+        ...parsed,
+        threadId: parsed.threadId ?? ctx.threadId,
+      });
+      return await Effect.runPromise(service.watch(input));
+    }
+    case "scuttle_pr_unwatch": {
+      const parsed = Schema.decodeUnknownSync(UnwatchArgsSchema)(args);
+      if (parsed.watchId) {
+        await Effect.runPromise(service.unwatch(PrWatchId.make(parsed.watchId)));
+        return { unwatched: true, watchId: parsed.watchId };
+      }
+      const removedCount = await Effect.runPromise(
+        service.unwatchByTarget(
+          ThreadId.make(parsed.threadId ?? ctx.threadId),
+          parsed.repo,
+          parsed.number,
+        ),
+      );
+      return { unwatched: removedCount > 0, removedCount };
+    }
+    case "scuttle_pr_list_watches": {
+      const parsed = Schema.decodeUnknownSync(ListWatchesArgsSchema)(args);
+      const threadId = parsed.allThreads
+        ? undefined
+        : ThreadId.make(parsed.threadId ?? ctx.threadId);
+      const watches = await Effect.runPromise(service.listWatches(threadId));
+      return { watches };
+    }
+    case "scuttle_pr_read": {
+      const parsed = Schema.decodeUnknownSync(ReadPrArgsSchema)(args);
+      const input = Schema.decodeUnknownSync(PrReadInput)(withSessionTarget(parsed, ctx));
+      return await Effect.runPromise(service.readPr(input));
+    }
+    case "scuttle_pr_ci_logs": {
+      const parsed = Schema.decodeUnknownSync(CiArgsSchema)(args);
+      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, ctx));
+      return await Effect.runPromise(service.getCiLogs(input));
+    }
+    case "scuttle_pr_ci_rerun": {
+      const parsed = Schema.decodeUnknownSync(CiArgsSchema)(args);
+      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, ctx));
+      return await Effect.runPromise(service.rerunCi(input));
+    }
+    default:
+      throw new Error(`Unknown PR watch MCP tool: ${name}`);
+  }
+};

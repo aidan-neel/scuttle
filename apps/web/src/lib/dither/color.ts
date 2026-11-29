@@ -70,7 +70,7 @@ export const subscribeToTheme = (listener: () => void): (() => void) => {
       }
     });
     themeObserver.observe(document.documentElement, {
-      attributeFilter: ["class", "style", "data-theme"],
+      attributeFilter: ["class", "style", "data-theme", "data-appearance"],
       attributes: true,
     });
   }

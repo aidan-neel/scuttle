@@ -1,36 +1,27 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
-  Alert02Icon,
-  ArrowRight01Icon,
-  ArrowUp01Icon,
-  ComputerIcon,
-  Folder01Icon,
-  FolderOpenIcon,
-  GitBranchIcon,
-  Home01Icon,
-  Search01Icon,
-} from "@hugeicons/core-free-icons";
+  DangerTriangle as DangerTriangleIcon,
+  ChevronRight as ChevronRightIcon,
+  ChevronUp as ChevronUpIcon,
+  Monitor as MonitorIcon,
+  Folder as FolderIcon,
+  FolderOne as FolderOneIcon,
+  GitBranch as GitBranchIcon,
+  Home as HomeIcon,
+  Search as SearchIcon,
+} from "@mynaui/icons-react";
 import type { DirectoryEntry, DirectoryListing, Project } from "@scuttle/contracts";
 import { type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from "react";
-import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { PlaceholderRows } from "@/components/ui/SkeletonSamples.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 
 const LISTING_LIMIT = 100;
-
-const SAMPLE_FOLDERS: ReadonlyArray<DirectoryEntry> = [
-  { name: "scuttle", path: "/workspace/scuttle", isGitRepo: true },
-  { name: "design-system", path: "/workspace/design-system", isGitRepo: true },
-  { name: "api-server", path: "/workspace/api-server", isGitRepo: true },
-  { name: "scripts", path: "/workspace/scripts", isGitRepo: false },
-  { name: "notes", path: "/workspace/notes", isGitRepo: false },
-  { name: "sandbox", path: "/workspace/sandbox", isGitRepo: false },
-];
 
 interface AddProjectDialogProps {
   readonly open: boolean;
@@ -207,8 +198,8 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
 
       <div className="flex h-11 shrink-0 items-center gap-2.5 px-3.5">
         <Icon
-          icon={pathMode ? FolderOpenIcon : Search01Icon}
-          className="size-4 shrink-0 text-fg-muted"
+          icon={pathMode ? FolderOneIcon : SearchIcon}
+          className="size-[1.0625rem] shrink-0 text-fg-muted"
         />
         <input
           ref={inputRef}
@@ -253,7 +244,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
           onMouseDown={keepFocus}
           onClick={() => listing?.parentPath != null && void browse(listing.parentPath)}
         >
-          <Icon icon={ArrowUp01Icon} />
+          <Icon icon={ChevronUpIcon} />
         </Button>
         <ol className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
           {visibleCrumbs.map((crumb, index) => {
@@ -262,7 +253,10 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
             return (
               <li key={crumb?.path ?? "more"} className="flex min-w-0 items-center gap-0.5">
                 {index > 0 && (
-                  <Icon icon={ArrowRight01Icon} className="size-3 shrink-0 text-fg-faint" />
+                  <Icon
+                    icon={ChevronRightIcon}
+                    className="size-[0.8125rem] shrink-0 text-fg-faint"
+                  />
                 )}
                 <button
                   type="button"
@@ -277,8 +271,8 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
                 >
                   {index === 0 && crumb !== null && (
                     <Icon
-                      icon={crumb.label === "Home" ? Home01Icon : ComputerIcon}
-                      className="size-3.5 shrink-0"
+                      icon={crumb.label === "Home" ? HomeIcon : MonitorIcon}
+                      className="size-[0.9375rem] shrink-0"
                     />
                   )}
                   <span className="truncate">{crumb?.label ?? "…"}</span>
@@ -294,6 +288,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
         id={`${baseId}-list`}
         role="listbox"
         aria-label="Folders"
+        aria-busy={listing === null && status.kind === "loading"}
         className="relative h-72 shrink-0 overflow-y-auto overscroll-contain p-1.5"
       >
         {pathMode ? (
@@ -302,45 +297,28 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
             aria-selected
             onMouseDown={keepFocus}
             onClick={() => void browse(trimmed)}
-            className="flex h-8 cursor-default items-center gap-2.5 rounded-chip bg-selected px-2"
+            className="flex h-8 cursor-pointer items-center gap-2.5 rounded-chip bg-selected px-2"
           >
-            <Icon icon={FolderOpenIcon} className="size-4 shrink-0 text-fg-muted" />
+            <Icon icon={FolderOneIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
             <span className="shrink-0 text-body text-fg-secondary">Go to</span>
             <span className="min-w-0 flex-1 truncate font-mono text-label text-fg">{trimmed}</span>
             <kbd className="shrink-0 font-mono text-[0.6875rem] text-fg-faint">↵</kbd>
           </div>
+        ) : listing === null ? (
+          status.kind !== "error" && <PlaceholderRows count={8} />
         ) : (
-          <Skeleton
-            loading={status.kind === "loading" && listing === null}
-            id="folder-browser"
-            label="Loading folders"
-          >
-            {listing === null
-              ? SAMPLE_FOLDERS.map((entry, index) => (
-                  <FolderRow
-                    key={entry.path}
-                    id={rowId(index)}
-                    entry={entry}
-                    active={false}
-                    adding={false}
-                    onSelect={() => {}}
-                    onEnter={() => {}}
-                    onAdd={() => {}}
-                  />
-                ))
-              : rows.map((entry, index) => (
-                  <FolderRow
-                    key={entry.path}
-                    id={rowId(index)}
-                    entry={entry}
-                    active={index === activeIndex}
-                    adding={status.kind === "adding"}
-                    onSelect={() => setActiveIndex(index)}
-                    onEnter={() => void browse(entry.path)}
-                    onAdd={() => void add(entry.path)}
-                  />
-                ))}
-          </Skeleton>
+          rows.map((entry, index) => (
+            <FolderRow
+              key={entry.path}
+              id={rowId(index)}
+              entry={entry}
+              active={index === activeIndex}
+              adding={status.kind === "adding"}
+              onSelect={() => setActiveIndex(index)}
+              onEnter={() => void browse(entry.path)}
+              onAdd={() => void add(entry.path)}
+            />
+          ))
         )}
         {!pathMode && listing !== null && rows.length === 0 && (
           <p className="grid h-full place-items-center px-6 text-center text-label text-fg-muted">
@@ -363,7 +341,7 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
               role="alert"
               className="flex min-w-0 flex-1 items-center gap-2 text-label text-danger"
             >
-              <Icon icon={Alert02Icon} className="size-3.5 shrink-0" />
+              <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{status.message}</span>
             </p>
           ) : targetPath !== null ? (
@@ -418,14 +396,14 @@ function FolderRow({ id, entry, active, adding, onSelect, onEnter, onAdd }: Fold
       }}
       onDoubleClick={() => entry.isGitRepo && onEnter()}
       className={cn(
-        "group relative flex h-8 cursor-default items-center gap-2.5 rounded-chip px-2 transition-colors duration-(--dur-hover)",
+        "group relative flex h-8 cursor-pointer items-center gap-2.5 rounded-chip px-2 transition-colors duration-(--dur-hover)",
         active ? "bg-selected" : "hover:bg-(--wash)",
       )}
     >
       {entry.isGitRepo ? (
         <Identicon name={entry.name} size="sm" />
       ) : (
-        <Icon icon={Folder01Icon} className="size-4 shrink-0 text-fg-muted" />
+        <Icon icon={FolderIcon} className="size-[1.0625rem] shrink-0 text-fg-muted" />
       )}
       <span
         className={cn(
@@ -438,7 +416,7 @@ function FolderRow({ id, entry, active, adding, onSelect, onEnter, onAdd }: Fold
       {entry.isGitRepo ? (
         <div className="relative flex h-6 w-12 shrink-0 items-center justify-end">
           <span className="flex items-center gap-1 rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted transition-opacity duration-100 group-hover:opacity-0 group-data-[active=true]:opacity-0">
-            <Icon icon={GitBranchIcon} className="size-3" />
+            <Icon icon={GitBranchIcon} className="size-[0.8125rem]" />
             Git
           </span>
           <Button
@@ -459,8 +437,8 @@ function FolderRow({ id, entry, active, adding, onSelect, onEnter, onAdd }: Fold
         </div>
       ) : (
         <Icon
-          icon={ArrowRight01Icon}
-          className="size-3.5 shrink-0 text-fg-faint opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-data-[active=true]:opacity-100"
+          icon={ChevronRightIcon}
+          className="size-[0.9375rem] shrink-0 text-fg-faint opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-data-[active=true]:opacity-100"
         />
       )}
     </div>

@@ -1,10 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { motion } from "motion/react";
-import { useId, useState } from "react";
+import { useState } from "react";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { isAgentThread } from "@/lib/agentState.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -24,7 +23,7 @@ const PALETTE = [
 ] as const;
 
 const POPUP_CLASS =
-  "w-[min(23rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-canvas bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-180 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-110 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+  "w-[min(23rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-canvas bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
 type CostTab = "thread" | "model";
 
@@ -52,7 +51,6 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
   const threads = useWorkspaceSelector((s) => s.threads);
   const providers = useWorkspaceSelector((s) => s.providers);
   const navigate = useNavigate();
-  const pillId = useId();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<CostTab>("thread");
 
@@ -120,7 +118,7 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         aria-label={`Agent cost ${formatUsd(totalCostUsd)}`}
-        className="inline-flex h-7 cursor-default items-center rounded-chip px-2 text-label font-medium text-fg-muted tabular-nums outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus data-popup-open:bg-(--wash) data-popup-open:text-fg"
+        className="inline-flex h-7 cursor-pointer items-center rounded-chip px-2 text-label font-medium text-fg-muted tabular-nums outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus data-popup-open:bg-(--wash) data-popup-open:text-fg"
       >
         {formatUsd(totalCostUsd)}
       </Popover.Trigger>
@@ -156,8 +154,12 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
             <div
               role="tablist"
               aria-label="Cost view"
-              className="mt-3 grid grid-cols-2 rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
+              className="relative mt-3 grid grid-cols-2 rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
             >
+              <HorizontalSlidingIndicator
+                activeKey={tab}
+                className="rounded-[5px] bg-selected shadow-raised"
+              />
               {(
                 [
                   { id: "thread", label: "By thread" },
@@ -177,14 +179,6 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
                       selected ? "text-fg" : "text-fg-muted hover:text-fg",
                     )}
                   >
-                    {selected && (
-                      <motion.span
-                        layoutId={`${pillId}-cost-tab`}
-                        transition={spring.snappy}
-                        aria-hidden
-                        className="absolute inset-0 rounded-[5px] bg-selected shadow-raised"
-                      />
-                    )}
                     <span className="relative z-10">{item.label}</span>
                   </button>
                 );

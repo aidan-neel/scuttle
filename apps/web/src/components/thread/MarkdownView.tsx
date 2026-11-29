@@ -1,9 +1,13 @@
-import { Copy01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
 import { marked, type Token, type Tokens } from "marked";
 import { useReducedMotion } from "motion/react";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useTheme } from "@/components/settings/preferences.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { useHighlightedCode } from "./codeHighlight.ts";
+import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
+import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
 import {
   createMarkdownStreamCache,
   lexStreamingMarkdown,
@@ -23,41 +27,82 @@ function useSmoothedStream(content: string, streaming: boolean) {
   const reducedMotion = useReducedMotion() === true;
   const animate = streaming && !reducedMotion && !isSoftwareRenderer();
   const target = content.length;
+  const targetRef = useRef(target);
   const positionRef = useRef(target);
   const lastPaintRef = useRef(0);
+  const frameRef = useRef<number | null>(null);
+  const lastTimeRef = useRef(0);
   const [shown, setShown] = useState(target);
+
+  targetRef.current = target;
 
   useEffect(() => {
     if (!animate) {
-      positionRef.current = target;
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+      positionRef.current = targetRef.current;
       lastPaintRef.current = 0;
       return;
     }
+
     positionRef.current = Math.min(Math.max(positionRef.current, target - MAX_LAG_CHARS), target);
-    let frame = 0;
-    let last = performance.now();
+    if (positionRef.current >= target || frameRef.current !== null) {
+      return;
+    }
+
+    lastTimeRef.current = performance.now();
     const tick = (now: number) => {
-      const elapsed = Math.min((now - last) / 1000, MAX_FRAME_SECONDS);
-      last = now;
-      const backlog = target - positionRef.current;
+      const currentTarget = targetRef.current;
+      const elapsed = Math.min((now - lastTimeRef.current) / 1000, MAX_FRAME_SECONDS);
+      lastTimeRef.current = now;
+      positionRef.current = Math.min(
+        Math.max(positionRef.current, currentTarget - MAX_LAG_CHARS),
+        currentTarget,
+      );
+      const backlog = currentTarget - positionRef.current;
       const velocity = Math.max(MIN_CHARS_PER_SECOND, backlog * CATCHUP_PER_SECOND);
-      positionRef.current = Math.min(target, positionRef.current + velocity * elapsed);
-      const done = positionRef.current >= target;
+      positionRef.current = Math.min(currentTarget, positionRef.current + velocity * elapsed);
+      const done = positionRef.current >= currentTarget;
       if (done || now - lastPaintRef.current >= STREAM_PAINT_INTERVAL_MS) {
         lastPaintRef.current = now;
         setShown(Math.floor(positionRef.current));
       }
-      if (!done) frame = requestAnimationFrame(tick);
+      if (!done) {
+        frameRef.current = requestAnimationFrame(tick);
+      } else {
+        frameRef.current = null;
+      }
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    frameRef.current = requestAnimationFrame(tick);
   }, [animate, target]);
+
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = null;
+      }
+    },
+    [],
+  );
 
   return animate ? content.slice(0, Math.min(shown, target)) : content;
 }
 
-function CodeBlock({ code, lang }: { readonly code: string; readonly lang?: string }) {
+function CodeBlock({
+  code,
+  lang,
+  streaming = false,
+}: {
+  readonly code: string;
+  readonly lang?: string;
+  readonly streaming?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
+  const { appearance } = useTheme();
+  const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
 
   const copy = () => {
     void navigator.clipboard.writeText(code).then(() => {
@@ -67,7 +112,7 @@ function CodeBlock({ code, lang }: { readonly code: string; readonly lang?: stri
   };
 
   return (
-    <div className="group/code relative my-3 overflow-hidden rounded-card bg-chrome/90 shadow-raised">
+    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90">
       <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
         <span className="font-mono text-meta text-fg-muted">{lang || "text"}</span>
         <button
@@ -75,55 +120,90 @@ function CodeBlock({ code, lang }: { readonly code: string; readonly lang?: stri
           onClick={copy}
           className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-meta text-fg-muted transition-colors hover:bg-fg/6 hover:text-fg"
         >
-          <Icon icon={copied ? Tick02Icon : Copy01Icon} className="size-3" />
+          <Icon icon={copied ? CheckIcon : CopyIcon} className="size-[0.8125rem]" />
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[0.84375rem] leading-[1.6] text-fg-secondary">
-        <code>{code}</code>
+      <pre className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
+        <code>
+          {tokens === null
+            ? code
+            : tokens.map((line, lineIdx) => (
+                <span key={lineIdx}>
+                  {line.map((tok, tokIdx) => (
+                    <span
+                      key={tokIdx}
+                      style={tok.color !== undefined ? { color: tok.color } : undefined}
+                    >
+                      {tok.content}
+                    </span>
+                  ))}
+                  {lineIdx < tokens.length - 1 ? "\n" : null}
+                </span>
+              ))}
+        </code>
       </pre>
     </div>
   );
 }
 
-const renderInline = (tokens: ReadonlyArray<Token> | undefined, keyPrefix: string): ReactNode => {
+const renderInline = (
+  tokens: ReadonlyArray<Token> | undefined,
+  keyPrefix: string,
+  linkify = true,
+): ReactNode => {
   if (!tokens || tokens.length === 0) return null;
   return tokens.map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
     switch (token.type) {
       case "text": {
         const t = token as Tokens.Text;
-        return t.tokens ? <span key={key}>{renderInline(t.tokens, key)}</span> : t.text;
+        if (t.tokens) return <span key={key}>{renderInline(t.tokens, key, linkify)}</span>;
+        return linkify ? renderEntityText(t.text, key) : t.text;
       }
       case "strong":
         return (
-          <strong key={key} className="font-bold text-fg">
-            {renderInline((token as Tokens.Strong).tokens, key)}
+          <strong key={key} className="font-semibold text-fg">
+            {renderInline((token as Tokens.Strong).tokens, key, linkify)}
           </strong>
         );
       case "em":
         return (
           <em key={key} className="italic">
-            {renderInline((token as Tokens.Em).tokens, key)}
+            {renderInline((token as Tokens.Em).tokens, key, linkify)}
           </em>
         );
       case "del":
         return (
           <del key={key} className="text-fg-muted line-through">
-            {renderInline((token as Tokens.Del).tokens, key)}
+            {renderInline((token as Tokens.Del).tokens, key, linkify)}
           </del>
         );
       case "codespan":
         return (
           <code
             key={key}
-            className="rounded-[0.3125rem] bg-fg/7 px-1.5 py-0.5 font-mono text-[0.84375rem] font-normal text-fg"
+            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg"
           >
             {(token as Tokens.Codespan).text}
           </code>
         );
       case "link": {
         const link = token as Tokens.Link;
+        const entity = linkify ? classifyLinkTarget(link.href, link.text) : null;
+        if (entity !== null) {
+          return (
+            <EntityLink
+              key={key}
+              entity={entity}
+              label={
+                hasCustomLabel(entity, link.text, link.href)
+                  ? renderInline(link.tokens, key, false)
+                  : undefined
+              }
+            />
+          );
+        }
         return (
           <a
             key={key}
@@ -132,7 +212,7 @@ const renderInline = (tokens: ReadonlyArray<Token> | undefined, keyPrefix: strin
             rel="noreferrer"
             className="text-input underline decoration-input/40 underline-offset-2 transition-colors hover:decoration-input"
           >
-            {renderInline(link.tokens, key)}
+            {renderInline(link.tokens, key, false)}
           </a>
         );
       }
@@ -144,7 +224,7 @@ const renderInline = (tokens: ReadonlyArray<Token> | undefined, keyPrefix: strin
   });
 };
 
-const renderBlock = (token: Token, key: string): ReactNode => {
+const renderBlock = (token: Token, key: string, streaming = false): ReactNode => {
   switch (token.type) {
     case "space":
       return null;
@@ -158,10 +238,10 @@ const renderBlock = (token: Token, key: string): ReactNode => {
       const h = token as Tokens.Heading;
       const sizeClass =
         h.depth === 1
-          ? "mt-5 mb-2 text-[1.125rem] font-bold tracking-tight text-fg"
+          ? "mt-5 mb-2 font-display text-[1.1875rem] font-medium tracking-tight text-fg"
           : h.depth === 2
-            ? "mt-4 mb-2 text-[1rem] font-bold tracking-tight text-fg"
-            : "mt-3.5 mb-1.5 text-[0.9375rem] font-bold text-fg";
+            ? "mt-4 mb-2 font-display text-[1.03125rem] font-medium tracking-tight text-fg"
+            : "mt-3.5 mb-1.5 text-[0.9375rem] font-medium text-fg";
       return (
         <div key={key} className={sizeClass}>
           {renderInline(h.tokens, key)}
@@ -170,7 +250,14 @@ const renderBlock = (token: Token, key: string): ReactNode => {
     }
     case "code": {
       const c = token as Tokens.Code;
-      return <CodeBlock key={key} code={c.text} {...(c.lang ? { lang: c.lang } : {})} />;
+      return (
+        <CodeBlock
+          key={key}
+          code={c.text}
+          streaming={streaming}
+          {...(c.lang ? { lang: c.lang } : {})}
+        />
+      );
     }
     case "blockquote":
       return (
@@ -178,7 +265,7 @@ const renderBlock = (token: Token, key: string): ReactNode => {
           key={key}
           className="my-3 border-l-2 border-edge-strong pl-3.5 text-fg-secondary"
         >
-          {renderBlocks((token as Tokens.Blockquote).tokens, key)}
+          {renderBlocks((token as Tokens.Blockquote).tokens, key, streaming)}
         </blockquote>
       );
     case "list": {
@@ -191,7 +278,7 @@ const renderBlock = (token: Token, key: string): ReactNode => {
         >
           {list.items.map((item, itemIdx) => (
             <li key={`${key}-li-${itemIdx}`} className="leading-[1.6] pl-0.5">
-              {renderBlocks(item.tokens, `${key}-li-${itemIdx}`)}
+              {renderBlocks(item.tokens, `${key}-li-${itemIdx}`, streaming)}
             </li>
           ))}
         </Tag>
@@ -245,17 +332,22 @@ const renderBlock = (token: Token, key: string): ReactNode => {
   }
 };
 
-const renderBlocks = (tokens: ReadonlyArray<Token>, keyPrefix: string): ReactNode =>
-  tokens.map((token, idx) => renderBlock(token, `${keyPrefix}-${idx}`));
+const renderBlocks = (
+  tokens: ReadonlyArray<Token>,
+  keyPrefix: string,
+  streaming = false,
+): ReactNode => tokens.map((token, idx) => renderBlock(token, `${keyPrefix}-${idx}`, streaming));
 
 const MarkdownBlock = memo(function MarkdownBlock({
   token,
   blockKey,
+  streaming = false,
 }: {
   readonly token: Token;
   readonly blockKey: string;
+  readonly streaming?: boolean;
 }) {
-  return renderBlock(token, blockKey);
+  return renderBlock(token, blockKey, streaming);
 });
 
 const getStreamCache = (cacheId: string): MarkdownStreamCache => {
@@ -286,7 +378,7 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
   const { settled, tail } = lexStreamingMarkdown(shown, cache);
 
   return (
-    <div className="text-[0.9375rem] leading-[1.65] font-medium text-fg">
+    <div className="text-[0.875rem] leading-[1.62] text-fg">
       {settled.map((token, idx) =>
         token.type === "space" ? null : (
           <MarkdownBlock key={`s-${idx}`} token={token} blockKey={`s-${idx}`} />
@@ -294,7 +386,7 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
       )}
       {tail.map((token, idx) =>
         token.type === "space" ? null : (
-          <MarkdownBlock key={`t-${idx}`} token={token} blockKey={`t-${idx}`} />
+          <MarkdownBlock key={`t-${idx}`} token={token} blockKey={`t-${idx}`} streaming />
         ),
       )}
     </div>
@@ -308,7 +400,7 @@ const StaticMarkdownBody = memo(function StaticMarkdownBody({
 }) {
   const tokens = marked.lexer(content);
   return (
-    <div className="text-[0.9375rem] leading-[1.65] font-medium text-fg">
+    <div className="text-[0.875rem] leading-[1.62] text-fg">
       {tokens.map((token, idx) =>
         token.type === "space" ? null : (
           <MarkdownBlock key={`m-${idx}`} token={token} blockKey={`m-${idx}`} />

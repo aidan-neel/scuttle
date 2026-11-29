@@ -1,5 +1,6 @@
 import type { Tone, VizComparisonBlock, VizComparisonItem } from "@scuttle/contracts";
 import { useState } from "react";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { applyVizFilter, statusTone, TONE_BADGE, TONE_DOT, type VizFilter } from "./vizModel.ts";
 
@@ -10,7 +11,49 @@ export interface StatusCount {
 }
 
 const CHIP =
-  "flex h-6 cursor-pointer items-center gap-1.5 rounded-chip px-2 text-meta outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus";
+  "relative flex h-6 cursor-pointer items-center gap-1.5 rounded-chip px-2 text-meta outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus";
+
+function VizComparisonChips({
+  chips,
+  activeKey,
+  onSelect,
+}: {
+  readonly chips: ReadonlyArray<{
+    readonly key: string | null;
+    readonly label: string;
+    readonly count: number;
+    readonly tone: Tone | null;
+  }>;
+  readonly activeKey: string | null;
+  readonly onSelect: (key: string | null) => void;
+}) {
+  return (
+    <div className="relative flex flex-wrap items-center gap-1">
+      <HorizontalSlidingIndicator activeKey={activeKey} className="rounded-chip bg-selected" />
+      {chips.map((chip) => {
+        const active = activeKey === chip.key;
+        return (
+          <button
+            key={chip.label}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(chip.key)}
+            className={cn(
+              CHIP,
+              active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+            )}
+          >
+            {chip.tone !== null && (
+              <span className={cn("relative z-10 size-1.5 rounded-full", TONE_DOT[chip.tone])} />
+            )}
+            <span className="relative z-10">{chip.label}</span>
+            <span className="relative z-10 text-fg-faint tabular-nums">{chip.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export const comparisonTag = (item: VizComparisonItem, key: string): string | undefined => {
   if (key === "status") return item.status;
@@ -131,7 +174,7 @@ function ItemList({
           type="button"
           aria-expanded={item.detail === undefined ? undefined : open === item.id}
           onClick={() => onToggle(item.id)}
-          className="flex cursor-default flex-col border-t border-line py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash-strong)"
+          className="flex cursor-pointer flex-col border-t border-line py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash-strong)"
         >
           <span className={cn(grid, "items-center")}>
             <span className="flex min-w-0 flex-col">
@@ -181,28 +224,11 @@ export function VizComparison({
             <h4 className="text-label font-medium text-fg">{block.title}</h4>
           )}
           {counts.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1">
-              {chips.map((chip) => (
-                <button
-                  key={chip.label}
-                  type="button"
-                  aria-pressed={status === chip.key}
-                  onClick={() => setStatus(status === chip.key ? null : chip.key)}
-                  className={cn(
-                    CHIP,
-                    status === chip.key
-                      ? "bg-selected text-fg"
-                      : "text-fg-muted hover:bg-(--wash) hover:text-fg",
-                  )}
-                >
-                  {chip.tone !== null && (
-                    <span className={cn("size-1.5 rounded-full", TONE_DOT[chip.tone])} />
-                  )}
-                  {chip.label}
-                  <span className="text-fg-faint tabular-nums">{chip.count}</span>
-                </button>
-              ))}
-            </div>
+            <VizComparisonChips
+              chips={chips}
+              activeKey={status}
+              onSelect={(key) => setStatus(status === key ? null : key)}
+            />
           )}
         </header>
       )}

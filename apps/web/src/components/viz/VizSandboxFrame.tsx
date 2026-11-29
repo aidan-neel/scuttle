@@ -56,7 +56,7 @@ const BASE_CSS = `
 html{color-scheme:dark}
 html[data-appearance="light"]{color-scheme:light}
 body{margin:0;padding:2px;background:transparent;color:var(--color-fg);font:14px/1.55 var(--font-sans,ui-sans-serif,system-ui,sans-serif);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
-h1,h2,h3,h4{margin:0 0 .5em;color:var(--color-fg);font-weight:600;line-height:1.3;letter-spacing:-.01em}
+h1,h2,h3,h4{margin:0 0 .5em;color:var(--color-fg);font-weight:500;line-height:1.3;letter-spacing:-.01em}
 h1{font-size:18px}h2{font-size:16px}h3,h4{font-size:14px}
 p{margin:0 0 .75em;color:var(--color-fg-secondary)}
 small,.muted{color:var(--color-fg-muted)}
@@ -65,7 +65,7 @@ code,pre,kbd{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5p
 code{padding:1px 4px;border-radius:var(--radius-chip,6px);background:var(--wash)}
 pre{margin:0 0 .75em;padding:10px 12px;border-radius:var(--radius-row,8px);background:var(--wash);overflow:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th{text-align:left;font-weight:500;color:var(--color-fg-muted);font-size:12px}
+th{text-align:left;font-weight:450;color:var(--color-fg-muted);font-size:12px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--color-line)}
 button,select,input{font:inherit;font-size:13px;color:var(--color-fg);background:var(--wash);border:0;border-radius:var(--radius-control,7px);padding:4px 10px;box-shadow:inset 0 0 0 1px var(--color-edge);outline:none}
 button{cursor:pointer}button:hover{background:var(--wash-strong)}

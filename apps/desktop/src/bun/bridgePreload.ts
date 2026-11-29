@@ -1,8 +1,12 @@
+import type { DesktopRuntimeState } from "@scuttle/contracts";
+
 export interface BridgePreloadOptions {
   readonly platform: "darwin" | "linux" | "win32";
   readonly appVersion: string;
   readonly serverUrl: string;
   readonly initialMaximized?: boolean;
+  readonly channel?: string;
+  readonly initialRuntimeState?: DesktopRuntimeState;
 }
 
 export const resolveDesktopPlatform = (raw: string): "darwin" | "linux" | "win32" => {
@@ -18,13 +22,48 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
     appVersion: options.appVersion,
     serverUrl: options.serverUrl,
   });
+  const initialUpdateState = JSON.stringify({
+    status: "idle",
+    currentVersion: options.appVersion,
+    channel: options.channel ?? "stable",
+    canAutoUpdate: false,
+  });
   const initialMaximized = options.initialMaximized === true;
+  const initialRuntimeState = JSON.stringify(
+    options.initialRuntimeState ?? {
+      mode: "local",
+      activeMode: "local",
+      preferredWslDistro: null,
+      activeWslDistro: null,
+      availableDistros: [],
+      wslAvailable: false,
+      switching: false,
+      error: null,
+    },
+  );
   return `(() => {
-    const info = Object.freeze(${payload});
+    const rawInfo = ${payload};
+    const resolvedServerUrl =
+      rawInfo.serverUrl &&
+      typeof window !== "undefined" &&
+      window.location &&
+      /^https?:$/i.test(window.location.protocol)
+        ? window.location.origin
+        : rawInfo.serverUrl;
+    const info = Object.freeze({ ...rawInfo, serverUrl: resolvedServerUrl });
     const zeroInsets = { top: 0, right: 0, bottom: 0, left: 0 };
     let windowState = { maximized: ${initialMaximized}, insets: zeroInsets };
+    let updateState = ${initialUpdateState};
+    let runtimeState = ${initialRuntimeState};
     let synced = false;
+    let updateSynced = false;
+    let runtimeSynced = ${options.initialRuntimeState !== undefined};
+    let reqSeq = 0;
     const listeners = new Set();
+    const updateListeners = new Set();
+    const runtimeListeners = new Set();
+    const voiceHotkeyListeners = new Set();
+    const pendingReplies = new Map();
 
     const clampInset = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
 
@@ -35,6 +74,26 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       }
       return false;
     };
+
+    const callHostRequest = (prefix, kind, payload, fallback, timeoutMs) => new Promise((resolve, reject) => {
+      const requestId = prefix + "-" + (++reqSeq);
+      const timer = setTimeout(() => {
+        pendingReplies.delete(requestId);
+        resolve(typeof fallback === "function" ? fallback() : fallback);
+      }, timeoutMs);
+      pendingReplies.set(requestId, {
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (err) => { clearTimeout(timer); reject(err); },
+        fallback,
+      });
+      if (!postToHost({ kind, requestId, ...payload })) {
+        clearTimeout(timer);
+        pendingReplies.delete(requestId);
+        resolve(typeof fallback === "function" ? fallback() : fallback);
+      }
+    });
+
+    const callUpdater = (kind) => callHostRequest("upd", kind, {}, () => updateState, 30000);
 
     Object.defineProperty(window, "__scuttleDesktopEmit", {
       value: (event) => {
@@ -71,6 +130,75 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
             try {
               listener(windowState);
             } catch {}
+          }
+          return;
+        }
+        if (event.kind === "update-state" && event.state && typeof event.state === "object") {
+          updateSynced = true;
+          updateState = event.state;
+          for (const listener of updateListeners) {
+            try {
+              listener(updateState);
+            } catch {}
+          }
+          return;
+        }
+        if (event.kind === "updater-reply" && typeof event.requestId === "string") {
+          const waiter = pendingReplies.get(event.requestId);
+          if (!waiter) return;
+          pendingReplies.delete(event.requestId);
+          if (typeof event.error === "string" && event.error.length > 0) {
+            waiter.reject(new Error(event.error));
+          } else {
+            if (event.state && typeof event.state === "object") {
+              updateSynced = true;
+              updateState = event.state;
+            }
+            waiter.resolve(event.state ?? updateState);
+          }
+          return;
+        }
+        if (event.kind === "voice-shortcut-reply" && typeof event.requestId === "string") {
+          const waiter = pendingReplies.get(event.requestId);
+          if (!waiter) return;
+          pendingReplies.delete(event.requestId);
+          if (typeof event.error === "string" && event.error.length > 0) {
+            waiter.reject(new Error(event.error));
+          } else {
+            waiter.resolve(event.result ?? { registered: false, accelerator: null });
+          }
+          return;
+        }
+        if (event.kind === "voice-hotkey" && event.event && typeof event.event === "object") {
+          for (const listener of voiceHotkeyListeners) {
+            try {
+              listener(event.event);
+            } catch {}
+          }
+          return;
+        }
+        if (event.kind === "runtime-state" && event.state && typeof event.state === "object") {
+          runtimeSynced = true;
+          runtimeState = event.state;
+          for (const listener of runtimeListeners) {
+            try {
+              listener(runtimeState);
+            } catch {}
+          }
+          return;
+        }
+        if (event.kind === "runtime-reply" && typeof event.requestId === "string") {
+          const waiter = pendingReplies.get(event.requestId);
+          if (!waiter) return;
+          pendingReplies.delete(event.requestId);
+          if (typeof event.error === "string" && event.error.length > 0) {
+            waiter.reject(new Error(event.error));
+          } else {
+            if (event.state && typeof event.state === "object") {
+              runtimeSynced = true;
+              runtimeState = event.state;
+            }
+            waiter.resolve(event.state ?? runtimeState);
           }
         }
       },
@@ -118,6 +246,79 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           }
           return () => {
             listeners.delete(listener);
+          };
+        },
+        getUpdateState: () => {
+          if (!updateSynced) {
+            postToHost({ kind: "updater.sync" });
+          }
+          return Promise.resolve(updateState);
+        },
+        checkForDesktopUpdate: () => callUpdater("updater.check"),
+        downloadDesktopUpdate: () => callUpdater("updater.download"),
+        applyDesktopUpdate: () => callUpdater("updater.apply").then(() => undefined),
+        onUpdateStateChange: (listener) => {
+          updateListeners.add(listener);
+          if (updateSynced) {
+            try {
+              listener(updateState);
+            } catch {}
+          } else {
+            postToHost({ kind: "updater.sync" });
+          }
+          return () => {
+            updateListeners.delete(listener);
+          };
+        },
+        setVoiceGlobalShortcut: (input) => {
+          const enabled = Boolean(input && input.enabled);
+          const accelerator = input && typeof input.accelerator === "string" ? input.accelerator : null;
+          return callHostRequest(
+            "voice",
+            "voice.setGlobalShortcut",
+            { enabled, accelerator },
+            { registered: false, accelerator: null },
+            10000,
+          );
+        },
+        onVoiceHotkey: (listener) => {
+          voiceHotkeyListeners.add(listener);
+          return () => {
+            voiceHotkeyListeners.delete(listener);
+          };
+        },
+        setVoiceHudState: (state) => {
+          postToHost({ kind: "voice.hud", state });
+          return Promise.resolve();
+        },
+        getRuntimeState: () => {
+          if (!runtimeSynced) {
+            postToHost({ kind: "runtime.sync" });
+          }
+          return Promise.resolve(runtimeState);
+        },
+        setRuntimePreference: (input) => {
+          const mode = input && input.mode === "wsl" ? "wsl" : "local";
+          const wslDistro = input && typeof input.wslDistro === "string" ? input.wslDistro : null;
+          return callHostRequest(
+            "rt",
+            "runtime.set",
+            { mode, wslDistro },
+            () => runtimeState,
+            60000,
+          );
+        },
+        onRuntimeStateChange: (listener) => {
+          runtimeListeners.add(listener);
+          if (runtimeSynced) {
+            try {
+              listener(runtimeState);
+            } catch {}
+          } else {
+            postToHost({ kind: "runtime.sync" });
+          }
+          return () => {
+            runtimeListeners.delete(listener);
           };
         },
       }),

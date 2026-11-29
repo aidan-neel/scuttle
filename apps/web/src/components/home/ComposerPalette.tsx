@@ -1,15 +1,19 @@
-import { ArrowLeft01Icon, ArrowRight01Icon, Folder01Icon } from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+import {
+  ChevronLeft as ChevronLeftIcon,
+  ChevronRight as ChevronRightIcon,
+  Folder as FolderIcon,
+} from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
 
 const SAMPLE_PALETTE_ITEMS: ReadonlyArray<PaletteItem> = [
-  { id: "sample-1", label: "apps", icon: Folder01Icon, drill: true, onSelect: () => {} },
-  { id: "sample-2", label: "packages", icon: Folder01Icon, drill: true, onSelect: () => {} },
-  { id: "sample-3", label: "scripts", icon: Folder01Icon, drill: true, onSelect: () => {} },
-  { id: "sample-4", label: "vendor", icon: Folder01Icon, drill: true, onSelect: () => {} },
+  { id: "sample-1", label: "apps", icon: FolderIcon, drill: true, onSelect: () => {} },
+  { id: "sample-2", label: "packages", icon: FolderIcon, drill: true, onSelect: () => {} },
+  { id: "sample-3", label: "scripts", icon: FolderIcon, drill: true, onSelect: () => {} },
+  { id: "sample-4", label: "vendor", icon: FolderIcon, drill: true, onSelect: () => {} },
 ];
 
 export interface PaletteItem {
@@ -17,7 +21,7 @@ export interface PaletteItem {
   readonly label: string;
   readonly description?: string;
   readonly hint?: string;
-  readonly icon?: IconSvgElement;
+  readonly icon?: UiIcon;
   readonly leading?: ReactNode;
   readonly drill?: boolean;
   readonly badge?: string;
@@ -76,7 +80,7 @@ export function ComposerPalette({
               onClick={content.onBack}
               className="flex size-5 cursor-pointer items-center justify-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg"
             >
-              <Icon icon={ArrowLeft01Icon} className="size-3.5" />
+              <Icon icon={ChevronLeftIcon} className="size-[0.9375rem]" />
             </button>
           )}
           <span className="min-w-0 truncate px-0.5 text-meta font-medium text-fg-muted">
@@ -91,7 +95,8 @@ export function ComposerPalette({
         className="min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain p-1"
       >
         {content.loading ? (
-          <Skeleton loading id="composer-palette" label={`Loading ${content.label.toLowerCase()}`}>
+          <Skeleton loading label={`Loading ${content.label.toLowerCase()}`}>
+            <span skullet-own="" hidden />
             {SAMPLE_PALETTE_ITEMS.map((item) => (
               <PaletteRow
                 key={item.id}
@@ -156,13 +161,15 @@ function PaletteRow({ id, item, active, onHover }: PaletteRowProps) {
       onMouseMove={active ? undefined : onHover}
       onClick={item.onSelect}
       className={cn(
-        "flex cursor-default items-center gap-2 rounded-chip px-2 text-label outline-none select-none",
+        "flex cursor-pointer items-center gap-2 rounded-chip px-2 text-label outline-none select-none",
         item.description === undefined ? "h-7" : "py-1.5",
         active ? "bg-(--wash) text-fg" : "text-fg-secondary",
       )}
     >
       {item.leading ??
-        (item.icon && <Icon icon={item.icon} className="size-3.5 shrink-0 text-fg-muted" />)}
+        (item.icon && (
+          <Icon icon={item.icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+        ))}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate leading-4">{item.label}</span>
         {item.description !== undefined && (
@@ -177,7 +184,9 @@ function PaletteRow({ id, item, active, onHover }: PaletteRowProps) {
       {item.hint !== undefined && (
         <span className="max-w-32 shrink-0 truncate text-meta text-fg-faint">{item.hint}</span>
       )}
-      {item.drill && <Icon icon={ArrowRight01Icon} className="size-3 shrink-0 text-fg-faint" />}
+      {item.drill && (
+        <Icon icon={ChevronRightIcon} className="size-[0.8125rem] shrink-0 text-fg-faint" />
+      )}
     </div>
   );
 }

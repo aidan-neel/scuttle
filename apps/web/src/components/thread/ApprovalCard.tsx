@@ -1,4 +1,4 @@
-import { HelpCircleIcon } from "@hugeicons/core-free-icons";
+import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -33,7 +33,7 @@ function PermissionCard({ approval, onRespond }: ApprovalCardProps) {
   return (
     <div className="my-4 rounded-card bg-panel p-4 shadow-raised">
       <div className="flex items-start gap-2.5">
-        <Icon icon={HelpCircleIcon} className="mt-0.5 size-4 shrink-0 text-input" />
+        <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="text-body font-medium text-fg">{approval.title}</div>
           {approval.description && (

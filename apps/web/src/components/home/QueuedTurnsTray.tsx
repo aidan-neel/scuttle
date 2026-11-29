@@ -1,9 +1,9 @@
 import {
-  Attachment01Icon,
-  Delete02Icon,
-  PencilEdit02Icon,
-  SteeringIcon,
-} from "@hugeicons/core-free-icons";
+  Paperclip as PaperclipIcon,
+  TrashTwo as TrashTwoIcon,
+  EditOne as EditOneIcon,
+  Navigation as NavigationIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { QueuedTurn, ThreadDetail } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -79,7 +79,7 @@ function QueuedTurnRow({
           <p className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
             {attachmentCount > 0 && (
               <span className="inline-flex items-center gap-1">
-                <Icon icon={Attachment01Icon} className="size-3" />
+                <Icon icon={PaperclipIcon} className="size-[0.8125rem]" />
                 {attachmentCount} {attachmentCount === 1 ? "attachment" : "attachments"}
               </span>
             )}
@@ -102,7 +102,7 @@ function QueuedTurnRow({
             title={running ? "Send into the active turn now" : "Move to the front of the queue"}
             className="active:scale-[0.97]"
           >
-            <Icon icon={SteeringIcon} />
+            <Icon icon={NavigationIcon} />
             {running ? "Steer now" : "Send next"}
           </Button>
           <Button
@@ -115,7 +115,7 @@ function QueuedTurnRow({
             onClick={onEdit}
             className="active:scale-[0.94]"
           >
-            <Icon icon={PencilEdit02Icon} />
+            <Icon icon={EditOneIcon} />
           </Button>
           <Button
             type="button"
@@ -127,7 +127,7 @@ function QueuedTurnRow({
             onClick={onRemove}
             className="hover:text-danger active:scale-[0.94]"
           >
-            <Icon icon={Delete02Icon} />
+            <Icon icon={TrashTwoIcon} />
           </Button>
         </div>
       )}

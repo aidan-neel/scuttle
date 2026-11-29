@@ -1,0 +1,351 @@
+import {
+  type CreateDesignArtboardInput,
+  type CreateDesignCommentInput,
+  type CreateDesignFileInput,
+  type CreateDesignPageInput,
+  type CreateExternalMcpServerInput,
+  type CreateScheduledTaskInput,
+  DesignArtboard,
+  DesignComment,
+  DesignExportResult,
+  DesignFile,
+  DesignFileDetail,
+  type DesignJsxFormat,
+  DesignJsxResult,
+  DesignPage,
+  DesignPresence,
+  DesignSelection,
+  DesignToken,
+  ExternalMcpServer,
+  type PreviewActionInput,
+  type PreviewAppearanceInput,
+  type PreviewEvaluateInput,
+  type PreviewNavigateInput,
+  type PreviewOpenInput,
+  type PreviewResizeInput,
+  PreviewSnapshot,
+  PreviewTab,
+  type PreviewWaitForInput,
+  type PrCiLogsInput,
+  PrCiLogsResult,
+  type PrReadInput,
+  PrSnapshot,
+  PrWatch,
+  ScheduledTask,
+  ScheduledTaskRun,
+  type SetDesignTextInput,
+  TestExternalMcpServerResult,
+  ThreadSearchResponse,
+  type UpdateDesignArtboardInput,
+  type UpdateDesignCommentInput,
+  type UpdateDesignSelectionInput,
+  type UpdateDesignStylesInput,
+  type UpdateExternalMcpServerInput,
+  type UpdateScheduledTaskInput,
+  type UpsertDesignTokensInput,
+  type WatchPrInput,
+  type WriteDesignHtmlInput,
+} from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { postJson, requestJson, requestVoid } from "./httpHelpers.ts";
+
+const decPreviewTabs = Schema.decodeUnknownEffect(Schema.Array(PreviewTab));
+const decPreviewTab = Schema.decodeUnknownEffect(PreviewTab);
+const decPreviewSnap = Schema.decodeUnknownEffect(PreviewSnapshot);
+const decPrWatches = Schema.decodeUnknownEffect(Schema.Array(PrWatch));
+const decPrWatch = Schema.decodeUnknownEffect(PrWatch);
+const decPrSnapshot = Schema.decodeUnknownEffect(PrSnapshot);
+const decPrCiLogs = Schema.decodeUnknownEffect(PrCiLogsResult);
+const decTasks = Schema.decodeUnknownEffect(Schema.Array(ScheduledTask));
+const decTask = Schema.decodeUnknownEffect(ScheduledTask);
+const decRun = Schema.decodeUnknownEffect(ScheduledTaskRun);
+const decRuns = Schema.decodeUnknownEffect(Schema.Array(ScheduledTaskRun));
+const decDesignFiles = Schema.decodeUnknownEffect(Schema.Array(DesignFile));
+const decDesignDetail = Schema.decodeUnknownEffect(DesignFileDetail);
+const decDesignPage = Schema.decodeUnknownEffect(DesignPage);
+const decDesignTokens = Schema.decodeUnknownEffect(Schema.Array(DesignToken));
+const decDesignArtboard = Schema.decodeUnknownEffect(DesignArtboard);
+const decDesignSelection = Schema.decodeUnknownEffect(DesignSelection);
+const decDesignExport = Schema.decodeUnknownEffect(DesignExportResult);
+const decDesignJsx = Schema.decodeUnknownEffect(DesignJsxResult);
+const decDesignComments = Schema.decodeUnknownEffect(Schema.Array(DesignComment));
+const decDesignComment = Schema.decodeUnknownEffect(DesignComment);
+const decDesignPresence = Schema.decodeUnknownEffect(Schema.NullOr(DesignPresence));
+const decMcpServers = Schema.decodeUnknownEffect(Schema.Array(ExternalMcpServer));
+const decMcpServer = Schema.decodeUnknownEffect(ExternalMcpServer);
+const decMcpTest = Schema.decodeUnknownEffect(TestExternalMcpServerResult);
+const decThreadSearch = Schema.decodeUnknownEffect(ThreadSearchResponse);
+const decUnknown = Schema.decodeUnknownEffect(Schema.Unknown);
+
+const patchJson = (body: unknown): RequestInit => ({
+  method: "PATCH",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const putJson = (body: unknown): RequestInit => ({
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export interface ScuttlePlatformApi {
+  readonly listPreviewTabs: (threadId?: string) => Promise<ReadonlyArray<PreviewTab>>;
+  readonly openPreviewTab: (input: PreviewOpenInput) => Promise<PreviewTab>;
+  readonly getPreviewTab: (tabId: string) => Promise<PreviewTab>;
+  readonly closePreviewTab: (tabId: string) => Promise<void>;
+  readonly navigatePreviewTab: (tabId: string, input: PreviewNavigateInput) => Promise<PreviewTab>;
+  readonly resizePreviewTab: (tabId: string, input: PreviewResizeInput) => Promise<PreviewTab>;
+  readonly setPreviewAppearance: (
+    tabId: string,
+    input: PreviewAppearanceInput,
+  ) => Promise<PreviewTab>;
+  readonly snapshotPreviewTab: (
+    tabId: string,
+    opts?: { readonly includeImage?: boolean },
+  ) => Promise<PreviewSnapshot>;
+  readonly actPreviewTab: (tabId: string, input: PreviewActionInput) => Promise<PreviewTab>;
+  readonly evaluatePreviewTab: (tabId: string, input: PreviewEvaluateInput) => Promise<unknown>;
+  readonly waitForPreviewTab: (tabId: string, input: PreviewWaitForInput) => Promise<PreviewTab>;
+  readonly previewScreenshotUrl: (tabId: string, revision: number) => string;
+
+  readonly listPrWatches: (threadId?: string) => Promise<ReadonlyArray<PrWatch>>;
+  readonly watchPr: (input: WatchPrInput) => Promise<PrWatch>;
+  readonly unwatchPr: (watchId: string) => Promise<void>;
+  readonly pollPrWatch: (watchId: string) => Promise<PrWatch>;
+  readonly readPr: (input: PrReadInput) => Promise<PrSnapshot>;
+  readonly getPrCiLogs: (input: PrCiLogsInput) => Promise<PrCiLogsResult>;
+  readonly rerunPrCi: (input: PrCiLogsInput) => Promise<unknown>;
+
+  readonly listScheduledTasks: (projectId?: string) => Promise<ReadonlyArray<ScheduledTask>>;
+  readonly createScheduledTask: (input: CreateScheduledTaskInput) => Promise<ScheduledTask>;
+  readonly updateScheduledTask: (
+    taskId: string,
+    input: UpdateScheduledTaskInput,
+  ) => Promise<ScheduledTask>;
+  readonly deleteScheduledTask: (taskId: string) => Promise<void>;
+  readonly runScheduledTaskNow: (taskId: string) => Promise<ScheduledTaskRun>;
+  readonly listScheduledTaskRuns: (taskId: string) => Promise<ReadonlyArray<ScheduledTaskRun>>;
+
+  readonly listDesignFiles: (filter?: {
+    readonly projectId?: string;
+    readonly threadId?: string;
+  }) => Promise<ReadonlyArray<DesignFile>>;
+  readonly createDesignFile: (input: CreateDesignFileInput) => Promise<DesignFileDetail>;
+  readonly getDesignFile: (fileId: string) => Promise<DesignFileDetail>;
+  readonly deleteDesignFile: (fileId: string) => Promise<void>;
+  readonly createDesignPage: (fileId: string, input: CreateDesignPageInput) => Promise<DesignPage>;
+  readonly upsertDesignTokens: (
+    fileId: string,
+    input: UpsertDesignTokensInput,
+  ) => Promise<ReadonlyArray<DesignToken>>;
+  readonly updateDesignSelection: (
+    fileId: string,
+    input: UpdateDesignSelectionInput,
+  ) => Promise<DesignSelection>;
+  readonly createDesignArtboard: (
+    fileId: string,
+    input: CreateDesignArtboardInput,
+  ) => Promise<DesignArtboard>;
+  readonly updateDesignArtboard: (
+    artboardId: string,
+    input: UpdateDesignArtboardInput,
+  ) => Promise<DesignArtboard>;
+  readonly deleteDesignArtboard: (artboardId: string) => Promise<void>;
+  readonly writeDesignHtml: (artboardId: string, input: WriteDesignHtmlInput) => Promise<unknown>;
+  readonly updateDesignStyles: (
+    artboardId: string,
+    input: UpdateDesignStylesInput,
+  ) => Promise<DesignArtboard>;
+  readonly setDesignText: (
+    artboardId: string,
+    input: SetDesignTextInput,
+  ) => Promise<DesignArtboard>;
+  readonly getDesignTree: (artboardId: string) => Promise<unknown>;
+  readonly getDesignJsx: (
+    artboardId: string,
+    opts?: { readonly format?: DesignJsxFormat; readonly includeNodeIds?: boolean },
+  ) => Promise<DesignJsxResult>;
+  readonly exportDesignArtboard: (
+    artboardId: string,
+    opts?: { readonly scale?: number; readonly nodeId?: string },
+  ) => Promise<DesignExportResult>;
+  readonly designScreenshotUrl: (artboardId: string, revision: string, scale?: number) => string;
+  readonly listDesignComments: (
+    fileId: string,
+    opts?: { readonly includeResolved?: boolean },
+  ) => Promise<ReadonlyArray<DesignComment>>;
+  readonly createDesignComment: (
+    fileId: string,
+    input: CreateDesignCommentInput,
+  ) => Promise<DesignComment>;
+  readonly updateDesignComment: (
+    commentId: string,
+    input: UpdateDesignCommentInput,
+  ) => Promise<DesignComment>;
+  readonly deleteDesignComment: (commentId: string) => Promise<void>;
+  readonly getDesignPresence: (threadId: string) => Promise<DesignPresence | null>;
+
+  readonly searchThreads: (
+    query: string,
+    opts?: { readonly projectId?: string; readonly limit?: number },
+  ) => Promise<ThreadSearchResponse>;
+
+  readonly listMcpServers: (projectId?: string) => Promise<ReadonlyArray<ExternalMcpServer>>;
+  readonly createMcpServer: (input: CreateExternalMcpServerInput) => Promise<ExternalMcpServer>;
+  readonly updateMcpServer: (
+    serverId: string,
+    input: UpdateExternalMcpServerInput,
+  ) => Promise<ExternalMcpServer>;
+  readonly deleteMcpServer: (serverId: string) => Promise<void>;
+  readonly testMcpServer: (serverId: string) => Promise<TestExternalMcpServerResult>;
+}
+
+export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
+  const json = <A>(
+    path: string,
+    init: RequestInit | undefined,
+    decode: (u: unknown) => Effect.Effect<A, unknown>,
+  ) => Effect.runPromise(requestJson(baseUrl, path, init, decode));
+  const empty = (path: string, init?: RequestInit) =>
+    Effect.runPromise(requestVoid(baseUrl, path, init));
+  const enc = encodeURIComponent;
+
+  return {
+    listPreviewTabs: (threadId) =>
+      json(
+        threadId ? `/api/preview/tabs?threadId=${enc(threadId)}` : "/api/preview/tabs",
+        undefined,
+        decPreviewTabs,
+      ),
+    openPreviewTab: (input) => json("/api/preview/tabs", postJson(input), decPreviewTab),
+    getPreviewTab: (tabId) => json(`/api/preview/tabs/${enc(tabId)}`, undefined, decPreviewTab),
+    closePreviewTab: (tabId) => empty(`/api/preview/tabs/${enc(tabId)}`, { method: "DELETE" }),
+    navigatePreviewTab: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/navigate`, postJson(input), decPreviewTab),
+    resizePreviewTab: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/resize`, postJson(input), decPreviewTab),
+    setPreviewAppearance: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/appearance`, postJson(input), decPreviewTab),
+    snapshotPreviewTab: (tabId, opts) =>
+      json(`/api/preview/tabs/${enc(tabId)}/snapshot`, postJson(opts ?? {}), decPreviewSnap),
+    actPreviewTab: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/action`, postJson(input), decPreviewTab),
+    evaluatePreviewTab: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/evaluate`, postJson(input), decUnknown),
+    waitForPreviewTab: (tabId, input) =>
+      json(`/api/preview/tabs/${enc(tabId)}/wait`, postJson(input), decPreviewTab),
+    previewScreenshotUrl: (tabId, revision) =>
+      `${baseUrl}/api/preview/tabs/${enc(tabId)}/screenshot?r=${revision}`,
+
+    listPrWatches: (threadId) =>
+      json(
+        threadId ? `/api/pr-watches?threadId=${enc(threadId)}` : "/api/pr-watches",
+        undefined,
+        decPrWatches,
+      ),
+    watchPr: (input) => json("/api/pr-watches", postJson(input), decPrWatch),
+    unwatchPr: (watchId) => empty(`/api/pr-watches/${enc(watchId)}`, { method: "DELETE" }),
+    pollPrWatch: (watchId) => json(`/api/pr-watches/${enc(watchId)}/poll`, postJson(), decPrWatch),
+    readPr: (input) => json("/api/pull-requests/read", postJson(input), decPrSnapshot),
+    getPrCiLogs: (input) => json("/api/pull-requests/ci-logs", postJson(input), decPrCiLogs),
+    rerunPrCi: (input) => json("/api/pull-requests/ci-rerun", postJson(input), decUnknown),
+
+    listScheduledTasks: (projectId) =>
+      json(
+        projectId ? `/api/schedules?projectId=${enc(projectId)}` : "/api/schedules",
+        undefined,
+        decTasks,
+      ),
+    createScheduledTask: (input) => json("/api/schedules", postJson(input), decTask),
+    updateScheduledTask: (taskId, input) =>
+      json(`/api/schedules/${enc(taskId)}`, patchJson(input), decTask),
+    deleteScheduledTask: (taskId) => empty(`/api/schedules/${enc(taskId)}`, { method: "DELETE" }),
+    runScheduledTaskNow: (taskId) => json(`/api/schedules/${enc(taskId)}/run`, postJson(), decRun),
+    listScheduledTaskRuns: (taskId) =>
+      json(`/api/schedules/${enc(taskId)}/runs`, undefined, decRuns),
+
+    listDesignFiles: (filter) => {
+      const qs = new URLSearchParams();
+      if (filter?.projectId) qs.set("projectId", filter.projectId);
+      if (filter?.threadId) qs.set("threadId", filter.threadId);
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return json(`/api/design/files${suffix}`, undefined, decDesignFiles);
+    },
+    createDesignFile: (input) => json("/api/design/files", postJson(input), decDesignDetail),
+    getDesignFile: (fileId) => json(`/api/design/files/${enc(fileId)}`, undefined, decDesignDetail),
+    deleteDesignFile: (fileId) => empty(`/api/design/files/${enc(fileId)}`, { method: "DELETE" }),
+    createDesignPage: (fileId, input) =>
+      json(`/api/design/files/${enc(fileId)}/pages`, postJson(input), decDesignPage),
+    upsertDesignTokens: (fileId, input) =>
+      json(`/api/design/files/${enc(fileId)}/tokens`, putJson(input), decDesignTokens),
+    updateDesignSelection: (fileId, input) =>
+      json(`/api/design/files/${enc(fileId)}/selection`, putJson(input), decDesignSelection),
+    createDesignArtboard: (fileId, input) =>
+      json(`/api/design/files/${enc(fileId)}/artboards`, postJson(input), decDesignArtboard),
+    updateDesignArtboard: (artboardId, input) =>
+      json(`/api/design/artboards/${enc(artboardId)}`, patchJson(input), decDesignArtboard),
+    deleteDesignArtboard: (artboardId) =>
+      empty(`/api/design/artboards/${enc(artboardId)}`, { method: "DELETE" }),
+    writeDesignHtml: (artboardId, input) =>
+      json(`/api/design/artboards/${enc(artboardId)}/write-html`, postJson(input), decUnknown),
+    updateDesignStyles: (artboardId, input) =>
+      json(`/api/design/artboards/${enc(artboardId)}/styles`, postJson(input), decDesignArtboard),
+    setDesignText: (artboardId, input) =>
+      json(`/api/design/artboards/${enc(artboardId)}/text`, postJson(input), decDesignArtboard),
+    getDesignTree: (artboardId) =>
+      json(`/api/design/artboards/${enc(artboardId)}/tree`, undefined, decUnknown),
+    getDesignJsx: (artboardId, opts) => {
+      const qs = new URLSearchParams();
+      if (opts?.format) qs.set("format", opts.format);
+      if (opts?.includeNodeIds !== undefined) qs.set("includeNodeIds", String(opts.includeNodeIds));
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return json(`/api/design/artboards/${enc(artboardId)}/jsx${suffix}`, undefined, decDesignJsx);
+    },
+    exportDesignArtboard: (artboardId, opts) =>
+      json(
+        `/api/design/artboards/${enc(artboardId)}/export`,
+        postJson(opts ?? {}),
+        decDesignExport,
+      ),
+    designScreenshotUrl: (artboardId, revision, scale = 1) =>
+      `${baseUrl}/api/design/artboards/${enc(artboardId)}/screenshot?scale=${scale}&r=${enc(revision)}`,
+    listDesignComments: (fileId, opts) => {
+      const suffix = opts?.includeResolved ? "?includeResolved=true" : "";
+      return json(
+        `/api/design/files/${enc(fileId)}/comments${suffix}`,
+        undefined,
+        decDesignComments,
+      );
+    },
+    createDesignComment: (fileId, input) =>
+      json(`/api/design/files/${enc(fileId)}/comments`, postJson(input), decDesignComment),
+    updateDesignComment: (commentId, input) =>
+      json(`/api/design/comments/${enc(commentId)}`, patchJson(input), decDesignComment),
+    deleteDesignComment: (commentId) =>
+      empty(`/api/design/comments/${enc(commentId)}`, { method: "DELETE" }),
+    getDesignPresence: (threadId) =>
+      json(`/api/design/presence?threadId=${enc(threadId)}`, undefined, decDesignPresence),
+
+    searchThreads: (query, opts) => {
+      const qs = new URLSearchParams({ q: query });
+      if (opts?.projectId) qs.set("projectId", opts.projectId);
+      if (opts?.limit !== undefined) qs.set("limit", String(opts.limit));
+      return json(`/api/threads/search?${qs.toString()}`, undefined, decThreadSearch);
+    },
+
+    listMcpServers: (projectId) =>
+      json(
+        projectId ? `/api/mcp-servers?projectId=${enc(projectId)}` : "/api/mcp-servers",
+        undefined,
+        decMcpServers,
+      ),
+    createMcpServer: (input) => json("/api/mcp-servers", postJson(input), decMcpServer),
+    updateMcpServer: (serverId, input) =>
+      json(`/api/mcp-servers/${enc(serverId)}`, patchJson(input), decMcpServer),
+    deleteMcpServer: (serverId) => empty(`/api/mcp-servers/${enc(serverId)}`, { method: "DELETE" }),
+    testMcpServer: (serverId) =>
+      json(`/api/mcp-servers/${enc(serverId)}/test`, postJson(), decMcpTest),
+  };
+};

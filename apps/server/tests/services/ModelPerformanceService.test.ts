@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import {
   computeTokensPerSecond,
   ensurePerformanceSchema,
@@ -440,8 +441,12 @@ describe("ModelPerformanceService", () => {
   it("works through Effect Layer wired with SqliteDatabase", async () => {
     const configLayer = ServerConfig.layer({ dbPath: ":memory:" });
     const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
-    const perfLayer = modelPerformanceLayer().pipe(Layer.provide(sqliteLayer));
-    const testLayer = Layer.mergeAll(configLayer, sqliteLayer, perfLayer);
+    const eventBusLayer = EventBus.layer;
+    const perfLayer = modelPerformanceLayer().pipe(
+      Layer.provide(sqliteLayer),
+      Layer.provide(eventBusLayer),
+    );
+    const testLayer = Layer.mergeAll(configLayer, sqliteLayer, eventBusLayer, perfLayer);
 
     const summary = await Effect.runPromise(
       Effect.gen(function* () {

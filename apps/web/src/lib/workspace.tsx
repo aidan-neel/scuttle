@@ -4,14 +4,7 @@ import {
   type ScuttleApiClient,
   type WsSupervisorHandle,
 } from "@scuttle/client-runtime";
-import type {
-  QueuedTurn,
-  SendTurnResult,
-  ServerPushEvent,
-  Thread,
-  ThreadDetail,
-  WorkspaceSnapshot,
-} from "@scuttle/contracts";
+import type { ServerPushEvent, Thread, ThreadDetail, WorkspaceSnapshot } from "@scuttle/contracts";
 import type { AgentId, ProjectId } from "@scuttle/shared/ids";
 import type * as Option from "effect/Option";
 import {
@@ -25,13 +18,22 @@ import {
 } from "react";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
+import { emitPlatformEvents } from "./platformEvents.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
+import { createTurnNotificationTracker } from "./turnNotifications.ts";
 import {
+  applySendTurnResult,
   createCachedLoader,
   decodeDelegation,
   decodeDelegationLinks,
   decodeThreadDelegations,
+  fetchDecodedJson,
   getCachedAgentDetail,
+  replaceThreadQueue,
+  sendTurnWithOptimism,
+  settleThreadOptimistic,
+  updateProviderOptimistic,
+  updateThreadOptimistic,
 } from "./workspaceLoaders.ts";
 import { createInitialWorkspaceState, type WorkspaceState } from "./workspaceReducer.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
@@ -93,21 +95,11 @@ const createWorkspaceController = (): WorkspaceController => {
     return url.replace(/\/+$/, "");
   };
 
-  async function fetchDecoded<A>(
+  const fetchDecoded = <A,>(
     path: string,
     decode: (input: unknown) => Option.Option<A>,
     init?: RequestInit,
-  ): Promise<A | null> {
-    try {
-      const base = await resolveBaseUrl();
-      const res = await fetch(`${base}${path}`, init);
-      if (!res.ok) return null;
-      const decoded = decode(await res.json());
-      return decoded._tag === "Some" ? decoded.value : null;
-    } catch {
-      return null;
-    }
-  }
+  ) => fetchDecodedJson(resolveBaseUrl, path, decode, init);
 
   const cachedLoader = <T, K extends string = string>(
     getCached: (state: WorkspaceState, key: K) => T | undefined,
@@ -158,29 +150,16 @@ const createWorkspaceController = (): WorkspaceController => {
     }
   };
 
-  const replaceQueue = (
-    threadId: string,
-    update: (queued: ReadonlyArray<QueuedTurn>) => ReadonlyArray<QueuedTurn>,
-  ) => {
-    const detail = store.getState().threadDetails[threadId];
-    if (detail === undefined) return;
-    dispatchPush({
-      kind: "queue.updated",
-      threadId: detail.thread.id,
-      queuedTurns: update(detail.queuedTurns ?? []),
-    });
-  };
+  const replaceQueue = (threadId: string, update: Parameters<typeof replaceThreadQueue>[3]) =>
+    replaceThreadQueue(store, dispatchPush, threadId, update);
 
-  const applyDispatchResult = (threadId: string, result: SendTurnResult) => {
-    if (result.kind === "queued") {
-      const item = result.queuedTurn;
-      replaceQueue(threadId, (queued) => [...queued.filter((q) => q.id !== item.id), item]);
-      return;
-    }
-    dispatchPush({ kind: "turn.upserted", turn: result.turn });
-  };
+  const applyDispatchResult = (
+    threadId: string,
+    result: Parameters<typeof applySendTurnResult>[3],
+  ) => applySendTurnResult(store, dispatchPush, threadId, result);
 
   const agentActions = createAgentActions(() => api, {
+    getIssues: () => store.getState().issues,
     onEvent: dispatchPush,
     onDetail: (detail) => {
       wsSupervisor?.flush();
@@ -313,11 +292,15 @@ const createWorkspaceController = (): WorkspaceController => {
       store.dispatch({ kind: "threadDetailLoaded", detail });
       return detail;
     },
-    sendTurn: async (threadId, input) => {
-      const result = await api.sendTurn(threadId, input);
-      applyDispatchResult(threadId, result);
-      return result;
-    },
+    sendTurn: (threadId, input) =>
+      sendTurnWithOptimism({
+        store,
+        threadId,
+        input,
+        dispatchPush,
+        applyResult: applyDispatchResult,
+        send: (id, payload) => api.sendTurn(id, payload),
+      }),
     rewindThread: async (threadId, input) => {
       const result = await api.rewindThread(threadId, input);
       const existing = store.getState().threadDetails[threadId];
@@ -349,24 +332,31 @@ const createWorkspaceController = (): WorkspaceController => {
       return result;
     },
     getPerformanceSummary: (query) => api.getPerformanceSummary(query),
+    updatePerformanceSettings: (input) => api.updatePerformanceSettings(input),
     rateModelRun: (input) => api.rateModelRun(input),
     deletePerformanceRun: (runId) => api.deletePerformanceRun(runId),
     interruptTurn: (threadId) => api.interruptTurn(threadId),
-    settleThread: async (threadId, settled) => {
-      const thread = await api.settleThread(threadId, { settled });
-      pushThread(thread);
-      return thread;
-    },
+    settleThread: (threadId, settled) =>
+      settleThreadOptimistic({
+        store,
+        threadId,
+        settled,
+        pushThread,
+        run: () => api.settleThread(threadId, { settled }),
+      }),
     compactThread: async (threadId, input) => {
       const result = await api.compactThread(threadId, input);
       pushThread(result.thread);
       return result;
     },
-    updateThread: async (threadId, input) => {
-      const thread = await api.updateThread(threadId, input);
-      pushThread(thread);
-      return thread;
-    },
+    updateThread: (threadId, input) =>
+      updateThreadOptimistic({
+        store,
+        threadId,
+        input,
+        pushThread,
+        run: () => api.updateThread(threadId, input),
+      }),
     deleteThread: (threadId) => api.deleteThread(threadId),
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
@@ -375,11 +365,14 @@ const createWorkspaceController = (): WorkspaceController => {
       for (const provider of providers) dispatchPush({ kind: "provider.updated", provider });
       return providers;
     },
-    updateProvider: async (providerId, patch) => {
-      const provider = await api.updateProvider(providerId, patch);
-      dispatchPush({ kind: "provider.updated", provider });
-      return provider;
-    },
+    updateProvider: (providerId, patch) =>
+      updateProviderOptimistic({
+        store,
+        providerId,
+        patch,
+        dispatchPush,
+        run: () => api.updateProvider(providerId, patch),
+      }),
     getSkillDetail: (id, file) => api.getSkillDetail(id, file),
     updateModelTiers: async (scope, config) => {
       const modelTiers = await api.updateModelTiers(scope, config);
@@ -393,12 +386,19 @@ const createWorkspaceController = (): WorkspaceController => {
     let active = true;
     let supervisor: WsSupervisorHandle | null = null;
     let sync: WorkspaceSyncController | null = null;
+    const notifications = createTurnNotificationTracker();
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       store.dispatch({ kind: "pushBatch", events });
+      emitPlatformEvents(events);
+      const st = store.getState();
+      notifications.handleEvents(events, {
+        activeThreadId: st.activeThreadId,
+        threads: st.threads,
+      });
       for (const event of events) {
         if (event.kind !== "thread.rewound") continue;
-        if (store.getState().threadDetails[event.threadId] === undefined) continue;
+        if (st.threadDetails[event.threadId] === undefined) continue;
         void actions.loadThreadDetail(event.threadId, { force: true }).catch(() => undefined);
       }
     };

@@ -1,4 +1,4 @@
-import { PlugSocketIcon } from "@hugeicons/core-free-icons";
+import { Zap as ZapIcon } from "@mynaui/icons-react";
 import type { ProviderKind } from "@scuttle/contracts";
 import { siClaude, siGithubcopilot } from "simple-icons";
 import antigravitySvg from "@/assets/antigravity.svg";
@@ -50,7 +50,7 @@ export function BrandLogo({ brand, className }: { brand: Brand; className?: stri
   if (brand === "acp-registry") {
     return (
       <Icon
-        icon={PlugSocketIcon}
+        icon={ZapIcon}
         label="ACP agent"
         className={cn("shrink-0 text-fg-secondary", className)}
       />

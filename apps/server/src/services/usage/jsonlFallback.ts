@@ -350,7 +350,8 @@ export const scanJsonlBatch = async (
       const proc = Bun.spawn([nativeBin, "scan-usage"], {
         stdin: new Blob([stdinPayload]),
         stdout: "pipe",
-        stderr: "pipe",
+        stderr: "ignore",
+        windowsHide: true,
       });
       const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
       if (exitCode === 0) {

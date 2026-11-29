@@ -59,7 +59,7 @@ export function ConfirmDialog({
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
     >
       <div className="flex flex-col gap-2 px-5 pt-5 pb-1">
-        <Dialog.Title className="text-title font-semibold tracking-[-0.01em] text-fg">
+        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
           {title}
         </Dialog.Title>
         <Dialog.Description className="text-label leading-5 text-fg-muted">

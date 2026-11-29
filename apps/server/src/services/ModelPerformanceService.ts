@@ -22,10 +22,13 @@ import {
   RecordMeasuredRunInput,
 } from "../../../../packages/contracts/src/performance.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import * as EventBus from "./EventBus.ts";
 import { estimateCostUsd } from "./usage/pricing.ts";
 
 export { computeTokensPerSecond, formatModelCategoryLine, formatPerformanceSummaryLines };
 export type { RunLookup };
+
+const PERF_TRACKING_META_KEY = "performance.tracking_enabled";
 
 export const ModelPerformanceErrorReason = Schema.Literals(["invalid", "not-found", "database"]);
 export type ModelPerformanceErrorReason = typeof ModelPerformanceErrorReason.Type;
@@ -68,7 +71,11 @@ const decodeInput = <A, I>(schema: Schema.Decoder<A, I>, raw: unknown) =>
   );
 
 export const ensurePerformanceSchema = (db: Database): void => {
-  db.run(`CREATE TABLE IF NOT EXISTS model_performance_runs (
+  db.run(`CREATE TABLE IF NOT EXISTS scuttle_meta (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS model_performance_runs (
     id TEXT PRIMARY KEY NOT NULL, provider_id TEXT NOT NULL, model TEXT NOT NULL,
     effort TEXT, thread_id TEXT, turn_id TEXT, delegation_id TEXT,
     duration_ms REAL NOT NULL DEFAULT 0, first_token_ms REAL,
@@ -81,6 +88,24 @@ export const ensurePerformanceSchema = (db: Database): void => {
   CREATE INDEX IF NOT EXISTS idx_model_perf_turn_id ON model_performance_runs(turn_id);
   CREATE INDEX IF NOT EXISTS idx_model_perf_delegation_id ON model_performance_runs(delegation_id);
   CREATE INDEX IF NOT EXISTS idx_model_perf_thread_id ON model_performance_runs(thread_id);`);
+};
+
+export const readPerformanceTrackingEnabled = (db: Database): boolean => {
+  try {
+    const row = db
+      .query<{ readonly value: string }, [string]>("SELECT value FROM scuttle_meta WHERE key = ?")
+      .get(PERF_TRACKING_META_KEY);
+    return row === null ? true : row.value !== "0" && row.value !== "false";
+  } catch {
+    return true;
+  }
+};
+
+const writePerformanceTrackingEnabled = (db: Database, enabled: boolean): boolean => {
+  db.query(
+    "INSERT INTO scuttle_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(PERF_TRACKING_META_KEY, enabled ? "1" : "0");
+  return enabled;
 };
 
 const rowToRun = (r: DbPerfRow): ModelPerfRun => {
@@ -289,6 +314,7 @@ const buildSummarySync = (
   db: Database,
   query: ModelPerfQueryInput,
   nowMs: number,
+  trackingEnabled: boolean,
 ): ModelPerformanceSummary => {
   const days = Math.floor(query.days ?? 30);
   const limit = Math.floor(query.limit ?? 50);
@@ -331,6 +357,7 @@ const buildSummarySync = (
   const base: ModelPerformanceSummary = {
     generatedAt: new Date(nowMs).toISOString(),
     days,
+    trackingEnabled,
     categories: [...categories].sort((a, b) => a.localeCompare(b)),
     overall: [...overallMap].map(([k, g]) => aggregateStats(`${k}\0all`, g)).sort(compareStats),
     byCategory: [...catMap].map(([k, g]) => aggregateStats(k, g)).sort(compareStats),
@@ -341,10 +368,14 @@ const buildSummarySync = (
 
 export const makeModelPerformanceService = (
   db: Database,
-  options?: { readonly now?: () => number },
+  options?: {
+    readonly now?: () => number;
+    readonly eventBus?: EventBus.EventBus["Service"];
+  },
 ) => {
   ensurePerformanceSchema(db);
   const nowFn = options?.now ?? (() => Date.now());
+  let trackingEnabled = readPerformanceTrackingEnabled(db);
   const fnDb = <A extends ReadonlyArray<unknown>, R>(op: string, f: (...args: A) => R) =>
     Effect.fn(`ModelPerformanceService.${op}`)((...args: A) => tryDb(op, () => f(...args)));
   const runWith = <A, I, R>(
@@ -354,11 +385,36 @@ export const makeModelPerformanceService = (
     f: (a: A) => R,
   ) => Effect.flatMap(decodeInput(schema, raw), (a) => tryDb(op, () => f(a)));
   return {
+    isTrackingEnabledSync: () => trackingEnabled,
+    getSettings: Effect.fn("ModelPerformanceService.getSettings")(() =>
+      Effect.succeed({ trackingEnabled }),
+    ),
+    setTrackingEnabled: Effect.fn("ModelPerformanceService.setTrackingEnabled")(
+      (enabled: boolean) =>
+        tryDb("setTrackingEnabled", () => {
+          trackingEnabled = writePerformanceTrackingEnabled(db, enabled);
+          options?.eventBus?.publishSync({
+            kind: "perf.settings.updated",
+            trackingEnabled,
+          });
+          return { trackingEnabled };
+        }),
+    ),
     recordMeasuredRun: Effect.fn("ModelPerformanceService.recordMeasuredRun")(
       (raw: RecordMeasuredRunInput) =>
         runWith("recordMeasuredRun", RecordMeasuredRunInput, raw, (i) =>
           upsertMeasuredRunSync(db, i, new Date(nowFn()).toISOString()),
         ),
+    ),
+    recordMeasuredRunIfEnabled: Effect.fn("ModelPerformanceService.recordMeasuredRunIfEnabled")(
+      function* (
+        raw: RecordMeasuredRunInput,
+      ): Effect.fn.Return<ModelPerfRun | null, ModelPerformanceServiceError> {
+        if (!trackingEnabled) return null;
+        return yield* runWith("recordMeasuredRun", RecordMeasuredRunInput, raw, (i) =>
+          upsertMeasuredRunSync(db, i, new Date(nowFn()).toISOString()),
+        );
+      },
     ),
     rateRun: Effect.fn("ModelPerformanceService.rateRun")(function* (rawInput: RateModelRunInput) {
       const input = yield* decodeInput(RateModelRunInput, rawInput);
@@ -381,7 +437,7 @@ export const makeModelPerformanceService = (
     }),
     querySummary: Effect.fn("ModelPerformanceService.querySummary")((raw?: ModelPerfQueryInput) =>
       runWith("querySummary", ModelPerfQueryInput, raw ?? {}, (q) =>
-        buildSummarySync(db, q, nowFn()),
+        buildSummarySync(db, q, nowFn(), trackingEnabled),
       ),
     ),
     getRunByTurnOrDelegation: fnDb("getRunByTurnOrDelegation", (lookup: RunLookup) => {
@@ -412,6 +468,10 @@ export class ModelPerformanceService extends Context.Service<
 export const layer = (options?: { readonly now?: () => number }) =>
   Layer.effect(
     ModelPerformanceService,
-    Effect.map(Sqlite.SqliteDatabase, ({ db }) => makeModelPerformanceService(db, options)),
+    Effect.gen(function* () {
+      const { db } = yield* Sqlite.SqliteDatabase;
+      const eventBus = yield* EventBus.EventBus;
+      return makeModelPerformanceService(db, { ...options, eventBus });
+    }),
   );
 export const liveLayer = layer();

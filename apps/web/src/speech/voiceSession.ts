@@ -1,0 +1,79 @@
+import { openSpeechStream, type SpeechStreamHandle } from "@scuttle/client-runtime";
+import {
+  SPEECH_SAMPLE_RATE,
+  SPEECH_STREAM_MAX_QUEUED_BYTES,
+  type SpeechTranscriptionOptions,
+} from "@scuttle/contracts";
+import { startPcmCapture } from "./browserPcmCapture.ts";
+import { concatPcm } from "./pcmResampler.ts";
+import { getSpeechApi, getSpeechBaseUrl } from "./speechClient.ts";
+
+const MIN_SPEECH_SAMPLES = SPEECH_SAMPLE_RATE / 5;
+const MAX_SPEECH_SAMPLES = SPEECH_STREAM_MAX_QUEUED_BYTES / Float32Array.BYTES_PER_ELEMENT;
+
+export interface VoiceSessionInput {
+  readonly options: SpeechTranscriptionOptions;
+  readonly microphoneId: string;
+  readonly stream: boolean;
+  readonly onLevel: (level: number, elapsedMs: number) => void;
+  readonly onPreview: (text: string) => void;
+  readonly onLimit: () => void;
+}
+
+export interface VoiceSession {
+  readonly finish: () => Promise<string>;
+  readonly cancel: () => void;
+}
+
+export async function startVoiceSession(input: VoiceSessionInput): Promise<VoiceSession> {
+  const chunks: Float32Array<ArrayBuffer>[] = [];
+  let stream: SpeechStreamHandle | null = null;
+  let streamFailed = false;
+  if (input.stream) {
+    stream = openSpeechStream({
+      baseUrl: await getSpeechBaseUrl(),
+      options: input.options,
+      onUpdate: (text) => input.onPreview(text ? `${text.committed}${text.tentative}`.trim() : ""),
+    });
+    stream.ready.catch(() => {
+      streamFailed = true;
+    });
+  }
+  const capture = await startPcmCapture({
+    microphoneId: input.microphoneId,
+    onChunk: (pcm) => {
+      chunks.push(pcm);
+      if (!streamFailed) stream?.sendPcm(pcm);
+    },
+    onLevel: input.onLevel,
+    onLimit: input.onLimit,
+  }).catch((error: unknown) => {
+    stream?.cancel();
+    throw error;
+  });
+
+  const transcribeBuffered = async () => {
+    const pcm = concatPcm(chunks).subarray(0, MAX_SPEECH_SAMPLES);
+    if (pcm.length < MIN_SPEECH_SAMPLES) return "";
+    const api = await getSpeechApi();
+    return (await api.transcribe(pcm, input.options)).text;
+  };
+
+  return {
+    finish: async () => {
+      await capture.stop();
+      if (stream !== null && !streamFailed) {
+        try {
+          return await stream.finish();
+        } catch {
+          streamFailed = true;
+        }
+      }
+      return transcribeBuffered();
+    },
+    cancel: () => {
+      capture.cancel();
+      stream?.cancel();
+    },
+  };
+}

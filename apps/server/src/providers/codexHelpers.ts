@@ -1,6 +1,7 @@
 import type {
   ApprovalOption,
   EffortLevel,
+  ExternalMcpServer,
   ProviderModel,
   RuntimeMode,
   UserInputQuestion,
@@ -87,7 +88,12 @@ export const runCodexProbeWithEnv = async (
   env: Record<string, string>,
 ) => {
   try {
-    const proc = Bun.spawn([command, ...args], { stdout: "pipe", stderr: "pipe", env });
+    const proc = Bun.spawn([command, ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env,
+      windowsHide: true,
+    });
     const timer = setTimeout(() => {
       try {
         proc.kill("SIGKILL");
@@ -120,18 +126,36 @@ export const buildCodexTurnInput = (
   })),
 ];
 
-export const buildCodexMcpConfig = (mcpServer: HarnessTurnInput["mcpServer"]) =>
-  mcpServer
-    ? {
-        config: {
-          "mcp_servers.scuttle": {
-            url: mcpServer.url,
-            http_headers: { Authorization: mcpServer.authorizationHeader },
-            tool_timeout_sec: 3900,
-          },
-        },
-      }
-    : {};
+export const buildCodexMcpConfig = (
+  mcpServer: HarnessTurnInput["mcpServer"],
+  externalMcpServers?: ReadonlyArray<ExternalMcpServer>,
+) => {
+  const config: Record<string, Record<string, unknown>> = {};
+  if (mcpServer) {
+    config["mcp_servers.scuttle"] = {
+      url: mcpServer.url,
+      http_headers: { Authorization: mcpServer.authorizationHeader },
+      tool_timeout_sec: 3900,
+    };
+  }
+  for (const srv of externalMcpServers ?? []) {
+    if (!srv.enabled || srv.name.toLowerCase() === "scuttle") continue;
+    const key = `mcp_servers.${srv.name}`;
+    if (srv.transport === "http" && srv.url) {
+      config[key] = {
+        url: srv.url,
+        ...(Object.keys(srv.headers).length > 0 ? { http_headers: srv.headers } : {}),
+      };
+    } else if (srv.transport === "stdio" && srv.command) {
+      config[key] = {
+        command: srv.command,
+        args: [...srv.args],
+        ...(Object.keys(srv.env).length > 0 ? { env: srv.env } : {}),
+      };
+    }
+  }
+  return Object.keys(config).length > 0 ? { config } : {};
+};
 
 export const parseCodexUserInputQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
   if (!Array.isArray(raw)) return [];

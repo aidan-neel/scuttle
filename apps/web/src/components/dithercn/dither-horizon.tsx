@@ -25,7 +25,7 @@ const LazyDitherShader = lazy(() =>
 );
 
 export function DitherHorizon({
-  intensity = 0.72,
+  intensity = 0.55,
   preset,
   palette,
   matrix,
@@ -53,7 +53,7 @@ export function DitherHorizon({
     }
   }, [activePreset.id, preset]);
 
-  const resolvedPalette = palette ?? theme.ditherPalette ?? activePreset.palette;
+  const resolvedPalette = palette ?? theme.ditherPalette;
   const resolvedMatrix = matrix ?? activePreset.matrix;
   const resolvedCell = cell ?? activePreset.cell;
   const resolvedSpeed = speed ?? activePreset.speed;

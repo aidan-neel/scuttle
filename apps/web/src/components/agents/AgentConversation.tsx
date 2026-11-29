@@ -6,7 +6,7 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import {
   Composer,
@@ -36,6 +36,7 @@ import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { easeOut } from "@/lib/motion.ts";
+import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useTask } from "./useTask.ts";
 
@@ -60,6 +61,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
+  useWheelScrollGuard(scrollRef);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
   const introTask = useTask();
@@ -128,12 +130,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
-
-  const needsPurpose = !isRunning && agent.purpose.trim().length === 0;
-
-  const focusComposer = () => {
-    document.getElementById(composerId)?.focus();
-  };
 
   const handleSubmit = async (payload: ComposerSubmitPayload): Promise<ComposerSubmitOutcome> => {
     setSubmitError(null);
@@ -205,7 +201,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
         )}
         <div
           ref={scrollRef}
-          className="flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+          className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <div className="mx-auto flex w-full max-w-composer flex-col">
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
@@ -215,7 +211,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 size="xl"
                 className="size-16 rounded-dialog"
               />
-              <h2 className="mt-3 text-[1.4375rem] leading-tight font-semibold tracking-tight text-fg">
+              <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                 {agent.name}
               </h2>
               <div className="mt-2 flex items-center justify-center gap-4 text-label">
@@ -267,37 +263,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onRewind={isRunning ? undefined : rewind.requestRewind}
               onRespondApproval={respondApproval}
             />
-
-            <AnimatePresence initial={false}>
-              {needsPurpose && (
-                <motion.div
-                  key="waiting-prompt"
-                  initial={{ opacity: 0, y: 4, height: 0 }}
-                  animate={{ opacity: 1, y: 0, height: "auto" }}
-                  exit={{ opacity: 0, y: -4, height: 0 }}
-                  transition={{ duration: 0.22, ease: easeOut }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-8 text-center text-label text-fg-muted">
-                    <DotSpinner variant="thinking" label="Waiting" className="text-fg-muted" />
-                    <span>Waiting on</span>
-                    <button
-                      type="button"
-                      onClick={focusComposer}
-                      className="cursor-pointer text-input outline-none hover:underline focus-visible:shadow-focus"
-                    >
-                      you to tell {agent.name} its purpose and the first piece of work
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
         </div>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-canvas via-canvas/80 to-transparent"
-        />
         <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
       </motion.div>
 

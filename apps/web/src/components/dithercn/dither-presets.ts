@@ -1,4 +1,4 @@
-import type { DitherMatrix, DitherPalette } from "@/lib/dither";
+import type { DitherMatrix } from "@/lib/dither";
 
 export type DitherPresetMatrix = Extract<DitherMatrix, "blue-noise" | "bayer4" | "bayer8">;
 
@@ -16,7 +16,6 @@ export interface DitherPreset {
   readonly id: DitherPresetId;
   readonly name: string;
   readonly field: string;
-  readonly palette: DitherPalette;
   readonly matrix: DitherPresetMatrix;
   readonly cell: number;
   readonly speed: number;
@@ -39,7 +38,6 @@ const TIDE_HORIZON: DitherPreset = {
   cell: 2,
   speed: 0.26,
   stillTime: 4.2,
-  palette: ["#121213", "#171f2e", "#233654", "#375787"],
   field: `${REVEAL_HELPER}
 float field(vec2 uv, vec2 res, float t) {
   float aspect = res.x / max(res.y, 1.0);
@@ -81,7 +79,6 @@ const AURORA_CURTAINS: DitherPreset = {
   cell: 2,
   speed: 0.24,
   stillTime: 4.5,
-  palette: ["#121213", "#142228", "#1d404d", "#336f7d"],
   field: `${REVEAL_HELPER}
 float field(vec2 uv, vec2 res, float t) {
   float aspect = res.x / max(res.y, 1.0);
@@ -120,7 +117,6 @@ const CAUSTIC_RIPPLES: DitherPreset = {
   cell: 2,
   speed: 0.18,
   stillTime: 5.0,
-  palette: ["#121213", "#1c1a2b", "#2f2a4c", "#4f477d"],
   field: `${REVEAL_HELPER}
 float field(vec2 uv, vec2 res, float t) {
   float aspect = res.x / max(res.y, 1.0);
@@ -166,7 +162,6 @@ const ORBITAL_DRIFT: DitherPreset = {
   cell: 2,
   speed: 0.26,
   stillTime: 3.8,
-  palette: ["#121213", "#181f2d", "#283956", "#46628c"],
   field: `${REVEAL_HELPER}
 float field(vec2 uv, vec2 res, float t) {
   float aspect = res.x / max(res.y, 1.0);
@@ -210,7 +205,6 @@ const TOPO_CONTOURS: DitherPreset = {
   cell: 2,
   speed: 0.3,
   stillTime: 4.0,
-  palette: ["#121213", "#201c19", "#3c2f23", "#6b5137"],
   field: `${REVEAL_HELPER}
 float field(vec2 uv, vec2 res, float t) {
   float aspect = res.x / max(res.y, 1.0);

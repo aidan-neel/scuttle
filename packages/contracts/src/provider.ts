@@ -14,6 +14,14 @@ export type ProviderKind = typeof ProviderKind.Type;
 export const AcpDistributionKind = Schema.Literals(["binary", "npx", "uvx"]);
 export type AcpDistributionKind = typeof AcpDistributionKind.Type;
 
+export const AntigravityAuthMethod = Schema.Literals([
+  "oauth-personal",
+  "gemini-api-key",
+  "agent-platform",
+  "oauth-business",
+]);
+export type AntigravityAuthMethod = typeof AntigravityAuthMethod.Type;
+
 export const ProviderStatusKind = Schema.Literals([
   "probing",
   "ready",
@@ -53,6 +61,7 @@ export const ProviderConfig = Schema.Struct({
   homePath: Schema.optionalKey(Schema.String),
   shadowHomePath: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  authMethod: Schema.optionalKey(AntigravityAuthMethod),
   acpAgentId: Schema.optionalKey(Schema.String),
   acpVersion: Schema.optionalKey(Schema.String),
   acpDistribution: Schema.optionalKey(AcpDistributionKind),
@@ -70,6 +79,7 @@ export const ProviderConfigPatch = Schema.Struct({
   homePath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   shadowHomePath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   env: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  authMethod: Schema.optionalKey(Schema.NullOr(AntigravityAuthMethod)),
 });
 export type ProviderConfigPatch = typeof ProviderConfigPatch.Type;
 
@@ -83,6 +93,7 @@ export const CreateProviderInstanceInput = Schema.Struct({
   homePath: Schema.optionalKey(Schema.String),
   shadowHomePath: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  authMethod: Schema.optionalKey(AntigravityAuthMethod),
   binaryPath: Schema.optionalKey(Schema.String),
   launchArgs: Schema.optionalKey(Schema.String),
   acpAgentId: Schema.optionalKey(Schema.String),
@@ -127,6 +138,7 @@ export const ProviderSnapshot = Schema.Struct({
   homePath: Schema.optionalKey(Schema.String),
   shadowHomePath: Schema.optionalKey(Schema.String),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  authMethod: Schema.optionalKey(AntigravityAuthMethod),
   acpAgentId: Schema.optionalKey(Schema.String),
   acpVersion: Schema.optionalKey(Schema.String),
   acpDistribution: Schema.optionalKey(AcpDistributionKind),

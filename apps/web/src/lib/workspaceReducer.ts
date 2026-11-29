@@ -43,6 +43,7 @@ import {
   queuePendingDelta,
   threadIdOfExtrasEvent,
   touchThreadDetail,
+  upsertTurnWithOptimisticCleanup,
 } from "./threadDetailReducer.ts";
 
 export interface WorkspaceState extends AgentSlice {
@@ -227,7 +228,7 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
     case "turn.upserted": {
       const detail = state.threadDetails[event.turn.threadId];
       if (!detail) return state;
-      const turns = upsertById(detail.turns, event.turn, false);
+      const turns = upsertTurnWithOptimisticCleanup(detail.turns, event.turn);
       return {
         ...state,
         threadDetails: touchThreadDetail(
@@ -271,6 +272,7 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
     case "modelTiers.updated":
       return { ...state, modelTiers: event.modelTiers };
     case "perf.recorded":
+    case "perf.settings.updated":
       return { ...state, perfRevision: state.perfRevision + 1 };
     default: {
       const threadId = threadIdOfExtrasEvent(event);

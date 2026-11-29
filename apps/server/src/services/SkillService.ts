@@ -8,7 +8,7 @@ import * as ServerConfig from "../config.ts";
 
 export const SKILL_COMMAND_PREFIX = "/scuttle:";
 
-const INVOCATION_RE = /^\/(?:scuttle|skuttle):([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
+const INVOCATION_RE = /^(?:\/(?:(?:scuttle|skuttle):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
 
 const unquoteYaml = (value: string): string => {
   const trimmed = value.trim();

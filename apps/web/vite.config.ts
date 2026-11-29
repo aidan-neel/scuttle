@@ -1,3 +1,5 @@
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -5,12 +7,31 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 const serverTarget = process.env.SCUTTLE_SERVER_PROXY_TARGET ?? "http://127.0.0.1:4310";
+const webPkg = JSON.parse(
+  NodeFS.readFileSync(fileURLToPath(new URL("./package.json", import.meta.url)), "utf8"),
+) as { readonly version?: string };
+const webVersion = typeof webPkg.version === "string" ? webPkg.version : "0.1.0";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  define: {
+    __SCUTTLE_WEB_VERSION__: JSON.stringify(webVersion),
+    __SCUTTLE_WEB_BUILD_ID__: JSON.stringify(
+      command === "build"
+        ? NodeCrypto.createHash("sha256")
+            .update(`${webVersion}:${Date.now()}`)
+            .digest("hex")
+            .slice(0, 12)
+        : "dev",
+    ),
+  },
   plugins: [
     tanstackRouter({
       target: "react",
       autoCodeSplitting: true,
+      codeSplittingOptions: {
+        defaultBehavior: [["component"], ["errorComponent"], ["notFoundComponent"]],
+        splitBehavior: ({ routeId }) => (routeId === "/" ? [] : undefined),
+      },
     }),
     react({ compiler: true }),
     tailwindcss(),
@@ -45,8 +66,7 @@ export default defineConfig({
       "@base-ui/react/popover",
       "@base-ui/react/switch",
       "@base-ui/react/tabs",
-      "@hugeicons/react",
-      "@hugeicons/core-free-icons",
+      "@mynaui/icons-react",
       "lexical",
       "@lexical/react/LexicalComposer",
       "@lexical/react/LexicalComposerContext",
@@ -111,4 +131,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

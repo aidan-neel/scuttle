@@ -25,7 +25,7 @@ export function DotSpinner({ variant, label, className }: DotSpinnerProps) {
       viewBox="0 0 16 16"
       fill="none"
       className={cn(
-        "size-3.5 shrink-0",
+        "size-[0.9375rem] shrink-0",
         software ? undefined : "animate-spinner motion-reduce:animate-none",
         className,
       )}

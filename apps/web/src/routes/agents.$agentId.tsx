@@ -1,4 +1,7 @@
-import { AlertCircleIcon, HelpCircleIcon } from "@hugeicons/core-free-icons";
+import {
+  DangerCircle as DangerCircleIcon,
+  QuestionCircle as QuestionCircleIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import { isAgentId } from "@scuttle/shared/ids";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -9,17 +12,32 @@ import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentCostPopover } from "@/components/agents/AgentCostPopover.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
+import {
+  SidePaneHeaderButtons,
+  ThreadSidePane,
+  useThreadSidePane,
+} from "@/components/thread/ThreadSidePane.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { ConversationPageSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import {
+  ConversationPageSkeleton,
+  RoutePendingSkeleton,
+} from "@/components/ui/SkeletonSamples.tsx";
 import { formatAgentWorkingLabel, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import { cn } from "@/lib/utils.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/agents/$agentId")({
+  pendingMs: 0,
+  pendingMinMs: 0,
+  pendingComponent: RoutePendingSkeleton,
   component: AgentPage,
 });
+
+const STATUS_BADGE_CLASS =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-label font-medium";
 
 type LoadState =
   | { readonly kind: "loading" }
@@ -48,12 +66,14 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     detail !== undefined &&
     workEpoch === syncEpoch &&
     detailEpoch === syncEpoch;
-  const { loadAgentDetail, updateAgent, deleteAgent, setActiveThread } = useWorkspaceActions();
+  const { loadAgentDetail, updateAgent, deleteAgent, setActiveThread, sendAgentTurn } =
+    useWorkspaceActions();
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const sidePane = useThreadSidePane(primaryThreadId ?? "");
 
   useEffect(() => {
     if (!isAgentId(agentId)) {
@@ -114,70 +134,101 @@ function AgentView({ agentId }: { readonly agentId: string }) {
       : null;
 
   return (
-    <Skeleton loading={isLoading} id="agent-page" label="Loading agent" className="skullet-fill">
+    <Skeleton loading={isLoading} label="Loading agent" className="skullet-fill">
       {isLoading ? (
-        <ConversationPageSkeleton showBreadcrumb={false} />
+        <ConversationPageSkeleton
+          showBreadcrumb={false}
+          header={
+            agent !== undefined
+              ? { name: agent.name, identiconStyle: agent.identiconStyle }
+              : "placeholder"
+          }
+          footer={
+            agent !== undefined
+              ? { runtime: agent.runtime, modelLabel: agent.modelSelection.model }
+              : undefined
+          }
+        />
       ) : (
-        <section className="relative flex min-h-0 flex-1 flex-col">
-          <WorkspaceHeaderActions>
-            {activityStatus?.kind === "working" && (
-              <span
-                role="status"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-input/10 px-2 py-0.5 text-meta font-medium text-input"
-              >
-                <DotSpinner variant="working" label="Working" className="size-3 text-input" />
-                {formatAgentWorkingLabel(activityStatus.activeDelegations)}
-              </span>
+        <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
+          <section
+            className={cn(
+              "relative flex min-h-0 min-w-0 flex-1 flex-col",
+              sidePane.fullscreen && "hidden",
             )}
-            {activityStatus?.kind === "needs-input" && (
-              <span
-                role="status"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-input/10 px-2 py-0.5 text-meta font-medium text-input"
-              >
-                <Icon icon={HelpCircleIcon} className="size-3" />
-                Input needed
-              </span>
-            )}
-            {activityStatus?.kind === "error" && (
-              <span
-                role="status"
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-danger/10 px-2 py-0.5 text-meta font-medium text-danger"
-              >
-                <Icon icon={AlertCircleIcon} className="size-3" />
-                Error
-              </span>
-            )}
-            <AgentCostPopover
+          >
+            <WorkspaceHeaderActions>
+              {activityStatus?.kind === "working" && (
+                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-input/10 text-input")}>
+                  <DotSpinner
+                    variant="working"
+                    label="Working"
+                    className="size-[0.8125rem] text-input"
+                  />
+                  {formatAgentWorkingLabel(activityStatus.activeDelegations)}
+                </span>
+              )}
+              {activityStatus?.kind === "needs-input" && (
+                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-input/10 text-input")}>
+                  <Icon icon={QuestionCircleIcon} className="size-[0.8125rem]" />
+                  Input needed
+                </span>
+              )}
+              {activityStatus?.kind === "error" && (
+                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-danger/10 text-danger")}>
+                  <Icon icon={DangerCircleIcon} className="size-[0.8125rem]" />
+                  Error
+                </span>
+              )}
+              <AgentCostPopover
+                agent={agent}
+                primaryThread={detail.thread}
+                delegations={work.delegations}
+              />
+              <SidePaneHeaderButtons sidePane={sidePane} />
+              <AgentHeaderMenu
+                agent={agent}
+                handlers={{
+                  onOpenProfile: () => setProfileOpen(true),
+                  onRequestRemove: () => setConfirmRemove(true),
+                }}
+              />
+            </WorkspaceHeaderActions>
+            <AgentConversation
               agent={agent}
-              primaryThread={detail.thread}
-              delegations={work.delegations}
+              detail={detail}
+              onViewAgent={() => setProfileOpen(true)}
             />
-            <AgentHeaderMenu
-              agent={agent}
-              handlers={{
-                onOpenProfile: () => setProfileOpen(true),
-                onRequestRemove: () => setConfirmRemove(true),
+            <AgentProfileDialog agent={agent} open={profileOpen} onOpenChange={setProfileOpen} />
+            <ConfirmDialog
+              open={confirmRemove}
+              onOpenChange={setConfirmRemove}
+              title={`Remove ${agent.name}?`}
+              description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
+              confirmLabel="Remove agent"
+              onConfirm={async () => {
+                await deleteAgent(agent.id);
+                void navigate({ to: "/" });
               }}
             />
-          </WorkspaceHeaderActions>
-          <AgentConversation
-            agent={agent}
-            detail={detail}
-            onViewAgent={() => setProfileOpen(true)}
-          />
-          <AgentProfileDialog agent={agent} open={profileOpen} onOpenChange={setProfileOpen} />
-          <ConfirmDialog
-            open={confirmRemove}
-            onOpenChange={setConfirmRemove}
-            title={`Remove ${agent.name}?`}
-            description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
-            confirmLabel="Remove agent"
-            onConfirm={async () => {
-              await deleteAgent(agent.id);
-              void navigate({ to: "/" });
-            }}
-          />
-        </section>
+          </section>
+          {primaryThreadId !== null && (
+            <ThreadSidePane
+              sidePane={sidePane}
+              threadId={primaryThreadId}
+              projectId={detail.thread.projectId}
+              gitTarget={{ projectId: detail.thread.projectId, threadId: primaryThreadId }}
+              gitRefreshKey={`${detail.thread.status.kind === "idle" ? detail.turns.length : "busy"}:${detail.thread.branch}:${detail.thread.runtime}`}
+              gitPaused={detail.thread.status.kind === "running"}
+              onSendToThread={async (prompt) => {
+                await sendAgentTurn(agent.id, {
+                  prompt,
+                  modelSelection: detail.thread.modelSelection,
+                });
+              }}
+            />
+          )}
+        </div>
       )}
     </Skeleton>
   );

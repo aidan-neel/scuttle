@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "../config.ts";
 import {
   acpInitParams,
+  authenticateAcpIfNeeded,
   buildAcpMcpServers,
   openAcpSession,
   runAcpProbeCommand,
@@ -78,6 +79,7 @@ const buildAcpRuntime = (kind: AcpProviderKind, c: ProviderConfig, dataDir?: str
     ...(c.homePath ? { homePath: c.homePath } : {}),
     ...(c.shadowHomePath ? { shadowHomePath: c.shadowHomePath } : {}),
     ...(c.env ? { env: c.env } : {}),
+    ...(c.authMethod ? { authMethod: c.authMethod } : {}),
   });
 
 const THINKING_IDS = new Set(["thought_level", "thinking", "reasoning_effort", "effort"]);
@@ -335,6 +337,7 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
           vp.ok,
           extractAcpModels,
           NodeOS.homedir(),
+          config,
         )),
       };
     }),
@@ -389,10 +392,11 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
 
     try {
       const initRes = await rpc.request("initialize", acpInitParams(agentId));
+      await authenticateAcpIfNeeded(rpc, input.config);
       const ac = isObject(initRes) ? initRes.agentCapabilities : null;
       const supportsImages =
         isObject(ac) && isObject(ac.promptCapabilities) && ac.promptCapabilities.image === true;
-      const mcpServers = buildAcpMcpServers(ac, input.mcpServer);
+      const mcpServers = buildAcpMcpServers(ac, input.mcpServer, input.externalMcpServers);
       const { sessionId, sessionResult, turnPrompt } = await openAcpSession(rpc, input, mcpServers);
       activeSessionId = sessionId;
 
@@ -410,30 +414,46 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
         await setOption(rpc, sessionId, thinkId, input.effort).catch(() => null);
       }
 
+      const pendingSteers = new Set<Promise<unknown>>();
       input.registerSteer?.(async (payload) => {
         if (turnEnded || input.signal.aborted || !activeSessionId) return false;
         const steerAttachments = filterImageAttachments(payload.attachments);
-        try {
-          await rpc.request(
-            "session/prompt",
-            {
-              sessionId: activeSessionId,
-              prompt: buildAcpPromptBlocks(payload.prompt, steerAttachments, supportsImages),
-            },
-            30 * 60 * 1000,
-          );
-          return true;
-        } catch {
-          return false;
-        }
+        const steerReq = rpc.request(
+          "session/prompt",
+          {
+            sessionId: activeSessionId,
+            prompt: buildAcpPromptBlocks(payload.prompt, steerAttachments, supportsImages),
+          },
+          30 * 60 * 1000,
+        );
+        const tracked = steerReq
+          .catch(() => undefined)
+          .finally(() => {
+            pendingSteers.delete(tracked);
+          });
+        pendingSteers.add(tracked);
+        const early = await Promise.race([
+          steerReq.then(() => "ok" as const).catch(() => "err" as const),
+          new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), 150)),
+        ]);
+        return early !== "err";
       });
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
-      const promptRes = await rpc.request(
+      let promptRes: unknown = await rpc.request(
         "session/prompt",
         { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
         30 * 60 * 1000,
       );
+      while (pendingSteers.size > 0 && !input.signal.aborted) {
+        const batch = Array.from(pendingSteers);
+        const settled = await Promise.allSettled(batch);
+        for (const item of settled) {
+          if (item.status === "fulfilled" && item.value !== undefined) {
+            promptRes = item.value;
+          }
+        }
+      }
       turnEnded = true;
       const costUsd = parseAcpCostUsd(promptRes);
       const pu = isObject(promptRes) ? parseAcpUsage(promptRes) : undefined;

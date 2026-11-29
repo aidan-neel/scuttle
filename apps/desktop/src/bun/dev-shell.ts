@@ -3,7 +3,10 @@ import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePrelo
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
 
-initDesktopAppIdentity("dev.scuttle.app.dev");
+initDesktopAppIdentity({
+  appUserModelId: "dev.scuttle.app.dev",
+  displayName: "Scuttle Dev",
+});
 
 const devUrl = process.env.SCUTTLE_WEB_DEV_URL?.trim() || "http://127.0.0.1:5173";
 

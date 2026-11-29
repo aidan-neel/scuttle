@@ -1,5 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import { useState } from "react";
+import { Check as CheckIcon } from "@mynaui/icons-react";
+import { useEffect, useState } from "react";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { useCompactAtOverride, writeCompactAtOverride } from "@/components/settings/preferences.ts";
 import { cn } from "@/lib/utils";
 import { CompactAtDialog } from "./CompactAtDialog.tsx";
@@ -18,6 +20,7 @@ const SEGMENT_COLOR: Record<ContextSegmentKey, string> = {
 
 const RING_RADIUS = 8;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const SAVED_FLASH_MS = 1000;
 
 const percentOf = (part: number, whole: number) =>
   whole <= 0 ? 0 : Math.min(100, (part / whole) * 100);
@@ -45,6 +48,13 @@ export function ComposerContextPopover({
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(0);
+
+  useEffect(() => {
+    if (savedFlash === 0) return;
+    const timer = window.setTimeout(() => setSavedFlash(0), SAVED_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [savedFlash]);
 
   const percent = percentOf(usage.usedTokens, compactAtTokens);
   const pastBudget = usage.usedTokens >= compactAtTokens;
@@ -72,9 +82,23 @@ export function ComposerContextPopover({
           openOnHover
           delay={120}
           aria-label={`Context window: ${summary}`}
-          className="flex size-5 cursor-default items-center justify-center rounded-chip outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)"
+          className="relative flex size-5 cursor-pointer items-center justify-center rounded-chip outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:shadow-focus data-popup-open:bg-(--wash)"
         >
-          <svg viewBox="0 0 20 20" className="size-4 -rotate-90" aria-hidden>
+          <Icon
+            icon={CheckIcon}
+            className={cn(
+              "absolute size-3.5 text-success transition-[opacity,scale] duration-200 ease-out-quint",
+              savedFlash === 0 ? "scale-50 opacity-0" : "scale-100 opacity-100",
+            )}
+          />
+          <svg
+            viewBox="0 0 20 20"
+            className={cn(
+              "size-4 -rotate-90 transition-[opacity,scale] duration-200 ease-out-quint",
+              savedFlash !== 0 && "scale-75 opacity-0",
+            )}
+            aria-hidden
+          >
             <circle
               cx="10"
               cy="10"
@@ -103,7 +127,7 @@ export function ComposerContextPopover({
           <Popover.Positioner side="top" align="end" sideOffset={8} className="z-50 outline-none">
             <Popover.Popup
               aria-label="Context window"
-              className="w-[min(19rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-180 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-110 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
+              className="w-[min(19rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-body font-medium text-fg">Context</span>
@@ -165,6 +189,7 @@ export function ComposerContextPopover({
         supportsThreadScope={onCompactAtChange !== undefined}
         onSaveThread={handleSaveThread}
         onSaveDefault={handleSaveDefault}
+        onSaved={() => setSavedFlash((count) => count + 1)}
       />
     </>
   );

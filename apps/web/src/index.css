@@ -1,10 +1,10 @@
 @import "tailwindcss";
 @import "skullet/styles.css";
-@import "@fontsource/inter/latin-400.css";
-@import "@fontsource/inter/latin-500.css";
-@import "@fontsource/inter/latin-600.css";
-@import "@fontsource/inter/latin-700.css";
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/inter/opsz-italic.css";
 @import "@fontsource/geist-mono/latin-400.css";
+@import "@fontsource/geist-mono/latin-500.css";
+@import "@fontsource/geist-mono/latin-600.css";
 @import "./themes.css";
 
 @property --button-top {
@@ -19,90 +19,110 @@
   initial-value: transparent;
 }
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
+@property --shimmer-lit {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 
-  --color-chrome: #09090a;
-  --color-sidebar: #0f0f10;
-  --color-canvas: #121213;
-  --color-panel: #161617;
-  --color-raised: #1a1a1b;
-  --color-hover: #1e1e1f;
-  --color-menu: #222223;
-  --color-selected: #252526;
-  --color-line: #1f1f20;
-  --color-edge: rgb(255 255 255 / 10%);
-  --color-edge-strong: rgb(255 255 255 / 16%);
-  --color-edge-highlight: rgb(255 255 255 / 5%);
-  --color-edge-outline: rgb(0 0 0 / 42%);
-  --color-fg: #ebebec;
-  --color-fg-secondary: #cfcfd0;
-  --color-fg-muted: #99999a;
-  --color-fg-faint: #535355;
-  --color-primary: #2f6bf0;
-  --color-primary-top: #3570f1;
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-weight-normal: 400;
+  --font-weight-medium: 450;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+
+  --color-chrome: oklch(14.03% 0.0022 286.1);
+  --color-sidebar: oklch(15.2% 0.0022 286.1);
+  --color-canvas: oklch(17.9% 0.0021 286.2);
+  --color-panel: oklch(21.4% 0.002 286.2);
+  --color-raised: oklch(23.8% 0.0019 286.3);
+  --color-hover: oklch(26.1% 0.0019 286.3);
+  --color-menu: oklch(24.6% 0.0019 286.3);
+  --color-selected: oklch(27.2% 0.002 286.3);
+  --color-line: oklch(100% 0 0 / 7.5%);
+  --color-edge: oklch(100% 0 0 / 8.5%);
+  --color-edge-strong: oklch(100% 0 0 / 14%);
+  --color-edge-highlight: oklch(100% 0 0 / 4%);
+  --color-edge-outline: oklch(0% 0 0 / 32%);
+  --color-canvas-edge: oklch(100% 0 0 / 8.5%);
+  --color-fg: oklch(94.1% 0.0013 286.4);
+  --color-fg-secondary: color-mix(in oklch, var(--color-fg) 78%, var(--color-canvas));
+  --color-fg-muted: color-mix(in oklch, var(--color-fg) 56%, var(--color-canvas));
+  --color-fg-faint: color-mix(in oklch, var(--color-fg) 36%, var(--color-canvas));
+  --color-primary: oklch(58% 0.213 267.8);
+  --color-primary-top: oklch(61.5% 0.205 267.8);
   --color-on-primary: #ffffff;
-  --color-success: #4fc27a;
-  --color-warning: #e8b04f;
-  --color-danger: #f0645c;
-  --color-input: #7ea6ff;
+  --color-success: oklch(68% 0.14 148);
+  --color-warning: oklch(78% 0.14 82);
+  --color-danger: oklch(66% 0.18 25);
+  --color-input: oklch(70% 0.15 267.8);
   --color-claude: #d97757;
   --color-avatar: #3a2a5c;
   --color-on-avatar: #d4c4f5;
-  --color-dialog: #171718;
-  --color-dialog-line: rgb(255 255 255 / 6%);
-  --color-switch-thumb: #ebebec;
+  --color-dialog: oklch(20.6% 0.002 286.2);
+  --color-dialog-line: oklch(100% 0 0 / 7%);
+  --color-switch-thumb: oklch(94.1% 0.0013 286.4);
 
   --text-meta: 0.75rem;
-  --text-meta--line-height: 1.0625rem;
-  --text-label: 0.84375rem;
+  --text-meta--line-height: 1rem;
+  --text-label: 0.8125rem;
   --text-label--line-height: 1.125rem;
-  --text-button: 0.875rem;
+  --text-button: 0.8125rem;
   --text-button--line-height: 1.125rem;
-  --text-body: 0.90625rem;
-  --text-body--line-height: 1.375rem;
-  --text-prompt: 0.9375rem;
-  --text-prompt--line-height: 1.4375rem;
-  --text-title: 1rem;
-  --text-title--line-height: 1.375rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.3125rem;
+  --text-prompt: 0.875rem;
+  --text-prompt--line-height: 1.375rem;
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.3125rem;
 
-  --radius-chip: 0.375rem;
-  --radius-control: 0.4375rem;
+  --radius-chip: 0.3125rem;
+  --radius-control: 0.375rem;
   --radius-row: 0.5rem;
-  --radius-card: 0.625rem;
+  --radius-card: 0.5rem;
   --radius-canvas: 0.75rem;
   --radius-composer: 0.75rem;
-  --radius-dialog: 0.875rem;
+  --radius-dialog: 0.8125rem;
 
-  --container-composer: 45rem;
+  --container-composer: 50rem;
 
   --shadow-raised:
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
-    0 0 0 1px var(--color-edge-outline), 0 1px 2px rgb(0 0 0 / 30%);
-  --shadow-primary:
-    inset 0 1px 0 rgb(255 255 255 / 45%), 0 0 0 1px rgb(0 0 0 / 50%), 0 2px 4px rgb(0 0 0 / 32%);
+    0 1px 2px rgb(0 0 0 / 22%);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
   --shadow-composer:
-    inset 0 0 0 1px var(--color-edge), 0 0 0 1px var(--color-edge-outline),
-    0 3px 8px rgb(0 0 0 / 10%), 0 2px 5px rgb(0 0 0 / 10%), 0 1px 1px rgb(0 0 0 / 10%);
-  --shadow-composer-focus:
-    inset 0 0 0 1px var(--color-edge-strong), 0 0 0 1px var(--color-edge-outline),
-    0 4px 12px rgb(0 0 0 / 16%);
-  --shadow-sidebar: inset -1px 0 0 rgb(0 0 0 / 55%), 1px 0 0 var(--color-edge);
-  --shadow-focus: 0 0 0 2px rgb(235 235 236 / 42%);
+    inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
+    0 1px 1px rgb(0 0 0 / 10%);
+  --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 12px rgb(0 0 0 / 14%);
+  --shadow-canvas: 0 0 0 1px var(--color-edge-outline), 0 1px 3px rgb(0 0 0 / 18%);
+  --shadow-focus: 0 0 0 2px color-mix(in oklch, var(--color-primary) 52%, transparent);
   --shadow-dialog:
-    inset 0 0 0 1px #ffffff14, inset 0 1px 0 #ffffff0d, 0 0 0 1px #00000099,
-    0 24px 56px -16px #000000b3, 0 6px 14px #0000004d;
+    inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
+    0 20px 48px -14px rgb(0 0 0 / 62%), 0 6px 14px rgb(0 0 0 / 30%);
 
   --shadow-menu:
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
-    0 0 0 1px var(--color-edge-outline), 0 12px 32px -8px rgb(0 0 0 / 55%),
-    0 4px 10px rgb(0 0 0 / 25%);
+    0 10px 28px -6px rgb(0 0 0 / 48%), 0 3px 8px rgb(0 0 0 / 22%);
 
   --ease-hover: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
 
   --animate-spinner: spinner 800ms linear infinite;
+  --animate-check-pop: check-pop 260ms var(--ease-out-quint) both;
+
+  @keyframes check-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
 
   @keyframes spinner {
     from {
@@ -121,7 +141,7 @@
   }
 }
 
-@keyframes work-shimmer {
+@keyframes work-shimmer-sweep {
   0% {
     mask-position: 100% 0;
     -webkit-mask-position: 100% 0;
@@ -133,28 +153,109 @@
 }
 
 @utility work-shimmer {
+  --shimmer-lit: 1;
   color: var(--color-fg);
   mask-image: linear-gradient(
     100deg,
-    rgb(0 0 0 / 48%) 0%,
-    rgb(0 0 0 / 48%) 38%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 0%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 38%,
     rgb(0 0 0 / 100%) 50%,
-    rgb(0 0 0 / 48%) 62%,
-    rgb(0 0 0 / 48%) 100%
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 62%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 100%
   );
   -webkit-mask-image: linear-gradient(
     100deg,
-    rgb(0 0 0 / 48%) 0%,
-    rgb(0 0 0 / 48%) 38%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 0%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 38%,
     rgb(0 0 0 / 100%) 50%,
-    rgb(0 0 0 / 48%) 62%,
-    rgb(0 0 0 / 48%) 100%
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 62%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 100%
   );
   mask-size: 260% 100%;
   -webkit-mask-size: 260% 100%;
   mask-repeat: repeat;
   -webkit-mask-repeat: repeat;
-  animation: work-shimmer 2s linear infinite;
+  transition:
+    color 280ms cubic-bezier(0.33, 0.67, 0.67, 1),
+    --shimmer-lit 280ms cubic-bezier(0.33, 0.67, 0.67, 1);
+  animation: work-shimmer-sweep 2s linear infinite;
+}
+
+@utility work-shimmer-settled {
+  --shimmer-lit: 0;
+  mask-image: linear-gradient(
+    100deg,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 0%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 38%,
+    rgb(0 0 0 / 100%) 50%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 62%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    100deg,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 0%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 38%,
+    rgb(0 0 0 / 100%) 50%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 62%,
+    rgb(0 0 0 / calc(100% - var(--shimmer-lit) * 52%)) 100%
+  );
+  mask-size: 260% 100%;
+  -webkit-mask-size: 260% 100%;
+  mask-repeat: repeat;
+  -webkit-mask-repeat: repeat;
+  transition:
+    color 280ms cubic-bezier(0.33, 0.67, 0.67, 1),
+    --shimmer-lit 280ms cubic-bezier(0.33, 0.67, 0.67, 1);
+}
+
+@keyframes scroll-fade-y-mask {
+  0% {
+    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 20px), transparent 100%);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+  }
+  4%,
+  96% {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 14px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 14px,
+      #000 calc(100% - 20px),
+      transparent 100%
+    );
+  }
+  100% {
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 14px, #000 100%);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .scroll-fade-y {
+    animation-name: scroll-fade-y-mask;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self);
+  }
+}
+
+[data-wheel-scrolling] > * {
+  pointer-events: none;
+}
+
+.font-display {
+  font-synthesis-weight: none;
 }
 
 @utility scrim-backdrop {
@@ -164,17 +265,23 @@
 .skullet-fill,
 .skullet-fill > [skullet-pane],
 .skullet-fill > [skullet-pane] > [skullet-loading],
-.skullet-fill > [skullet-pane] > [skullet-loading] > [skullet-ghost] {
+.skullet-fill > [skullet-pane] > [skullet-loading] > [skullet-ghost],
+.skullet-fill > [skullet-pane] > [skullet-loading] > [skullet-snapshot] {
   display: flex;
   min-height: 0;
   flex: 1 1 0%;
   flex-direction: column;
 }
 
+.skullet-fill > [skullet-pane] > [skullet-loading] > [skullet-layer] {
+  overflow: hidden;
+}
+
 :root {
   color-scheme: dark;
   --skullet-base: rgb(255 255 255 / 7%);
-  --skullet-highlight: rgb(255 255 255 / 15%);
+  --skullet-highlight: rgb(255 255 255 / 16%);
+  --skullet-speed: fast;
   --dur-hover: 120ms;
   --dur-tap: 60ms;
   --scrim-bg: rgb(0 0 0 / 60%);
@@ -195,6 +302,10 @@
   --fill-primary-hover-bottom: #2a61dc;
   --fill-primary-press-top: #2a5fd4;
   --fill-primary-press-bottom: #2658c7;
+  --brand-mark-top: #f4f4f6;
+  --brand-mark-bottom: #c8c9d0;
+  --brand-mark-shadow: #6e707a;
+  --brand-mark-highlight-opacity: 0.72;
   --dither-paper: var(--color-canvas);
   --dither-ink: #29292d;
   --dither-cell: 3px;
@@ -209,7 +320,8 @@
   }
 
   html {
-    font-size: 110%;
+    font-size: 100%;
+    overscroll-behavior: none;
   }
 
   html,
@@ -223,10 +335,18 @@
     color: var(--color-fg);
     font-family: var(--font-sans);
     font-size: var(--text-body);
+    font-weight: 400;
     line-height: var(--text-body--line-height);
     font-feature-settings: "cv11";
+    font-optical-sizing: auto;
+    overscroll-behavior-y: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
   }
 
   *::-webkit-scrollbar {
@@ -282,15 +402,18 @@ html[data-resizing] * {
     animation-duration: 0.01ms !important;
   }
 
-  .work-shimmer {
-    color: var(--color-fg-muted);
+  .work-shimmer,
+  .work-shimmer-settled {
+    color: inherit;
     mask-image: none;
     -webkit-mask-image: none;
+    animation: none;
   }
 }
 
-html[data-render="software"] .work-shimmer {
-  color: var(--color-fg-muted);
+html[data-render="software"] .work-shimmer,
+html[data-render="software"] .work-shimmer-settled {
+  color: inherit;
   mask-image: none;
   -webkit-mask-image: none;
   animation: none;

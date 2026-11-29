@@ -20,11 +20,7 @@ import { handleApiRequest } from "../../src/httpRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
-import type {
-  HarnessTurnInput,
-  HarnessTurnResult,
-  SteerPayload,
-} from "../../src/providers/types.ts";
+import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ModelPerformanceService from "../../src/services/ModelPerformanceService.ts";
@@ -266,26 +262,22 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
     }
   });
 
-  it("steers by default, falls back to front of queue, supports edit/cancel/promote, and auto-drains on completion/interruption", async () => {
+  it("queues, edits, cancels, reorders, promotes into a steering turn, and auto-drains on completion/interruption", async () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
     const t1Started = deferred();
-    const t1Gate = deferred();
-    const steered: SteerPayload[] = [];
     const prompts: string[] = [];
-    let acceptSteer = true;
 
     const claudeSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
-      async (input: HarnessTurnInput) => {
+      async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         prompts.push(input.prompt);
-        input.registerSteer?.(async (p) => {
-          if (!acceptSteer) return false;
-          steered.push(p);
-          return true;
-        });
+        if (!input.prompt.includes("Active"))
+          return { finalText: "Done", providerSessionId: "s-1" };
         t1Started.resolve();
-        await t1Gate.promise;
-        return { finalText: "Done 1", providerSessionId: "s-1" };
+        await new Promise<void>((r) =>
+          input.signal.addEventListener("abort", () => r(), { once: true }),
+        );
+        return { interrupted: true };
       },
     );
     const codexSpy = spyOn(codexAdapter, "runTurn").mockImplementation(
@@ -311,34 +303,20 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
           const tid = created.thread.id;
           yield* Effect.promise(() => t1Started.promise);
 
-          const steerRes = yield* api(`/api/threads/${tid}/turns`, "POST", { prompt: "Steer 1" });
-          expect(steerRes?.status).toBe(201);
-          const steerJson = (yield* Effect.promise(() => steerRes!.json())) as {
-            kind: string;
-            disposition: string;
-            id: string;
-          };
-          expect([steerJson.kind, steerJson.disposition, steerJson.id]).toEqual([
-            "steered",
-            "steered",
-            created.turns[0]!.id,
-          ]);
-          expect(steered.map((p) => p.prompt)).toEqual(["Steer 1"]);
-
           const q1 = yield* threads.dispatchTurn(tid, { prompt: "QA", mode: "queue" });
           const q2 = yield* threads.dispatchTurn(tid, {
             prompt: "QB",
             mode: "queue",
             modelSelection: CODEX,
           });
-          if (q1.kind !== "queued" || q2.kind !== "queued") throw new Error("Expected queued");
-          acceptSteer = false;
-          const fb = yield* threads.dispatchTurn(tid, { prompt: "Fallback" });
-          if (fb.kind !== "queued") throw new Error("Expected queued fallback");
+          const q3 = yield* threads.dispatchTurn(tid, { prompt: "QC", mode: "queue" });
+          if (q1.kind !== "queued" || q2.kind !== "queued" || q3.kind !== "queued") {
+            throw new Error("Expected queued");
+          }
           expect((yield* threads.listQueuedTurns(tid)).map((q) => q.prompt)).toEqual([
-            "Fallback",
             "QA",
             "QB",
+            "QC",
           ]);
 
           const patchRes = yield* api(`/api/threads/${tid}/queue/${q1.queuedTurn.id}`, "PATCH", {
@@ -348,7 +326,7 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
             "QA2",
           );
           expect(
-            (yield* api(`/api/threads/${tid}/queue/${fb.queuedTurn.id}`, "DELETE"))?.status,
+            (yield* api(`/api/threads/${tid}/queue/${q3.queuedTurn.id}`, "DELETE"))?.status,
           ).toBe(204);
 
           yield* api(`/api/threads/${tid}/queue/${q2.queuedTurn.id}/promote`, "POST");
@@ -357,12 +335,15 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
             ((yield* Effect.promise(() => listRes!.json())) as QueuedTurn[]).map((q) => q.prompt),
           ).toEqual(["QB", "QA2"]);
 
-          acceptSteer = true;
-          expect((yield* threads.promoteQueuedTurn(tid, q1.queuedTurn.id)).kind).toBe("steered");
+          const promoted = yield* threads.promoteQueuedTurn(tid, q1.queuedTurn.id);
+          if (promoted.kind !== "steered") throw new Error("Expected steered promote");
+          expect(promoted.turn.userMessage).toBe("QA2");
+          expect(promoted.turn.id).not.toBe(created.turns[0]!.id);
           expect((yield* threads.listQueuedTurns(tid)).map((q) => q.prompt)).toEqual(["QB"]);
 
-          t1Gate.resolve();
+          yield* waitTurn(events, "Active", "interrupted");
           yield* waitTurn(events, "QB");
+          expect(prompts.some((p) => p.includes("QA2"))).toBe(true);
           expect(prompts.some((p) => p.startsWith("codex:") && p.includes("QB"))).toBe(true);
           expect(yield* threads.listQueuedTurns(tid)).toHaveLength(0);
 

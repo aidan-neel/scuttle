@@ -39,6 +39,7 @@ export const runCommand: CommandRunner = (argv, options) =>
         stdout: "pipe",
         stderr: "pipe",
         env: { ...process.env, ...NON_INTERACTIVE_ENV },
+        windowsHide: true,
       });
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<CommandResult>((resolve) => {

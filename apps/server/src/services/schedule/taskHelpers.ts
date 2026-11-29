@@ -1,0 +1,172 @@
+import {
+  type CreateScheduledTaskInput,
+  ModelSelection,
+  type ScheduledTask,
+  type ScheduledTaskRun,
+  ScheduledTaskRunStatus,
+  ThreadRuntime,
+  type UpdateScheduledTaskInput,
+} from "@scuttle/contracts";
+import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
+import * as Schema from "effect/Schema";
+import { computeNextCronRun, parseCronExpression } from "./cronParser.ts";
+
+export interface ScheduledTaskRow {
+  readonly id: string;
+  readonly project_id: string;
+  readonly thread_id: string | null;
+  readonly name: string;
+  readonly prompt: string;
+  readonly cron_expression: string | null;
+  readonly run_at: string | null;
+  readonly timezone: string;
+  readonly enabled: number;
+  readonly exact_timing: number;
+  readonly max_iterations: number | null;
+  readonly run_count: number;
+  readonly next_run_at: string | null;
+  readonly last_run_at: string | null;
+  readonly last_status: string | null;
+  readonly last_error: string | null;
+  readonly runtime: string;
+  readonly branch: string | null;
+  readonly model_selection_json: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+export interface ScheduledTaskRunRow {
+  readonly id: string;
+  readonly task_id: string;
+  readonly thread_id: string | null;
+  readonly status: string;
+  readonly error: string | null;
+  readonly started_at: string;
+  readonly completed_at: string | null;
+}
+
+const decodeRuntime = Schema.decodeUnknownOption(ThreadRuntime);
+const decodeRunStatus = Schema.decodeUnknownOption(ScheduledTaskRunStatus);
+const decodeModelSelection = Schema.decodeUnknownOption(Schema.fromJsonString(ModelSelection));
+
+export const rowToTask = (row: ScheduledTaskRow): ScheduledTask => {
+  const runtimeOpt = decodeRuntime(row.runtime);
+  const statusOpt = row.last_status ? decodeRunStatus(row.last_status) : null;
+  const modelOpt = row.model_selection_json ? decodeModelSelection(row.model_selection_json) : null;
+  return {
+    id: ScheduledTaskId.make(row.id),
+    projectId: ProjectId.make(row.project_id),
+    ...(row.thread_id ? { threadId: ThreadId.make(row.thread_id) } : {}),
+    name: row.name,
+    prompt: row.prompt,
+    ...(row.cron_expression ? { cronExpression: row.cron_expression } : {}),
+    ...(row.run_at ? { runAt: row.run_at } : {}),
+    timezone: row.timezone,
+    enabled: row.enabled === 1,
+    exactTiming: row.exact_timing === 1,
+    ...(typeof row.max_iterations === "number" ? { maxIterations: row.max_iterations } : {}),
+    runCount: row.run_count,
+    ...(row.next_run_at ? { nextRunAt: row.next_run_at } : {}),
+    ...(row.last_run_at ? { lastRunAt: row.last_run_at } : {}),
+    ...(statusOpt?._tag === "Some" ? { lastStatus: statusOpt.value } : {}),
+    ...(row.last_error ? { lastError: row.last_error } : {}),
+    runtime: runtimeOpt._tag === "Some" ? runtimeOpt.value : "local",
+    ...(row.branch ? { branch: row.branch } : {}),
+    ...(modelOpt?._tag === "Some" ? { modelSelection: modelOpt.value } : {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+};
+
+export const rowToRun = (row: ScheduledTaskRunRow): ScheduledTaskRun => {
+  const statusOpt = decodeRunStatus(row.status);
+  return {
+    id: ScheduledTaskRunId.make(row.id),
+    taskId: ScheduledTaskId.make(row.task_id),
+    ...(row.thread_id ? { threadId: ThreadId.make(row.thread_id) } : {}),
+    status: statusOpt._tag === "Some" ? statusOpt.value : "failed",
+    ...(row.error ? { error: row.error } : {}),
+    startedAt: row.started_at,
+    ...(row.completed_at ? { completedAt: row.completed_at } : {}),
+  };
+};
+
+const failErr = (msg: string): never => {
+  throw new Error(msg);
+};
+
+const reqText = (v: string | undefined, fallback: string | undefined, label: string) =>
+  v !== undefined ? v.trim() || failErr(`${label} must not be empty.`) : fallback!;
+
+export const prepareTaskParams = (
+  id: ScheduledTaskId,
+  existing: ScheduledTask | null,
+  input: CreateScheduledTaskInput | UpdateScheduledTaskInput,
+  nowDate: Date,
+) => {
+  const name = reqText(input.name, existing?.name, "Task name");
+  const prompt = reqText(input.prompt, existing?.prompt, "Task prompt");
+  const { cronExpression: cronIn, runAt: runAtIn } = input;
+  if (cronIn != null && runAtIn != null)
+    failErr("Specify either 'cronExpression' or 'runAt', not both.");
+  let cronExpr = runAtIn != null ? null : (existing?.cronExpression ?? null);
+  if (cronIn === null) cronExpr = null;
+  else if (cronIn !== undefined) parseCronExpression((cronExpr = cronIn.trim()));
+  let runAt = cronIn != null ? null : (existing?.runAt ?? null);
+  if (runAtIn === null) runAt = null;
+  else if (runAtIn !== undefined) {
+    const ms = Date.parse(runAtIn.trim());
+    if (!runAtIn.trim() || !Number.isFinite(ms)) failErr(`Invalid ISO timestamp "${runAtIn}".`);
+    runAt = new Date(ms).toISOString();
+  }
+  if (cronExpr === null && runAt === null)
+    failErr("Either 'cronExpression' or 'runAt' is required.");
+  const timezone = reqText(input.timezone, existing?.timezone ?? "UTC", "Timezone");
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+  } catch {
+    failErr(`Invalid timezone "${timezone}".`);
+  }
+  const maxIterations =
+    input.maxIterations === undefined
+      ? (existing?.maxIterations ?? null)
+      : input.maxIterations === null
+        ? null
+        : Number.isInteger(input.maxIterations) && input.maxIterations >= 1
+          ? input.maxIterations
+          : failErr("maxIterations must be an integer >= 1.");
+  const enabled = input.enabled ?? existing?.enabled ?? true;
+  const exactTiming = input.exactTiming ?? existing?.exactTiming ?? false;
+  const exhausted = maxIterations !== null && (existing?.runCount ?? 0) >= maxIterations;
+  const nextRunAt =
+    !enabled || exhausted
+      ? null
+      : cronExpr !== null
+        ? computeNextCronRun(cronExpr, nowDate, {
+            exactTiming,
+            seedKey: id,
+            timezone,
+          }).toISOString()
+        : existing !== null && runAtIn === undefined && existing.enabled && existing.nextRunAt
+          ? existing.nextRunAt
+          : runAt;
+  const modelSelection =
+    input.modelSelection === undefined
+      ? existing?.modelSelection
+      : (input.modelSelection ?? undefined);
+  return [
+    name,
+    prompt,
+    cronExpr,
+    runAt,
+    timezone,
+    enabled ? 1 : 0,
+    exactTiming ? 1 : 0,
+    maxIterations,
+    nextRunAt,
+    input.runtime ?? existing?.runtime ?? "local",
+    input.branch === undefined ? (existing?.branch ?? null) : input.branch?.trim() || null,
+    modelSelection ? JSON.stringify(modelSelection) : null,
+    nowDate.toISOString(),
+  ] as const;
+};

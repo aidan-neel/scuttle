@@ -1,3 +1,8 @@
+import { DESIGN_MCP_TOOLS } from "./designMcpTools.ts";
+import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
+import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
+import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
+
 export interface McpToolDefinition {
   readonly name: string;
   readonly title: string;
@@ -310,7 +315,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_delegate_task",
     title: "Delegate Task to Child Thread",
     description:
-      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Returns delegationId, childThreadId, and status.",
+      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Returns delegationId, childThreadId, status, title, and link. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
     inputSchema: obj(
       {
         title: { ...str(undefined, 1), description: "Concise task title." },
@@ -339,7 +344,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_status",
     title: "Check Delegated Task Status",
     description:
-      "Check status, summary, and real measured telemetry (tokensPerSecond, durationMs, costUsd, inputTokens, outputTokens) of a delegated task.",
+      "Check status, title, link, summary, and real measured telemetry (tokensPerSecond, durationMs, costUsd, inputTokens, outputTokens) of a delegated task. Use the returned `link` verbatim when mentioning the subagent.",
     inputSchema: obj({ delegationId: str(undefined, 1), childThreadId: str(undefined, 1) }, []),
   },
   {
@@ -351,7 +356,8 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "scuttle_thread_list",
     title: "List Recent Threads",
-    description: "List recent threads in the current project or across all projects.",
+    description:
+      "List recent threads in the current project or across all projects. Each thread includes a `link` to use verbatim when mentioning it.",
     inputSchema: obj(
       {
         projectId: s,
@@ -412,6 +418,10 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
       ["questions"],
     ),
   },
+  ...PREVIEW_MCP_TOOLS,
+  ...PR_WATCH_MCP_TOOLS,
+  ...SCHEDULE_MCP_TOOLS,
+  ...DESIGN_MCP_TOOLS,
 ];
 
 export const SCUTTLE_MCP_TOOL_NAMES = SCUTTLE_MCP_TOOLS.map((tool) => tool.name);

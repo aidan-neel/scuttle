@@ -1,23 +1,6 @@
-const server = Bun.spawn(["bun", "--filter", "@scuttle/server", "dev"], {
-  stdout: "inherit",
-  stderr: "inherit",
-  stdin: "inherit",
-});
+import { runTogether } from "./run-together.ts";
 
-const web = Bun.spawn(["bun", "--filter", "@scuttle/web", "dev"], {
-  stdout: "inherit",
-  stderr: "inherit",
-  stdin: "inherit",
-});
-
-const shutdown = () => {
-  server.kill();
-  web.kill();
-};
-
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
-
-const exitCode = await Promise.race([server.exited, web.exited]);
-shutdown();
-process.exit(exitCode);
+await runTogether([
+  ["bun", "--filter", "@scuttle/server", "dev"],
+  ["bun", "--filter", "@scuttle/web", "dev"],
+]);

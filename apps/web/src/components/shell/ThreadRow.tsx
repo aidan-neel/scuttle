@@ -1,12 +1,12 @@
 import {
-  AlertCircleIcon,
-  ArrowDown01Icon,
-  ArrowRight01Icon,
-  ComputerIcon,
-  GitBranchIcon,
-  HelpCircleIcon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  DangerCircle as DangerCircleIcon,
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  Monitor as MonitorIcon,
+  GitBranch as GitBranchIcon,
+  QuestionCircle as QuestionCircleIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import type { DelegationLink, Thread, ThreadStatus } from "@scuttle/contracts";
 import { memo } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
@@ -35,27 +35,29 @@ function StatusLabel({
     case "needs-input":
       return (
         <span className="flex h-5 items-center gap-1 rounded-full bg-input/12 pr-2 pl-1.5 text-meta font-medium text-input">
-          <Icon icon={HelpCircleIcon} className="size-3" />
+          <Icon icon={QuestionCircleIcon} className="size-[0.8125rem]" />
           Needs input
         </span>
       );
     case "running":
       return (
-        <span className="flex items-center gap-1.5 text-label text-fg-muted">
+        <span className="flex h-5 items-center gap-1.5 text-label text-fg-muted">
           <DotSpinner variant="working" label="Working" className="text-input" />
           Running
         </span>
       );
     case "error":
       return (
-        <span className="flex items-center gap-1 text-label text-danger">
-          <Icon icon={AlertCircleIcon} className="size-3.5" />
+        <span className="flex h-5 items-center gap-1 text-label text-danger">
+          <Icon icon={DangerCircleIcon} className="size-[0.9375rem]" />
           Error
         </span>
       );
     case "idle":
       return (
-        <span className="text-meta text-fg-muted tabular-nums">{formatRelativeAge(updatedAt)}</span>
+        <span className="flex h-5 items-center text-meta text-fg-muted tabular-nums">
+          {formatRelativeAge(updatedAt)}
+        </span>
       );
   }
 }
@@ -64,6 +66,7 @@ interface ThreadRowProps {
   readonly thread: Thread;
   readonly selected: boolean;
   readonly onSelect: (threadId: Thread["id"]) => void;
+  readonly onPrefetch?: (threadId: Thread["id"]) => void;
   readonly onSettle: (thread: Thread) => void;
   readonly subagentCount?: number;
   readonly subagentRunningCount?: number;
@@ -75,6 +78,7 @@ export const ThreadRow = memo(function ThreadRow({
   thread,
   selected,
   onSelect,
+  onPrefetch,
   onSettle,
   subagentCount = 0,
   subagentRunningCount = 0,
@@ -94,6 +98,8 @@ export const ThreadRow = memo(function ThreadRow({
         aria-label={thread.title}
         aria-current={selected}
         onClick={() => onSelect(thread.id)}
+        onMouseEnter={() => onPrefetch?.(thread.id)}
+        onFocus={() => onPrefetch?.(thread.id)}
         className="absolute inset-0 rounded-row outline-none focus-visible:shadow-focus"
       />
       <span className="pointer-events-none relative flex h-5 items-center gap-2">
@@ -117,7 +123,7 @@ export const ThreadRow = memo(function ThreadRow({
               event.stopPropagation();
               onToggleSubagents(thread.id);
             }}
-            className="pointer-events-auto relative z-10 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-fg/7 px-1.5 py-0.5 text-meta font-medium text-fg-secondary tabular-nums transition-colors hover:bg-fg/12 focus-visible:shadow-focus"
+            className="pointer-events-auto relative z-10 inline-flex h-4 shrink-0 cursor-pointer items-center gap-1 rounded-full bg-fg/7 px-1.5 text-meta leading-none font-medium text-fg-secondary tabular-nums transition-colors hover:bg-fg/12 focus-visible:shadow-focus"
           >
             {subagentRunningCount > 0 && (
               <span aria-hidden className="size-1.5 rounded-full bg-input" />
@@ -126,26 +132,27 @@ export const ThreadRow = memo(function ThreadRow({
               {subagentCount} {subagentCount === 1 ? "subagent" : "subagents"}
             </span>
             <Icon
-              icon={subagentsExpanded ? ArrowDown01Icon : ArrowRight01Icon}
-              className="size-2.5 text-fg-muted"
+              icon={subagentsExpanded ? ChevronDownIcon : ChevronRightIcon}
+              className="size-[0.6875rem] text-fg-muted"
             />
           </button>
         )}
-        <BrandLogo brand={thread.modelSelection.providerKind} className="size-3" />
+        <BrandLogo brand={thread.modelSelection.providerKind} className="size-[0.8125rem]" />
         <Icon
-          icon={local ? ComputerIcon : GitBranchIcon}
+          icon={local ? MonitorIcon : GitBranchIcon}
           label={local ? "Runs locally" : "Runs in a worktree"}
-          className="size-3.5 text-fg-muted"
+          className="size-[0.9375rem] text-fg-muted"
         />
       </span>
       <Button
         variant="secondary"
         size="icon-sm"
+        skullet-ignore=""
         aria-label={`Settle ${thread.title}`}
         onClick={() => onSettle(thread)}
         className="absolute top-2 right-2 z-10 scale-90 opacity-0 transition-[opacity,scale,background-color,box-shadow,--button-top,--button-bottom] duration-150 ease-out-quint group-hover/row:scale-100 group-hover/row:opacity-100 group-has-[:focus-visible]/row:scale-100 group-has-[:focus-visible]/row:opacity-100"
       >
-        <Icon icon={Tick02Icon} />
+        <Icon icon={CheckIcon} />
       </Button>
     </div>
   );
@@ -164,6 +171,7 @@ interface SubagentChildRowProps {
   readonly link: DelegationLink;
   readonly selected: boolean;
   readonly onSelect: (threadId: Thread["id"]) => void;
+  readonly onPrefetch?: (threadId: Thread["id"]) => void;
 }
 
 export const SubagentChildRow = memo(function SubagentChildRow({
@@ -171,6 +179,7 @@ export const SubagentChildRow = memo(function SubagentChildRow({
   link,
   selected,
   onSelect,
+  onPrefetch,
 }: SubagentChildRowProps) {
   const active =
     thread.status.kind === "running" ||
@@ -183,18 +192,24 @@ export const SubagentChildRow = memo(function SubagentChildRow({
       type="button"
       aria-current={selected}
       onClick={() => onSelect(thread.id)}
+      onMouseEnter={() => onPrefetch?.(thread.id)}
+      onFocus={() => onPrefetch?.(thread.id)}
       className={cn(
         "flex h-full w-full cursor-pointer items-center gap-1.5 rounded-row px-2 text-left outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
         selected ? "bg-fg/7 text-fg" : "text-fg-secondary hover:bg-fg/4",
       )}
     >
       {active ? (
-        <DotSpinner variant="working" label="Running" className="size-2.5 shrink-0 text-input" />
+        <DotSpinner
+          variant="working"
+          label="Running"
+          className="size-[0.6875rem] shrink-0 text-input"
+        />
       ) : (
         <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotClass)} />
       )}
       <span className="min-w-0 flex-1 truncate text-label">{thread.title}</span>
-      <BrandLogo brand={thread.modelSelection.providerKind} className="size-2.5 shrink-0" />
+      <BrandLogo brand={thread.modelSelection.providerKind} className="size-[0.6875rem] shrink-0" />
       <span className="max-w-16 shrink-0 truncate text-meta text-fg-muted">{link.model}</span>
     </button>
   );

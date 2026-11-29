@@ -6,6 +6,7 @@ import type {
 } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
+import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { type ImageAttachment, ThreadTurnView, TurnAttachmentLightbox } from "./ThreadTurnView.tsx";
 
@@ -58,6 +59,18 @@ export const rewindableTurnIds = (
     }
   });
   return ids;
+};
+
+export const turnTimestamp = (
+  turns: ReadonlyArray<Pick<ThreadTurn, "startedAt">>,
+  index: number,
+): string | undefined => {
+  const turn = turns[index];
+  if (turn === undefined) return undefined;
+  const previous = index > 0 ? turns[index - 1]?.startedAt : undefined;
+  return shouldShowTurnTimestamp(previous, turn.startedAt)
+    ? formatTurnTimestamp(turn.startedAt)
+    : undefined;
 };
 
 export function expandVisibleStart(currentStart: number, batchSize: number): number {
@@ -202,10 +215,11 @@ export function ThreadTurnList({
             </button>
           </div>
         )}
-        {visibleTurns.map((turn) => (
+        {visibleTurns.map((turn, index) => (
           <ThreadTurnView
             key={turn.id}
             turn={turn}
+            timestamp={turnTimestamp(turns, visibleStart + index)}
             minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
             checkpoint={checkpointByTurn.get(turn.id)}
             visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}

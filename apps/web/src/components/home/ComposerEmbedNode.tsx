@@ -1,14 +1,14 @@
 import {
-  BubbleChatIcon,
-  Cancel01Icon,
-  CommandIcon,
-  File01Icon,
-  Folder01Icon,
-  Idea01Icon,
-  Image01Icon,
-  TextAlignLeftIcon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+  Chat as ChatIcon,
+  X as XIcon,
+  Command as CommandIcon,
+  File as FileIcon,
+  Folder as FolderIcon,
+  Lamp as LampIcon,
+  Image as ImageIcon,
+  TextAlignLeft as TextAlignLeftIcon,
+} from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import { useLexicalNodeSelection } from "@lexical/react/useLexicalNodeSelection";
 import {
   $applyNodeReplacement,
@@ -130,8 +130,8 @@ const BADGE_TONE: Record<FileBadgeTone, string> = {
 const clip = (label: string) =>
   label.length > MAX_LABEL ? `${label.slice(0, MAX_LABEL - 1).trimEnd()}…` : label;
 
-const iconLead = (icon: IconSvgElement, tone: string) => (
-  <Icon icon={icon} className={cn("inline-block size-3.5 align-[-0.125rem]", tone)} />
+const iconLead = (icon: UiIcon, tone: string) => (
+  <Icon icon={icon} className={cn("inline-block size-[0.9375rem] align-[-0.125rem]", tone)} />
 );
 
 export function FileBadgeMark({
@@ -142,7 +142,7 @@ export function FileBadgeMark({
   readonly className?: string;
 }) {
   const badge = getFileBadge(name);
-  if (!badge) return iconLead(File01Icon, cn("text-fg-muted", className));
+  if (!badge) return iconLead(FileIcon, cn("text-fg-muted", className));
   return (
     <span
       aria-hidden
@@ -179,7 +179,7 @@ function tokenLook(embed: ComposerEmbed): TokenLook {
             className="inline-block size-[1.125rem] rounded-[0.25rem] object-cover align-[-0.25rem] outline outline-1 -outline-offset-1 outline-white/15"
           />
         ) : (
-          iconLead(Image01Icon, "text-fg-muted")
+          iconLead(ImageIcon, "text-fg-muted")
         ),
         label: embed.name,
         labelClass: "text-fg-secondary",
@@ -205,7 +205,7 @@ function tokenLook(embed: ComposerEmbed): TokenLook {
       };
     case "command":
       return {
-        lead: iconLead(Idea01Icon, "text-input"),
+        lead: iconLead(LampIcon, "text-input"),
         label: embed.label,
         labelClass: "font-mono text-[0.84375rem] text-input",
         wash: "bg-input/[0.1]",
@@ -237,7 +237,7 @@ function contextLook(embed: EmbedOf<"context">): TokenLook {
       };
     case "folder":
       return {
-        lead: iconLead(Folder01Icon, "text-[#56b6e0]/80"),
+        lead: iconLead(FolderIcon, "text-[#56b6e0]/80"),
         label: embed.label,
         labelClass: FILE_TEXT,
         wash: "hover:bg-fg/[0.06]",
@@ -255,7 +255,7 @@ function contextLook(embed: EmbedOf<"context">): TokenLook {
       };
     case "thread":
       return {
-        lead: iconLead(BubbleChatIcon, "text-fg-muted"),
+        lead: iconLead(ChatIcon, "text-fg-muted"),
         label: embed.label,
         labelClass: "text-fg-secondary",
         wash: NEUTRAL_WASH,
@@ -323,7 +323,7 @@ export function ComposerUploadStatus({
           onClick={onDismissError}
           className="cursor-pointer opacity-75 hover:opacity-100"
         >
-          <Icon icon={Cancel01Icon} className="size-3" />
+          <Icon icon={XIcon} className="size-[0.8125rem]" />
         </button>
       </span>
     );
@@ -348,7 +348,7 @@ export function ComposerDropOverlay({ active }: { readonly active: boolean }) {
       )}
     >
       <span className="absolute inset-1.5 rounded-canvas border border-dashed border-edge-strong" />
-      <Icon icon={Image01Icon} className="mb-1 size-5 text-fg-muted" />
+      <Icon icon={ImageIcon} className="mb-1 size-[1.3125rem] text-fg-muted" />
       <span className="text-label text-fg">Drop to attach</span>
       <span className="text-meta text-fg-muted">Images and text files</span>
     </div>

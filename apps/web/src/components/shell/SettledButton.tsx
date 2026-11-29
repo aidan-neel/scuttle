@@ -1,26 +1,28 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
-  ArrowRight01Icon,
-  Delete02Icon,
-  Message01Icon,
-  Undo02Icon,
-} from "@hugeicons/core-free-icons";
+  ChevronRight as ChevronRightIcon,
+  TrashTwo as TrashTwoIcon,
+  Chat as ChatIcon,
+  Undo as UndoIcon,
+} from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, type MouseEvent, Suspense, type TouchEvent, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { type MouseEvent, type TouchEvent, useEffect, useRef, useState } from "react";
+import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
+import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { SwapText } from "@/components/ui/SwapText.tsx";
+import { spring } from "@/lib/motion";
+import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useListWindow } from "./useListWindow.ts";
-
-const LazyConfirmDialog = lazy(() =>
-  import("@/components/ui/ConfirmDialog.tsx").then((m) => ({ default: m.ConfirmDialog })),
-);
 
 const SETTLED_ROW_HEIGHT_REM = 2;
 
@@ -31,6 +33,7 @@ const resolveThreadId = (target: EventTarget | null) =>
 
 export function SettledSection({ projectId }: { readonly projectId: ProjectId | null }) {
   const threads = useWorkspaceSelector((s) => s.threads);
+  const loading = useWorkspaceSelector((s) => s.loading);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const { settleThread, deleteThread } = useWorkspaceActions();
   const navigate = useNavigate();
@@ -38,8 +41,8 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmMounted, setConfirmMounted] = useState(false);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
+  const [skeletonHints] = useState(readSidebarSkeletonHints);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -49,6 +52,11 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
       !agentThreadIds.has(thread.id) &&
       (projectId === null || thread.projectId === projectId),
   );
+
+  useEffect(() => {
+    if (loading || projectId !== null) return;
+    patchSidebarSkeletonHints({ hasSettled: done.length > 0 });
+  }, [loading, projectId, done.length]);
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
     count: done.length,
     rowStride: remToPx(SETTLED_ROW_HEIGHT_REM) + 1,
@@ -88,10 +96,23 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
     setMenuThreadId(targetId);
   };
 
+  const showSettledSkeleton = loading && done.length === 0 && skeletonHints.hasSettled;
+
   return (
     <>
+      {showSettledSkeleton && (
+        <div className="mt-1 shrink-0">
+          <Skeleton loading label="Loading settled threads">
+            <div className="flex h-7 w-full items-center gap-1.5 rounded-chip px-2 text-label text-fg-muted">
+              <SkulletSampleMarker />
+              <span>Settled</span>
+              <span>4</span>
+            </div>
+          </Skeleton>
+        </div>
+      )}
       {done.length > 0 && (
-        <div className="mt-1">
+        <div className="mt-1 shrink-0">
           <button
             type="button"
             aria-expanded={expanded}
@@ -103,95 +124,106 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
               {done.length}
             </SwapText>
             <Icon
-              icon={ArrowRight01Icon}
-              className={`size-3 transition-transform duration-150 ease-out ${expanded ? "rotate-90" : ""}`}
+              icon={ChevronRightIcon}
+              className={`size-[0.8125rem] transition-transform duration-150 ease-out ${expanded ? "rotate-90" : ""}`}
             />
           </button>
-          {expanded && (
-            <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
-              <ContextMenu.Trigger
-                className="block"
-                onContextMenu={handleContextMenu}
-                onTouchStart={handleTouchStart}
+          <AnimatePresence initial={false}>
+            {expanded && (
+              <motion.div
+                key="settled-list"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={spring.snappy}
+                className="overflow-hidden"
               >
-                <div ref={scrollRef} className="scrollbar-none max-h-56 overflow-y-auto">
-                  <ul
-                    ref={listRef}
-                    style={{ paddingTop, paddingBottom }}
-                    className="flex flex-col gap-px"
+                <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
+                  <ContextMenu.Trigger
+                    className="block"
+                    onContextMenu={handleContextMenu}
+                    onTouchStart={handleTouchStart}
                   >
-                    {visibleDone.map((thread) => (
-                      <li
-                        key={thread.id}
-                        data-thread-id={thread.id}
-                        className="group/settled flex h-8 shrink-0 items-center gap-1 rounded-chip pr-1 pl-2 transition-colors duration-100 hover:bg-fg/4"
+                    <div
+                      ref={scrollRef}
+                      className="scrollbar-none max-h-[min(14rem,35dvh)] overflow-y-auto"
+                    >
+                      <ul
+                        ref={listRef}
+                        style={{ paddingTop, paddingBottom }}
+                        className="flex flex-col gap-px"
                       >
-                        <button
-                          type="button"
-                          onClick={() => openThreadById(thread.id)}
-                          className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-chip text-left outline-none focus-visible:shadow-focus"
-                        >
-                          <Identicon name={thread.projectName} size="sm" />
-                          <span className="min-w-0 flex-1 truncate text-label text-fg-secondary">
-                            {thread.title}
-                          </span>
-                        </button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Unsettle ${thread.title}`}
-                          onClick={() => void settleThread(thread.id, false)}
-                          className="opacity-0 transition-opacity duration-150 ease-out group-hover/settled:opacity-100 focus-visible:opacity-100"
-                        >
-                          <Icon icon={Undo02Icon} />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </ContextMenu.Trigger>
-              {menuThread !== null && (
-                <ContextMenuPopup label={`${menuThread.title} actions`}>
-                  <ContextMenuItem onClick={() => openThreadById(menuThread.id)}>
-                    <Icon icon={Message01Icon} className="text-fg-muted" />
-                    Open thread
-                  </ContextMenuItem>
-                  <ContextMenuItem onClick={() => void settleThread(menuThread.id, false)}>
-                    <Icon icon={Undo02Icon} className="text-fg-muted" />
-                    Unsettle thread
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem
-                    danger
-                    onClick={() => {
-                      setDeleting(menuThread);
-                      setConfirmMounted(true);
-                      setConfirmOpen(true);
-                    }}
-                  >
-                    <Icon icon={Delete02Icon} />
-                    Delete thread
-                  </ContextMenuItem>
-                </ContextMenuPopup>
-              )}
-            </ContextMenu.Root>
-          )}
+                        {visibleDone.map((thread) => (
+                          <li
+                            key={thread.id}
+                            data-thread-id={thread.id}
+                            className="group/settled flex h-8 shrink-0 items-center gap-1 rounded-chip pr-1 pl-2 transition-colors duration-100 hover:bg-fg/4"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openThreadById(thread.id)}
+                              className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-chip text-left outline-none focus-visible:shadow-focus"
+                            >
+                              <Identicon name={thread.projectName} size="sm" />
+                              <span className="min-w-0 flex-1 truncate text-label text-fg-secondary">
+                                {thread.title}
+                              </span>
+                            </button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Unsettle ${thread.title}`}
+                              onClick={() => void settleThread(thread.id, false)}
+                              className="opacity-0 transition-opacity duration-150 ease-out group-hover/settled:opacity-100 focus-visible:opacity-100"
+                            >
+                              <Icon icon={UndoIcon} />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </ContextMenu.Trigger>
+                  {menuThread !== null && (
+                    <ContextMenuPopup label={`${menuThread.title} actions`}>
+                      <ContextMenuItem onClick={() => openThreadById(menuThread.id)}>
+                        <Icon icon={ChatIcon} className="text-fg-muted" />
+                        Open thread
+                      </ContextMenuItem>
+                      <ContextMenuItem onClick={() => void settleThread(menuThread.id, false)}>
+                        <Icon icon={UndoIcon} className="text-fg-muted" />
+                        Unsettle thread
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem
+                        danger
+                        onClick={() => {
+                          setDeleting(menuThread);
+                          setConfirmOpen(true);
+                        }}
+                      >
+                        <Icon icon={TrashTwoIcon} />
+                        Delete thread
+                      </ContextMenuItem>
+                    </ContextMenuPopup>
+                  )}
+                </ContextMenu.Root>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
-      {confirmMounted && deleting !== null && (
-        <Suspense fallback={null}>
-          <LazyConfirmDialog
-            open={confirmOpen}
-            onOpenChange={setConfirmOpen}
-            title="Delete thread?"
-            description={`“${deleting.title}” and its conversation history will be permanently deleted.`}
-            confirmLabel="Delete thread"
-            onConfirm={async () => {
-              await deleteThread(deleting.id);
-              if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
-            }}
-          />
-        </Suspense>
+      {deleting !== null && (
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="Delete thread?"
+          description={`“${deleting.title}” and its conversation history will be permanently deleted.`}
+          confirmLabel="Delete thread"
+          onConfirm={async () => {
+            await deleteThread(deleting.id);
+            if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
+          }}
+        />
       )}
     </>
   );

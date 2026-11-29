@@ -1,15 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Add01Icon,
-  ArrowUpRight01Icon,
-  Calendar03Icon,
-  Cancel01Icon,
-  CheckmarkCircle02Icon,
-  Link01Icon,
-  PlayIcon,
-  Tag01Icon,
-  UserIcon,
-} from "@hugeicons/core-free-icons";
+  Plus as PlusIcon,
+  ExternalLink as ExternalLinkIcon,
+  Calendar as CalendarIcon,
+  X as XIcon,
+  CheckCircle as CheckCircleIcon,
+  Link as LinkIcon,
+  Play as PlayIcon,
+  Tag as TagIcon,
+  User as UserIcon,
+} from "@mynaui/icons-react";
 import type {
   Agent,
   AgentIssue,
@@ -100,7 +100,7 @@ export function IssuePropertyBar({
           >
             <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
             <span>{agent.name}</span>
-            <Icon icon={ArrowUpRight01Icon} className="size-3 text-fg-muted" />
+            <Icon icon={ExternalLinkIcon} className="size-[0.8125rem] text-fg-muted" />
           </button>
         )}
 
@@ -110,7 +110,7 @@ export function IssuePropertyBar({
             onClick={() => onOpenThread(issue.assignedThreadId!)}
             className={PILL_CLASS}
           >
-            <Icon icon={ArrowUpRight01Icon} className="size-3.5 text-input" />
+            <Icon icon={ExternalLinkIcon} className="size-[0.9375rem] text-input" />
             <span>Open linked thread</span>
           </button>
         ) : (
@@ -120,7 +120,7 @@ export function IssuePropertyBar({
             onClick={onRunWithAgent}
             className={cn(PILL_CLASS, "text-input hover:text-input")}
           >
-            <Icon icon={PlayIcon} className="size-3.5" />
+            <Icon icon={PlayIcon} className="size-[0.9375rem]" />
             <span>{running ? "Starting…" : "Run with agent"}</span>
           </button>
         )}
@@ -129,7 +129,7 @@ export function IssuePropertyBar({
       <div className="flex flex-wrap items-center gap-1.5">
         <Menu.Root>
           <Menu.Trigger className={cn(PILL_CLASS, stateMeta.pillClass)}>
-            <Icon icon={stateMeta.icon} className={cn("size-3.5", stateMeta.iconClass)} />
+            <Icon icon={stateMeta.icon} className={cn("size-[0.9375rem]", stateMeta.iconClass)} />
             <span>{stateMeta.label}</span>
           </Menu.Trigger>
           <MenuPopup label="Status">
@@ -141,7 +141,7 @@ export function IssuePropertyBar({
                   onClick={() => onPatch({ state: s as AgentIssueState, actor: "user" })}
                   className={cn(MENU_ITEM_CLASS, issue.state === s && "bg-selected text-fg")}
                 >
-                  <Icon icon={meta.icon} className={cn("size-3.5", meta.iconClass)} />
+                  <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
                   <span className="flex-1">{meta.label}</span>
                 </Menu.Item>
               );
@@ -151,7 +151,10 @@ export function IssuePropertyBar({
 
         <Menu.Root>
           <Menu.Trigger className={PILL_CLASS}>
-            <Icon icon={priorityMeta.icon} className={cn("size-3.5", priorityMeta.iconClass)} />
+            <Icon
+              icon={priorityMeta.icon}
+              className={cn("size-[0.9375rem]", priorityMeta.iconClass)}
+            />
             <span>{priorityMeta.label}</span>
           </Menu.Trigger>
           <MenuPopup label="Priority">
@@ -163,7 +166,7 @@ export function IssuePropertyBar({
                   onClick={() => onPatch({ priority: p as AgentIssuePriority, actor: "user" })}
                   className={cn(MENU_ITEM_CLASS, issue.priority === p && "bg-selected text-fg")}
                 >
-                  <Icon icon={meta.icon} className={cn("size-3.5", meta.iconClass)} />
+                  <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
                   <span className="flex-1">{meta.label}</span>
                 </Menu.Item>
               );
@@ -184,12 +187,12 @@ export function IssuePropertyBar({
               </>
             ) : issue.assignee.kind === "user" ? (
               <>
-                <Icon icon={UserIcon} className="size-3.5 text-on-avatar" />
+                <Icon icon={UserIcon} className="size-[0.9375rem] text-on-avatar" />
                 <span className="text-fg">Me</span>
               </>
             ) : (
               <>
-                <Icon icon={UserIcon} className="size-3.5 text-fg-muted" />
+                <Icon icon={UserIcon} className="size-[0.9375rem] text-fg-muted" />
                 <span className="text-fg-muted">Assignee</span>
               </>
             )}
@@ -202,7 +205,7 @@ export function IssuePropertyBar({
                 issue.assignee.kind === "unassigned" && "bg-selected text-fg",
               )}
             >
-              <Icon icon={UserIcon} className="size-3.5 text-fg-muted" />
+              <Icon icon={UserIcon} className="size-[0.9375rem] text-fg-muted" />
               <span>Unassigned</span>
             </Menu.Item>
             <Menu.Item
@@ -212,7 +215,7 @@ export function IssuePropertyBar({
                 issue.assignee.kind === "user" && "bg-selected text-fg",
               )}
             >
-              <Icon icon={UserIcon} className="size-3.5 text-on-avatar" />
+              <Icon icon={UserIcon} className="size-[0.9375rem] text-on-avatar" />
               <span>Me</span>
             </Menu.Item>
             {agents.length > 0 && <MenuSeparator />}
@@ -240,7 +243,7 @@ export function IssuePropertyBar({
           <Menu.Trigger className={cn(PILL_CLASS, "max-w-[18rem]")}>
             {relatedIssue ? (
               <>
-                <Icon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0 text-primary" />
+                <Icon icon={CheckCircleIcon} className="size-[0.9375rem] shrink-0 text-primary" />
                 <span className="truncate">
                   <span className="text-fg-muted">Related to</span>{" "}
                   <span className="font-mono text-fg">{relatedIssue.key}</span>{" "}
@@ -249,7 +252,7 @@ export function IssuePropertyBar({
               </>
             ) : (
               <>
-                <Icon icon={Link01Icon} className="size-3.5 text-fg-muted" />
+                <Icon icon={LinkIcon} className="size-[0.9375rem] text-fg-muted" />
                 <span className="text-fg-muted">Related</span>
               </>
             )}
@@ -261,14 +264,14 @@ export function IssuePropertyBar({
                   onClick={() => onSelectRelated(relatedIssue)}
                   className={MENU_ITEM_CLASS}
                 >
-                  <Icon icon={ArrowUpRight01Icon} className="size-3.5" />
+                  <Icon icon={ExternalLinkIcon} className="size-[0.9375rem]" />
                   <span className="truncate">Open {relatedIssue.key}</span>
                 </Menu.Item>
                 <Menu.Item
                   onClick={() => onPatch({ relatedIssueId: null, actor: "user" })}
                   className={MENU_ITEM_CLASS}
                 >
-                  <Icon icon={Cancel01Icon} className="size-3.5" />
+                  <Icon icon={XIcon} className="size-[0.9375rem]" />
                   <span>Clear link</span>
                 </Menu.Item>
                 <MenuSeparator />
@@ -318,7 +321,7 @@ export function IssuePropertyBar({
           </div>
         ) : (
           <button type="button" onClick={() => setEditingDue(true)} className={PILL_CLASS}>
-            <Icon icon={Calendar03Icon} className="size-3.5 text-fg-muted" />
+            <Icon icon={CalendarIcon} className="size-[0.9375rem] text-fg-muted" />
             <span className={issue.dueDate ? "text-fg" : "text-fg-muted"}>
               {issue.dueDate ?? "Due date"}
             </span>
@@ -330,7 +333,7 @@ export function IssuePropertyBar({
             key={label}
             className="inline-flex h-7 items-center gap-1 rounded-control border border-edge bg-panel pr-1.5 pl-2 text-label text-fg-secondary"
           >
-            <Icon icon={Tag01Icon} className="size-3 text-fg-muted" />
+            <Icon icon={TagIcon} className="size-[0.8125rem] text-fg-muted" />
             <span>{label}</span>
             <button
               type="button"
@@ -338,7 +341,7 @@ export function IssuePropertyBar({
               onClick={() => removeLabel(label)}
               className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:bg-fg/10 hover:text-fg"
             >
-              <Icon icon={Cancel01Icon} className="size-2.5" />
+              <Icon icon={XIcon} className="size-[0.6875rem]" />
             </button>
           </span>
         ))}
@@ -366,8 +369,8 @@ export function IssuePropertyBar({
         ) : (
           <button type="button" onClick={() => setAddingLabel(true)} className={PILL_CLASS}>
             <Icon
-              icon={issue.labels.length > 0 ? Add01Icon : Tag01Icon}
-              className="size-3.5 text-fg-muted"
+              icon={issue.labels.length > 0 ? PlusIcon : TagIcon}
+              className="size-[0.9375rem] text-fg-muted"
             />
             <span className="text-fg-muted">{issue.labels.length > 0 ? "Label" : "Labels"}</span>
           </button>

@@ -1,0 +1,238 @@
+.ss-fit {
+  position: relative;
+  overflow: hidden;
+}
+
+.ss-stage {
+  --ss-cursor-edge: #fff;
+  --ss-cursor-line: #000;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.ss-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ss-stage[data-paused] *,
+.ss-stage[data-paused] *::before,
+.ss-stage[data-paused] *::after {
+  animation-play-state: paused !important;
+}
+
+.ss-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ss-cursor-press {
+  display: grid;
+  transform-origin: 0 0;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ss-cursor[data-pressed] .ss-cursor-press {
+  transform: scale(0.9);
+  transition: transform 0.08s ease-out;
+}
+
+.ss-cursor-glyph {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.ss-cursor[data-kind="pointer"] [data-glyph="pointer"],
+.ss-cursor[data-kind="ibeam"] [data-glyph="ibeam"],
+.ss-cursor[data-kind="hand"] [data-glyph="hand"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ss-collapse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.42s cubic-bezier(0.4, 0, 0.2, 1) 0.05s,
+    opacity 0.42s cubic-bezier(0, 0.8, 0.5, 1);
+}
+
+.ss-collapse[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.46s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s ease-out 0.15s;
+}
+
+.ss-collapse-inner {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+
+.ss-collapse[data-reveal="clip"] > .ss-collapse-inner {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow-clip-margin: 0;
+}
+
+.ss-collapse[data-reveal="clip"][data-tall] > .ss-collapse-inner {
+  justify-content: flex-start;
+}
+
+.ss-collapse[data-reveal="clip"][data-tall][data-open] {
+  transition:
+    grid-template-rows 0.46s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s ease-out 0.3s;
+}
+
+.ss-collapse[data-open]:not([data-moving]) > .ss-collapse-inner,
+.ss-collapse[data-reveal="drop"] > .ss-collapse-inner {
+  overflow: visible;
+}
+
+.ss-collapse-glide {
+  display: grid;
+  min-width: 0;
+  transform: translateY(-10px);
+  will-change: transform;
+  transition: transform 0.3s ease;
+}
+
+.ss-collapse[data-open] .ss-collapse-glide {
+  transform: none;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+}
+
+.ss-collapse[data-reveal="drop"][data-open] {
+  transition:
+    grid-template-rows 0.5s cubic-bezier(0.45, 0, 0.2, 1),
+    opacity 0.3s ease 0.24s;
+}
+
+.ss-roll {
+  white-space: pre;
+}
+
+.ss-roll-mid {
+  display: inline-grid;
+  padding-block: 0.45em;
+  margin-block: -0.45em;
+  vertical-align: bottom;
+  mask-image: linear-gradient(transparent, #000 0.5em, #000 calc(100% - 0.5em), transparent);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ss-roll-item {
+  grid-area: 1 / 1;
+  justify-self: start;
+  width: max-content;
+}
+
+.ss-roll[data-align="end"] .ss-roll-mid {
+  grid-template-columns: 100%;
+}
+
+.ss-roll[data-align="end"] .ss-roll-item {
+  justify-self: unsafe end;
+}
+
+.ss-roll-char {
+  display: inline-block;
+  white-space: pre;
+  animation: ss-roll-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.ss-roll-item[data-out] {
+  animation: ss-roll-out 0.42s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes ss-roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ss-roll-out {
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+.ss-stream-word {
+  opacity: 0;
+  filter: blur(3px);
+  transition:
+    opacity 0.35s ease,
+    filter 0.35s ease;
+}
+
+.ss-stream-word[data-on] {
+  opacity: 1;
+  filter: none;
+}
+
+.ss-swap {
+  position: relative;
+  display: inline-block;
+  vertical-align: top;
+  overflow-x: clip;
+}
+
+.ss-swap-in,
+.ss-swap-out {
+  display: block;
+  width: max-content;
+}
+
+.ss-swap-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  animation: ss-swap-out ease forwards;
+}
+
+.ss-swap-in {
+  animation: ss-swap-in cubic-bezier(0.25, 0.8, 0.25, 1) both;
+}
+
+@keyframes ss-swap-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+@keyframes ss-swap-in {
+  0%,
+  30% {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+.ss-stage[data-still] *,
+.ss-stage[data-still] *::before,
+.ss-stage[data-still] *::after {
+  animation: none !important;
+  transition-duration: 1ms !important;
+}

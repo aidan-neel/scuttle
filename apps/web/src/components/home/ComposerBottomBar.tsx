@@ -1,10 +1,10 @@
 import {
-  ArrowUp02Icon,
-  ComputerIcon,
-  GitBranchIcon,
-  Idea01Icon,
-  StopIcon,
-} from "@hugeicons/core-free-icons";
+  ArrowUp as ArrowUpIcon,
+  Monitor as MonitorIcon,
+  GitBranch as GitBranchIcon,
+  Lamp as LampIcon,
+  Stop as StopIcon,
+} from "@mynaui/icons-react";
 import type {
   GitBranchInfo,
   ModelSelection,
@@ -13,11 +13,12 @@ import type {
   SendTurnResult,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 import {
   BranchPicker,
@@ -77,6 +78,8 @@ interface ComposerActionRowProps {
   readonly canSend: boolean;
   readonly hasDraft: boolean;
   readonly onStop: (() => void) | undefined;
+  readonly voice?: ReactNode;
+  readonly voicePill?: ReactNode;
 }
 
 export function ComposerActionRow({
@@ -90,21 +93,24 @@ export function ComposerActionRow({
   canSend,
   hasDraft,
   onStop,
+  voice,
+  voicePill,
 }: ComposerActionRowProps) {
   return (
     <div className={cn("flex items-center gap-1 px-2.5 pt-1", compact ? "pb-2.5" : "pb-3")}>
       <ComposerPlusMenu {...plusMenu} />
       {onPlanOff && (
-        <button
-          type="button"
-          aria-pressed
-          title="Plan mode is on. Click to turn it off."
-          onClick={onPlanOff}
-          className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
-        >
-          <Icon icon={Idea01Icon} className="size-3.5" />
-          Plan
-        </button>
+        <Tooltip content="Plan mode is on. Click to turn it off.">
+          <button
+            type="button"
+            aria-pressed
+            onClick={onPlanOff}
+            className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
+          >
+            <Icon icon={LampIcon} className="size-[0.9375rem]" />
+            Plan
+          </button>
+        </Tooltip>
       )}
       <ComposerUploadStatus
         uploadingCount={uploadingCount}
@@ -112,6 +118,10 @@ export function ComposerActionRow({
         onDismissError={onDismissUploadError}
       />
       <span className="flex-1" />
+      <div className="flex min-w-0 items-center">
+        {voicePill}
+        {voice}
+      </div>
       {running && onStop && !hasDraft ? (
         <Button
           type="button"
@@ -131,7 +141,7 @@ export function ComposerActionRow({
           disabled={!canSend}
           className="disabled:opacity-50"
         >
-          <Icon icon={ArrowUp02Icon} />
+          <Icon icon={ArrowUpIcon} />
         </Button>
       )}
     </div>
@@ -200,8 +210,8 @@ export function ComposerBottomBar({
             ) : (
               <span className="inline-flex h-6 shrink-0 items-center gap-1 px-1.5 text-label text-fg-muted">
                 <Icon
-                  icon={status.runtime === "local" ? ComputerIcon : GitBranchIcon}
-                  className="size-3 shrink-0"
+                  icon={status.runtime === "local" ? MonitorIcon : GitBranchIcon}
+                  className="size-[0.8125rem] shrink-0"
                 />
                 <span>{RUNTIME_LABEL[status.runtime]}</span>
               </span>
@@ -221,7 +231,7 @@ export function ComposerBottomBar({
               />
             ) : (
               <span className="inline-flex h-6 min-w-0 max-w-[min(22rem,55vw)] items-center gap-1 px-1.5 text-label text-fg-muted">
-                <Icon icon={GitBranchIcon} className="size-3 shrink-0" />
+                <Icon icon={GitBranchIcon} className="size-[0.8125rem] shrink-0" />
                 <span title={branch} className="min-w-0 truncate">
                   {branch}
                 </span>

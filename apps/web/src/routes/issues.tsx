@@ -1,16 +1,19 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Add01Icon,
-  Cancel01Icon,
-  FilterHorizontalIcon,
-  Search01Icon,
-  SlidersHorizontalIcon,
-} from "@hugeicons/core-free-icons";
+  Plus as PlusIcon,
+  X as XIcon,
+  Filter as FilterIcon,
+  Search as SearchIcon,
+  Config as ConfigIcon,
+} from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
+import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
+import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import {
   filterIssues,
   groupIssuesByState,
@@ -23,27 +26,29 @@ import {
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import {
-  MENU_ITEM_CLASS,
-  MenuGroupLabel,
-  MenuPopup,
-  MenuSeparator,
-} from "@/components/ui/Menu.tsx";
+import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
+import { DrawerSkeletonFallback } from "@/components/ui/SkeletonSamples.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-const LazyCreateIssueDialog = lazy(() =>
-  import("@/components/issues/CreateIssueDialog.tsx").then((m) => ({
-    default: m.CreateIssueDialog,
-  })),
-);
+const loadIssueDetailDrawer = () => import("@/components/issues/IssueDetailDrawer.tsx");
+
 const LazyIssueDetailDrawer = lazy(() =>
-  import("@/components/issues/IssueDetailDrawer.tsx").then((m) => ({
+  loadIssueDetailDrawer().then((m) => ({
     default: m.IssueDetailDrawer,
   })),
 );
 
+interface IssuesSearch {
+  readonly issue?: string;
+}
+
 export const Route = createFileRoute("/issues")({
+  validateSearch: (search: Record<string, unknown>): IssuesSearch => {
+    const issue = search["issue"];
+    return typeof issue === "string" && issue.length > 0 ? { issue } : {};
+  },
   component: IssuesPage,
 });
 
@@ -58,7 +63,22 @@ const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly labe
 function IssuesPage() {
   const issues = useWorkspaceSelector((s) => s.issues);
   const agents = useWorkspaceSelector((s) => s.agents);
+  const workspaceLoading = useWorkspaceSelector((s) => s.loading);
   const { updateIssue } = useWorkspaceActions();
+  const { issue: issueParam } = Route.useSearch();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const warm = () => {
+      void loadIssueDetailDrawer();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(warm, { timeout: 1200 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(warm, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const [preset, setPreset] = useState<IssuePresetFilter>("all");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -66,7 +86,6 @@ function IssuesPage() {
   const [filterAgentId, setFilterAgentId] = useState<string | null>(null);
   const [filterPriority, setFilterPriority] = useState<AgentIssuePriority | null>(null);
   const [showSecondaryColumns, setShowSecondaryColumns] = useState(false);
-  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialState, setCreateInitialState] = useState<AgentIssueState>("todo");
   const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
@@ -89,9 +108,18 @@ function IssuesPage() {
         (state) => ISSUE_STATE_META[state].primaryColumn || grouped[state].length > 0,
       );
 
-  const selectedIssue = selectedIssueId
-    ? (issues.find((i) => i.id === selectedIssueId) ?? null)
-    : null;
+  const selectedIssue =
+    issueParam === undefined
+      ? null
+      : (issues.find((i) => i.id === issueParam || i.key === issueParam) ?? null);
+
+  const selectIssue = (next: AgentIssue | null) => {
+    void navigate({
+      to: "/issues",
+      search: next === null ? {} : { issue: next.key },
+      replace: true,
+    });
+  };
 
   const hasActiveFilters =
     filterAgentId !== null || filterPriority !== null || query.trim().length > 0;
@@ -99,10 +127,6 @@ function IssuesPage() {
   const openCreateInColumn = (state: AgentIssueState) => {
     setCreateInitialState(state);
     setCreateOpen(true);
-  };
-
-  const handleSelectIssue = (clicked: AgentIssue) => {
-    setSelectedIssueId(clicked.id);
   };
 
   const handleDragStart = (issue: AgentIssue) => {
@@ -137,12 +161,20 @@ function IssuesPage() {
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4">
-        <h1 className="text-body font-medium text-fg">Issues</h1>
+      <header
+        onDoubleClick={handleDesktopDragDoubleClick}
+        className="desktop-drag flex h-11 shrink-0 items-center gap-2 border-b border-line pr-[calc(1rem+var(--desktop-controls-inset))] pl-4"
+      >
+        <ExpandSidebarButton
+          className="-mr-2"
+          contentClassName="pr-2"
+          buttonClassName="-mr-0.5 ml-[calc(var(--desktop-mac-left-inset)-0.375rem)]"
+        />
+        <h1 className="font-display text-title font-medium tracking-tight text-fg">Issues</h1>
         <div className="flex-1" />
         {searchOpen ? (
           <div className="desktop-no-drag flex h-7 items-center gap-1.5 rounded-control border border-edge-strong bg-panel px-2">
-            <Icon icon={Search01Icon} className="size-3.5 text-fg-muted" />
+            <Icon icon={SearchIcon} className="size-[0.9375rem] text-fg-muted" />
             <input
               type="text"
               autoFocus
@@ -166,7 +198,7 @@ function IssuesPage() {
               }}
               className="text-fg-muted hover:text-fg"
             >
-              <Icon icon={Cancel01Icon} className="size-3" />
+              <Icon icon={XIcon} className="size-[0.8125rem]" />
             </button>
           </div>
         ) : (
@@ -177,7 +209,7 @@ function IssuesPage() {
             onClick={() => setSearchOpen(true)}
             className="desktop-no-drag"
           >
-            <Icon icon={Search01Icon} />
+            <Icon icon={SearchIcon} />
           </Button>
         )}
         <Button
@@ -187,28 +219,39 @@ function IssuesPage() {
           onClick={() => openCreateInColumn("todo")}
           className="desktop-no-drag"
         >
-          <Icon icon={Add01Icon} />
+          <Icon icon={PlusIcon} />
         </Button>
       </header>
 
       <div className="shrink-0 space-y-2 border-b border-line px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-0.5 rounded-control border border-edge bg-panel p-0.5">
-            {PRESET_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setPreset(tab.id)}
-                className={cn(
-                  "cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium transition-colors duration-(--dur-hover) ease-hover",
-                  preset === tab.id
-                    ? "bg-selected text-fg shadow-[inset_0_0_0_1px_var(--color-edge)]"
-                    : "text-fg-muted hover:text-fg-secondary",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
+          <div
+            role="tablist"
+            aria-label="Issue filters"
+            className="relative flex items-center gap-0.5 rounded-control border border-edge bg-panel p-0.5"
+          >
+            <HorizontalSlidingIndicator
+              activeKey={preset}
+              className="rounded-chip bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
+            />
+            {PRESET_TABS.map((tab) => {
+              const active = preset === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setPreset(tab.id)}
+                  className={cn(
+                    "relative cursor-pointer rounded-chip px-2.5 py-1 text-label font-medium outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+                    active ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
+                  )}
+                >
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="flex-1" />
@@ -220,51 +263,53 @@ function IssuesPage() {
                 (filterAgentId !== null || filterPriority !== null) && "border-primary/40 text-fg",
               )}
             >
-              <Icon icon={FilterHorizontalIcon} className="size-3.5" />
+              <Icon icon={FilterIcon} className="size-[0.9375rem]" />
               <span>Filter</span>
             </Menu.Trigger>
             <MenuPopup label="Filter issues" align="end" className="min-w-52">
-              <MenuGroupLabel>Agent</MenuGroupLabel>
-              <Menu.Item
-                onClick={() => setFilterAgentId(null)}
-                className={cn(MENU_ITEM_CLASS, filterAgentId === null && "bg-selected text-fg")}
-              >
-                All agents
-              </Menu.Item>
-              {agents.map((agent) => (
+              <MenuGroup label="Agent">
                 <Menu.Item
-                  key={agent.id}
-                  onClick={() => setFilterAgentId(agent.id)}
-                  className={cn(
-                    MENU_ITEM_CLASS,
-                    filterAgentId === agent.id && "bg-selected text-fg",
-                  )}
+                  onClick={() => setFilterAgentId(null)}
+                  className={cn(MENU_ITEM_CLASS, filterAgentId === null && "bg-selected text-fg")}
                 >
-                  <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
-                  <span className="truncate">{agent.name}</span>
+                  All agents
                 </Menu.Item>
-              ))}
-              <MenuSeparator />
-              <MenuGroupLabel>Priority</MenuGroupLabel>
-              <Menu.Item
-                onClick={() => setFilterPriority(null)}
-                className={cn(MENU_ITEM_CLASS, filterPriority === null && "bg-selected text-fg")}
-              >
-                Any priority
-              </Menu.Item>
-              {ISSUE_PRIORITY_ORDER.map((p) => {
-                const meta = ISSUE_PRIORITY_META[p];
-                return (
+                {agents.map((agent) => (
                   <Menu.Item
-                    key={p}
-                    onClick={() => setFilterPriority(p)}
-                    className={cn(MENU_ITEM_CLASS, filterPriority === p && "bg-selected text-fg")}
+                    key={agent.id}
+                    onClick={() => setFilterAgentId(agent.id)}
+                    className={cn(
+                      MENU_ITEM_CLASS,
+                      filterAgentId === agent.id && "bg-selected text-fg",
+                    )}
                   >
-                    <Icon icon={meta.icon} className={cn("size-3.5", meta.iconClass)} />
-                    <span>{meta.label}</span>
+                    <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
+                    <span className="truncate">{agent.name}</span>
                   </Menu.Item>
-                );
-              })}
+                ))}
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuGroup label="Priority">
+                <Menu.Item
+                  onClick={() => setFilterPriority(null)}
+                  className={cn(MENU_ITEM_CLASS, filterPriority === null && "bg-selected text-fg")}
+                >
+                  Any priority
+                </Menu.Item>
+                {ISSUE_PRIORITY_ORDER.map((p) => {
+                  const meta = ISSUE_PRIORITY_META[p];
+                  return (
+                    <Menu.Item
+                      key={p}
+                      onClick={() => setFilterPriority(p)}
+                      className={cn(MENU_ITEM_CLASS, filterPriority === p && "bg-selected text-fg")}
+                    >
+                      <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
+                      <span>{meta.label}</span>
+                    </Menu.Item>
+                  );
+                })}
+              </MenuGroup>
             </MenuPopup>
           </Menu.Root>
 
@@ -278,7 +323,7 @@ function IssuesPage() {
               showSecondaryColumns && "bg-selected text-fg",
             )}
           >
-            <Icon icon={SlidersHorizontalIcon} className="size-3.5" />
+            <Icon icon={ConfigIcon} className="size-[0.9375rem]" />
             <span>{showSecondaryColumns ? "All columns" : "Active columns"}</span>
           </Button>
         </div>
@@ -295,7 +340,7 @@ function IssuesPage() {
                   onClick={() => setFilterAgentId(null)}
                   className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
                 >
-                  <Icon icon={Cancel01Icon} className="size-2.5" />
+                  <Icon icon={XIcon} className="size-[0.6875rem]" />
                 </button>
               </span>
             )}
@@ -308,7 +353,7 @@ function IssuesPage() {
                   onClick={() => setFilterPriority(null)}
                   className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
                 >
-                  <Icon icon={Cancel01Icon} className="size-2.5" />
+                  <Icon icon={XIcon} className="size-[0.6875rem]" />
                 </button>
               </span>
             )}
@@ -321,7 +366,7 @@ function IssuesPage() {
                   onClick={() => setQuery("")}
                   className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
                 >
-                  <Icon icon={Cancel01Icon} className="size-2.5" />
+                  <Icon icon={XIcon} className="size-[0.6875rem]" />
                 </button>
               </span>
             )}
@@ -347,6 +392,7 @@ function IssuesPage() {
               key={state}
               state={state}
               items={grouped[state]}
+              loading={workspaceLoading && issues.length === 0}
               agentMap={agentMap}
               selectedIssueId={selectedIssue?.state === state ? selectedIssue.id : null}
               draggingIssueId={draggingIssue?.state === state ? draggingIssue.id : null}
@@ -356,13 +402,15 @@ function IssuesPage() {
               onDragEnd={handleDragEnd}
               onDrop={handleDropOnColumn}
               onCreateInColumn={openCreateInColumn}
-              onSelectIssue={handleSelectIssue}
+              onSelectIssue={selectIssue}
               onDragStart={handleDragStart}
             />
           ))}
         </div>
 
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={selectedIssue ? <DrawerSkeletonFallback label="Loading issue details" /> : null}
+        >
           <AnimatePresence>
             {selectedIssue && (
               <LazyIssueDetailDrawer
@@ -370,8 +418,8 @@ function IssuesPage() {
                 issue={selectedIssue}
                 agents={agents}
                 allIssues={issues}
-                onClose={() => setSelectedIssueId(null)}
-                onSelectIssue={(next) => setSelectedIssueId(next.id)}
+                onClose={() => selectIssue(null)}
+                onSelectIssue={selectIssue}
               />
             )}
           </AnimatePresence>
@@ -379,16 +427,14 @@ function IssuesPage() {
       </div>
 
       {createOpen && (
-        <Suspense fallback={null}>
-          <LazyCreateIssueDialog
-            open={createOpen}
-            onOpenChange={setCreateOpen}
-            agents={agents}
-            initialState={createInitialState}
-            defaultAgentId={filterAgent?.id}
-            onCreated={(created) => setSelectedIssueId(created.id)}
-          />
-        </Suspense>
+        <CreateIssueDialog
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          agents={agents}
+          initialState={createInitialState}
+          defaultAgentId={filterAgent?.id}
+          onCreated={selectIssue}
+        />
       )}
     </section>
   );

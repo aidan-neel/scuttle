@@ -30,8 +30,8 @@ export function ScuttleMark({ className }: { className?: string }) {
           y2="108"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="var(--color-primary-top)" />
-          <stop offset="1" stopColor="var(--color-primary)" />
+          <stop stopColor="var(--brand-mark-top, #f4f4f6)" />
+          <stop offset="1" stopColor="var(--brand-mark-bottom, #c8c9d0)" />
         </linearGradient>
       </defs>
       <g mask={`url(#${cutoutId})`}>
@@ -43,16 +43,22 @@ export function ScuttleMark({ className }: { className?: string }) {
           height="88"
           opacity="0.45"
           mask={`url(#${shadowId})`}
-          style={{ fill: "color-mix(in oklab, var(--color-primary) 72%, #000)" }}
+          style={{ fill: "var(--brand-mark-shadow, #6e707a)" }}
         />
         <path
           d="M32.56 47A34 34 0 0 1 46.04 33.98"
           stroke="#ffffff"
           strokeWidth="6.5"
           strokeLinecap="round"
-          opacity="0.4"
+          style={{ opacity: "var(--brand-mark-highlight-opacity, 0.72)" }}
         />
-        <circle cx="54.93" cy="30.74" r="3.3" fill="#ffffff" opacity="0.4" />
+        <circle
+          cx="54.93"
+          cy="30.74"
+          r="3.3"
+          fill="#ffffff"
+          style={{ opacity: "var(--brand-mark-highlight-opacity, 0.72)" }}
+        />
       </g>
       <ellipse cx="79" cy="58" rx="6.5" ry="7.8" fill="#09090a" />
       <ellipse cx="95" cy="58" rx="6.5" ry="7.8" fill="#09090a" />

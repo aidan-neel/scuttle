@@ -1,5 +1,14 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { resolveBaseHttpUrl, ServerFetchError } from "./connection.ts";
+
+export const lazyDecode = <A>(schema: Schema.Decoder<A>): ((input: unknown) => A) => {
+  let fn: ((input: unknown) => A) | undefined;
+  return (input) => {
+    if (fn === undefined) fn = Schema.decodeUnknownSync(schema);
+    return fn(input);
+  };
+};
 
 export const describeApiError = (error: unknown, fallback: string): string => {
   if (error instanceof ServerFetchError && error.cause instanceof Error) {

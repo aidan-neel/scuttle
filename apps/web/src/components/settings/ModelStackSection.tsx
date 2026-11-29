@@ -1,22 +1,19 @@
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { X as XIcon } from "@mynaui/icons-react";
 import {
   MODEL_TIER_SIZES,
   type ModelTierConfig,
   type ModelTierScope,
   type ModelTierSize,
   type ModelTierSource,
-  REASONING_BUDGETS,
-  type ReasoningBudget,
   resolveEffectiveModelTiers,
 } from "@scuttle/contracts";
-import { motion } from "motion/react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
-import { spring } from "@/lib/motion.ts";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
@@ -40,13 +37,6 @@ const SIZE_INFO: Record<ModelTierSize, { readonly label: string; readonly descri
   design: { label: "Design", description: "UI and visual design" },
 };
 
-const BUDGET_LABEL: Record<ReasoningBudget, string> = {
-  small: "Small",
-  medium: "Medium",
-  large: "Large",
-  unlimited: "Unlimited",
-};
-
 const sourceLabel = (
   source: ModelTierSource,
   currentScope: StackScopeKind,
@@ -65,7 +55,6 @@ export function ModelStackSection({
 }: ModelStackSectionProps) {
   const { providers, projects, agents, modelTiers, defaultModelSelection, updateModelTiers } =
     useWorkspace();
-  const pillId = useId();
 
   const [scopeKind, setScopeKind] = useState<StackScopeKind>(initialScope);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -116,7 +105,6 @@ export function ModelStackSection({
         : undefined;
 
   const hasAnyOverrides = Object.keys(currentLayer).length > 0;
-  const budgetSource = sourceLabel(resolved.budget.source, scopeKind, effectiveProjectName);
 
   const persist = (nextConfig: ModelTierConfig) => {
     if (activeScope === null) return;
@@ -142,7 +130,15 @@ export function ModelStackSection({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Configuration scope" className="flex items-center gap-1">
+        <div
+          role="group"
+          aria-label="Configuration scope"
+          className="relative flex items-center gap-1"
+        >
+          <HorizontalSlidingIndicator
+            activeKey={scopeKind}
+            className="rounded-control bg-panel shadow-raised"
+          />
           {(["global", "project", "agent"] as const).map((kind) => {
             const active = scopeKind === kind;
             const label = kind === "global" ? "Global" : kind === "project" ? "Project" : "Agent";
@@ -157,14 +153,6 @@ export function ModelStackSection({
                   active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
                 )}
               >
-                {active && (
-                  <motion.span
-                    layoutId={`${pillId}-scope`}
-                    transition={spring.snappy}
-                    aria-hidden
-                    className="absolute inset-0 rounded-control bg-panel shadow-raised"
-                  />
-                )}
                 <span className="relative z-10">{label}</span>
               </button>
             );
@@ -227,85 +215,6 @@ export function ModelStackSection({
         </div>
       ) : (
         <>
-          <p className="px-0.5 text-label text-fg-muted">
-            {scopeKind === "global"
-              ? "Defaults for skills and delegated runs. Blank slots use the active thread model."
-              : scopeKind === "project" && activeProject
-                ? `Overrides Global for ${activeProject.name}.`
-                : activeAgent
-                  ? `Overrides Global and ${activeAgent.projectName} for ${activeAgent.name}.`
-                  : null}
-          </p>
-
-          <SettingsGroup title="Reasoning">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-body text-fg">Effort budget</span>
-                  {budgetSource !== null && resolved.budget.value !== undefined && (
-                    <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                      {budgetSource}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-0.5 text-label text-fg-muted">
-                  Default thinking budget for skills.
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                {scopeKind !== "global" && currentLayer.budget !== undefined && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => patchLayer("budget", undefined)}
-                    className="text-meta text-fg-muted"
-                  >
-                    Inherit
-                  </Button>
-                )}
-                <div
-                  role="group"
-                  aria-label="Effort budget"
-                  className="inline-flex rounded-control bg-chrome/70 p-0.5 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-                >
-                  {REASONING_BUDGETS.map((budget) => {
-                    const selected = resolved.budget.value === budget;
-                    const explicit = currentLayer.budget === budget;
-                    return (
-                      <button
-                        key={budget}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => patchLayer("budget", explicit ? undefined : budget)}
-                        className={cn(
-                          "relative h-6 cursor-pointer rounded-[5px] px-2 text-meta outline-none transition-colors duration-(--dur-hover) active:scale-[0.98] focus-visible:shadow-focus",
-                          selected
-                            ? explicit
-                              ? "font-medium text-fg"
-                              : "text-fg-secondary"
-                            : "text-fg-muted hover:text-fg",
-                        )}
-                      >
-                        {selected && (
-                          <motion.span
-                            layoutId={`${pillId}-budget`}
-                            transition={spring.snappy}
-                            aria-hidden
-                            className={cn(
-                              "absolute inset-0 rounded-[5px]",
-                              explicit ? "bg-fg/12" : "bg-fg/7",
-                            )}
-                          />
-                        )}
-                        <span className="relative z-10">{BUDGET_LABEL[budget]}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          </SettingsGroup>
-
           <SettingsGroup title="Model sizes">
             {MODEL_TIER_SIZES.map((size) => {
               const info = SIZE_INFO[size];
@@ -346,7 +255,7 @@ export function ModelStackSection({
                         onClick={() => patchLayer(size, undefined)}
                         className="flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
                       >
-                        <Icon icon={Cancel01Icon} className="size-3" />
+                        <Icon icon={XIcon} className="size-[0.8125rem]" />
                       </button>
                     )}
                   </div>

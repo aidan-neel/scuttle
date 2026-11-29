@@ -1,10 +1,9 @@
 import { Popover } from "@base-ui/react/popover";
 import {
-  ArrowRight01Icon,
-  PlugSocketIcon,
-  Search01Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  ChevronRight as ChevronRightIcon,
+  Search as SearchIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import type {
   EffortLevel,
   ModelSelection,
@@ -13,10 +12,11 @@ import type {
   ProviderStatusKind,
 } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
-import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { PillChevron, pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey, useFavoriteModels } from "@/lib/modelFavorites.ts";
@@ -52,20 +52,6 @@ const STATUS_LABEL: Record<ProviderStatusKind, string> = {
   probing: "Checking",
   disabled: "Disabled",
 };
-
-function ProviderMark({
-  kind,
-  className,
-}: {
-  readonly kind: ProviderKind;
-  readonly className?: string;
-}) {
-  return kind === "acp-registry" ? (
-    <Icon icon={PlugSocketIcon} className={cn("shrink-0 text-fg-secondary", className)} />
-  ) : (
-    <BrandLogo brand={kind} {...(className !== undefined ? { className } : {})} />
-  );
-}
 
 function MorphingModelList({ children }: { readonly children: ReactNode }) {
   const innerRef = useRef<HTMLDivElement | null>(null);
@@ -119,7 +105,6 @@ function FilterChips({
   readonly active: string;
   readonly onSelect: (key: string) => void;
 }) {
-  const pillId = useId();
   return (
     <div
       onWheel={(event) => {
@@ -127,8 +112,12 @@ function FilterChips({
           event.currentTarget.scrollLeft += event.deltaY;
         }
       }}
-      className="flex items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="relative flex items-center gap-0.5 overflow-x-auto px-1.5 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
+      <HorizontalSlidingIndicator
+        activeKey={active}
+        className="rounded-chip bg-fg/[0.09] shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      />
       {items.map((item) => {
         const selected = item.key === active;
         return (
@@ -141,16 +130,10 @@ function FilterChips({
               selected ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary"
             }`}
           >
-            {selected && (
-              <motion.span
-                layoutId={`${pillId}-chip`}
-                transition={spring.snappy}
-                aria-hidden
-                className="absolute inset-0 rounded-chip bg-fg/[0.09] shadow-[inset_0_0_0_1px_var(--color-edge)]"
-              />
-            )}
             <span className="relative z-10 inline-flex items-center gap-1">
-              {item.brand && <ProviderMark kind={item.brand} className="size-3 shrink-0" />}
+              {item.brand && (
+                <ProviderMarkLogo kind={item.brand} className="size-[0.8125rem] shrink-0" />
+              )}
               <span>{item.label}</span>
               {item.count !== undefined && (
                 <span className="font-mono text-[0.6875rem] text-fg-faint">{item.count}</span>
@@ -279,7 +262,12 @@ export function ModelPicker({
           inspected ? "bg-fg/[0.08] text-fg" : "text-fg-secondary hover:bg-(--wash) hover:text-fg"
         }`}
       >
-        <ProviderMark kind={entry.provider.kind} className="size-3.5 shrink-0" />
+        <ProviderMarkLogo
+          kind={entry.provider.kind}
+          {...(entry.provider.acpAgentId ? { acpAgentId: entry.provider.acpAgentId } : {})}
+          name={entry.provider.name}
+          className="size-[0.9375rem] shrink-0"
+        />
         <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
         {displayAccount && (
           <span className="max-w-24 shrink-0 truncate rounded-chip bg-fg/[0.06] px-1.5 py-0.5 text-[0.6875rem] text-fg-muted">
@@ -289,7 +277,7 @@ export function ModelPicker({
         {showUpstream && entry.upstream && (
           <span className="shrink-0 text-meta text-fg-faint">{entry.upstream.label}</span>
         )}
-        {selected && <Icon icon={Tick02Icon} className="size-3.5 shrink-0 text-fg" />}
+        {selected && <Icon icon={CheckIcon} className="size-[0.9375rem] shrink-0 text-fg" />}
       </button>
     );
   };
@@ -305,8 +293,8 @@ export function ModelPicker({
           className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-chip px-2 text-left text-meta font-medium text-fg-muted outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
         >
           <Icon
-            icon={ArrowRight01Icon}
-            className={`size-3 shrink-0 transition-transform duration-150 ease-out ${groupOpen ? "rotate-90" : ""}`}
+            icon={ChevronRightIcon}
+            className={`size-[0.8125rem] shrink-0 transition-transform duration-150 ease-out ${groupOpen ? "rotate-90" : ""}`}
           />
           <span className="min-w-0 flex-1 truncate">{group.upstream.label}</span>
           <span className="shrink-0 font-mono text-[0.6875rem] text-fg-faint">
@@ -346,9 +334,14 @@ export function ModelPicker({
       >
         {selection ? (
           <>
-            <ProviderMark
+            <ProviderMarkLogo
               kind={selection.providerKind}
-              className={cn("shrink-0", variant === "field" ? "size-3.5" : "size-3")}
+              {...(currentProvider?.acpAgentId ? { acpAgentId: currentProvider.acpAgentId } : {})}
+              {...(currentProvider?.name ? { name: currentProvider.name } : {})}
+              className={cn(
+                "shrink-0",
+                variant === "field" ? "size-[0.9375rem]" : "size-[0.8125rem]",
+              )}
             />
             <span
               className={cn(
@@ -393,7 +386,7 @@ export function ModelPicker({
             >
               <div className="w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
                 <div className="flex items-center gap-1.5 border-b border-edge px-2.5 py-2">
-                  <Icon icon={Search01Icon} className="size-3.5 shrink-0 text-fg-muted" />
+                  <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
                   <input
                     type="text"
                     value={query}

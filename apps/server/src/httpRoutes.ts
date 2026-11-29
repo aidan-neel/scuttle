@@ -15,22 +15,37 @@ import { ApprovalId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import { handleDesignApiRequest } from "./designRoutes.ts";
+import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
 import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import { handlePreviewApiRequest } from "./previewRoutes.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
+import { handlePrWatchApiRequest } from "./prWatchRoutes.ts";
+import { handleScheduleApiRequest } from "./scheduleRoutes.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
+import type * as DesignCanvasService from "./services/DesignCanvasService.ts";
+import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
+import type * as Sqlite from "./persistence/Sqlite.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
+import type * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import * as ProviderService from "./services/ProviderService.ts";
+import type * as PrWatchService from "./services/PrWatchService.ts";
+import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import type * as UpdateService from "./services/UpdateService.ts";
 import * as UsageService from "./services/UsageService.ts";
+import type * as SpeechService from "./speech/SpeechService.ts";
+import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
+import { handleUpdateApiRequest } from "./updateRoutes.ts";
 
 const decodeUsageRange = Schema.decodeUnknownOption(UsageRange);
 const decodeUsageProvider = Schema.decodeUnknownOption(UsageProviderFilter);
@@ -38,15 +53,23 @@ const decodeUsageProvider = Schema.decodeUnknownOption(UsageProviderFilter);
 export type ApiServices =
   | AgentService.AgentService
   | AttachmentService.AttachmentService
+  | DesignCanvasService.DesignCanvasService
+  | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
   | HealthService.HealthService
   | IdenticonCacheService.IdenticonCacheService
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
+  | PreviewService.PreviewService
   | ProjectService.ProjectService
   | ProviderService.ProviderService
+  | PrWatchService.PrWatchService
+  | ScheduledTaskService.ScheduledTaskService
   | SkillService.SkillService
+  | SpeechService.SpeechService
+  | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
+  | UpdateService.UpdateService
   | UsageService.UsageService;
 
 const decodeAttachmentHeaderName = (raw: string | null): string => {
@@ -116,6 +139,27 @@ export const handleApiRequest = (
 
     const providerResponse = yield* handleProviderApiRequest(request, url);
     if (providerResponse !== null) return providerResponse;
+
+    const previewResponse = yield* handlePreviewApiRequest(request, url);
+    if (previewResponse !== null) return previewResponse;
+
+    const prWatchResponse = yield* handlePrWatchApiRequest(request, url);
+    if (prWatchResponse !== null) return prWatchResponse;
+
+    const scheduleResponse = yield* handleScheduleApiRequest(request, url);
+    if (scheduleResponse !== null) return scheduleResponse;
+
+    const designResponse = yield* handleDesignApiRequest(request, url);
+    if (designResponse !== null) return designResponse;
+
+    const externalMcpResponse = yield* handleExternalMcpAndSearchRequest(request, url);
+    if (externalMcpResponse !== null) return externalMcpResponse;
+
+    const updateResponse = yield* handleUpdateApiRequest(request, url);
+    if (updateResponse !== null) return updateResponse;
+
+    const speechResponse = yield* handleSpeechApiRequest(request, url);
+    if (speechResponse !== null) return speechResponse;
 
     if (method === "GET" && pathname === "/api/health") {
       const health = yield* HealthService.HealthService;

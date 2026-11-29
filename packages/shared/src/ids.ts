@@ -49,6 +49,33 @@ export type AgentDelegationQuestionId = typeof AgentDelegationQuestionId.Type;
 export const AgentCheckInId = NonEmptyString.pipe(Schema.brand("AgentCheckInId"));
 export type AgentCheckInId = typeof AgentCheckInId.Type;
 
+export const PreviewTabId = NonEmptyString.pipe(Schema.brand("PreviewTabId"));
+export type PreviewTabId = typeof PreviewTabId.Type;
+
+export const PrWatchId = NonEmptyString.pipe(Schema.brand("PrWatchId"));
+export type PrWatchId = typeof PrWatchId.Type;
+
+export const ScheduledTaskId = NonEmptyString.pipe(Schema.brand("ScheduledTaskId"));
+export type ScheduledTaskId = typeof ScheduledTaskId.Type;
+
+export const ScheduledTaskRunId = NonEmptyString.pipe(Schema.brand("ScheduledTaskRunId"));
+export type ScheduledTaskRunId = typeof ScheduledTaskRunId.Type;
+
+export const DesignFileId = NonEmptyString.pipe(Schema.brand("DesignFileId"));
+export type DesignFileId = typeof DesignFileId.Type;
+
+export const DesignPageId = NonEmptyString.pipe(Schema.brand("DesignPageId"));
+export type DesignPageId = typeof DesignPageId.Type;
+
+export const DesignArtboardId = NonEmptyString.pipe(Schema.brand("DesignArtboardId"));
+export type DesignArtboardId = typeof DesignArtboardId.Type;
+
+export const DesignCommentId = NonEmptyString.pipe(Schema.brand("DesignCommentId"));
+export type DesignCommentId = typeof DesignCommentId.Type;
+
+export const McpServerId = NonEmptyString.pipe(Schema.brand("McpServerId"));
+export type McpServerId = typeof McpServerId.Type;
+
 export const isWorkspaceId = Schema.is(WorkspaceId);
 export const isSessionId = Schema.is(SessionId);
 export const isProjectId = Schema.is(ProjectId);
@@ -64,3 +91,12 @@ export const isAgentIssueActivityId = Schema.is(AgentIssueActivityId);
 export const isAgentDelegationId = Schema.is(AgentDelegationId);
 export const isAgentDelegationQuestionId = Schema.is(AgentDelegationQuestionId);
 export const isAgentCheckInId = Schema.is(AgentCheckInId);
+export const isPreviewTabId = Schema.is(PreviewTabId);
+export const isPrWatchId = Schema.is(PrWatchId);
+export const isScheduledTaskId = Schema.is(ScheduledTaskId);
+export const isScheduledTaskRunId = Schema.is(ScheduledTaskRunId);
+export const isDesignFileId = Schema.is(DesignFileId);
+export const isDesignPageId = Schema.is(DesignPageId);
+export const isDesignArtboardId = Schema.is(DesignArtboardId);
+export const isDesignCommentId = Schema.is(DesignCommentId);
+export const isMcpServerId = Schema.is(McpServerId);

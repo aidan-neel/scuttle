@@ -1,19 +1,28 @@
-import { RefreshIcon } from "@hugeicons/core-free-icons";
-import type { DesktopInfo } from "@scuttle/contracts";
+import { Refresh as RefreshIcon } from "@mynaui/icons-react";
+import type { DesktopBackendMode, DesktopInfo, DesktopRuntimeState } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
+import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { ServerStatusSkeleton } from "./SettingsSkeletons.tsx";
 
-const PLATFORM_LABELS: Record<DesktopInfo["platform"], string> = {
+const PLATFORM_LABELS: Record<string, string> = {
   darwin: "macOS",
   linux: "Linux",
   win32: "Windows",
+};
+
+const formatPlatform = (platform: string | undefined, wslDistro?: string): string | null => {
+  if (wslDistro) return `WSL (${wslDistro})`;
+  if (!platform) return null;
+  return PLATFORM_LABELS[platform] ?? platform;
 };
 
 const formatUptime = (ms: number): string => {
@@ -56,7 +65,7 @@ function Indicator({
 }
 
 function useDesktopInfo(): DesktopInfo | null {
-  const [info, setInfo] = useState<DesktopInfo | null>(null);
+  const [info, setInfo] = useState<DesktopInfo | null>(() => getDesktopBridge()?.info ?? null);
   useEffect(() => {
     const bridge = getDesktopBridge();
     if (bridge === null) return;
@@ -71,34 +80,48 @@ function useDesktopInfo(): DesktopInfo | null {
   return info;
 }
 
+function useDesktopRuntimeState(): DesktopRuntimeState | null {
+  const [state, setState] = useState<DesktopRuntimeState | null>(null);
+  useEffect(() => {
+    const bridge = getDesktopBridge();
+    if (bridge === null) return;
+    let active = true;
+    const unsubscribe = bridge.onRuntimeStateChange?.((next) => {
+      if (active) setState(next);
+    });
+    void bridge.getRuntimeState?.().then((next) => {
+      if (active) setState(next);
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
+  return state;
+}
+
 function ServerStatus() {
   const connection = useServerConnection();
-  switch (connection.kind) {
-    case "idle":
-    case "connecting":
-      return (
+  const loading = connection.kind === "idle" || connection.kind === "connecting";
+  const serverEnv =
+    connection.kind === "connected"
+      ? formatPlatform(connection.health.platform, connection.health.wslDistro)
+      : null;
+
+  return (
+    <Skeleton loading={loading} id="settings-server-status" label="Connecting to local server">
+      {loading ? (
+        <ServerStatusSkeleton />
+      ) : connection.kind === "disconnected" ? (
         <SettingsRow
           title="Connection"
-          control={
-            <span className="inline-flex items-center gap-2 text-label text-fg-muted">
-              <DotSpinner variant="loading" label="Connecting" className="size-2.5 text-warning" />
-              Connecting
-            </span>
-          }
-        />
-      );
-    case "disconnected":
-      return (
-        <SettingsRow
-          title="Connection"
-          description="Scuttle could not reach its local server. Restart Scuttle, then re-check."
+          description="Server unreachable. Restart Scuttle, then re-check."
           control={<Indicator tone="bad" label="Unreachable" />}
         />
-      );
-    case "connected":
-      return (
-        <>
+      ) : (
+        <div className="divide-y divide-line">
           <SettingsRow title="Connection" control={<Indicator tone="ok" label="Connected" />} />
+          {serverEnv !== null && <SettingsRow title="Host" control={<Value>{serverEnv}</Value>} />}
           <SettingsRow
             title="Server version"
             control={<Value mono>{connection.health.version}</Value>}
@@ -116,18 +139,114 @@ function ServerStatus() {
               />
             }
           />
-        </>
-      );
-  }
+        </div>
+      )}
+    </Skeleton>
+  );
+}
+
+function WindowsBackendGroup({ runtime }: { readonly runtime: DesktopRuntimeState }) {
+  const bridge = getDesktopBridge();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const switching = busy || runtime.switching;
+
+  const modeOptions: ReadonlyArray<PickerOption<DesktopBackendMode>> = runtime.wslAvailable
+    ? [
+        { value: "wsl", label: "WSL" },
+        { value: "local", label: "Windows" },
+      ]
+    : [{ value: "local", label: "Windows" }];
+
+  const distroOptions: ReadonlyArray<PickerOption<string>> = runtime.availableDistros.map((d) => ({
+    value: d.name,
+    label: d.isDefault ? `${d.name} (default)` : d.name,
+  }));
+
+  const activeDistro =
+    runtime.preferredWslDistro ??
+    runtime.activeWslDistro ??
+    runtime.availableDistros.find((d) => d.isDefault)?.name ??
+    runtime.availableDistros[0]?.name ??
+    "";
+
+  const apply = async (next: {
+    readonly mode: DesktopBackendMode;
+    readonly wslDistro?: string | null;
+  }) => {
+    if (!bridge?.setRuntimePreference || switching) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await bridge.setRuntimePreference(next);
+      if (updated.error) setError(updated.error);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to switch backend.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const displayError = error ?? runtime.error;
+
+  return (
+    <SettingsGroup title="Backend">
+      <SettingsRow
+        title="Execution environment"
+        description={!runtime.wslAvailable ? "No WSL distribution found." : undefined}
+        control={
+          <div className="flex items-center gap-2">
+            {switching && <DotSpinner variant="working" label="Switching backend" />}
+            <Picker
+              label="Execution environment"
+              value={runtime.mode}
+              options={modeOptions}
+              disabled={switching || !runtime.wslAvailable}
+              onValueChange={(mode) =>
+                void apply({
+                  mode,
+                  ...(mode === "wsl" && activeDistro ? { wslDistro: activeDistro } : {}),
+                })
+              }
+            />
+          </div>
+        }
+      />
+      {runtime.wslAvailable && runtime.mode === "wsl" && distroOptions.length > 0 && (
+        <SettingsRow
+          title="WSL distribution"
+          control={
+            <Picker
+              label="WSL distribution"
+              value={activeDistro}
+              options={distroOptions}
+              disabled={switching}
+              onValueChange={(wslDistro) => void apply({ mode: "wsl", wslDistro })}
+            />
+          }
+        />
+      )}
+      {displayError !== null && (
+        <p role="alert" className="px-4 py-2.5 text-label text-danger">
+          {displayError}
+        </p>
+      )}
+    </SettingsGroup>
+  );
 }
 
 export function EnvironmentSection() {
   const desktop = useDesktopInfo();
+  const runtimeState = useDesktopRuntimeState();
   const isDesktop = getDesktopBridge() !== null;
   const { providers } = useWorkspace();
   const [probe, setProbe] = useState(0);
   const enabled = providers.filter((p) => p.enabled);
   const ready = enabled.filter((p) => p.status === "ready");
+  const showWindowsBackend =
+    desktop?.platform === "win32" &&
+    runtimeState !== null &&
+    getDesktopBridge()?.setRuntimePreference !== undefined;
 
   return (
     <>
@@ -140,17 +259,17 @@ export function EnvironmentSection() {
           <>
             <SettingsRow
               title="Platform"
-              control={<Value>{PLATFORM_LABELS[desktop.platform]}</Value>}
+              control={<Value>{PLATFORM_LABELS[desktop.platform] ?? desktop.platform}</Value>}
             />
             <SettingsRow title="App version" control={<Value mono>{desktop.appVersion}</Value>} />
           </>
         )}
         <SettingsRow
           title="Agent harnesses"
-          description="Enabled harnesses that passed their last check."
           control={<Value>{`${ready.length} of ${enabled.length} ready`}</Value>}
         />
       </SettingsGroup>
+      {showWindowsBackend && <WindowsBackendGroup runtime={runtimeState} />}
       <SettingsGroup
         title="Local server"
         action={

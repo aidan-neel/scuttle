@@ -1,11 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Add01Icon } from "@hugeicons/core-free-icons";
+import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { IdenticonStyle, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
+import type { Agent, IdenticonStyle, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
 import { DEFAULT_IDENTICON_STYLE } from "@scuttle/shared/identicon";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RUNTIMES } from "@/components/home/ComposerContextBar.tsx";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -24,6 +24,13 @@ import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx"
 import { formatAgentName } from "@/lib/format.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
+
+type CreatePhase =
+  | { readonly kind: "idle" }
+  | { readonly kind: "creating" }
+  | { readonly kind: "created"; readonly agentId: Agent["id"] };
+
+const CREATED_HOLD_MS = 750;
 
 interface CreateAgentDialogProps {
   readonly open: boolean;
@@ -44,8 +51,18 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const [runtime, setRuntime] = useState<ThreadRuntime>("local");
   const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
   const [addFolderOpen, setAddFolderOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [phase, setPhase] = useState<CreatePhase>({ kind: "idle" });
   const [error, setError] = useState<string | null>(null);
+  const createdAgentId = phase.kind === "created" ? phase.agentId : null;
+
+  useEffect(() => {
+    if (createdAgentId === null) return;
+    const timer = setTimeout(() => {
+      onOpenChange(false);
+      void navigate({ to: "/agents/$agentId", params: { agentId: createdAgentId } });
+    }, CREATED_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [createdAgentId]);
 
   const project =
     projects.find((p) => p.id === projectChoice) ??
@@ -62,17 +79,18 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     setProjectChoice(null);
     setRuntime("local");
     setModelChoice(null);
+    setPhase({ kind: "idle" });
     setError(null);
   };
 
   const requestOpenChange = (next: boolean) => {
-    if (creating && !next) return;
+    if (phase.kind !== "idle" && !next) return;
     onOpenChange(next);
   };
 
   const create = async () => {
-    if (project === null || creating) return;
-    setCreating(true);
+    if (project === null || phase.kind !== "idle") return;
+    setPhase({ kind: "creating" });
     setError(null);
     try {
       const agent = await createAgent({
@@ -83,12 +101,11 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
         modelSelection,
         startOnboarding: true,
       });
-      onOpenChange(false);
-      void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } });
+      setPhase({ kind: "created", agentId: agent.id });
     } catch (cause) {
       setError(describeApiError(cause, "Could not create the agent."));
+      setPhase({ kind: "idle" });
     }
-    setCreating(false);
   };
 
   return (
@@ -143,7 +160,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
                 onClick={() => setAddFolderOpen(true)}
                 className={pillTriggerClass(undefined, "field")}
               >
-                <Icon icon={Add01Icon} />
+                <Icon icon={PlusIcon} />
                 <PillLabel>Add folder…</PillLabel>
               </button>
             ) : (
@@ -158,7 +175,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
                 onValueChange={(id) => setProjectChoice(id)}
                 action={{
                   label: "Add folder…",
-                  icon: Add01Icon,
+                  icon: PlusIcon,
                   onSelect: () => setAddFolderOpen(true),
                 }}
                 variant="field"
@@ -192,7 +209,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             type="button"
             variant="ghost"
             size="dialog"
-            disabled={creating}
+            disabled={phase.kind !== "idle"}
             onClick={() => requestOpenChange(false)}
           >
             Cancel
@@ -201,11 +218,20 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             type="submit"
             variant="primary"
             size="dialog"
-            disabled={project === null || creating}
+            disabled={project === null || phase.kind === "creating"}
             className="px-3.5"
           >
-            {creating && <DotSpinner variant="working" label="Creating" />}
-            Create Agent
+            {phase.kind === "created" ? (
+              <>
+                <Icon icon={CheckIcon} className="text-on-primary motion-safe:animate-check-pop" />
+                Created
+              </>
+            ) : (
+              <>
+                {phase.kind === "creating" && <DotSpinner variant="working" label="Creating" />}
+                Create Agent
+              </>
+            )}
           </Button>
         </DialogFooter>
       </form>

@@ -21,7 +21,11 @@ export function ConnectionStatus({ connection }: { connection: ConnectionState }
       className="flex min-w-0 flex-1 items-center gap-1.5 text-label text-fg-muted"
     >
       {connection.kind === "connecting" ? (
-        <DotSpinner variant="loading" label="Connecting" className="size-2.5 text-warning" />
+        <DotSpinner
+          variant="loading"
+          label="Connecting"
+          className="size-[0.6875rem] text-warning"
+        />
       ) : (
         <span
           className={`size-1.5 shrink-0 rounded-full transition-colors duration-300 ${DOTS[connection.kind]}`}

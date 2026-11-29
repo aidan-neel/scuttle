@@ -5,14 +5,14 @@
     </mask>
     <mask id="ls"><circle cx="62" cy="64" r="44" fill="#fff"/><circle cx="57" cy="56" r="44" fill="#000"/></mask>
     <linearGradient id="lg" x1="0" y1="20" x2="0" y2="108" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3570f1"/><stop offset="1" stop-color="#2f6bf0"/>
+      <stop stop-color="#e4e5ea"/><stop offset="1" stop-color="#b4b6bf"/>
     </linearGradient>
   </defs>
   <g mask="url(#lm)">
     <circle cx="62" cy="64" r="44" fill="url(#lg)"/>
-    <rect x="0" y="0" width="128" height="128" fill="#1f4fcf" opacity="0.45" mask="url(#ls)"/>
-    <path d="M32.56 47A34 34 0 0 1 46.04 33.98" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" opacity="0.4"/>
-    <circle cx="54.93" cy="30.74" r="3.3" fill="#ffffff" opacity="0.4"/>
+    <rect x="0" y="0" width="128" height="128" fill="#636570" opacity="0.45" mask="url(#ls)"/>
+    <path d="M32.56 47A34 34 0 0 1 46.04 33.98" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" opacity="0.68"/>
+    <circle cx="54.93" cy="30.74" r="3.3" fill="#ffffff" opacity="0.68"/>
   </g>
   <ellipse cx="79" cy="58" rx="6.5" ry="7.8" fill="#09090a"/><ellipse cx="95" cy="58" rx="6.5" ry="7.8" fill="#09090a"/>
   <circle cx="81" cy="54.8" r="2.4" fill="#ffffff"/><circle cx="97" cy="54.8" r="2.4" fill="#ffffff"/></g><g transform="translate(92.4 0)">
@@ -25,4 +25,4 @@
     <path d="M205.4 16V70"/>
     <path d="M226.9 52.5H261.3A17.2 17.2 0 1 0 257.28 65.06"/>
   </g>
-  <path d="M139.9 38H185.9" stroke="#2f6bf0" stroke-width="9" stroke-linecap="round"/></g></svg>
+  <path d="M139.9 38H185.9" stroke="#8e9099" stroke-width="9" stroke-linecap="round"/></g></svg>

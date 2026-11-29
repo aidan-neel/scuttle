@@ -36,7 +36,8 @@ const syncWindowsDevStage = async (): Promise<{
   }
   const bootstrapSrc = NodeFS.realpathSync(bootstrapLink);
 
-  NodeFS.mkdirSync(NodePath.join(stageLinuxDir, "src/bun"), { recursive: true });
+  const stageBunDir = NodePath.join(stageLinuxDir, "src/bun");
+  NodeFS.rmSync(stageBunDir, { recursive: true, force: true });
   NodeFS.mkdirSync(NodePath.join(stageLinuxDir, "bootstrap"), { recursive: true });
 
   NodeFS.cpSync(bootstrapSrc, NodePath.join(stageLinuxDir, "bootstrap"), {
@@ -48,22 +49,10 @@ const syncWindowsDevStage = async (): Promise<{
     NodePath.join(desktopDir, "hutch.config.ts"),
     NodePath.join(stageLinuxDir, "hutch.config.ts"),
   );
-  NodeFS.copyFileSync(
-    NodePath.join(desktopDir, "src/bun/bridgePreload.ts"),
-    NodePath.join(stageLinuxDir, "src/bun/bridgePreload.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(desktopDir, "src/bun/windowControls.ts"),
-    NodePath.join(stageLinuxDir, "src/bun/windowControls.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(desktopDir, "src/bun/windowIcon.ts"),
-    NodePath.join(stageLinuxDir, "src/bun/windowIcon.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(desktopDir, "src/bun/dev-shell.ts"),
-    NodePath.join(stageLinuxDir, "src/bun/dev-shell.ts"),
-  );
+  NodeFS.cpSync(NodePath.join(desktopDir, "src/bun"), stageBunDir, {
+    recursive: true,
+    force: true,
+  });
 
   const assetsDir = NodePath.join(desktopDir, "assets");
   const winIconRelPath = NodeFS.existsSync(NodePath.join(assetsDir, "icon.ico"))

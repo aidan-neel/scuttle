@@ -1,4 +1,9 @@
-import { Calendar03Icon, Comment01Icon, GitBranchIcon, UserIcon } from "@hugeicons/core-free-icons";
+import {
+  Calendar as CalendarIcon,
+  Message as MessageIcon,
+  GitBranch as GitBranchIcon,
+  User as UserIcon,
+} from "@mynaui/icons-react";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { memo } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -57,7 +62,7 @@ export const IssueCard = memo(function IssueCard({
       <div className="flex items-center gap-1.5">
         <Icon
           icon={priorityMeta.icon}
-          className={cn("size-3.5 shrink-0", priorityMeta.iconClass)}
+          className={cn("size-[0.9375rem] shrink-0", priorityMeta.iconClass)}
         />
         <span className="font-mono text-meta font-medium text-fg-muted">{issue.key}</span>
         {agent && <span className="truncate text-meta text-fg-faint">· {agent.name}</span>}
@@ -67,7 +72,7 @@ export const IssueCard = memo(function IssueCard({
             title="Assigned to you"
             className="grid size-5 shrink-0 place-items-center rounded-full bg-avatar text-[0.625rem] font-semibold text-on-avatar"
           >
-            <Icon icon={UserIcon} className="size-3" />
+            <Icon icon={UserIcon} className="size-[0.8125rem]" />
           </span>
         )}
         {issue.assignee.kind === "agent" && assigneeAgent && (
@@ -96,18 +101,18 @@ export const IssueCard = memo(function IssueCard({
           ))}
           {issue.prNumber !== undefined && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-chip bg-success/12 px-1.5 py-0.5 font-mono text-[0.6875rem] text-success">
-              <Icon icon={GitBranchIcon} className="size-3" />#{issue.prNumber}
+              <Icon icon={GitBranchIcon} className="size-[0.8125rem]" />#{issue.prNumber}
             </span>
           )}
           {issue.dueDate && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-fg-muted">
-              <Icon icon={Calendar03Icon} className="size-3" />
+              <Icon icon={CalendarIcon} className="size-[0.8125rem]" />
               {issue.dueDate}
             </span>
           )}
           {(issue.commentCount ?? 0) > 0 && (
             <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-fg-muted">
-              <Icon icon={Comment01Icon} className="size-3" />
+              <Icon icon={MessageIcon} className="size-[0.8125rem]" />
               {issue.commentCount}
             </span>
           )}

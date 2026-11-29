@@ -142,4 +142,21 @@ describe("queue, rewind, and performance endpoints", () => {
     expect(summary.days).toBe(3650);
     expect(calls[0]?.path).toBe("/api/performance?category=ui&days=3650");
   });
+
+  it("reads and updates performance tracking settings", async () => {
+    const calls = stubFetch((_method, _path, body) =>
+      Response.json(body ?? { trackingEnabled: true }),
+    );
+    const api = createScuttleApiClient("http://scuttle.test");
+
+    expect(await api.getPerformanceSettings()).toEqual({ trackingEnabled: true });
+    expect(await api.updatePerformanceSettings({ trackingEnabled: false })).toEqual({
+      trackingEnabled: false,
+    });
+
+    expect(calls).toEqual([
+      { method: "GET", path: "/api/performance/settings", body: undefined },
+      { method: "PUT", path: "/api/performance/settings", body: { trackingEnabled: false } },
+    ]);
+  });
 });

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ProjectsSection } from "@/components/settings/AgentSections.tsx";
 import { EnvironmentSection } from "@/components/settings/EnvironmentSection.tsx";
 import { GitSection } from "@/components/settings/GitSection.tsx";
+import { McpServersSection } from "@/components/settings/McpServersSection.tsx";
 import {
   ModelStackSection,
   type StackScopeKind,
@@ -20,7 +21,10 @@ import { SettingsNavCompact } from "@/components/settings/SettingsNav.tsx";
 import { SkillsSection } from "@/components/settings/SkillsSection.tsx";
 import { SkillViewerSidebar } from "@/components/settings/SkillViewerSidebar.tsx";
 import { PerformanceSection } from "@/components/settings/PerformanceSection.tsx";
+import { SchedulesSection } from "@/components/settings/SchedulesSection.tsx";
+import { UpdatesSection } from "@/components/settings/UpdatesSection.tsx";
 import { UsageSection } from "@/components/settings/UsageSection.tsx";
+import { VoiceSection } from "@/components/settings/VoiceSection.tsx";
 import {
   AppearanceSection,
   GeneralSection,
@@ -86,8 +90,12 @@ function SectionBody({
       return <PerformanceSection />;
     case "shortcuts":
       return <ShortcutsSection />;
+    case "voice":
+      return <VoiceSection />;
     case "providers":
       return <ProvidersSection />;
+    case "mcp":
+      return <McpServersSection />;
     case "stack":
       return (
         <ModelStackSection
@@ -97,12 +105,16 @@ function SectionBody({
           initialAgentId={agentId}
         />
       );
+    case "schedules":
+      return <SchedulesSection />;
     case "skills":
       return <SkillsSection selectedSkillId={selectedSkillId} onSelectSkill={onSelectSkill} />;
     case "projects":
       return <ProjectsSection />;
     case "git":
       return <GitSection />;
+    case "updates":
+      return <UpdatesSection />;
     case "environment":
       return <EnvironmentSection />;
   }

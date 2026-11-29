@@ -129,7 +129,10 @@ describe("claudeAdapter steer + MCP injection", () => {
       "fake-claude.ts",
       `import * as NodeFS from "node:fs";
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
-const captured = { argv: process.argv.slice(2), messages: [] };
+const mcpIdx = process.argv.indexOf("--mcp-config");
+const mcpArg = mcpIdx >= 0 ? process.argv[mcpIdx + 1] : null;
+const mcpFileContents = mcpArg && NodeFS.existsSync(mcpArg) ? NodeFS.readFileSync(mcpArg, "utf8") : null;
+const captured = { argv: process.argv.slice(2), mcpFileContents, messages: [] };
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -183,17 +186,16 @@ rl.on("line", (line) => {
 
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       argv: string[];
+      mcpFileContents: string | null;
       messages: Array<Record<string, unknown>>;
     };
-    const mcpIdx = captured.argv.indexOf("--mcp-config");
-    expect(JSON.parse(captured.argv[mcpIdx + 1]!)).toEqual({
-      mcpServers: {
-        scuttle: {
-          type: "http",
-          url: "http://127.0.0.1:4310/mcp",
-          headers: { Authorization: "Bearer tok-claude" },
-        },
-      },
+    const mcpPath = captured.argv[captured.argv.indexOf("--mcp-config") + 1]!;
+    expect(mcpPath.endsWith(".json")).toBe(true);
+    expect(NodeFS.existsSync(mcpPath)).toBe(false);
+    expect(JSON.parse(captured.mcpFileContents!).mcpServers.scuttle).toEqual({
+      type: "http",
+      url: "http://127.0.0.1:4310/mcp",
+      headers: { Authorization: "Bearer tok-claude" },
     });
     expect(captured.messages[1]?.priority).toBe("next");
     expect(typeof captured.messages[1]?.uuid).toBe("string");
@@ -411,13 +413,17 @@ describe("server /mcp + /api/providers wiring", () => {
     const fakeClaude = writeFakeScript(
       dir,
       "fake-claude-mcp.ts",
-      `const rl = (await import("node:readline")).createInterface({ input: process.stdin });
+      `import * as NodeFS from "node:fs";
+const rl = (await import("node:readline")).createInterface({ input: process.stdin });
 rl.on("line", async (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
   if (msg.type !== "user") return;
   const mcpIdx = process.argv.indexOf("--mcp-config");
-  const scuttle = mcpIdx >= 0 ? JSON.parse(process.argv[mcpIdx + 1])?.mcpServers?.scuttle : null;
+  const mcpPath = mcpIdx >= 0 ? process.argv[mcpIdx + 1] : null;
+  const scuttle = mcpPath && NodeFS.existsSync(mcpPath)
+    ? JSON.parse(NodeFS.readFileSync(mcpPath, "utf8"))?.mcpServers?.scuttle
+    : null;
   let toolOk = false;
   if (scuttle) {
     const res = await fetch(scuttle.url, {

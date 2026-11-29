@@ -1,13 +1,51 @@
 import * as Effect from "effect/Effect";
+import { defaultServerConfig } from "./config.ts";
 import { startScuttleServer } from "./server.ts";
 
-const handle = await startScuttleServer();
+const isAddrInUseError = (err: unknown): boolean =>
+  typeof err === "object" &&
+  err !== null &&
+  "code" in err &&
+  (err as { readonly code?: unknown }).code === "EADDRINUSE";
+
+const startWithFallback = async () => {
+  const config = defaultServerConfig();
+  try {
+    return await startScuttleServer();
+  } catch (err) {
+    if (process.env.SCUTTLE_PORT_FALLBACK === "1" && config.port !== 0 && isAddrInUseError(err)) {
+      return await startScuttleServer({ port: 0 });
+    }
+    throw err;
+  }
+};
+
+const handle = await startWithFallback();
+process.stdout.write(
+  `SCUTTLE_SERVER_READY ${JSON.stringify({ host: handle.host, port: handle.port, url: handle.url })}\n`,
+);
 await Effect.runPromise(Effect.logInfo(`Scuttle server listening at ${handle.url}`));
 
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   await handle.stop();
   process.exit(0);
 };
+
+if (process.env.SCUTTLE_EXIT_ON_STDIN_EOF === "1") {
+  process.stdin.resume();
+  process.stdin.once("end", () => {
+    void shutdown();
+  });
+  process.stdin.once("close", () => {
+    void shutdown();
+  });
+  if (process.stdin.readableEnded) {
+    void shutdown();
+  }
+}
 
 process.on("SIGINT", () => {
   void shutdown();

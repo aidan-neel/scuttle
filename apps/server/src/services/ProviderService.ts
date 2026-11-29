@@ -1,13 +1,10 @@
 import * as NodePath from "node:path";
 import {
-  AcpDistributionKind,
   type AcpRegistryAgentSummary,
   type CreateProviderInstanceInput,
-  EffortLevel,
   type InstallAcpAgentInput,
   type ProviderConfig,
   type ProviderConfigPatch,
-  ProviderKind,
   type ProviderSnapshot,
 } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
@@ -22,9 +19,22 @@ import {
   installRegistryAgent,
   resolveDistribution,
 } from "../providers/acpRegistry.ts";
+import { fetchAcpRegistryIconSvg } from "../providers/acpRegistryIcons.ts";
 import { defaultProviderConfigs, getBuiltInProviderSpec } from "../providers/catalog.ts";
 import { probeHarnessAdapter } from "../providers/registry.ts";
 import * as EventBus from "./EventBus.ts";
+import {
+  cleanEnvRecord,
+  configFields,
+  encodeAcpMeta,
+  formatLaunchArgs,
+  initialProbingSnapshot,
+  type ProviderConfigRow,
+  resolveOptionalText,
+  rowToConfig,
+  SELECT_PROVIDER_COLUMNS,
+  slugifyProviderId,
+} from "./providerConfigHelpers.ts";
 
 export class ProviderServiceError extends Schema.TaggedError<ProviderServiceError>()(
   "ProviderServiceError",
@@ -42,128 +52,10 @@ export interface ProviderServiceOptions {
   readonly registryArch?: NodeJS.Architecture;
 }
 
-interface ProviderConfigRow {
-  readonly id: string;
-  readonly kind: string;
-  readonly name: string;
-  readonly enabled: number;
-  readonly binary_path: string;
-  readonly launch_args: string;
-  readonly default_model: string | null;
-  readonly default_effort: string | null;
-  readonly home_path: string | null;
-  readonly shadow_home_path: string | null;
-  readonly env_json: string | null;
-  readonly acp_registry_json: string | null;
-}
-
-const decodeKind = Schema.decodeUnknownOption(ProviderKind);
-const decodeEffort = Schema.decodeUnknownOption(EffortLevel);
-const decodeEnvJson = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-);
-const decodeAcpMetaJson = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      acpAgentId: Schema.optionalKey(Schema.String),
-      acpVersion: Schema.optionalKey(Schema.String),
-      acpDistribution: Schema.optionalKey(AcpDistributionKind),
-    }),
-  ),
-);
-
-const SELECT_COLUMNS =
-  "id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, acp_registry_json";
-
 const toProviderError = (cause: unknown) =>
   new ProviderServiceError({ detail: cause instanceof Error ? cause.message : String(cause) });
 const runRegistryOp = <A>(fn: () => Promise<A>) =>
   Effect.tryPromise({ try: fn, catch: toProviderError });
-
-const configFields = (c: ProviderConfig) => [
-  c.name,
-  c.enabled ? 1 : 0,
-  c.binaryPath,
-  c.launchArgs,
-  c.defaultModel ?? null,
-  c.defaultEffort ?? null,
-  c.homePath ?? null,
-  c.shadowHomePath ?? null,
-  c.env ? JSON.stringify(c.env) : null,
-];
-
-const cleanEnvRecord = (env: Readonly<Record<string, string>> | undefined | null) => {
-  if (!env) return undefined;
-  const cleaned = Object.fromEntries(
-    Object.entries(env).flatMap(([k, v]) => (k.trim() ? [[k.trim(), v]] : [])),
-  );
-  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
-};
-
-const resolveOptionalText = (patch: string | null | undefined, current: string | undefined) =>
-  patch === undefined ? current : patch === null ? undefined : patch.trim() || undefined;
-
-const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
-  const kind = decodeKind(row.kind);
-  if (kind._tag === "None") return null;
-  const effort = row.default_effort ? decodeEffort(row.default_effort) : null;
-  const envOpt = row.env_json ? decodeEnvJson(row.env_json) : null;
-  const env = envOpt?._tag === "Some" ? cleanEnvRecord(envOpt.value) : undefined;
-  const acp = row.acp_registry_json ? decodeAcpMetaJson(row.acp_registry_json) : null;
-  const acpVal = acp?._tag === "Some" ? acp.value : undefined;
-  return {
-    id: ProviderId.make(row.id),
-    kind: kind.value,
-    name: row.name,
-    enabled: row.enabled === 1,
-    binaryPath: row.binary_path,
-    launchArgs: row.launch_args,
-    isBuiltIn: kind.value !== "acp-registry" && row.id === kind.value,
-    ...(row.default_model ? { defaultModel: row.default_model } : {}),
-    ...(effort?._tag === "Some" ? { defaultEffort: effort.value } : {}),
-    ...(row.home_path ? { homePath: row.home_path } : {}),
-    ...(row.shadow_home_path ? { shadowHomePath: row.shadow_home_path } : {}),
-    ...(env ? { env } : {}),
-    ...acpVal,
-  };
-};
-
-const initialProbingSnapshot = (config: ProviderConfig): ProviderSnapshot => {
-  const spec = config.kind === "acp-registry" ? null : getBuiltInProviderSpec(config.kind);
-  return {
-    ...config,
-    status: config.enabled ? "probing" : "disabled",
-    setupHint: spec ? spec.setupHint : `Install ${config.name} from the ACP Registry.`,
-    models: spec
-      ? [...spec.fallbackModels]
-      : [{ slug: "default", name: `${config.name} Default`, isDefault: true, efforts: [] }],
-    checkedAt: new Date().toISOString(),
-  };
-};
-
-const slugify = (value: string): string => {
-  const cleaned = value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/gu, "-")
-    .replace(/^[-_.]+|[-_.]+$/gu, "");
-  return cleaned.length > 0 ? cleaned : "account";
-};
-
-const formatLaunchArgs = (args: ReadonlyArray<string>): string =>
-  args
-    .map((a) => (/[\s'"]/u.test(a) ? JSON.stringify(a) : a))
-    .filter(Boolean)
-    .join(" ");
-
-const encodeAcpMeta = (c: ProviderConfig): string | null =>
-  c.acpAgentId || c.acpVersion || c.acpDistribution
-    ? JSON.stringify({
-        acpAgentId: c.acpAgentId,
-        acpVersion: c.acpVersion,
-        acpDistribution: c.acpDistribution,
-      })
-    : null;
 
 export class ProviderService extends Context.Service<
   ProviderService,
@@ -183,8 +75,12 @@ export class ProviderService extends Context.Service<
     readonly listAcpRegistry: (options?: {
       readonly refresh?: boolean;
     }) => Effect.Effect<ReadonlyArray<AcpRegistryAgentSummary>, ProviderServiceError>;
+    readonly getAcpRegistryIcon: (agentId: string) => Effect.Effect<string | null>;
     readonly installAcpAgent: (
       input: InstallAcpAgentInput,
+    ) => Effect.Effect<ProviderSnapshot, ProviderServiceError>;
+    readonly upgradeAcpInstance: (
+      id: ProviderId,
     ) => Effect.Effect<ProviderSnapshot, ProviderServiceError>;
   }
 >()("scuttle/server/ProviderService") {}
@@ -202,7 +98,7 @@ const make = (options: ProviderServiceOptions = {}) =>
     const readConfigs = (): ReadonlyArray<ProviderConfig> =>
       db
         .query<ProviderConfigRow, []>(
-          `SELECT ${SELECT_COLUMNS} FROM provider_configs ORDER BY rowid ASC`,
+          `SELECT ${SELECT_PROVIDER_COLUMNS} FROM provider_configs ORDER BY rowid ASC`,
         )
         .all()
         .flatMap((row) => {
@@ -241,7 +137,7 @@ const make = (options: ProviderServiceOptions = {}) =>
     for (const config of configs) snapshots.set(config.id, initialProbingSnapshot(config));
 
     const allocateUniqueId = (prefix: string, nameOrSlug: string): string => {
-      const suffix = slugify(nameOrSlug);
+      const suffix = slugifyProviderId(nameOrSlug);
       const base =
         suffix === prefix || suffix.startsWith(`${prefix}-`) ? suffix : `${prefix}-${suffix}`;
       const existing = new Set<string>(readConfigs().map((c) => c.id));
@@ -261,7 +157,7 @@ const make = (options: ProviderServiceOptions = {}) =>
     const insertAndProbe = (c: ProviderConfig) => {
       const ts = new Date().toISOString();
       db.prepare(
-        `INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, acp_registry_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO provider_configs (id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method, acp_registry_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(c.id, c.kind, ...configFields(c), encodeAcpMeta(c), ts, ts);
       return probeConfig(c);
     };
@@ -276,7 +172,7 @@ const make = (options: ProviderServiceOptions = {}) =>
     const getConfig = Effect.fn("ProviderService.getConfig")(function* (id: ProviderId) {
       const row = db
         .query<ProviderConfigRow, [string]>(
-          `SELECT ${SELECT_COLUMNS} FROM provider_configs WHERE id = ?`,
+          `SELECT ${SELECT_PROVIDER_COLUMNS} FROM provider_configs WHERE id = ?`,
         )
         .get(id);
       const parsed = row ? rowToConfig(row) : null;
@@ -300,6 +196,7 @@ const make = (options: ProviderServiceOptions = {}) =>
         homePath: _h,
         shadowHomePath: _s,
         env: _v,
+        authMethod: _a,
         ...base
       } = cur;
       const nextModel = patch.defaultModel === undefined ? _m : (patch.defaultModel ?? undefined);
@@ -309,6 +206,12 @@ const make = (options: ProviderServiceOptions = {}) =>
       const nextShadow = resolveOptionalText(patch.shadowHomePath, _s);
       const nextEnv =
         patch.env === undefined ? _v : patch.env === null ? undefined : cleanEnvRecord(patch.env);
+      const nextAuth =
+        cur.kind !== "antigravity"
+          ? undefined
+          : patch.authMethod === undefined
+            ? _a
+            : (patch.authMethod ?? undefined);
       const updated: ProviderConfig = {
         ...base,
         name: patch.name?.trim() || cur.name,
@@ -320,9 +223,10 @@ const make = (options: ProviderServiceOptions = {}) =>
         ...(nextHome ? { homePath: nextHome } : {}),
         ...(nextShadow ? { shadowHomePath: nextShadow } : {}),
         ...(nextEnv ? { env: nextEnv } : {}),
+        ...(nextAuth ? { authMethod: nextAuth } : {}),
       };
       db.prepare(
-        `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, updated_at = ? WHERE id = ?`,
+        `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, auth_method = ?, updated_at = ? WHERE id = ?`,
       ).run(...configFields(updated), new Date().toISOString(), id);
       return yield* probeConfig(updated);
     });
@@ -336,7 +240,7 @@ const make = (options: ProviderServiceOptions = {}) =>
       const explicitId = input.id?.trim();
       let id: string;
       if (explicitId) {
-        id = slugify(explicitId);
+        id = slugifyProviderId(explicitId);
         if (readConfigs().some((c) => c.id === id))
           return yield* new ProviderServiceError({
             detail: `Provider instance "${id}" already exists.`,
@@ -345,7 +249,7 @@ const make = (options: ProviderServiceOptions = {}) =>
         const prefix =
           input.kind === "acp-registry"
             ? input.acpAgentId
-              ? `acp-${slugify(input.acpAgentId)}`
+              ? `acp-${slugifyProviderId(input.acpAgentId)}`
               : "acp"
             : input.kind;
         id = allocateUniqueId(prefix, name);
@@ -372,6 +276,9 @@ const make = (options: ProviderServiceOptions = {}) =>
         ...(explicitHome ? { homePath: explicitHome } : {}),
         ...(shadowHomePath ? { shadowHomePath } : {}),
         ...(env ? { env } : {}),
+        ...(input.kind === "antigravity" && input.authMethod
+          ? { authMethod: input.authMethod }
+          : {}),
         ...(input.acpAgentId?.trim() ? { acpAgentId: input.acpAgentId.trim() } : {}),
       });
     });
@@ -422,6 +329,17 @@ const make = (options: ProviderServiceOptions = {}) =>
       });
     });
 
+    const getAcpRegistryIcon = Effect.fn("ProviderService.getAcpRegistryIcon")((agentId: string) =>
+      Effect.promise(() =>
+        fetchAcpRegistryIconSvg({
+          agentId,
+          dataDir,
+          ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
+          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+        }),
+      ),
+    );
+
     const installAcpAgent = Effect.fn("ProviderService.installAcpAgent")(function* (
       input: InstallAcpAgentInput,
     ) {
@@ -467,6 +385,46 @@ const make = (options: ProviderServiceOptions = {}) =>
       });
     });
 
+    const upgradeAcpInstance = Effect.fn("ProviderService.upgradeAcpInstance")(function* (
+      id: ProviderId,
+    ) {
+      const cur = yield* getConfig(id);
+      if (cur.kind !== "acp-registry" || !cur.acpAgentId) {
+        return yield* new ProviderServiceError({
+          detail: `Provider "${id}" is not an ACP Registry agent.`,
+        });
+      }
+      const targetAgent = (yield* fetchReg(true)).agents.find((e) => e.id === cur.acpAgentId);
+      if (!targetAgent) {
+        return yield* new ProviderServiceError({
+          detail: `ACP Registry agent "${cur.acpAgentId}" was not found.`,
+        });
+      }
+      const installed = yield* runRegistryOp(() =>
+        installRegistryAgent({
+          agent: targetAgent,
+          dataDir,
+          preference: cur.acpDistribution ?? "auto",
+          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+          ...(options.registryPlatform ? { platform: options.registryPlatform } : {}),
+          ...(options.registryArch ? { arch: options.registryArch } : {}),
+        }),
+      );
+      const mergedEnv = cleanEnvRecord({ ...cur.env, ...installed.env });
+      const updated: ProviderConfig = {
+        ...cur,
+        binaryPath: installed.command,
+        launchArgs: formatLaunchArgs(installed.args),
+        ...(mergedEnv ? { env: mergedEnv } : {}),
+        acpVersion: installed.version,
+        acpDistribution: installed.distributionKind,
+      };
+      db.prepare(
+        `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, auth_method = ?, acp_registry_json = ?, updated_at = ? WHERE id = ?`,
+      ).run(...configFields(updated), encodeAcpMeta(updated), new Date().toISOString(), id);
+      return yield* probeConfig(updated);
+    });
+
     if (process.env.NODE_ENV !== "test" && process.env.SCUTTLE_DISABLE_STARTUP_PROBES !== "1") {
       yield* Effect.forkScoped(refreshAll());
     }
@@ -479,7 +437,9 @@ const make = (options: ProviderServiceOptions = {}) =>
       createInstance,
       deleteInstance,
       listAcpRegistry,
+      getAcpRegistryIcon,
       installAcpAgent,
+      upgradeAcpInstance,
     });
   });
 

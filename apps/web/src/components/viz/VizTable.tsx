@@ -1,7 +1,12 @@
 import type { Tone, VizCell, VizTableBlock, VizTableColumn, VizTableRow } from "@scuttle/contracts";
-import { ArrowDown01Icon, ArrowUp01Icon, Search01Icon } from "@hugeicons/core-free-icons";
+import {
+  ChevronDown as ChevronDownIcon,
+  ChevronUp as ChevronUpIcon,
+  Search as SearchIcon,
+} from "@mynaui/icons-react";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import {
   applyVizFilter,
@@ -31,7 +36,45 @@ const TONE_EDGE: Record<Tone, string> = {
 };
 
 const PILL =
-  "flex h-6 cursor-pointer items-center gap-1.5 rounded-chip px-2 text-meta outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus";
+  "relative flex h-6 cursor-pointer items-center gap-1.5 rounded-chip px-2 text-meta outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus";
+
+function VizTablePills({
+  pills,
+  activeValue,
+  onSelect,
+}: {
+  readonly pills: ReadonlyArray<{
+    readonly value: string | null;
+    readonly label: string;
+    readonly count: number;
+  }>;
+  readonly activeValue: string | null;
+  readonly onSelect: (value: string | null) => void;
+}) {
+  return (
+    <div className="relative flex flex-wrap items-center gap-2">
+      <HorizontalSlidingIndicator activeKey={activeValue} className="rounded-chip bg-selected" />
+      {pills.map((p) => {
+        const active = activeValue === p.value;
+        return (
+          <button
+            key={p.label}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onSelect(p.value)}
+            className={cn(
+              PILL,
+              active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
+            )}
+          >
+            <span className="relative z-10">{p.label}</span>
+            <span className="relative z-10 text-fg-faint tabular-nums">{p.count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export const rowTag = (row: VizTableRow, key: string): VizCell | undefined =>
   row.filterTags?.[key] ?? row.cells[key];
@@ -184,7 +227,7 @@ export function VizTable({
         <div className="flex flex-wrap items-center gap-2">
           {searchable && (
             <label className="flex h-7 w-52 items-center gap-1.5 rounded-control bg-(--wash) px-2 shadow-[inset_0_0_0_1px_var(--color-edge)] focus-within:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]">
-              <Icon icon={Search01Icon} className="size-3.5 shrink-0 text-fg-faint" />
+              <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
               <input
                 type="search"
                 value={query}
@@ -195,27 +238,16 @@ export function VizTable({
               />
             </label>
           )}
-          {pills.length > 1 &&
-            [
-              { value: null, label: "All", count: view.base.length },
-              ...pills.map((p) => ({ ...p, label: p.value })),
-            ].map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                aria-pressed={pill === p.value}
-                onClick={() => setPill(pill === p.value ? null : p.value)}
-                className={cn(
-                  PILL,
-                  pill === p.value
-                    ? "bg-selected text-fg"
-                    : "text-fg-muted hover:bg-(--wash) hover:text-fg",
-                )}
-              >
-                {p.label}
-                <span className="text-fg-faint tabular-nums">{p.count}</span>
-              </button>
-            ))}
+          {pills.length > 1 && (
+            <VizTablePills
+              pills={[
+                { value: null, label: "All", count: view.base.length },
+                ...pills.map((p) => ({ ...p, label: p.value })),
+              ]}
+              activeValue={pill}
+              onSelect={(value) => setPill(pill === value ? null : value)}
+            />
+          )}
         </div>
       )}
       <div className="max-h-[28rem] overflow-auto rounded-row shadow-[inset_0_0_0_1px_var(--color-line)]">
@@ -243,8 +275,8 @@ export function VizTable({
                     >
                       {c.label}
                       <Icon
-                        icon={active === "desc" ? ArrowDown01Icon : ArrowUp01Icon}
-                        className={cn("size-3", active === null && "opacity-0")}
+                        icon={active === "desc" ? ChevronDownIcon : ChevronUpIcon}
+                        className={cn("size-[0.8125rem]", active === null && "opacity-0")}
                       />
                     </button>
                   </th>

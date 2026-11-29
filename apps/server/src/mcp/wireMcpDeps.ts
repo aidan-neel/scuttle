@@ -5,15 +5,51 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as AgentService from "../services/AgentService.ts";
+import { formatThreadLink } from "../services/agent/agentLinks.ts";
+import { readAgentById } from "../services/agent/agentStore.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
+import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../services/ModelTierService.ts";
+import * as PreviewService from "../services/PreviewService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
+import * as PrWatchService from "../services/PrWatchService.ts";
+import * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as VisualizationStore from "../services/VisualizationStore.ts";
+import { mapProviderKindLabel } from "./designCommentTools.ts";
+import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
+import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
+import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
+import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
 import type { DelegateTaskMcpInput, ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
+
+const PREVIEW_TOOL_SET = new Set<string>(PREVIEW_MCP_TOOL_NAMES);
+const PR_WATCH_TOOL_SET = new Set<string>(PR_WATCH_MCP_TOOLS.map((t) => t.name));
+const SCHEDULE_TOOL_SET = new Set<string>(SCHEDULE_MCP_TOOL_NAMES);
+const DESIGN_TOOL_SET = new Set<string>(DESIGN_MCP_TOOL_NAMES);
+
+const resolveDesignActorLabel = (db: Database, ctx: McpSessionContext): string | undefined => {
+  const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
+  if (agentId) {
+    const agent = readAgentById(db, agentId);
+    if (agent?.name) return agent.name;
+  }
+  if (!ctx.providerId) return undefined;
+  try {
+    const row = db
+      .query<{ readonly kind: string; readonly name: string }, [string]>(
+        "SELECT kind, name FROM provider_configs WHERE id = ? LIMIT 1",
+      )
+      .get(ctx.providerId);
+    if (row) return mapProviderKindLabel(row.kind) ?? row.name;
+  } catch {
+    // Minimal test databases may omit provider_configs.
+  }
+  return undefined;
+};
 
 type DelRow = {
   id: string;
@@ -96,13 +132,28 @@ const findDel = (db: Database, delId?: string, childId?: string) =>
       : null;
 
 export const buildScuttleMcpDeps = Effect.gen(function* () {
-  const [{ db }, eventBus, perfSvc, provSvc, threadSvc, agentSvc] = yield* Effect.all([
+  const [
+    { db },
+    eventBus,
+    perfSvc,
+    provSvc,
+    threadSvc,
+    agentSvc,
+    previewSvc,
+    prWatchSvc,
+    scheduleSvc,
+    designSvc,
+  ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
     ModelPerformanceService.ModelPerformanceService,
     ProviderService.ProviderService,
     ThreadService.ThreadService,
     AgentService.AgentService,
+    PreviewService.PreviewService,
+    PrWatchService.PrWatchService,
+    ScheduledTaskService.ScheduledTaskService,
+    DesignCanvasService.DesignCanvasService,
   ]);
 
   const saveViz = (tid: string, spec: C.ScuttleVizSpec, id?: string, title?: string) => {
@@ -153,6 +204,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       const v = saveViz(ctx.threadId, spec, input.vizId, input.title);
       return { vizId: v.id, title: v.title, updatedAt: v.updatedAt };
     },
+    isPerfTrackingEnabled: () => perfSvc.isTrackingEnabledSync(),
     recordPerf: (_ctx, input) => {
       const c =
         input.delegationId && !input.threadId
@@ -162,15 +214,16 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     },
     queryPerf: (_ctx, input) => run(perfSvc.querySummary(input)),
     getCapabilities: async (_ctx, input) => {
-      const [snaps, sum] = await Promise.all([
-        run(provSvc.listSnapshots()),
-        run(
-          perfSvc.querySummary({
-            ...(input.category ? { category: input.category } : {}),
-            limit: 10,
-          }),
-        ),
-      ]);
+      const snaps = await run(provSvc.listSnapshots());
+      if (!perfSvc.isTrackingEnabledSync()) {
+        return { providers: snaps.filter((p) => p.enabled) };
+      }
+      const sum = await run(
+        perfSvc.querySummary({
+          ...(input.category ? { category: input.category } : {}),
+          limit: 10,
+        }),
+      );
       return { providers: snaps.filter((p) => p.enabled), performanceHighlights: sum.summaryLines };
     },
     delegateTask: async (ctx, input) => {
@@ -199,7 +252,13 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
               ...(sel ? { modelSelection: sel } : {}),
             }),
           );
-      return { delegationId: d.id, childThreadId: d.childThreadId, status: d.status };
+      return {
+        delegationId: d.id,
+        childThreadId: d.childThreadId,
+        status: d.status,
+        title: d.title,
+        link: formatThreadLink(d.title, d.childThreadId),
+      };
     },
     getTaskStatus: async (_ctx, input) => {
       const aRow = findDel(db, input.delegationId, input.childThreadId);
@@ -208,20 +267,24 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       const delId = aRow?.id ?? input.delegationId ?? childId;
       const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(childId))).catch(() => null);
       const turn = detail?.turns.at(-1);
-      const r = await run(
-        perfSvc.getRunByTurnOrDelegation({
-          ...(aRow ? { delegationId: delId } : {}),
-          ...(turn ? { turnId: turn.id } : {}),
-          threadId: childId,
-        }),
-      );
+      const r = perfSvc.isTrackingEnabledSync()
+        ? await run(
+            perfSvc.getRunByTurnOrDelegation({
+              ...(aRow ? { delegationId: delId } : {}),
+              ...(turn ? { turnId: turn.id } : {}),
+              threadId: childId,
+            }),
+          )
+        : null;
       const sel = aRow ? parseSel(aRow.model_selection_json) : detail?.thread.modelSelection;
       const status = aRow?.status ?? detail?.thread.status.kind ?? "unknown";
+      const title = aRow?.title ?? detail?.thread.title;
       return {
         delegationId: delId,
         childThreadId: childId,
         status,
-        title: aRow?.title ?? detail?.thread.title,
+        title,
+        link: formatThreadLink(title ?? "Subagent", childId),
         model: sel?.model,
         providerId: sel?.providerId,
         summary:
@@ -251,7 +314,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       const pid = input.allProjects ? null : (input.projectId ?? ctx.projectId);
       return {
         projectId: pid,
-        threads: (pid ? all.filter((t) => t.projectId === pid) : all).slice(0, input.limit ?? 20),
+        threads: (pid ? all.filter((t) => t.projectId === pid) : all)
+          .slice(0, input.limit ?? 20)
+          .map((t) => ({ ...t, link: formatThreadLink(t.title, t.id) })),
       };
     },
     readThread: async (_ctx, input) => {
@@ -264,5 +329,28 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       };
     },
     askUser: (ctx, input) => run(threadSvc.askUser(Ids.ThreadId.make(ctx.threadId), input)),
+    dispatchExtension: async (name, args, ctx) => {
+      if (PREVIEW_TOOL_SET.has(name)) {
+        return { handled: true, result: await dispatchPreviewMcpTool(name, args, ctx, previewSvc) };
+      }
+      if (PR_WATCH_TOOL_SET.has(name)) {
+        return { handled: true, result: await dispatchPrWatchMcpTool(name, args, ctx, prWatchSvc) };
+      }
+      if (SCHEDULE_TOOL_SET.has(name)) {
+        return {
+          handled: true,
+          result: await dispatchScheduleMcpTool(name, args, ctx, scheduleSvc),
+        };
+      }
+      if (DESIGN_TOOL_SET.has(name)) {
+        return {
+          handled: true,
+          result: await dispatchDesignMcpTool(name, args, ctx, designSvc, {
+            resolveActorLabel: (c) => resolveDesignActorLabel(db, c),
+          }),
+        };
+      }
+      return { handled: false };
+    },
   } satisfies ScuttleMcpDeps;
 });

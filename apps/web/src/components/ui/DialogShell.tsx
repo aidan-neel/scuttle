@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { DangerTriangle as DangerTriangleIcon, X as XIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ComponentProps, ReactNode } from "react";
 import { easeOut, spring } from "@/lib/motion.ts";
@@ -41,30 +41,27 @@ export function DialogShell({
               render={
                 <motion.div
                   initial={{ opacity: 0 }}
-                  animate={{ opacity: 1, transition: { duration: 0.16, ease: easeOut } }}
-                  exit={{ opacity: 0, transition: { duration: 0.12, ease: easeOut } }}
+                  animate={{ opacity: 1, transition: { duration: 0.11, ease: easeOut } }}
+                  exit={{ opacity: 0, transition: { duration: 0.075, ease: easeOut } }}
                 />
               }
-              className={cn(
-                "scrim-backdrop fixed inset-0 z-50",
-                !software && "backdrop-blur-[2px]",
-              )}
+              className="scrim-backdrop fixed inset-0 z-50"
             />
             <Dialog.Popup
               initialFocus={initialFocus}
               finalFocus={finalFocus}
               render={
                 <motion.div
-                  initial={still ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
+                  initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}
                   animate={
                     still
-                      ? { opacity: 1, transition: { duration: 0.12, ease: easeOut } }
+                      ? { opacity: 1, transition: { duration: 0.08, ease: easeOut } }
                       : { opacity: 1, y: 0, scale: 1, transition: spring.snappy }
                   }
                   exit={
                     still
-                      ? { opacity: 0, transition: { duration: 0.12 } }
-                      : { opacity: 0, y: 4, scale: 0.985, transition: { duration: 0.12 } }
+                      ? { opacity: 0, transition: { duration: 0.075 } }
+                      : { opacity: 0, y: 3, scale: 0.99, transition: { duration: 0.075 } }
                   }
                 />
               }
@@ -96,8 +93,8 @@ export function DialogCloseButton({ label = "Close" }: { readonly label?: string
       }
     >
       <Icon
-        icon={Cancel01Icon}
-        className="size-3.5 text-fg-muted transition-colors duration-(--dur-hover) group-hover/close:text-fg"
+        icon={XIcon}
+        className="size-[0.9375rem] text-fg-muted transition-colors duration-(--dur-hover) group-hover/close:text-fg"
       />
     </Dialog.Close>
   );
@@ -149,7 +146,7 @@ export function DialogFooter({ children }: { readonly children: ReactNode }) {
 export function DialogAlert({ message }: { readonly message: string }) {
   return (
     <p role="alert" className="flex min-w-0 items-center gap-1.5 text-label text-danger">
-      <Icon icon={Alert02Icon} className="size-3.5 shrink-0" />
+      <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
       <span className="truncate">{message}</span>
     </p>
   );

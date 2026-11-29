@@ -2,6 +2,7 @@ import type {
   CompactThreadInput,
   CreateThreadInput,
   EditQueuedTurnInput,
+  ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
   SendTurnInput,
@@ -16,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -29,6 +31,7 @@ import {
   dispatchMidRunTurn,
   editQueuedTurnOnThread,
   promoteQueuedTurnOnThread,
+  type StartSteeringTurn,
 } from "./threadQueueDispatch.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
@@ -155,6 +158,23 @@ const make = Effect.gen(function* () {
     return providerConfig;
   });
 
+  const steeringTurnStarter =
+    (existing: Thread, providerConfig: ProviderConfig): StartSteeringTurn =>
+    (turnInput, waitBeforeStart) =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps,
+        updateThreadStatus,
+        existing: readThreadById(db, existing.id) ?? existing,
+        turnInput,
+        origin: "user",
+        providerConfig,
+        apiBaseUrl: config.apiBaseUrlRef.url,
+        skillsRoot: config.skillsRoot,
+        waitBeforeStart,
+      });
+
   const list = () => Effect.sync(() => listAllThreads(db));
 
   const getDetail = Effect.fn("ThreadService.getDetail")(function* (threadId: ThreadId) {
@@ -205,18 +225,24 @@ const make = Effect.gen(function* () {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
-    if (activeRuns.has(threadId)) {
-      const outcome = yield* Effect.promise(() =>
-        dispatchMidRunTurn({
-          db,
-          eventBus,
-          activeRuns,
-          liveTurnBuffer,
-          existing,
-          turnInput: input,
-          origin,
-        }),
+    if (origin === "system") {
+      const blocked = antigravityAutomationBlockReason(
+        providerConfig,
+        "automated background turns",
       );
+      if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
+    }
+    if (activeRuns.has(threadId)) {
+      const outcome = dispatchMidRunTurn({
+        db,
+        eventBus,
+        activeRuns,
+        pendingApprovals,
+        existing,
+        turnInput: input,
+        origin,
+        startSteeringTurn: steeringTurnStarter(existing, providerConfig),
+      });
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
           detail: outcome.error ?? "This thread already has a turn running.",
@@ -326,9 +352,18 @@ const make = Effect.gen(function* () {
     queuedId: string,
   ) {
     const thread = yield* requireThread(threadId);
-    const res = yield* Effect.promise(() =>
-      promoteQueuedTurnOnThread({ db, eventBus, activeRuns, liveTurnBuffer, thread, queuedId }),
-    );
+    const providerConfig = activeRuns.has(threadId)
+      ? yield* requireEnabledProvider(thread.modelSelection.providerId)
+      : null;
+    const res = promoteQueuedTurnOnThread({
+      db,
+      eventBus,
+      activeRuns,
+      pendingApprovals,
+      thread,
+      queuedId,
+      startSteeringTurn: providerConfig ? steeringTurnStarter(thread, providerConfig) : null,
+    });
     if ("error" in res) return yield* new ThreadServiceError({ detail: res.error });
     return res;
   });

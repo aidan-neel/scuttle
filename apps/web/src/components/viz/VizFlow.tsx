@@ -1,5 +1,5 @@
 import type { VizFlowBlock, VizFlowEdge, VizFlowNode } from "@scuttle/contracts";
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { X as XIcon } from "@mynaui/icons-react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -300,7 +300,7 @@ export function VizFlow({ block }: { readonly block: VizFlowBlock }) {
             onClick={() => setSelected(null)}
             className="absolute top-2.5 right-2.5"
           >
-            <Icon icon={Cancel01Icon} />
+            <Icon icon={XIcon} />
           </Button>
           <div className="flex flex-wrap items-center gap-2">
             {current.tone !== undefined && (

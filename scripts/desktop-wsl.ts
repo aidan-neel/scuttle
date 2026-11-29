@@ -11,6 +11,9 @@ export interface WindowsShortcutOptions {
   readonly targetPathWin: string;
   readonly workingDirectoryWin: string;
   readonly description: string;
+  readonly iconLocationWin?: string;
+  readonly appUserModelId?: string;
+  readonly displayName?: string;
 }
 
 export const isWslHost = (): boolean =>
@@ -208,8 +211,96 @@ for ($attempt = 1; $attempt -le 6; $attempt++) {
   await runPowerShell(script);
 };
 
-export const createWindowsShortcut = async (options: WindowsShortcutOptions): Promise<void> => {
-  const script = `
+const SHORTCUT_PROPERTY_HELPER_CS = `
+using System;
+using System.Runtime.InteropServices;
+
+public static class ScuttleShortcutProps {
+  [StructLayout(LayoutKind.Sequential, Pack = 4)]
+  private struct PropertyKey {
+    public Guid fmtid;
+    public uint pid;
+  }
+
+  [StructLayout(LayoutKind.Explicit, Size = 24)]
+  private struct PropVariant {
+    [FieldOffset(0)] public ushort vt;
+    [FieldOffset(8)] public IntPtr ptr;
+  }
+
+  [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+  private class ShellLink {}
+
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("0000010b-0000-0000-C000-000000000046")]
+  private interface IPersistFile {
+    void GetClassID(out Guid pClassID);
+    [PreserveSig] int IsDirty();
+    void Load([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, uint dwMode);
+    void Save([MarshalAs(UnmanagedType.LPWStr)] string pszFileName, [MarshalAs(UnmanagedType.Bool)] bool fRemember);
+    void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string pszFileName);
+    void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string ppszFileName);
+  }
+
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+  private interface IPropertyStore {
+    void GetCount(out uint cProps);
+    void GetAt(uint iProp, out PropertyKey pkey);
+    void GetValue(ref PropertyKey key, out PropVariant pv);
+    void SetValue(ref PropertyKey key, ref PropVariant pv);
+    void Commit();
+  }
+
+  [DllImport("ole32.dll")]
+  private static extern int PropVariantClear(ref PropVariant pvar);
+
+  private static readonly Guid FmtidAppUserModel = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+
+  private static void SetStr(IPropertyStore store, uint pid, string value) {
+    if (string.IsNullOrEmpty(value)) return;
+    var key = new PropertyKey { fmtid = FmtidAppUserModel, pid = pid };
+    var pv = new PropVariant { vt = 31, ptr = Marshal.StringToCoTaskMemUni(value) };
+    try {
+      store.SetValue(ref key, ref pv);
+    } finally {
+      PropVariantClear(ref pv);
+    }
+  }
+
+  public static void Apply(string lnkPath, string appId, string relaunchCmd, string displayName, string iconResource) {
+    var link = new ShellLink();
+    var file = (IPersistFile)link;
+    file.Load(lnkPath, 2);
+    var store = (IPropertyStore)link;
+    SetStr(store, 5, appId);
+    SetStr(store, 2, relaunchCmd);
+    SetStr(store, 4, displayName);
+    SetStr(store, 3, iconResource);
+    store.Commit();
+    file.Save(lnkPath, true);
+    Marshal.ReleaseComObject(link);
+  }
+}
+`;
+
+export const buildWindowsShortcutScript = (options: WindowsShortcutOptions): string => {
+  const iconLocation = options.iconLocationWin ?? `${options.targetPathWin},0`;
+  const appUserModelId = options.appUserModelId?.trim() ?? "";
+  const displayName = options.displayName?.trim() ?? "";
+  const relaunchCommand = `"${options.targetPathWin.replace(/"/g, '""')}"`;
+
+  const propertyBlock =
+    appUserModelId.length > 0
+      ? `
+if (-not ("ScuttleShortcutProps" -as [type])) {
+  Add-Type -TypeDefinition @"
+${SHORTCUT_PROPERTY_HELPER_CS}
+"@
+}
+[ScuttleShortcutProps]::Apply($shortcutPath, ${psQuote(appUserModelId)}, ${psQuote(relaunchCommand)}, ${psQuote(displayName)}, ${psQuote(iconLocation)})
+`
+      : "";
+
+  return `
 $ErrorActionPreference = 'Stop'
 $shortcutPath = ${psQuote(options.shortcutPathWin)}
 $parentDir = Split-Path -Parent $shortcutPath
@@ -221,10 +312,13 @@ $shortcut = $shell.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = ${psQuote(options.targetPathWin)}
 $shortcut.WorkingDirectory = ${psQuote(options.workingDirectoryWin)}
 $shortcut.Description = ${psQuote(options.description)}
-$shortcut.IconLocation = ${psQuote(`${options.targetPathWin},0`)}
-$shortcut.Save()
+$shortcut.IconLocation = ${psQuote(iconLocation)}
+$shortcut.Save()${propertyBlock}
 `;
-  await runPowerShell(script);
+};
+
+export const createWindowsShortcut = async (options: WindowsShortcutOptions): Promise<void> => {
+  await runPowerShell(buildWindowsShortcutScript(options));
 };
 
 export const launchWindowsExecutable = async (

@@ -121,6 +121,8 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain("<scuttle_agent_context>");
           expect(recordedPrompts[0]!.prompt).toContain("First turn");
           expect(recordedPrompts[0]!.prompt).toContain("/memories?q=");
+          expect(recordedPrompts[0]!.prompt).not.toContain("Purpose:");
+          expect(recordedPrompts[0]!.prompt).toContain("one final, permanent message");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(1);
@@ -156,7 +158,7 @@ describe("agentContext & check-in scheduler", () => {
             ),
           );
           expect(recordedPrompts[2]!.prompt).toContain("<scuttle_agent_context>");
-          expect(recordedPrompts[2]!.prompt).toContain("Own context management");
+          expect(recordedPrompts[2]!.prompt).toContain("Purpose: Own context management");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(2);
@@ -207,7 +209,8 @@ describe("agentContext & check-in scheduler", () => {
           expect(fourthPrompt).not.toContain("<scuttle_agent_context>");
           expect(fourthPrompt).toContain("<scuttle_agent_delta");
           expect(fourthPrompt).toContain("Audit cache");
-          expect(fourthPrompt).toContain("https://github.com/acme/repo/pull/99");
+          expect(fourthPrompt).toContain(`[Audit cache](scuttle-thread://${del.childThreadId})`);
+          expect(fourthPrompt).toContain("[#99](https://github.com/acme/repo/pull/99)");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(2);

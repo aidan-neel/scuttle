@@ -1,13 +1,12 @@
-import { StarIcon } from "@hugeicons/core-free-icons";
+import { StarSolid as StarSolidIcon, Star as StarIcon } from "@mynaui/icons-react";
 import type { ProviderModel, ProviderSnapshot } from "@scuttle/contracts";
-import { motion } from "motion/react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { modelFavoriteKey, useFavoriteModels } from "@/lib/modelFavorites.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import {
@@ -25,13 +24,11 @@ function UpstreamPill({
   label,
   count,
   active,
-  layoutId,
   onSelect,
 }: {
   readonly label: string;
   readonly count: number;
   readonly active: boolean;
-  readonly layoutId: string;
   readonly onSelect: () => void;
 }) {
   return (
@@ -44,14 +41,6 @@ function UpstreamPill({
         active ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",
       )}
     >
-      {active && (
-        <motion.span
-          layoutId={layoutId}
-          transition={spring.snappy}
-          aria-hidden
-          className="absolute inset-0 rounded-full bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-        />
-      )}
       <span className="relative z-10 inline-flex items-center gap-1.5">
         {label}
         <span className={cn("font-mono text-meta", active ? "text-fg-muted" : "text-fg-faint")}>
@@ -73,19 +62,20 @@ function UpstreamPills({
   readonly active: string;
   readonly onSelect: (id: string) => void;
 }) {
-  const pillId = useId();
-  const layoutId = `${pillId}-upstream`;
   return (
     <div
       role="group"
       aria-label="Filter by upstream provider"
-      className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto py-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]"
+      className="scrollbar-none relative -mx-1 flex gap-1 overflow-x-auto py-0.5 pr-8 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)]"
     >
+      <HorizontalSlidingIndicator
+        activeKey={active}
+        className="rounded-full bg-fg/10 shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      />
       <UpstreamPill
         label="All"
         count={total}
         active={active === ALL_UPSTREAMS}
-        layoutId={layoutId}
         onSelect={() => onSelect(ALL_UPSTREAMS)}
       />
       {groups.map((group) => (
@@ -94,7 +84,6 @@ function UpstreamPills({
           label={group.label}
           count={group.count}
           active={active === group.id}
-          layoutId={layoutId}
           onSelect={() => onSelect(group.id)}
         />
       ))}
@@ -163,7 +152,7 @@ function ModelRow({
         onClick={onToggleFavorite}
         className={starred ? "text-warning hover:text-warning" : "text-fg-faint"}
       >
-        <Icon icon={StarIcon} className={cn(starred && "fill-current")} />
+        <Icon icon={starred ? StarSolidIcon : StarIcon} />
       </Button>
       <Switch
         checked={enabled}

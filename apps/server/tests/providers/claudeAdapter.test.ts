@@ -2,16 +2,10 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ProviderConfig } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import { claudeAdapter, isScuttleBridgeCurl } from "../../src/providers/claudeAdapter.ts";
+import { writeClaudeMcpConfigFile } from "../../src/providers/claudeMcpAndSteer.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
-
-const writeFakeClaudeScript = (dir: string, filename: string, scriptBody: string): string => {
-  const scriptPath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${scriptBody}\n`, { mode: 0o755 });
-  return scriptPath;
-};
+import { makeClaudeConfig, writeFakeClaudeScript } from "./fakeClaude.ts";
 
 describe("isScuttleBridgeCurl", () => {
   const apiUrl = "http://127.0.0.1:4310";
@@ -58,15 +52,6 @@ describe("claudeAdapter stdio permission control protocol", () => {
     }
   });
 
-  const makeConfig = (binaryPath: string): ProviderConfig => ({
-    id: ProviderId.make("claude"),
-    kind: "claude",
-    name: "Claude Code",
-    enabled: true,
-    binaryPath,
-    launchArgs: "",
-  });
-
   it("auto-approves can_use_tool control_request in auto mode over stream-json stdio", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-auto-"));
     tempDirs.push(dir);
@@ -109,7 +94,7 @@ rl.on("line", (line) => {
 
     const events: HarnessEvent[] = [];
     const result = await claudeAdapter.runTurn({
-      config: makeConfig(scriptPath),
+      config: makeClaudeConfig(scriptPath),
       cwd: dir,
       prompt: "Save your purpose",
       model: "claude-sonnet-4-6",
@@ -204,7 +189,7 @@ rl.on("line", (line) => {
 
     const requested: Array<{ title: string; command?: string }> = [];
     const result = await claudeAdapter.runTurn({
-      config: makeConfig(scriptPath),
+      config: makeClaudeConfig(scriptPath),
       cwd: dir,
       prompt: "Check agent and push",
       model: "claude-sonnet-4-6",
@@ -269,7 +254,7 @@ rl.on("line", (line) => {
     );
 
     const result = await claudeAdapter.runTurn({
-      config: makeConfig(scriptPath),
+      config: makeClaudeConfig(scriptPath),
       cwd: dir,
       prompt: "Describe this UI",
       model: "claude-sonnet-4-6",
@@ -315,7 +300,7 @@ rl.on("line", (line) => {
 
     await expect(
       claudeAdapter.runTurn({
-        config: makeConfig(scriptPath),
+        config: makeClaudeConfig(scriptPath),
         cwd: dir,
         prompt: "Too large",
         model: "claude-sonnet-4-6",
@@ -334,5 +319,101 @@ rl.on("line", (line) => {
         emit: () => {},
       }),
     ).rejects.toThrow("20 MB");
+  });
+
+  it("writes --mcp-config to a temp JSON file without cmd.exe metacharacters and cleans up on exit and abort", async () => {
+    expect(writeClaudeMcpConfigFile(undefined, [])).toBeNull();
+    const created = writeClaudeMcpConfigFile(
+      {
+        url: "http://127.0.0.1:4310/mcp",
+        authorizationHeader: "Bearer tok-unit",
+        threadId: "th-unit",
+      },
+      undefined,
+    );
+    expect(created).not.toBeNull();
+    expect(created!.filePath.startsWith(NodeOS.tmpdir())).toBe(true);
+    expect(NodePath.basename(created!.filePath)).toMatch(/^scuttle-mcp-[0-9a-f-]+\.json$/);
+    expect(created!.filePath).not.toMatch(/["&|<>^%]/);
+    expect(JSON.parse(NodeFS.readFileSync(created!.filePath, "utf8"))).toEqual({
+      mcpServers: {
+        scuttle: {
+          type: "http",
+          url: "http://127.0.0.1:4310/mcp",
+          headers: { Authorization: "Bearer tok-unit" },
+        },
+      },
+    });
+    created!.cleanup();
+    expect(NodeFS.existsSync(created!.filePath)).toBe(false);
+
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-mcp-abort-"));
+    tempDirs.push(dir);
+    const capturePath = NodePath.join(dir, "captured-mcp-path.txt");
+    const scriptPath = writeFakeClaudeScript(
+      dir,
+      "fake-claude-wait",
+      `import * as NodeFS from "node:fs";
+const idx = process.argv.indexOf("--mcp-config");
+NodeFS.writeFileSync(${JSON.stringify(capturePath)}, process.argv[idx + 1] ?? "");
+const rl = (await import("node:readline")).createInterface({ input: process.stdin });
+rl.on("line", () => {});`,
+    );
+
+    const controller = new AbortController();
+    const turnPromise = claudeAdapter.runTurn({
+      config: makeClaudeConfig(scriptPath),
+      cwd: dir,
+      prompt: "Wait then abort",
+      model: "claude-sonnet-4-6",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      mcpServer: {
+        url: "http://127.0.0.1:4310/mcp",
+        authorizationHeader: "Bearer tok-abort",
+        threadId: "th-abort",
+      },
+      signal: controller.signal,
+      emit: () => {},
+    });
+
+    while (!NodeFS.existsSync(capturePath) || NodeFS.readFileSync(capturePath, "utf8") === "") {
+      await Bun.sleep(10);
+    }
+    const mcpPath = NodeFS.readFileSync(capturePath, "utf8");
+    expect(NodeFS.existsSync(mcpPath)).toBe(true);
+    controller.abort();
+    const abortedResult = await turnPromise;
+    expect(abortedResult.interrupted).toBe(true);
+    expect(NodeFS.existsSync(mcpPath)).toBe(false);
+  });
+
+  it("cleans up the temp MCP config file when spawning Claude CLI fails", async () => {
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-fail-"));
+    tempDirs.push(dir);
+    const before = new Set(
+      NodeFS.readdirSync(NodeOS.tmpdir()).filter((f) => f.startsWith("scuttle-mcp-")),
+    );
+
+    await expect(
+      claudeAdapter.runTurn({
+        config: makeClaudeConfig(NodePath.join(dir, "nonexistent-claude-bin")),
+        cwd: dir,
+        prompt: "Fail spawn",
+        model: "claude-sonnet-4-6",
+        runtimeMode: "auto",
+        interactionMode: "default",
+        mcpServer: {
+          url: "http://127.0.0.1:4310/mcp",
+          authorizationHeader: "Bearer tok-fail",
+          threadId: "th-fail",
+        },
+        signal: new AbortController().signal,
+        emit: () => {},
+      }),
+    ).rejects.toThrow();
+
+    const after = NodeFS.readdirSync(NodeOS.tmpdir()).filter((f) => f.startsWith("scuttle-mcp-"));
+    expect(after.filter((f) => !before.has(f))).toEqual([]);
   });
 });

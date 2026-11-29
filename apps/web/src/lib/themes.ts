@@ -15,8 +15,8 @@ export type ThemeAppearance = "dark" | "light";
 
 export interface ThemeSwatch {
   readonly chrome: string;
-  readonly sidebar: string;
   readonly canvas: string;
+  readonly canvasEdge: string;
   readonly panel: string;
   readonly fg: string;
   readonly fgMuted: string;
@@ -30,7 +30,7 @@ export interface ThemeDefinition {
   readonly description: string;
   readonly appearance: ThemeAppearance;
   readonly swatch: ThemeSwatch;
-  readonly ditherPalette?: DitherPalette;
+  readonly ditherPalette: DitherPalette;
 }
 
 export const DEFAULT_THEME_ID: ThemeId = "obsidian";
@@ -42,15 +42,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Neutral carbon dark",
     appearance: "dark",
     swatch: {
-      chrome: "#09090a",
-      sidebar: "#0f0f10",
-      canvas: "#121213",
-      panel: "#161617",
-      fg: "#ebebec",
-      fgMuted: "#99999a",
-      primary: "#2f6bf0",
-      line: "#1f1f20",
+      chrome: "#0e0e10",
+      canvas: "#141416",
+      canvasEdge: "rgb(255 255 255 / 8.5%)",
+      panel: "#1c1c1f",
+      fg: "#ebebee",
+      fgMuted: "#98989d",
+      primary: "#3f6ef0",
+      line: "#26262a",
     },
+    ditherPalette: ["--color-canvas", "#1b1b1e", "#27282e", "#383a44"],
   },
   {
     id: "midnight",
@@ -58,16 +59,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Deep cool slate",
     appearance: "dark",
     swatch: {
-      chrome: "#070a10",
-      sidebar: "#0c111b",
+      chrome: "#090c14",
       canvas: "#101622",
+      canvasEdge: "rgb(255 255 255 / 10%)",
       panel: "#151d2c",
       fg: "#e8edf5",
       fgMuted: "#8d9bb2",
       primary: "#4c8bf5",
       line: "#1d2739",
     },
-    ditherPalette: ["#101622", "#162238", "#22395e", "#3a5e96"],
+    ditherPalette: ["--color-canvas", "#172133", "#21304a", "#304569"],
   },
   {
     id: "nord",
@@ -75,16 +76,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Arctic polar frost",
     appearance: "dark",
     swatch: {
-      chrome: "#21252e",
-      sidebar: "#272c36",
+      chrome: "#22262f",
       canvas: "#2e3440",
+      canvasEdge: "rgb(255 255 255 / 10%)",
       panel: "#353c4a",
       fg: "#eceff4",
       fgMuted: "#9aa5b8",
       primary: "#88c0d0",
       line: "#3e4656",
     },
-    ditherPalette: ["#2e3440", "#354254", "#445c73", "#6489a3"],
+    ditherPalette: ["--color-canvas", "#374050", "#435066", "#566982"],
   },
   {
     id: "espresso",
@@ -92,16 +93,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Warm charcoal & amber",
     appearance: "dark",
     swatch: {
-      chrome: "#0d0b0a",
-      sidebar: "#14110f",
+      chrome: "#100d0b",
       canvas: "#181512",
+      canvasEdge: "rgb(255 255 255 / 10%)",
       panel: "#1f1b17",
       fg: "#eee9e2",
       fgMuted: "#9d9489",
       primary: "#d97757",
       line: "#2a241f",
     },
-    ditherPalette: ["#181512", "#261e18", "#423023", "#704d35"],
+    ditherPalette: ["--color-canvas", "#231e19", "#332b23", "#4a3c30"],
   },
   {
     id: "daylight",
@@ -109,16 +110,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Crisp neutral light",
     appearance: "light",
     swatch: {
-      chrome: "#ececef",
-      sidebar: "#f3f3f6",
+      chrome: "#e9e9ed",
       canvas: "#ffffff",
+      canvasEdge: "rgb(15 23 42 / 15%)",
       panel: "#f7f7f9",
       fg: "#141416",
       fgMuted: "#65656d",
       primary: "#2563eb",
       line: "#e5e5ea",
     },
-    ditherPalette: ["#ffffff", "#f1f4fa", "#dce6f7", "#b8ccf0"],
+    ditherPalette: ["--color-canvas", "#f1f2f5", "#e1e3ea", "#cdd1dc"],
   },
   {
     id: "paper",
@@ -126,16 +127,16 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     description: "Warm editorial cream",
     appearance: "light",
     swatch: {
-      chrome: "#e8e3da",
-      sidebar: "#f0ece3",
+      chrome: "#ebe6dd",
       canvas: "#f8f5ef",
+      canvasEdge: "rgb(42 33 22 / 16%)",
       panel: "#fdfbf7",
       fg: "#1f1b16",
       fgMuted: "#6f665b",
       primary: "#c25934",
       line: "#e4ddd2",
     },
-    ditherPalette: ["#f8f5ef", "#f1e9dd", "#e4d4be", "#cfa982"],
+    ditherPalette: ["--color-canvas", "#ede7dc", "#dfd6c7", "#cdc0ac"],
   },
 ];
 

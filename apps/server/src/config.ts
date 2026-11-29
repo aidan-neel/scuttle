@@ -33,6 +33,14 @@ const resolveDefaultSkillsRoot = (): string => {
   return candidates[0]!;
 };
 
+const expandHomeDir = (value: string): string => {
+  if (value === "~") return NodeOS.homedir();
+  if (value.startsWith("~/") || value.startsWith("~\\")) {
+    return NodePath.join(NodeOS.homedir(), value.slice(2));
+  }
+  return value;
+};
+
 export const defaultServerConfig = (
   overrides?: Partial<ServerConfigValues>,
 ): ServerConfigValues => {
@@ -42,22 +50,28 @@ export const defaultServerConfig = (
   const host = overrides?.host ?? process.env.SCUTTLE_HOST ?? "127.0.0.1";
   const resolvedPort = overrides?.port ?? port;
   const defaultDbPath = NodePath.resolve(process.cwd(), ".scuttle/state.sqlite");
-  const dbPath = overrides?.dbPath ?? process.env.SCUTTLE_DB_PATH ?? defaultDbPath;
-  const dataDir =
+  const rawDbPath = overrides?.dbPath ?? process.env.SCUTTLE_DB_PATH ?? defaultDbPath;
+  const dbPath = rawDbPath === ":memory:" ? ":memory:" : expandHomeDir(rawDbPath);
+  const rawDataDir =
     overrides?.dataDir ??
     process.env.SCUTTLE_DATA_DIR ??
     (dbPath !== ":memory:"
       ? NodePath.dirname(dbPath)
       : NodePath.join(NodeOS.tmpdir(), `scuttle-mem-${crypto.randomUUID()}`));
+  const dataDir = expandHomeDir(rawDataDir);
+  const rawWebDistDir = overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR;
+  const webDistDir = rawWebDistDir !== undefined ? expandHomeDir(rawWebDistDir) : undefined;
+  const skillsRoot = expandHomeDir(
+    overrides?.skillsRoot ?? process.env.SCUTTLE_ASTACK_DIR ?? resolveDefaultSkillsRoot(),
+  );
 
   return {
     host,
     port: resolvedPort,
     dbPath,
     dataDir,
-    webDistDir: overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR,
-    skillsRoot:
-      overrides?.skillsRoot ?? process.env.SCUTTLE_ASTACK_DIR ?? resolveDefaultSkillsRoot(),
+    webDistDir,
+    skillsRoot,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {

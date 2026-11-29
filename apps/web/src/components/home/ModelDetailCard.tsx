@@ -1,4 +1,4 @@
-import { Add01Icon, StarIcon } from "@hugeicons/core-free-icons";
+import { Plus as PlusIcon, StarSolid as StarSolidIcon } from "@mynaui/icons-react";
 import type { EffortLevel, ProviderStatusKind } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
@@ -38,7 +38,7 @@ export function ModelDetailCard({
       <div className="flex flex-col gap-3.5">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <BrandLogo brand={entry.provider.kind} className="size-3.5 shrink-0" />
+            <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
             <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
               {entry.displayName}
             </span>
@@ -96,8 +96,8 @@ export function ModelDetailCard({
           className={buttonClass("secondary", "sm", "w-full cursor-pointer justify-center gap-1.5")}
         >
           <Icon
-            icon={favorited ? StarIcon : Add01Icon}
-            className={`size-3.5 ${favorited ? "text-warning" : ""}`}
+            icon={favorited ? StarSolidIcon : PlusIcon}
+            className={`size-[0.9375rem] ${favorited ? "text-warning" : ""}`}
           />
           {favorited ? "Favorited" : "Add to favorites"}
         </button>

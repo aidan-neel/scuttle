@@ -1,6 +1,13 @@
 import { dlopen, FFIType, type Pointer, ptr } from "bun:ffi";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import {
+  applyWindowsTaskbarIdentity,
+  type DesktopAppIdentity,
+  ensureWindowsNativeWindowFrame,
+  type NativeHandle,
+  resolveWindowsRelaunchIdentity,
+} from "./windowsTaskbar.ts";
 
 const IMAGE_ICON = 1;
 const LR_LOADFROMFILE = 0x00000010;
@@ -44,8 +51,23 @@ export const resolveDesktopIconPath = (platform: NodeJS.Platform): string | null
   return null;
 };
 
-export const initDesktopAppIdentity = (appUserModelId: string): void => {
-  if (process.platform !== "win32" || appUserModelId.trim().length === 0) {
+let configuredAppIdentity: DesktopAppIdentity | null = null;
+
+export const initDesktopAppIdentity = (
+  identity: string | { readonly appUserModelId: string; readonly displayName: string },
+): void => {
+  const normalized: DesktopAppIdentity =
+    typeof identity === "string"
+      ? { appUserModelId: identity.trim(), displayName: "" }
+      : {
+          appUserModelId: identity.appUserModelId.trim(),
+          displayName: identity.displayName.trim(),
+        };
+  if (normalized.appUserModelId.length === 0) {
+    return;
+  }
+  configuredAppIdentity = normalized;
+  if (process.platform !== "win32") {
     return;
   }
   try {
@@ -55,14 +77,12 @@ export const initDesktopAppIdentity = (appUserModelId: string): void => {
         returns: FFIType.i32,
       },
     });
-    const wide = toUtf16NullTerminated(appUserModelId);
+    const wide = toUtf16NullTerminated(normalized.appUserModelId);
     shell32.symbols.SetCurrentProcessExplicitAppUserModelID(ptr(wide));
   } catch {
     // Non-fatal if shell32 is unavailable.
   }
 };
-
-type NativeHandle = Pointer | bigint;
 
 interface CachedWinIcons {
   readonly path: string;
@@ -78,14 +98,15 @@ const openWin32Libs = () => ({
       returns: FFIType.ptr,
     },
     IsWindow: { args: [FFIType.ptr], returns: FFIType.i32 },
+    IsWindowVisible: { args: [FFIType.ptr], returns: FFIType.i32 },
     FindWindowExW: {
       args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
       returns: FFIType.ptr,
     },
     GetWindowThreadProcessId: { args: [FFIType.ptr, FFIType.ptr], returns: FFIType.u32 },
-    SendMessageW: {
+    SendNotifyMessageW: {
       args: [FFIType.ptr, FFIType.u32, FFIType.u64, FFIType.ptr],
-      returns: FFIType.i64,
+      returns: FFIType.i32,
     },
     SetClassLongPtrW: {
       args: [FFIType.ptr, FFIType.i32, FFIType.ptr],
@@ -115,46 +136,22 @@ const applyIconsToHwnd = (
   icons: CachedWinIcons,
 ): void => {
   if (icons.hBig !== null) {
-    user32.symbols.SendMessageW(hwnd, WM_SETICON, ICON_BIG, icons.hBig);
+    user32.symbols.SendNotifyMessageW(hwnd, WM_SETICON, ICON_BIG, icons.hBig);
     user32.symbols.SetClassLongPtrW(hwnd, GCLP_HICON, icons.hBig);
   }
   if (icons.hSmall !== null) {
-    user32.symbols.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icons.hSmall);
+    user32.symbols.SendNotifyMessageW(hwnd, WM_SETICON, ICON_SMALL, icons.hSmall);
     user32.symbols.SetClassLongPtrW(hwnd, GCLP_HICONSM, icons.hSmall);
   }
 };
 
-const applyWindowsIconsToHwnds = (iconPath: string, hintPtr: NativeHandle | null): boolean => {
-  const { user32, kernel32 } = getWin32Libs();
-
-  if (cachedWinIcons === null || cachedWinIcons.path !== iconPath) {
-    const cxBig = user32.symbols.GetSystemMetrics(SM_CXICON) || 32;
-    const cyBig = user32.symbols.GetSystemMetrics(SM_CYICON) || 32;
-    const cxSmall = user32.symbols.GetSystemMetrics(SM_CXSMICON) || 16;
-    const cySmall = user32.symbols.GetSystemMetrics(SM_CYSMICON) || 16;
-    const widePath = toUtf16NullTerminated(iconPath);
-    const pathPtr = ptr(widePath);
-    cachedWinIcons = {
-      path: iconPath,
-      hBig: user32.symbols.LoadImageW(null, pathPtr, IMAGE_ICON, cxBig, cyBig, LR_LOADFROMFILE),
-      hSmall: user32.symbols.LoadImageW(
-        null,
-        pathPtr,
-        IMAGE_ICON,
-        cxSmall,
-        cySmall,
-        LR_LOADFROMFILE,
-      ),
-    };
-  }
-  const icons = cachedWinIcons;
-  if (icons.hBig === null && icons.hSmall === null) {
-    return false;
-  }
-
+const resolveWindowsTargetHwnds = (
+  user32: Win32Libs["user32"],
+  kernel32: Win32Libs["kernel32"],
+  hintPtr: NativeHandle | null,
+): readonly NativeHandle[] => {
   if (hintPtr !== null && user32.symbols.IsWindow(hintPtr) !== 0) {
-    applyIconsToHwnd(user32, hintPtr, icons);
-    return true;
+    return [hintPtr];
   }
 
   const hwnds = new Set<NativeHandle>();
@@ -168,17 +165,76 @@ const applyWindowsIconsToHwnds = (iconPath: string, hintPtr: NativeHandle | null
     cursor = next;
     pidBuf[0] = 0;
     user32.symbols.GetWindowThreadProcessId(next, pidPtr);
-    if (pidBuf[0] === currentPid) {
+    if (pidBuf[0] === currentPid && user32.symbols.IsWindowVisible(next) !== 0) {
       hwnds.add(next);
     }
   }
+  return [...hwnds];
+};
 
-  if (hwnds.size === 0) {
+const applyWindowsDecorationToHwnds = (
+  iconPath: string | null,
+  hintPtr: NativeHandle | null,
+): boolean => {
+  const { user32, kernel32 } = getWin32Libs();
+  const hwnds = resolveWindowsTargetHwnds(user32, kernel32, hintPtr);
+  if (hwnds.length === 0) {
     return false;
   }
 
+  let icons: CachedWinIcons | null = null;
+  if (iconPath !== null) {
+    if (cachedWinIcons === null || cachedWinIcons.path !== iconPath) {
+      const cxBig = user32.symbols.GetSystemMetrics(SM_CXICON) || 32;
+      const cyBig = user32.symbols.GetSystemMetrics(SM_CYICON) || 32;
+      const cxSmall = user32.symbols.GetSystemMetrics(SM_CXSMICON) || 16;
+      const cySmall = user32.symbols.GetSystemMetrics(SM_CYSMICON) || 16;
+      const widePath = toUtf16NullTerminated(iconPath);
+      const pathPtr = ptr(widePath);
+      cachedWinIcons = {
+        path: iconPath,
+        hBig: user32.symbols.LoadImageW(null, pathPtr, IMAGE_ICON, cxBig, cyBig, LR_LOADFROMFILE),
+        hSmall: user32.symbols.LoadImageW(
+          null,
+          pathPtr,
+          IMAGE_ICON,
+          cxSmall,
+          cySmall,
+          LR_LOADFROMFILE,
+        ),
+      };
+    }
+    if (cachedWinIcons.hBig !== null || cachedWinIcons.hSmall !== null) {
+      icons = cachedWinIcons;
+    }
+  }
+
+  const taskbarIdentity =
+    configuredAppIdentity !== null
+      ? resolveWindowsRelaunchIdentity({
+          execPath: process.execPath,
+          appUserModelId: configuredAppIdentity.appUserModelId,
+          displayName: configuredAppIdentity.displayName,
+          iconPath,
+        })
+      : null;
+
   for (const hwnd of hwnds) {
-    applyIconsToHwnd(user32, hwnd, icons);
+    try {
+      ensureWindowsNativeWindowFrame(hwnd);
+    } catch {
+      // Non-fatal if frame style update fails.
+    }
+    if (icons !== null) {
+      applyIconsToHwnd(user32, hwnd, icons);
+    }
+    if (taskbarIdentity !== null) {
+      try {
+        applyWindowsTaskbarIdentity(hwnd, taskbarIdentity);
+      } catch {
+        // Non-fatal if shell property store is unavailable.
+      }
+    }
   }
   return true;
 };
@@ -209,7 +265,7 @@ export const applyDesktopWindowIcon = (mainWindow: { readonly ptr: Pointer | nul
     return;
   }
   const iconPath = resolveDesktopIconPath(process.platform);
-  if (iconPath === null) {
+  if (process.platform === "linux" && iconPath === null) {
     return;
   }
 
@@ -217,11 +273,11 @@ export const applyDesktopWindowIcon = (mainWindow: { readonly ptr: Pointer | nul
     try {
       const winPtr = mainWindow.ptr;
       if (process.platform === "win32") {
-        return applyWindowsIconsToHwnds(iconPath, winPtr);
+        return applyWindowsDecorationToHwnds(iconPath, winPtr);
       }
-      return applyLinuxWindowIcon(iconPath, winPtr);
+      return iconPath !== null ? applyLinuxWindowIcon(iconPath, winPtr) : false;
     } catch {
-      // Never crash startup over icon decoration.
+      // Never crash startup over icon or taskbar decoration.
       return false;
     }
   };

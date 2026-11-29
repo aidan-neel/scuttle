@@ -2,6 +2,20 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
+  log,
+  DESKTOP_DIR,
+  replaceDirCleanly,
+  REPO_ARTIFACTS_DIR,
+  REPO_ROOT,
+  rmWithRetry,
+  runChecked,
+} from "./compile-desktop-shared.ts";
+import {
+  installWindowsBundle,
+  resolveWindowsInstallPaths,
+  uninstallWindows,
+} from "./compile-desktop-win.ts";
+import {
   DESKTOP_CHANNEL_META,
   DESKTOP_COMPILE_USAGE,
   getExpectedBundleFolderName,
@@ -10,92 +24,16 @@ import {
   type DesktopCompileEnv,
   type DesktopCompileOptions,
 } from "./desktop-compile-args.ts";
-import {
-  createWindowsShortcut,
-  isWindowsDesktopTarget,
-  isWslHost,
-  launchWindowsExecutable,
-  readWindowsHostEnv,
-  removeWindowsDirectory,
-  stopWindowsProcessesInDir,
-  syncWindowsDirectory,
-  toHostFsPath,
-  toWindowsPath,
-} from "./desktop-wsl.ts";
+import { isWindowsDesktopTarget, isWslHost, toHostFsPath, toWindowsPath } from "./desktop-wsl.ts";
 
-const REPO_ROOT = NodePath.resolve(import.meta.dirname, "..");
-const DESKTOP_DIR = NodePath.join(REPO_ROOT, "apps/desktop");
 const DESKTOP_ASSETS_DIR = NodePath.join(DESKTOP_DIR, "assets");
 const WEB_DIST_DIR = NodePath.join(REPO_ROOT, "apps/web/dist");
 const VENDORED_SKILLS_DIR = NodePath.join(REPO_ROOT, "vendor/astack/skills");
-const REPO_ARTIFACTS_DIR = NodePath.join(DESKTOP_DIR, "artifacts");
 
-const log = (message: string): void => {
-  process.stdout.write(`${message}\n`);
-};
-
-const runChecked = async (
-  cmd: readonly string[],
-  options: { readonly cwd: string; readonly stdin?: "ignore" | "inherit" },
+const buildWebAndServerBundle = async (
+  serverBundleOutDir: string | null,
+  wslServerOutDir: string | null,
 ): Promise<void> => {
-  const proc = Bun.spawn([...cmd], {
-    cwd: options.cwd,
-    stdin: options.stdin ?? "ignore",
-    stdout: "inherit",
-    stderr: "inherit",
-  });
-  const exitCode = await proc.exited;
-  if (exitCode !== 0) {
-    throw new Error(`Command failed (${exitCode}): ${cmd.join(" ")}`);
-  }
-};
-
-const readGitShortCommit = async (): Promise<string | null> => {
-  try {
-    const proc = Bun.spawn(["git", "rev-parse", "--short", "HEAD"], {
-      cwd: REPO_ROOT,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    if (exitCode !== 0) return null;
-    const sha = stdout.trim();
-    return sha.length > 0 ? sha : null;
-  } catch {
-    return null;
-  }
-};
-
-const rmWithRetry = async (targetPath: string, attempts = 6): Promise<void> => {
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    if (!NodeFS.existsSync(targetPath)) return;
-    try {
-      NodeFS.rmSync(targetPath, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      if (attempt === attempts) throw error;
-      await Bun.sleep(250 * attempt);
-    }
-  }
-};
-
-const replaceDirCleanly = async (sourceDir: string, targetDir: string): Promise<void> => {
-  const parentDir = NodePath.dirname(targetDir);
-  NodeFS.mkdirSync(parentDir, { recursive: true });
-  const nextDir = `${targetDir}.next`;
-  await rmWithRetry(nextDir);
-  NodeFS.cpSync(sourceDir, nextDir, { recursive: true, force: true });
-  await rmWithRetry(targetDir);
-  try {
-    NodeFS.renameSync(nextDir, targetDir);
-  } catch {
-    NodeFS.cpSync(nextDir, targetDir, { recursive: true, force: true });
-    await rmWithRetry(nextDir);
-  }
-};
-
-const buildWebAndServerBundle = async (serverBundleOutDir: string | null): Promise<void> => {
   log("Building @scuttle/web...");
   await runChecked(["bun", "--filter", "@scuttle/web", "build"], { cwd: REPO_ROOT });
   if (!NodeFS.existsSync(NodePath.join(WEB_DIST_DIR, "index.html"))) {
@@ -131,6 +69,22 @@ const buildWebAndServerBundle = async (serverBundleOutDir: string | null): Promi
       ),
     );
   }
+
+  if (wslServerOutDir !== null) {
+    log("Bundling @scuttle/server entrypoint for WSL...");
+    NodeFS.mkdirSync(wslServerOutDir, { recursive: true });
+    await runChecked(
+      [
+        "bun",
+        "build",
+        "apps/server/src/main.ts",
+        "--target=bun",
+        "--format=esm",
+        `--outfile=${NodePath.join(wslServerOutDir, "server.mjs")}`,
+      ],
+      { cwd: REPO_ROOT },
+    );
+  }
 };
 
 const resolveWindowsIconRelPath = (assetsDir: string): string | null => {
@@ -144,11 +98,20 @@ const resolveWindowsIconRelPath = (assetsDir: string): string | null => {
 
 const renderStagedElectrobunConfig = (
   meta: DesktopChannelMeta,
-  options: { readonly hasSkills: boolean; readonly winIconRelPath: string | null },
+  options: {
+    readonly hasSkills: boolean;
+    readonly winIconRelPath: string | null;
+    readonly defaultWslDistro?: string | null;
+  },
 ): string => {
   const copyEntries: Record<string, string> = {
     "web-dist": "views/mainview",
+    "wsl-server": "wsl-server",
     ...(options.hasSkills ? { "astack/skills": "astack/skills" } : {}),
+  };
+  const runtimeEntries: Record<string, string> = {
+    scuttleChannel: meta.env,
+    ...(options.defaultWslDistro ? { scuttleDefaultWslDistro: options.defaultWslDistro } : {}),
   };
   const winBlock =
     options.winIconRelPath !== null
@@ -166,9 +129,7 @@ const renderStagedElectrobunConfig = (
     },
     copy: ${JSON.stringify(copyEntries, null, 6)}${winBlock}
   },
-  runtime: {
-    scuttleChannel: ${JSON.stringify(meta.env)},
-  },
+  runtime: ${JSON.stringify(runtimeEntries, null, 4)},
   release: {
     generatePatch: false,
   },
@@ -188,7 +149,8 @@ const syncWslCompileStage = async (
   const hasSkills = NodeFS.existsSync(VENDORED_SKILLS_DIR);
   const winIconRelPath = resolveWindowsIconRelPath(DESKTOP_ASSETS_DIR);
 
-  NodeFS.mkdirSync(NodePath.join(stageDir, "src/bun"), { recursive: true });
+  const stageBunDir = NodePath.join(stageDir, "src/bun");
+  await rmWithRetry(stageBunDir);
   NodeFS.mkdirSync(NodePath.join(stageDir, "bootstrap"), { recursive: true });
 
   NodeFS.cpSync(bootstrapSrc, NodePath.join(stageDir, "bootstrap"), {
@@ -200,22 +162,10 @@ const syncWslCompileStage = async (
     NodePath.join(DESKTOP_DIR, "hutch.config.ts"),
     NodePath.join(stageDir, "hutch.config.ts"),
   );
-  NodeFS.copyFileSync(
-    NodePath.join(DESKTOP_DIR, "src/bun/bridgePreload.ts"),
-    NodePath.join(stageDir, "src/bun/bridgePreload.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(DESKTOP_DIR, "src/bun/windowControls.ts"),
-    NodePath.join(stageDir, "src/bun/windowControls.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(DESKTOP_DIR, "src/bun/windowIcon.ts"),
-    NodePath.join(stageDir, "src/bun/windowIcon.ts"),
-  );
-  NodeFS.copyFileSync(
-    NodePath.join(DESKTOP_DIR, "src/bun/index.ts"),
-    NodePath.join(stageDir, "src/bun/index.ts"),
-  );
+  NodeFS.cpSync(NodePath.join(DESKTOP_DIR, "src/bun"), stageBunDir, {
+    recursive: true,
+    force: true,
+  });
 
   const stageAssetsDir = NodePath.join(stageDir, "assets");
   await rmWithRetry(stageAssetsDir);
@@ -236,10 +186,11 @@ const syncWslCompileStage = async (
     });
   }
 
+  const defaultWslDistro = isWslHost() ? process.env.WSL_DISTRO_NAME?.trim() || null : null;
   await rmWithRetry(NodePath.join(stageDir, "artifacts"));
   NodeFS.writeFileSync(
     NodePath.join(stageDir, "electrobun.config.ts"),
-    renderStagedElectrobunConfig(meta, { hasSkills, winIconRelPath }),
+    renderStagedElectrobunConfig(meta, { hasSkills, winIconRelPath, defaultWslDistro }),
   );
 
   return { hasSkills, winIconRelPath };
@@ -297,57 +248,6 @@ const copyArtifactsToRepo = (sourceArtifactsDir: string): readonly string[] => {
   return copied;
 };
 
-const resolveWindowsInstallPaths = async (
-  meta: DesktopChannelMeta,
-  customInstallDir: string | undefined,
-) => {
-  const winEnv = await readWindowsHostEnv();
-  const installDirWin =
-    customInstallDir !== undefined
-      ? await toWindowsPath(customInstallDir)
-      : `${winEnv.localAppDataWin}\\Scuttle\\${meta.windowsFolderName}`;
-  const installDirFs = await toHostFsPath(installDirWin);
-  const startMenuShortcutWin = `${winEnv.appDataWin}\\Microsoft\\Windows\\Start Menu\\Programs\\${meta.shortcutName}.lnk`;
-  const desktopShortcutWin = `${winEnv.desktopWin}\\${meta.shortcutName}.lnk`;
-  const userDataDirWin = `${winEnv.localAppDataWin}\\${meta.identifier}`;
-  return {
-    winEnv,
-    installDirWin,
-    installDirFs,
-    startMenuShortcutWin,
-    desktopShortcutWin,
-    userDataDirWin,
-  };
-};
-
-const uninstallWindows = async (
-  meta: DesktopChannelMeta,
-  options: DesktopCompileOptions,
-): Promise<void> => {
-  const paths = await resolveWindowsInstallPaths(meta, options.installDir);
-  const stopped = await stopWindowsProcessesInDir(paths.installDirWin);
-  if (stopped > 0) {
-    log(`Stopped ${stopped} running ${meta.displayName} process(es).`);
-  }
-  await removeWindowsDirectory(paths.installDirWin);
-
-  for (const shortcutWin of [paths.startMenuShortcutWin, paths.desktopShortcutWin]) {
-    const shortcutFs = await toHostFsPath(shortcutWin);
-    if (NodeFS.existsSync(shortcutFs)) {
-      NodeFS.rmSync(shortcutFs, { force: true });
-      log(`Removed shortcut: ${shortcutWin}`);
-    }
-  }
-
-  if (options.purgeData) {
-    await removeWindowsDirectory(paths.userDataDirWin);
-    log(`Removed app data: ${paths.userDataDirWin}`);
-  } else {
-    log(`App data preserved at: ${paths.userDataDirWin} (pass --purge-data to remove)`);
-  }
-  log(`Uninstalled ${meta.displayName} from ${paths.installDirWin}`);
-};
-
 const compileAndInstallWindows = async (
   meta: DesktopChannelMeta,
   options: DesktopCompileOptions,
@@ -361,7 +261,10 @@ const compileAndInstallWindows = async (
   if (runningInWsl) {
     const stageWinDir = `${paths.winEnv.localAppDataWin}\\Scuttle\\desktop-compile`;
     const stageFsDir = await toHostFsPath(stageWinDir);
-    await buildWebAndServerBundle(NodePath.join(stageFsDir, "node_modules/@scuttle/server"));
+    await buildWebAndServerBundle(
+      NodePath.join(stageFsDir, "node_modules/@scuttle/server"),
+      NodePath.join(stageFsDir, "wsl-server"),
+    );
     await syncWslCompileStage(stageFsDir, meta);
     log(`Compiling ${meta.displayName} (${options.env}) on Windows via Electrobun...`);
     await runChecked(
@@ -381,7 +284,7 @@ const compileAndInstallWindows = async (
     );
     sourceArtifactsDir = NodePath.join(stageFsDir, "artifacts");
   } else {
-    await buildWebAndServerBundle(null);
+    await buildWebAndServerBundle(null, NodePath.join(DESKTOP_DIR, "wsl-server"));
     log(`Compiling ${meta.displayName} (${options.env}) via Electrobun...`);
     await runChecked(["bun", "--filter", "@scuttle/desktop", "build", `--env=${options.env}`], {
       cwd: REPO_ROOT,
@@ -407,94 +310,7 @@ const compileAndInstallWindows = async (
     return;
   }
 
-  const wasInstalled = NodeFS.existsSync(paths.installDirFs);
-  const stopped = await stopWindowsProcessesInDir(paths.installDirWin);
-  if (stopped > 0) {
-    log(`Stopped ${stopped} running ${meta.displayName} process(es) before updating.`);
-  }
-
-  const builtBundleWinPath = await toWindowsPath(builtBundleDir);
-  log(`${wasInstalled ? "Updating" : "Installing"} ${meta.displayName} -> ${paths.installDirWin}`);
-  await syncWindowsDirectory(builtBundleWinPath, paths.installDirWin);
-
-  // Electrobun's Windows launcher allocates a visible console window whenever
-  // Resources/version.json declares channel === "dev". Switch the installed
-  // bundle's launcher channel to "canary" unless --console was requested;
-  // runtime.scuttleChannel in build.json preserves the real channel for the app.
-  if (options.env === "dev" && !options.console) {
-    const versionJsonPath = NodePath.join(paths.installDirFs, "Resources/version.json");
-    if (NodeFS.existsSync(versionJsonPath)) {
-      const versionJson = JSON.parse(NodeFS.readFileSync(versionJsonPath, "utf8")) as Record<
-        string,
-        unknown
-      >;
-      if (versionJson["channel"] === "dev") {
-        versionJson["channel"] = "canary";
-        NodeFS.writeFileSync(versionJsonPath, JSON.stringify(versionJson));
-      }
-    }
-  }
-
-  const commit = await readGitShortCommit();
-  NodeFS.writeFileSync(
-    NodePath.join(paths.installDirFs, "scuttle-install.json"),
-    JSON.stringify(
-      {
-        name: meta.displayName,
-        identifier: meta.identifier,
-        env: options.env,
-        version: meta.version,
-        commit,
-        builtAt: new Date().toISOString(),
-      },
-      null,
-      2,
-    ),
-  );
-
-  const launcherWinPath = `${paths.installDirWin}\\bin\\launcher.exe`;
-  if (options.shortcut) {
-    await createWindowsShortcut({
-      shortcutPathWin: paths.startMenuShortcutWin,
-      targetPathWin: launcherWinPath,
-      workingDirectoryWin: paths.installDirWin,
-      description: `${meta.displayName} (${options.env})`,
-    });
-  }
-  if (options.desktopShortcut) {
-    await createWindowsShortcut({
-      shortcutPathWin: paths.desktopShortcutWin,
-      targetPathWin: launcherWinPath,
-      workingDirectoryWin: paths.installDirWin,
-      description: `${meta.displayName} (${options.env})`,
-    });
-  }
-
-  log(`\n${meta.displayName} ${wasInstalled ? "updated" : "installed"}!`);
-  log(`  Install dir: ${paths.installDirWin}`);
-  log(`  Launcher:    ${launcherWinPath}`);
-  if (options.shortcut) {
-    log(`  Start Menu:  ${meta.shortcutName}`);
-  }
-  if (options.desktopShortcut) {
-    log(`  Desktop:     ${paths.desktopShortcutWin}`);
-  }
-  log(`  App data:    ${paths.userDataDirWin}`);
-  if (copiedArtifacts.length > 0) {
-    log(`  Artifacts:   ${REPO_ARTIFACTS_DIR}`);
-    for (const artifact of copiedArtifacts) {
-      log(`    - ${NodePath.basename(artifact)}`);
-    }
-  }
-
-  if (options.launch) {
-    log(`\nLaunching ${meta.displayName}...`);
-    await launchWindowsExecutable(launcherWinPath, paths.installDirWin);
-  } else {
-    log(
-      `\nTip: Launch "${meta.shortcutName}" from Windows Start Menu, or run \`bun run desktop:install\` to compile, update, and launch.`,
-    );
-  }
+  await installWindowsBundle(meta, options, { paths, builtBundleDir, copiedArtifacts });
 };
 
 const compileAndInstallUnix = async (
@@ -523,7 +339,7 @@ const compileAndInstallUnix = async (
     return;
   }
 
-  await buildWebAndServerBundle(null);
+  await buildWebAndServerBundle(null, NodePath.join(DESKTOP_DIR, "wsl-server"));
   log(`Compiling ${meta.displayName} (${options.env}) via Electrobun...`);
   await runChecked(["bun", "--filter", "@scuttle/desktop", "build", `--env=${options.env}`], {
     cwd: REPO_ROOT,

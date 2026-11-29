@@ -1,6 +1,7 @@
 export interface StdioBridgeOptions {
   readonly endpoint: string;
-  readonly authorization: string;
+  readonly authorization?: string;
+  readonly extraHeaders?: Readonly<Record<string, string>>;
   readonly input: AsyncIterable<string | Uint8Array>;
   readonly output: { write(chunk: string): unknown };
   readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
@@ -57,7 +58,8 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
 
   const buildHeaders = (includeContentType: boolean): Record<string, string> => ({
     accept: "application/json, text/event-stream",
-    authorization: options.authorization,
+    ...options.extraHeaders,
+    ...(options.authorization ? { authorization: options.authorization } : {}),
     ...(includeContentType ? { "content-type": "application/json" } : {}),
     ...(sessionId !== null ? { "mcp-session-id": sessionId } : {}),
     ...(protocolVersion !== null ? { "mcp-protocol-version": protocolVersion } : {}),
@@ -148,9 +150,28 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
 if (import.meta.main) {
   const endpoint = process.env.SCUTTLE_MCP_ENDPOINT;
   const authorization = process.env.SCUTTLE_MCP_AUTHORIZATION;
-  if (!endpoint || !authorization) {
-    process.stderr.write("SCUTTLE_MCP_ENDPOINT and SCUTTLE_MCP_AUTHORIZATION are required.\n");
+  let extraHeaders: Record<string, string> | undefined;
+  const rawHeaders = process.env.SCUTTLE_MCP_HEADERS_JSON;
+  if (rawHeaders) {
+    try {
+      const parsed: unknown = JSON.parse(rawHeaders);
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        extraHeaders = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === "string") extraHeaders[k] = v;
+        }
+      }
+    } catch {}
+  }
+  if (!endpoint) {
+    process.stderr.write("SCUTTLE_MCP_ENDPOINT is required.\n");
     process.exit(2);
   }
-  await runStdioBridge({ endpoint, authorization, input: process.stdin, output: process.stdout });
+  await runStdioBridge({
+    endpoint,
+    ...(authorization ? { authorization } : {}),
+    ...(extraHeaders ? { extraHeaders } : {}),
+    input: process.stdin,
+    output: process.stdout,
+  });
 }

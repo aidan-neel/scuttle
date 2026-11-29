@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Cancel01Icon, Image01Icon, RewindIcon } from "@hugeicons/core-free-icons";
+import { X as XIcon, Image as ImageIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   RespondApprovalInput,
   ThreadAttachment,
@@ -8,6 +8,7 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { memo, useEffect, useState } from "react";
+import { Skeleton } from "skullet/react";
 import {
   attachmentUrl,
   formatByteSize,
@@ -26,6 +27,7 @@ import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
+  readonly timestamp?: string | undefined;
   readonly minHeightPx?: number;
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
@@ -78,7 +80,7 @@ function TurnImageThumbnail({
         />
       ) : (
         <span className="flex items-center gap-1.5 px-2.5 py-1.5 text-meta text-fg-secondary">
-          <Icon icon={Image01Icon} className="size-3.5 text-fg-muted" />
+          <Icon icon={ImageIcon} className="size-[0.9375rem] text-fg-muted" />
           <span className="max-w-44 truncate">{attachment.name}</span>
         </span>
       )}
@@ -117,7 +119,7 @@ export function TurnAttachmentLightbox({
       {attachment && (
         <>
           <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
-            <Icon icon={Image01Icon} className="size-3.5 shrink-0 text-fg-muted" />
+            <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
             <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
               {attachment.name}
             </Dialog.Title>
@@ -131,19 +133,27 @@ export function TurnAttachmentLightbox({
               aria-label="Close preview"
               render={<Button type="button" variant="ghost" size="icon" />}
             >
-              <Icon icon={Cancel01Icon} />
+              <Icon icon={XIcon} />
             </Dialog.Close>
           </header>
           <div className="flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
-            {src ? (
-              <img
-                src={src}
-                alt={attachment.name}
-                className="max-h-[min(75dvh,48rem)] max-w-full rounded-row object-contain"
-              />
-            ) : (
-              <p className="py-10 text-label text-fg-muted">Loading image…</p>
-            )}
+            <Skeleton loading={src === null} label="Loading image">
+              {src ? (
+                <img
+                  src={src}
+                  alt={attachment.name}
+                  className="max-h-[min(75dvh,48rem)] max-w-full rounded-row object-contain"
+                />
+              ) : (
+                <div>
+                  <span skullet-own="" hidden />
+                  <div
+                    skullet-block=""
+                    className="h-[min(50dvh,24rem)] w-[min(70vw,36rem)] rounded-row"
+                  />
+                </div>
+              )}
+            </Skeleton>
           </div>
           <footer className="flex h-12 shrink-0 items-center justify-end border-t border-dialog-line px-3">
             <Button type="button" variant="secondary" size="md" onClick={onClose}>
@@ -172,6 +182,7 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
+  timestamp,
   minHeightPx = 0,
   checkpoint,
   visualizations = [],
@@ -200,7 +211,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
-  const clockTime = isSystem ? formatClockTime(turn.startedAt) : "";
+  const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const anchored = minHeightPx > 0;
   const srcFor = (id: string) =>
     !isDesktop || desktopBaseUrl !== undefined ? attachmentUrl(id, desktopBaseUrl) : undefined;
@@ -215,12 +226,17 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           : "scroll-mt-6 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       }
     >
+      {timestamp !== undefined && timestamp.length > 0 && (
+        <p className="mb-6 text-center text-meta text-fg-faint tabular-nums select-none">
+          {timestamp}
+        </p>
+      )}
       {isSystem ? (
         clockTime.length > 0 && (
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
       ) : (
-        <div className="mb-5 flex flex-col items-end gap-1.5">
+        <div className="mb-6 flex flex-col items-end gap-1.5">
           {imageAttachments.length > 0 && (
             <div className="flex max-w-[78%] flex-wrap justify-end gap-2">
               {imageAttachments.map((att) => (
@@ -254,8 +270,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
 
-      <div className="space-y-2">
-        <WorkProgress turn={turn} />
+      <div className="space-y-4">
+        <div className="py-1.5">
+          <WorkProgress turn={turn} />
+        </div>
 
         {turn.approvals.map((approval) => (
           <ApprovalCard

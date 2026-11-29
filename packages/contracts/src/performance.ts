@@ -97,9 +97,15 @@ export const ModelCategoryStats = Schema.Struct({
 });
 export type ModelCategoryStats = typeof ModelCategoryStats.Type;
 
+export const PerformanceSettings = Schema.Struct({
+  trackingEnabled: Schema.Boolean,
+});
+export type PerformanceSettings = typeof PerformanceSettings.Type;
+
 export const ModelPerformanceSummary = Schema.Struct({
   generatedAt: Schema.String,
   days: Schema.Number,
+  trackingEnabled: Schema.optionalKey(Schema.Boolean),
   categories: Schema.Array(Schema.String),
   overall: Schema.Array(ModelCategoryStats),
   byCategory: Schema.Array(ModelCategoryStats),

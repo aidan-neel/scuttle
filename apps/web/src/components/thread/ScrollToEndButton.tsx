@@ -1,4 +1,4 @@
-import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown as ArrowDownIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -27,7 +27,7 @@ export function ScrollToEndButton({ visible, onClick }: ScrollToEndButtonProps) 
             className="pointer-events-auto rounded-chip bg-canvas"
           >
             <Button type="button" variant="secondary" size="sm" onClick={onClick}>
-              <Icon icon={ArrowDown02Icon} />
+              <Icon icon={ArrowDownIcon} />
               Scroll to end
             </Button>
           </motion.div>

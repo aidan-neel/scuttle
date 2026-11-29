@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type {
   ActivityItem,
+  ExternalMcpServer,
   ModelPerfRun,
   PendingApproval,
   ProviderConfig,
@@ -13,13 +14,9 @@ import type {
   TurnUsage,
 } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, type ThreadId, type TurnId } from "@scuttle/shared/ids";
+import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
-import type {
-  ApprovalDecision,
-  HarnessEvent,
-  ResolvedAttachment,
-  SteerHandler,
-} from "../providers/types.ts";
+import type { ApprovalDecision, HarnessEvent, ResolvedAttachment } from "../providers/types.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { commitTurnContextEffects } from "./agent/agentContext.ts";
@@ -27,6 +24,7 @@ import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById, readTurnById, updateTurnOutcomeRow } from "./threadStore.ts";
 import { readTurnChildren } from "./turnQueries.ts";
+import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import {
   emitMeasuredTurnPerformance,
   finishActivityRow,
@@ -39,8 +37,8 @@ import {
 export interface ActiveRun {
   readonly turnId: TurnId;
   readonly controller: AbortController;
-  steerHandler?: SteerHandler;
-  readonly steerPrompts: string[];
+  readonly donePromise: Promise<void>;
+  superseded?: boolean;
 }
 
 export interface PendingApprovalResolver {
@@ -65,6 +63,8 @@ export interface TurnRunnerDeps {
 
 export interface TurnLaunchOptions {
   readonly freshSessionPrompt?: string;
+  readonly systemPromptAppend?: string;
+  readonly freshSystemPromptAppend?: string;
   readonly attachments?: ReadonlyArray<ThreadAttachment>;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment>;
   readonly mcpServer?: {
@@ -72,10 +72,12 @@ export interface TurnLaunchOptions {
     readonly authorizationHeader: string;
     readonly threadId: string;
   };
+  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
   readonly agentId?: string;
   readonly pendingContextHash?: string;
   readonly pendingNotifiedDelegationIds?: ReadonlyArray<string>;
   readonly pendingAccessedMemoryIds?: ReadonlyArray<string>;
+  readonly waitBeforeStart?: Promise<void>;
 }
 
 export const launchTurnExecution = (
@@ -100,12 +102,14 @@ export const launchTurnExecution = (
   const liveTurnBuffer = deps.liveTurnBuffer ?? new LiveTurnBuffer(db);
   const turnEpoch = turn.sessionEpoch ?? thread.sessionEpoch ?? 0;
   const controller = new AbortController();
-  const activeRun: ActiveRun = { turnId: turn.id, controller, steerPrompts: [] };
+  const done = Promise.withResolvers<void>();
+  const activeRun: ActiveRun = { turnId: turn.id, controller, donePromise: done.promise };
   activeRuns.set(thread.id, activeRun);
 
   const startedMs = Date.parse(turn.startedAt);
   let assistantText = "";
   let thinkingText = "";
+  let needsParagraphBreak = false;
   let activitySeq = 0;
   const activitiesByKey = new Map<string, ActivityItem>();
   let thinkingActivityKey: string | null = null;
@@ -184,21 +188,27 @@ export const launchTurnExecution = (
       case "assistant.delta": {
         if (firstTokenMs === undefined) firstTokenMs = Math.max(0, Date.now() - startedMs);
         closeThinkingIfOpen();
+        let delta = event.text;
+        if (needsParagraphBreak && delta.length > 0) {
+          needsParagraphBreak = false;
+          delta = paragraphSeparator(assistantText, delta) + delta;
+        }
         const offset = assistantText.length;
-        assistantText += event.text;
+        assistantText += delta;
         liveTurnBuffer.update(turn.id, assistantText, thinkingText);
         eventBus.publishSync({
           kind: "turn.delta",
           threadId: thread.id,
           turnId: turn.id,
           channel: "assistant",
-          delta: event.text,
+          delta,
           offset,
         });
         return;
       }
       case "assistant.replace": {
         closeThinkingIfOpen();
+        needsParagraphBreak = false;
         assistantText = event.text;
         liveTurnBuffer.update(turn.id, assistantText, thinkingText);
         liveTurnBuffer.flush(turn.id);
@@ -211,7 +221,10 @@ export const launchTurnExecution = (
       }
       case "activity.started": {
         closeThinkingIfOpen();
-        if (currentPhase !== "working") {
+        if (event.activityKind !== "thinking" && assistantText.length > 0) {
+          needsParagraphBreak = true;
+        }
+        if (currentPhase !== "working" && !activeRun.superseded) {
           currentPhase = "working";
           updateThreadStatus(thread.id, {
             kind: "running",
@@ -265,6 +278,10 @@ export const launchTurnExecution = (
         return;
       }
       case "approval.requested": {
+        if (controller.signal.aborted) {
+          event.resolve({ optionId: "decline", dismissed: true });
+          return;
+        }
         const approvalId = ApprovalId.make(crypto.randomUUID());
         const approval: PendingApproval = {
           id: approvalId,
@@ -401,15 +418,18 @@ export const launchTurnExecution = (
       ...(outcome.usage !== undefined ? { usage: outcome.usage } : {}),
       ...(ttft !== undefined ? { firstTokenMs: ttft } : {}),
     });
+    const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     releaseRun();
-    updateThreadStatus(
-      thread.id,
-      outcome.status === "failed"
-        ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
-        : { kind: "idle" },
-    );
+    if (ownsThread) {
+      updateThreadStatus(
+        thread.id,
+        outcome.status === "failed"
+          ? { kind: "error", message: outcome.errorMessage ?? "Turn failed" }
+          : { kind: "idle" },
+      );
+    }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
-    if (outcome.status !== "failed") {
+    if (ownsThread && outcome.status !== "failed") {
       if (outcome.status === "completed") {
         onProjectActivity(thread, outcome.finalMessage.trim() || turn.userMessage);
       }
@@ -420,6 +440,7 @@ export const launchTurnExecution = (
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);
   void Promise.resolve()
     .then(async () => {
+      if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
       if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
         await ensureBaselineCheckpoint({
           db,
@@ -429,27 +450,16 @@ export const launchTurnExecution = (
         });
       }
       if (controller.signal.aborted) return { interrupted: true };
+      const latest = readThreadById(db, thread.id);
       return adapter.runTurn({
-        config: providerConfig,
-        cwd: thread.cwd,
-        prompt: fullPrompt,
-        ...(launchOptions?.freshSessionPrompt
-          ? { freshSessionPrompt: launchOptions.freshSessionPrompt }
-          : {}),
-        model: thread.modelSelection.model,
-        ...(thread.modelSelection.effort ? { effort: thread.modelSelection.effort } : {}),
-        runtimeMode: thread.runtimeMode,
-        interactionMode: thread.interactionMode,
-        ...(thread.providerSessionId ? { providerSessionId: thread.providerSessionId } : {}),
-        ...(launchOptions?.attachments ? { attachments: launchOptions.attachments } : {}),
-        ...(launchOptions?.resolvedAttachments
-          ? { resolvedAttachments: launchOptions.resolvedAttachments }
-          : {}),
-        ...(launchOptions?.mcpServer ? { mcpServer: launchOptions.mcpServer } : {}),
-        ...(extraEnv ? { extraEnv } : {}),
-        registerSteer: (handler) => {
-          if (activeRuns.get(thread.id)?.turnId === turn.id) activeRun.steerHandler = handler;
-        },
+        ...buildHarnessTurnInput({
+          thread,
+          providerConfig,
+          prompt: fullPrompt,
+          providerSessionId: (latest ?? thread).providerSessionId,
+          extraEnv,
+          launchOptions,
+        }),
         signal: controller.signal,
         emit: handleEvent,
       });
@@ -482,5 +492,6 @@ export const launchTurnExecution = (
     .finally(() => {
       releaseRun();
       liveTurnBuffer.delete(turn.id);
+      done.resolve();
     });
 };

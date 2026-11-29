@@ -1,0 +1,154 @@
+/// <reference types="bun" />
+import { describe, expect, test } from "bun:test";
+import {
+  classifyLinkTarget,
+  hasCustomLabel,
+  isGenericPrLabel,
+  linkifyText,
+  mayContainEntity,
+  parsePrUrl,
+  parseThreadTarget,
+  prNumberLabel,
+} from "../../../src/components/thread/entityLinks.ts";
+
+const known = (keys: ReadonlyArray<string>) => (key: string) => keys.includes(key);
+
+describe("parsePrUrl", () => {
+  test("parses GitHub pull request URLs, including trailing tabs", () => {
+    expect(parsePrUrl("https://github.com/aidan-neel/scuttle/pull/223")).toEqual({
+      kind: "pr",
+      url: "https://github.com/aidan-neel/scuttle/pull/223",
+      canonicalUrl: "https://github.com/aidan-neel/scuttle/pull/223",
+      forge: "github",
+      repo: "aidan-neel/scuttle",
+      number: 223,
+    });
+    const files = parsePrUrl("https://github.com/o/r/pull/9/files#diff-1");
+    expect(files?.number).toBe(9);
+    expect(files?.canonicalUrl).toBe("https://github.com/o/r/pull/9");
+  });
+
+  test("parses GitLab merge requests with nested groups", () => {
+    const mr = parsePrUrl("https://gitlab.example.com/group/sub/repo/-/merge_requests/42");
+    expect(mr?.forge).toBe("gitlab");
+    expect(mr?.repo).toBe("group/sub/repo");
+    expect(mr?.number).toBe(42);
+    expect(mr?.canonicalUrl).toBe("https://gitlab.example.com/group/sub/repo/-/merge_requests/42");
+  });
+
+  test("rejects non-PR URLs", () => {
+    expect(parsePrUrl("https://github.com/o/r/issues/4")).toBeNull();
+    expect(parsePrUrl("https://github.com/o/r")).toBeNull();
+    expect(parsePrUrl("https://example.com/pull/3")).toBeNull();
+  });
+});
+
+describe("parseThreadTarget", () => {
+  test("accepts scuttle-thread scheme and in-app thread paths", () => {
+    expect(parseThreadTarget("scuttle-thread://thr_abc-123")).toEqual({
+      kind: "thread",
+      threadId: "thr_abc-123",
+    });
+    expect(parseThreadTarget("/threads/abc123?x=1")?.threadId).toBe("abc123");
+  });
+
+  test("rejects empty or foreign targets", () => {
+    expect(parseThreadTarget("scuttle-thread://")).toBeNull();
+    expect(parseThreadTarget("https://example.com/threads/abc")).toBeNull();
+  });
+});
+
+describe("classifyLinkTarget", () => {
+  test("classifies thread, PR and issue links", () => {
+    expect(classifyLinkTarget("scuttle-thread://t1")?.kind).toBe("thread");
+    expect(classifyLinkTarget("https://github.com/o/r/pull/1")?.kind).toBe("pr");
+    expect(classifyLinkTarget("/issues?issue=AID-30")).toEqual({ kind: "issue", key: "AID-30" });
+    expect(classifyLinkTarget("/issues", "AID-41")).toEqual({ kind: "issue", key: "AID-41" });
+  });
+
+  test("returns null for plain links", () => {
+    expect(classifyLinkTarget("https://example.com")).toBeNull();
+    expect(classifyLinkTarget("/issues", "the board")).toBeNull();
+  });
+});
+
+describe("PR labels", () => {
+  const pr = parsePrUrl("https://github.com/o/r/pull/223");
+  const mr = parsePrUrl("https://gitlab.com/g/r/-/merge_requests/7");
+
+  test("prNumberLabel uses # for GitHub and ! for GitLab", () => {
+    if (pr === null || mr === null) throw new Error("expected parsed refs");
+    expect(prNumberLabel(pr)).toBe("#223");
+    expect(prNumberLabel(mr)).toBe("!7");
+  });
+
+  test("generic labels collapse to compact numbers", () => {
+    if (pr === null || mr === null) throw new Error("expected parsed refs");
+    for (const label of ["", "#223", "PR #223", "pr 223", "o/r#223", pr.url, `${pr.url}/`]) {
+      expect(isGenericPrLabel(pr, label)).toBe(true);
+    }
+    expect(isGenericPrLabel(mr, "MR !7")).toBe(true);
+    expect(isGenericPrLabel(pr, "Shorter finding write-ups")).toBe(false);
+    expect(isGenericPrLabel(pr, "#224")).toBe(false);
+  });
+
+  test("hasCustomLabel keeps meaningful titles only", () => {
+    if (pr === null) throw new Error("expected parsed ref");
+    expect(hasCustomLabel(pr, pr.url, pr.url)).toBe(false);
+    expect(hasCustomLabel(pr, "PR #223", pr.url)).toBe(false);
+    expect(hasCustomLabel(pr, "Prompt tweak", pr.url)).toBe(true);
+    const thread = { kind: "thread", threadId: "t1" } as const;
+    expect(hasCustomLabel(thread, "scuttle-thread://t1", "scuttle-thread://t1")).toBe(false);
+    expect(hasCustomLabel(thread, "Worker 2", "scuttle-thread://t1")).toBe(true);
+  });
+});
+
+describe("linkifyText", () => {
+  test("returns plain text when nothing matches", () => {
+    expect(mayContainEntity("Quiet right now.")).toBe(false);
+    expect(linkifyText("Quiet right now.", known([]))).toEqual([
+      { kind: "text", text: "Quiet right now." },
+    ]);
+  });
+
+  test("links known issue keys only", () => {
+    expect(linkifyText("The updater digest check (AID-30), and FOO-1.", known(["AID-30"]))).toEqual(
+      [
+        { kind: "text", text: "The updater digest check (" },
+        { kind: "entity", ref: { kind: "issue", key: "AID-30" }, text: "AID-30" },
+        { kind: "text", text: "), and FOO-1." },
+      ],
+    );
+  });
+
+  test("ignores issue-like tokens embedded in words", () => {
+    expect(linkifyText("xAID-30 AID-30x", known(["AID-30"]))).toEqual([
+      { kind: "text", text: "xAID-30 AID-30x" },
+    ]);
+  });
+
+  test("links bare PR URLs and trims trailing punctuation", () => {
+    const segments = linkifyText("See https://github.com/o/r/pull/5.", known([]));
+    expect(segments).toHaveLength(3);
+    expect(segments[0]).toEqual({ kind: "text", text: "See " });
+    expect(segments[1]?.kind).toBe("entity");
+    expect(segments[1]?.text).toBe("https://github.com/o/r/pull/5");
+    expect(segments[2]).toEqual({ kind: "text", text: "." });
+  });
+
+  test("links bare thread URIs and leaves other URLs as text", () => {
+    const segments = linkifyText(
+      "Worker at scuttle-thread://t_9 and https://example.com/x",
+      known([]),
+    );
+    expect(segments).toEqual([
+      { kind: "text", text: "Worker at " },
+      {
+        kind: "entity",
+        ref: { kind: "thread", threadId: "t_9" },
+        text: "scuttle-thread://t_9",
+      },
+      { kind: "text", text: " and https://example.com/x" },
+    ]);
+  });
+});

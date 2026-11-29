@@ -1,11 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
-import { Delete02Icon, StarIcon } from "@hugeicons/core-free-icons";
+import { TrashTwo as TrashTwoIcon, StarSolid as StarSolidIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ModelPerfRun, PerfOutcome, PerfRework, RateModelRunInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { formatElapsedSeconds, formatRelativeAge } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { formatUsd } from "./usage/usageFormat.ts";
@@ -37,24 +38,33 @@ function Segmented<T extends string>({
   readonly onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-control bg-fg/5 p-0.5">
-      {options.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === value}
-          onClick={() => onChange(option)}
-          className={cn(
-            "h-6 flex-1 cursor-pointer rounded-[5px] text-meta capitalize outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-            option === value
-              ? "bg-selected font-medium text-fg shadow-raised"
-              : "text-fg-muted hover:text-fg",
-          )}
-        >
-          {option}
-        </button>
-      ))}
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="relative flex rounded-control bg-fg/5 p-0.5"
+    >
+      <HorizontalSlidingIndicator
+        activeKey={value}
+        className="rounded-[5px] bg-selected shadow-raised"
+      />
+      {options.map((option) => {
+        const active = option === value;
+        return (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(option)}
+            className={cn(
+              "relative h-6 flex-1 cursor-pointer rounded-[5px] text-meta capitalize outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+              active ? "font-medium text-fg" : "text-fg-muted hover:text-fg",
+            )}
+          >
+            <span className="relative z-10">{option}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -201,12 +211,12 @@ export function PerformanceRunRow({
             />
           }
         >
-          <Icon icon={StarIcon} />
+          <Icon icon={StarSolidIcon} />
           {rated ? "Re-rate" : "Rate run"}
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
-            <Popover.Popup className="w-[min(17rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale] duration-150 ease-out data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
+            <Popover.Popup className="w-[min(17rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-3 shadow-menu outline-none transition-[opacity,scale] duration-100 ease-out data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0">
               <Popover.Title className="pb-2 text-label font-medium text-fg">
                 Rate {run.model}
               </Popover.Title>
@@ -231,7 +241,7 @@ export function PerformanceRunRow({
         onClick={() => onDelete(run.id)}
         className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger [@media(hover:none)]:opacity-100"
       >
-        <Icon icon={Delete02Icon} />
+        <Icon icon={TrashTwoIcon} />
       </Button>
     </div>
   );

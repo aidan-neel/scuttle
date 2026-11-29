@@ -65,6 +65,24 @@ export const handleProviderRoute = (
     );
   }
 
+  const acpIconById = matchRoute(pathname, /^\/api\/acp-registry\/icons\/([^/]+)$/);
+  if (upperMethod === "GET" && acpIconById !== null) {
+    return providers.getAcpRegistryIcon(acpIconById[0]!).pipe(
+      Effect.map((svg) => {
+        if (svg === null) return jsonError("Icon not found.", 404);
+        return new Response(svg, {
+          status: 200,
+          headers: {
+            "Content-Type": "image/svg+xml; charset=utf-8",
+            "Cache-Control": "public, max-age=86400",
+            "Content-Security-Policy": "default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }),
+    );
+  }
+
   if (upperMethod === "POST" && pathname === "/api/acp-registry/install") {
     return readAndDecode(req, InstallAcpAgentInput).pipe(
       Effect.flatMap((input) => providers.installAcpAgent(input)),

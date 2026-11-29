@@ -1,18 +1,18 @@
 import { Combobox } from "@base-ui/react/combobox";
 import {
-  Add01Icon,
-  ComputerIcon,
-  GitBranchIcon,
-  Search01Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+  Plus as PlusIcon,
+  Monitor as MonitorIcon,
+  GitBranch as GitBranchIcon,
+  Search as SearchIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import type { GitBranchInfo, Project, ThreadRuntime } from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { PillChevron, PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
 
 export const RUNTIMES = [
-  { value: "local", label: "Local", icon: <Icon icon={ComputerIcon} /> },
+  { value: "local", label: "Local", icon: <Icon icon={MonitorIcon} /> },
   { value: "worktree", label: "Worktree", icon: <Icon icon={GitBranchIcon} /> },
 ] as const satisfies ReadonlyArray<{ value: ThreadRuntime; label: string; icon: unknown }>;
 
@@ -34,7 +34,7 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
   if (!activeProject) {
     return (
       <button type="button" onClick={onAddProject} className={pillTriggerClass(className, "ghost")}>
-        <Icon icon={Add01Icon} />
+        <Icon icon={PlusIcon} />
         <PillLabel>Add project</PillLabel>
       </button>
     );
@@ -54,7 +54,7 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
         const picked = projects.find((item) => item.id === id);
         if (picked) onSelectProject(picked);
       }}
-      action={{ label: "Add project…", icon: Add01Icon, onSelect: onAddProject }}
+      action={{ label: "Add project…", icon: PlusIcon, onSelect: onAddProject }}
       className={className ?? "max-w-40 shrink-0"}
     />
   );
@@ -98,7 +98,7 @@ export function BranchPicker({
         aria-label={`Branch: ${value}`}
         className={pillTriggerClass(className ?? "max-w-[46%] shrink", "ghost")}
       >
-        <Icon icon={GitBranchIcon} className="size-3 text-fg-muted" />
+        <Icon icon={GitBranchIcon} className="size-[0.8125rem] text-fg-muted" />
         <PillLabel>{value}</PillLabel>
         <PillChevron />
       </Combobox.Trigger>
@@ -106,10 +106,10 @@ export function BranchPicker({
         <Combobox.Positioner side={side} sideOffset={4} align={align} className="z-50 outline-none">
           <Combobox.Popup
             aria-label="Branch"
-            className="flex max-h-[min(20rem,var(--available-height))] w-max min-w-52 max-w-[min(24rem,var(--available-width))] origin-(--transform-origin) flex-col rounded-card bg-menu shadow-menu outline-none transition-[opacity,scale,translate] duration-180 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-110 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
+            className="flex max-h-[min(20rem,var(--available-height))] w-max min-w-52 max-w-[min(24rem,var(--available-width))] origin-(--transform-origin) flex-col rounded-card bg-menu shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0"
           >
             <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-edge px-2.5 text-fg-muted">
-              <Icon icon={Search01Icon} className="size-3.5" />
+              <Icon icon={SearchIcon} className="size-[0.9375rem]" />
               <Combobox.Input
                 placeholder={
                   names.length > 1 ? `Search ${names.length} branches` : "Search branches"
@@ -125,7 +125,7 @@ export function BranchPicker({
                 <Combobox.Item
                   key={name}
                   value={name}
-                  className="flex h-7 cursor-default items-center gap-2 rounded-chip px-2 text-fg-secondary outline-none select-none data-highlighted:bg-(--wash) data-highlighted:text-fg data-selected:text-fg"
+                  className="flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-fg-secondary outline-none select-none data-highlighted:bg-(--wash) data-highlighted:text-fg data-selected:text-fg"
                 >
                   <span
                     title={name}
@@ -140,7 +140,7 @@ export function BranchPicker({
                   )}
                   <span className="flex size-3.5 shrink-0">
                     <Combobox.ItemIndicator className="flex text-fg transition-[opacity,scale] duration-150 ease-out-quint data-ending-style:scale-75 data-ending-style:opacity-0 data-starting-style:scale-75 data-starting-style:opacity-0">
-                      <Icon icon={Tick02Icon} className="size-3.5" />
+                      <Icon icon={CheckIcon} className="size-[0.9375rem]" />
                     </Combobox.ItemIndicator>
                   </span>
                 </Combobox.Item>

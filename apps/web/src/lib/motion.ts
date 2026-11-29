@@ -3,10 +3,11 @@ import type { Transition } from "motion/react";
 export const easeOut = [0.23, 1, 0.32, 1] as const;
 
 export const spring = {
-  snappy: { type: "spring", visualDuration: 0.2, bounce: 0 },
-  smooth: { type: "spring", visualDuration: 0.3, bounce: 0.1 },
-  gentle: { type: "spring", visualDuration: 0.45, bounce: 0.15 },
-  layout: { type: "spring", stiffness: 500, damping: 40 },
+  snappy: { type: "spring", visualDuration: 0.15, bounce: 0 },
+  smooth: { type: "spring", visualDuration: 0.24, bounce: 0.08 },
+  gentle: { type: "spring", visualDuration: 0.38, bounce: 0.12 },
+  layout: { type: "spring", stiffness: 560, damping: 42 },
+  sidebar: { type: "spring", visualDuration: 0.16, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
 } as const satisfies Record<string, Transition>;
 
 export const textSwap = {

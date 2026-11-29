@@ -1,22 +1,32 @@
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import type { Icon as MynaIcon } from "@mynaui/icons-react";
+
+export type UiIcon = MynaIcon;
 
 interface IconProps {
-  icon: IconSvgElement;
-  className?: string;
-  label?: string;
-  strokeWidth?: number;
+  readonly icon: UiIcon;
+  readonly className?: string;
+  readonly label?: string;
+  readonly strokeWidth?: number;
 }
 
 const DEFAULT_STROKE_WIDTH = 1.85;
 
-export function Icon({ icon, className, label, strokeWidth = DEFAULT_STROKE_WIDTH }: IconProps) {
+export function Icon({
+  icon: IconComponent,
+  className,
+  label,
+  strokeWidth = DEFAULT_STROKE_WIDTH,
+}: IconProps) {
   return label === undefined ? (
-    <HugeiconsIcon icon={icon} strokeWidth={strokeWidth} className={className} aria-hidden />
-  ) : (
-    <HugeiconsIcon
-      icon={icon}
+    <IconComponent
       strokeWidth={strokeWidth}
-      className={className}
+      {...(className !== undefined ? { className } : {})}
+      aria-hidden
+    />
+  ) : (
+    <IconComponent
+      strokeWidth={strokeWidth}
+      {...(className !== undefined ? { className } : {})}
       role="img"
       aria-label={label}
     />

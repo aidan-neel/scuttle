@@ -3,6 +3,7 @@ import type {
   ActivityStatus,
   ApprovalOption,
   EffortLevel,
+  ExternalMcpServer,
   InteractionMode,
   ProviderConfig,
   ProviderKind,
@@ -116,6 +117,8 @@ export interface HarnessTurnInput {
   readonly cwd: string;
   readonly prompt: string;
   readonly freshSessionPrompt?: string;
+  readonly systemPromptAppend?: string;
+  readonly freshSystemPromptAppend?: string;
   readonly model: string;
   readonly effort?: EffortLevel;
   readonly runtimeMode: RuntimeMode;
@@ -130,6 +133,7 @@ export interface HarnessTurnInput {
     readonly authorizationHeader: string;
     readonly threadId: string;
   };
+  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
   readonly signal: AbortSignal;
   readonly emit: (event: HarnessEvent) => void;
 }

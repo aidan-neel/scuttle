@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import type { ExternalMcpServer } from "@scuttle/contracts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import {
   filterImageAttachments,
@@ -10,18 +11,61 @@ import {
   toBase64,
 } from "./types.ts";
 
+export interface ClaudeMcpConfigFile {
+  readonly filePath: string;
+  readonly cleanup: () => void;
+}
+
 export const buildClaudeMcpConfigArg = (
-  mcpServer: NonNullable<HarnessTurnInput["mcpServer"]>,
-): string =>
-  JSON.stringify({
-    mcpServers: {
-      scuttle: {
+  mcpServer: HarnessTurnInput["mcpServer"],
+  externalMcpServers?: ReadonlyArray<ExternalMcpServer>,
+): string | null => {
+  const mcpServers: Record<string, Record<string, unknown>> = {};
+  if (mcpServer) {
+    mcpServers.scuttle = {
+      type: "http",
+      url: mcpServer.url,
+      headers: { Authorization: mcpServer.authorizationHeader },
+    };
+  }
+  for (const srv of externalMcpServers ?? []) {
+    if (!srv.enabled || srv.name.toLowerCase() === "scuttle") continue;
+    if (srv.transport === "http" && srv.url) {
+      mcpServers[srv.name] = {
         type: "http",
-        url: mcpServer.url,
-        headers: { Authorization: mcpServer.authorizationHeader },
-      },
+        url: srv.url,
+        ...(Object.keys(srv.headers).length > 0 ? { headers: srv.headers } : {}),
+      };
+    } else if (srv.transport === "stdio" && srv.command) {
+      mcpServers[srv.name] = {
+        command: srv.command,
+        args: [...srv.args],
+        ...(Object.keys(srv.env).length > 0 ? { env: srv.env } : {}),
+      };
+    }
+  }
+  return Object.keys(mcpServers).length > 0 ? JSON.stringify({ mcpServers }) : null;
+};
+
+export const writeClaudeMcpConfigFile = (
+  mcpServer: HarnessTurnInput["mcpServer"],
+  externalMcpServers?: ReadonlyArray<ExternalMcpServer>,
+): ClaudeMcpConfigFile | null => {
+  const json = buildClaudeMcpConfigArg(mcpServer, externalMcpServers);
+  if (json === null) return null;
+  const filePath = NodePath.join(NodeOS.tmpdir(), `scuttle-mcp-${crypto.randomUUID()}.json`);
+  NodeFS.writeFileSync(filePath, json, { encoding: "utf8", mode: 0o600 });
+  return {
+    filePath,
+    cleanup: () => {
+      try {
+        NodeFS.unlinkSync(filePath);
+      } catch {
+        // Ignore already-deleted temp file.
+      }
     },
-  });
+  };
+};
 
 export const buildClaudeUserContent = (
   prompt: string,
@@ -66,7 +110,12 @@ export const runClaudeProbeWithEnv = async (
   timeoutMs = 5_000,
 ): Promise<{ readonly ok: boolean; readonly stdout: string; readonly stderr: string }> => {
   try {
-    const proc = Bun.spawn([command, ...args], { stdout: "pipe", stderr: "pipe", env });
+    const proc = Bun.spawn([command, ...args], {
+      stdout: "pipe",
+      stderr: "pipe",
+      env,
+      windowsHide: true,
+    });
     const timer = setTimeout(() => {
       try {
         proc.kill("SIGKILL");

@@ -1,4 +1,8 @@
-import { ArrowLeft01Icon, ArrowRight01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
+import {
+  ChevronLeft as ChevronLeftIcon,
+  ChevronRight as ChevronRightIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ApprovalOption, PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -88,7 +92,7 @@ function SelectionMark({
     >
       {selected &&
         (multi ? (
-          <Icon icon={Tick02Icon} className="size-2.5" />
+          <Icon icon={CheckIcon} className="size-[0.6875rem]" />
         ) : (
           <span className="size-1.5 rounded-full bg-primary" />
         ))}
@@ -308,7 +312,7 @@ function QuestionWizard({
                   )}
                 >
                   {answered ? (
-                    <Icon icon={Tick02Icon} className="size-2.5" />
+                    <Icon icon={CheckIcon} className="size-[0.6875rem]" />
                   ) : (
                     <span
                       className={cn(
@@ -413,7 +417,7 @@ function QuestionWizard({
               disabled={delta < 0 ? step === 0 : isLast}
               onClick={() => moveTo(step + delta)}
             >
-              <Icon icon={delta < 0 ? ArrowLeft01Icon : ArrowRight01Icon} />
+              <Icon icon={delta < 0 ? ChevronLeftIcon : ChevronRightIcon} />
             </Button>
           ))}
         {error !== null ? (

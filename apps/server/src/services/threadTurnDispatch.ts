@@ -18,6 +18,7 @@ import type { ResolvedAttachment } from "../providers/types.ts";
 import { tryReadStoredAttachment } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
+import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
@@ -67,6 +68,7 @@ export const dispatchThreadTurn = (input: {
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
   readonly mcpRegistry?: McpSessionRegistry | undefined;
+  readonly waitBeforeStart?: Promise<void> | undefined;
 }): ThreadTurn => {
   const {
     db,
@@ -142,6 +144,7 @@ export const dispatchThreadTurn = (input: {
     userPrompt: prompt,
     apiBaseUrl,
     skillsRoot,
+    providerKind: providerConfig.kind,
   });
   const textAttachments = persistedAttachments.filter(
     (att) => !(att.id !== undefined && resolvedIds.has(att.id)),
@@ -170,17 +173,26 @@ export const dispatchThreadTurn = (input: {
         threadId: refreshed.id,
       }
     : undefined;
+  const externalMcpServers = listEnabledExternalMcpServers(db, refreshed.projectId);
   launchTurnExecution(runnerDeps, refreshed, turn, fullPrompt, providerConfig, extraEnv, {
     ...(freshSessionPrompt !== undefined ? { freshSessionPrompt } : {}),
+    ...(wrapped.systemPromptAppend !== undefined
+      ? { systemPromptAppend: wrapped.systemPromptAppend }
+      : {}),
+    ...(wrapped.freshSystemPromptAppend !== undefined
+      ? { freshSystemPromptAppend: wrapped.freshSystemPromptAppend }
+      : {}),
     ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
     ...(resolvedAttachments.length > 0 ? { resolvedAttachments } : {}),
     ...(mcpServer !== undefined ? { mcpServer } : {}),
+    ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
     ...(wrapped.agentId !== undefined ? { agentId: wrapped.agentId } : {}),
     ...(wrapped.pendingContextHash !== undefined
       ? { pendingContextHash: wrapped.pendingContextHash }
       : {}),
     pendingNotifiedDelegationIds: wrapped.pendingNotifiedDelegationIds,
     pendingAccessedMemoryIds: wrapped.pendingAccessedMemoryIds,
+    ...(input.waitBeforeStart !== undefined ? { waitBeforeStart: input.waitBeforeStart } : {}),
   });
   return turn;
 };
@@ -199,6 +211,7 @@ export const startPreparedTurn = (input: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly waitBeforeStart?: Promise<void> | undefined;
 }): ThreadTurn => {
   const { db, eventBus, existing, turnInput } = input;
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
@@ -240,6 +253,7 @@ export const startPreparedTurn = (input: {
     providerConfig: input.providerConfig,
     apiBaseUrl: input.apiBaseUrl,
     skillsRoot: input.skillsRoot,
+    waitBeforeStart: input.waitBeforeStart,
   });
 };
 
@@ -359,7 +373,9 @@ export const buildTurnRunnerDeps = (deps: {
     liveTurnBuffer: deps.liveTurnBuffer,
     checkpointService: deps.checkpointService,
     recordPerformance: (input) =>
-      Effect.runPromise(deps.perfService.recordMeasuredRun(input)).catch(() => null),
+      deps.perfService.isTrackingEnabledSync()
+        ? Effect.runPromise(deps.perfService.recordMeasuredRun(input)).catch(() => null)
+        : Promise.resolve(null),
     onTurnSettled: (threadId) => {
       if (deps.isDisposed() || deps.deletingThreads.has(threadId)) return;
       void drainNextQueuedTurn({

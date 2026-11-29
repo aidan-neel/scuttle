@@ -11,6 +11,10 @@
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"
+    },
+    "./speech": {
+      "types": "./src/speech.ts",
+      "default": "./src/speech.ts"
     }
   },
   "dependencies": {

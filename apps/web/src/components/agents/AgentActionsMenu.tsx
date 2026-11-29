@@ -1,17 +1,18 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  Copy01Icon,
-  Delete02Icon,
-  FilterIcon,
-  MoreHorizontalIcon,
-  PinIcon,
-  PinOffIcon,
-  UserCircleIcon,
-} from "@hugeicons/core-free-icons";
-import type { IconSvgElement } from "@hugeicons/react";
+  Copy as CopyIcon,
+  TrashTwo as TrashTwoIcon,
+  Filter as FilterIcon,
+  Dots as DotsIcon,
+  Pin as PinIcon,
+  MapPinOff as MapPinOffIcon,
+  UserCircle as UserCircleIcon,
+} from "@mynaui/icons-react";
+import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent } from "@scuttle/contracts";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import {
   ContextMenuItem,
   ContextMenuPopup,
@@ -35,7 +36,7 @@ type ActionEntry =
       readonly kind: "item";
       readonly id: string;
       readonly label: string;
-      readonly icon: IconSvgElement;
+      readonly icon: UiIcon;
       readonly danger?: boolean;
       readonly onSelect: () => void;
     }
@@ -50,7 +51,7 @@ const buildAgentMenuEntries = (
     kind: "item",
     id: "pin",
     label: agent.pinned ? "Unpin" : "Pin",
-    icon: agent.pinned ? PinOffIcon : PinIcon,
+    icon: agent.pinned ? MapPinOffIcon : PinIcon,
     onSelect: togglePin,
   },
   {
@@ -75,7 +76,7 @@ const buildAgentMenuEntries = (
     kind: "item",
     id: "copy-path",
     label: "Copy path",
-    icon: Copy01Icon,
+    icon: CopyIcon,
     onSelect: () => {
       void navigator.clipboard?.writeText(agent.projectPath);
     },
@@ -85,7 +86,7 @@ const buildAgentMenuEntries = (
     kind: "item",
     id: "remove",
     label: "Remove agent",
-    icon: Delete02Icon,
+    icon: TrashTwoIcon,
     danger: true,
     onSelect: handlers.onRequestRemove,
   },
@@ -137,16 +138,18 @@ export function AgentHeaderMenu({
 
   return (
     <Menu.Root>
-      <Menu.Trigger
-        aria-label={`${agent.name} options`}
-        className={buttonClass(
-          "ghost",
-          "icon",
-          "data-popup-open:bg-(--wash) data-popup-open:text-fg",
-        )}
-      >
-        <Icon icon={MoreHorizontalIcon} />
-      </Menu.Trigger>
+      <Tooltip content={`${agent.name} options`}>
+        <Menu.Trigger
+          aria-label={`${agent.name} options`}
+          className={buttonClass(
+            "ghost",
+            "icon",
+            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+          )}
+        >
+          <Icon icon={DotsIcon} />
+        </Menu.Trigger>
+      </Tooltip>
       <MenuPopup label={`${agent.name} actions`} align="end">
         {entries.map((entry) =>
           entry.kind === "separator" ? (

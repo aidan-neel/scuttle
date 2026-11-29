@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type {
   EditQueuedTurnInput,
+  ModelSelection,
   ProviderConfig,
   QueuedTurn,
   SendTurnInput,
@@ -12,8 +13,8 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { FORCE_KILL_GRACE_MS } from "../providers/processTermination.ts";
 import type * as EventBus from "./EventBus.ts";
-import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import {
   cancelQueuedTurnRow,
@@ -24,21 +25,62 @@ import {
   moveQueuedTurnToFront,
   popNextQueuedTurn,
   readQueuedTurnById,
-  resolveAttachmentPayloads,
 } from "./threadQueueStore.ts";
-import { readThreadById, readTurnById } from "./threadStore.ts";
-import type { ActiveRun, TurnRunnerDeps } from "./turnRunner.ts";
+import { interruptThreadRun } from "./threadRewind.ts";
+import { readThreadById } from "./threadStore.ts";
+import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
-export const dispatchMidRunTurn = async (input: {
+const SUPERSEDED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
+
+export type SteeringTurnInput = Pick<
+  SendTurnInput,
+  "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
+>;
+
+export type StartSteeringTurn = (
+  turnInput: SteeringTurnInput,
+  waitBeforeStart: Promise<void>,
+) => ThreadTurn;
+
+const sameProviderModel = (a: ModelSelection, b: ModelSelection): boolean =>
+  a.providerId === b.providerId && a.model === b.model;
+
+export const supersedeActiveRun = (
+  activeRuns: ReadonlyMap<string, ActiveRun>,
+  pendingApprovals: Map<string, PendingApprovalResolver>,
+  threadId: ThreadId,
+): Promise<void> => {
+  const active = activeRuns.get(threadId);
+  if (!active) return Promise.resolve();
+  active.superseded = true;
+  interruptThreadRun(activeRuns, pendingApprovals, threadId, active.turnId);
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, SUPERSEDED_RUN_WAIT_MS);
+    void active.donePromise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+};
+
+const publishQueue = (db: Database, eventBus: EventBus.EventBus["Service"], threadId: ThreadId) =>
+  eventBus.publishSync({
+    kind: "queue.updated",
+    threadId,
+    queuedTurns: listQueuedTurnsByThread(db, threadId),
+  });
+
+export const dispatchMidRunTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly activeRuns: Map<string, ActiveRun>;
-  readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly existing: Thread;
   readonly turnInput: SendTurnInput;
   readonly origin: TurnOrigin;
-}): Promise<{ readonly error?: string; readonly result?: SendTurnResult }> => {
-  const { db, eventBus, activeRuns, liveTurnBuffer, existing, turnInput, origin } = input;
+  readonly startSteeringTurn: StartSteeringTurn;
+}): { readonly error?: string; readonly result?: SendTurnResult } => {
+  const { db, eventBus, existing, turnInput, origin } = input;
   if (origin === "system") {
     return {
       error: "This thread already has a turn running. Stop it before sending another message.",
@@ -46,16 +88,13 @@ export const dispatchMidRunTurn = async (input: {
   }
   const mode = turnInput.mode ?? "steer";
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
-  const selectionChanged =
-    nextSelection.providerId !== existing.modelSelection.providerId ||
-    nextSelection.model !== existing.modelSelection.model;
-  if (mode !== "queue" && selectionChanged) {
+  if (mode !== "queue" && !sameProviderModel(nextSelection, existing.modelSelection)) {
     return {
       error: "This thread already has a turn running. Stop it before changing provider or model.",
     };
   }
 
-  const enqueue = (front: boolean): SendTurnResult => {
+  if (mode === "queue") {
     const queuedTurn = enqueueTurn(db, {
       threadId: existing.id,
       prompt: turnInput.prompt,
@@ -63,83 +102,56 @@ export const dispatchMidRunTurn = async (input: {
       ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
       ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
       ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
-      front,
+      front: false,
     });
-    eventBus.publishSync({
-      kind: "queue.updated",
-      threadId: existing.id,
-      queuedTurns: listQueuedTurnsByThread(db, existing.id),
-    });
-    return { kind: "queued", queuedTurn };
-  };
-
-  if (mode === "queue") return { result: enqueue(false) };
-
-  const active = activeRuns.get(existing.id);
-  if (active?.steerHandler) {
-    const attachments = resolveAttachmentPayloads(db, turnInput.attachments);
-    const steered = await active
-      .steerHandler({
-        prompt: turnInput.prompt,
-        ...(attachments.length > 0 ? { attachments } : {}),
-      })
-      .catch(() => false);
-    if (steered && activeRuns.get(existing.id)?.turnId === active.turnId) {
-      active.steerPrompts.push(turnInput.prompt);
-      const rawTurn = readTurnById(db, active.turnId, existing.modelSelection);
-      const turn = rawTurn ? liveTurnBuffer.overlayTurn(rawTurn) : null;
-      if (turn) return { result: { kind: "steered", turn } };
-    }
+    publishQueue(db, eventBus, existing.id);
+    return { result: { kind: "queued", queuedTurn } };
   }
 
-  return { result: enqueue(true) };
+  const waitBeforeStart = supersedeActiveRun(input.activeRuns, input.pendingApprovals, existing.id);
+  return { result: { kind: "steered", turn: input.startSteeringTurn(turnInput, waitBeforeStart) } };
 };
 
-export const promoteQueuedTurnOnThread = async (input: {
+export const promoteQueuedTurnOnThread = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly activeRuns: Map<string, ActiveRun>;
-  readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly thread: Thread;
   readonly queuedId: string;
-}): Promise<
+  readonly startSteeringTurn: StartSteeringTurn | null;
+}):
   | { readonly error: string }
   | { readonly kind: "steered"; readonly turn: ThreadTurn }
-  | { readonly kind: "queued"; readonly queuedTurn: QueuedTurn }
-> => {
-  const { db, eventBus, activeRuns, liveTurnBuffer, thread, queuedId } = input;
+  | { readonly kind: "queued"; readonly queuedTurn: QueuedTurn } => {
+  const { db, eventBus, thread, queuedId, startSteeringTurn } = input;
   const item = readQueuedTurnById(db, thread.id, queuedId);
   if (!item) return { error: `Queued turn "${queuedId}" was not found.` };
 
-  const active = activeRuns.get(thread.id);
-  if (active?.steerHandler) {
-    const attachments = resolveAttachmentPayloads(db, item.attachments);
-    const steered = await active
-      .steerHandler({
+  const selection = item.modelSelection ?? thread.modelSelection;
+  if (
+    startSteeringTurn !== null &&
+    input.activeRuns.has(thread.id) &&
+    sameProviderModel(selection, thread.modelSelection)
+  ) {
+    markQueuedTurnPromoted(db, thread.id, queuedId);
+    publishQueue(db, eventBus, thread.id);
+    const waitBeforeStart = supersedeActiveRun(input.activeRuns, input.pendingApprovals, thread.id);
+    const turn = startSteeringTurn(
+      {
         prompt: item.prompt,
-        ...(attachments.length > 0 ? { attachments } : {}),
-      })
-      .catch(() => false);
-    if (steered && activeRuns.get(thread.id)?.turnId === active.turnId) {
-      active.steerPrompts.push(item.prompt);
-      markQueuedTurnPromoted(db, thread.id, queuedId);
-      eventBus.publishSync({
-        kind: "queue.updated",
-        threadId: thread.id,
-        queuedTurns: listQueuedTurnsByThread(db, thread.id),
-      });
-      const rawTurn = readTurnById(db, active.turnId, thread.modelSelection);
-      const turn = rawTurn ? liveTurnBuffer.overlayTurn(rawTurn) : null;
-      if (turn) return { kind: "steered", turn };
-    }
+        ...(item.attachments ? { attachments: item.attachments } : {}),
+        ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
+        ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
+        ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
+      },
+      waitBeforeStart,
+    );
+    return { kind: "steered", turn };
   }
 
   const moved = moveQueuedTurnToFront(db, thread.id, queuedId) ?? item;
-  eventBus.publishSync({
-    kind: "queue.updated",
-    threadId: thread.id,
-    queuedTurns: listQueuedTurnsByThread(db, thread.id),
-  });
+  publishQueue(db, eventBus, thread.id);
   return { kind: "queued", queuedTurn: moved };
 };
 
@@ -152,11 +164,7 @@ export const editQueuedTurnOnThread = (
 ): QueuedTurn | null => {
   const updated = editQueuedTurnRow(db, threadId, queuedId, input);
   if (!updated) return null;
-  eventBus.publishSync({
-    kind: "queue.updated",
-    threadId,
-    queuedTurns: listQueuedTurnsByThread(db, threadId),
-  });
+  publishQueue(db, eventBus, threadId);
   return updated;
 };
 
@@ -167,11 +175,7 @@ export const cancelQueuedTurnOnThread = (
   queuedId: string,
 ): boolean => {
   if (!cancelQueuedTurnRow(db, threadId, queuedId)) return false;
-  eventBus.publishSync({
-    kind: "queue.updated",
-    threadId,
-    queuedTurns: listQueuedTurnsByThread(db, threadId),
-  });
+  publishQueue(db, eventBus, threadId);
   return true;
 };
 
@@ -191,11 +195,7 @@ export const drainNextQueuedTurn = async (input: {
   const next = popNextQueuedTurn(db, threadId);
   if (!next) return;
 
-  eventBus.publishSync({
-    kind: "queue.updated",
-    threadId,
-    queuedTurns: listQueuedTurnsByThread(db, threadId),
-  });
+  publishQueue(db, eventBus, threadId);
 
   const latestThread = readThreadById(db, threadId);
   if (!latestThread) return;

@@ -1,5 +1,9 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Cancel01Icon, Image01Icon, TextAlignLeftIcon } from "@hugeicons/core-free-icons";
+import {
+  X as XIcon,
+  Image as ImageIcon,
+  TextAlignLeft as TextAlignLeftIcon,
+} from "@mynaui/icons-react";
 import { type RefObject, useRef } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
@@ -68,8 +72,8 @@ function PreviewCard({
     <>
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
         <Icon
-          icon={embed.kind === "image" ? Image01Icon : TextAlignLeftIcon}
-          className="size-3.5 shrink-0 text-fg-muted"
+          icon={embed.kind === "image" ? ImageIcon : TextAlignLeftIcon}
+          className="size-[0.9375rem] shrink-0 text-fg-muted"
         />
         <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
           {embed.kind === "image" ? embed.name : embed.label}
@@ -82,7 +86,7 @@ function PreviewCard({
           aria-label="Close preview"
           render={<Button type="button" variant="ghost" size="icon" />}
         >
-          <Icon icon={Cancel01Icon} />
+          <Icon icon={XIcon} />
         </Dialog.Close>
       </header>
       <PreviewBody embed={embed} />

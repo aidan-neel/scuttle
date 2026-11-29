@@ -1,4 +1,4 @@
-import { Add01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import { Plus as PlusIcon, X as XIcon } from "@mynaui/icons-react";
 import type { ModelSelection, ModelTierSource, ProviderSnapshot } from "@scuttle/contracts";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -97,7 +97,7 @@ function SeatGroupRow({
             size="sm"
             onClick={() => onChange([...seats, pickNextSeat(providers, seats, fallbackSelection)])}
           >
-            <Icon icon={Add01Icon} />
+            <Icon icon={PlusIcon} />
             Add seat
           </Button>
         </div>
@@ -126,7 +126,7 @@ function SeatGroupRow({
                 onClick={() => onChange(seats.filter((_, i) => i !== idx))}
                 className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
               >
-                <Icon icon={Cancel01Icon} className="size-3" />
+                <Icon icon={XIcon} className="size-[0.8125rem]" />
               </button>
             </div>
           ))}
@@ -173,7 +173,7 @@ export function ReviewPanelsGroup({
     <SettingsGroup title="Review panels">
       <SeatGroupRow
         title="Panel"
-        description="Two models from different providers for reviews."
+        description="2+ providers"
         seats={panelSeats}
         source={panelSource}
         scopeKind={scopeKind}
@@ -186,7 +186,7 @@ export function ReviewPanelsGroup({
       />
       <SeatGroupRow
         title="Council"
-        description="Three models from different providers for /scuttle:council."
+        description="3 providers · /scuttle:council"
         seats={councilSeats}
         source={councilSource}
         scopeKind={scopeKind}

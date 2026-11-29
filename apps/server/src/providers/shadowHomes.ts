@@ -2,8 +2,10 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import type { AntigravityAuthMethod } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { antigravityAuthStripKeys } from "./antigravityPolicy.ts";
 
 export type ProviderIsolationKind =
   | "claude"
@@ -20,6 +22,7 @@ export interface ProviderIsolationConfig {
   readonly homePath?: string;
   readonly shadowHomePath?: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly authMethod?: AntigravityAuthMethod;
 }
 
 export interface ResolvedProviderRuntime {
@@ -61,11 +64,6 @@ const CLAUDE_NESTED_VARS = new Set(
 );
 const CODEX_MANAGED_VARS = new Set(
   "OPENAI_API_KEY,OPENAI_BASE_URL,CODEX_API_KEY,ACCESS_TOKEN".split(","),
-);
-const ANTIGRAVITY_AMBIENT_VARS = new Set(
-  "GEMINI_API_KEY,GOOGLE_API_KEY,GOOGLE_APPLICATION_CREDENTIALS,GOOGLE_CLOUD_PROJECT,GOOGLE_CLOUD_LOCATION,GOOGLE_GENAI_USE_VERTEXAI,GCLOUD_PROJECT,CLOUDSDK_CORE_PROJECT,GEMINI_HOME,ELECTRON_RUN_AS_NODE".split(
-    ",",
-  ),
 );
 const CODEX_SHARED_DIRS =
   "sessions,archived_sessions,sqlite,shell_snapshots,worktrees,skills,plugins,cache,logs,mcp-oauth-locks,thread-writer-locks".split(
@@ -356,8 +354,15 @@ const resolveAntigravityRuntime = (
       platform,
     );
   }
-  const env = buildMergedEnv(baseEnv, ANTIGRAVITY_AMBIENT_VARS, config.env, userHome, platform);
+  const env = buildMergedEnv(
+    baseEnv,
+    antigravityAuthStripKeys(config.authMethod),
+    config.env,
+    userHome,
+    platform,
+  );
   env.GEMINI_HOME = profileDir;
+  env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = "1";
   env.AGY_ACP_FORCE_FILE_STORAGE = "1";
   env.AGY_CLI_DISABLE_AUTO_UPDATE = "1";
   env.TMPDIR = runtimeTemp;

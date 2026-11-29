@@ -5,6 +5,7 @@ const targets = [
   "apps/server",
   "apps/web",
   "apps/desktop",
+  "apps/site",
 ];
 
 for (const target of targets) {

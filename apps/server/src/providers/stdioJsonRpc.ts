@@ -1,4 +1,5 @@
 import type { Subprocess } from "bun";
+import { terminateProcess } from "./processTermination.ts";
 
 export interface JsonRpcNotification {
   readonly method: string;
@@ -58,6 +59,7 @@ export class StdioJsonRpcProcess {
       stdin: "pipe",
       stdout: "pipe",
       stderr: "pipe",
+      windowsHide: true,
     });
 
     void this.readStdout();
@@ -127,18 +129,7 @@ export class StdioJsonRpcProcess {
     } catch {
       // Ignore already-closed stdin.
     }
-    try {
-      this.proc.kill("SIGTERM");
-    } catch {
-      // Ignore already-exited process.
-    }
-    setTimeout(() => {
-      try {
-        this.proc.kill("SIGKILL");
-      } catch {
-        // Ignore already-exited process.
-      }
-    }, 1500);
+    terminateProcess(this.proc);
   }
 
   private async readStdout(): Promise<void> {

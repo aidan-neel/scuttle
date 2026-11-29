@@ -31,6 +31,9 @@ const make = Effect.gen(function* () {
       .ping()
       .pipe(Effect.mapError((cause) => new HealthCheckError({ cause })));
 
+    const wslDistro =
+      process.platform === "linux" ? process.env.WSL_DISTRO_NAME?.trim() || undefined : undefined;
+
     return {
       status: "ok" as const,
       service: "scuttle-server",
@@ -38,6 +41,8 @@ const make = Effect.gen(function* () {
       uptimeMs: Math.max(0, Date.now() - startedAt),
       databaseReady,
       timestamp: new Date().toISOString(),
+      platform: process.platform,
+      ...(wslDistro !== undefined ? { wslDistro } : {}),
     };
   });
 

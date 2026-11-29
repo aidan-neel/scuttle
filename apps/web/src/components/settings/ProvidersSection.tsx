@@ -1,16 +1,29 @@
-import { Add01Icon, Delete02Icon, PlugSocketIcon, RefreshIcon } from "@hugeicons/core-free-icons";
-import { createScuttleApiClient } from "@scuttle/client-runtime";
-import type { ProviderSnapshot } from "@scuttle/contracts";
+import {
+  Plus as PlusIcon,
+  TrashTwo as TrashTwoIcon,
+  Download as DownloadIcon,
+  Refresh as RefreshIcon,
+} from "@mynaui/icons-react";
+import {
+  createScuttleApiClient,
+  createScuttleUpdateApi,
+  describeApiError,
+} from "@scuttle/client-runtime";
+import type { AntigravityAuthMethod, ProviderSnapshot } from "@scuttle/contracts";
 import { useState } from "react";
-import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
+import { Skeleton } from "skullet/react";
+import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Picker } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { AcpRegistryBrowser } from "./AcpRegistryBrowser.tsx";
 import {
+  ANTIGRAVITY_AUTH_OPTIONS,
   AddProviderInstanceDialog,
   formatEnvLines,
   parseEnvLines,
@@ -23,14 +36,20 @@ import {
   StatusDot,
   TextField,
 } from "./primitives.tsx";
+import { ProvidersListSkeleton } from "./SettingsSkeletons.tsx";
 
 const apiClient = createScuttleApiClient();
+const updateApi = createScuttleUpdateApi();
 
 function ProviderBrandIcon({ provider }: { readonly provider: ProviderSnapshot }) {
-  if (provider.kind === "acp-registry") {
-    return <Icon icon={PlugSocketIcon} className="size-4.5 shrink-0 text-fg-secondary" />;
-  }
-  return <BrandLogo brand={provider.kind} className="size-4.5 shrink-0" />;
+  return (
+    <ProviderMarkLogo
+      kind={provider.kind}
+      {...(provider.acpAgentId ? { acpAgentId: provider.acpAgentId } : {})}
+      name={provider.name}
+      className="size-[1.1875rem] shrink-0"
+    />
+  );
 }
 
 const isRemovableInstance = (provider: ProviderSnapshot): boolean =>
@@ -108,21 +127,31 @@ function ProviderRuntime({
   readonly provider: ProviderSnapshot;
   readonly onDeleted: () => Promise<void>;
 }) {
-  const { updateProvider } = useWorkspace();
+  const { updateProvider, refreshWorkspace } = useWorkspace();
   const [binaryPath, setBinaryPath] = useState(provider.binaryPath);
   const [launchArgs, setLaunchArgs] = useState(provider.launchArgs);
   const [homePath, setHomePath] = useState(provider.homePath ?? "");
   const [shadowHomePath, setShadowHomePath] = useState(provider.shadowHomePath ?? "");
+  const [authMethod, setAuthMethod] = useState<AntigravityAuthMethod>(
+    provider.authMethod ?? "oauth-personal",
+  );
   const [envText, setEnvText] = useState(() => formatEnvLines(provider.env));
   const [busy, setBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateNote, setUpdateNote] = useState<{
+    readonly tone: "ok" | "error";
+    readonly text: string;
+  } | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const initialEnvText = formatEnvLines(provider.env);
+  const initialAuthMethod: AntigravityAuthMethod = provider.authMethod ?? "oauth-personal";
   const dirty =
     binaryPath !== provider.binaryPath ||
     launchArgs !== provider.launchArgs ||
     homePath !== (provider.homePath ?? "") ||
     shadowHomePath !== (provider.shadowHomePath ?? "") ||
+    (provider.kind === "antigravity" && authMethod !== initialAuthMethod) ||
     envText !== initialEnvText;
 
   const run = (patch: Parameters<typeof updateProvider>[1]) => {
@@ -131,6 +160,27 @@ function ProviderRuntime({
       setBusy(false);
     });
   };
+
+  const runUpdate = async () => {
+    setUpdating(true);
+    setUpdateNote(null);
+    try {
+      const res = await updateApi.applyProviderUpdate(provider.id);
+      setUpdateNote({ tone: "ok", text: res.message });
+      await refreshWorkspace();
+    } catch (err) {
+      setUpdateNote({
+        tone: "error",
+        text: describeApiError(err, `Failed to update ${provider.name}.`),
+      });
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const canSelfUpdate =
+    provider.kind === "acp-registry" ||
+    (provider.kind !== "antigravity" && provider.status !== "unavailable");
 
   const needsAttention = provider.status === "unauthenticated" || provider.status === "unavailable";
   const removable = isRemovableInstance(provider);
@@ -145,21 +195,52 @@ function ProviderRuntime({
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={busy}
+                disabled={busy || updating}
                 onClick={() => setConfirmDeleteOpen(true)}
                 className="text-danger hover:text-danger"
               >
-                <Icon icon={Delete02Icon} />
+                <Icon icon={TrashTwoIcon} />
                 Delete
               </Button>
             )}
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run({})}>
+            {canSelfUpdate && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy || updating}
+                onClick={() => void runUpdate()}
+              >
+                {updating ? (
+                  <DotSpinner variant="working" label={`Updating ${provider.name}`} />
+                ) : (
+                  <Icon icon={DownloadIcon} />
+                )}
+                {updating ? "Updating…" : "Update"}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy || updating}
+              onClick={() => void run({})}
+            >
               <Icon icon={RefreshIcon} className={cn(busy && "animate-spin")} />
               Re-check
             </Button>
           </div>
         }
       >
+        {updateNote && (
+          <div
+            role={updateNote.tone === "error" ? "alert" : "status"}
+            className={cn(
+              "px-4 py-2 text-label",
+              updateNote.tone === "error" ? "text-danger" : "text-success",
+            )}
+          >
+            {updateNote.text}
+          </div>
+        )}
         <SettingsRow
           title="Status"
           description={needsAttention ? (provider.message ?? provider.setupHint) : undefined}
@@ -170,9 +251,23 @@ function ProviderRuntime({
             </span>
           }
         />
+        {provider.kind === "antigravity" && (
+          <SettingsRow
+            title="Auth method"
+            description="Personal Google OAuth is limited to interactive sessions. Use Gemini API Key, Vertex AI, or Gemini Enterprise for scheduled tasks, PR watches, and delegations."
+            control={
+              <Picker
+                label={`${provider.name} auth method`}
+                value={authMethod}
+                options={ANTIGRAVITY_AUTH_OPTIONS}
+                onValueChange={setAuthMethod}
+                variant="field"
+              />
+            }
+          />
+        )}
         <SettingsRow
           title="Binary override"
-          description="Leave empty to auto-detect on PATH."
           control={
             <TextField
               label={`${provider.name} binary override`}
@@ -184,7 +279,6 @@ function ProviderRuntime({
         />
         <SettingsRow
           title="Launch arguments"
-          description="Extra CLI flags added when a session starts."
           control={
             <TextField
               label={`${provider.name} launch arguments`}
@@ -196,7 +290,6 @@ function ProviderRuntime({
         />
         <SettingsRow
           title="Home path"
-          description="Shared config/auth directory override (e.g. ~/.claude-work)."
           control={
             <TextField
               label={`${provider.name} home path`}
@@ -208,7 +301,6 @@ function ProviderRuntime({
         />
         <SettingsRow
           title="Shadow home"
-          description="Isolated credential/state directory for this instance."
           control={
             <TextField
               label={`${provider.name} shadow home`}
@@ -220,13 +312,12 @@ function ProviderRuntime({
         />
         <div className="space-y-1.5 px-4 py-3">
           <div className="text-body text-fg">Environment variables</div>
-          <div className="text-label text-fg-muted">One KEY=VALUE entry per line.</div>
           <textarea
             rows={2}
             aria-label={`${provider.name} environment variables`}
             value={envText}
             onChange={(e) => setEnvText(e.target.value)}
-            placeholder="None"
+            placeholder="KEY=VALUE, one per line"
             spellCheck={false}
             className="w-full resize-none rounded-control bg-chrome p-2.5 font-mono text-meta text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
           />
@@ -241,6 +332,7 @@ function ProviderRuntime({
                 setLaunchArgs(provider.launchArgs);
                 setHomePath(provider.homePath ?? "");
                 setShadowHomePath(provider.shadowHomePath ?? "");
+                setAuthMethod(initialAuthMethod);
                 setEnvText(initialEnvText);
               }}
             >
@@ -257,6 +349,7 @@ function ProviderRuntime({
                   launchArgs,
                   homePath: homePath.trim() || null,
                   shadowHomePath: shadowHomePath.trim() || null,
+                  ...(provider.kind === "antigravity" ? { authMethod } : {}),
                   env: Object.keys(parsedEnv).length > 0 ? parsedEnv : null,
                 });
               }}
@@ -283,11 +376,12 @@ function ProviderRuntime({
 }
 
 export function ProvidersSection() {
-  const { providers, refreshProviders, refreshWorkspace } = useWorkspace();
+  const { loading, providers, refreshProviders, refreshWorkspace } = useWorkspace();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const active = providers.find((p) => p.id === selectedId) ?? providers[0] ?? null;
+  const isInitialLoading = loading && providers.length === 0;
 
   const refresh = () => {
     setRefreshing(true);
@@ -308,7 +402,7 @@ export function ProvidersSection() {
         action={
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="sm" onClick={() => setAddOpen(true)}>
-              <Icon icon={Add01Icon} />
+              <Icon icon={PlusIcon} />
               Add account
             </Button>
             <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => void refresh()}>
@@ -318,17 +412,24 @@ export function ProvidersSection() {
           </div>
         }
       >
-        {providers.map((provider) => (
-          <ProviderRow
-            key={provider.id}
-            provider={provider}
-            selected={active?.id === provider.id}
-            onSelect={() => setSelectedId(provider.id)}
-          />
-        ))}
-        {providers.length === 0 && (
-          <div className="px-4 py-5 text-label text-fg-muted">Looking for agent harnesses…</div>
-        )}
+        <Skeleton loading={isInitialLoading} id="settings-providers" label="Loading providers">
+          {isInitialLoading ? (
+            <ProvidersListSkeleton />
+          ) : providers.length === 0 ? (
+            <div className="px-4 py-5 text-label text-fg-muted">No agent harnesses detected.</div>
+          ) : (
+            <div className="divide-y divide-line">
+              {providers.map((provider) => (
+                <ProviderRow
+                  key={provider.id}
+                  provider={provider}
+                  selected={active?.id === provider.id}
+                  onSelect={() => setSelectedId(provider.id)}
+                />
+              ))}
+            </div>
+          )}
+        </Skeleton>
       </SettingsGroup>
 
       {active !== null && (

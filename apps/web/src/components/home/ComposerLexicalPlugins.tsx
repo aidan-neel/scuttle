@@ -1,3 +1,4 @@
+import type { InitialConfigType } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
   $createParagraphNode,
@@ -9,10 +10,13 @@ import {
   $isLineBreakNode,
   $isNodeSelection,
   $isRangeSelection,
+  $isRootNode,
   $isTextNode,
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
+  type EditorState,
   KEY_DOWN_COMMAND,
+  type LexicalEditor,
   type LexicalNode,
   mergeRegister,
   type NodeKey,
@@ -23,9 +27,19 @@ import { useEffect, useEffectEvent } from "react";
 import {
   $createComposerEmbedNode,
   $isComposerEmbedNode,
-  type ComposerEmbedNode,
+  ComposerEmbedNode,
 } from "./ComposerEmbedNode.tsx";
-import type { ComposerEmbed, ComposerSegment } from "./composerEmbeds.ts";
+import {
+  type ComposerEmbed,
+  type ComposerSegment,
+  shouldEmbedPastedText,
+} from "./composerEmbeds.ts";
+import {
+  type HistoryBrowse,
+  readComposerHistory,
+  stepHistoryDown,
+  stepHistoryUp,
+} from "./composerHistory.ts";
 import { type TriggerChar, triggerInsertion } from "./composerTriggers.ts";
 
 export interface EditorCaret {
@@ -46,6 +60,17 @@ export interface EditorSnapshot {
 }
 
 export const EMPTY_SNAPSHOT: EditorSnapshot = { segments: [], embeds: [], caret: null };
+
+export const COMPOSER_EDITOR_CONFIG: InitialConfigType = {
+  namespace: "scuttle-composer",
+  nodes: [ComposerEmbedNode],
+  onError: (error) => {
+    throw error;
+  },
+};
+
+export const COMPOSER_HISTORY_TAG = "composer-history";
+export type ComposerHistoryBrowse = HistoryBrowse<EditorState>;
 
 const $inlineChildren = (): ReadonlyArray<ReadonlyArray<LexicalNode>> =>
   $getRoot()
@@ -183,6 +208,105 @@ export function $clearComposer(): void {
   root.clear();
   root.append($createParagraphNode());
   root.selectEnd();
+}
+
+export type CaretEdge = "first" | "last";
+
+function $isSelectionOnEdgeLine(edge: CaretEdge): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+  const { offset } = selection.anchor;
+  const node = selection.anchor.getNode();
+  if ($isRootNode(node)) return true;
+  const block = node.getTopLevelElement();
+  if (block === null) return true;
+  const outerSibling = edge === "first" ? block.getPreviousSibling() : block.getNextSibling();
+  if (outerSibling !== null) return false;
+  if ($isTextNode(node)) {
+    const text = node.getTextContent();
+    if ((edge === "first" ? text.slice(0, offset) : text.slice(offset)).includes("\n")) {
+      return false;
+    }
+    const siblings = edge === "first" ? node.getPreviousSiblings() : node.getNextSiblings();
+    return !siblings.some($isLineBreakNode);
+  }
+  if (!$isElementNode(node)) return true;
+  const children = node.getChildren();
+  const side = edge === "first" ? children.slice(0, offset) : children.slice(offset);
+  return !side.some($isLineBreakNode);
+}
+
+export const $isSelectionOnFirstLine = (): boolean => $isSelectionOnEdgeLine("first");
+export const $isSelectionOnLastLine = (): boolean => $isSelectionOnEdgeLine("last");
+
+function isCaretOnEdgeVisualLine(root: HTMLElement, edge: CaretEdge): boolean {
+  const selection = root.ownerDocument.getSelection();
+  if (selection === null || selection.rangeCount === 0) return true;
+  const caret = selection.getRangeAt(0).getClientRects()[0];
+  if (caret === undefined || caret.height === 0) return true;
+  const content = root.ownerDocument.createRange();
+  content.selectNodeContents(root);
+  const rects = Array.from(content.getClientRects()).filter((rect) => rect.height > 0);
+  if (rects.length === 0) return true;
+  const tolerance = caret.height / 2;
+  if (edge === "first") return caret.top - Math.min(...rects.map((r) => r.top)) < tolerance;
+  return Math.max(...rects.map((r) => r.bottom)) - caret.bottom < tolerance;
+}
+
+export function isCaretOnEdgeLine(editor: LexicalEditor, edge: CaretEdge): boolean {
+  const logical = editor.getEditorState().read(() => $isSelectionOnEdgeLine(edge));
+  if (!logical) return false;
+  const root = editor.getRootElement();
+  return root === null || isCaretOnEdgeVisualLine(root, edge);
+}
+
+export function $setComposerPlainText(text: string, placeAtStart = false): void {
+  $clearComposer();
+  $rangeSelection().insertRawText(text);
+  if (placeAtStart) $getRoot().selectStart();
+}
+
+export const snapshotPlainText = (snapshot: EditorSnapshot): string =>
+  snapshot.segments.map((segment) => (segment.kind === "text" ? segment.text : "\uFFFC")).join("");
+
+export function stepComposerHistory(
+  editor: LexicalEditor,
+  event: KeyboardEvent,
+  browse: ComposerHistoryBrowse,
+): ComposerHistoryBrowse | null {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null;
+  const up = event.key === "ArrowUp";
+  if (!up && (event.key !== "ArrowDown" || browse.kind === "idle")) return null;
+  if (!isCaretOnEdgeLine(editor, up ? "first" : "last")) return null;
+  const step = up
+    ? stepHistoryUp(browse, readComposerHistory(), editor.getEditorState())
+    : stepHistoryDown(browse);
+  if (step === null) return null;
+  event.preventDefault();
+  if (step.kind === "restore") {
+    editor.setEditorState(step.stash, { tag: COMPOSER_HISTORY_TAG });
+  } else {
+    editor.update(() => $setComposerPlainText(step.text, step.caret === "start"), {
+      tag: COMPOSER_HISTORY_TAG,
+    });
+  }
+  return step.browse;
+}
+
+export type ComposerPaste =
+  | { readonly kind: "files"; readonly files: ReadonlyArray<File> }
+  | { readonly kind: "snippet"; readonly text: string };
+
+export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | null {
+  const data = event.clipboardData;
+  if (!data) return null;
+  const files = Array.from(data.files);
+  if (files.length > 0) return { kind: "files", files };
+  const text = data.getData("text/plain");
+  if (data.types.includes("application/x-lexical-editor") || !shouldEmbedPastedText(text)) {
+    return null;
+  }
+  return { kind: "snippet", text };
 }
 
 interface ComposerEditorPluginProps {

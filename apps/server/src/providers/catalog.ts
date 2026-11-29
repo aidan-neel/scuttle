@@ -241,6 +241,7 @@ export const runCliProbe = async (
       stdout: "pipe",
       stderr: "pipe",
       env: process.env,
+      windowsHide: true,
     });
     const timer = setTimeout(() => {
       try {

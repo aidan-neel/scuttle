@@ -278,7 +278,7 @@ rl.on("line", (line) => {
   const msg = JSON.parse(line);
   if (msg.type !== "user") return;
   const mcpIdx = process.argv.indexOf("--mcp-config");
-  const scuttle = JSON.parse(process.argv[mcpIdx + 1]).mcpServers.scuttle;
+  const scuttle = JSON.parse(NodeFS.readFileSync(process.argv[mcpIdx + 1], "utf8")).mcpServers.scuttle;
   pendingFetch = fetch(scuttle.url, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: scuttle.headers.Authorization },

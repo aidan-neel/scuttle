@@ -1,4 +1,4 @@
-import { HelpCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { QuestionCircle as QuestionCircleIcon, Check as CheckIcon } from "@mynaui/icons-react";
 import type { PendingApproval } from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
@@ -53,8 +53,8 @@ export function ResolvedQuestionCard({ approval }: { readonly approval: PendingA
     >
       <header className="flex items-center gap-1.5 text-meta text-fg-muted">
         <Icon
-          icon={skipped ? HelpCircleIcon : Tick02Icon}
-          className={cn("size-3.5", skipped ? "text-fg-faint" : "text-success")}
+          icon={skipped ? QuestionCircleIcon : CheckIcon}
+          className={cn("size-[0.9375rem]", skipped ? "text-fg-faint" : "text-success")}
         />
         <span className="font-medium text-fg-secondary">{skipped ? "Skipped" : "Answered"}</span>
         {count > 1 && <span className="tabular-nums">· {count} questions</span>}

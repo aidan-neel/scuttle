@@ -7,10 +7,12 @@ import {
   type AgentDelegation,
   type AgentMemory,
   type AgentModelRole,
+  type ProviderKind,
   type ResolvedModelTiers,
   type Thread,
 } from "@scuttle/contracts";
 import type * as EventBus from "../EventBus.ts";
+import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
   getCachedVendoredSkills,
@@ -22,6 +24,7 @@ import {
   readThreadContextHash,
   updateThreadContextHash,
 } from "../threadStore.ts";
+import { formatPrLink, formatThreadLink } from "./agentLinks.ts";
 import {
   listMemories,
   readAgentByPrimaryThreadId,
@@ -42,12 +45,15 @@ import {
 } from "./agentWorkStore.ts";
 
 export const AGENT_VOICE_GUIDELINES = [
-  "Write like a sharp teammate sending a tight status update or reply, never an essay or assistant boilerplate.",
-  "Lead with the real state or answer in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the user's request, and sign-offs ('Let me know if you need anything else!').",
+  "Your reply is one final, permanent message, never an in-progress thinking trace. Finish every tool call first (open or watch PRs, start subagents, save memories, update issues), then write the reply.",
+  "Never narrate play-by-play ('Next I'll register it...', 'Delegating now...'). Report what happened, what's running, and what needs a decision.",
+  "Talk like a sharp teammate texting results, never an essay, checklist dump, or assistant boilerplate. Simple replies take 1-3 plain sentences.",
+  "Lead with the real state or outcome in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the request, and sign-offs.",
   "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
-  "Weave concrete identifiers (short commit SHAs, branch names, PR/issue keys, file paths) inline in prose instead of dumping markdown tables or layers of headings.",
-  "Use compact bold lead-ins (e.g. 'Waiting on you:', 'Blocked:', 'Backlog:') and tight numbered items only when there are distinct decisions or items; for simple replies, 1-3 plain sentences is enough.",
-  "When a decision is needed, give your concrete call ('I'd go with X. Say the word and I'll start.') and explicitly note anything you left untouched.",
+  "Use compact bold lead-ins ('Waiting on you:', 'Backlog:', 'Blocked:') and tight numbered items only for distinct decisions or items.",
+  "Link subagents inline with the `link` their tool returned, verbatim (`[Title](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Mention issues by key (`AID-30`).",
+  "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
+  "Skip verbose test or lint logs unless something failed. When a decision is needed, give your call ('I'd go with X. Say the word and I'll start.') and note anything you left untouched.",
   "No emojis, no filler, no fluff.",
 ].join("\n- ");
 
@@ -121,25 +127,22 @@ const buildStableContextWithIds = (input: {
   readonly db: Database;
   readonly agent: Agent;
   readonly apiBaseUrl: string;
+  readonly includeRestBridge?: boolean;
 }): { readonly text: string; readonly memoryIds: ReadonlyArray<string> } => {
-  const { db, agent, apiBaseUrl } = input;
+  const { db, agent, apiBaseUrl, includeRestBridge = true } = input;
   const pinnedMemories = selectPinnedMemories(db, agent.id);
   const resolvedTiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
     projectId: agent.projectId,
     agentId: agent.id,
   });
-  const purposeLine =
-    agent.purpose.trim().length > 0
-      ? truncate(agent.purpose, 400)
-      : "(not set yet — once the user tells you your purpose, save it via PATCH)";
   const agentBase = `${apiBaseUrl}/api/agents/${agent.id}`;
   const text = [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
     `Project: ${agent.projectName} (${agent.projectPath})`,
-    `Purpose: ${purposeLine}`,
+    ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
-    "Default messaging style (unless overridden by instructionsMd below):",
+    "Messaging & Link Rules (always apply unless explicitly changed by the user):",
     `- ${AGENT_VOICE_GUIDELINES}`,
     "",
     "Instructions (instructionsMd):",
@@ -150,19 +153,23 @@ const buildStableContextWithIds = (input: {
     "",
     "Pinned Invariants:",
     formatMemoryLines(pinnedMemories),
-    "",
-    "Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID, SCUTTLE_SKILLS_DIR):",
-    `- Search/retrieve memories on demand: curl -sS "${agentBase}/memories?q=<query>"`,
-    `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
-    `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
-    `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
-    `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-    `- Save memory: curl -sS -X POST "${agentBase}/memories" -H "Content-Type: application/json" -d '{"category":"fact","title":"...","content":"...","pinned":false,"source":"agent"}'`,
-    `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}'`,
-    `- List issues: curl -sS "${agentBase}/issues" (or all workspace issues: "${apiBaseUrl}/api/issues")`,
-    `- Create/update issue (always include "actor":"agent"; states: needs_you|in_review|in_progress|waiting|todo|backlog|done|canceled; priority: urgent|high|normal|low|none; assignee: {"kind":"unassigned"}|{"kind":"user"}|{"kind":"agent","agentId":"${agent.id}"}): POST "${agentBase}/issues" or PATCH "${agentBase}/issues/<issueId>"`,
-    `- Escalate an issue to the user: PATCH "${agentBase}/issues/<issueId>" with '{"state":"needs_you","assignee":{"kind":"user"},"actor":"agent"}' and leave a clear comment via POST "${agentBase}/issues/<issueId>/comments" with '{"body":"...","actor":"agent"}'`,
-    `- Trigger check-in: POST "${agentBase}/checkins"`,
+    ...(includeRestBridge
+      ? [
+          "",
+          "Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID, SCUTTLE_SKILLS_DIR):",
+          `- Search/retrieve memories on demand: curl -sS "${agentBase}/memories?q=<query>"`,
+          `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
+          `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
+          `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
+          `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
+          `- Save memory: curl -sS -X POST "${agentBase}/memories" -H "Content-Type: application/json" -d '{"category":"fact","title":"...","content":"...","pinned":false,"source":"agent"}'`,
+          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}'`,
+          `- List issues: curl -sS "${agentBase}/issues" (or all workspace issues: "${apiBaseUrl}/api/issues")`,
+          `- Create/update issue (always include "actor":"agent"; states: needs_you|in_review|in_progress|waiting|todo|backlog|done|canceled; priority: urgent|high|normal|low|none; assignee: {"kind":"unassigned"}|{"kind":"user"}|{"kind":"agent","agentId":"${agent.id}"}): POST "${agentBase}/issues" or PATCH "${agentBase}/issues/<issueId>"`,
+          `- Escalate an issue to the user: PATCH "${agentBase}/issues/<issueId>" with '{"state":"needs_you","assignee":{"kind":"user"},"actor":"agent"}' and leave a clear comment via POST "${agentBase}/issues/<issueId>/comments" with '{"body":"...","actor":"agent"}'`,
+          `- Trigger check-in: POST "${agentBase}/checkins"`,
+        ]
+      : []),
     "</scuttle_agent_context>",
   ].join("\n");
   return { text, memoryIds: pinnedMemories.map((m) => m.id) };
@@ -178,7 +185,7 @@ export const computeAgentContextHash = (stableBlock: string): string =>
   createHash("sha256").update(stableBlock).digest("hex").slice(0, 16);
 
 const formatSettledDelegation = (d: AgentDelegation): string =>
-  `- [${d.status}] ${d.title} (${d.id})${d.prUrl ? ` PR: ${d.prUrl}` : ""}${d.resultSummary ? ` — ${truncate(d.resultSummary, 240)}` : ""}`;
+  `- [${d.status}] ${formatThreadLink(d.title, d.childThreadId)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? ` — ${truncate(d.resultSummary, 240)}` : ""}`;
 
 const assembleAgentDelta = (input: {
   readonly db: Database;
@@ -247,7 +254,10 @@ const assembleThreadDelta = (
   return { header: lines.join("\n"), surfacedDelegations: unnotified };
 };
 
-const formatChildDelegationContext = (delegation: AgentDelegation): string =>
+const formatChildDelegationContext = (
+  delegation: AgentDelegation,
+  perfTrackingEnabled: boolean,
+): string =>
   [
     `<scuttle_delegation_context delegationId="${delegation.id}" parentThreadId="${delegation.parentThreadId}" role="${delegation.role}" kind="${delegation.kind}">`,
     ...(delegation.maxBounces > 0
@@ -255,7 +265,9 @@ const formatChildDelegationContext = (delegation: AgentDelegation): string =>
           `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
         ]
       : []),
-    "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_perf_query, scuttle_viz_render.",
+    perfTrackingEnabled
+      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_perf_query, scuttle_viz_render."
+      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_viz_render.",
     "</scuttle_delegation_context>",
   ].join("\n");
 
@@ -297,6 +309,8 @@ export const formatSessionHandoff = (activeSummary: string): string =>
 export interface WrappedThreadPrompt {
   readonly prompt: string;
   readonly freshSessionPrompt?: string;
+  readonly systemPromptAppend?: string;
+  readonly freshSystemPromptAppend?: string;
   readonly agentId?: string;
   readonly delegationId?: string;
   readonly pendingContextHash?: string;
@@ -304,14 +318,44 @@ export interface WrappedThreadPrompt {
   readonly pendingAccessedMemoryIds: ReadonlyArray<string>;
 }
 
+const packSections = (
+  useSystemAppend: boolean,
+  contextSections: ReadonlyArray<string>,
+  freshContextSections: ReadonlyArray<string>,
+  userPrompt: string,
+  isResumedSession: boolean,
+): Pick<
+  WrappedThreadPrompt,
+  "prompt" | "freshSessionPrompt" | "systemPromptAppend" | "freshSystemPromptAppend"
+> => {
+  if (useSystemAppend) {
+    const append = contextSections.join("\n\n");
+    const freshAppend = isResumedSession ? freshContextSections.join("\n\n") : "";
+    return {
+      prompt: userPrompt,
+      ...(append.length > 0 ? { systemPromptAppend: append } : {}),
+      ...(freshAppend.length > 0 ? { freshSystemPromptAppend: freshAppend } : {}),
+    };
+  }
+  return {
+    prompt: [...contextSections, userPrompt].join("\n\n"),
+    ...(isResumedSession && freshContextSections.length > 0
+      ? { freshSessionPrompt: [...freshContextSections, userPrompt].join("\n\n") }
+      : {}),
+  };
+};
+
 export const wrapPromptForThread = (input: {
   readonly db: Database;
   readonly thread: Thread;
   readonly userPrompt: string;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
+  readonly providerKind?: ProviderKind | undefined;
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot } = input;
+  const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
+  const useSystemAppend = effectiveKind === "antigravity";
   const agent = readAgentByPrimaryThreadId(db, thread.id);
   const resolvedTiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
     projectId: thread.projectId,
@@ -330,24 +374,27 @@ export const wrapPromptForThread = (input: {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
     const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id) ?? undefined;
     const threadDelta = assembleThreadDelta(db, thread.id);
-    const childContext = activeDelegation ? formatChildDelegationContext(activeDelegation) : "";
-    const sections = [
+    const childContext = activeDelegation
+      ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
+      : "";
+    const ctxSections = [
       ...(isFreshProviderSession && childContext.length > 0 ? [childContext] : []),
       ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : []),
       ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
-      effectiveUserPrompt,
     ];
-    const freshSections = [
+    const freshCtxSections = [
       ...(childContext.length > 0 ? [childContext] : []),
       ...(handoff.length > 0 ? [handoff] : []),
       ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
-      effectiveUserPrompt,
     ];
     return {
-      prompt: sections.join("\n\n"),
-      ...(isResumedSession && freshSections.length > 1
-        ? { freshSessionPrompt: freshSections.join("\n\n") }
-        : {}),
+      ...packSections(
+        useSystemAppend,
+        ctxSections,
+        freshCtxSections,
+        effectiveUserPrompt,
+        isResumedSession,
+      ),
       ...(agentId ? { agentId } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
       pendingNotifiedDelegationIds: threadDelta.surfacedDelegations.map((d) => d.id),
@@ -359,29 +406,31 @@ export const wrapPromptForThread = (input: {
     db,
     agent,
     apiBaseUrl,
+    includeRestBridge: !useSystemAppend,
   });
   const profileHash = computeAgentContextHash(stable);
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
-  const sections = [
+  const ctxSections = [
     ...(needsFullContext
       ? [stable, ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : [])]
       : []),
     ...(delta.header.length > 0 ? [delta.header] : []),
-    effectiveUserPrompt,
   ];
-  const freshSessionPrompt = isResumedSession
-    ? [
-        stable,
-        ...(handoff.length > 0 ? [handoff] : []),
-        ...(delta.header.length > 0 ? [delta.header] : []),
-        effectiveUserPrompt,
-      ].join("\n\n")
-    : undefined;
+  const freshCtxSections = [
+    stable,
+    ...(handoff.length > 0 ? [handoff] : []),
+    ...(delta.header.length > 0 ? [delta.header] : []),
+  ];
   return {
-    prompt: sections.join("\n\n"),
-    ...(freshSessionPrompt !== undefined ? { freshSessionPrompt } : {}),
+    ...packSections(
+      useSystemAppend,
+      ctxSections,
+      freshCtxSections,
+      effectiveUserPrompt,
+      isResumedSession,
+    ),
     agentId: agent.id,
     ...(needsFullContext ? { pendingContextHash: profileHash } : {}),
     pendingNotifiedDelegationIds: delta.surfacedDelegations.map((d) => d.id),

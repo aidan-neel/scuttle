@@ -82,6 +82,7 @@ const runGit = (
         stdout: "pipe",
         stderr: "pipe",
         env,
+        windowsHide: true,
       });
       const timer = setTimeout(() => proc.kill(), 30_000);
       const [stdout, stderr, exitCode] = await Promise.all([

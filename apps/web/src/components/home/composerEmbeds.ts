@@ -79,7 +79,7 @@ export interface FileBadge {
 }
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i;
-const INLINE_SKILL_RE = /(^|\s)(\/(?:scuttle|skuttle):([a-z0-9][a-z0-9-]*))\s$/i;
+const INLINE_SKILL_RE = /(^|\s)((?:\/(?:(?:scuttle|skuttle):)?|\$)([a-z0-9][a-z0-9-]*))\s$/i;
 const MAX_TEXT_BYTES = 256_000;
 export const MAX_BATCH_FILES = 6;
 const SNIPPET_MIN_LINES = 15;

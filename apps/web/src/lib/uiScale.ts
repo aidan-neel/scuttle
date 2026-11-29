@@ -1,4 +1,4 @@
-const DEFAULT_ROOT_FONT_SIZE_PX = 17.6;
+const DEFAULT_ROOT_FONT_SIZE_PX = 16;
 
 export const getRootFontSizePx = (): number => {
   if (typeof document === "undefined" || typeof getComputedStyle === "undefined") {

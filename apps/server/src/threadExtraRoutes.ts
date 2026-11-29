@@ -1,6 +1,7 @@
 import {
   EditQueuedTurnInput,
   ModelPerfQueryInput,
+  PerformanceSettings,
   RateModelRunInput,
   RewindThreadInput,
 } from "@scuttle/contracts";
@@ -110,6 +111,20 @@ export const handleThreadExtraApiRequest = (
           Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
         ),
       );
+    }
+
+    if (pathname === "/api/performance/settings") {
+      const perf = yield* ModelPerformanceService.ModelPerformanceService;
+      if (method === "GET") {
+        return Response.json(yield* perf.getSettings());
+      }
+      if (method === "PUT" || method === "PATCH") {
+        return yield* readAndDecode(request, PerformanceSettings).pipe(
+          Effect.flatMap((input) => perf.setTrackingEnabled(input.trackingEnabled)),
+          Effect.map((settings) => Response.json(settings)),
+          Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+        );
+      }
     }
 
     if (method === "GET" && pathname === "/api/performance") {

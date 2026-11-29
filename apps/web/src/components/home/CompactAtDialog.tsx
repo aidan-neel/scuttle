@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import { type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -9,6 +10,8 @@ import {
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { cn } from "@/lib/utils";
 import { formatTokens, parseCompactAtInput } from "./contextUsage.ts";
 
 interface CompactAtDialogProps {
@@ -21,6 +24,26 @@ interface CompactAtDialogProps {
   readonly supportsThreadScope: boolean;
   readonly onSaveThread: (tokens: number | null) => Promise<void> | void;
   readonly onSaveDefault: (tokens: number) => Promise<void> | void;
+  readonly onSaved?: (() => void) | undefined;
+}
+
+export type CompactAtAction = "save" | "default" | "reset";
+
+export const SAVED_CONFIRM_MS = 800;
+
+const SAVED_LABEL: Record<CompactAtAction, string> = {
+  save: "Saved",
+  default: "Saved as default",
+  reset: "Reset",
+};
+
+function SavedMark({ action }: { readonly action: CompactAtAction }) {
+  return (
+    <>
+      <Icon icon={CheckIcon} className="motion-safe:animate-check-pop" />
+      {SAVED_LABEL[action]}
+    </>
+  );
 }
 
 const formatExactTokens = (tokens: number) => Math.round(tokens).toLocaleString("en-US");
@@ -34,15 +57,26 @@ function CompactAtForm({
   supportsThreadScope,
   onSaveThread,
   onSaveDefault,
+  onLockChange,
   onClose,
-}: Omit<CompactAtDialogProps, "open" | "onOpenChange"> & {
+}: Omit<CompactAtDialogProps, "open" | "onOpenChange" | "onSaved"> & {
   readonly inputRef: RefObject<HTMLInputElement | null>;
-  readonly onClose: () => void;
+  readonly onLockChange: (locked: boolean) => void;
+  readonly onClose: (saved: boolean) => void;
 }) {
   const inputId = useId();
   const [draft, setDraft] = useState(() => formatExactTokens(currentTokens));
-  const [busy, setBusy] = useState<"save" | "default" | "reset" | null>(null);
+  const [busy, setBusy] = useState<CompactAtAction | null>(null);
+  const [saved, setSaved] = useState<CompactAtAction | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const locked = busy !== null || saved !== null;
+  const finish = useEffectEvent(() => onClose(true));
+
+  useEffect(() => {
+    if (saved === null) return;
+    const timer = window.setTimeout(finish, SAVED_CONFIRM_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
 
   const parsed = parseCompactAtInput(draft, windowTokens);
   const valid = parsed !== null;
@@ -50,19 +84,19 @@ function CompactAtForm({
     parsed !== null && windowTokens > 0 ? Math.round((parsed / windowTokens) * 100) : null;
   const canReset = hasThreadOverride || (parsed !== null && parsed !== defaultTokens);
 
-  const runAction = async (
-    kind: "save" | "default" | "reset",
-    action: () => Promise<void> | void,
-  ) => {
-    if (busy !== null) return;
+  const runAction = async (kind: CompactAtAction, action: () => Promise<void> | void) => {
+    if (locked) return;
     setBusy(kind);
     setError(null);
+    onLockChange(true);
     try {
       await action();
-      onClose();
+      setBusy(null);
+      setSaved(kind);
     } catch (cause) {
       setError(describeApiError(cause, "Could not update compaction threshold."));
       setBusy(null);
+      onLockChange(false);
     }
   };
 
@@ -104,7 +138,7 @@ function CompactAtForm({
       <DialogCloseButton />
 
       <div className="px-5 pt-5 pb-4">
-        <Dialog.Title className="pr-7 text-title font-semibold tracking-[-0.01em] text-fg">
+        <Dialog.Title className="pr-7 font-display text-title font-medium tracking-[-0.01em] text-fg">
           {supportsThreadScope ? "Compact at (this thread)" : "Compact at"}
         </Dialog.Title>
         <Dialog.Description className="mt-1 text-label text-fg-muted">
@@ -157,19 +191,22 @@ function CompactAtForm({
       <DialogFooter>
         <button
           type="button"
-          disabled={!canReset || busy !== null}
+          disabled={saved !== "reset" && (!canReset || locked)}
           onClick={handleReset}
-          className="mr-auto cursor-pointer rounded-chip px-1 py-1 text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40"
+          className={cn(
+            "mr-auto inline-flex cursor-pointer items-center gap-1 rounded-chip px-1 py-1 text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5",
+            saved === "reset" && "pointer-events-none text-fg",
+          )}
         >
-          Reset to default
+          {saved === "reset" ? <SavedMark action="reset" /> : "Reset to default"}
         </button>
 
         <Button
           type="button"
           variant="ghost"
           size="dialog"
-          disabled={busy !== null}
-          onClick={onClose}
+          disabled={locked}
+          onClick={() => onClose(false)}
         >
           Cancel
         </Button>
@@ -179,11 +216,12 @@ function CompactAtForm({
             type="button"
             variant="secondary"
             size="dialog"
-            disabled={!valid || busy !== null}
+            disabled={saved !== "default" && (!valid || locked)}
             onClick={handleSaveDefault}
+            className={cn(saved === "default" && "pointer-events-none")}
           >
             {busy === "default" && <DotSpinner variant="working" label="Saving default" />}
-            Save as my default
+            {saved === "default" ? <SavedMark action="default" /> : "Save as my default"}
           </Button>
         )}
 
@@ -191,28 +229,43 @@ function CompactAtForm({
           type="submit"
           variant="primary"
           size="dialog"
-          disabled={!valid || busy !== null}
-          className="px-3.5"
+          disabled={saved !== "save" && (!valid || locked)}
+          className={cn("px-3.5", saved === "save" && "pointer-events-none")}
         >
           {busy === "save" && <DotSpinner variant="working" label="Saving" />}
-          Save
+          {saved === "save" ? <SavedMark action="save" /> : "Save"}
         </Button>
       </DialogFooter>
     </form>
   );
 }
 
-export function CompactAtDialog({ open, onOpenChange, ...props }: CompactAtDialogProps) {
+export function CompactAtDialog({ open, onOpenChange, onSaved, ...props }: CompactAtDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const lockedRef = useRef(false);
 
   return (
     <DialogShell
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next && lockedRef.current) return;
+        onOpenChange(next);
+      }}
       initialFocus={inputRef}
       className="top-[20vh] w-[min(28.75rem,calc(100vw-2rem))]"
     >
-      <CompactAtForm {...props} inputRef={inputRef} onClose={() => onOpenChange(false)} />
+      <CompactAtForm
+        {...props}
+        inputRef={inputRef}
+        onLockChange={(locked) => {
+          lockedRef.current = locked;
+        }}
+        onClose={(saved) => {
+          lockedRef.current = false;
+          onOpenChange(false);
+          if (saved) onSaved?.();
+        }}
+      />
     </DialogShell>
   );
 }
