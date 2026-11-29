@@ -31,19 +31,28 @@ import {
   type PrReadInput,
   PrSnapshot,
   PrWatch,
+  Project,
+  type RemoveWorktreeInput,
   ScheduledTask,
   ScheduledTaskRun,
   type SetDesignTextInput,
   TestExternalMcpServerResult,
   ThreadSearchResponse,
+  ThreadWorktreeStatus,
   type UpdateDesignArtboardInput,
   type UpdateDesignCommentInput,
   type UpdateDesignSelectionInput,
   type UpdateDesignStylesInput,
   type UpdateExternalMcpServerInput,
+  type UpdateProjectInput,
   type UpdateScheduledTaskInput,
+  type UpdateWorktreeSettingsInput,
   type UpsertDesignTokensInput,
   type WatchPrInput,
+  type WorktreeHandoffInput,
+  WorktreeHandoffResult,
+  WorktreeInfo,
+  WorktreeSettings,
   type WriteDesignHtmlInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
@@ -77,6 +86,11 @@ const decMcpServer = Schema.decodeUnknownEffect(ExternalMcpServer);
 const decMcpTest = Schema.decodeUnknownEffect(TestExternalMcpServerResult);
 const decThreadSearch = Schema.decodeUnknownEffect(ThreadSearchResponse);
 const decUnknown = Schema.decodeUnknownEffect(Schema.Unknown);
+const decWorktrees = Schema.decodeUnknownEffect(Schema.Array(WorktreeInfo));
+const decWorktreeStatus = Schema.decodeUnknownEffect(ThreadWorktreeStatus);
+const decHandoff = Schema.decodeUnknownEffect(WorktreeHandoffResult);
+const decWorktreeSettings = Schema.decodeUnknownEffect(WorktreeSettings);
+const decProject = Schema.decodeUnknownEffect(Project);
 
 const patchJson = (body: unknown): RequestInit => ({
   method: "PATCH",
@@ -200,6 +214,19 @@ export interface ScuttlePlatformApi {
   ) => Promise<ExternalMcpServer>;
   readonly deleteMcpServer: (serverId: string) => Promise<void>;
   readonly testMcpServer: (serverId: string) => Promise<TestExternalMcpServerResult>;
+
+  readonly listProjectWorktrees: (projectId: string) => Promise<ReadonlyArray<WorktreeInfo>>;
+  readonly removeProjectWorktree: (projectId: string, input: RemoveWorktreeInput) => Promise<void>;
+  readonly getThreadWorktreeStatus: (threadId: string) => Promise<ThreadWorktreeStatus>;
+  readonly handoffThreadWorktree: (
+    threadId: string,
+    input: WorktreeHandoffInput,
+  ) => Promise<WorktreeHandoffResult>;
+  readonly getWorktreeSettings: () => Promise<WorktreeSettings>;
+  readonly updateWorktreeSettings: (
+    input: UpdateWorktreeSettingsInput,
+  ) => Promise<WorktreeSettings>;
+  readonly updateProject: (projectId: string, input: UpdateProjectInput) => Promise<Project>;
 }
 
 export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
@@ -347,5 +374,22 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
     deleteMcpServer: (serverId) => empty(`/api/mcp-servers/${enc(serverId)}`, { method: "DELETE" }),
     testMcpServer: (serverId) =>
       json(`/api/mcp-servers/${enc(serverId)}/test`, postJson(), decMcpTest),
+
+    listProjectWorktrees: (projectId) =>
+      json(`/api/projects/${enc(projectId)}/worktrees`, undefined, decWorktrees),
+    removeProjectWorktree: (projectId, input) =>
+      empty(`/api/projects/${enc(projectId)}/worktrees`, {
+        method: "DELETE",
+        body: JSON.stringify(input),
+      }),
+    getThreadWorktreeStatus: (threadId) =>
+      json(`/api/threads/${enc(threadId)}/worktree`, undefined, decWorktreeStatus),
+    handoffThreadWorktree: (threadId, input) =>
+      json(`/api/threads/${enc(threadId)}/worktree/handoff`, postJson(input), decHandoff),
+    getWorktreeSettings: () => json("/api/worktree-settings", undefined, decWorktreeSettings),
+    updateWorktreeSettings: (input) =>
+      json("/api/worktree-settings", patchJson(input), decWorktreeSettings),
+    updateProject: (projectId, input) =>
+      json(`/api/projects/${enc(projectId)}`, patchJson(input), decProject),
   };
 };

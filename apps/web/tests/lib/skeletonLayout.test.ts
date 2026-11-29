@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   DEFAULT_SIDEBAR_SKELETON_HINTS,
   normalizeSidebarSkeletonHints,
+  repeatSamples,
   SKULLET_FAST_LOAD_MS,
   SKULLET_REVEAL,
 } from "../../src/lib/skeletonLayout.ts";
@@ -45,17 +46,23 @@ describe("normalizeSidebarSkeletonHints", () => {
   it("clamps counts and preserves valid booleans", () => {
     expect(
       normalizeSidebarSkeletonHints({
-        pinnedAgents: 99,
+        pinnedAgents: 9999,
         unpinnedAgents: -4,
         openThreads: 25,
         hasSettled: true,
       }),
     ).toEqual({
-      pinnedAgents: 8,
+      pinnedAgents: 200,
       unpinnedAgents: 0,
-      openThreads: 10,
+      openThreads: 25,
       hasSettled: true,
     });
+  });
+
+  it("remembers more rows than there are samples when the sidebar is crowded", () => {
+    const hints = { pinnedAgents: 9, unpinnedAgents: 11, openThreads: 13, hasSettled: false };
+
+    expect(normalizeSidebarSkeletonHints(hints)).toEqual(hints);
   });
 
   it("accepts zero agents and zero threads once workspace has loaded empty", () => {
@@ -72,5 +79,16 @@ describe("normalizeSidebarSkeletonHints", () => {
       openThreads: 0,
       hasSettled: false,
     });
+  });
+});
+
+describe("repeatSamples", () => {
+  it("repeats the samples when more rows are asked for than exist", () => {
+    expect(repeatSamples(["a", "b", "c"], 7)).toEqual(["a", "b", "c", "a", "b", "c", "a"]);
+  });
+
+  it("returns nothing when there are no samples or no rows", () => {
+    expect(repeatSamples([], 3)).toEqual([]);
+    expect(repeatSamples(["a"], 0)).toEqual([]);
   });
 });

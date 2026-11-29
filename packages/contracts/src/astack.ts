@@ -151,35 +151,37 @@ export const resolveEffectiveModelTiers = (
 const formatSelection = (sel: ModelSelection): string =>
   `${sel.providerId}/${sel.model}${sel.effort ? ` effort=${sel.effort}` : ""}`;
 
-export const resolveModelForRole = (
+export const resolveSlotForRole = (
   resolved: ResolvedModelTiers,
   role: string,
-): ModelSelection | undefined => {
+): ResolvedSlot<ModelSelection> | undefined => {
+  const { sizes, panel } = resolved;
+  const first = (...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>) =>
+    slots.find((slot) => slot.value !== undefined);
   switch (role) {
     case "nano":
-      return resolved.sizes.nano.value;
     case "small":
-      return resolved.sizes.small.value;
     case "medium":
-      return resolved.sizes.medium.value;
     case "large":
-      return resolved.sizes.large.value;
     case "xlarge":
-      return resolved.sizes.xlarge.value;
     case "max":
-      return resolved.sizes.max.value;
     case "design":
-      return resolved.sizes.design.value;
+      return first(sizes[role]);
     case "fast":
-      return resolved.sizes.nano.value ?? resolved.sizes.small.value;
+      return first(sizes.nano, sizes.small);
     case "workhorse":
-      return resolved.sizes.medium.value ?? resolved.sizes.small.value;
+      return first(sizes.medium, sizes.small);
     case "review":
-      return resolved.panel.value?.[0] ?? resolved.sizes.large.value;
+      return first({ value: panel.value?.[0], source: panel.source }, sizes.large);
     default:
       return undefined;
   }
 };
+
+export const resolveModelForRole = (
+  resolved: ResolvedModelTiers,
+  role: string,
+): ModelSelection | undefined => resolveSlotForRole(resolved, role)?.value;
 
 export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string => {
   const lines: string[] = [];

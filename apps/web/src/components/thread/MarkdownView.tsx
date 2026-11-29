@@ -1,5 +1,5 @@
 import { Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
-import { marked, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
 import { useReducedMotion } from "motion/react";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTheme } from "@/components/settings/preferences.ts";
@@ -13,6 +13,7 @@ import {
   lexStreamingMarkdown,
   type MarkdownStreamCache,
 } from "./markdownStream.ts";
+import { lexMarkdown } from "./markdownLex.ts";
 
 const MIN_CHARS_PER_SECOND = 90;
 const CATCHUP_PER_SECOND = 7;
@@ -395,10 +396,12 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
 
 const StaticMarkdownBody = memo(function StaticMarkdownBody({
   content,
+  softWrapped,
 }: {
   readonly content: string;
+  readonly softWrapped: boolean;
 }) {
-  const tokens = marked.lexer(content);
+  const tokens = lexMarkdown(content, softWrapped);
   return (
     <div className="text-[0.875rem] leading-[1.62] text-fg">
       {tokens.map((token, idx) =>
@@ -413,15 +416,18 @@ const StaticMarkdownBody = memo(function StaticMarkdownBody({
 interface MarkdownViewProps {
   readonly content: string;
   readonly streaming?: boolean;
+  /** Hard-wrapped documents: a single newline is a space instead of a line break. */
+  readonly softWrapped?: boolean;
 }
 
 export const MarkdownView = memo(function MarkdownView({
   content,
   streaming = false,
+  softWrapped = false,
 }: MarkdownViewProps) {
   return streaming ? (
     <StreamingMarkdownBody content={content} />
   ) : (
-    <StaticMarkdownBody content={content} />
+    <StaticMarkdownBody content={content} softWrapped={softWrapped} />
   );
 });

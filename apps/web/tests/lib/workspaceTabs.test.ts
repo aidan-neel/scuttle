@@ -8,11 +8,30 @@ import {
   tabFromPathname,
   tabKey,
   tabPath,
+  threadTabIds,
   upsertOpenTab,
   type WorkspaceTab,
 } from "../../src/lib/workspaceTabs.ts";
 
 describe("workspaceTabs", () => {
+  it("gives an agent's primary thread no thread tab of its own", () => {
+    const ids = threadTabIds(
+      [{ id: "captain" }, { id: "worker" }],
+      [{ primaryThreadId: "captain" }],
+    );
+    expect([...ids]).toEqual(["worker"]);
+    expect(
+      pruneOpenTabs(
+        [
+          { kind: "agent", agentId: "ag-1" },
+          { kind: "thread", threadId: "captain" },
+        ],
+        new Set(["ag-1"]),
+        ids,
+      ),
+    ).toEqual([{ kind: "agent", agentId: "ag-1" }]);
+  });
+
   it("parses agent and thread paths and ignores unrelated routes", () => {
     expect(tabFromPathname("/agents/ag-1")).toEqual({ kind: "agent", agentId: "ag-1" });
     expect(tabFromPathname("/threads/th-2")).toEqual({ kind: "thread", threadId: "th-2" });

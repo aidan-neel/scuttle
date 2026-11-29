@@ -30,9 +30,11 @@ import * as PrWatchService from "./services/PrWatchService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 import * as UsageService from "./services/UsageService.ts";
+import * as WorktreeService from "./services/WorktreeService.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
@@ -100,7 +102,13 @@ export const makeAppLayer = (
     Layer.provide(gitLayer),
     Layer.provide(eventBusLayer),
   );
+  const worktreeLayer = WorktreeService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(projectLayer),
+  );
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(worktreeLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
@@ -109,6 +117,12 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
     Layer.provide(checkpointLayer),
     Layer.provide(modelPerformanceLayer),
+  );
+  const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(
+    Layer.provide(sqliteLayer),
+    Layer.provide(projectLayer),
+    Layer.provide(threadLayer),
+    Layer.provide(worktreeLayer),
   );
   const gitForgeLayer = GitForgeService.layer(forgeOptions).pipe(
     Layer.provide(sqliteLayer),
@@ -189,6 +203,8 @@ export const makeAppLayer = (
     providerLayer,
     projectLayer,
     threadLayer,
+    worktreeLayer,
+    threadWorktreeLayer,
     gitForgeLayer,
     agentLayer,
     previewLayer,

@@ -6,7 +6,6 @@ import type {
   AgentDelegationQuestion,
   AgentIssue,
   AgentMemory,
-  AgentModelRole,
   ModelSelection,
   ProviderSnapshot,
 } from "@scuttle/contracts";
@@ -14,6 +13,8 @@ import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import { allowsUnattendedAntigravity } from "../../providers/antigravityPolicy.ts";
 import { AGENT_VOICE_GUIDELINES, buildAgentContextBlock } from "./agentContext.ts";
+import { formatDelegationMention } from "./agentWorkStore.ts";
+import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 
 export { AGENT_VOICE_GUIDELINES, buildAgentContextBlock };
 
@@ -89,7 +90,7 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
    - Default Scuttle skills are vendored at \`$SCUTTLE_SKILLS_DIR/skills/<name>/SKILL.md\` and invoked via \`/scuttle:<name>\` (for example \`/scuttle:go\`, \`/scuttle:design\`, \`/scuttle:council\`).
 6. **E2E PR Workflow**:
    - Prefer \`worktree\` runtime so each PR task works on an isolated branch.
-   - Implement cleanly, run tests/lint/typecheck, commit with clear messages, push, and open a ready-for-review PR.
+   - Implement cleanly, run tests/lint/typecheck, commit with clear messages, push, and open a PR (a draft only when asked).
    - Link the PR inline as \`[#123](https://...)\` with a one-line verification result; include logs only when something failed.
 7. **Worker Bounce-Back**:
    - Delegated workers may ask you mid-turn when they hit unexpected failures, weird test errors, missing context, or plan conflicts.
@@ -102,15 +103,15 @@ export const buildDelegationBrief = (input: {
   readonly agent: Agent;
   readonly delegationId: AgentDelegationId | string;
   readonly maxBounces: number;
-  readonly role: AgentModelRole;
   readonly kind: AgentDelegationKind;
   readonly title: string;
   readonly brief: string;
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
   readonly issue?: AgentIssue | null;
+  readonly isWorktree?: boolean;
 }): string => {
   const sections: string[] = [
-    `You are a delegated **${input.role}** worker for Agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
+    `You are a delegated worker for Agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",
@@ -127,6 +128,7 @@ export const buildDelegationBrief = (input: {
         ? [`Description: ${input.issue.description}`]
         : []),
       ...(input.issue.externalUrl ? [`URL: ${input.issue.externalUrl}`] : []),
+      "Scuttle moves this issue's state as your task runs and your parent handles its updates, so don't update it or report on its status.",
     );
   }
 
@@ -140,21 +142,17 @@ export const buildDelegationBrief = (input: {
     );
   }
 
-  if (input.kind === "pr") {
-    sections.push(
-      "",
-      "## E2E PR Workflow",
-      "1. Work cleanly in this branch/worktree, make focused edits, and run the project's verification checks (tests, lint, typecheck).",
-      "2. Commit your changes with a clear commit message and push the branch.",
-      "3. Open a ready-for-review pull request (e.g. via `gh pr create` or Scuttle's git PR endpoint) and include the final PR URL and verification output in your response.",
-    );
-  }
+  sections.push(
+    ...worktreeBoundarySection(input.isWorktree === true),
+    ...prWorkflowSection(input.kind),
+  );
 
   if (input.maxBounces > 0) {
     sections.push(
       "",
       "## Asking Your Parent Agent",
       `If you hit an unexpected failure, weird test error, missing context, plan conflict, or remain stuck after 2 failed attempts, ask your parent Agent instead of retrying blindly (budget: ${input.maxBounces} question(s) max):`,
+      ASK_PARENT_TOOL_HINT,
       "```bash",
       'curl -sS --max-time 300 -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/ask" \\',
       '  -H "Content-Type: application/json" \\',
@@ -178,7 +176,7 @@ export const buildParentQuestionPrompt = (input: {
 }): string => {
   const { delegation, question } = input;
   const header = delegation
-    ? `Worker question from **${delegation.title}** (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
+    ? `Worker question from ${formatDelegationMention(delegation)} (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
     : `Worker question (delegation \`${question.delegationId}\`, bounce ${question.bounceNumber}):`;
   const lines = [
     header,
@@ -206,7 +204,7 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
     "",
     "Before writing any reply text (your reply is one final message, so finish every tool call first):",
     "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
-    '2. If the repository already has real code or conventions, save 2-4 concise high-signal memories (`POST $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/memories`, `source: "agent"`, `pinned: true` for invariants). Skip saving memories if the repo is empty.',
+    "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Skip saving memories if the repo is empty.",
     "",
     "Then reply in first person, 2-4 short sentences total (no preamble, no narration, no fluff):",
     `- Open with one tight line introducing yourself as ${agent.name} for \`${agent.projectName}\` — you coordinate worker threads, verify their PRs and CI, and only surface what needs a call.`,

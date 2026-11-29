@@ -6,6 +6,7 @@ import {
   SendTurnInput,
   SettleThreadInput,
   UpdateModelTierConfigInput,
+  UpdateProjectInput,
   UpdateThreadInput,
   UsageProviderFilter,
   UsageRange,
@@ -35,17 +36,21 @@ import type * as ModelPerformanceService from "./services/ModelPerformanceServic
 import * as ModelTierService from "./services/ModelTierService.ts";
 import type * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
+import { removeProjectCascade } from "./services/projectRemoval.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 import type * as PrWatchService from "./services/PrWatchService.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import type * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import type * as UpdateService from "./services/UpdateService.ts";
 import * as UsageService from "./services/UsageService.ts";
+import type * as WorktreeService from "./services/WorktreeService.ts";
 import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
 import { handleUpdateApiRequest } from "./updateRoutes.ts";
+import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 
 const decodeUsageRange = Schema.decodeUnknownOption(UsageRange);
 const decodeUsageProvider = Schema.decodeUnknownOption(UsageProviderFilter);
@@ -69,8 +74,10 @@ export type ApiServices =
   | SpeechService.SpeechService
   | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
+  | ThreadWorktreeService.ThreadWorktreeService
   | UpdateService.UpdateService
-  | UsageService.UsageService;
+  | UsageService.UsageService
+  | WorktreeService.WorktreeService;
 
 const decodeAttachmentHeaderName = (raw: string | null): string => {
   if (!raw) return "attachment";
@@ -133,6 +140,9 @@ export const handleApiRequest = (
 
     const gitResponse = yield* handleGitApiRequest(request, url);
     if (gitResponse !== null) return gitResponse;
+
+    const worktreeResponse = yield* handleWorktreeApiRequest(request, url);
+    if (worktreeResponse !== null) return worktreeResponse;
 
     const threadExtraResponse = yield* handleThreadExtraApiRequest(request, url);
     if (threadExtraResponse !== null) return threadExtraResponse;
@@ -326,9 +336,17 @@ export const handleApiRequest = (
     }
 
     const projectById = matchRoute(pathname, /^\/api\/projects\/([^/]+)$/);
-    if (method === "DELETE" && projectById !== null) {
+    if (method === "PATCH" && projectById !== null) {
       const projectService = yield* ProjectService.ProjectService;
-      return yield* projectService.remove(ProjectId.make(projectById[0]!)).pipe(
+      return yield* readAndDecode(request, UpdateProjectInput).pipe(
+        Effect.flatMap((input) => projectService.update(ProjectId.make(projectById[0]!), input)),
+        Effect.map((project) => Response.json(project)),
+        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      );
+    }
+
+    if (method === "DELETE" && projectById !== null) {
+      return yield* removeProjectCascade(ProjectId.make(projectById[0]!)).pipe(
         Effect.map(() => new Response(null, { status: 204 })),
         Effect.catch((err) => Effect.succeed(jsonError(err.message, 404))),
       );

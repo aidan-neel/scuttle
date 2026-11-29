@@ -31,6 +31,8 @@ import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
+import { WorktreeLocationPopover } from "./WorktreeLocationPopover.tsx";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
 
@@ -154,8 +156,11 @@ export interface ComposerStatus {
   readonly branches?: ReadonlyArray<GitBranchInfo>;
   readonly busy?: boolean;
   readonly disabled?: boolean;
+  readonly gitRepo?: boolean;
   readonly onRuntimeChange?: (runtime: ThreadRuntime) => void;
   readonly onBranchChange?: (branch: string) => void;
+  readonly location?: ThreadLocationControl;
+  readonly locationSlot?: ReactNode;
 }
 
 const RUNTIME_LABEL: Record<ThreadRuntime, string> = { local: "Local", worktree: "Worktree" };
@@ -196,7 +201,24 @@ export function ComposerBottomBar({
         <div className="flex min-w-0 items-center gap-0.5">
           {project && <ProjectPicker project={project} side="top" />}
 
+          {status?.gitRepo === false && (
+            <span
+              title="Not a Git repository: threads run directly in this folder."
+              className="inline-flex h-6 shrink-0 items-center gap-1 px-1.5 text-label text-fg-muted"
+            >
+              <Icon icon={MonitorIcon} className="size-[0.8125rem] shrink-0" />
+              <span>Local folder</span>
+            </span>
+          )}
+          {status?.gitRepo !== false && status?.locationSlot}
+          {status?.gitRepo !== false && status?.location !== undefined && (
+            <WorktreeLocationPopover control={status.location} />
+          )}
+
           {status &&
+            status.gitRepo !== false &&
+            status.locationSlot === undefined &&
+            status.location === undefined &&
             (status.onRuntimeChange ? (
               <Picker
                 label="Runtime"
@@ -218,7 +240,10 @@ export function ComposerBottomBar({
             ))}
 
           {status &&
+            status.gitRepo !== false &&
             branch !== undefined &&
+            status.locationSlot === undefined &&
+            !(status.location !== undefined && status.runtime === "worktree") &&
             (status.onBranchChange ? (
               <BranchPicker
                 side="top"
@@ -242,7 +267,7 @@ export function ComposerBottomBar({
 
       <span className="min-w-2 flex-1" />
 
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="ml-auto flex min-w-0 items-center gap-1">
         <ModelPicker
           providers={providers}
           selection={modelSelection}

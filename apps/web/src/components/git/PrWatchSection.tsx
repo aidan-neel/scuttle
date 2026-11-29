@@ -18,6 +18,7 @@ import { formatAgo, upsertById } from "@/components/settings/schedulesModel.ts";
 import { type Feedback, FeedbackLine, GitInput } from "./fields.tsx";
 import { openExternalUrl } from "./gitApi.ts";
 import { CiLogsDialog } from "./PrCiLogsDialog.tsx";
+import { type WatchTone, watchTone } from "./prWatchTone.ts";
 
 const UNTIL_OPTIONS: ReadonlyArray<PickerOption<PrWatchUntil>> = [
   { value: "checks", label: "Until checks" },
@@ -26,12 +27,11 @@ const UNTIL_OPTIONS: ReadonlyArray<PickerOption<PrWatchUntil>> = [
 
 const PASTE_URL = "url";
 
-type WatchTone = "passed" | "failed" | "pending" | "merged" | "closed" | "unknown";
-
 const TONE: Record<WatchTone, { readonly dot: string; readonly label: string }> = {
   passed: { dot: "bg-success", label: "Checks passing" },
   failed: { dot: "bg-danger", label: "Checks failing" },
   pending: { dot: "bg-warning", label: "Checks running" },
+  none: { dot: "bg-fg-faint", label: "No checks" },
   merged: { dot: "bg-primary", label: "Merged" },
   closed: { dot: "bg-fg-faint", label: "Closed" },
   unknown: { dot: "bg-fg-faint", label: "Not checked yet" },
@@ -42,15 +42,6 @@ const COUNTERS = [
   ["failedChecks", "✕", "text-danger"],
   ["pendingChecks", "●", "text-warning"],
 ] as const;
-
-const watchTone = (watch: PrWatch): WatchTone => {
-  const snapshot = watch.lastSnapshot;
-  if (snapshot === undefined) return "unknown";
-  if (snapshot.state !== "open") return snapshot.state;
-  if (snapshot.failedChecks > 0) return "failed";
-  if (snapshot.pendingChecks > 0) return "pending";
-  return "passed";
-};
 
 const refPrefix = (forge: ForgeKind) => (forge === "gitlab" ? "!" : "#");
 

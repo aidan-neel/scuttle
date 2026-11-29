@@ -50,7 +50,7 @@
   --color-canvas-edge: oklch(100% 0 0 / 8.5%);
   --color-fg: oklch(94.1% 0.0013 286.4);
   --color-fg-secondary: color-mix(in oklch, var(--color-fg) 78%, var(--color-canvas));
-  --color-fg-muted: color-mix(in oklch, var(--color-fg) 56%, var(--color-canvas));
+  --color-fg-muted: color-mix(in oklch, var(--color-fg) 61%, var(--color-canvas));
   --color-fg-faint: color-mix(in oklch, var(--color-fg) 36%, var(--color-canvas));
   --color-primary: oklch(58% 0.213 267.8);
   --color-primary-top: oklch(61.5% 0.205 267.8);
@@ -59,6 +59,8 @@
   --color-warning: oklch(78% 0.14 82);
   --color-danger: oklch(66% 0.18 25);
   --color-input: oklch(70% 0.15 267.8);
+  --color-merged: oklch(74% 0.13 300);
+  --color-bubble: var(--color-raised);
   --color-claude: #d97757;
   --color-avatar: #3a2a5c;
   --color-on-avatar: #d4c4f5;

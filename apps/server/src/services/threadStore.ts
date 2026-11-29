@@ -410,6 +410,39 @@ export const insertThreadRow = (
   return readThreadById(db, input.id);
 };
 
+export const readThreadActiveRuntime = (
+  db: Database,
+  threadId: string,
+): Thread["runtime"] | null => {
+  const row = db
+    .query<{ readonly active_runtime: string | null }, [string]>(
+      "SELECT active_runtime FROM threads WHERE id = ?",
+    )
+    .get(threadId);
+  return lookupEnum(THREAD_RUNTIMES, row?.active_runtime) ?? null;
+};
+
+export const readSessionModelSelection = (
+  db: Database,
+  thread: Thread,
+): Thread["modelSelection"] | null => {
+  const row = db
+    .query<{ readonly model_selection_json: string }, [string, number]>(
+      "SELECT model_selection_json FROM turns WHERE thread_id = ? AND session_epoch = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .get(thread.id, thread.sessionEpoch ?? 0);
+  return row ? parseModelSelection(row.model_selection_json, thread.modelSelection) : null;
+};
+
+export const renameThreadRow = (db: Database, threadId: string, title: string): Thread | null => {
+  db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(
+    title,
+    new Date().toISOString(),
+    threadId,
+  );
+  return readThreadById(db, threadId);
+};
+
 export const updateThreadRow = (
   db: Database,
   input: {
@@ -424,18 +457,20 @@ export const updateThreadRow = (
     readonly interactionMode: Thread["interactionMode"];
     readonly providerSessionId: string | null;
     readonly compactAtTokens: number | null;
+    readonly activeRuntime: Thread["runtime"] | null;
     readonly now: string;
   },
 ): Thread | null => {
   db.query(
     `UPDATE threads
-     SET title = ?, runtime = ?, branch = ?, worktree_path = ?, cwd = ?,
+     SET title = ?, runtime = ?, active_runtime = ?, branch = ?, worktree_path = ?, cwd = ?,
          provider_id = ?, provider_kind = ?, model = ?, effort = ?,
          runtime_mode = ?, interaction_mode = ?, provider_session_id = ?, compact_at_tokens = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     input.title,
     input.runtime,
+    input.activeRuntime,
     input.branch,
     input.worktreePath,
     input.cwd,

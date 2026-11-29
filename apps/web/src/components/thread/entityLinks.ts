@@ -16,7 +16,8 @@ export interface ThreadRef {
 
 export interface IssueRef {
   readonly kind: "issue";
-  readonly key: string;
+  readonly key: string | null;
+  readonly issueId?: string;
 }
 
 export type EntityRef = PrRef | ThreadRef | IssueRef;
@@ -26,6 +27,7 @@ export type TextSegment =
   | { readonly kind: "entity"; readonly ref: EntityRef; readonly text: string };
 
 const THREAD_SCHEME = "scuttle-thread://";
+const ISSUE_SCHEME = "scuttle-issue://";
 const THREAD_ID = /^[A-Za-z0-9_-]+$/;
 const ISSUE_KEY = /^[A-Z]{2,10}-\d+$/;
 const ISSUE_KEY_IN = /\b([A-Z]{2,10}-\d+)\b/;
@@ -33,9 +35,10 @@ const GITHUB_PR =
   /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 const GITLAB_MR =
   /^(https?:\/\/[^/\s]+)\/((?:[\w.-]+\/)+[\w.-]+)\/-\/merge_requests\/(\d+)(?:[/?#].*)?$/i;
-const TOKEN = /scuttle-thread:\/\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>]+|\b[A-Z]{2,10}-\d+\b/g;
+const TOKEN =
+  /scuttle-(?:thread|issue):\/\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>]+|\b[A-Z]{2,10}-\d+\b/g;
 const TRAILING_PUNCTUATION = /[.,;:!?'")\]]+$/;
-const ENTITY_HINT = /scuttle-thread:\/\/|https?:\/\/|\b[A-Z]{2,10}-\d/;
+const ENTITY_HINT = /scuttle-(?:thread|issue):\/\/|https?:\/\/|\b[A-Z]{2,10}-\d/;
 
 export const parsePrUrl = (url: string): PrRef | null => {
   const github = GITHUB_PR.exec(url);
@@ -65,6 +68,11 @@ export const parseThreadTarget = (href: string): ThreadRef | null => {
 };
 
 const parseIssueTarget = (href: string, label: string): IssueRef | null => {
+  if (href.startsWith(ISSUE_SCHEME)) {
+    const issueId = href.slice(ISSUE_SCHEME.length).replace(/[/?#].*$/, "");
+    if (!THREAD_ID.test(issueId)) return null;
+    return { kind: "issue", key: ISSUE_KEY_IN.exec(label)?.[1] ?? null, issueId };
+  }
   if (href !== "/issues" && !href.startsWith("/issues/") && !href.startsWith("/issues?")) {
     return null;
   }
@@ -108,7 +116,7 @@ export const hasCustomLabel = (entity: EntityRef, label: string, href: string): 
   if (text.length === 0 || text === href.trim()) return false;
   if (entity.kind === "pr") return !isGenericPrLabel(entity, text);
   if (entity.kind === "thread") return parseThreadTarget(text)?.threadId !== entity.threadId;
-  return true;
+  return text !== entity.key;
 };
 
 export const isIssueKey = (value: string): boolean => ISSUE_KEY.test(value);
@@ -125,12 +133,30 @@ const pushText = (segments: Array<TextSegment>, text: string) => {
   }
 };
 
+export type KeyResolver = (key: string) => IssueRef | ThreadRef | null;
+
+/** Issues and workers draw keys from one project counter, so a bare key names at most one. */
+export const keyResolver =
+  (
+    issues: ReadonlyArray<{ readonly key: string }>,
+    workers: ReadonlyArray<{ readonly key?: string; readonly childThreadId: string }>,
+  ): KeyResolver =>
+  (key) => {
+    if (issues.some((issue) => issue.key === key)) return { kind: "issue", key };
+    const worker = workers.find((candidate) => candidate.key === key);
+    return worker === undefined ? null : { kind: "thread", threadId: worker.childThreadId };
+  };
+
 const classifyToken = (
   raw: string,
-  isKnownIssueKey: (key: string) => boolean,
+  resolveKey: KeyResolver,
 ): { readonly ref: EntityRef; readonly text: string } | null => {
   if (raw.startsWith(THREAD_SCHEME)) {
     const ref = parseThreadTarget(raw);
+    return ref === null ? null : { ref, text: raw };
+  }
+  if (raw.startsWith(ISSUE_SCHEME)) {
+    const ref = parseIssueTarget(raw, "");
     return ref === null ? null : { ref, text: raw };
   }
   if (raw.startsWith("http")) {
@@ -138,19 +164,17 @@ const classifyToken = (
     const ref = parsePrUrl(text);
     return ref === null ? null : { ref, text };
   }
-  return isKnownIssueKey(raw) ? { ref: { kind: "issue", key: raw }, text: raw } : null;
+  const ref = resolveKey(raw);
+  return ref === null ? null : { ref, text: raw };
 };
 
-export const linkifyText = (
-  text: string,
-  isKnownIssueKey: (key: string) => boolean,
-): ReadonlyArray<TextSegment> => {
+export const linkifyText = (text: string, resolveKey: KeyResolver): ReadonlyArray<TextSegment> => {
   if (!mayContainEntity(text)) return [{ kind: "text", text }];
   const segments: Array<TextSegment> = [];
   let cursor = 0;
   for (const match of text.matchAll(TOKEN)) {
     const start = match.index;
-    const hit = classifyToken(match[0], isKnownIssueKey);
+    const hit = classifyToken(match[0], resolveKey);
     if (hit === null) continue;
     pushText(segments, text.slice(cursor, start));
     segments.push({ kind: "entity", ref: hit.ref, text: hit.text });

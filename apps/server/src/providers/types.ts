@@ -16,6 +16,9 @@ import type {
 } from "@scuttle/contracts";
 import type * as Effect from "effect/Effect";
 
+// Blocking tools such as scuttle_task_wait and scuttle_ask_user outlast the CLIs' ~60s default.
+export const SCUTTLE_MCP_TOOL_TIMEOUT_SEC = 3_900;
+
 export interface ResolvedAttachment {
   readonly id: string;
   readonly name: string;
@@ -138,12 +141,24 @@ export interface HarnessTurnInput {
   readonly emit: (event: HarnessEvent) => void;
 }
 
+export interface ModelCost {
+  readonly model: string;
+  readonly costUsd: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheCreationTokens: number;
+}
+
 export interface HarnessTurnResult {
   readonly finalText?: string;
   readonly providerSessionId?: string;
   readonly interrupted?: boolean;
   readonly costUsd?: number;
+  readonly sessionCostUsd?: number;
+  readonly sessionModelCosts?: ReadonlyArray<ModelCost>;
   readonly usage?: TurnUsage;
+  readonly turnTotals?: TurnUsage;
   readonly firstTokenMs?: number;
 }
 

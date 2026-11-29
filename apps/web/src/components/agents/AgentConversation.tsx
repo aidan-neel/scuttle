@@ -20,8 +20,8 @@ import {
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
+import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
-import { ScrollRuler } from "@/components/thread/ScrollRuler.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import {
   computeInitialVisibleStart,
@@ -38,6 +38,8 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
+import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
 
 interface AgentConversationProps {
@@ -48,6 +50,7 @@ interface AgentConversationProps {
 
 export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
   const providers = useWorkspaceSelector((s) => s.providers);
+  const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
     sendTurn,
     sendAgentTurn,
@@ -91,19 +94,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     });
   };
 
-  const handleEnsureTurnVisible = (turnIndex: number) => {
-    setVisibleWindow((prev) => {
-      const base =
-        prev.threadId === thread.id
-          ? Math.min(prev.start, turns.length)
-          : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-      if (turnIndex >= base) {
-        return prev.threadId === thread.id ? prev : { threadId: thread.id, start: base };
-      }
-      return { threadId: thread.id, start: Math.max(0, turnIndex) };
-    });
-  };
-
+  const crewByTurn = groupDelegationsByTurn(
+    turns,
+    (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
+  );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const composerId = `composer-agent-${agent.id}`;
   const queue = useQueuedTurnsTray({
@@ -114,8 +108,12 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, anchoredTurnId, anchoredTurnMinHeightPx } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const contextUsage = estimateContextUsage({
     turns,
     model: thread.modelSelection.model,
@@ -126,7 +124,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateAgent(agent.id, { runtime });
   const status = useThreadLocationControls({
     thread,
-    disabled: isRunning,
+    disabled: false,
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
@@ -190,15 +188,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
         transition={{ duration: 0.11, ease: easeOut }}
         className="relative flex min-h-0 flex-1 flex-col"
       >
-        {turns.length > 0 && (
-          <ScrollRuler
-            turns={turns}
-            scrollRef={scrollRef}
-            mountedStart={visibleStart}
-            onEnsureTurnVisible={handleEnsureTurnVisible}
-            onBeforeJump={unpin}
-          />
-        )}
         <div
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -261,6 +250,12 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               checkpoints={detail.checkpoints}
               visualizations={detail.visualizations}
               onRewind={isRunning ? undefined : rewind.requestRewind}
+              renderAfterTurn={(turnId) => {
+                const crew = crewByTurn.get(turnId);
+                return crew === undefined ? null : (
+                  <CrewLifecycleLines delegations={crew} className="-mt-5" />
+                );
+              }}
               onRespondApproval={respondApproval}
             />
           </div>
@@ -270,6 +265,12 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
 
       <div className="shrink-0 px-4 pt-0 pb-6">
         <div className="mx-auto w-full max-w-composer space-y-2">
+          {status.location?.setupFailure != null && (
+            <WorktreeSetupNotice
+              setup={status.location.setupFailure}
+              onDismiss={status.location.onDismissSetupFailure}
+            />
+          )}
           {submitError !== null && (
             <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
               {submitError}
@@ -285,6 +286,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             <Composer
               ref={composerRef}
               id={composerId}
+              draftKey={`agent:${agent.id}`}
               compact
               placeholder={`Message ${agent.name}, / for commands, @ for context`}
               providers={providers}

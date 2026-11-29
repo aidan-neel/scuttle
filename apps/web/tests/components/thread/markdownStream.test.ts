@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { marked, type Token } from "marked";
+import type { Token } from "marked";
+import { lexMarkdown } from "../../../src/components/thread/markdownLex.ts";
 import {
   createMarkdownStreamCache,
   lexStreamingMarkdown,
@@ -66,7 +67,7 @@ describe("markdownStream", () => {
     expect(settledStreamingText("Hello\nWorld")).toBe("Hello\nWorld");
   });
 
-  test("lexStreamingMarkdown matches full marked.lexer across 50+ incremental prefixes", () => {
+  test("lexStreamingMarkdown matches a full lex across 50+ incremental prefixes", () => {
     const cache = createMarkdownStreamCache();
     const stepCount = 60;
     const stepSize = Math.max(1, Math.floor(RICH_MARKDOWN.length / stepCount));
@@ -81,7 +82,7 @@ describe("markdownStream", () => {
 
     for (const prefix of prefixes) {
       const { settled, tail } = lexStreamingMarkdown(prefix, cache);
-      const expected = marked.lexer(settledStreamingText(prefix));
+      const expected = lexMarkdown(settledStreamingText(prefix));
       expect(normalizeTokens([...settled, ...tail])).toEqual(normalizeTokens(expected));
     }
 
@@ -127,7 +128,7 @@ describe("markdownStream", () => {
     expect(cache.fullFallback).toBe(true);
     expect(secondDefResult.settled).toEqual([]);
     expect(normalizeTokens(secondDefResult.tail)).toEqual(
-      normalizeTokens(marked.lexer(settledStreamingText(continuedWithDef))),
+      normalizeTokens(lexMarkdown(settledStreamingText(continuedWithDef))),
     );
   });
 
@@ -142,7 +143,7 @@ describe("markdownStream", () => {
     expect(blockquoteCache.fullFallback).toBe(true);
     expect(quoteResult.settled).toEqual([]);
     expect(normalizeTokens(quoteResult.tail)).toEqual(
-      normalizeTokens(marked.lexer(settledStreamingText(withQuoteDef))),
+      normalizeTokens(lexMarkdown(settledStreamingText(withQuoteDef))),
     );
 
     const listCache = createMarkdownStreamCache();
@@ -155,7 +156,7 @@ describe("markdownStream", () => {
     expect(listCache.fullFallback).toBe(true);
     expect(listResult.settled).toEqual([]);
     expect(normalizeTokens(listResult.tail)).toEqual(
-      normalizeTokens(marked.lexer(settledStreamingText(withListDef))),
+      normalizeTokens(lexMarkdown(settledStreamingText(withListDef))),
     );
   });
 
@@ -168,7 +169,7 @@ describe("markdownStream", () => {
     const result = lexStreamingMarkdown(replacement, cache);
     expect(cache.fullFallback).toBe(false);
     expect(normalizeTokens([...result.settled, ...result.tail])).toEqual(
-      normalizeTokens(marked.lexer(replacement)),
+      normalizeTokens(lexMarkdown(replacement)),
     );
   });
 });

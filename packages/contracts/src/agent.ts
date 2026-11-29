@@ -161,6 +161,7 @@ export const AgentIssue = Schema.Struct({
   id: AgentIssueId,
   agentId: AgentId,
   key: Schema.String,
+  link: Schema.optionalKey(Schema.String),
   title: Schema.String,
   description: Schema.String,
   state: AgentIssueState,
@@ -197,6 +198,8 @@ export const AgentDelegation = Schema.Struct({
   agentId: Schema.optionalKey(AgentId),
   parentThreadId: ThreadId,
   childThreadId: ThreadId,
+  key: Schema.optionalKey(Schema.String),
+  link: Schema.optionalKey(Schema.String),
   role: AgentModelRole,
   kind: AgentDelegationKind,
   title: Schema.String,
@@ -258,6 +261,11 @@ export const AskDelegationParentInput = Schema.Struct({
   context: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8_000))),
 });
 export type AskDelegationParentInput = typeof AskDelegationParentInput.Type;
+
+export const MessageDelegationInput = Schema.Struct({
+  message: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32_000)),
+});
+export type MessageDelegationInput = typeof MessageDelegationInput.Type;
 
 export const AgentCheckIn = Schema.Struct({
   id: AgentCheckInId,
@@ -376,8 +384,12 @@ export const DelegateAgentTaskInput = Schema.Struct({
   title: NonEmpty,
   brief: NonEmpty,
   runtime: Schema.optionalKey(ThreadRuntime),
+  branch: Schema.optionalKey(NonEmpty),
+  headBranch: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
   modelSelection: Schema.optionalKey(ModelSelection),
+  effort: Schema.optionalKey(EffortLevel),
+  helperModels: ModelSelection.fields.helperModels,
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
@@ -394,7 +406,9 @@ export const CreateThreadDelegationInput = Schema.Struct({
   model: Schema.optionalKey(NonEmpty),
   effort: Schema.optionalKey(EffortLevel),
   modelSelection: Schema.optionalKey(ModelSelection),
+  helperModels: ModelSelection.fields.helperModels,
   branch: Schema.optionalKey(NonEmpty),
+  headBranch: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(AgentIssueId),
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
@@ -407,6 +421,7 @@ export const DelegationLink = Schema.Struct({
   parentThreadId: ThreadId,
   childThreadId: ThreadId,
   status: AgentDelegationStatus,
+  key: Schema.optionalKey(Schema.String),
   title: Schema.String,
   role: AgentModelRole,
   providerId: ProviderId,

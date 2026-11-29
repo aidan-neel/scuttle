@@ -26,29 +26,8 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-
-const gitSync = (cwd: string, ...args: string[]) => {
-  const res = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  if (res.exitCode !== 0) {
-    throw new Error(`git ${args.join(" ")} failed: ${res.stderr.toString()}`);
-  }
-  return res.stdout.toString().trim();
-};
-
-const makeTempGitRepo = (rootDir: string, name: string, withCommit = true): string => {
-  const repo = NodePath.join(rootDir, name);
-  NodeFS.mkdirSync(repo, { recursive: true });
-  gitSync(repo, "init", "-q", "-b", "main");
-  gitSync(repo, "config", "user.email", "agent@example.com");
-  gitSync(repo, "config", "user.name", "Agent");
-  if (withCommit) {
-    NodeFS.writeFileSync(NodePath.join(repo, "README.md"), `# ${name}\n`);
-    gitSync(repo, "add", ".");
-    gitSync(repo, "commit", "-qm", "init");
-    gitSync(repo, "remote", "add", "origin", `https://github.com/acme/${name}.git`);
-  }
-  return repo;
-};
+import * as WorktreeService from "../../src/services/WorktreeService.ts";
+import { makeTempGitRepo } from "../support/gitRepo.ts";
 
 const waitUntil = async (
   predicate: () => boolean | Promise<boolean>,
@@ -62,15 +41,26 @@ const waitUntil = async (
   throw new Error("Timed out waiting for condition.");
 };
 
+const offlineWorktrees = Effect.flatMap(WorktreeService.WorktreeService, (worktrees) =>
+  worktrees.updateSettings({ startFromOrigin: false }),
+);
+
 describe("AgentService", () => {
   let tempDir = "";
+  const isolatedConfig = () => ({
+    dbPath: ":memory:",
+    dataDir: tempDir,
+    worktreeRoot: NodePath.join(tempDir, "worktrees"),
+  });
   let repoWithCommit = "";
   let emptyRepo = "";
 
   beforeAll(() => {
     tempDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-agent-test-"));
-    repoWithCommit = makeTempGitRepo(tempDir, "widgets", true);
-    emptyRepo = makeTempGitRepo(tempDir, "empty-repo", false);
+    repoWithCommit = makeTempGitRepo(tempDir, "widgets", {
+      origin: "https://github.com/acme/widgets.git",
+    });
+    emptyRepo = makeTempGitRepo(tempDir, "empty-repo", { withCommit: false });
   });
 
   afterAll(() => {
@@ -78,10 +68,11 @@ describe("AgentService", () => {
   });
 
   it("auto-seeds a named Agent per project with empty purpose, updates modelStack/instructions, and searches memories with FTS5", async () => {
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig()));
     try {
       const result = await runtime.runPromise(
         Effect.gen(function* () {
+          yield* offlineWorktrees;
           const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const proj = yield* projects.create({ path: repoWithCommit, name: "widgets" });
@@ -233,12 +224,13 @@ describe("AgentService", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }, forgeOptions));
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig(), forgeOptions));
     const events: ServerPushEvent[] = [];
 
     try {
       const outcome = await runtime.runPromise(
         Effect.gen(function* () {
+          yield* offlineWorktrees;
           const eventBus = yield* EventBus.EventBus;
           const unsub = eventBus.subscribe((event) => events.push(event));
           const projects = yield* ProjectService.ProjectService;
@@ -371,7 +363,7 @@ describe("AgentService", () => {
       return { finalText: "Setup complete." };
     });
 
-    const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
+    const server = await startScuttleServer({ port: 0, ...isolatedConfig() });
     const req = async (method: string, path: string, body?: unknown) => {
       const res = await fetch(`${server.url}${path}`, {
         method,
@@ -388,6 +380,9 @@ describe("AgentService", () => {
     };
 
     try {
+      expect(
+        (await req("PATCH", "/api/worktree-settings", { startFromOrigin: false })).status,
+      ).toBe(200);
       const wsRes = await req("GET", "/api/workspace");
       expect(wsRes.status).toBe(200);
       const ws = Schema.decodeUnknownSync(WorkspaceSnapshot)(wsRes.raw);

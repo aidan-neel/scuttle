@@ -55,9 +55,11 @@ import {
   $setComposerPlainText,
   COMPOSER_EDITOR_CONFIG,
   COMPOSER_HISTORY_TAG,
+  ComposerDraftPlugin,
   ComposerEditorPlugin,
   type ComposerHistoryBrowse,
   classifyComposerPaste,
+  DRAFT_RESTORE_TAG,
   EMPTY_SNAPSHOT,
   type EditorSnapshot,
   snapshotPlainText,
@@ -72,6 +74,7 @@ import {
   reconcileTrackedBlobUrls,
   serializeComposerSegments,
 } from "./composerEmbeds.ts";
+import { deleteComposerDraft } from "./composerDrafts.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { useComposerFileIngest } from "./useComposerFileIngest.ts";
@@ -91,6 +94,7 @@ export interface ComposerHandle {
 interface ComposerProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
+  readonly draftKey?: string;
   readonly placeholder?: string | undefined;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
@@ -127,6 +131,7 @@ export function Composer(props: ComposerProps) {
 function ComposerEditor({
   ref,
   id = COMPOSER_ID,
+  draftKey = id,
   placeholder = "Ask anything, / for commands, @ for context",
   providers,
   modelSelection,
@@ -238,6 +243,11 @@ function ComposerEditor({
   const onEditorUpdate = (next: EditorSnapshot, tags: ReadonlySet<string>) => {
     setSnapshot(next);
     const recalled = tags.has(COMPOSER_HISTORY_TAG);
+    const restored = tags.has(DRAFT_RESTORE_TAG);
+    if (restored) {
+      historyRef.current = IDLE_HISTORY;
+      snippetCountRef.current = 0;
+    }
     if (!recalled) {
       historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
       reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
@@ -245,12 +255,12 @@ function ComposerEditor({
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {
       planNodeRef.current = hasPlan;
-      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled) {
+      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled && !restored) {
         onInteractionModeChange?.(hasPlan ? "plan" : "default");
       }
     }
     const caret = next.caret;
-    if (tags.has(HISTORIC_TAG) || recalled || caret === null) return;
+    if (tags.has(HISTORIC_TAG) || recalled || restored || caret === null) return;
     const promoted = extractInlineSkillCommand(caret.text.slice(0, caret.offset), skills);
     if (!promoted) return;
     const embed = createSkillEmbed(promoted.skill);
@@ -276,6 +286,7 @@ function ComposerEditor({
       editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
       snippetCountRef.current = 0;
+      deleteComposerDraft(draftKey);
     };
     if (shouldClearImmediately) clearSubmitted();
     setSubmitting(true);
@@ -322,12 +333,13 @@ function ComposerEditor({
     }
     if (running && isQueueShortcut(event)) {
       event.preventDefault();
-      submit(true);
+      queueMicrotask(() => submit(true));
       return true;
     }
     if (!isSubmitKey(enterBehavior, event)) return false;
     event.preventDefault();
-    submit();
+    // Submitting inside the key command would commit the editor while Lexical still handles it.
+    queueMicrotask(() => submit());
     return true;
   };
 
@@ -364,6 +376,7 @@ function ComposerEditor({
         onUpdate={onEditorUpdate}
       />
       <HistoryPlugin />
+      <ComposerDraftPlugin draftKey={draftKey} />
       <form
         onSubmit={(event) => {
           event.preventDefault();

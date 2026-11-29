@@ -1,0 +1,92 @@
+import type { TurnUsage } from "@scuttle/contracts";
+
+export type ModelSource = "arguments" | "role-tier" | "agent-profile" | "agent-default";
+
+export interface DelegateTaskMcpResult {
+  readonly delegationId: string;
+  readonly childThreadId: string;
+  readonly key?: string | undefined;
+  readonly status: string;
+  readonly title: string;
+  readonly link: string;
+  readonly providerId?: string | undefined;
+  readonly model?: string | undefined;
+  readonly effort?: string | undefined;
+  readonly modelSource: ModelSource;
+  readonly helperModels?: "off" | undefined;
+  readonly worktreePath?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
+  readonly issue?: LinkedIssueRef | undefined;
+}
+export interface LinkedIssueRef {
+  readonly key: string;
+  readonly state: string;
+  readonly assignee: "self" | "agent" | "user" | "unassigned";
+  readonly link: string;
+}
+export interface DelegationWarning {
+  readonly code:
+    | "model_fallthrough"
+    | "brief_files_missing"
+    | "uncommitted_changes"
+    | "helper_models_ignored"
+    | "setup_failed";
+  readonly message: string;
+}
+export interface TaskTelemetry {
+  readonly scope: "latestRun";
+  readonly turnId?: string | undefined;
+  readonly tokensPerSecond: number;
+  readonly durationMs: number;
+  readonly costUsd: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens?: number | undefined;
+  readonly firstTokenMs?: number | undefined;
+  readonly runCount: number;
+  readonly totalCostUsd: number;
+  readonly helperModels?: ReadonlyArray<string> | undefined;
+  readonly helperCostUsd?: number | undefined;
+  readonly helperCostWarning?: string | undefined;
+  readonly blockedOnParentMs?: number | undefined;
+}
+export interface RunningTelemetry {
+  readonly scope: "running";
+  readonly turnId: string;
+  readonly elapsedMs: number;
+  readonly blockedOnParentMs: number;
+  readonly toolCalls: number;
+  readonly lastCallUsage: TurnUsage | null;
+  readonly tokensUnavailableReason?: string | undefined;
+}
+export interface TaskStatusMcpResult {
+  readonly delegationId: string;
+  readonly childThreadId: string;
+  readonly key?: string | undefined;
+  readonly status: string;
+  readonly title?: string | undefined;
+  readonly link: string;
+  readonly model?: string | undefined;
+  readonly providerId?: string | undefined;
+  readonly effort?: string | undefined;
+  readonly helperModels?: "off" | undefined;
+  readonly summary?: string | null | undefined;
+  readonly summaryUnavailableReason?: string | undefined;
+  readonly currentActivity?: string | undefined;
+  readonly question?:
+    | {
+        readonly kind: string;
+        readonly question: string;
+        readonly attempted?: string | undefined;
+        readonly context?: string | undefined;
+        readonly askedAt: string;
+      }
+    | undefined;
+  readonly startedAt?: string | undefined;
+  readonly runStartedAt?: string | undefined;
+  readonly issue?: LinkedIssueRef | undefined;
+  readonly worktreePath?: string | undefined;
+  readonly branch?: string | undefined;
+  readonly telemetry?: TaskTelemetry | RunningTelemetry | undefined;
+}

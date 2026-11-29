@@ -8,6 +8,7 @@ import {
   type HarnessTurnInput,
   MAX_IMAGE_ATTACHMENT_BYTES,
   type ResolvedAttachment,
+  SCUTTLE_MCP_TOOL_TIMEOUT_SEC,
   toBase64,
 } from "./types.ts";
 
@@ -26,6 +27,7 @@ export const buildClaudeMcpConfigArg = (
       type: "http",
       url: mcpServer.url,
       headers: { Authorization: mcpServer.authorizationHeader },
+      timeout: SCUTTLE_MCP_TOOL_TIMEOUT_SEC * 1_000,
     };
   }
   for (const srv of externalMcpServers ?? []) {

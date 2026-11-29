@@ -12,6 +12,7 @@ import {
   filterImageAttachments,
   type HarnessTurnInput,
   type ResolvedAttachment,
+  SCUTTLE_MCP_TOOL_TIMEOUT_SEC,
   toBase64,
 } from "./types.ts";
 
@@ -135,7 +136,7 @@ export const buildCodexMcpConfig = (
     config["mcp_servers.scuttle"] = {
       url: mcpServer.url,
       http_headers: { Authorization: mcpServer.authorizationHeader },
-      tool_timeout_sec: 3900,
+      tool_timeout_sec: SCUTTLE_MCP_TOOL_TIMEOUT_SEC,
     };
   }
   for (const srv of externalMcpServers ?? []) {

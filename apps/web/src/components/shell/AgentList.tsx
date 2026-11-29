@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
+import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { markdownToPlainText } from "@/lib/plainText.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -40,7 +42,7 @@ const sortAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort) =>
     : agents.toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
 
 const agentSubtitle = (agent: Agent) =>
-  agent.lastSummary ?? (agent.purpose.trim() || agent.projectName);
+  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
 
 function PinnedStatusBadge({ status }: { readonly status: AgentActivityStatus }) {
   switch (status.kind) {
@@ -142,6 +144,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [removing, setRemoving] = useState<Agent | null>(null);
 
   const openProfile = (agent: Agent) => {
+    prefetchAgent(agent);
     setProfileMounted(true);
     setProfileAgent(agent);
   };
@@ -196,6 +199,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     });
   }, [loading, pinnedAgents.length, unpinnedAgents.length]);
 
+  const showSkeleton =
+    loading && agents.length === 0 && skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents > 0;
+
   const liveProfileAgent =
     profileAgent === null
       ? null
@@ -211,8 +217,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         menu={menu}
       />
 
-      <Skeleton loading={loading && agents.length === 0} label="Loading agents">
-        {loading && agents.length === 0 ? (
+      <Skeleton loading={showSkeleton} label="Loading agents">
+        {showSkeleton ? (
           <SidebarAgentListSkeleton
             pinnedCount={skeletonHints.pinnedAgents}
             unpinnedCount={skeletonHints.unpinnedAgents}
@@ -363,6 +369,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
           onOpenChange={(next) => !next && setProfileAgent(null)}
+          {...(liveProfileAgent !== null
+            ? { onRequestRemove: () => requestRemove(liveProfileAgent) }
+            : {})}
         />
       )}
 
@@ -370,7 +379,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
         title={`Remove ${removing?.name ?? "agent"}?`}
-        description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
+        description={REMOVE_AGENT_DESCRIPTION}
         confirmLabel="Remove agent"
         onConfirm={async () => {
           if (removing === null) return;

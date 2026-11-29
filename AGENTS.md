@@ -57,3 +57,4 @@ For fast iteration:
 - `bun run desktop:compile` — compiles the full standalone desktop app (`@scuttle/web` + embedded `@scuttle/server` + Electrobun shell) and installs/updates it in-place with a Start Menu shortcut. Inside WSL, it compiles and installs the native Windows app into `%LOCALAPPDATA%\Scuttle\DevApp` (pass `--launch` or run `bun run desktop:install` to launch immediately; `--installer` also emits Windows `Setup.exe` into `apps/desktop/artifacts`; `bun run desktop:uninstall` removes the install and shortcuts).
 - `bun run test` — runs Bun unit tests across packages and apps.
 - `bun run rust:check` — runs `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`.
+- One-off `bun -e` snippets that import dependencies such as `effect/Schema` must run from inside a package (for example `packages/shared`); the repo root does not resolve them.

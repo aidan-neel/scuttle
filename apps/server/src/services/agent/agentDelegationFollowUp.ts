@@ -1,0 +1,98 @@
+import type { Database } from "bun:sqlite";
+import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
+import type { AgentDelegationId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import type * as EventBus from "../EventBus.ts";
+import type * as ThreadService from "../ThreadService.ts";
+import { readThreadById } from "../threadStore.ts";
+import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
+import {
+  readDelegationByChildThreadId,
+  readDelegationByDelegationId,
+  updateDelegationRow,
+} from "./agentWorkStore.ts";
+import { AgentServiceError } from "./errors.ts";
+
+const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
+
+const reopenDelegationRow = (db: Database, delegation: AgentDelegation): AgentDelegation => {
+  db.prepare(
+    "UPDATE agent_delegations SET status = 'running', result_summary = NULL, completed_at = NULL, parent_notified_at = NULL WHERE id = ?",
+  ).run(delegation.id);
+  const {
+    resultSummary: _summary,
+    completedAt: _completed,
+    parentNotifiedAt: _notified,
+    ...rest
+  } = delegation;
+  return { ...rest, status: "running" };
+};
+
+export const isFollowUpTurn = (delegation: AgentDelegation, turn: ThreadTurn): boolean =>
+  REOPENABLE.has(delegation.status) &&
+  delegation.completedAt !== undefined &&
+  turn.startedAt > delegation.completedAt;
+
+export const makeDelegationFollowUpOps = (deps: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly threads: ThreadService.ThreadService["Service"];
+}) => {
+  const { db, eventBus, threads } = deps;
+
+  const resettleFollowUpTurn = (turn: ThreadTurn): boolean => {
+    const delegation = readDelegationByChildThreadId(db, turn.threadId);
+    if (delegation === null || !isFollowUpTurn(delegation, turn)) return false;
+    settleChildDelegationOutcome(db, eventBus, turn, reopenDelegationRow(db, delegation));
+    return true;
+  };
+
+  const messageDelegation = Effect.fn("AgentService.messageDelegation")(function* (
+    delegationId: AgentDelegationId,
+    message: string,
+  ) {
+    const delegation = readDelegationByDelegationId(db, delegationId);
+    if (!delegation)
+      return yield* new AgentServiceError({
+        reason: "not-found",
+        detail: `Delegation "${delegationId}" was not found.`,
+      });
+    if (delegation.status === "canceled")
+      return yield* new AgentServiceError({
+        reason: "rejected",
+        detail: `Delegation ${delegation.key ?? delegation.id} was canceled. Delegate a new task instead.`,
+      });
+    const child = readThreadById(db, delegation.childThreadId);
+    if (delegation.status === "waiting_parent")
+      return yield* new AgentServiceError({
+        reason: "rejected",
+        detail: `Worker ${delegation.key ?? delegation.id} is blocked on a question. Reply with scuttle_task_answer.`,
+      });
+    if (child?.status.kind === "running")
+      return yield* new AgentServiceError({
+        reason: "rejected",
+        detail: `Worker ${delegation.key ?? delegation.id} is still running. Call scuttle_task_wait until it settles, then send the follow-up.`,
+      });
+    const reopened = REOPENABLE.has(delegation.status)
+      ? reopenDelegationRow(db, delegation)
+      : delegation;
+    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
+    const turn = yield* threads
+      .sendTurn(delegation.childThreadId, { prompt: message }, { origin: "agent" })
+      .pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (reopened === delegation) return;
+            updateDelegationRow(db, delegation);
+            eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+          }),
+        ),
+        Effect.mapError(
+          (err) => new AgentServiceError({ reason: "rejected", detail: err.message }),
+        ),
+      );
+    return { delegation: reopened, turnId: turn.id };
+  });
+
+  return { resettleFollowUpTurn, messageDelegation };
+};

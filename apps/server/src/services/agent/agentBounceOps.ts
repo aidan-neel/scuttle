@@ -199,12 +199,18 @@ export const makeAgentBounceOps = (deps: {
       readonly restoreDelegation: boolean;
       readonly fallbackParentThreadId?: ThreadId;
       readonly pumpAfter?: boolean;
+      readonly answer?: string;
     },
   ): AgentDelegationQuestion | null => {
     const interruptedParent = interruptActiveParentTurnForQuestion(questionId);
     const settled = settlePendingQuestion(
       questionId,
-      { status: "canceled", error, answeredAt: new Date().toISOString() },
+      {
+        status: "canceled",
+        error,
+        ...(options.answer ? { answer: options.answer } : {}),
+        answeredAt: new Date().toISOString(),
+      },
       options,
     );
     const parentThreadId =
@@ -390,10 +396,40 @@ export const makeAgentBounceOps = (deps: {
     return false;
   };
 
+  const answerQuestion = Effect.fn("AgentService.answerDelegationQuestion")(function* (
+    delegationId: AgentDelegationId,
+    parentThreadId: ThreadId,
+    answer: string,
+  ) {
+    const delegation = yield* resolveOwnedDelegation(delegationId);
+    const name = delegation.key ?? delegation.id;
+    const reject = (detail: string) => new AgentServiceError({ reason: "rejected", detail });
+    if (delegation.parentThreadId !== parentThreadId) {
+      return yield* reject(`Only the thread that delegated ${name} can answer its questions.`);
+    }
+    const pending = readPendingThreadQuestionForDelegation(db, delegation.id);
+    if (!pending) {
+      return yield* reject(
+        `${name} has no pending question (status "${delegation.status}"). It may have timed out; use scuttle_task_message once it settles.`,
+      );
+    }
+    // The reply of a bounce turn that carries this question must not replace the explicit answer.
+    for (const [turnId, entry] of activeParentTurns) {
+      if (entry.questionId === pending.id) activeParentTurns.delete(turnId);
+    }
+    const settled = settlePendingQuestion(
+      pending.id,
+      { status: "answered", answer: answer.trim(), answeredAt: new Date().toISOString() },
+      { restoreDelegation: true },
+    );
+    triggerPump(parentThreadId);
+    return settled ?? pending;
+  });
+
   const cancelForDelegation = (
     delegationId: AgentDelegationId,
     error: string,
-    options?: { readonly restoreDelegation?: boolean },
+    options?: { readonly restoreDelegation?: boolean; readonly answer?: string },
   ) => {
     const pendingId =
       readPendingThreadQuestionForDelegation(db, delegationId)?.id ??
@@ -402,6 +438,7 @@ export const makeAgentBounceOps = (deps: {
     if (pendingId)
       cancelPendingQuestion(pendingId, error, {
         restoreDelegation: options?.restoreDelegation ?? false,
+        ...(options?.answer ? { answer: options.answer } : {}),
       });
   };
 
@@ -440,6 +477,7 @@ export const makeAgentBounceOps = (deps: {
   return {
     askParent,
     askParentByDelegation,
+    answerQuestion,
     listQuestions,
     listDelegationQuestionsById,
     handlePrimaryOrParentTurnSettled,

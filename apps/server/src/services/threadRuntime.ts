@@ -12,6 +12,8 @@ import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import { insertThreadRow, TITLE_LIMIT } from "./threadStore.ts";
+import { canonicalPath } from "./worktree/gitWorktree.ts";
+import type * as WorktreeService from "./WorktreeService.ts";
 
 export interface ThreadLocationUpdate {
   readonly runtime: ThreadRuntime;
@@ -21,16 +23,26 @@ export interface ThreadLocationUpdate {
   readonly resetSession: boolean;
 }
 
+type Worktrees = WorktreeService.WorktreeService["Service"];
+
 export const resolveThreadLocation = (input: {
   readonly existing: Thread;
   readonly project: Project;
   readonly nextRuntime: ThreadRuntime;
   readonly requestedBranch: string | undefined;
+  readonly requestedWorktreePath?: string | undefined;
+  readonly startFromOrigin?: boolean | undefined;
   readonly git: GitService.GitService["Service"];
+  readonly worktrees: Worktrees;
 }): Effect.Effect<ThreadLocationUpdate, string> =>
   Effect.gen(function* () {
-    const { existing, project, nextRuntime, requestedBranch, git } = input;
-    if (nextRuntime === existing.runtime) {
+    const { existing, project, nextRuntime, requestedBranch, git, worktrees } = input;
+    const requestedPath = input.requestedWorktreePath;
+    const switchesWorktree =
+      nextRuntime === "worktree" &&
+      requestedPath !== undefined &&
+      canonicalPath(requestedPath) !== canonicalPath(existing.cwd);
+    if (nextRuntime === existing.runtime && !switchesWorktree) {
       return {
         runtime: existing.runtime,
         branch: requestedBranch?.trim() || existing.branch,
@@ -41,6 +53,18 @@ export const resolveThreadLocation = (input: {
     }
 
     if (nextRuntime === "worktree") {
+      if (requestedPath !== undefined) {
+        const attached = yield* worktrees
+          .resolveAttached(project, requestedPath)
+          .pipe(Effect.mapError((err) => err.message));
+        return {
+          runtime: "worktree",
+          branch: attached.branch,
+          worktreePath: attached.path,
+          cwd: attached.path,
+          resetSession: true,
+        };
+      }
       if (existing.worktreePath && NodeFS.existsSync(existing.worktreePath)) {
         const inspected = yield* git.inspectRepo(existing.worktreePath);
         return {
@@ -51,12 +75,13 @@ export const resolveThreadLocation = (input: {
           resetSession: true,
         };
       }
-      const created = yield* git
-        .createWorktree({
-          repoPath: project.path,
+      const created = yield* worktrees
+        .provision({
+          project,
           baseBranch: requestedBranch?.trim() || existing.branch,
           titleHint: existing.title,
           threadId: existing.id,
+          startFromOrigin: input.startFromOrigin,
         })
         .pipe(Effect.mapError((err) => err.message));
       return {
@@ -78,10 +103,49 @@ export const resolveThreadLocation = (input: {
     };
   });
 
+const initialLocation = (input: {
+  readonly worktrees: Worktrees;
+  readonly project: Project;
+  readonly threadId: ThreadId;
+  readonly title: string;
+  readonly branch: string;
+  readonly setupWorktree: boolean;
+  readonly headBranch: string | undefined;
+  readonly worktreePath: string | undefined;
+  readonly startFromOrigin: boolean | undefined;
+}): Effect.Effect<{ cwd: string; branch: string; worktreePath?: string }, string> => {
+  if (input.worktreePath !== undefined) {
+    return input.worktrees.resolveAttached(input.project, input.worktreePath).pipe(
+      Effect.map((wt) => ({ cwd: wt.path, branch: wt.branch, worktreePath: wt.path })),
+      Effect.mapError((err) => err.message),
+    );
+  }
+  if (!input.setupWorktree) {
+    return Effect.succeed({ cwd: input.project.path, branch: input.branch });
+  }
+  return input.worktrees
+    .provision({
+      project: input.project,
+      baseBranch: input.branch,
+      branch: input.headBranch,
+      titleHint: input.title,
+      threadId: input.threadId,
+      startFromOrigin: input.startFromOrigin,
+    })
+    .pipe(
+      Effect.map((wt) => ({
+        cwd: wt.worktreePath,
+        branch: wt.branch,
+        worktreePath: wt.worktreePath,
+      })),
+      Effect.mapError((err) => err.message),
+    );
+};
+
 export const createThreadWithLocation = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly git: GitService.GitService["Service"];
+  readonly worktrees: Worktrees;
   readonly project: Project;
   readonly title: string;
   readonly runtime: CreateThreadInput["runtime"];
@@ -90,27 +154,25 @@ export const createThreadWithLocation = (input: {
   readonly runtimeMode?: CreateThreadInput["runtimeMode"];
   readonly interactionMode?: CreateThreadInput["interactionMode"];
   readonly setupWorktree?: boolean;
+  readonly headBranch?: string | undefined;
+  readonly worktreePath?: string | undefined;
+  readonly startFromOrigin?: boolean | undefined;
   readonly initialStatus: ThreadStatus;
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
     const threadId = ThreadId.make(crypto.randomUUID());
-    let cwd = input.project.path;
-    let branch = input.branch;
-    let worktreePath: string | undefined;
-
-    if (input.setupWorktree && input.runtime === "worktree") {
-      const created = yield* input.git
-        .createWorktree({
-          repoPath: input.project.path,
-          baseBranch: input.branch,
-          titleHint: input.title,
-          threadId,
-        })
-        .pipe(Effect.mapError((err) => err.message));
-      cwd = created.worktreePath;
-      worktreePath = created.worktreePath;
-      branch = created.branch;
-    }
+    const isWorktree = input.runtime === "worktree";
+    const location = yield* initialLocation({
+      worktrees: input.worktrees,
+      project: input.project,
+      threadId,
+      title: input.title,
+      branch: input.branch,
+      setupWorktree: isWorktree && input.setupWorktree === true,
+      headBranch: input.headBranch,
+      worktreePath: isWorktree ? input.worktreePath : undefined,
+      startFromOrigin: input.startFromOrigin,
+    });
 
     const now = new Date().toISOString();
     const thread = insertThreadRow(input.db, {
@@ -119,9 +181,9 @@ export const createThreadWithLocation = (input: {
       projectName: input.project.name,
       title: input.title.trim().slice(0, TITLE_LIMIT) || input.project.name,
       runtime: input.runtime,
-      branch,
-      ...(worktreePath ? { worktreePath } : {}),
-      cwd,
+      branch: location.branch,
+      ...(location.worktreePath ? { worktreePath: location.worktreePath } : {}),
+      cwd: location.cwd,
       modelSelection: input.modelSelection,
       runtimeMode: input.runtimeMode ?? "auto",
       interactionMode: input.interactionMode ?? "default",

@@ -1,0 +1,35 @@
+import type { Scenario } from "./scenarioKit.ts";
+import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
+import { CREW_SCENARIOS } from "./scenariosCrew.ts";
+import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
+import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
+import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
+import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
+import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
+import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
+import { TAB_SCENARIOS } from "./scenariosTabs.ts";
+import { THEME_SCENARIOS } from "./scenariosThemes.ts";
+import { UI_SCENARIOS } from "./scenariosUi.ts";
+import { WORKTREE_SCENARIOS } from "./scenariosWorktree.ts";
+
+export const SCENARIOS: ReadonlyArray<Scenario> = [
+  ...UI_SCENARIOS,
+  ...FLOW_SCENARIOS,
+  ...CREW_SCENARIOS,
+  ...CREW_IDENTITY_SCENARIOS,
+  ...WORKTREE_SCENARIOS,
+  ...ISSUE_SCENARIOS,
+  ...PR_WATCH_SCENARIOS,
+  ...COMPOSER_SCENARIOS,
+  ...TAB_SCENARIOS,
+  ...AGENT_REMOVAL_SCENARIOS,
+  ...THEME_SCENARIOS,
+  ...EDGE_WORKTREE_SCENARIOS,
+  ...EDGE_PROJECT_SCENARIOS,
+].toSorted((a, b) => a.id - b.id);
+
+if (import.meta.main) {
+  const { main } = await import("./run.ts");
+  process.exit(await main(["--scenarios", ...process.argv.slice(2)]));
+}

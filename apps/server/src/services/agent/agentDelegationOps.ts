@@ -29,7 +29,7 @@ import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { readThreadById } from "../threadStore.ts";
+import { readThreadById, renameThreadRow } from "../threadStore.ts";
 import {
   buildThreadDelegationBrief,
   resolveDelegationModelSelection,
@@ -37,18 +37,24 @@ import {
 } from "./agentBounceDispatcher.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
+import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { buildDelegationBrief, pickDefaultModelSelection } from "./agentPrompts.ts";
 import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
+  formatDelegationLink,
   insertDelegation,
+  issueKeyPrefix,
+  nextWorkKey,
   readActiveDelegationByChildThread,
   readDelegationByDelegationId,
   readDelegationById,
   readIssueById,
   updateDelegationRow,
-  updateIssueRow,
 } from "./agentWorkStore.ts";
+import { saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { supportedRuntime } from "./agentRuntime.ts";
 import { AgentServiceError } from "./errors.ts";
+import { recordAgentReply } from "./agentReplySummary.ts";
 
 export const makeAgentDelegationOps = (deps: {
   readonly db: Database;
@@ -82,10 +88,16 @@ export const makeAgentDelegationOps = (deps: {
     bounceOps,
   } = deps;
 
+  const followUp = makeDelegationFollowUpOps({ db, eventBus, threads });
+
   const handleTurnSettled = (turn: ThreadTurn) => {
     if (turn.status === "running" || bounceOps.handlePrimaryOrParentTurnSettled(turn)) return;
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
-    if (!delegation) return;
+    if (!delegation) {
+      recordAgentReply(db, eventBus, turn);
+      followUp.resettleFollowUpTurn(turn);
+      return;
+    }
     bounceOps.cancelForDelegation(delegation.id, "Child thread settled before parent answered.", {
       restoreDelegation: false,
     });
@@ -103,11 +115,13 @@ export const makeAgentDelegationOps = (deps: {
     readonly brief: string;
     readonly runtime?: CreateThreadDelegationInput["runtime"];
     readonly branch?: string;
+    readonly headBranch?: string;
     readonly issueId?: AgentIssueId;
     readonly modelSelection?: ModelSelection;
     readonly providerId?: CreateThreadDelegationInput["providerId"];
     readonly model?: string;
     readonly effort?: CreateThreadDelegationInput["effort"];
+    readonly helperModels?: ModelSelection["helperModels"];
     readonly maxBounces?: number;
   }) {
     let linkedIssue: AgentIssue | null = null;
@@ -149,11 +163,15 @@ export const makeAgentDelegationOps = (deps: {
     );
     if (agyBlocked !== null)
       return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
-    let runtime = input.runtime ?? "worktree";
-    if (runtime === "worktree") {
-      const repoStatus = yield* git.status(input.project.path, { github: [], gitlab: [] });
-      if (repoStatus.kind !== "repo" || !repoStatus.hasCommits) runtime = "local";
-    }
+    const runtime = yield* supportedRuntime(git, input.project.path, input.runtime ?? "worktree");
+    if (input.headBranch && runtime !== "worktree")
+      return yield* new AgentServiceError({
+        reason: "invalid",
+        detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
+      });
+    const selection: ModelSelection = input.helperModels
+      ? { ...resolved, helperModels: input.helperModels }
+      : resolved;
     const maxBounces = input.maxBounces ?? 3;
     const delegationId = AgentDelegationId.make(crypto.randomUUID());
     const childThread = yield* threads
@@ -164,6 +182,7 @@ export const makeAgentDelegationOps = (deps: {
         branch: input.branch?.trim() || input.project.defaultBranch,
         modelSelection: resolved,
         setupWorktree: runtime === "worktree",
+        headBranch: input.headBranch,
       })
       .pipe(
         Effect.mapError(
@@ -171,26 +190,27 @@ export const makeAgentDelegationOps = (deps: {
         ),
       );
 
+    const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
     const fullBrief = input.agent
       ? buildDelegationBrief({
           agent: input.agent,
           delegationId,
           maxBounces,
-          role: input.role,
           kind: input.kind,
           title: input.title,
           brief: input.brief,
           pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
           issue: linkedIssue,
+          isWorktree: runtime === "worktree",
         })
       : buildThreadDelegationBrief({
           project: input.project,
           delegationId,
           maxBounces,
-          role: input.role,
           kind: input.kind,
           title: input.title,
           brief: input.brief,
+          isWorktree: runtime === "worktree",
         });
 
     const now = new Date().toISOString();
@@ -199,11 +219,13 @@ export const makeAgentDelegationOps = (deps: {
       ...(input.agent ? { agentId: input.agent.id } : {}),
       parentThreadId: input.parentThreadId,
       childThreadId: childThread.id,
+      key,
+      link: formatDelegationLink({ key, title: input.title, childThreadId: childThread.id }),
       role: input.role,
       kind: input.kind,
       title: input.title,
       brief: input.brief,
-      modelSelection: resolved,
+      modelSelection: selection,
       status: "running",
       bounceCount: 0,
       maxBounces,
@@ -211,10 +233,22 @@ export const makeAgentDelegationOps = (deps: {
       createdAt: now,
     };
     insertDelegation(db, delegation);
+    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+    const retitled = renameThreadRow(db, childThread.id, key);
+    if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
     const sendResult = yield* threads
       .sendTurn(childThread.id, { prompt: fullBrief })
       .pipe(Effect.result);
     if (sendResult._tag === "Failure") {
+      eventBus.publishSync({
+        kind: "agent.delegation.upserted",
+        delegation: {
+          ...delegation,
+          status: "failed",
+          resultSummary: sendResult.failure.message,
+          completedAt: new Date().toISOString(),
+        },
+      });
       yield* threads.remove(childThread.id).pipe(Effect.ignore);
       return yield* new AgentServiceError({
         reason: "rejected",
@@ -235,10 +269,8 @@ export const makeAgentDelegationOps = (deps: {
             : linkedIssue.state,
         updatedAt: now,
       };
-      updateIssueRow(db, updatedIssue);
-      eventBus.publishSync({ kind: "agent.issue.upserted", issue: updatedIssue });
+      saveAutomaticIssueUpdate(db, eventBus, linkedIssue, updatedIssue, `when ${key} started`);
     }
-    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
     if (input.agent) {
       const refreshed = readAgentById(db, input.agent.id);
       if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
@@ -269,8 +301,12 @@ export const makeAgentDelegationOps = (deps: {
       title: input.title,
       brief: input.brief,
       ...(input.runtime ? { runtime: input.runtime } : {}),
+      ...(input.branch ? { branch: input.branch } : {}),
+      ...(input.headBranch ? { headBranch: input.headBranch } : {}),
       ...(input.issueId ? { issueId: input.issueId } : {}),
       ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
+      ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.helperModels ? { helperModels: input.helperModels } : {}),
       ...(input.maxBounces !== undefined ? { maxBounces: input.maxBounces } : {}),
     });
   });
@@ -295,21 +331,25 @@ export const makeAgentDelegationOps = (deps: {
       title: input.title,
       brief: input.brief,
       branch: input.branch ?? parentThread.branch,
+      ...(input.headBranch ? { headBranch: input.headBranch } : {}),
       ...(input.runtime ? { runtime: input.runtime } : {}),
       ...(input.issueId ? { issueId: input.issueId } : {}),
       ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
       ...(input.providerId ? { providerId: input.providerId } : {}),
       ...(input.model ? { model: input.model } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.helperModels ? { helperModels: input.helperModels } : {}),
       ...(input.maxBounces !== undefined ? { maxBounces: input.maxBounces } : {}),
     });
   });
 
   const cancelExisting = Effect.fn("AgentService.cancelExistingDelegation")(function* (
     existing: AgentDelegation,
+    reason?: string,
   ) {
     bounceOps.cancelForDelegation(existing.id, "Delegation canceled.", {
       restoreDelegation: false,
+      ...(reason ? { answer: reason } : {}),
     });
     yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
@@ -317,7 +357,7 @@ export const makeAgentDelegationOps = (deps: {
     const canceled: AgentDelegation = {
       ...latest,
       status: "canceled",
-      resultSummary: latest.resultSummary ?? "Canceled by user.",
+      resultSummary: latest.resultSummary ?? (reason ? `Canceled: ${reason}` : "Canceled by user."),
       completedAt: new Date().toISOString(),
     };
     updateDelegationRow(db, canceled);
@@ -331,6 +371,7 @@ export const makeAgentDelegationOps = (deps: {
 
   const cancelDelegationById = Effect.fn("AgentService.cancelDelegationById")(function* (
     delegationId: AgentDelegationId,
+    reason?: string,
   ) {
     const existing = readDelegationByDelegationId(db, delegationId);
     if (!existing)
@@ -338,7 +379,7 @@ export const makeAgentDelegationOps = (deps: {
         reason: "not-found",
         detail: `Delegation "${delegationId}" was not found.`,
       });
-    return yield* cancelExisting(existing);
+    return yield* cancelExisting(existing, reason);
   });
 
   const cancelDelegation = Effect.fn("AgentService.cancelDelegation")(function* (
@@ -375,8 +416,13 @@ export const makeAgentDelegationOps = (deps: {
         state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
         updatedAt: new Date().toISOString(),
       };
-      updateIssueRow(db, updatedIssue);
-      eventBus.publishSync({ kind: "agent.issue.upserted", issue: updatedIssue });
+      saveAutomaticIssueUpdate(
+        db,
+        eventBus,
+        issue,
+        updatedIssue,
+        `when ${agent.name} took ownership`,
+      );
       const prompt = [
         `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
         ...(issue.description ? ["", issue.description] : []),
@@ -420,6 +466,7 @@ export const makeAgentDelegationOps = (deps: {
     assignIssue,
     cancelDelegation,
     cancelDelegationById,
+    messageDelegation: followUp.messageDelegation,
     runCheckIn,
   };
 };

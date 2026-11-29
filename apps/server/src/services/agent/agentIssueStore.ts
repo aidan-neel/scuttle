@@ -10,6 +10,7 @@ import type {
 } from "@scuttle/contracts";
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { lookupEnum, parseStringArray } from "../rowDecoders.ts";
+import { formatIssueLink } from "./agentLinks.ts";
 
 interface IssueRow {
   readonly id: string;
@@ -108,6 +109,7 @@ const rowToIssue = (row: IssueRow): AgentIssue => ({
   id: AgentIssueId.make(row.id),
   agentId: AgentId.make(row.agent_id),
   key: row.key,
+  link: formatIssueLink(row.key, row.id),
   title: row.title,
   description: row.description,
   state: lookupEnum(ISSUE_STATES, row.state) ?? "backlog",
@@ -143,30 +145,40 @@ const rowToActivity = (row: IssueActivityRow): AgentIssueActivity => ({
   createdAt: row.created_at,
 });
 
-export const issueKeyPrefix = (projectName: string): string => {
-  const cleaned = projectName
+export const issueKeyPrefix = (name: string): string => {
+  const cleaned = name
+    .normalize("NFKD")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 4);
   return cleaned.length >= 2 ? cleaned : "TASK";
 };
 
-export const nextIssueKey = (db: Database, agentId: string, projectName: string): string => {
-  const prefix = issueKeyPrefix(projectName);
+export const nextWorkKey = (db: Database, prefix: string): string => {
+  const pattern = `${prefix}-%`;
   const rows = db
-    .query<{ readonly key: string }, [string]>("SELECT key FROM agent_issues WHERE agent_id = ?")
-    .all(agentId);
+    .query<{ readonly key: string | null }, [string, string]>(
+      "SELECT key FROM agent_issues WHERE key LIKE ? UNION ALL SELECT key FROM agent_delegations WHERE key LIKE ?",
+    )
+    .all(pattern, pattern);
   let maxNum = 0;
   const matcher = new RegExp(`^${prefix}-(\\d+)$`);
   for (const row of rows) {
-    const match = matcher.exec(row.key);
-    if (match !== null) {
-      const n = Number.parseInt(match[1]!, 10);
-      if (Number.isFinite(n) && n > maxNum) maxNum = n;
-    }
+    const match = row.key === null ? null : matcher.exec(row.key);
+    if (match !== null) maxNum = Math.max(maxNum, Number.parseInt(match[1]!, 10));
   }
   return `${prefix}-${maxNum + 1}`;
 };
+
+export const workKeyPrefix = (db: Database, projectId: string, projectName: string): string =>
+  db
+    .query<{ readonly thread_code: string | null }, [string]>(
+      "SELECT thread_code FROM projects WHERE id = ?",
+    )
+    .get(projectId)?.thread_code ?? issueKeyPrefix(projectName);
+
+export const nextIssueKey = (db: Database, projectId: string, projectName: string): string =>
+  nextWorkKey(db, workKeyPrefix(db, projectId, projectName));
 
 export const listAllIssues = (db: Database): ReadonlyArray<AgentIssue> =>
   db.query<IssueRow, []>(`${ISSUE_LIST_SELECT} ORDER BY i.updated_at DESC`).all().map(rowToIssue);

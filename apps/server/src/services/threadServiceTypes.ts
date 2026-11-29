@@ -68,6 +68,7 @@ export interface ThreadServiceShape {
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly setupWorktree?: boolean;
+    readonly headBranch?: string | undefined;
   }) => Effect.Effect<Thread, ThreadServiceError>;
   readonly sendTurn: (
     threadId: ThreadId,

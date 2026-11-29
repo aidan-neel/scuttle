@@ -1,15 +1,17 @@
 import { Stop as StopIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
+  AgentDelegation,
   InteractionMode,
   ModelSelection,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { findParentAgent } from "@/components/agents/crewModel.ts";
 import { ThreadGitPopover } from "@/components/git/ThreadGitPopover.tsx";
 import {
   Composer,
@@ -23,9 +25,15 @@ import {
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
+import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
+import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
+import {
+  briefTurnId,
+  CrewBriefCard,
+  useCrewDelegation,
+} from "@/components/thread/CrewBriefCard.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
-import { ScrollRuler } from "@/components/thread/ScrollRuler.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
 import {
@@ -64,12 +72,15 @@ export const Route = createFileRoute("/threads/$threadId")({
 
 function ThreadPage() {
   const { threadId } = Route.useParams();
-  const navigate = useNavigate();
   const detail = useThreadDetail(threadId);
   const threadSummary = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
+  const removed = useWorkspaceSelector((s) => s.deletedThreadIds.has(threadId));
   const { loadThreadDetail, setActiveThread } = useWorkspaceActions();
   const [loadError, setLoadError] = useState<string | null>(null);
+  const owningAgentId = useWorkspaceSelector(
+    (s) => s.agents.find((agent) => agent.primaryThreadId === threadId)?.id,
+  );
 
   useEffect(() => {
     setActiveThread(threadId);
@@ -90,21 +101,21 @@ function ThreadPage() {
     };
   }, [threadId, syncEpoch, loadThreadDetail]);
 
-  if (loadError) {
-    return (
-      <section className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-        <p className="text-body text-fg-secondary">{loadError}</p>
-        <Button variant="secondary" onClick={() => void navigate({ to: "/" })}>
-          Back to home
-        </Button>
-      </section>
-    );
+  const crew = useCrewDelegation(threadId);
+
+  if (owningAgentId !== undefined) {
+    return <Navigate to="/agents/$agentId" params={{ agentId: owningAgentId }} replace />;
   }
 
+  const unavailable = removed ? "This thread was removed." : loadError;
+  if (unavailable !== null) return <UnavailablePage message={unavailable} />;
+
+  const ready = detail !== undefined && !crew.pending;
+
   return (
-    <Skeleton loading={detail === undefined} label="Loading thread" className="skullet-fill">
-      {detail ? (
-        <ThreadView detail={detail} />
+    <Skeleton loading={!ready} label="Loading thread" className="skullet-fill">
+      {ready && detail ? (
+        <ThreadView detail={detail} crewDelegation={crew.delegation} />
       ) : (
         <ConversationPageSkeleton
           showBreadcrumb
@@ -123,7 +134,13 @@ function ThreadPage() {
   );
 }
 
-function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
+function ThreadView({
+  detail,
+  crewDelegation,
+}: {
+  readonly detail: ThreadDetail;
+  readonly crewDelegation: AgentDelegation | undefined;
+}) {
   const providers = useWorkspaceSelector((s) => s.providers);
   const { sendTurn, interruptTurn, updateThread, compactThread, respondApproval } =
     useWorkspaceActions();
@@ -160,21 +177,12 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
     });
   };
 
-  const handleEnsureTurnVisible = (turnIndex: number) => {
-    setVisibleWindow((prev) => {
-      const base =
-        prev.threadId === thread.id
-          ? Math.min(prev.start, turns.length)
-          : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-      if (turnIndex >= base) {
-        return prev.threadId === thread.id ? prev : { threadId: thread.id, start: base };
-      }
-      return { threadId: thread.id, start: Math.max(0, turnIndex) };
-    });
-  };
-
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const { isAtBottom, scrollToBottom, anchoredTurnId, anchoredTurnMinHeightPx } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    thread.id,
+  );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
     detail,
@@ -184,6 +192,8 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const sidePane = useThreadSidePane(thread.id);
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
   const pendingQuestion = findPendingQuestion(turns);
   const contextUsage = estimateContextUsage({
     turns,
@@ -197,7 +207,7 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
 
   const status = useThreadLocationControls({
     thread,
-    disabled: isRunning,
+    disabled: false,
     onRuntimeUpdate: handleRuntimeUpdate,
     onError: setSubmitError,
   });
@@ -265,7 +275,7 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
             paused={isRunning}
           />
           {isRunning && (
-            <Button variant="destructive" size="sm" onClick={handleStop}>
+            <Button variant="destructive" size="md" onClick={handleStop}>
               <Icon icon={StopIcon} />
               Stop
             </Button>
@@ -280,18 +290,14 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
           transition={software ? { duration: 0 } : { duration: 0.11, ease: easeOut }}
           className="relative flex min-h-0 flex-1 flex-col"
         >
-          <ScrollRuler
-            turns={turns}
-            scrollRef={scrollRef}
-            mountedStart={visibleStart}
-            onEnsureTurnVisible={handleEnsureTurnVisible}
-            onBeforeJump={unpin}
-          />
           <div
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
           >
             <div className="mx-auto w-full max-w-composer">
+              {crewDelegation !== undefined && (
+                <CrewBriefCard thread={thread} delegation={crewDelegation} />
+              )}
               <ThreadDelegationsBar threadId={thread.id} />
               <ThreadTurnList
                 turns={turns}
@@ -305,6 +311,8 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}
+                hidePromptTurnId={briefTurnId(turns, crewDelegation)}
+                agentPromptAuthor={crewParent?.name}
                 onRespondApproval={respondApproval}
               />
             </div>
@@ -314,6 +322,12 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
 
         <div className="shrink-0 px-4 pt-0 pb-6">
           <div className="mx-auto w-full max-w-composer space-y-2">
+            {status.location?.setupFailure != null && (
+              <WorktreeSetupNotice
+                setup={status.location.setupFailure}
+                onDismiss={status.location.onDismissSetupFailure}
+              />
+            )}
             {submitError && (
               <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
                 {submitError}
@@ -329,6 +343,7 @@ function ThreadView({ detail }: { readonly detail: ThreadDetail }) {
               <Composer
                 ref={composerRef}
                 id={`composer-${thread.id}`}
+                draftKey={`thread:${thread.id}`}
                 compact
                 providers={providers}
                 modelSelection={thread.modelSelection}

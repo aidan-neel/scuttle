@@ -5,7 +5,6 @@ import type {
   AgentIssueActivity,
   AgentIssueActivityKind,
   AgentIssueAssignee,
-  AgentIssueState,
   CreateIssueCommentInput,
   CreateIssueInput,
   IssueActorKind,
@@ -33,19 +32,10 @@ import {
   readIssueByKey,
   updateIssueRow,
 } from "./agentWorkStore.ts";
+import { describeStateMove, ISSUE_STATE_LABELS } from "./agentIssueTransitions.ts";
+import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError } from "./errors.ts";
 import { syncForgeIssuesForAgent } from "./forgeIssues.ts";
-
-const STATE_LABELS: Record<AgentIssueState, string> = {
-  needs_you: "Needs you",
-  in_review: "In review",
-  in_progress: "In progress",
-  waiting: "Waiting",
-  todo: "Todo",
-  backlog: "Backlog",
-  done: "Done",
-  canceled: "Canceled",
-};
 
 const assigneeEquals = (a: AgentIssueAssignee, b: AgentIssueAssignee): boolean => {
   if (a.kind !== b.kind) return false;
@@ -68,7 +58,7 @@ const buildIssueUpdatePrompt = (input: {
   const { issue, summary, detail } = input;
   return [
     `Issue update on **${issue.key}: ${issue.title}** (${issue.id}).`,
-    `Status: ${STATE_LABELS[issue.state]} · Priority: ${issue.priority}.`,
+    `Status: ${ISSUE_STATE_LABELS[issue.state]} · Priority: ${issue.priority}.`,
     summary,
     ...(detail && detail.trim().length > 0 ? ["", detail.trim()] : []),
     "",
@@ -168,7 +158,7 @@ export const makeAgentIssueOps = (deps: {
     input: CreateIssueInput,
   ) {
     const agent = yield* requireAgent(agentId);
-    const key = input.key?.trim() || nextIssueKey(db, agent.id, agent.projectName);
+    const key = input.key?.trim() || nextIssueKey(db, agent.projectId, agent.projectName);
     if (readIssueByKey(db, agent.id, key) !== null) {
       return yield* new AgentServiceError({
         reason: "invalid",
@@ -177,10 +167,12 @@ export const makeAgentIssueOps = (deps: {
     }
     const actor: IssueActorKind = input.actor ?? "user";
     const now = new Date().toISOString();
+    const id = AgentIssueId.make(crypto.randomUUID());
     const issue: AgentIssue = {
-      id: AgentIssueId.make(crypto.randomUUID()),
+      id,
       agentId: agent.id,
       key,
+      link: formatIssueLink(key, id),
       title: input.title.trim(),
       description: input.description ?? "",
       state: input.state ?? "todo",
@@ -203,7 +195,7 @@ export const makeAgentIssueOps = (deps: {
       actorKind: actor,
       ...(actor === "agent" ? { actorAgentId: agent.id } : {}),
       kind: "created",
-      body: `Created issue in ${STATE_LABELS[issue.state]}.`,
+      body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
       createdAt: now,
     });
     eventBus.publishSync({ kind: "agent.issue.upserted", issue });
@@ -260,6 +252,7 @@ export const makeAgentIssueOps = (deps: {
       id: existing.id,
       agentId: existing.agentId,
       key: existing.key,
+      link: formatIssueLink(existing.key, existing.id),
       title: nextTitle,
       description: nextDescription,
       state: nextState,
@@ -284,7 +277,7 @@ export const makeAgentIssueOps = (deps: {
     const changes: string[] = [];
 
     if (nextState !== existing.state) {
-      const msg = `Moved from ${STATE_LABELS[existing.state]} to ${STATE_LABELS[nextState]}.`;
+      const msg = describeStateMove(existing.state, nextState);
       changes.push(msg);
       recordActivity({
         issueId: updated.id,

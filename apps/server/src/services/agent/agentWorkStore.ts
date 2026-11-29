@@ -17,8 +17,12 @@ import {
   ThreadId,
   TurnId,
 } from "@scuttle/shared/ids";
-import { migrateLegacyDelegationTables } from "../../persistence/legacyDelegationMigration.ts";
+import {
+  ensureColumn,
+  migrateLegacyDelegationTables,
+} from "../../persistence/legacyDelegationMigration.ts";
 import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
+import { formatThreadLink } from "./agentLinks.ts";
 
 export {
   deleteIssueRow,
@@ -31,6 +35,7 @@ export {
   listIssuesAssignedToAgent,
   listRecentUserIssueActivities,
   nextIssueKey,
+  nextWorkKey,
   readIssueById,
   readIssueByKey,
   updateIssueRow,
@@ -41,6 +46,7 @@ interface DelegationRow {
   readonly agent_id: string | null;
   readonly parent_thread_id: string;
   readonly child_thread_id: string;
+  readonly key: string | null;
   readonly role: string;
   readonly kind: string;
   readonly title: string;
@@ -123,7 +129,7 @@ const QUESTION_STATUSES = {
 const migratedDatabases = new WeakSet<Database>();
 
 const DELEGATION_COLS =
-  "id, agent_id, parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
+  "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
 const QUESTION_COLS =
   "id, delegation_id, agent_id, child_thread_id, parent_thread_id, parent_turn_id, kind, question, attempted, context, status, answer, error, bounce_number, created_at, answered_at";
 
@@ -136,6 +142,7 @@ export const ensureDelegationSchema = (db: Database): void => {
     return;
   }
   migrateLegacyDelegationTables(db);
+  ensureColumn(db, "agent_delegations", "key", "TEXT");
   db.run(`
     CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);
@@ -143,11 +150,21 @@ export const ensureDelegationSchema = (db: Database): void => {
   migratedDatabases.add(db);
 };
 
+export const formatDelegationLink = (
+  d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
+): string => formatThreadLink(d.key ?? d.title, d.childThreadId);
+
+export const formatDelegationMention = (
+  d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
+): string => (d.key ? `${formatDelegationLink(d)} ${d.title}` : formatDelegationLink(d));
+
 const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   id: AgentDelegationId.make(row.id),
   ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
   parentThreadId: ThreadId.make(row.parent_thread_id),
   childThreadId: ThreadId.make(row.child_thread_id),
+  ...(row.key !== null ? { key: row.key } : {}),
+  link: formatThreadLink(row.key ?? row.title, row.child_thread_id),
   role: lookupEnum(AGENT_MODEL_ROLES, row.role) ?? "workhorse",
   kind: lookupEnum(DELEGATION_KINDS, row.kind) ?? "task",
   title: row.title,
@@ -258,20 +275,17 @@ export const readDelegationByChildThreadId = (
     childThreadId,
   );
 
-export const listActiveDelegationLinks = (
-  db: Database,
-  limit = 200,
-): ReadonlyArray<DelegationLink> => {
+export const listActiveDelegationLinks = (db: Database): ReadonlyArray<DelegationLink> => {
   ensureDelegationSchema(db);
   return queryDelegations(
     db,
-    "SELECT * FROM agent_delegations ORDER BY CASE WHEN status IN ('running', 'waiting_parent') THEN 0 ELSE 1 END, created_at DESC LIMIT ?",
-    limit,
+    "SELECT * FROM agent_delegations ORDER BY CASE WHEN status IN ('running', 'waiting_parent') THEN 0 ELSE 1 END, created_at DESC",
   ).map((del) => ({
     delegationId: del.id,
     parentThreadId: del.parentThreadId,
     childThreadId: del.childThreadId,
     status: del.status,
+    ...(del.key !== undefined ? { key: del.key } : {}),
     title: del.title,
     role: del.role,
     providerId: del.modelSelection.providerId,
@@ -298,12 +312,13 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
 export const insertDelegation = (db: Database, d: AgentDelegation): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     d.id,
     d.agentId ?? null,
     d.parentThreadId,
     d.childThreadId,
+    d.key ?? null,
     d.role,
     d.kind,
     d.title,
@@ -454,35 +469,3 @@ export const listPendingQuestionIdsByAgent = (
     )
     .all(agentId)
     .map((row) => AgentDelegationQuestionId.make(row.id));
-
-export const recoverStaleDelegations = (db: Database): void => {
-  ensureDelegationSchema(db);
-  const hasActiveDelegations =
-    db
-      .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM agent_delegations WHERE status IN ('running', 'waiting_parent') LIMIT 1",
-      )
-      .get() !== null;
-  const hasPendingQuestions =
-    db
-      .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' LIMIT 1",
-      )
-      .get() !== null;
-  if (!hasActiveDelegations && !hasPendingQuestions) return;
-  const now = new Date().toISOString();
-  db.transaction(() => {
-    if (hasActiveDelegations) {
-      db.prepare(
-        `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
-         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`,
-      ).run(now);
-    }
-    if (hasPendingQuestions) {
-      db.prepare(
-        `UPDATE agent_delegation_questions SET status = 'canceled', error = COALESCE(error, 'Interrupted before parent answered'), answered_at = COALESCE(answered_at, ?)
-         WHERE status = 'pending' AND (NOT EXISTS (SELECT 1 FROM agent_delegations d WHERE d.id = agent_delegation_questions.delegation_id AND d.status = 'waiting_parent') OR NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegation_questions.child_thread_id AND t.status = 'running'))`,
-      ).run(now);
-    }
-  })();
-};

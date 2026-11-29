@@ -24,7 +24,8 @@ import {
   readThreadContextHash,
   updateThreadContextHash,
 } from "../threadStore.ts";
-import { formatPrLink, formatThreadLink } from "./agentLinks.ts";
+import { workKeyPrefix } from "./agentIssueStore.ts";
+import { formatPrLink } from "./agentLinks.ts";
 import {
   listMemories,
   readAgentByPrimaryThreadId,
@@ -32,6 +33,7 @@ import {
   searchMemories,
 } from "./agentStore.ts";
 import {
+  formatDelegationMention,
   listDelegations,
   listDelegationsByParentThread,
   listIssuesAssignedToAgent,
@@ -47,11 +49,12 @@ import {
 export const AGENT_VOICE_GUIDELINES = [
   "Your reply is one final, permanent message, never an in-progress thinking trace. Finish every tool call first (open or watch PRs, start subagents, save memories, update issues), then write the reply.",
   "Never narrate play-by-play ('Next I'll register it...', 'Delegating now...'). Report what happened, what's running, and what needs a decision.",
+  "The one exception: if the harness itself asks for a status line during a long wait, answer with a single short line and carry on.",
   "Talk like a sharp teammate texting results, never an essay, checklist dump, or assistant boilerplate. Simple replies take 1-3 plain sentences.",
   "Lead with the real state or outcome in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the request, and sign-offs.",
   "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
   "Use compact bold lead-ins ('Waiting on you:', 'Backlog:', 'Blocked:') and tight numbered items only for distinct decisions or items.",
-  "Link subagents inline with the `link` their tool returned, verbatim (`[Title](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Mention issues by key (`AID-30`).",
+  "Link subagents inline with the `link` their tool returned, verbatim (`[SCUT-42](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Link issues with the `link` the issue tools return (`[SCUT-3](scuttle-issue://<issueId>)`), never hand-built.",
   "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
   "Skip verbose test or lint logs unless something failed. When a decision is needed, give your call ('I'd go with X. Say the word and I'll start.') and note anything you left untouched.",
   "No emojis, no filler, no fluff.",
@@ -136,6 +139,7 @@ const buildStableContextWithIds = (input: {
     agentId: agent.id,
   });
   const agentBase = `${apiBaseUrl}/api/agents/${agent.id}`;
+  const keyPrefix = workKeyPrefix(db, agent.projectId, agent.projectName);
   const text = [
     "<scuttle_agent_context>",
     `Agent: ${agent.name} (${agent.id})`,
@@ -157,16 +161,14 @@ const buildStableContextWithIds = (input: {
       ? [
           "",
           "Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID, SCUTTLE_SKILLS_DIR):",
-          `- Search/retrieve memories on demand: curl -sS "${agentBase}/memories?q=<query>"`,
+          "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete. Use REST only when MCP is unavailable.",
           `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
           `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
           `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-          `- Save memory: curl -sS -X POST "${agentBase}/memories" -H "Content-Type: application/json" -d '{"category":"fact","title":"...","content":"...","pinned":false,"source":"agent"}'`,
-          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}'`,
-          `- List issues: curl -sS "${agentBase}/issues" (or all workspace issues: "${apiBaseUrl}/api/issues")`,
-          `- Create/update issue (always include "actor":"agent"; states: needs_you|in_review|in_progress|waiting|todo|backlog|done|canceled; priority: urgent|high|normal|low|none; assignee: {"kind":"unassigned"}|{"kind":"user"}|{"kind":"agent","agentId":"${agent.id}"}): POST "${agentBase}/issues" or PATCH "${agentBase}/issues/<issueId>"`,
-          `- Escalate an issue to the user: PATCH "${agentBase}/issues/<issueId>" with '{"state":"needs_you","assignee":{"kind":"user"},"actor":"agent"}' and leave a clear comment via POST "${agentBase}/issues/<issueId>/comments" with '{"body":"...","actor":"agent"}'`,
+          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
+          `- Delegation status or follow-up (prefer the scuttle_task_wait / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker with more work`,
+          `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
         ]
       : []),
@@ -185,7 +187,7 @@ export const computeAgentContextHash = (stableBlock: string): string =>
   createHash("sha256").update(stableBlock).digest("hex").slice(0, 16);
 
 const formatSettledDelegation = (d: AgentDelegation): string =>
-  `- [${d.status}] ${formatThreadLink(d.title, d.childThreadId)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? ` — ${truncate(d.resultSummary, 240)}` : ""}`;
+  `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? ` — ${truncate(d.resultSummary, 240)}` : ""}`;
 
 const assembleAgentDelta = (input: {
   readonly db: Database;
@@ -266,8 +268,8 @@ const formatChildDelegationContext = (
         ]
       : []),
     perfTrackingEnabled
-      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_perf_query, scuttle_viz_render."
-      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_viz_render.",
+      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render."
+      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render.",
     "</scuttle_delegation_context>",
   ].join("\n");
 

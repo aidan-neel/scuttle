@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { CompactThreadResult, Thread, ThreadTurn } from "@scuttle/contracts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
-import { listDelegations, listIssues } from "./agent/agentWorkStore.ts";
+import { formatDelegationMention, listDelegations, listIssues } from "./agent/agentWorkStore.ts";
 import { readThreadById, readTurnsForThread } from "./threadStore.ts";
 
 const MAX_SUMMARY_CHARS = 8_000;
@@ -160,7 +160,7 @@ export const buildCompactionSummary = (input: {
       relevantDelegations.map((d) => {
         const pr = d.prUrl ? ` (${d.prUrl})` : "";
         const summary = d.resultSummary ? ` — ${singleLine(d.resultSummary, 160)}` : "";
-        return `- [${d.status}] ${d.title}${pr}${summary}`;
+        return `- [${d.status}] ${formatDelegationMention(d)}${pr}${summary}`;
       }),
       DELEGATIONS_BUDGET,
     );

@@ -105,6 +105,7 @@ describe("Antigravity unattended policy gates", () => {
       list: () => Effect.succeed([project]),
       get: () => Effect.succeed(project),
       create: unused,
+      update: unused,
       remove: unused,
       listBranches: unused,
       touchActivity: () => Effect.void,

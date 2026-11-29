@@ -7,6 +7,7 @@ import {
   CreateMemoryInput,
   CreateThreadDelegationInput,
   DelegateAgentTaskInput,
+  MessageDelegationInput,
   SendTurnInput,
   SetupAgentStartInput,
   TriggerCheckInInput,
@@ -90,6 +91,17 @@ export const handleAgentApiRequest = (
     if (method === "POST" && threadDelegationCancel !== null) {
       return yield* respond(
         agents.cancelDelegationById(AgentDelegationId.make(threadDelegationCancel[0]!)),
+      );
+    }
+
+    const delegationMessages = matchRoute(pathname, /^\/api\/delegations\/([^/]+)\/messages$/);
+    if (method === "POST" && delegationMessages !== null) {
+      const delegationId = AgentDelegationId.make(delegationMessages[0]!);
+      return yield* respond(
+        readAndDecode(request, MessageDelegationInput).pipe(
+          Effect.flatMap((input) => agents.messageDelegation(delegationId, input.message)),
+        ),
+        201,
       );
     }
 
@@ -283,6 +295,9 @@ export const handleAgentApiRequest = (
     }
 
     const delegationsRoot = matchRoute(pathname, /^\/api\/agents\/([^/]+)\/delegations$/);
+    if (method === "GET" && delegationsRoot !== null) {
+      return yield* respond(agents.listDelegations(AgentId.make(delegationsRoot[0]!)));
+    }
     if (method === "POST" && delegationsRoot !== null) {
       const id = AgentId.make(delegationsRoot[0]!);
       return yield* respond(

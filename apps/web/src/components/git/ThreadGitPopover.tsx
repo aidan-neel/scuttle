@@ -102,7 +102,7 @@ export function ThreadGitPopover({
     >
       <Popover.Trigger
         aria-label={`Git: ${branch}${changed > 0 ? `, ${changed} changed files` : ""}`}
-        className={pillTriggerClass("max-w-56", "ghost")}
+        className={pillTriggerClass("h-7 max-w-56 px-2", "ghost")}
       >
         <Icon icon={GitBranchIcon} />
         <span className="min-w-0 truncate font-mono">{branch}</span>

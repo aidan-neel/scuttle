@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
   CompactThreadInput,
@@ -13,13 +14,13 @@ import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
-import type * as GitService from "./GitService.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
 import { listAllThreads, readThreadById, readTurnsForThread } from "./threadStore.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
+import type * as WorktreeService from "./WorktreeService.ts";
 
 export const findConflictingLocalCwdThread = (
   db: Database,
@@ -190,21 +191,26 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
   function* (deps: {
     readonly db: Database;
     readonly eventBus: EventBus.EventBus["Service"];
-    readonly git: GitService.GitService["Service"];
+    readonly worktrees: WorktreeService.WorktreeService["Service"];
     readonly projects: ProjectService.ProjectService["Service"];
     readonly checkpointService: CheckpointService.CheckpointService["Service"];
     readonly existing: Thread;
     readonly threadId: ThreadId;
   }) {
-    if (deps.existing.worktreePath) {
-      const project = yield* deps.projects.get(deps.existing.projectId).pipe(Effect.option);
-      if (project._tag === "Some") {
-        yield* deps.git.removeWorktree(project.value.path, deps.existing.worktreePath);
-      }
-    }
+    const project = yield* deps.projects.get(deps.existing.projectId).pipe(Effect.option);
+    const projectPath = project._tag === "Some" ? project.value.path : undefined;
+    // Git needs a directory to run in, so the refs go before the worktree is released.
     yield* deps.checkpointService
-      .deleteThreadCheckpoints({ cwd: deps.existing.cwd, threadId: deps.threadId })
+      .deleteThreadCheckpoints({
+        cwd: NodeFS.existsSync(deps.existing.cwd)
+          ? deps.existing.cwd
+          : (projectPath ?? deps.existing.cwd),
+        threadId: deps.threadId,
+      })
       .pipe(Effect.ignore);
+    if (deps.existing.worktreePath && projectPath !== undefined) {
+      yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId);
+    }
     deps.db.query("DELETE FROM threads WHERE id = ?").run(deps.threadId);
     deps.eventBus.publishSync({ kind: "thread.deleted", threadId: deps.threadId });
   },

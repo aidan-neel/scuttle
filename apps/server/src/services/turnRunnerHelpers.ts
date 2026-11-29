@@ -10,6 +10,7 @@ import type {
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as EventBus from "./EventBus.ts";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
+import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import { deriveThreadTitle, shouldRefreshThreadTitle } from "./threadTitle.ts";
 import { readCompletedTurnCount, readRecentCompletedTitleTurns } from "./turnQueries.ts";
@@ -81,6 +82,7 @@ export const refreshThreadTitleOnSettle = (
 ): void => {
   try {
     if (readAgentByPrimaryThreadId(db, threadId) !== null) return;
+    if (readDelegationByChildThreadId(db, threadId)?.key !== undefined) return;
     if (!shouldRefreshThreadTitle(readCompletedTurnCount(db, threadId))) return;
     const current = readThreadById(db, threadId);
     if (!current) return;
@@ -98,18 +100,28 @@ export const refreshThreadTitleOnSettle = (
   }
 };
 
+// Stores the provider's final message (without mid-turn narration) and returns the per-turn cost.
 export const emitMeasuredTurnPerformance = async (input: {
-  readonly recordPerformance?: (payload: RecordMeasuredRunInput) => Promise<ModelPerfRun | null>;
+  readonly recordPerformance:
+    | ((payload: RecordMeasuredRunInput) => Promise<ModelPerfRun | null>)
+    | undefined;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly isClosed: () => boolean;
   readonly thread: Thread;
   readonly turnId: TurnId;
   readonly durationMs: number;
-  readonly costUsd?: number;
-  readonly usage?: TurnUsage;
-  readonly firstTokenMs?: number;
+  readonly metrics: {
+    readonly costUsd?: number;
+    readonly usage?: TurnUsage;
+    readonly perfUsage?: TurnUsage;
+    readonly firstTokenMs?: number;
+  };
+  readonly fallbackFirstTokenMs: number | undefined;
 }): Promise<void> => {
   if (!input.recordPerformance || input.isClosed()) return;
+  const usage = input.metrics.perfUsage ?? input.metrics.usage;
+  const firstTokenMs = input.metrics.firstTokenMs ?? input.fallbackFirstTokenMs;
+  const costUsd = input.metrics.costUsd;
   try {
     const run = await input.recordPerformance({
       providerId: input.thread.modelSelection.providerId,
@@ -120,15 +132,12 @@ export const emitMeasuredTurnPerformance = async (input: {
       threadId: input.thread.id,
       turnId: input.turnId,
       durationMs: input.durationMs,
-      ...(input.firstTokenMs !== undefined ? { firstTokenMs: input.firstTokenMs } : {}),
-      ...(input.usage?.inputTokens !== undefined ? { inputTokens: input.usage.inputTokens } : {}),
-      ...(input.usage?.outputTokens !== undefined
-        ? { outputTokens: input.usage.outputTokens }
+      ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+      ...(usage !== undefined
+        ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
         : {}),
-      ...(input.usage?.cacheReadTokens !== undefined
-        ? { cacheReadTokens: input.usage.cacheReadTokens }
-        : {}),
-      ...(input.costUsd !== undefined && input.costUsd > 0 ? { costUsd: input.costUsd } : {}),
+      ...(usage?.cacheReadTokens !== undefined ? { cacheReadTokens: usage.cacheReadTokens } : {}),
+      ...(costUsd !== undefined && costUsd > 0 ? { costUsd } : {}),
     });
     if (run && !input.isClosed()) input.eventBus.publishSync({ kind: "perf.recorded", run });
   } catch {

@@ -1,4 +1,5 @@
-import { marked, type Token } from "marked";
+import type { Token } from "marked";
+import { lexMarkdown } from "./markdownLex.ts";
 
 const UNSETTLED_LINE = /^ {0,3}(?:`+[^`\n]*|~{3,}.*|[-=]+ *)$/;
 
@@ -53,10 +54,10 @@ export function lexStreamingMarkdown(
     resetCache(cache);
   }
 
-  const tailTokens = marked.lexer(settledInput.slice(cache.prefixLength));
+  const tailTokens = lexMarkdown(settledInput.slice(cache.prefixLength));
 
   if (Object.keys(tailTokens.links).length > 0 || containsDefToken(tailTokens)) {
-    const fullTokens = cache.prefixLength === 0 ? tailTokens : marked.lexer(settledInput);
+    const fullTokens = cache.prefixLength === 0 ? tailTokens : lexMarkdown(settledInput);
     resetCache(cache);
     cache.fullFallback = true;
     return { settled: cache.tokens, tail: fullTokens };

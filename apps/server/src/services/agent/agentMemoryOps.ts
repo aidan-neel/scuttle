@@ -12,6 +12,7 @@ import {
   searchMemories as searchMemoriesStore,
   updateMemoryRow,
 } from "./agentStore.ts";
+import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export const makeAgentMemoryOps = (deps: {
@@ -23,9 +24,15 @@ export const makeAgentMemoryOps = (deps: {
 
   const list = Effect.fn("AgentService.listMemories")(function* (agentId: AgentId, query?: string) {
     yield* requireAgent(agentId);
-    return query && query.trim().length > 0
-      ? searchMemoriesStore(db, agentId, query, 100)
-      : listMemories(db, agentId, 100);
+    if (!query || query.trim().length === 0) return listMemories(db, agentId, 100);
+    const now = new Date().toISOString();
+    const hits = searchMemoriesStore(db, agentId, query, 100);
+    recordMemoryAccess(
+      db,
+      hits.map((m) => m.id),
+      now,
+    );
+    return hits.map((m) => ({ ...m, hitCount: (m.hitCount ?? 0) + 1, lastAccessedAt: now }));
   });
 
   const search = Effect.fn("AgentService.searchMemories")(function* (

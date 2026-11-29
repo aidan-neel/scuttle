@@ -1,7 +1,10 @@
 import { DESIGN_MCP_TOOLS } from "./designMcpTools.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
+import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
+import { WORKTREE_MCP_TOOLS } from "./worktreeMcpTools.ts";
+import { AGENT_RESOURCE_MCP_TOOLS } from "./agentResourceMcpTools.ts";
 
 export interface McpToolDefinition {
   readonly name: string;
@@ -305,9 +308,17 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_capabilities",
     title: "List Provider Capabilities",
     description:
-      "List enabled provider instances (including multi-account instances and installed ACP Registry agents), their models and effort levels, and recent measured performance highlights.",
+      "List enabled provider instances (including multi-account instances and installed ACP Registry agents), their models and effort levels, and recent measured performance highlights, and which model each astack role resolves to here with its source (`roleModels`; check it before delegating by role). Only providers that can take work are listed (the rest are named in `unavailableProviders`; pass `includeUnavailable: true` to include them). Each provider's models are capped at 8 (default model first), 1 for a provider that cannot take work; capped entries include `modelCount` and `modelsTruncated: true`. A model's `defaultEffort` is the provider's own default (Codex ships `low` for most models); pass `effort` to override. Pass `providerId` and/or `modelQuery` to get every matching model.",
     inputSchema: obj(
-      { category: { ...s, description: "Optional category filter for highlights." } },
+      {
+        category: { ...s, description: "Optional category filter for highlights." },
+        providerId: { ...s, description: "Return only this provider instance, uncapped." },
+        modelQuery: {
+          ...s,
+          description: "Case-insensitive substring match on model slug or name, uncapped.",
+        },
+        includeUnavailable: { type: "boolean", default: false },
+      },
       [],
     ),
   },
@@ -315,7 +326,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_delegate_task",
     title: "Delegate Task to Child Thread",
     description:
-      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Returns delegationId, childThreadId, status, title, and link. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
+      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Returns delegationId, childThreadId, a short key from the project's prefix (SCUT-42 in a project named Scuttle; issues share the counter), status, title, link, the resolved providerId/model/effort with modelSource (arguments, role-tier, agent-profile, or agent-default), `warnings` ([{code, message}]; codes model_fallthrough, brief_files_missing (the brief names files your checkout has but the worker's worktree lacks; paths absent everywhere are treated as files to create), uncommitted_changes, helper_models_ignored, setup_failed) only when something needs attention, `helperModels` when you set it, the worker's worktreePath and branch, and the linked issue's key, state, assignee, and link (linking assigns an unassigned issue to this agent). A role with no configured tier (see scuttle_capabilities roleModels.configured), or no role and no model, runs on your own model and effort, at your price: pass role nano or small (if configured), or providerId and model, for a cheaper worker. Wait for it with scuttle_task_wait and send review feedback with scuttle_task_message. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
     inputSchema: obj(
       {
         title: { ...str(undefined, 1), description: "Concise task title." },
@@ -324,10 +335,16 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           description:
             "Self-contained assignment: goal, owned files, verification bar, report format.",
         },
-        runtime: { type: "string", enum: ["local", "worktree"], default: "local" },
+        runtime: { type: "string", enum: ["local", "worktree"], default: "worktree" },
         providerId: { ...s, description: "Provider instance ID from scuttle_capabilities." },
         model: { ...s, description: "Target model slug." },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
+        helperModels: {
+          type: "string",
+          enum: ["off"],
+          description:
+            "Claude workers only: turn off Claude Code's advisor and its session-title call, which otherwise bill extra models inside the worker's runs (the advisor is often the costlier one).",
+        },
         role: {
           type: "string",
           enum: [...AGENT_ROLES],
@@ -335,7 +352,16 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         },
         kind: { type: "string", enum: ["task", "pr", "review", "issue"], default: "task" },
         branch: { ...s, description: "Optional base branch when runtime='worktree'." },
-        issueId: s,
+        headBranch: {
+          ...s,
+          description:
+            "Optional name for the new branch the worker's worktree checks out (runtime='worktree'). Must not exist yet. Defaults to a generated name.",
+        },
+        issueId: {
+          ...s,
+          description:
+            "Link an issue by key (SCUT-3) or id; it moves from backlog or todo to in_progress now, and to in_review when the worker completes. A follow-up message does not move it back.",
+        },
       },
       ["title", "brief"],
     ),
@@ -344,7 +370,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_status",
     title: "Check Delegated Task Status",
     description:
-      "Check status, title, link, summary, and real measured telemetry (tokensPerSecond, durationMs, costUsd, inputTokens, outputTokens) of a delegated task. Use the returned `link` verbatim when mentioning the subagent.",
+      "Check status, key, title, link, model, effort, helperModels (when set), summary, and real measured telemetry of a delegated task. `telemetry` describes the worker's latest run only (`scope: latestRun` and its `turnId`): tokensPerSecond is output tokens over that run's wall time, inputTokens excludes cached input (see cacheReadTokens), and costUsd is that run alone; runCount and totalCostUsd cover every run of the worker. cacheCreationTokens counts cache writes, and costByModel (Claude only) splits that run's costUsd across every model the harness billed, including helper or advisor models that the top-level token counts exclude; helperModels and helperCostUsd summarize the helper share of that run (`[]` and 0 when none ran; absent when the provider reports no per-model cost) (the harness does not report which feature called them). While the worker runs, `summary` is its latest progress paragraph (null with `summaryUnavailableReason` before it writes any), `currentActivity` names its current or last tool call, and `telemetry` is `scope: running` with elapsedMs, toolCalls, blockedOnParentMs, and lastCallUsage (null with `tokensUnavailableReason` until the provider reports usage). Once settled, `summary` is its final report (the last 6,000 characters when longer); durationMs includes time blocked on a question, reported separately as blockedOnParentMs; helperCostWarning appears when helper models cost more than the worker's own. `startedAt` is the worker's first run and `runStartedAt` the latest. `issue` carries a linked issue's key, state, and link. To block until it settles, use scuttle_task_wait. Use the returned `link` verbatim when mentioning the subagent.",
     inputSchema: obj({ delegationId: str(undefined, 1), childThreadId: str(undefined, 1) }, []),
   },
   {
@@ -357,7 +383,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_thread_list",
     title: "List Recent Threads",
     description:
-      "List recent threads in the current project or across all projects. Each thread includes a `link` to use verbatim when mentioning it.",
+      "List recent threads in the current project or across all projects, including every agent's primary thread and workers. Each thread has `threadRole` (agent-primary, worker, or thread), the owning `agentId` (null for none), a worker's `delegationId` and `delegationStatus`, and a `link` to use verbatim when mentioning it. Removing an agent deletes its threads, so a listed `agentId` always belongs to an existing agent.",
     inputSchema: obj(
       {
         projectId: s,
@@ -370,11 +396,14 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "scuttle_thread_read",
     title: "Read Thread Turns",
-    description: "Read recent turns and summary of a thread by threadId.",
+    description:
+      "Read recent turns of a thread by threadId. For a delegated worker, `title` is the task title and `delegation` carries its key and status. Pass `compact: true` to drop activities, thinking, and mid-turn progress lines (assistantMessage is the final message) and truncate the echoed prompt (defaults to the last 3 turns); add `includeActivities: 'summary'` for each turn's tool calls. A worker's questions to its parent and the answers appear as `parentQuestions` on the turn that asked. Each turn's `lastCallUsage` covers only its final API call (what fills the context window); for a whole run's tokens and cost use scuttle_task_status telemetry. `costUsd` is per turn.",
     inputSchema: obj(
       {
         threadId: str(undefined, 1),
         turnLimit: { type: "integer", minimum: 1, maximum: 50, default: 10 },
+        compact: { type: "boolean", default: false },
+        includeActivities: { type: "string", enum: ["none", "summary"], default: "none" },
       },
       ["threadId"],
     ),
@@ -421,7 +450,10 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...PREVIEW_MCP_TOOLS,
   ...PR_WATCH_MCP_TOOLS,
   ...SCHEDULE_MCP_TOOLS,
+  ...WORKTREE_MCP_TOOLS,
+  ...DELEGATION_MCP_TOOLS,
   ...DESIGN_MCP_TOOLS,
+  ...AGENT_RESOURCE_MCP_TOOLS,
 ];
 
 export const SCUTTLE_MCP_TOOL_NAMES = SCUTTLE_MCP_TOOLS.map((tool) => tool.name);

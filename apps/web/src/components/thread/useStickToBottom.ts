@@ -22,6 +22,10 @@ export const computeAnchoredTurnMinHeight = (
 export const isAnchorableTurn = (turn: Pick<ThreadTurn, "origin"> | undefined): boolean =>
   turn !== undefined && turn.origin !== "system";
 
+// The first turn has no history to push out of view, so a minimum height would only add empty scroll.
+export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>): boolean =>
+  turns.length > 1 && isAnchorableTurn(turns.at(-1));
+
 export interface PinTransitionInput {
   readonly currentlyPinned: boolean;
   readonly prevScrollTop: number;
@@ -59,7 +63,7 @@ export function useStickToBottom(
 ): StickToBottom {
   const lastTurn = turns.at(-1);
   const lastTurnId = lastTurn?.id ?? null;
-  const lastTurnAnchorable = isAnchorableTurn(lastTurn);
+  const lastTurnAnchorable = canAnchorTurn(turns);
   const lastTurnRunning = lastTurnAnchorable && lastTurn?.status === "running";
 
   const [isAtBottom, setIsAtBottom] = useState(true);

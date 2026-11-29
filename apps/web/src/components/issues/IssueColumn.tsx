@@ -6,6 +6,7 @@ import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { remToPx } from "@/lib/uiScale.ts";
+import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   hasIssueCardFooter,
@@ -55,6 +56,7 @@ export const IssueColumn = memo(function IssueColumn({
   onSelectIssue,
   onDragStart,
 }: IssueColumnProps) {
+  const showSkeleton = useSlowLoading(loading);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const meta = ISSUE_STATE_META[state];
@@ -132,8 +134,8 @@ export const IssueColumn = memo(function IssueColumn({
         ref={scrollRef}
         className="scrollbar-none flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4"
       >
-        <Skeleton loading={loading} label={`Loading ${meta.label} issues`}>
-          {loading ? (
+        <Skeleton loading={showSkeleton} label={`Loading ${meta.label} issues`}>
+          {showSkeleton ? (
             <div className="flex flex-col gap-2">
               <SkulletSampleMarker />
               {SAMPLE_ISSUE_CARDS.map((card) => (
@@ -153,7 +155,7 @@ export const IssueColumn = memo(function IssueColumn({
                 </div>
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : loading ? null : items.length === 0 ? (
             <div className="rounded-card px-3 py-6 text-center text-meta text-fg-faint">
               No issues in {meta.label}
             </div>

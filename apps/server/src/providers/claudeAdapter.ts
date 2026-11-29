@@ -15,6 +15,7 @@ import {
   runClaudeProbeWithEnv,
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
+import { buildClaudeTurnEnv } from "./claudeEnv.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
 import { terminateProcess } from "./processTermination.ts";
 import { materializeProviderRuntime, type ResolvedProviderRuntime } from "./shadowHomes.ts";
@@ -25,7 +26,13 @@ import type {
   HarnessTurnInput,
   HarnessTurnResult,
 } from "./types.ts";
-import { parseClaudeUsage } from "./usageParsing.ts";
+import {
+  addTurnUsage,
+  parseClaudeModelCosts,
+  parseClaudeStreamedCall,
+  parseClaudeTurnTotals,
+  parseClaudeUsage,
+} from "./usageParsing.ts";
 
 export { isScuttleBridgeCurl } from "./claudePermissions.ts";
 
@@ -158,12 +165,7 @@ export const claudeAdapter: HarnessAdapter & {
       const runtime = buildClaudeRuntime(input.config);
       args.push(...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs));
 
-      const env: Record<string, string> = { ...runtime.env };
-      if (input.extraEnv) {
-        for (const [k, v] of Object.entries(input.extraEnv)) {
-          env[k] = v;
-        }
-      }
+      const env = buildClaudeTurnEnv(runtime.env, input.extraEnv);
 
       const turnStartMs = Date.now();
       const proc = Bun.spawn([executable, ...args], {
@@ -232,8 +234,11 @@ export const claudeAdapter: HarnessAdapter & {
       let textBlockBreakPending = false;
       let finalResultText: string | undefined;
       let resultError: string | undefined;
-      let costUsd: number | undefined;
+      let sessionCostUsd: number | undefined;
+      let sessionModelCosts: HarnessTurnResult["sessionModelCosts"];
       let turnUsage: TurnUsage | undefined;
+      let turnTotals: TurnUsage | undefined;
+      let lastCallUsage: TurnUsage | undefined;
       let firstTokenMs: number | undefined;
       const seenToolIds = new Set<string>();
       let stderrText = "";
@@ -293,6 +298,7 @@ export const claudeAdapter: HarnessAdapter & {
               input.emit({ kind: "thinking.delta", text: inner.delta.thinking });
             }
           } else if (innerType === "content_block_start" && isObject(inner.content_block)) {
+            markFirstToken();
             const block = inner.content_block;
             if (block.type === "text" && streamedAssistant.length > 0) {
               textBlockBreakPending = true;
@@ -311,6 +317,15 @@ export const claudeAdapter: HarnessAdapter & {
                   ...(pres.detail ? { detail: pres.detail } : {}),
                 });
               }
+            }
+          }
+          // Subagent calls carry a parent id and must not stand in for this thread's context.
+          if (innerType === "message_delta" && typeof parsed.parent_tool_use_id !== "string") {
+            const call = parseClaudeStreamedCall(inner);
+            if (call) {
+              lastCallUsage = call;
+              turnTotals = addTurnUsage(turnTotals, call);
+              input.emit({ kind: "usage", usage: call });
             }
           }
           return;
@@ -381,9 +396,11 @@ export const claudeAdapter: HarnessAdapter & {
 
         if (eventType === "result") {
           if (typeof parsed.total_cost_usd === "number" && Number.isFinite(parsed.total_cost_usd)) {
-            costUsd = parsed.total_cost_usd;
+            sessionCostUsd = parsed.total_cost_usd;
           }
-          const parsedUsage = parseClaudeUsage(parsed, input.model);
+          turnTotals = parseClaudeTurnTotals(parsed) ?? turnTotals;
+          sessionModelCosts = parseClaudeModelCosts(parsed);
+          const parsedUsage = parseClaudeUsage(parsed, input.model, lastCallUsage);
           if (parsedUsage) {
             turnUsage = parsedUsage;
             input.emit({ kind: "usage", usage: parsedUsage });
@@ -441,6 +458,7 @@ export const claudeAdapter: HarnessAdapter & {
       if (input.signal.aborted) {
         return {
           ...(providerSessionId ? { providerSessionId } : {}),
+          ...(turnTotals ? { turnTotals } : {}),
           interrupted: true,
         };
       }
@@ -457,8 +475,10 @@ export const claudeAdapter: HarnessAdapter & {
       return {
         ...(finalResultText ? { finalText: finalResultText } : {}),
         ...(providerSessionId ? { providerSessionId } : {}),
-        ...(costUsd !== undefined && costUsd > 0 ? { costUsd } : {}),
+        ...(sessionCostUsd !== undefined && sessionCostUsd > 0 ? { sessionCostUsd } : {}),
         ...(turnUsage ? { usage: turnUsage } : {}),
+        ...(turnTotals ? { turnTotals } : {}),
+        ...(sessionModelCosts ? { sessionModelCosts } : {}),
         ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
       };
     } finally {

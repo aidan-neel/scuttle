@@ -1,0 +1,147 @@
+/// <reference types="bun" />
+import { describe, expect, test } from "bun:test";
+import type { WorktreeInfo } from "@scuttle/contracts";
+import {
+  checkoutCreateFields,
+  defaultCheckoutMode,
+} from "../../../src/components/home/NewThreadCheckout.tsx";
+import { planBranchChange } from "../../../src/components/home/useThreadLocationControls.ts";
+import {
+  attachableWorktrees,
+  worktreeRemovability,
+} from "../../../src/components/home/WorktreeLocationViews.tsx";
+import { worktreeLabel } from "../../../src/lib/worktreeLabel.ts";
+import {
+  setupFailed,
+  setupFailureReason,
+  setupOutputExcerpt,
+} from "../../../src/components/home/WorktreeSetupNotice.tsx";
+
+const worktree = (path: string, overrides: Partial<WorktreeInfo> = {}): WorktreeInfo => ({
+  path,
+  branch: `scuttle/${worktreeLabel(path)}`,
+  head: "abc1234def",
+  isMain: false,
+  isBare: false,
+  ...overrides,
+});
+
+describe("planBranchChange", () => {
+  const idle = { branch: "main", status: { kind: "idle" as const } };
+  const running = {
+    branch: "main",
+    status: {
+      kind: "running" as const,
+      startedAt: "2026-11-29T10:00:00.000Z",
+      phase: "working" as const,
+    },
+  };
+
+  test("checks out live when the thread is idle", () => {
+    expect(planBranchChange(idle, "feature", false)).toBe("checkout");
+  });
+
+  test("defers to the next turn while the agent is running", () => {
+    expect(planBranchChange(running, "feature", false)).toBe("defer");
+  });
+
+  test("skips no-op or blocked changes", () => {
+    expect(planBranchChange(idle, "main", false)).toBe("skip");
+    expect(planBranchChange(idle, "feature", true)).toBe("skip");
+  });
+});
+
+describe("new thread checkout", () => {
+  test("defaults git projects to a new worktree", () => {
+    expect(defaultCheckoutMode({ isGitRepo: true })).toBe("new-worktree");
+    expect(defaultCheckoutMode({ isGitRepo: false })).toBe("local");
+    expect(defaultCheckoutMode(null)).toBe("local");
+  });
+
+  test("maps each mode to create-thread fields", () => {
+    const existing = worktree("/wt/scut-42", { branch: "scuttle/scut-42" });
+    expect(checkoutCreateFields("local", "main", null)).toEqual({
+      runtime: "local",
+      branch: "main",
+    });
+    expect(checkoutCreateFields("new-worktree", "main", existing)).toEqual({
+      runtime: "worktree",
+      branch: "main",
+    });
+    expect(checkoutCreateFields("existing-worktree", "main", existing)).toEqual({
+      runtime: "worktree",
+      branch: "scuttle/scut-42",
+      worktreePath: "/wt/scut-42",
+    });
+    expect(checkoutCreateFields("existing-worktree", "main", null)).toEqual({
+      runtime: "worktree",
+      branch: "main",
+    });
+  });
+});
+
+describe("worktree lists", () => {
+  const list = [
+    worktree("/repo", { isMain: true, branch: "main" }),
+    worktree("/wt/a"),
+    worktree("/wt/b", { isDirty: true }),
+    worktree("/wt/bare", { isBare: true }),
+  ];
+
+  test("only offers other linked worktrees for attaching", () => {
+    expect(attachableWorktrees(list, "/wt/a").map((w) => w.path)).toEqual(["/wt/b"]);
+  });
+
+  test("blocks removing the main, current, or dirty worktree", () => {
+    expect(worktreeRemovability(list[0] ?? worktree("/x"), null).kind).toBe("blocked");
+    expect(worktreeRemovability(worktree("/wt/a"), "/wt/a")).toMatchObject({
+      kind: "blocked",
+      reason: "In use",
+    });
+    expect(worktreeRemovability(worktree("/wt/b", { isDirty: true }), null)).toMatchObject({
+      kind: "blocked",
+      tone: "warning",
+      reason: "Uncommitted",
+    });
+    expect(worktreeRemovability(worktree("/wt/c"), "/wt/a").kind).toBe("removable");
+  });
+
+  test("blocks removing a worktree another thread uses and names that thread", () => {
+    const state = worktreeRemovability(worktree("/wt/d", { usedBy: ["Fix login"] }), "/wt/a");
+    expect(state).toMatchObject({ kind: "blocked", reason: "In use" });
+    expect(state.kind === "blocked" ? state.detail : "").toContain('"Fix login"');
+  });
+
+  test("labels worktrees by their folder name", () => {
+    expect(worktreeLabel("/home/me/.scuttle/worktrees/scuttle/add-history-1a2b")).toBe(
+      "add-history-1a2b",
+    );
+    expect(worktreeLabel("C:\\wt\\scut-42\\")).toBe("scut-42");
+  });
+});
+
+describe("worktree setup notice", () => {
+  const setup = { script: "exit 2", exitCode: 2, timedOut: false, durationMs: 1200, output: "" };
+
+  test("treats a non-zero exit or a timeout as a failure", () => {
+    expect(setupFailed(undefined)).toBe(false);
+    expect(setupFailed({ ...setup, exitCode: 0 })).toBe(false);
+    expect(setupFailed(setup)).toBe(true);
+    expect(setupFailed({ ...setup, exitCode: null, timedOut: true })).toBe(true);
+  });
+
+  test("describes the exit code or timeout", () => {
+    expect(setupFailureReason(setup)).toBe("failed with exit code 2");
+    expect(setupFailureReason({ ...setup, exitCode: null, timedOut: true })).toBe(
+      "timed out after 1s",
+    );
+    expect(setupFailureReason({ ...setup, exitCode: null })).toBe("could not start");
+  });
+
+  test("keeps the last lines of the output", () => {
+    const output = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join("\n");
+    expect(setupOutputExcerpt(`${output}\n`).split("\n")).toEqual(
+      Array.from({ length: 8 }, (_, i) => `line ${i + 5}`),
+    );
+  });
+});

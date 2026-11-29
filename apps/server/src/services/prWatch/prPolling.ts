@@ -10,6 +10,7 @@ import type {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { commandFailure, type CommandRunner } from "../gitForge/processRunner.ts";
+import { cleanCommentBody } from "./prCommentBody.ts";
 
 export type PrPollingErrorReason = "invalid" | "not-found" | "command-failed";
 
@@ -211,7 +212,7 @@ const toComment = (
   return {
     id: `${prefix}:${n.id ?? idx}`,
     author: actor?.login?.trim() || actor?.username?.trim() || actor?.name?.trim() || "unknown",
-    body: n.body?.trim() ? n.body : fallbackBody,
+    body: cleanCommentBody(n.body ?? "") || fallbackBody,
     createdAt: n.createdAt ?? n.submittedAt ?? n.created_at ?? "",
     ...(n.path ? { path: n.path } : {}),
     ...(line !== undefined ? { line } : {}),

@@ -3,7 +3,19 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 
 export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
+  ensureColumn(db, "projects", "worktree_setup_script", "TEXT");
+  ensureColumn(db, "projects", "thread_code", "TEXT");
+  ensureColumn(db, "threads", "cost_session_id", "TEXT");
+  ensureColumn(db, "threads", "cost_session_usd", "REAL");
+  ensureColumn(db, "threads", "cost_session_models", "TEXT");
+  ensureColumn(db, "turns", "cost_detail_json", "TEXT");
+  ensureColumn(db, "turns", "final_report", "TEXT");
   db.run(`
+    CREATE TABLE IF NOT EXISTS scuttle_worktrees (
+      path TEXT PRIMARY KEY NOT NULL,
+      project_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
@@ -175,6 +187,8 @@ export const ensurePlatformSchemas = (db: Database): void => {
       DELETE FROM turns_fts WHERE turn_id = old.id;
     END;
   `);
+  ensureColumn(db, "scuttle_worktrees", "created_branch", "TEXT");
+  ensureColumn(db, "scuttle_worktrees", "start_sha", "TEXT");
 
   db.run(`
     INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)

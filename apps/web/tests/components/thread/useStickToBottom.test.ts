@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  canAnchorTurn,
   computeAnchoredTurnMinHeight,
   computeNextPinned,
   isAnchorableTurn,
@@ -117,5 +118,17 @@ describe("computeAnchoredTurnMinHeight", () => {
     expect(isAnchorableTurn({ origin: "system" })).toBe(false);
     expect(isAnchorableTurn({ origin: "user" })).toBe(true);
     expect(isAnchorableTurn({})).toBe(true);
+  });
+});
+
+describe("canAnchorTurn", () => {
+  test("leaves a thread's first turn unanchored so a fresh worker page has no empty scroll", () => {
+    expect(canAnchorTurn([{}])).toBe(false);
+  });
+
+  test("anchors a later prompt, whether the user or a parent agent sent it, but not a system turn", () => {
+    expect(canAnchorTurn([{}, { origin: "user" }])).toBe(true);
+    expect(canAnchorTurn([{}, { origin: "agent" }])).toBe(true);
+    expect(canAnchorTurn([{}, { origin: "system" }])).toBe(false);
   });
 });

@@ -74,6 +74,7 @@ export interface ApprovalRow {
 const TURN_ORIGINS = {
   user: "user",
   system: "system",
+  agent: "agent",
 } as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 const TURN_STATUSES = {
@@ -158,7 +159,7 @@ export const rowToTurn = (
   return {
     id: TurnId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
-    ...(origin === "system" ? { origin: "system" } : {}),
+    ...(origin !== undefined && origin !== "user" ? { origin } : {}),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     userMessage: row.user_message,
     assistantMessage: row.assistant_message,
@@ -266,6 +267,13 @@ export const readTurnStartedAt = (db: Database, turnId: string): string | null =
     .get(turnId);
   return row?.started_at ?? null;
 };
+
+export const readTurnFinalReport = (db: Database, turnId: string): string | undefined =>
+  db
+    .query<{ readonly final_report: string | null }, [string]>(
+      "SELECT final_report FROM turns WHERE id = ?",
+    )
+    .get(turnId)?.final_report ?? undefined;
 
 export const readCompletedTurnCount = (db: Database, threadId: string): number => {
   const row = db

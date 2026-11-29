@@ -192,7 +192,7 @@ rl.on("line", (line) => {
     const mcpPath = captured.argv[captured.argv.indexOf("--mcp-config") + 1]!;
     expect(mcpPath.endsWith(".json")).toBe(true);
     expect(NodeFS.existsSync(mcpPath)).toBe(false);
-    expect(JSON.parse(captured.mcpFileContents!).mcpServers.scuttle).toEqual({
+    expect(JSON.parse(captured.mcpFileContents!).mcpServers.scuttle).toMatchObject({
       type: "http",
       url: "http://127.0.0.1:4310/mcp",
       headers: { Authorization: "Bearer tok-claude" },

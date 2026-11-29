@@ -23,6 +23,7 @@ import { commitTurnContextEffects } from "./agent/agentContext.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById, readTurnById, updateTurnOutcomeRow } from "./threadStore.ts";
+import { carryContextWindow, recordHarnessResult } from "./turnCost.ts";
 import { readTurnChildren } from "./turnQueries.ts";
 import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import {
@@ -307,8 +308,8 @@ export const launchTurnExecution = (
         return;
       }
       case "usage": {
-        latestUsage = event.usage;
-        const encoded = JSON.stringify(event.usage);
+        latestUsage = carryContextWindow(event.usage, thread.lastUsage);
+        const encoded = JSON.stringify(latestUsage);
         liveTurnBuffer.flush(turn.id);
         db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
         db.query(
@@ -352,6 +353,7 @@ export const launchTurnExecution = (
     readonly finalMessage: string;
     readonly costUsd?: number;
     readonly usage?: TurnUsage;
+    readonly perfUsage?: TurnUsage;
     readonly firstTokenMs?: number;
     readonly errorMessage?: string;
     readonly commitEffects: boolean;
@@ -406,17 +408,15 @@ export const launchTurnExecution = (
         });
       }
     }
-    const ttft = outcome.firstTokenMs ?? firstTokenMs;
     await emitMeasuredTurnPerformance({
-      ...(deps.recordPerformance ? { recordPerformance: deps.recordPerformance } : {}),
+      recordPerformance: deps.recordPerformance,
       eventBus,
       isClosed,
       thread,
       turnId: turn.id,
       durationMs,
-      ...(outcome.costUsd !== undefined ? { costUsd: outcome.costUsd } : {}),
-      ...(outcome.usage !== undefined ? { usage: outcome.usage } : {}),
-      ...(ttft !== undefined ? { firstTokenMs: ttft } : {}),
+      metrics: outcome,
+      fallbackFirstTokenMs: firstTokenMs,
     });
     const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     releaseRun();
@@ -467,12 +467,14 @@ export const launchTurnExecution = (
     .then((result) => {
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
       const settledUsage = result.usage ?? latestUsage;
+      const costUsd = recordHarnessResult(db, thread.id, turn.id, result);
       return settleTurn({
         status: isInterrupted ? "interrupted" : "completed",
         finalMessage:
           assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
-        ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+        ...(costUsd !== undefined ? { costUsd } : {}),
         ...(settledUsage !== undefined ? { usage: settledUsage } : {}),
+        ...(result.turnTotals !== undefined ? { perfUsage: result.turnTotals } : {}),
         ...(result.firstTokenMs !== undefined ? { firstTokenMs: result.firstTokenMs } : {}),
         commitEffects: !isInterrupted,
       });

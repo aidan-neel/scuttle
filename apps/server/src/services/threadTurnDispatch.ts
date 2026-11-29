@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
-  Project,
   ProviderConfig,
   QueuedTurn,
   SendTurnInput,
@@ -10,13 +9,14 @@ import type {
   ThreadStatus,
   ThreadTurn,
   TurnOrigin,
-  UpdateThreadInput,
 } from "@scuttle/contracts";
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { helperModelEnv } from "../providers/claudeEnv.ts";
 import type { ResolvedAttachment } from "../providers/types.ts";
 import { tryReadStoredAttachment } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
+import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -29,13 +29,15 @@ import type * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import { maybeRolloverThreadSession } from "./threadCompaction.ts";
 import { drainNextQueuedTurn } from "./threadQueueDispatch.ts";
-import { createThreadWithLocation, resolveThreadLocation } from "./threadRuntime.ts";
+import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
+import { createThreadWithLocation } from "./threadRuntime.ts";
+import type * as WorktreeService from "./WorktreeService.ts";
 import {
   deriveThreadInputTitle,
   formatPromptWithAttachments,
   insertTurnRow,
+  readSessionModelSelection,
   readThreadById,
-  updateThreadRow,
 } from "./threadStore.ts";
 export { askUserOnThread, resolvePendingApproval } from "./threadApprovals.ts";
 import {
@@ -120,7 +122,7 @@ export const dispatchThreadTurn = (input: {
   const turn: ThreadTurn = {
     id: turnId,
     threadId: thread.id,
-    ...(origin === "system" ? { origin } : {}),
+    ...(origin === "user" ? {} : { origin }),
     sessionEpoch,
     userMessage: prompt,
     assistantMessage: "",
@@ -158,6 +160,8 @@ export const dispatchThreadTurn = (input: {
     ...(skillsRoot ? { SCUTTLE_SKILLS_DIR: skillsRoot } : {}),
     ...(wrapped.agentId ? { SCUTTLE_AGENT_ID: wrapped.agentId } : {}),
     ...(wrapped.delegationId ? { SCUTTLE_DELEGATION_ID: wrapped.delegationId } : {}),
+    // Read from the delegation so every later turn of the worker keeps the setting.
+    ...helperModelEnv(readDelegationByChildThreadId(db, thread.id)?.modelSelection),
   };
   const mcpRegistry = input.mcpRegistry ?? mcpRegistryByRunner.get(runnerDeps);
   const mcpServer = mcpRegistry
@@ -215,9 +219,14 @@ export const startPreparedTurn = (input: {
 }): ThreadTurn => {
   const { db, eventBus, existing, turnInput } = input;
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
+  const sessionSelection = readSessionModelSelection(db, existing) ?? existing.modelSelection;
   const selectionChanged =
-    nextSelection.providerId !== existing.modelSelection.providerId ||
-    nextSelection.model !== existing.modelSelection.model;
+    nextSelection.providerId !== sessionSelection.providerId ||
+    nextSelection.model !== sessionSelection.model;
+  const supersededTurnId = input.runnerDeps.activeRuns.get(existing.id)?.turnId;
+  if (selectionChanged && supersededTurnId !== undefined) {
+    input.runnerDeps.liveTurnBuffer?.flush(supersededTurnId);
+  }
   const { thread: rolledThread, rolledOver } = maybeRolloverThreadSession({
     db,
     thread: existing,
@@ -257,72 +266,10 @@ export const startPreparedTurn = (input: {
   });
 };
 
-export const updateThreadState = Effect.fn("threadTurnDispatch.updateThreadState")(
-  function* (deps: {
-    readonly db: Database;
-    readonly eventBus: EventBus.EventBus["Service"];
-    readonly git: GitService.GitService["Service"];
-    readonly activeRuns: ReadonlyMap<string, ActiveRun>;
-    readonly existing: Thread;
-    readonly project: Project;
-    readonly input: UpdateThreadInput;
-  }) {
-    const { db, eventBus, git, activeRuns, existing, project, input } = deps;
-    const nextRuntime = input.runtime ?? existing.runtime;
-    const nextSelection = input.modelSelection ?? existing.modelSelection;
-    const selectionChanged =
-      nextSelection.providerId !== existing.modelSelection.providerId ||
-      nextSelection.model !== existing.modelSelection.model;
-    if ((nextRuntime !== existing.runtime || selectionChanged) && activeRuns.has(existing.id)) {
-      return yield* Effect.fail("Stop the running turn before changing runtime or model.");
-    }
-    const location = yield* resolveThreadLocation({
-      existing,
-      project,
-      nextRuntime,
-      requestedBranch: input.branch,
-      git,
-    });
-    const shouldRollover =
-      location.resetSession || selectionChanged || nextRuntime !== existing.runtime;
-    const { thread: rolledThread, rolledOver } = maybeRolloverThreadSession({
-      db,
-      thread: existing,
-      shouldRollover,
-    });
-    const resetSession = rolledOver || shouldRollover;
-    const nextCompactAtTokens =
-      input.compactAtTokens === undefined
-        ? (rolledThread.compactAtTokens ?? null)
-        : input.compactAtTokens !== null &&
-            Number.isFinite(input.compactAtTokens) &&
-            input.compactAtTokens > 0
-          ? Math.round(input.compactAtTokens)
-          : null;
-    const updated = updateThreadRow(db, {
-      id: existing.id,
-      title: input.title?.trim() || rolledThread.title,
-      runtime: location.runtime,
-      branch: location.branch,
-      worktreePath: location.worktreePath,
-      cwd: location.cwd,
-      modelSelection: nextSelection,
-      runtimeMode: input.runtimeMode ?? rolledThread.runtimeMode,
-      interactionMode: input.interactionMode ?? rolledThread.interactionMode,
-      providerSessionId: resetSession ? null : (rolledThread.providerSessionId ?? null),
-      compactAtTokens: nextCompactAtTokens,
-      now: new Date().toISOString(),
-    });
-    if (!updated) return yield* Effect.fail(`Thread "${existing.id}" was not found.`);
-    eventBus.publishSync({ kind: "thread.upserted", thread: updated });
-    return updated;
-  },
-);
-
 export const insertThreadWithProject = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly git: GitService.GitService["Service"];
+  readonly worktrees: WorktreeService.WorktreeService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly input: {
     readonly projectId: CreateThreadInput["projectId"];
@@ -333,6 +280,9 @@ export const insertThreadWithProject = (deps: {
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly setupWorktree?: boolean;
+    readonly headBranch?: string | undefined;
+    readonly worktreePath?: string | undefined;
+    readonly startFromOrigin?: boolean | undefined;
     readonly initialStatus: ThreadStatus;
   };
 }) =>
@@ -342,7 +292,7 @@ export const insertThreadWithProject = (deps: {
       createThreadWithLocation({
         db: deps.db,
         eventBus: deps.eventBus,
-        git: deps.git,
+        worktrees: deps.worktrees,
         project,
         ...deps.input,
       }),
@@ -352,6 +302,8 @@ export const insertThreadWithProject = (deps: {
 export const buildTurnRunnerDeps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
+  readonly git: GitService.GitService["Service"];
+  readonly worktrees: WorktreeService.WorktreeService["Service"];
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer: LiveTurnBuffer;
@@ -386,6 +338,19 @@ export const buildTurnRunnerDeps = (deps: {
         providers: deps.providers,
         threadId,
         isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
+        prepareThread: (thread) =>
+          Effect.runPromise(
+            applyPendingThreadLocation(
+              {
+                db: deps.db,
+                eventBus: deps.eventBus,
+                git: deps.git,
+                worktrees: deps.worktrees,
+                projects: deps.projects,
+              },
+              thread,
+            ),
+          ),
         startTurn: (existing, next: QueuedTurn, providerConfig) =>
           startPreparedTurn({
             db: deps.db,
@@ -423,7 +388,7 @@ export const buildTurnRunnerDeps = (deps: {
 export const createThreadAndStartTurn = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
-  readonly git: GitService.GitService["Service"];
+  readonly worktrees: WorktreeService.WorktreeService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly runnerDeps: TurnRunnerDeps;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
@@ -435,7 +400,7 @@ export const createThreadAndStartTurn = (deps: {
   insertThreadWithProject({
     db: deps.db,
     eventBus: deps.eventBus,
-    git: deps.git,
+    worktrees: deps.worktrees,
     projects: deps.projects,
     input: {
       projectId: deps.input.projectId,
@@ -446,6 +411,8 @@ export const createThreadAndStartTurn = (deps: {
       runtimeMode: deps.input.runtimeMode,
       interactionMode: deps.input.interactionMode,
       setupWorktree: true,
+      worktreePath: deps.input.worktreePath,
+      startFromOrigin: deps.input.startFromOrigin,
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(

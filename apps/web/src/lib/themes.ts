@@ -81,7 +81,7 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
       canvasEdge: "rgb(255 255 255 / 10%)",
       panel: "#353c4a",
       fg: "#eceff4",
-      fgMuted: "#9aa5b8",
+      fgMuted: "#aab4c5",
       primary: "#88c0d0",
       line: "#3e4656",
     },

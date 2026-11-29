@@ -11,13 +11,15 @@ import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentCostPopover } from "@/components/agents/AgentCostPopover.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
+import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
+import { ThreadGitPopover } from "@/components/git/ThreadGitPopover.tsx";
+import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import {
   SidePaneHeaderButtons,
   ThreadSidePane,
   useThreadSidePane,
 } from "@/components/thread/ThreadSidePane.tsx";
-import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -116,18 +118,19 @@ function AgentView({ agentId }: { readonly agentId: string }) {
 
   if (load.kind === "error" || (load.kind === "loaded" && agent === undefined)) {
     return (
-      <section className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center">
-        <p className="text-body text-fg-secondary">
-          {load.kind === "error" ? load.message : "This agent was removed."}
-        </p>
-        <Button variant="secondary" onClick={() => void navigate({ to: "/" })}>
-          Back to home
-        </Button>
-      </section>
+      <UnavailablePage message={load.kind === "error" ? load.message : "This agent was removed."} />
     );
   }
 
   const isLoading = agent === undefined || work === undefined || detail === undefined;
+  const git =
+    detail === undefined || primaryThreadId === null
+      ? null
+      : {
+          target: { projectId: detail.thread.projectId, threadId: primaryThreadId },
+          refreshKey: `${detail.thread.status.kind === "idle" ? detail.turns.length : "busy"}:${detail.thread.branch}:${detail.thread.runtime}`,
+          paused: detail.thread.status.kind === "running",
+        };
   const activityStatus =
     agent !== undefined && detail !== undefined
       ? resolveAgentActivityStatus(agent, detail.thread, work?.delegations)
@@ -185,6 +188,14 @@ function AgentView({ agentId }: { readonly agentId: string }) {
                 primaryThread={detail.thread}
                 delegations={work.delegations}
               />
+              {git !== null && (
+                <ThreadGitPopover
+                  target={git.target}
+                  fallbackBranch={detail.thread.branch}
+                  refreshKey={git.refreshKey}
+                  paused={git.paused}
+                />
+              )}
               <SidePaneHeaderButtons sidePane={sidePane} />
               <AgentHeaderMenu
                 agent={agent}
@@ -199,12 +210,17 @@ function AgentView({ agentId }: { readonly agentId: string }) {
               detail={detail}
               onViewAgent={() => setProfileOpen(true)}
             />
-            <AgentProfileDialog agent={agent} open={profileOpen} onOpenChange={setProfileOpen} />
+            <AgentProfileDialog
+              agent={agent}
+              open={profileOpen}
+              onOpenChange={setProfileOpen}
+              onRequestRemove={() => setConfirmRemove(true)}
+            />
             <ConfirmDialog
               open={confirmRemove}
               onOpenChange={setConfirmRemove}
               title={`Remove ${agent.name}?`}
-              description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
+              description={REMOVE_AGENT_DESCRIPTION}
               confirmLabel="Remove agent"
               onConfirm={async () => {
                 await deleteAgent(agent.id);
@@ -212,14 +228,14 @@ function AgentView({ agentId }: { readonly agentId: string }) {
               }}
             />
           </section>
-          {primaryThreadId !== null && (
+          {primaryThreadId !== null && git !== null && (
             <ThreadSidePane
               sidePane={sidePane}
               threadId={primaryThreadId}
               projectId={detail.thread.projectId}
-              gitTarget={{ projectId: detail.thread.projectId, threadId: primaryThreadId }}
-              gitRefreshKey={`${detail.thread.status.kind === "idle" ? detail.turns.length : "busy"}:${detail.thread.branch}:${detail.thread.runtime}`}
-              gitPaused={detail.thread.status.kind === "running"}
+              gitTarget={git.target}
+              gitRefreshKey={git.refreshKey}
+              gitPaused={git.paused}
               onSendToThread={async (prompt) => {
                 await sendAgentTurn(agent.id, {
                   prompt,

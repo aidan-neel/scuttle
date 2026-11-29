@@ -15,3 +15,4 @@ export * from "./update.ts";
 export * from "./usage.ts";
 export * from "./viz.ts";
 export * from "./workspace.ts";
+export * from "./worktree.ts";

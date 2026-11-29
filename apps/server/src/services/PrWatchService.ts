@@ -1,4 +1,3 @@
-import type { Database } from "bun:sqlite";
 import type {
   ForgeKind,
   PrCiLogsInput,
@@ -9,12 +8,6 @@ import type {
   PrWatchStatus,
   PrWatchUntil,
   WatchPrInput,
-} from "@scuttle/contracts";
-import {
-  ForgeKind as ForgeKindSchema,
-  PrSnapshot as PrSnapshotSchema,
-  PrWatchStatus as PrWatchStatusSchema,
-  PrWatchUntil as PrWatchUntilSchema,
 } from "@scuttle/contracts";
 import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
@@ -37,7 +30,15 @@ import {
   type PrPollingError,
   rerunFailedChecks,
 } from "./prWatch/prPolling.ts";
+import { hasCiConfig, unreachableChecksWarning } from "./prWatch/prWatchCreateInfo.ts";
 import { formatWakePrompt } from "./prWatch/prWatchHelpers.ts";
+import {
+  defaultPrUrl,
+  PR_WATCH_COLS,
+  type PrWatchRow,
+  readWatch,
+  rowToWatch,
+} from "./prWatch/prWatchRows.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ThreadService from "./ThreadService.ts";
 
@@ -58,75 +59,15 @@ export interface PrWatchServiceOptions {
   readonly enablePolling?: boolean;
 }
 
-interface PrWatchRow {
-  readonly id: string;
-  readonly thread_id: string;
-  readonly project_id: string;
-  readonly forge: string;
-  readonly repo: string;
-  readonly pr_number: number;
-  readonly url: string;
-  readonly title: string;
-  readonly until_mode: string;
-  readonly status: string;
-  readonly last_head_sha: string | null;
-  readonly last_snapshot_json: string | null;
-  readonly last_wake_reason: string | null;
-  readonly last_error: string | null;
-  readonly last_checked_at: string | null;
-  readonly created_at: string;
-  readonly updated_at: string;
-}
-
-const COLS =
-  "id, thread_id, project_id, forge, repo, pr_number, url, title, until_mode, status, last_head_sha, last_snapshot_json, last_wake_reason, last_error, last_checked_at, created_at, updated_at";
-const decodeOpt = <A>(schema: Schema.Decoder<A>, raw: unknown, fallback: A): A => {
-  const res = Schema.decodeUnknownOption(schema)(raw);
-  return res._tag === "Some" ? res.value : fallback;
-};
-
-const rowToWatch = (row: PrWatchRow): PrWatch => {
-  const snap = row.last_snapshot_json
-    ? Schema.decodeUnknownOption(Schema.fromJsonString(PrSnapshotSchema))(row.last_snapshot_json)
-    : null;
-  return {
-    id: PrWatchId.make(row.id),
-    threadId: ThreadId.make(row.thread_id),
-    projectId: ProjectId.make(row.project_id),
-    forge: decodeOpt(ForgeKindSchema, row.forge, "github"),
-    repo: row.repo,
-    number: row.pr_number,
-    url: row.url,
-    title: row.title,
-    until: decodeOpt(PrWatchUntilSchema, row.until_mode, "checks"),
-    status: decodeOpt(PrWatchStatusSchema, row.status, "watching"),
-    ...(row.last_head_sha !== null ? { lastHeadSha: row.last_head_sha } : {}),
-    ...(snap && snap._tag === "Some" ? { lastSnapshot: snap.value } : {}),
-    ...(row.last_wake_reason !== null ? { lastWakeReason: row.last_wake_reason } : {}),
-    ...(row.last_error !== null ? { lastError: row.last_error } : {}),
-    ...(row.last_checked_at !== null ? { lastCheckedAt: row.last_checked_at } : {}),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-};
-
-const readWatch = (db: Database, id: PrWatchId): PrWatch | null => {
-  const row = db.query<PrWatchRow, [string]>(`SELECT ${COLS} FROM pr_watches WHERE id = ?`).get(id);
-  return row ? rowToWatch(row) : null;
-};
-
 const failWatch = (reason: PrWatchErrorReason, detail: string) =>
   Effect.fail(new PrWatchError({ reason, detail }));
 const mapPollErr = (err: PrPollingError): PrWatchError =>
   new PrWatchError({ reason: err.reason, detail: err.detail });
-const defaultPrUrl = (forge: ForgeKind, repo: string, num: number): string =>
-  forge === "gitlab"
-    ? `https://gitlab.com/${repo}/-/merge_requests/${num}`
-    : `https://github.com/${repo}/pull/${num}`;
-
 export interface PrWatchServiceShape {
   readonly listWatches: (threadId?: ThreadId) => Effect.Effect<ReadonlyArray<PrWatch>>;
-  readonly watch: (input: WatchPrInput) => Effect.Effect<PrWatch, PrWatchError>;
+  readonly watch: (
+    input: WatchPrInput,
+  ) => Effect.Effect<PrWatch & { readonly warning?: string }, PrWatchError>;
   readonly unwatch: (watchId: PrWatchId) => Effect.Effect<void, PrWatchError>;
   readonly unwatchByTarget: (
     threadId: ThreadId,
@@ -167,11 +108,13 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
         const rows = threadId
           ? db
               .query<PrWatchRow, [string]>(
-                `SELECT ${COLS} FROM pr_watches WHERE thread_id = ? ORDER BY updated_at DESC`,
+                `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE thread_id = ? ORDER BY updated_at DESC`,
               )
               .all(threadId)
           : db
-              .query<PrWatchRow, []>(`SELECT ${COLS} FROM pr_watches ORDER BY updated_at DESC`)
+              .query<PrWatchRow, []>(
+                `SELECT ${PR_WATCH_COLS} FROM pr_watches ORDER BY updated_at DESC`,
+              )
               .all();
         return rows.map(rowToWatch);
       });
@@ -279,7 +222,7 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
       const until: PrWatchUntil = input.until ?? "checks";
       const existing = db
         .query<PrWatchRow, [string, string, number]>(
-          `SELECT ${COLS} FROM pr_watches WHERE thread_id = ? AND repo = ? AND pr_number = ?`,
+          `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE thread_id = ? AND repo = ? AND pr_number = ?`,
         )
         .get(input.threadId, target.repo, target.number);
       const id = existing ? PrWatchId.make(existing.id) : PrWatchId.make(crypto.randomUUID());
@@ -303,9 +246,21 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
           now,
         );
       }
-      const saved = readWatch(db, id)!;
+      const first = yield* fetchPrSnapshot(runner, target).pipe(Effect.option);
+      if (first._tag === "Some" && !disposed)
+        db.query("UPDATE pr_watches SET title = ? WHERE id = ?").run(first.value.title, id);
+      const saved = readWatch(db, id);
+      if (!saved) return yield* failWatch("not-found", "The watch was removed while being added.");
       eventBus.publishSync({ kind: "prWatch.updated", watch: saved });
-      return saved;
+      const warning =
+        first._tag === "Some"
+          ? unreachableChecksWarning({
+              until,
+              snapshot: first.value,
+              ciConfigured: target.cwd !== undefined && hasCiConfig(target.cwd, target.forge),
+            })
+          : undefined;
+      return { ...saved, ...(warning ? { warning } : {}) };
     });
 
     const deleteWatch = (watchId: PrWatchId, threadId: ThreadId): void => {

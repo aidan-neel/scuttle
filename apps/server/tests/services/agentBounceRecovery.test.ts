@@ -194,7 +194,9 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             thread: primaryDetail.thread,
             turns: primaryDetail.turns,
           });
-          expect(summary).toContain("[waiting_parent] Timeout worker");
+          expect(summary).toMatch(
+            /\[waiting_parent\] \[EDGE-\d+\]\(scuttle-thread:\/\/[^)]+\) Timeout worker/,
+          );
 
           const canceledDelegation = yield* agents.cancelDelegation(agent.id, dTimeout.id);
           expect(canceledDelegation.status).toBe("canceled");

@@ -7,6 +7,7 @@ import type {
   DirectoryListing,
   GitBranchInfo,
   Project,
+  UpdateProjectInput,
 } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
@@ -38,9 +39,14 @@ interface ProjectRow {
   readonly default_branch: string;
   readonly last_message: string | null;
   readonly last_activity_at: string | null;
+  readonly worktree_setup_script: string | null;
+  readonly thread_code: string | null;
   readonly created_at: string;
   readonly updated_at: string;
 }
+
+const PROJECT_COLUMNS =
+  "id, name, path, is_git_repo, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, created_at, updated_at";
 
 const rowToProject = (row: ProjectRow): Project => ({
   id: ProjectId.make(row.id),
@@ -52,6 +58,8 @@ const rowToProject = (row: ProjectRow): Project => ({
   updatedAt: row.updated_at,
   ...(row.last_message ? { lastMessage: row.last_message } : {}),
   ...(row.last_activity_at ? { lastActivityAt: row.last_activity_at } : {}),
+  ...(row.worktree_setup_script ? { worktreeSetupScript: row.worktree_setup_script } : {}),
+  ...(row.thread_code ? { threadCode: row.thread_code } : {}),
 });
 
 export class ProjectService extends Context.Service<
@@ -60,6 +68,10 @@ export class ProjectService extends Context.Service<
     readonly list: () => Effect.Effect<ReadonlyArray<Project>>;
     readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectServiceError>;
     readonly create: (input: CreateProjectInput) => Effect.Effect<Project, ProjectServiceError>;
+    readonly update: (
+      id: ProjectId,
+      input: UpdateProjectInput,
+    ) => Effect.Effect<Project, ProjectServiceError>;
     readonly remove: (id: ProjectId) => Effect.Effect<void, ProjectServiceError>;
     readonly listBranches: (
       id: ProjectId,
@@ -82,7 +94,7 @@ const make = Effect.gen(function* () {
     Effect.sync(() => {
       const rows = db
         .query<ProjectRow, []>(
-          `SELECT id, name, path, is_git_repo, default_branch, last_message, last_activity_at, created_at, updated_at
+          `SELECT ${PROJECT_COLUMNS}
            FROM projects
            ORDER BY COALESCE(last_activity_at, updated_at) DESC`,
         )
@@ -92,10 +104,7 @@ const make = Effect.gen(function* () {
 
   const get = Effect.fn("ProjectService.get")(function* (id: ProjectId) {
     const row = db
-      .query<ProjectRow, [string]>(
-        `SELECT id, name, path, is_git_repo, default_branch, last_message, last_activity_at, created_at, updated_at
-         FROM projects WHERE id = ?`,
-      )
+      .query<ProjectRow, [string]>(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = ?`)
       .get(id);
     if (!row) {
       return yield* new ProjectServiceError({ detail: `Project "${id}" was not found.` });
@@ -116,10 +125,7 @@ const make = Effect.gen(function* () {
     const inspection = yield* git.inspectRepo(resolved);
     const canonicalPath = inspection.isGitRepo ? inspection.rootPath : resolved;
     const existing = db
-      .query<ProjectRow, [string]>(
-        `SELECT id, name, path, is_git_repo, default_branch, last_message, last_activity_at, created_at, updated_at
-         FROM projects WHERE path = ?`,
-      )
+      .query<ProjectRow, [string]>(`SELECT ${PROJECT_COLUMNS} FROM projects WHERE path = ?`)
       .get(canonicalPath);
     if (existing) {
       return rowToProject(existing);
@@ -156,9 +162,38 @@ const make = Effect.gen(function* () {
     return created;
   });
 
+  const update = Effect.fn("ProjectService.update")(function* (
+    id: ProjectId,
+    input: UpdateProjectInput,
+  ) {
+    const existing = yield* get(id);
+    const name = input.name?.trim() ?? existing.name;
+    const script =
+      input.worktreeSetupScript === undefined
+        ? (existing.worktreeSetupScript ?? null)
+        : input.worktreeSetupScript?.trim() || null;
+    const threadCode =
+      input.threadCode === undefined ? (existing.threadCode ?? null) : input.threadCode;
+    db.prepare(
+      "UPDATE projects SET name = ?, worktree_setup_script = ?, thread_code = ?, updated_at = ? WHERE id = ?",
+    ).run(name, script, threadCode, new Date().toISOString(), existing.id);
+    if (name !== existing.name) {
+      db.prepare("UPDATE threads SET project_name = ? WHERE project_id = ?").run(name, existing.id);
+    }
+    const updated = yield* get(id);
+    yield* eventBus.publish({ kind: "project.upserted", project: updated });
+    return updated;
+  });
+
   const remove = Effect.fn("ProjectService.remove")(function* (id: ProjectId) {
     const existing = yield* get(id);
-    db.prepare("DELETE FROM projects WHERE id = ?").run(existing.id);
+    db.transaction(() => {
+      db.prepare(
+        "DELETE FROM model_tier_configs WHERE scope_kind = 'project' AND target_id = ?",
+      ).run(existing.id);
+      db.prepare("DELETE FROM scuttle_worktrees WHERE project_id = ?").run(existing.id);
+      db.prepare("DELETE FROM projects WHERE id = ?").run(existing.id);
+    })();
     yield* eventBus.publish({ kind: "project.deleted", projectId: existing.id });
   });
 
@@ -260,6 +295,7 @@ const make = Effect.gen(function* () {
     list,
     get,
     create,
+    update,
     remove,
     listBranches,
     touchActivity,

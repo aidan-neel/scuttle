@@ -101,7 +101,15 @@ const makeHarness = () => {
         }),
       );
       const link = formatThreadLink(input.title, childThreadId);
-      return { delegationId, childThreadId, status: "running", title: input.title, link };
+      const modelSource = "arguments" as const;
+      return {
+        delegationId,
+        childThreadId,
+        status: "running",
+        title: input.title,
+        link,
+        modelSource,
+      };
     },
     getTaskStatus: async (_ctx, input) => {
       const entry = input.delegationId
@@ -122,6 +130,7 @@ const makeHarness = () => {
         ...(run
           ? {
               telemetry: {
+                scope: "latestRun" as const,
                 tokensPerSecond: run.tokensPerSecond,
                 durationMs: run.durationMs,
                 costUsd: run.costUsd,
@@ -129,6 +138,8 @@ const makeHarness = () => {
                 outputTokens: run.outputTokens,
                 cacheReadTokens: run.cacheReadTokens,
                 ...(run.firstTokenMs !== undefined ? { firstTokenMs: run.firstTokenMs } : {}),
+                runCount: 1,
+                totalCostUsd: run.costUsd,
               },
             }
           : {}),
@@ -375,13 +386,16 @@ describe("ScuttleMcpServer", () => {
       const status = await callTool(22, "scuttle_task_status", { delegationId });
       expect(status.isError).toBe(false);
       expect(status.structuredContent.telemetry).toEqual({
-        tokensPerSecond: 200,
+        scope: "latestRun",
+        tokensPerSecond: 190.5,
         durationMs: 4200,
         costUsd: 0.042,
         inputTokens: 1500,
         outputTokens: 800,
         cacheReadTokens: 300,
         firstTokenMs: 200,
+        runCount: 1,
+        totalCostUsd: 0.042,
       });
 
       const recorded = await callTool(23, "scuttle_perf_record", {
@@ -393,7 +407,7 @@ describe("ScuttleMcpServer", () => {
         notes: "Clean first-pass implementation",
       });
       expect(recorded.isError).toBe(false);
-      expect(recorded.structuredContent.tokensPerSecond).toBe(200);
+      expect(recorded.structuredContent.tokensPerSecond).toBe(190.5);
       expect(recorded.structuredContent.durationMs).toBe(4200);
       expect(recorded.structuredContent.costUsd).toBe(0.042);
 
@@ -407,7 +421,7 @@ describe("ScuttleMcpServer", () => {
       });
       const qData = Schema.decodeUnknownSync(QueryOutSchema)(queried.structuredContent);
       expect(qData.byCategory[0]?.avgScore).toBe(9.5);
-      expect(qData.byCategory[0]?.avgTokensPerSecond).toBe(200);
+      expect(qData.byCategory[0]?.avgTokensPerSecond).toBe(190.5);
       expect(qData.summaryLines[0]).toContain("claude-sonnet-4-5");
 
       const canceled = await callTool(25, "scuttle_task_cancel", {

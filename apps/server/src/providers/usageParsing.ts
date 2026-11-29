@@ -1,4 +1,5 @@
 import type { TurnUsage } from "@scuttle/contracts";
+import type { ModelCost } from "./types.ts";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -59,6 +60,7 @@ const parseClaudeUsageRecord = (
 export const parseClaudeUsage = (
   parsed: Record<string, unknown>,
   preferredModel?: string,
+  lastStreamedCall?: TurnUsage,
 ): TurnUsage | undefined => {
   const contextWindowTokens = extractClaudeModelContextWindow(parsed.modelUsage, preferredModel);
   const iterations =
@@ -76,10 +78,58 @@ export const parseClaudeUsage = (
       if (usage) return usage;
     }
   }
+  // Without iterations the result only carries whole-turn totals, which overstate the context.
+  if (lastStreamedCall) {
+    return {
+      ...lastStreamedCall,
+      ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+    };
+  }
   if (isObject(parsed.usage)) {
     return parseClaudeUsageRecord(parsed.usage, contextWindowTokens);
   }
   return undefined;
+};
+
+export const parseClaudeStreamedCall = (event: Record<string, unknown>): TurnUsage | undefined =>
+  isObject(event.usage) && asNonNegNumber(event.usage.input_tokens) !== undefined
+    ? parseClaudeUsage(event)
+    : undefined;
+
+export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): TurnUsage => {
+  const cacheRead = (total?.cacheReadTokens ?? 0) + (call.cacheReadTokens ?? 0);
+  const cacheCreation = (total?.cacheCreationTokens ?? 0) + (call.cacheCreationTokens ?? 0);
+  return {
+    inputTokens: (total?.inputTokens ?? 0) + call.inputTokens,
+    outputTokens: (total?.outputTokens ?? 0) + call.outputTokens,
+    ...(cacheRead > 0 ? { cacheReadTokens: cacheRead } : {}),
+    ...(cacheCreation > 0 ? { cacheCreationTokens: cacheCreation } : {}),
+  };
+};
+
+export const parseClaudeTurnTotals = (parsed: Record<string, unknown>): TurnUsage | undefined =>
+  isObject(parsed.usage) ? parseClaudeUsageRecord(parsed.usage) : undefined;
+
+export const parseClaudeModelCosts = (
+  parsed: Record<string, unknown>,
+): ReadonlyArray<ModelCost> | undefined => {
+  if (!isObject(parsed.modelUsage)) return undefined;
+  const costs = Object.entries(parsed.modelUsage).flatMap(([model, entry]) => {
+    if (!isObject(entry)) return [];
+    const costUsd = asNonNegNumber(entry.costUSD);
+    if (costUsd === undefined) return [];
+    return [
+      {
+        model,
+        costUsd,
+        inputTokens: asNonNegNumber(entry.inputTokens) ?? 0,
+        outputTokens: asNonNegNumber(entry.outputTokens) ?? 0,
+        cacheReadTokens: asNonNegNumber(entry.cacheReadInputTokens) ?? 0,
+        cacheCreationTokens: asNonNegNumber(entry.cacheCreationInputTokens) ?? 0,
+      },
+    ];
+  });
+  return costs.length > 0 ? costs : undefined;
 };
 
 export const parseCodexTokenUsage = (params: Record<string, unknown>): TurnUsage | undefined => {

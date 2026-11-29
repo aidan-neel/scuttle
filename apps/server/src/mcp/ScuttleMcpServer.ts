@@ -13,6 +13,7 @@ import {
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
+import { preloadCaptainTools } from "./captainTools.ts";
 import { SCUTTLE_MCP_TOOLS } from "./mcpToolDefs.ts";
 
 type MaybePromise<T> = Promise<T> | T;
@@ -20,7 +21,12 @@ type MaybePromise<T> = Promise<T> | T;
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const PosInt = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1));
 
-const CapabilitiesArgsSchema = Schema.Struct({ category: Schema.optionalKey(Schema.String) });
+const CapabilitiesArgsSchema = Schema.Struct({
+  category: Schema.optionalKey(Schema.String),
+  providerId: Schema.optionalKey(NonEmpty),
+  modelQuery: Schema.optionalKey(Schema.String),
+  includeUnavailable: Schema.optionalKey(Schema.Boolean),
+});
 const DelegateTaskArgsSchema = Schema.Struct({
   title: NonEmpty,
   brief: NonEmpty,
@@ -28,9 +34,11 @@ const DelegateTaskArgsSchema = Schema.Struct({
   providerId: Schema.optionalKey(NonEmpty),
   model: Schema.optionalKey(NonEmpty),
   effort: Schema.optionalKey(EffortLevel),
+  helperModels: Schema.optionalKey(Schema.Literal("off")),
   role: Schema.optionalKey(AgentModelRole),
   kind: Schema.optionalKey(AgentDelegationKind),
   branch: Schema.optionalKey(NonEmpty),
+  headBranch: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(NonEmpty),
 });
 const TaskStatusArgsSchema = Schema.Struct({
@@ -49,6 +57,8 @@ const ThreadListArgsSchema = Schema.Struct({
 const ThreadReadArgsSchema = Schema.Struct({
   threadId: NonEmpty,
   turnLimit: Schema.optionalKey(PosInt),
+  compact: Schema.optionalKey(Schema.Boolean),
+  includeActivities: Schema.optionalKey(Schema.Literals(["none", "summary"])),
 });
 const AskUserQuestionArgsSchema = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
@@ -90,36 +100,16 @@ export interface UpdateVizResult {
 }
 export interface CapabilitiesResult {
   readonly providers: ReadonlyArray<unknown>;
+  readonly unavailableProviders?: ReadonlyArray<unknown> | undefined;
   readonly performanceHighlights?: ReadonlyArray<string> | undefined;
 }
 export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
-export interface DelegateTaskMcpResult {
-  readonly delegationId: string;
-  readonly childThreadId: string;
-  readonly status: string;
-  readonly title: string;
-  readonly link: string;
-}
-export interface TaskTelemetry {
-  readonly tokensPerSecond: number;
-  readonly durationMs: number;
-  readonly costUsd: number;
-  readonly inputTokens: number;
-  readonly outputTokens: number;
-  readonly cacheReadTokens?: number | undefined;
-  readonly firstTokenMs?: number | undefined;
-}
-export interface TaskStatusMcpResult {
-  readonly delegationId: string;
-  readonly childThreadId: string;
-  readonly status: string;
-  readonly title?: string | undefined;
-  readonly link: string;
-  readonly model?: string | undefined;
-  readonly providerId?: string | undefined;
-  readonly summary?: string | undefined;
-  readonly telemetry?: TaskTelemetry | undefined;
-}
+import type { DelegateTaskMcpResult, TaskStatusMcpResult } from "./delegationMcpTypes.ts";
+export type {
+  DelegateTaskMcpResult,
+  TaskStatusMcpResult,
+  TaskTelemetry,
+} from "./delegationMcpTypes.ts";
 export type TaskStatusQueryInput = typeof TaskStatusArgsSchema.Type;
 export type CancelTaskMcpInput = typeof TaskCancelArgsSchema.Type;
 export type ListThreadsMcpInput = typeof ThreadListArgsSchema.Type;
@@ -432,7 +422,11 @@ export const createScuttleMcpHandler = (
           deps.isPerfTrackingEnabled?.() === false
             ? SCUTTLE_MCP_TOOLS.filter((tool) => !PERF_MCP_TOOL_NAMES.has(tool.name))
             : SCUTTLE_MCP_TOOLS;
-        return jsonRpcSuccess(requestId, { tools }, responseHeaders);
+        return jsonRpcSuccess(
+          requestId,
+          { tools: preloadCaptainTools(tools, session) },
+          responseHeaders,
+        );
       }
       case "tools/call": {
         let callParams: typeof ToolCallParamsSchema.Type;

@@ -87,6 +87,7 @@ const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
             new ProjectService.ProjectServiceError({ detail: `Project "${id}" was not found.` }),
           ),
     create: unused,
+    update: unused,
     remove: unused,
     listBranches: unused,
     touchActivity: () => Effect.void,

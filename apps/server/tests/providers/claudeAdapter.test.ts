@@ -341,6 +341,7 @@ rl.on("line", (line) => {
           type: "http",
           url: "http://127.0.0.1:4310/mcp",
           headers: { Authorization: "Bearer tok-unit" },
+          timeout: 3_900_000,
         },
       },
     });

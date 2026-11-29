@@ -24,7 +24,13 @@ import type {
   UpdateIssueInput,
   UpdateMemoryInput,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, AgentId, AgentIssueId, AgentMemoryId } from "@scuttle/shared/ids";
+import type {
+  AgentDelegationId,
+  AgentId,
+  AgentIssueId,
+  AgentMemoryId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import type { AgentServiceError } from "./errors.ts";
 
@@ -106,6 +112,9 @@ export interface AgentServiceShape {
     issueId: AgentIssueId,
     input?: AssignAgentIssueInput,
   ) => Effect.Effect<AssignAgentIssueResult, AgentServiceError>;
+  readonly listDelegations: (
+    agentId: AgentId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
   readonly delegateTask: (
     agentId: AgentId,
     input: DelegateAgentTaskInput,
@@ -119,6 +128,11 @@ export interface AgentServiceShape {
     delegationId: AgentDelegationId,
     input: AskDelegationParentInput,
     options?: { readonly signal?: AbortSignal },
+  ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
+  readonly answerDelegationQuestion: (
+    delegationId: AgentDelegationId,
+    parentThreadId: ThreadId,
+    answer: string,
   ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
   readonly listDelegationQuestions: (
     agentId: AgentId,

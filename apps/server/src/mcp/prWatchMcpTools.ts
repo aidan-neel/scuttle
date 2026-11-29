@@ -78,7 +78,7 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_pr_unwatch",
     title: "Unwatch Pull Request",
     description:
-      "Stop watching a linked PR/MR by watchId, or by repo/number on the current thread.",
+      "Stop watching a linked PR/MR on the current thread, by watchId or by repo/number. Pass `threadId` to remove another thread's watch.",
     inputSchema: {
       type: "object",
       properties: {
@@ -205,16 +205,19 @@ export const dispatchPrWatchMcpTool = async (
     }
     case "scuttle_pr_unwatch": {
       const parsed = Schema.decodeUnknownSync(UnwatchArgsSchema)(args);
+      const threadId = ThreadId.make(parsed.threadId ?? ctx.threadId);
       if (parsed.watchId) {
+        const watches = await Effect.runPromise(service.listWatches(threadId));
+        if (!watches.some((watch) => watch.id === parsed.watchId)) {
+          throw new Error(
+            `PR watch "${parsed.watchId}" is not on thread ${threadId}. Call scuttle_pr_list_watches, or pass the threadId that owns it.`,
+          );
+        }
         await Effect.runPromise(service.unwatch(PrWatchId.make(parsed.watchId)));
         return { unwatched: true, watchId: parsed.watchId };
       }
       const removedCount = await Effect.runPromise(
-        service.unwatchByTarget(
-          ThreadId.make(parsed.threadId ?? ctx.threadId),
-          parsed.repo,
-          parsed.number,
-        ),
+        service.unwatchByTarget(threadId, parsed.repo, parsed.number),
       );
       return { unwatched: removedCount > 0, removedCount };
     }

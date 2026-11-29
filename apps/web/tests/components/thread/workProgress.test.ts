@@ -131,6 +131,33 @@ describe("resolveLiveStepSummary", () => {
 });
 
 describe("WorkProgress ticking summary markup", () => {
+  it("keeps counting in the present tense when the reply streams after tools finish", () => {
+    const html = renderToStaticMarkup(
+      createElement(WorkProgress, {
+        turn: makeTurn({
+          startedAt: new Date(Date.now() - 12_500).toISOString(),
+          assistantMessage: "Here is the answer.",
+          activities: [makeActivity("completed")],
+        }),
+      }),
+    );
+    expect(html).toContain("Working for 12s");
+    expect(html).not.toContain("Worked");
+  });
+
+  it("shows the stored duration once the turn settles", () => {
+    const html = renderToStaticMarkup(
+      createElement(WorkProgress, {
+        turn: makeTurn({
+          status: "interrupted",
+          startedAt: "2026-11-27T00:00:00.000Z",
+          durationMs: 13_200,
+        }),
+      }),
+    );
+    expect(html).toContain("Stopped after 13s");
+  });
+
   it("renders per-digit slots inside a unified shimmer wrapper while running and settles cleanly", () => {
     const startedAt = new Date(Date.now() - 12_500).toISOString();
     const liveHtml = renderToStaticMarkup(

@@ -102,6 +102,16 @@ export const pruneOpenTabs = (
   return next.length === tabs.length ? tabs : next;
 };
 
+// An agent's primary thread is shown by its agent tab, never as a thread tab of its own.
+export const threadTabIds = (
+  threads: ReadonlyArray<{ readonly id: string }>,
+  agents: ReadonlyArray<{ readonly primaryThreadId: string }>,
+): ReadonlySet<string> => {
+  const ids = new Set(threads.map((thread) => thread.id));
+  for (const agent of agents) ids.delete(agent.primaryThreadId);
+  return ids;
+};
+
 export const syncTabLabels = (
   tabs: ReadonlyArray<WorkspaceTab>,
   agentLabels: ReadonlyMap<string, string>,

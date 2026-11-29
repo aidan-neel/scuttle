@@ -1,0 +1,313 @@
+import {
+  ChevronLeft as ChevronLeftIcon,
+  GitBranch as GitBranchIcon,
+  Trash as TrashIcon,
+} from "@mynaui/icons-react";
+import { describeApiError } from "@scuttle/client-runtime";
+import type { WorktreeInfo } from "@scuttle/contracts";
+import { useState } from "react";
+import { GitInput } from "@/components/git/fields.tsx";
+import { Button } from "@/components/ui/Button.tsx";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { Switch } from "@/components/ui/Switch.tsx";
+import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { worktreeLabel } from "@/lib/worktreeLabel.ts";
+import type { MoveToWorktreeInput } from "./useThreadLocationControls.ts";
+
+export const ACTION_CLASS =
+  "flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash) disabled:pointer-events-none disabled:opacity-40";
+
+export type Loadable<T> =
+  | { readonly kind: "idle" }
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly value: T }
+  | { readonly kind: "error"; readonly message: string };
+
+export const attachableWorktrees = (
+  worktrees: ReadonlyArray<WorktreeInfo>,
+  currentPath: string | null,
+): ReadonlyArray<WorktreeInfo> =>
+  worktrees.filter((entry) => !entry.isMain && !entry.isBare && entry.path !== currentPath);
+
+export type Removability =
+  | { readonly kind: "removable" }
+  | {
+      readonly kind: "blocked";
+      readonly tone: "neutral" | "warning";
+      readonly reason: string;
+      readonly detail: string;
+    };
+
+export const worktreeRemovability = (
+  entry: WorktreeInfo,
+  currentPath: string | null,
+): Removability => {
+  if (entry.isMain) {
+    return {
+      kind: "blocked",
+      tone: "neutral",
+      reason: "Main checkout",
+      detail: "The project's main checkout can't be removed.",
+    };
+  }
+  const users = entry.usedBy ?? [];
+  if (entry.path === currentPath || users.length > 0) {
+    return {
+      kind: "blocked",
+      tone: "neutral",
+      reason: "In use",
+      detail:
+        users.length > 0
+          ? `Used by ${users.map((title) => `"${title}"`).join(", ")}. Delete those threads or move them to local first.`
+          : "This thread is using this worktree. Switch to local checkout first.",
+    };
+  }
+  if (entry.isDirty === true) {
+    return {
+      kind: "blocked",
+      tone: "warning",
+      reason: "Uncommitted",
+      detail: "Has uncommitted changes. Commit or discard them in the worktree before removing it.",
+    };
+  }
+  return { kind: "removable" };
+};
+
+export function SubViewHeader({
+  title,
+  onBack,
+}: {
+  readonly title: string;
+  readonly onBack: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 px-1 pt-0.5 pb-1">
+      <button
+        type="button"
+        aria-label="Back"
+        onClick={onBack}
+        className="flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+      >
+        <Icon icon={ChevronLeftIcon} className="size-3.5" />
+      </button>
+      <span className="text-label font-medium text-fg">{title}</span>
+    </div>
+  );
+}
+
+function ListState({ state }: { readonly state: Loadable<unknown> }) {
+  if (state.kind === "error") {
+    return <p className="px-2 py-2 text-label text-danger">{state.message}</p>;
+  }
+  return (
+    <div className="flex items-center gap-2 px-2 py-2 text-label text-fg-muted">
+      <DotSpinner variant="working" label="Loading worktrees" className="size-3" />
+      Loading worktrees…
+    </div>
+  );
+}
+
+function WorktreeIdentity({ entry }: { readonly entry: WorktreeInfo }) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className="block truncate font-mono text-label text-fg">
+        {entry.branch ?? entry.head?.slice(0, 8) ?? "detached"}
+      </span>
+      <span title={entry.path} className="block truncate text-[0.6875rem] text-fg-faint">
+        {worktreeLabel(entry.path)}
+      </span>
+    </span>
+  );
+}
+
+export function NewWorktreeView({
+  busy,
+  defaultStartFromOrigin,
+  onBack,
+  onSubmit,
+}: {
+  readonly busy: boolean;
+  readonly defaultStartFromOrigin: boolean;
+  readonly onBack: () => void;
+  readonly onSubmit: (input: MoveToWorktreeInput) => void;
+}) {
+  const [branch, setBranch] = useState("");
+  const [startFromOrigin, setStartFromOrigin] = useState(defaultStartFromOrigin);
+  const trimmed = branch.trim();
+  return (
+    <form
+      className="flex flex-col gap-2 px-1 pb-1"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(trimmed.length > 0 ? { branch: trimmed, startFromOrigin } : { startFromOrigin });
+      }}
+    >
+      <SubViewHeader title="Move to new worktree" onBack={onBack} />
+      <label className="flex flex-col gap-1 px-1">
+        <span className="text-meta text-fg-muted">Branch</span>
+        <GitInput
+          value={branch}
+          onChange={(event) => setBranch(event.target.value)}
+          placeholder="Generated from the thread title"
+          className="font-mono"
+          autoFocus
+        />
+      </label>
+      <div className="flex items-center justify-between gap-3 px-1">
+        <span className="text-label text-fg-secondary">Start from origin</span>
+        <Switch
+          checked={startFromOrigin}
+          onCheckedChange={setStartFromOrigin}
+          aria-label="Start from origin"
+        />
+      </div>
+      <p className="px-1 text-meta text-fg-faint">
+        Carries your branch and uncommitted changes. Ignored files and running processes stay
+        behind.
+      </p>
+      <Button type="submit" variant="primary" size="md" disabled={busy} className="mx-1">
+        {busy && <DotSpinner variant="working" label="Moving" className="size-3" />}
+        Create and move
+      </Button>
+    </form>
+  );
+}
+
+export function AttachWorktreeView({
+  worktrees,
+  currentPath,
+  busy,
+  onBack,
+  onAttach,
+}: {
+  readonly worktrees: Loadable<ReadonlyArray<WorktreeInfo>>;
+  readonly currentPath: string | null;
+  readonly busy: boolean;
+  readonly onBack: () => void;
+  readonly onAttach: (entry: WorktreeInfo) => void;
+}) {
+  const entries =
+    worktrees.kind === "ready" ? attachableWorktrees(worktrees.value, currentPath) : null;
+  return (
+    <div className="flex flex-col">
+      <SubViewHeader title="Attach existing worktree" onBack={onBack} />
+      {entries === null ? (
+        <ListState state={worktrees} />
+      ) : entries.length === 0 ? (
+        <p className="px-2 py-2 text-label text-fg-muted">No other worktrees for this project.</p>
+      ) : (
+        <div className="max-h-64 overflow-y-auto">
+          {entries.map((entry) => (
+            <button
+              key={entry.path}
+              type="button"
+              disabled={busy}
+              onClick={() => onAttach(entry)}
+              className={`${ACTION_CLASS} h-auto py-1.5`}
+            >
+              <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+              <WorktreeIdentity entry={entry} />
+              {entry.isDirty === true && (
+                <span className="size-1.5 shrink-0 rounded-full bg-warning" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ManageWorktreesView({
+  projectId,
+  worktrees,
+  currentPath,
+  onBack,
+  onRemoved,
+}: {
+  readonly projectId: string;
+  readonly worktrees: Loadable<ReadonlyArray<WorktreeInfo>>;
+  readonly currentPath: string | null;
+  readonly onBack: () => void;
+  readonly onRemoved: () => void;
+}) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const remove = (path: string) => {
+    if (confirming !== path) {
+      setConfirming(path);
+      return;
+    }
+    setRemoving(path);
+    setError(null);
+    void getPlatformApi()
+      .then((api) => api.removeProjectWorktree(projectId, { path }))
+      .then(onRemoved, (cause: unknown) =>
+        setError(describeApiError(cause, "Could not remove worktree.")),
+      )
+      .finally(() => {
+        setRemoving(null);
+        setConfirming(null);
+      });
+  };
+
+  const entries = worktrees.kind === "ready" ? worktrees.value.filter((e) => !e.isBare) : null;
+  return (
+    <div className="flex flex-col">
+      <SubViewHeader title="Manage worktrees" onBack={onBack} />
+      {error !== null && <p className="px-2 pb-1 text-label text-danger">{error}</p>}
+      {entries === null ? (
+        <ListState state={worktrees} />
+      ) : (
+        <div className="max-h-64 overflow-y-auto">
+          {entries.map((entry) => {
+            const state = worktreeRemovability(entry, currentPath);
+            return (
+              <div
+                key={entry.path}
+                data-worktree-row
+                className="flex items-center gap-2 rounded-row px-2 py-1.5"
+              >
+                <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+                <WorktreeIdentity entry={entry} />
+                {state.kind === "blocked" ? (
+                  <span
+                    data-worktree-guard
+                    title={state.detail}
+                    className={
+                      state.tone === "warning"
+                        ? "shrink-0 rounded-chip bg-warning/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-warning"
+                        : "shrink-0 text-meta text-fg-faint"
+                    }
+                  >
+                    {state.reason}
+                    <span className="sr-only">: {state.detail}</span>
+                  </span>
+                ) : (
+                  <Button
+                    type="button"
+                    variant={confirming === entry.path ? "destructive" : "ghost"}
+                    size="sm"
+                    disabled={removing !== null}
+                    aria-label={`Remove worktree ${worktreeLabel(entry.path)}`}
+                    onClick={() => remove(entry.path)}
+                  >
+                    {removing === entry.path ? (
+                      <DotSpinner variant="working" label="Removing" className="size-3" />
+                    ) : (
+                      <Icon icon={TrashIcon} />
+                    )}
+                    {confirming === entry.path && "Remove"}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -32,6 +32,8 @@ interface ThreadTurnViewProps {
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
+  readonly hidePrompt?: boolean;
+  readonly agentPromptAuthor?: string | undefined;
   readonly onPreviewAttachment: (attachment: ImageAttachment, src: string | undefined) => void;
   readonly onRespondApproval: (
     threadId: string,
@@ -187,6 +189,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   checkpoint,
   visualizations = [],
   onRewind,
+  hidePrompt = false,
+  agentPromptAuthor,
   onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -231,12 +235,17 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {timestamp}
         </p>
       )}
-      {isSystem ? (
+      {hidePrompt ? null : isSystem ? (
         clockTime.length > 0 && (
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
       ) : (
         <div className="mb-6 flex flex-col items-end gap-1.5">
+          {turn.origin === "agent" && (
+            <p className="text-meta text-fg-muted">
+              From {agentPromptAuthor ?? "the parent agent"}
+            </p>
+          )}
           {imageAttachments.length > 0 && (
             <div className="flex max-w-[78%] flex-wrap justify-end gap-2">
               {imageAttachments.map((att) => (
@@ -263,7 +272,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            <div className="min-w-0 rounded-canvas bg-raised px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words">
+            <div className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words">
               {turn.userMessage}
             </div>
           </div>

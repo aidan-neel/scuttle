@@ -4,7 +4,15 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
@@ -90,6 +98,9 @@ interface ThreadTurnListProps {
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
+  readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
+  readonly hidePromptTurnId?: string | null;
+  readonly agentPromptAuthor?: string | undefined;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -109,6 +120,9 @@ export function ThreadTurnList({
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
+  renderAfterTurn,
+  hidePromptTurnId = null,
+  agentPromptAuthor,
   onRespondApproval,
 }: ThreadTurnListProps) {
   const [preview, setPreview] = useState<{
@@ -216,17 +230,26 @@ export function ThreadTurnList({
           </div>
         )}
         {visibleTurns.map((turn, index) => (
-          <ThreadTurnView
-            key={turn.id}
-            turn={turn}
-            timestamp={turnTimestamp(turns, visibleStart + index)}
-            minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
-            checkpoint={checkpointByTurn.get(turn.id)}
-            visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-            onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-            onPreviewAttachment={handlePreviewAttachment}
-            onRespondApproval={onRespondApproval}
-          />
+          <Fragment key={turn.id}>
+            <ThreadTurnView
+              turn={turn}
+              timestamp={
+                // The brief card above already shows when the first prompt was sent.
+                turn.id === hidePromptTurnId
+                  ? undefined
+                  : turnTimestamp(turns, visibleStart + index)
+              }
+              minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
+              checkpoint={checkpointByTurn.get(turn.id)}
+              visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+              onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+              hidePrompt={turn.id === hidePromptTurnId}
+              agentPromptAuthor={agentPromptAuthor}
+              onPreviewAttachment={handlePreviewAttachment}
+              onRespondApproval={onRespondApproval}
+            />
+            {renderAfterTurn?.(turn.id)}
+          </Fragment>
         ))}
         {unlinked.length > 0 && (
           <div className="flex flex-col gap-3">

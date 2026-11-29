@@ -5,13 +5,18 @@ import {
   hasCustomLabel,
   isGenericPrLabel,
   linkifyText,
+  keyResolver,
   mayContainEntity,
   parsePrUrl,
   parseThreadTarget,
   prNumberLabel,
 } from "../../../src/components/thread/entityLinks.ts";
 
-const known = (keys: ReadonlyArray<string>) => (key: string) => keys.includes(key);
+const known = (keys: ReadonlyArray<string>) =>
+  keyResolver(
+    keys.map((key) => ({ key })),
+    [],
+  );
 
 describe("parsePrUrl", () => {
   test("parses GitHub pull request URLs, including trailing tabs", () => {
@@ -64,6 +69,15 @@ describe("classifyLinkTarget", () => {
     expect(classifyLinkTarget("https://github.com/o/r/pull/1")?.kind).toBe("pr");
     expect(classifyLinkTarget("/issues?issue=AID-30")).toEqual({ kind: "issue", key: "AID-30" });
     expect(classifyLinkTarget("/issues", "AID-41")).toEqual({ kind: "issue", key: "AID-41" });
+  });
+
+  test("classifies scuttle-issue links by id, taking the key from the label", () => {
+    const ref = classifyLinkTarget("scuttle-issue://abc-123", "SCUT-3");
+    expect(ref).toEqual({ kind: "issue", key: "SCUT-3", issueId: "abc-123" });
+    expect(ref !== null && hasCustomLabel(ref, "SCUT-3", "scuttle-issue://abc-123")).toBe(false);
+    const custom = classifyLinkTarget("scuttle-issue://abc-123", "the login bug");
+    expect(custom).toEqual({ kind: "issue", key: null, issueId: "abc-123" });
+    expect(classifyLinkTarget("scuttle-issue://bad id", "SCUT-3")).toBeNull();
   });
 
   test("returns null for plain links", () => {
@@ -121,6 +135,20 @@ describe("linkifyText", () => {
     );
   });
 
+  test("links a bare worker key to the worker's thread", () => {
+    const resolve = keyResolver([], [{ key: "AID-31", childThreadId: "t_31" }]);
+    expect(linkifyText("Done by AID-31.", resolve)).toEqual([
+      { kind: "text", text: "Done by " },
+      { kind: "entity", ref: { kind: "thread", threadId: "t_31" }, text: "AID-31" },
+      { kind: "text", text: "." },
+    ]);
+  });
+
+  test("prefers the issue when an issue and a worker share a key", () => {
+    const resolve = keyResolver([{ key: "AID-30" }], [{ key: "AID-30", childThreadId: "t_30" }]);
+    expect(resolve("AID-30")).toEqual({ kind: "issue", key: "AID-30" });
+  });
+
   test("ignores issue-like tokens embedded in words", () => {
     expect(linkifyText("xAID-30 AID-30x", known(["AID-30"]))).toEqual([
       { kind: "text", text: "xAID-30 AID-30x" },
@@ -149,6 +177,18 @@ describe("linkifyText", () => {
         text: "scuttle-thread://t_9",
       },
       { kind: "text", text: " and https://example.com/x" },
+    ]);
+  });
+
+  test("links bare scuttle-issue URIs by id", () => {
+    expect(linkifyText("Blocked by scuttle-issue://abc-123.", known([]))).toEqual([
+      { kind: "text", text: "Blocked by " },
+      {
+        kind: "entity",
+        ref: { kind: "issue", key: null, issueId: "abc-123" },
+        text: "scuttle-issue://abc-123",
+      },
+      { kind: "text", text: "." },
     ]);
   });
 });

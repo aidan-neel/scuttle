@@ -12,6 +12,7 @@ import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { forgeCall } from "../gitForge/pullRequests.ts";
 import { chooseTransport } from "../gitForge/repoOps.ts";
 import { insertIssue, listIssues, readIssueByKey, updateIssueRow } from "./agentWorkStore.ts";
+import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError } from "./errors.ts";
 
 const GithubIssue = Schema.Struct({
@@ -172,10 +173,12 @@ export const syncForgeIssuesForAgent = Effect.fn("AgentService.syncForgeIssues")
       updateIssueRow(deps.db, next);
       upserted.push(next);
     } else {
+      const id = AgentIssueId.make(crypto.randomUUID());
       const created: AgentIssue = {
-        id: AgentIssueId.make(crypto.randomUUID()),
+        id,
         agentId: deps.agent.id,
         key: remoteIssue.key,
+        link: formatIssueLink(remoteIssue.key, id),
         title: remoteIssue.title,
         description: remoteIssue.description,
         state: "backlog",

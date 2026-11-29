@@ -12,6 +12,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { markdownToPlainText } from "@/lib/plainText.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -66,7 +67,7 @@ function ThreadDelegationCards({
       {delegations.map((d) => {
         const childThread = threadsById.get(d.childThreadId);
         const isActive = d.status === "running" || d.status === "waiting_parent";
-        const preview = d.resultSummary?.trim() || d.brief.trim();
+        const preview = markdownToPlainText(d.resultSummary?.trim() || d.brief);
         return (
           <div
             key={d.id}

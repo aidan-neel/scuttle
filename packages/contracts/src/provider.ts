@@ -155,5 +155,6 @@ export const ModelSelection = Schema.Struct({
   providerKind: ProviderKind,
   model: Schema.String,
   effort: Schema.optionalKey(EffortLevel),
+  helperModels: Schema.optionalKey(Schema.Literal("off")),
 });
 export type ModelSelection = typeof ModelSelection.Type;

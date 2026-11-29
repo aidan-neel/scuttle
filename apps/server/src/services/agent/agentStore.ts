@@ -265,13 +265,6 @@ export const updateAgentCheckInMeta = (
   ).run(meta.lastCheckInAt, meta.lastSummary, meta.updatedAt, agentId);
 };
 
-export const deleteAgentRow = (db: Database, agentId: string): void => {
-  db.transaction(() => {
-    db.prepare("DELETE FROM agent_memories_fts WHERE agent_id = ?").run(agentId);
-    db.prepare("DELETE FROM agents WHERE id = ?").run(agentId);
-  })();
-};
-
 export const listCheckIns = (
   db: Database,
   agentId: string,

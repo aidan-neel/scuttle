@@ -111,16 +111,19 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
     }));
 
   const totalCostUsd = threadEntries.reduce((sum, entry) => sum + entry.costUsd, 0);
+  // Cost arrives when a turn settles, so a first run in flight has spent money it cannot show yet.
+  const pending = totalCostUsd === 0 && relatedThreads.some((t) => t.status.kind === "running");
+  const totalLabel = pending ? "Cost pending" : formatUsd(totalCostUsd);
   const activeEntries = tab === "thread" ? threadEntries : modelEntries;
   const barEntries = activeEntries.filter((entry) => entry.costUsd > 0);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        aria-label={`Agent cost ${formatUsd(totalCostUsd)}`}
+        aria-label={pending ? "Agent cost pending" : `Agent cost ${totalLabel}`}
         className="inline-flex h-7 cursor-pointer items-center rounded-chip px-2 text-label font-medium text-fg-muted tabular-nums outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus data-popup-open:bg-(--wash) data-popup-open:text-fg"
       >
-        {formatUsd(totalCostUsd)}
+        {totalLabel}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={6} align="end" className="z-50 outline-none">
@@ -128,7 +131,7 @@ export function AgentCostPopover({ agent, primaryThread, delegations }: AgentCos
             <div className="flex items-baseline justify-between gap-4">
               <div>
                 <p className="text-[1.1875rem] leading-tight font-semibold text-fg tabular-nums">
-                  {formatUsd(totalCostUsd)}
+                  {totalLabel}
                 </p>
                 <p className="mt-0.5 text-meta text-fg-muted">Estimated spend</p>
               </div>

@@ -32,7 +32,9 @@ import {
   editQueuedTurnOnThread,
   promoteQueuedTurnOnThread,
   type StartSteeringTurn,
+  stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
+import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   compactThreadState,
@@ -62,10 +64,10 @@ import {
   createThreadAndStartTurn,
   insertThreadWithProject,
   startPreparedTurn,
-  updateThreadState,
 } from "./threadTurnDispatch.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
+import * as WorktreeService from "./WorktreeService.ts";
 
 export {
   type AskUserInput,
@@ -88,6 +90,7 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderService.ProviderService;
   const checkpointService = yield* CheckpointService.CheckpointService;
   const perfService = yield* ModelPerformanceService.ModelPerformanceService;
+  const worktrees = yield* WorktreeService.WorktreeService;
 
   recoverInterruptedThreads(db);
 
@@ -120,9 +123,14 @@ const make = Effect.gen(function* () {
     return updated;
   };
 
+  const runState = { db, activeRuns, pendingApprovals };
+  const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
+
   const runnerDeps = buildTurnRunnerDeps({
     db,
     eventBus,
+    git,
+    worktrees,
     activeRuns,
     pendingApprovals,
     liveTurnBuffer,
@@ -193,7 +201,7 @@ const make = Effect.gen(function* () {
       insertThreadWithProject({
         db,
         eventBus,
-        git,
+        worktrees,
         projects,
         input: { ...input, initialStatus: { kind: "idle" } },
       }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail }))),
@@ -204,7 +212,7 @@ const make = Effect.gen(function* () {
     return yield* createThreadAndStartTurn({
       db,
       eventBus,
-      git,
+      worktrees,
       projects,
       runnerDeps,
       updateThreadStatus,
@@ -232,6 +240,7 @@ const make = Effect.gen(function* () {
       );
       if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     }
+    yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     if (activeRuns.has(threadId)) {
       const outcome = dispatchMidRunTurn({
         db,
@@ -250,12 +259,16 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
+    const prepared = yield* applyPendingThreadLocation(
+      locationDeps,
+      readThreadById(db, threadId) ?? existing,
+    ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
     const turn = startPreparedTurn({
       db,
       eventBus,
       runnerDeps,
       updateThreadStatus,
-      existing,
+      existing: prepared,
       turnInput: input,
       origin,
       providerConfig,
@@ -387,6 +400,7 @@ const make = Effect.gen(function* () {
       db,
       eventBus,
       git,
+      worktrees,
       activeRuns,
       existing,
       project,
@@ -402,7 +416,7 @@ const make = Effect.gen(function* () {
       yield* removeThreadResources({
         db,
         eventBus,
-        git,
+        worktrees,
         projects,
         checkpointService,
         existing,

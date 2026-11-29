@@ -1,6 +1,7 @@
 import type { IdenticonStyle, ThreadRuntime } from "@scuttle/contracts";
 import { Skeleton } from "skullet/react";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { repeatSamples } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
 
 export interface ConversationSkeletonHeader {
@@ -142,16 +143,16 @@ export function SidebarAgentListSkeleton({
   readonly pinnedCount?: number;
   readonly unpinnedCount?: number;
 }) {
-  const pinned = SAMPLE_PINNED_AGENTS.slice(0, Math.max(0, pinnedCount));
-  const unpinned = SAMPLE_AGENT_ROWS.slice(0, Math.max(0, unpinnedCount));
+  const pinned = repeatSamples(SAMPLE_PINNED_AGENTS, pinnedCount);
+  const unpinned = repeatSamples(SAMPLE_AGENT_ROWS, unpinnedCount);
 
   return (
     <div aria-hidden>
       <SkulletSampleMarker />
       {pinned.length > 0 && (
         <ul className="mt-1.5 mb-2 flex flex-wrap justify-center gap-2">
-          {pinned.map((name) => (
-            <li key={name}>
+          {pinned.map((name, index) => (
+            <li key={index}>
               <div className="flex w-21 flex-col items-center gap-1.5 rounded-card bg-fg/4 p-2 text-center">
                 <span skullet-block="" className="size-14 shrink-0 rounded-canvas" />
                 <span className="w-full truncate text-label font-semibold text-fg">{name}</span>
@@ -161,8 +162,8 @@ export function SidebarAgentListSkeleton({
         </ul>
       )}
       <ul className="mt-0.5 flex flex-col gap-px">
-        {unpinned.map((item) => (
-          <li key={item.name} className="flex items-center gap-2.5 rounded-row p-2">
+        {unpinned.map((item, index) => (
+          <li key={index} className="flex items-center gap-2.5 rounded-row p-2">
             <span skullet-block="" className="size-8 shrink-0 rounded-row" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-2">
@@ -175,11 +176,6 @@ export function SidebarAgentListSkeleton({
             </span>
           </li>
         ))}
-        {pinned.length === 0 && unpinned.length === 0 && (
-          <li className="px-2 py-2 text-label text-fg-muted">
-            No agents yet. Press + to create one.
-          </li>
-        )}
       </ul>
     </div>
   );
@@ -199,15 +195,15 @@ const SAMPLE_THREAD_ROWS = [
 ] as const;
 
 export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: number }) {
-  const rows = SAMPLE_THREAD_ROWS.slice(0, Math.max(0, count));
+  const rows = repeatSamples(SAMPLE_THREAD_ROWS, count);
 
   return (
     <>
       <SkulletSampleMarker />
       <ul aria-hidden className="mt-0.5 flex flex-col gap-px">
-        {rows.map((item) => (
+        {rows.map((item, index) => (
           <li
-            key={item.title}
+            key={index}
             className="flex h-14 flex-col justify-center gap-[0.3125rem] rounded-row px-2"
           >
             <span className="flex h-5 items-center gap-2">
