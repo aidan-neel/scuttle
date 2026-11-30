@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 
 export const DEFAULT_MICROPHONE_ID = "default";
-const ALIAS_IDS: ReadonlySet<string> = new Set([DEFAULT_MICROPHONE_ID, "communications"]);
+const COMMUNICATIONS_ID = "communications";
+const ALIAS_IDS: ReadonlySet<string> = new Set([DEFAULT_MICROPHONE_ID, COMMUNICATIONS_ID]);
 
 export const MicrophoneChoice = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("default") }),
@@ -12,7 +13,8 @@ export type MicrophoneChoice = typeof MicrophoneChoice.Type;
 export interface Microphone {
   readonly id: string;
   readonly label: string;
-  readonly hasTwin: boolean;
+  /** The name carries a position, which changes as devices come and go. */
+  readonly numbered: boolean;
 }
 
 export type MicrophoneAccess = "granted" | "prompt" | "denied" | "unsupported";
@@ -38,14 +40,13 @@ export type SelectedMicrophone =
 
 export type MediaInput = Pick<MediaDeviceInfo, "kind" | "deviceId" | "groupId" | "label">;
 
-const numberTwins = (
-  devices: ReadonlyArray<Omit<Microphone, "hasTwin">>,
-): ReadonlyArray<Microphone> =>
-  devices.map((device, index) => {
-    const isSameName = (other: { readonly label: string }) => other.label === device.label;
-    if (devices.filter(isSameName).length === 1) return { ...device, hasTwin: false };
-    const position = devices.slice(0, index + 1).filter(isSameName).length;
-    return { ...device, label: `${device.label} ${position}`, hasTwin: true };
+const nameDevices = (inputs: ReadonlyArray<MediaInput>): ReadonlyArray<Microphone> =>
+  inputs.map(({ deviceId: id, label }, index) => {
+    if (label === "") return { id, label: `Microphone ${index + 1}`, numbered: true };
+    const isSameName = (other: MediaInput) => other.label === label;
+    if (inputs.filter(isSameName).length === 1) return { id, label, numbered: false };
+    const position = inputs.slice(0, index + 1).filter(isSameName).length;
+    return { id, label: `${label} ${position}`, numbered: true };
   });
 
 const asDevice = ({ id, label }: Microphone) => ({ kind: "device", id, label }) as const;
@@ -71,23 +72,14 @@ export function readInventory(
   const named = inputs.some((input) => input.deviceId !== "" && input.label !== "");
   const granted = named || (permission === "granted" && inputs.length === 0);
   const access = permission === "denied" ? "denied" : granted ? "granted" : "prompt";
-  const physical = inputs.filter(
-    (input) => input.deviceId !== "" && !ALIAS_IDS.has(input.deviceId),
-  );
-  const devices =
-    access === "granted"
-      ? numberTwins(
-          physical.map((input, index) => ({
-            id: input.deviceId,
-            label: input.label || `Microphone ${index + 1}`,
-          })),
-        )
-      : [];
+  const usable = access === "granted" ? inputs.filter((input) => input.deviceId !== "") : [];
+  const microphones = nameDevices(usable.filter((input) => !ALIAS_IDS.has(input.deviceId)));
+  const communications = usable.filter((input) => input.deviceId === COMMUNICATIONS_ID);
   return {
     access,
     connected: inputs.length > 0,
-    devices,
-    defaultLabel: findDefaultLabel(inputs, devices),
+    devices: [...microphones, ...nameDevices(communications)],
+    defaultLabel: findDefaultLabel(inputs, microphones),
   };
 }
 
@@ -103,14 +95,14 @@ export function selectMicrophone(input: {
     const { legacyId } = input;
     const legacy = byId(legacyId);
     if (legacy !== undefined) return asDevice(legacy);
-    if (legacyId === DEFAULT_MICROPHONE_ID || legacyId === "") return fallback;
-    return inventory.access !== "granted" || ALIAS_IDS.has(legacyId)
+    const unlisted = inventory.access !== "granted";
+    return unlisted && legacyId !== DEFAULT_MICROPHONE_ID && legacyId !== ""
       ? { kind: "device", id: legacyId, label: "Saved microphone" }
       : fallback;
   }
   if (choice.kind === "default") return fallback;
   if (inventory.access !== "granted") return choice;
-  const sameName = (device: Microphone) => !device.hasTwin && device.label === choice.label;
+  const sameName = (device: Microphone) => !device.numbered && device.label === choice.label;
   const match = byId(choice.id) ?? inventory.devices.find(sameName);
   return match === undefined ? { kind: "missing", label: choice.label } : asDevice(match);
 }
