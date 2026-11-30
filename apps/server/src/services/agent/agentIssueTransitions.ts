@@ -1,8 +1,18 @@
 import type { Database } from "bun:sqlite";
-import type { AgentIssue, AgentIssueActivity, AgentIssueState } from "@scuttle/contracts";
+import type {
+  AgentDelegation,
+  AgentIssue,
+  AgentIssueActivity,
+  AgentIssueState,
+} from "@scuttle/contracts";
 import { AgentIssueActivityId } from "@scuttle/shared/ids";
 import type * as EventBus from "../EventBus.ts";
-import { insertIssueActivity, updateIssueRow } from "./agentIssueStore.ts";
+import {
+  insertIssueActivity,
+  listOtherIssueWorkers,
+  readIssueById,
+  updateIssueRow,
+} from "./agentIssueStore.ts";
 
 export const ISSUE_STATE_LABELS: Record<AgentIssueState, string> = {
   needs_you: "Needs you",
@@ -44,4 +54,45 @@ export const saveAutomaticIssueUpdate = (
   };
   insertIssueActivity(db, activity);
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
+};
+
+export interface SettledPr {
+  readonly url?: string | undefined;
+  readonly number?: number | undefined;
+}
+
+/**
+ * Records a settled worker on its linked issue. The issue reaches In review only once no other
+ * worker on it is active, whichever worker settles last and however that worker ended.
+ */
+export const advanceLinkedIssue = (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  settled: AgentDelegation,
+  pr: SettledPr = {},
+): void => {
+  const issue =
+    settled.issueId && settled.agentId ? readIssueById(db, settled.agentId, settled.issueId) : null;
+  if (!issue) return;
+  const others = listOtherIssueWorkers(db, issue.id, settled.id);
+  const someWorkerCompleted =
+    settled.status === "completed" ||
+    others.some((o) => o.status === "completed" && (o.completedAt ?? "") >= settled.createdAt);
+  const isWorkable =
+    issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress";
+  const allSettled = !others.some((o) => o.status === "running" || o.status === "waiting_parent");
+  const next: AgentIssue = {
+    ...issue,
+    state: isWorkable && someWorkerCompleted && allSettled ? "in_review" : issue.state,
+    ...(pr.url ? { prUrl: pr.url } : {}),
+    ...(pr.number !== undefined ? { prNumber: pr.number } : {}),
+    updatedAt: settled.completedAt ?? new Date().toISOString(),
+  };
+  saveAutomaticIssueUpdate(
+    db,
+    eventBus,
+    issue,
+    next,
+    `when ${settled.key ?? settled.title} finished`,
+  );
 };

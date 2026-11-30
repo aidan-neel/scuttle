@@ -5,7 +5,6 @@ import {
   type AgentDelegation,
   type AgentDelegationKind,
   type AgentDelegationQuestion,
-  type AgentIssue,
   type AgentModelRole,
   type CreateThreadDelegationInput,
   type ModelSelection,
@@ -37,12 +36,11 @@ import { readAgentById, readAgentByPrimaryThreadId, updateAgentRow } from "./age
 import {
   formatDelegationMention,
   readDelegationByDelegationId,
-  readIssueById,
   readThreadQuestionById,
   updateDelegationRow,
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
-import { saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 import type { AgentServiceError } from "./errors.ts";
 import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
@@ -107,30 +105,7 @@ export const settleChildDelegationOutcome = (
   };
   updateDelegationRow(db, nextDelegation);
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
-  if (delegation.issueId && delegation.agentId) {
-    const issue = readIssueById(db, delegation.agentId, delegation.issueId);
-    if (issue) {
-      const nextState =
-        status === "completed" &&
-        (issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress")
-          ? "in_review"
-          : issue.state;
-      const nextIssue: AgentIssue = {
-        ...issue,
-        state: nextState,
-        ...(pr.url ? { prUrl: pr.url } : {}),
-        ...(pr.number !== undefined ? { prNumber: pr.number } : {}),
-        updatedAt: completedAt,
-      };
-      saveAutomaticIssueUpdate(
-        db,
-        eventBus,
-        issue,
-        nextIssue,
-        `when ${latest.key ?? delegation.title} finished`,
-      );
-    }
-  }
+  advanceLinkedIssue(db, eventBus, nextDelegation, pr);
   if (delegation.agentId) {
     const parent = readAgentById(db, delegation.agentId);
     if (parent) {

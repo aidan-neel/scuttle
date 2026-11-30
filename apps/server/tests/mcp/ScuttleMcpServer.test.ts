@@ -111,6 +111,7 @@ const makeHarness = () => {
         modelSource,
       };
     },
+    delegateSeats: (_ctx, { role }) => ({ multiSeat: true, role, delegations: [], links: [] }),
     getTaskStatus: async (_ctx, input) => {
       const entry = input.delegationId
         ? delegations.get(input.delegationId)
@@ -382,6 +383,20 @@ describe("ScuttleMcpServer", () => {
       const childThreadId = String(delegated.structuredContent.childThreadId);
       expect(delegationId).toBe("del-1");
       expect(childThreadId).toBe("thread-child-1");
+
+      const panel = await callTool(23, "scuttle_delegate_task", {
+        title: "Review",
+        brief: "Review it",
+        role: "panel",
+      });
+      expect(panel.structuredContent).toMatchObject({ multiSeat: true, role: "panel" });
+      const badRole = await callTool(24, "scuttle_delegate_task", {
+        title: "Review",
+        brief: "Review it",
+        role: "huge",
+      });
+      expect(badRole.isError).toBe(true);
+      expect(JSON.stringify(badRole)).toContain("Allowed values: nano, small");
 
       const status = await callTool(22, "scuttle_task_status", { delegationId });
       expect(status.isError).toBe(false);

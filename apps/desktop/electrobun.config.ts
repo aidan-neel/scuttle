@@ -1,9 +1,14 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-const copy: Record<string, string> = {
-  "../web/dist": "views/mainview",
-};
+const payloadDir = process.env.SCUTTLE_DESKTOP_PAYLOAD_DIR;
+const copy: Record<string, string> =
+  payloadDir === undefined
+    ? { "../web/dist": "views/mainview" }
+    : {
+        [NodePath.join(payloadDir, "web-dist")]: "views/mainview",
+        [NodePath.join(payloadDir, "wsl-server")]: "wsl-server",
+      };
 
 const vendoredSkillsDir = NodePath.resolve(import.meta.dirname, "../../vendor/astack/skills");
 if (NodeFS.existsSync(vendoredSkillsDir)) {

@@ -36,6 +36,7 @@ const inheritedBadge = (
 ): string | null => {
   if (source === scopeKind || source === "inherit") return null;
   if (source === "global") return "Global";
+  if (source === "astack") return "models.md";
   if (source === "project") return projectName ?? "Project";
   return "Agent";
 };

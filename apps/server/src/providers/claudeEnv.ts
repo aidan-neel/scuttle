@@ -9,11 +9,21 @@ export const helperModelEnv = (selection: ModelSelection | undefined): Record<st
       }
     : {};
 
+// A shell profile that sets this would make every Scuttle worker compact early.
+const AUTOCOMPACT_OVERRIDE = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
+
+const isAutocompactOverride = (key: string): boolean => key.toUpperCase() === AUTOCOMPACT_OVERRIDE;
+
 export const buildClaudeTurnEnv = (
   runtimeEnv: Readonly<Record<string, string>>,
   extraEnv: Readonly<Record<string, string>> | undefined,
+  configEnv?: Readonly<Record<string, string>>,
 ): Record<string, string> => {
-  const env: Record<string, string> = { ...runtimeEnv, ...extraEnv };
+  const keepOverride = Object.keys(configEnv ?? {}).some(isAutocompactOverride);
+  const inherited = Object.entries(runtimeEnv).filter(
+    ([key]) => keepOverride || !isAutocompactOverride(key),
+  );
+  const env: Record<string, string> = { ...Object.fromEntries(inherited), ...extraEnv };
   if (extraEnv?.SCUTTLE_AGENT_ID && env.CLAUDE_CODE_DISABLE_AUTO_MEMORY === undefined) {
     env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1";
   }

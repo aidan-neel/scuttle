@@ -17,6 +17,7 @@ import type {
   CreateThreadDelegationInput,
   DelegateAgentTaskInput,
   DelegationLink,
+  MultiSeatRole,
   ProviderKind,
   SendTurnInput,
   SetupAgentStartInput,
@@ -36,10 +37,23 @@ import type {
   TurnId,
 } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
+import type { Seat, SeatDelegations } from "./agentSeatOps.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export interface DelegationCaller {
   readonly callerProviderKind: ProviderKind | null;
+}
+
+export type SeatParent =
+  | { readonly kind: "agent"; readonly agentId: AgentId }
+  | { readonly kind: "thread"; readonly threadId: ThreadId };
+
+export interface DelegateSeatsInput extends Omit<
+  DelegateAgentTaskInput,
+  "role" | "modelSelection"
+> {
+  readonly role: MultiSeatRole;
+  readonly seats: ReadonlyArray<Seat>;
 }
 
 export interface AgentServiceShape {
@@ -163,6 +177,11 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     input: CreateThreadDelegationInput,
     caller?: DelegationCaller,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly delegateSeats: (
+    parent: SeatParent,
+    input: DelegateSeatsInput,
+    caller?: DelegationCaller,
+  ) => Effect.Effect<SeatDelegations, AgentServiceError>;
   readonly getDelegation: (
     delegationId: AgentDelegationId,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;

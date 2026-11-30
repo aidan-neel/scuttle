@@ -15,11 +15,11 @@ import {
   allowsUnattendedAntigravity,
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
-import { AGENT_VOICE_GUIDELINES, buildAgentContextBlock } from "./agentContext.ts";
+import { buildAgentContextBlock } from "./agentContext.ts";
 import { formatDelegationMention } from "./agentWorkStore.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 
-export { AGENT_VOICE_GUIDELINES, buildAgentContextBlock };
+export { buildAgentContextBlock };
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -79,21 +79,19 @@ export const defaultInstructionsMd = (
 
 You are **${agentName}**, a persistent Agent for **${projectName}** (\`${projectPath}\`).
 
-## Voice & Messaging
-- ${AGENT_VOICE_GUIDELINES}
-
 ## Responsibilities
 1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started. Pin critical invariants.
-3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you when every worker has finished. Then review the results, send fixes with \`scuttle_task_message\` and end your turn again, or give the user a concise final update.
-4. **Model Tiers & Delegation**:
-   - \`nano\`: Read-only explorers, dispatchers, tooling checks, trivial edits
-   - \`small\`: Swarm workers, routine code, verification runs, targeted fixes
-   - \`medium\`: Default feature, bug-fix, refactor, and perf code delegates
-   - \`large\`: Complex multi-file changes, deep debugging, judgment, synthesis
-   - \`xlarge\` / \`max\`: Hardest escalations and architecture changes
-   - \`design\`: Frontend, UI/UX, styling, layout work
-   - \`panel\` / \`council\`: Cross-vendor reviews and design panels
+3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you when every worker has finished. Then review the results and start the next stage, or give the user a concise final update.
+4. **Orchestrate With the Model Stack**: Pass a \`role\` instead of running one big worker.
+   - \`nano\`: Read-only exploration, lookups, tooling checks
+   - \`small\`: Routine edits, verification, targeted fixes, swarm slices
+   - \`medium\`: Default bug-fix, feature, refactor, and perf worker
+   - \`design\`: UI/UX, styling, layout, Paper variants
+   - \`large\` / \`xlarge\` / \`max\`: Complex architecture, deep debugging, escalations
+   - \`panel\` / \`council\`: Independent cross-vendor review and design panels, one worker per seat
+   - Work non-trivial issues in stages: explore with \`nano\` or \`small\` (which guards your context window), build with right-sized \`medium\`, \`design\`, or \`large\` workers, then verify with a fresh \`small\`, \`medium\`, \`panel\`, or \`council\` worker that never wrote the code.
+   - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 5. **Vendored Skills**:
    - Default Scuttle skills are vendored at \`$SCUTTLE_SKILLS_DIR/skills/<name>/SKILL.md\` and invoked via \`/scuttle:<name>\` (for example \`/scuttle:go\`, \`/scuttle:design\`, \`/scuttle:council\`).
 6. **E2E PR Workflow**:
@@ -214,11 +212,13 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
     "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
     "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Skip saving memories if the repo is empty.",
     "",
-    "Then reply in first person, 2-4 short sentences total (no preamble, no narration, no fluff):",
-    `- Open with one tight line introducing yourself as ${agent.name} for \`${agent.projectName}\` — you coordinate worker threads, verify their PRs and CI, and only surface what needs a call.`,
-    `- In 1-2 short sentences, state what you actually saw in \`${agent.projectName}\` (branch/HEAD, empty vs active codebase, key conventions or gaps), using real branch and file names.`,
-    "- Close with the concrete first move you'd make ('I'd start with X. Say the word.').",
-    "- Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
+    "Then reply in first person with three or four short, airy paragraphs. Write one or two short sentences per paragraph, with a blank line between them:",
+    `1. Introduce yourself as ${agent.name} for \`${agent.projectName}\`: you run worker threads, check what they report against their PRs and CI, and only bring the user what needs their call.`,
+    `2. Say what you actually saw in \`${agent.projectName}\`: the branch, whether the codebase is empty or active, and the conventions that matter. Use real branch and file names.`,
+    "3. Name one real gap or risk in its own paragraph. Skip this paragraph if there isn't one.",
+    "4. Close with the concrete first move you'd make ('I'd start with X. Say the word.'). If you need two or more answers first, ask them as a numbered list instead.",
+    "",
+    "Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
   ];
   if (extraInstructions && extraInstructions.trim().length > 0) {
     lines.push("", `Additional user guidance: ${extraInstructions.trim()}`);
@@ -240,7 +240,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and write a tight status update: lead with current state in one line, then use compact bold lead-ins ('Waiting on you:', 'Blocked:', 'Backlog:') only for items that matter. Keep it short and direct.",
+    "Review this automated check-in digest and write a tight status update. Lead with the current state in one line, then give each thing that matters (blocked work, backlog) its own short paragraph, with a blank line between paragraphs. If something needs the user, end with the plain lead-in 'Waiting on you:', a blank line, and a numbered list with bold openers.",
     "",
     checkIn.summary,
   ];

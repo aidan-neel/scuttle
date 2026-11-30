@@ -14,7 +14,7 @@ export const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
 export const DELEGATION_WAKEUP_PROMPT = [
   "Scuttle woke you: every worker you delegated has settled. Their results are in the Scuttle delta for this turn.",
   "Review them now. Call scuttle_thread_read with compact: true only when a summary leaves out something you need.",
-  "If a worker needs fixes, send it scuttle_task_message and end your turn; Scuttle wakes you again when it settles.",
+  "If the work needs fixes, a follow-up, or verification, start a fresh worker with the right role and end your turn; Scuttle wakes you again when it settles. Use scuttle_task_message only when the old worker holds uncommitted worktree state or a live process.",
   "Otherwise give the user a concise final update.",
 ].join("\n");
 

@@ -118,6 +118,7 @@ export const ActivityKind = Schema.Literals([
   "file",
   "search",
   "tool",
+  "compaction",
   "error",
 ]);
 export type ActivityKind = typeof ActivityKind.Type;

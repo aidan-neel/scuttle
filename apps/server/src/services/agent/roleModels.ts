@@ -1,5 +1,5 @@
 import type { Agent, AgentModelRole, ModelSelection, ModelTierSource } from "@scuttle/contracts";
-import { type ResolvedModelTiers, resolveSlotForRole } from "@scuttle/contracts";
+import { isMultiSeatRole, type ResolvedModelTiers, resolveSlotForRole } from "@scuttle/contracts";
 
 export type RoleModelSource = Exclude<ModelTierSource, "inherit"> | "agent-profile";
 
@@ -14,7 +14,10 @@ export const resolveRoleModel = (
   role: AgentModelRole,
 ): RoleModel | undefined => {
   const slot = resolveSlotForRole(tiers, role);
-  if (slot?.value && slot.source !== "inherit") return { model: slot.value, source: slot.source };
-  const profile = agent?.modelStack[role];
-  return profile ? { model: profile, source: "agent-profile" } : undefined;
+  const profile = isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
+  if (profile && (!slot?.value || slot.source === "astack"))
+    return { model: profile, source: "agent-profile" };
+  return slot?.value && slot.source !== "inherit"
+    ? { model: slot.value, source: slot.source }
+    : undefined;
 };

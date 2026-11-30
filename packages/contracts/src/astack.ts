@@ -45,6 +45,7 @@ export const ScopedModelTierConfigs = Schema.Struct({
   global: ModelTierConfig,
   projects: Schema.Record(Schema.String, ModelTierConfig),
   agents: Schema.Record(Schema.String, ModelTierConfig),
+  astack: Schema.optionalKey(ModelTierConfig),
 });
 export type ScopedModelTierConfigs = typeof ScopedModelTierConfigs.Type;
 
@@ -79,7 +80,7 @@ export const ScuttleSkillDetail = Schema.Struct({
 });
 export type ScuttleSkillDetail = typeof ScuttleSkillDetail.Type;
 
-export type ModelTierSource = "agent" | "project" | "global" | "inherit";
+export type ModelTierSource = "agent" | "project" | "global" | "astack" | "inherit";
 
 export interface ResolvedSlot<T> {
   readonly value: T | undefined;
@@ -130,6 +131,7 @@ export const resolveEffectiveModelTiers = (
     { source: "agent" as const, value: agentCfg?.[key] },
     { source: "project" as const, value: projectCfg?.[key] },
     { source: "global" as const, value: globalCfg[key] },
+    { source: "astack" as const, value: configs.astack?.[key] },
   ];
 
   return {
@@ -156,8 +158,10 @@ export const resolveSlotForRole = (
   role: string,
 ): ResolvedSlot<ModelSelection> | undefined => {
   const { sizes, panel } = resolved;
-  const first = (...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>) =>
-    slots.find((slot) => slot.value !== undefined);
+  const first = (...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>) => {
+    const set = slots.filter((slot) => slot.value !== undefined);
+    return set.find((slot) => slot.source !== "astack") ?? set[0];
+  };
   switch (role) {
     case "nano":
     case "small":

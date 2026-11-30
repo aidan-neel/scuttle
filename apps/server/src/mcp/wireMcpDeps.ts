@@ -31,15 +31,15 @@ import {
 } from "./agentResourceMcpTools.ts";
 import { makeAntigravityGuard } from "./antigravityGuard.ts";
 import { buildCapabilitiesProviders, listHiddenProviders } from "./capabilitiesView.ts";
+import { makeDelegationMcpHandlers } from "./delegationMcpDeps.ts";
+import { DELEGATION_MCP_TOOL_NAMES, dispatchDelegationMcpTool } from "./delegationMcpTools.ts";
 import {
   describeThreadOwner,
   findDel,
   linkedIssueRef,
   listDelegatedWorktrees,
-  makeDelegationMcpHandlers,
   withTaskIdentity,
-} from "./delegationMcpDeps.ts";
-import { DELEGATION_MCP_TOOL_NAMES, dispatchDelegationMcpTool } from "./delegationMcpTools.ts";
+} from "./delegationRows.ts";
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
@@ -138,7 +138,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       )
       .all(projectId);
 
-  const { delegateTask, getTaskStatus } = makeDelegationMcpHandlers({
+  const { delegateTask, delegateSeats, getTaskStatus } = makeDelegationMcpHandlers({
     db,
     perfSvc,
     provSvc,
@@ -212,6 +212,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       };
     },
     delegateTask,
+    delegateSeats,
     getTaskStatus,
     cancelTask: async (_ctx, input) => {
       const c = await run(

@@ -2,13 +2,14 @@ import { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import type { DesktopBundleLayout } from "./desktopBundle.ts";
 import { asRecord, getNumber, getString, isRecord, type JsonRecord } from "./json.ts";
 
 export const REPO_ROOT = NodePath.resolve(import.meta.dir, "../..");
 const WEB_DIR = NodePath.join(REPO_ROOT, "apps/web");
 const SERVER_MAIN = NodePath.join(REPO_ROOT, "apps/server/src/main.ts");
 
-export type WebMode = "vite" | "dist" | "none";
+export type WebMode = "vite" | "dist" | "none" | DesktopBundleLayout;
 export type HomeMode = "isolated" | "linked";
 
 export interface HarnessOptions {
@@ -204,6 +205,13 @@ const waitForHttp = async (url: string, timeoutMs: number) => {
   throw new Error(`Timed out waiting for ${url}: ${lastError}`);
 };
 
+const assertServesIndex = async (url: string, webDistDir: string) => {
+  const served = await (await fetch(url)).text();
+  if (served !== NodeFS.readFileSync(NodePath.join(webDistDir, "index.html"), "utf8")) {
+    throw new Error(`${url} does not serve ${webDistDir}/index.html`);
+  }
+};
+
 const parseReadyLine = (line: string): string | null => {
   const prefix = "SCUTTLE_SERVER_READY ";
   if (!line.startsWith(prefix)) return null;
@@ -271,6 +279,9 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
   if (options.web === "dist" && !NodeFS.existsSync(NodePath.join(distDir, "index.html"))) {
     throw new Error("apps/web/dist is missing; run `bun --filter @scuttle/web build` first");
   }
+  const bundle = typeof options.web === "object" ? options.web : null;
+  const serverMain = bundle?.serverScript ?? SERVER_MAIN;
+  const webDistDir = bundle?.webDistDir ?? (options.web === "dist" ? distDir : null);
   const serverEnv: Record<string, string> = {
     ...inheritedEnv(),
     HOME: homeDir,
@@ -281,12 +292,13 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     SCUTTLE_SEED_CWD_PROJECT: "0",
     SCUTTLE_EXIT_ON_STDIN_EOF: "1",
     ...(options.startupProbes ? {} : { SCUTTLE_DISABLE_STARTUP_PROBES: "1" }),
-    ...(options.web === "dist" ? { SCUTTLE_WEB_DIST_DIR: distDir } : {}),
+    ...(webDistDir === null ? {} : { SCUTTLE_WEB_DIST_DIR: webDistDir }),
+    ...(bundle === null ? {} : { SCUTTLE_ASTACK_DIR: bundle.skillsRoot }),
   };
 
   const serverLog = NodePath.join(tempRoot, "server.log");
   const serverLogWriter = Bun.file(serverLog).writer();
-  const server = Bun.spawn([process.execPath, SERVER_MAIN], {
+  const server = Bun.spawn([process.execPath, serverMain], {
     cwd: tempRoot,
     env: serverEnv,
     stdin: "pipe",
@@ -322,8 +334,11 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
       (line) => serverLogWriter.write(`${line}\n`),
       60_000,
     );
-    options.log(`server ready at ${serverUrl} (db ${dbPath})`);
-    if (options.web === "dist") webUrl = serverUrl;
+    options.log(`server ${serverMain} ready at ${serverUrl} (db ${dbPath})`);
+    if (webDistDir !== null) {
+      webUrl = serverUrl;
+      await assertServesIndex(serverUrl, webDistDir);
+    }
     if (options.web === "vite") {
       const port = freePort();
       const vite = Bun.spawn(

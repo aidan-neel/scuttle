@@ -8,6 +8,7 @@ import {
 } from "../../src/providers/usageParsing.ts";
 import { readTurnFinalReport } from "../../src/services/turnQueries.ts";
 import {
+  compactionTelemetry,
   helperCostWarning,
   readTurnCostDetail,
   recordHarnessResult,
@@ -207,5 +208,37 @@ describe("helperModelCost", () => {
   it("omits helper cost when the provider reports no per-model breakdown", () => {
     expect(helperModelCost(undefined, "claude-sonnet-5-5")).toBeUndefined();
     expect(helperModelCost({ costByModel: [] }, "claude-sonnet-5-5")).toBeUndefined();
+  });
+});
+
+describe("compactionTelemetry", () => {
+  const compaction = { kind: "compaction", startedAt: "2026-11-29T00:00:00.000Z" } as const;
+  const nowMs = Date.parse("2026-11-29T00:01:30.000Z");
+
+  it("counts every compaction of a run and adds up the time each one took", () => {
+    expect(
+      compactionTelemetry(
+        [
+          { ...compaction, status: "completed", durationMs: 45_000 },
+          { ...compaction, kind: "tool", status: "completed", durationMs: 9_000 },
+          { ...compaction, status: "failed", durationMs: 5_000 },
+        ],
+        nowMs,
+      ),
+    ).toEqual({ compactionCount: 2, compactionDurationMs: 50_000 });
+  });
+
+  it("measures a compaction that is still running up to now", () => {
+    expect(compactionTelemetry([{ ...compaction, status: "running" }], nowMs)).toEqual({
+      compactionCount: 1,
+      compactionDurationMs: 90_000,
+    });
+  });
+
+  it("reports zero when the run never compacted", () => {
+    expect(compactionTelemetry([], nowMs)).toEqual({
+      compactionCount: 0,
+      compactionDurationMs: 0,
+    });
   });
 });

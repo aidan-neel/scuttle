@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { WorktreeInfo, WorktreeSetupResult } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import { commandFailure, runCommand } from "../gitForge/processRunner.ts";
 
 const FETCH_TIMEOUT_MS = 20_000;
@@ -166,6 +167,9 @@ export const resolveStartPoint = Effect.fn("gitWorktree.resolveStartPoint")(func
   return { ref: "HEAD", fromOrigin: false };
 });
 
+// Git reads every worktree's metadata while adding one and fails on another that is half written.
+const addLock = Semaphore.makeUnsafe(1);
+
 export const addWorktree = Effect.fn("gitWorktree.addWorktree")(function* (input: {
   readonly repoRoot: string;
   readonly path: string;
@@ -173,10 +177,12 @@ export const addWorktree = Effect.fn("gitWorktree.addWorktree")(function* (input
   readonly startPoint: string;
 }) {
   NodeFS.mkdirSync(NodePath.dirname(input.path), { recursive: true });
-  const res = yield* runGit(
-    input.repoRoot,
-    ["worktree", "add", "--no-track", "-b", input.branch, input.path, input.startPoint],
-    LONG_TIMEOUT_MS,
+  const res = yield* addLock.withPermit(
+    runGit(
+      input.repoRoot,
+      ["worktree", "add", "--no-track", "-b", input.branch, input.path, input.startPoint],
+      LONG_TIMEOUT_MS,
+    ),
   );
   if (res.exitCode !== 0) return yield* Effect.fail(commandFailure(res, "git worktree add failed"));
 });

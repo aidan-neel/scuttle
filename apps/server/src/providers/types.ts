@@ -94,6 +94,7 @@ export type HarnessEvent =
       readonly label?: string;
       readonly activeLabel?: string;
       readonly detail?: string;
+      readonly durationMs?: number;
     }
   | {
       readonly kind: "approval.requested";

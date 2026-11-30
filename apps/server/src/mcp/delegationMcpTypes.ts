@@ -1,4 +1,5 @@
-import type { TurnUsage } from "@scuttle/contracts";
+import type { MultiSeatRole, TurnUsage } from "@scuttle/contracts";
+import type { CompactionTelemetry } from "../services/turnCost.ts";
 
 export type ModelSource = "arguments" | "role-tier" | "agent-profile" | "agent-default";
 
@@ -19,6 +20,13 @@ export interface DelegateTaskMcpResult {
   readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
   readonly issue?: LinkedIssueRef | undefined;
 }
+export interface DelegateSeatsMcpResult {
+  readonly multiSeat: true;
+  readonly role: MultiSeatRole;
+  readonly delegations: ReadonlyArray<DelegateTaskMcpResult>;
+  readonly links: ReadonlyArray<string>;
+  readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
+}
 export interface LinkedIssueRef {
   readonly key: string;
   readonly state: string;
@@ -31,10 +39,12 @@ export interface DelegationWarning {
     | "brief_files_missing"
     | "uncommitted_changes"
     | "helper_models_ignored"
-    | "setup_failed";
+    | "setup_failed"
+    | "single_seat"
+    | "seat_failed";
   readonly message: string;
 }
-export interface TaskTelemetry {
+export interface TaskTelemetry extends Partial<CompactionTelemetry> {
   readonly scope: "latestRun";
   readonly turnId?: string | undefined;
   readonly tokensPerSecond: number;
@@ -51,7 +61,7 @@ export interface TaskTelemetry {
   readonly helperCostWarning?: string | undefined;
   readonly blockedOnParentMs?: number | undefined;
 }
-export interface RunningTelemetry {
+export interface RunningTelemetry extends CompactionTelemetry {
   readonly scope: "running";
   readonly turnId: string;
   readonly elapsedMs: number;

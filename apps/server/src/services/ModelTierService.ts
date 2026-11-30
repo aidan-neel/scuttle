@@ -11,7 +11,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { ServerConfig } from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { readAstackModelsFallback, registerAstackModelsFallback } from "./astackModelsFallback.ts";
 import * as EventBus from "./EventBus.ts";
 
 interface ModelTierRow {
@@ -83,7 +85,8 @@ export const readScopedModelTierConfigs = (db: Database): ScopedModelTierConfigs
     }
   }
 
-  return { global, projects, agents };
+  const astack = readAstackModelsFallback(db);
+  return { global, projects, agents, ...(astack ? { astack } : {}) };
 };
 
 export const writeModelTierScope = (
@@ -128,6 +131,8 @@ export class ModelTierService extends Context.Service<
 const make = Effect.gen(function* () {
   const { db } = yield* Sqlite.SqliteDatabase;
   const eventBus = yield* EventBus.EventBus;
+  const { astackModelsPath } = yield* ServerConfig;
+  if (astackModelsPath !== undefined) registerAstackModelsFallback(db, { path: astackModelsPath });
 
   const getAll = () => Effect.sync(() => readScopedModelTierConfigs(db));
 

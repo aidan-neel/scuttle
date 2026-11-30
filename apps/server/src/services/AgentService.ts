@@ -24,6 +24,7 @@ import * as ThreadService from "./ThreadService.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { buildAgentContextBlock } from "./agent/agentContext.ts";
+import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
@@ -100,7 +101,10 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const git = yield* GitService.GitService;
     const gitForge = yield* GitForgeService.GitForgeService;
 
-    recoverStaleDelegations(db);
+    for (const id of recoverStaleDelegations(db)) {
+      const canceled = readDelegationByDelegationId(db, id);
+      if (canceled) advanceLinkedIssue(db, eventBus, canceled);
+    }
     purgeOrphanedAgentRows(db);
 
     const requireAgent = (agentId: AgentId): Effect.Effect<Agent, AgentServiceError> =>
@@ -441,6 +445,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
               }),
             ),
       delegateFromThread: delegationOps.delegateFromThread,
+      delegateSeats: delegationOps.delegateSeats,
       getDelegation: (delegationId) => {
         const delegation = readDelegationByDelegationId(db, delegationId);
         return delegation

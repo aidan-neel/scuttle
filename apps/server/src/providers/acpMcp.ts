@@ -1,3 +1,4 @@
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
   ExternalMcpServer,
@@ -17,10 +18,23 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 const asString = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
-export const DEFAULT_ACP_STDIO_BRIDGE_PATH = NodePath.resolve(
-  import.meta.dir,
+const STDIO_BRIDGE_CANDIDATES = [
   "../mcp/stdioBridge.ts",
-);
+  "stdioBridge.mjs",
+  "../wsl-server/stdioBridge.mjs",
+] as const;
+
+// The desktop app ships this module inlined into wsl-server/server.mjs or bun/index.js,
+// with the bridge bundled as wsl-server/stdioBridge.mjs.
+export const resolveStdioBridgePath = (
+  moduleDir: string,
+  exists: (path: string) => boolean = NodeFS.existsSync,
+): string => {
+  const candidates = STDIO_BRIDGE_CANDIDATES.map((rel) => NodePath.resolve(moduleDir, rel));
+  return candidates.find(exists) ?? candidates[0]!;
+};
+
+export const DEFAULT_ACP_STDIO_BRIDGE_PATH = resolveStdioBridgePath(import.meta.dir);
 
 export const buildAcpMcpServers = (
   agentCapabilities: unknown,

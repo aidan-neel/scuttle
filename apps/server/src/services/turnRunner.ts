@@ -258,7 +258,7 @@ export const launchTurnExecution = (
         const now = new Date().toISOString();
         const finished = event.status === "completed" || event.status === "failed";
         const durationMs = finished
-          ? Math.max(0, Date.parse(now) - Date.parse(item.startedAt))
+          ? (event.durationMs ?? Math.max(0, Date.parse(now) - Date.parse(item.startedAt)))
           : item.durationMs;
         const updated: ActivityItem = {
           ...item,

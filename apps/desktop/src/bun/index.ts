@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { startScuttleServer } from "@scuttle/server/server";
+import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
 import { BrowserWindow, BuildConfig, GlobalShortcut, Updater, Utils } from "electrobun/bun";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
@@ -79,6 +79,7 @@ const startEmbeddedServer = async (options: {
     host: "127.0.0.1",
     dbPath: options.dbPath,
     seedCwdProject: false,
+    astackModelsPath: defaultAstackModelsPath(),
     ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     ...(options.skillsRoot !== undefined ? { skillsRoot: options.skillsRoot } : {}),
   };

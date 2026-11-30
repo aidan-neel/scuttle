@@ -341,3 +341,19 @@ export const listRecentUserIssueActivities = (
       issueKey: row.issue_key,
       issueTitle: row.issue_title,
     }));
+
+export interface IssueWorker {
+  readonly status: string;
+  readonly completedAt: string | null;
+}
+
+export const listOtherIssueWorkers = (
+  db: Database,
+  issueId: string,
+  delegationId: string,
+): ReadonlyArray<IssueWorker> =>
+  db
+    .query<IssueWorker, [string, string]>(
+      "SELECT status, completed_at AS completedAt FROM agent_delegations WHERE issue_id = ? AND id <> ?",
+    )
+    .all(issueId, delegationId);

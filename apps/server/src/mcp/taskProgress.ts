@@ -1,4 +1,5 @@
 import type { ActivityItem, AgentDelegationQuestion, ThreadTurn } from "@scuttle/contracts";
+import { compactionTelemetry } from "../services/turnCost.ts";
 import type { RunningTelemetry } from "./delegationMcpTypes.ts";
 
 const DETAIL_LIMIT = 200;
@@ -19,7 +20,7 @@ const describeCall = (call: ActivityItem, label: string) =>
   `${label}${call.detail ? `: ${clip(call.detail)}` : ""}`;
 
 const toolCalls = (activities: ReadonlyArray<ActivityItem>) =>
-  activities.filter((a) => a.kind !== "thinking");
+  activities.filter((a) => a.kind !== "thinking" && a.kind !== "compaction");
 
 export const describeWorkerActivity = (
   activities: ReadonlyArray<ActivityItem>,
@@ -30,6 +31,10 @@ export const describeWorkerActivity = (
     answeredAt !== undefined &&
     answeredAt >= call.startedAt &&
     (ASK_PARENT_CALL.test(call.activeLabel) || ASK_PARENT_URL.test(call.detail ?? ""));
+  const compacting = activities.findLast((a) => a.kind === "compaction" && a.status === "running");
+  if (compacting) {
+    return `${compacting.activeLabel} (${calls.length} tool calls so far in this turn)`;
+  }
   const running = calls.findLast((a) => a.status === "running");
   if (running) {
     const position = `(tool call ${calls.length} of this turn)`;
@@ -69,6 +74,7 @@ export const describeRunningRun = (
   elapsedMs: Math.max(0, nowMs - Date.parse(turn.startedAt)),
   blockedOnParentMs: blockedMs,
   toolCalls: toolCalls(turn.activities).length,
+  ...compactionTelemetry(turn.activities, nowMs),
   ...(turn.usage
     ? { lastCallUsage: turn.usage }
     : { lastCallUsage: null, tokensUnavailableReason: NO_USAGE_REASON }),

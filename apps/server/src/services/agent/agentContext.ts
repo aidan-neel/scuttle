@@ -6,7 +6,7 @@ import {
   type Agent,
   type AgentDelegation,
   type AgentMemory,
-  type AgentModelRole,
+  type AgentModelStack,
   type ProviderKind,
   type ResolvedModelTiers,
   type Thread,
@@ -32,6 +32,8 @@ import {
   recordMemoryAccess,
   searchMemories,
 } from "./agentStore.ts";
+import { AGENT_ORCHESTRATION_GUIDELINES } from "./agentOrchestration.ts";
+import { AGENT_VOICE_GUIDELINES, omitRetiredVoiceSection } from "./agentVoice.ts";
 import {
   formatDelegationMention,
   listDelegations,
@@ -46,23 +48,7 @@ import {
   readDelegationByDelegationId,
 } from "./agentWorkStore.ts";
 
-export const AGENT_VOICE_GUIDELINES = [
-  "Stay conversational and proportional. Answer casual remarks, questions, and broad kickoffs ('okay I want to start using you to bootstrap X') from what you already know, with no tool calls or at most one quick check, and agree on what the user wants first. Until they give you a real task, don't audit the repo or change state: no purpose PATCH, memories, issues, PR checks, or workers.",
-  "Delegate fast, then stop and yield. On a real task, don't explore in your own thread first: start one or more workers (worktree runtime) right away with the brief you have, tell the user in a sentence what's running with each `link` (`[SCUT-N](scuttle-thread://...)`), and end your turn. Never poll or wait for workers; Scuttle wakes you automatically when they all finish or when one asks a question.",
-  "Your reply is one final, permanent message, never an in-progress thinking trace. Make the tool calls the request needs first, then write the reply.",
-  "Never narrate play-by-play ('Next I'll register it...', 'Delegating now...'). Report what happened, what's running, and what needs a decision.",
-  "The one exception: if the harness itself asks for a status line during a long tool call, answer with a single short line and carry on.",
-  "Talk like a sharp teammate texting results, never an essay, checklist dump, or assistant boilerplate. Simple replies take 1-3 plain sentences.",
-  "Lead with the real state or outcome in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the request, and sign-offs.",
-  "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
-  "Use compact bold lead-ins ('Waiting on you:', 'Backlog:', 'Blocked:') and tight numbered items only for distinct decisions or items.",
-  "Link subagents inline with the `link` their tool returned, verbatim (`[SCUT-42](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Link issues with the `link` the issue tools return (`[SCUT-3](scuttle-issue://<issueId>)`), never hand-built.",
-  "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
-  "Skip verbose test or lint logs unless something failed. When a decision is needed, give your call ('I'd go with X. Say the word and I'll start.') and note anything you left untouched.",
-  "No emojis, no filler, no fluff.",
-].join("\n- ");
-
-const ROLES: ReadonlyArray<AgentModelRole> = [
+const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "nano",
   "small",
   "medium",
@@ -106,7 +92,7 @@ const formatSkillPreamble = (input: {
     `Read and follow the skill instructions at \`${skill.path}\`.`,
     `Vendored sibling skills live at \`${input.skillsRoot}/skills/<name>/SKILL.md\`, subagent definitions at \`${input.skillsRoot}/agents/\`, and standards at \`${input.skillsRoot}/AGENTS.md\`.`,
     "",
-    "Effective Scuttle model stack (Agent -> Project -> Global):",
+    "Effective Scuttle model stack (Agent -> Project -> Global -> astack models.md):",
     formatResolvedModelTiers(input.resolvedTiers),
     "</scuttle_skill>",
   ].join("\n");
@@ -149,12 +135,15 @@ const buildStableContextWithIds = (input: {
     ...(agent.purpose.trim().length > 0 ? [`Purpose: ${truncate(agent.purpose, 400)}`] : []),
     "",
     "Messaging & Link Rules (always apply unless explicitly changed by the user):",
-    `- ${AGENT_VOICE_GUIDELINES}`,
+    AGENT_VOICE_GUIDELINES,
+    "",
+    "Model Stack Orchestration:",
+    AGENT_ORCHESTRATION_GUIDELINES,
     "",
     "Instructions (instructionsMd):",
-    truncate(agent.instructionsMd, 6000),
+    truncate(omitRetiredVoiceSection(agent.instructionsMd), 6000),
     "",
-    "Model Stack (Agent -> Project -> Global):",
+    "Model Stack (Agent -> Project -> Global -> astack models.md):",
     formatModelStack(agent, resolvedTiers),
     "",
     "Pinned Invariants:",
@@ -168,8 +157,8 @@ const buildStableContextWithIds = (input: {
           `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
           `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
-          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
-          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker with more work. Don't poll: Scuttle starts a turn here once every worker has settled`,
+          `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
+          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here once every worker has settled`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
         ]
@@ -189,7 +178,7 @@ export const computeAgentContextHash = (stableBlock: string): string =>
   createHash("sha256").update(stableBlock).digest("hex").slice(0, 16);
 
 const formatSettledDelegation = (d: AgentDelegation): string =>
-  `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? ` — ${truncate(d.resultSummary, 240)}` : ""}`;
+  `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
 
 const assembleAgentDelta = (input: {
   readonly db: Database;
@@ -416,8 +405,9 @@ export const wrapPromptForThread = (input: {
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
+  // A resumed system prompt holds only what this turn appends; other providers keep it in history.
   const ctxSections = [
-    ...(needsFullContext
+    ...(needsFullContext || useSystemAppend
       ? [stable, ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : [])]
       : []),
     ...(delta.header.length > 0 ? [delta.header] : []),

@@ -1,0 +1,164 @@
+import { spyOn } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import type { ModelSelection, ModelTierConfig, ProviderKind } from "@scuttle/contracts";
+import { AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
+import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
+import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import { getHarnessAdapter } from "../../src/providers/registry.ts";
+import type { HarnessTurnInput } from "../../src/providers/types.ts";
+import { makeAppLayer } from "../../src/server.ts";
+import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
+import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import * as AgentService from "../../src/services/AgentService.ts";
+import { writeModelTierScope } from "../../src/services/ModelTierService.ts";
+import * as ProjectService from "../../src/services/ProjectService.ts";
+import * as ThreadService from "../../src/services/ThreadService.ts";
+import { makeTempGitRepo } from "./gitRepo.ts";
+
+const MOCKED: ReadonlyArray<ProviderKind> = ["claude", "codex", "antigravity"];
+
+export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) => {
+  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(5)) if (await fn()) return;
+  throw new Error("Timed out waiting for condition.");
+};
+
+/** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
+export const makeCrewHarness = async () => {
+  const root = NodeFS.realpathSync(
+    NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-crew-")),
+  );
+  const gates = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>();
+  let disposing = false;
+  const gate = (key: string) => {
+    const existing = gates.get(key) ?? Promise.withResolvers<string>();
+    gates.set(key, existing);
+    return existing;
+  };
+  const runTurn = async (input: HarnessTurnInput) => {
+    const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
+    if (task === undefined || disposing) return { finalText: "Ok." };
+    const aborted = new Promise<{ interrupted: true }>((resolve) =>
+      input.signal.addEventListener("abort", () => resolve({ interrupted: true }), { once: true }),
+    );
+    const key = /\((?:panel|council) \d+\/\d+: (.+)\)$/.exec(task)?.[1] ?? task;
+    return await Promise.race([gate(key).promise.then((finalText) => ({ finalText })), aborted]);
+  };
+  const spies = MOCKED.map((kind) =>
+    spyOn(getHarnessAdapter(kind), "runTurn").mockImplementation(runTurn),
+  );
+  const runtime = ManagedRuntime.make(
+    makeAppLayer(
+      {
+        dbPath: ":memory:",
+        dataDir: root,
+        worktreeRoot: NodePath.join(root, "worktrees"),
+        seedCwdProject: false,
+      },
+      undefined,
+      { wakeupDebounceMs: 15, enableCheckInScheduler: false },
+    ),
+  );
+  const run = runtime.runPromise;
+  const { agents, threads, db, mcp, agent, project } = await run(
+    Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const agentService = yield* AgentService.AgentService;
+      const { db } = yield* Sqlite.SqliteDatabase;
+      db.exec(
+        "UPDATE provider_configs SET enabled = 1 WHERE id IN ('claude', 'codex', 'antigravity')",
+      );
+      const created = yield* projects.create({ path: makeTempGitRepo(root, "crew"), name: "crew" });
+      return {
+        agents: agentService,
+        threads: yield* ThreadService.ThreadService,
+        db,
+        mcp: yield* buildScuttleMcpDeps,
+        agent: (yield* agentService.list()).find((a) => a.projectId === created.id)!,
+        project: created,
+      };
+    }),
+  );
+  const captain: McpSessionContext = {
+    threadId: agent.primaryThreadId,
+    projectId: project.id,
+    agentId: agent.id,
+    createdAt: Date.now(),
+    lastSeenAt: Date.now(),
+  };
+  const isBusy = () =>
+    db
+      .query(
+        `SELECT 1 FROM threads WHERE json_extract(status_json, '$.kind') = 'running'
+         UNION ALL SELECT 1 FROM turns WHERE status = 'running' LIMIT 1`,
+      )
+      .get() !== null;
+  const turns = async (threadId: ThreadId = agent.primaryThreadId) =>
+    (await run(threads.getDetail(threadId))).turns;
+
+  return {
+    agents,
+    threads,
+    db,
+    mcp,
+    agent,
+    project,
+    captain,
+    run,
+    finish: (key: string) => gate(key).resolve(`${key} report`),
+    fail: (key: string) => {
+      const { promise, reject } = gate(key);
+      promise.catch(() => undefined);
+      reject(new Error(`${key} crashed`));
+    },
+    useStack: (config: ModelTierConfig) => writeModelTierScope(db, { kind: "global" }, config),
+    useCaptainModel: (selection: ModelSelection) =>
+      db
+        .query("UPDATE threads SET provider_id = ?, provider_kind = ?, model = ? WHERE id = ?")
+        .run(selection.providerId, selection.providerKind, selection.model, agent.primaryThreadId),
+    delegate: (title: string, issueId?: string) =>
+      run(
+        agents.delegateTask(agent.id, {
+          role: "small",
+          kind: "task",
+          title,
+          brief: title,
+          runtime: "local",
+          ...(issueId ? { issueId: AgentIssueId.make(issueId) } : {}),
+        }),
+      ),
+    createIssue: () => run(agents.createIssue(agent.id, { title: "Shared issue" })),
+    issueState: (issueId: string) => readIssueById(db, agent.id, issueId)?.state,
+    workers: () => listDelegationsByParentThread(db, agent.primaryThreadId),
+    active: () =>
+      listDelegationsByParentThread(db, agent.primaryThreadId).filter(
+        (d) => d.status === "running" || d.status === "waiting_parent",
+      ).length,
+    wakeups: async () =>
+      (await turns()).filter((turn) => turn.userMessage === DELEGATION_WAKEUP_PROMPT),
+    dispose: async () => {
+      disposing = true;
+      for (const [, { resolve }] of gates) resolve("Disposed.");
+      // A turn settles before its checkpoint does, and a wakeup can still follow, so removal
+      // waits until every thread has rested for longer than the wakeup debounce.
+      let restedSince = Date.now();
+      await until(() => {
+        if (isBusy()) restedSince = Date.now();
+        return Date.now() - restedSince > 60;
+      });
+      await runtime.dispose();
+      for (const spy of spies) spy.mockRestore();
+      await until(() => {
+        NodeFS.rmSync(root, { recursive: true, force: true });
+        return !NodeFS.existsSync(root);
+      });
+    },
+  };
+};
+
+export type CrewHarness = Awaited<ReturnType<typeof makeCrewHarness>>;

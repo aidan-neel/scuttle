@@ -1,19 +1,21 @@
 import * as Crypto from "node:crypto";
 import {
-  AgentDelegationKind,
-  AgentModelRole,
-  EffortLevel,
   ModelPerfQueryInput,
   type ModelPerfRun,
   type ModelPerformanceSummary,
   RateModelRunInput,
   ScuttleVizSpec,
-  ThreadRuntime,
   type UserInputAnswers,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
 import { preloadCaptainTools } from "./captainTools.ts";
+import {
+  decodeDelegateTaskArgs,
+  type DelegateSeatsMcpInput,
+  type DelegateTaskMcpInput,
+  wantsSeats,
+} from "./delegateTaskArgs.ts";
 import { SCUTTLE_MCP_TOOLS } from "./mcpToolDefs.ts";
 
 type MaybePromise<T> = Promise<T> | T;
@@ -26,20 +28,6 @@ const CapabilitiesArgsSchema = Schema.Struct({
   providerId: Schema.optionalKey(NonEmpty),
   modelQuery: Schema.optionalKey(Schema.String),
   includeUnavailable: Schema.optionalKey(Schema.Boolean),
-});
-const DelegateTaskArgsSchema = Schema.Struct({
-  title: NonEmpty,
-  brief: NonEmpty,
-  runtime: Schema.optionalKey(ThreadRuntime),
-  providerId: Schema.optionalKey(NonEmpty),
-  model: Schema.optionalKey(NonEmpty),
-  effort: Schema.optionalKey(EffortLevel),
-  helperModels: Schema.optionalKey(Schema.Literal("off")),
-  role: Schema.optionalKey(AgentModelRole),
-  kind: Schema.optionalKey(AgentDelegationKind),
-  branch: Schema.optionalKey(NonEmpty),
-  headBranch: Schema.optionalKey(NonEmpty),
-  issueId: Schema.optionalKey(NonEmpty),
 });
 const TaskStatusArgsSchema = Schema.Struct({
   delegationId: Schema.optionalKey(NonEmpty),
@@ -103,8 +91,11 @@ export interface CapabilitiesResult {
   readonly unavailableProviders?: ReadonlyArray<unknown> | undefined;
   readonly performanceHighlights?: ReadonlyArray<string> | undefined;
 }
-export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
-import type { DelegateTaskMcpResult, TaskStatusMcpResult } from "./delegationMcpTypes.ts";
+import type {
+  DelegateSeatsMcpResult,
+  DelegateTaskMcpResult,
+  TaskStatusMcpResult,
+} from "./delegationMcpTypes.ts";
 export type {
   DelegateTaskMcpResult,
   TaskStatusMcpResult,
@@ -147,6 +138,10 @@ export interface ScuttleMcpDeps {
     ctx: McpSessionContext,
     input: DelegateTaskMcpInput,
   ) => MaybePromise<DelegateTaskMcpResult>;
+  readonly delegateSeats: (
+    ctx: McpSessionContext,
+    input: DelegateSeatsMcpInput,
+  ) => MaybePromise<DelegateSeatsMcpResult>;
   readonly getTaskStatus: (
     ctx: McpSessionContext,
     input: TaskStatusQueryInput,
@@ -322,8 +317,12 @@ const dispatchToolCall = async (
         ctx,
         Schema.decodeUnknownSync(CapabilitiesArgsSchema)(args),
       );
-    case "scuttle_delegate_task":
-      return await deps.delegateTask(ctx, Schema.decodeUnknownSync(DelegateTaskArgsSchema)(args));
+    case "scuttle_delegate_task": {
+      const input = decodeDelegateTaskArgs(args);
+      return wantsSeats(input)
+        ? await deps.delegateSeats(ctx, input)
+        : await deps.delegateTask(ctx, input);
+    }
     case "scuttle_task_status": {
       const input = Schema.decodeUnknownSync(TaskStatusArgsSchema)(args);
       if (input.delegationId === undefined && input.childThreadId === undefined) {

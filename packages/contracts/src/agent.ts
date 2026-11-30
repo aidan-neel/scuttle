@@ -26,6 +26,10 @@ const BoundedQuestion = Schema.String.check(
   Schema.isPattern(/\S/),
 );
 
+export const MultiSeatRole = Schema.Literals(["panel", "council"]);
+export type MultiSeatRole = typeof MultiSeatRole.Type;
+export const isMultiSeatRole = Schema.is(MultiSeatRole);
+
 export const AgentModelRole = Schema.Literals([
   "nano",
   "small",
@@ -38,6 +42,7 @@ export const AgentModelRole = Schema.Literals([
   "workhorse",
   "review",
   "fast",
+  ...MultiSeatRole.literals,
 ]);
 export type AgentModelRole = typeof AgentModelRole.Type;
 

@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { TurnUsage } from "@scuttle/contracts";
+import type { ActivityItem, TurnUsage } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -68,6 +68,27 @@ export const helperCostWarning = (helperCostUsd: number | undefined, runCostUsd:
   const total = runCostUsd.toFixed(2);
   return {
     helperCostWarning: `Helper models cost $${helper} of this run's $${total}, more than the worker's own model. For Claude workers, delegate with helperModels set to off to disable the advisor.`,
+  };
+};
+
+export interface CompactionTelemetry {
+  readonly compactionCount: number;
+  readonly compactionDurationMs: number;
+}
+
+export const compactionTelemetry = (
+  activities: ReadonlyArray<Pick<ActivityItem, "kind" | "status" | "startedAt" | "durationMs">>,
+  nowMs: number,
+): CompactionTelemetry => {
+  const compactions = activities.filter((activity) => activity.kind === "compaction");
+  return {
+    compactionCount: compactions.length,
+    compactionDurationMs: compactions.reduce(
+      (total, { status, startedAt, durationMs }) =>
+        total +
+        (durationMs ?? (status === "running" ? Math.max(0, nowMs - Date.parse(startedAt)) : 0)),
+      0,
+    ),
   };
 };
 
