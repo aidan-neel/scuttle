@@ -19,6 +19,7 @@ import {
 } from "./scenarioKit.ts";
 
 const TOGGLE = 'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
+const TOOLTIP = "[data-tooltip-popup]";
 const STOP = '[aria-label="Stop running turn"]';
 
 const door = (name: string) => `header [aria-label="Side panels"] button[aria-label^=${js(name)}]`;
@@ -103,6 +104,17 @@ const doors: Scenario = {
     );
     await page.press("d");
     await expectPanel(ctx, "D opens Changes from the toggle", "changes");
+    const outside = '[aria-label="Add context"]';
+    await page.focus(outside);
+    await Bun.sleep(700);
+    check("A focused composer control shows its tooltip", await page.exists(TOOLTIP));
+    await page.press("Escape");
+    await expectPanel(ctx, "Escape on a tooltip outside the panel only closes it", "changes");
+    check("That tooltip is gone", !(await page.exists(TOOLTIP)));
+    await page.press("Escape");
+    await expectPanel(ctx, "The next Escape closes the panel", "closed");
+    await page.press("d");
+    await expectPanel(ctx, "D opens Changes again", "changes");
     await page.focus(door("Changes"));
     await Bun.sleep(700);
     check(

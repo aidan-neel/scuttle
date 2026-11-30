@@ -86,7 +86,7 @@ export function ThreadPanels({
         >
           {children}
         </section>
-        <div ref={paneRef} className="contents">
+        <div ref={paneRef} data-side-pane="" className="contents">
           <ThreadSidePane
             sidePane={sidePane}
             threadId={thread.id}
