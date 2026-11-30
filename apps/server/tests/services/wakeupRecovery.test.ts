@@ -191,4 +191,13 @@ describe("a worker with its own workers, once the question it is answering is dr
     await leadIs("completed");
     expect(crew.workers()[0]?.resultSummary).toBe("Lead report");
   });
+
+  it("stays failed when its own turn had failed", async () => {
+    const asker = await delegateFromLead("B");
+    crew.fail("Lead");
+    await leadIs("failed");
+    await cancelWhileAsking(asker);
+    await Bun.sleep(QUIET_MS);
+    expect(crew.workers()[0]?.status).toBe("failed");
+  });
 });

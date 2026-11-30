@@ -6,7 +6,6 @@ import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
-import { isAutomatedOrigin } from "../turnQueries.ts";
 import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import {
   readDelegationByChildThreadId,
@@ -106,7 +105,7 @@ export const makeDelegationFollowUpOps = (deps: {
 
   // A queued peer message or a wakeup starts a turn on a worker that already settled.
   const reopenForAutomaticTurn = (turn: ThreadTurn): void => {
-    if (turn.origin !== "agent" && !isAutomatedOrigin(turn.origin)) return;
+    if (turn.origin !== "agent" && turn.origin !== "system") return;
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
     if (delegation === null || !isReopenable(delegation)) return;
     const reopened = reopenDelegationRow(db, delegation);
