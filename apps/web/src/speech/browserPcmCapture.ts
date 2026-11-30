@@ -138,6 +138,10 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
     throw describeMediaError(error);
   }
   const { context, source } = graph;
+  if (!stream.active) {
+    void context.close().catch(() => undefined);
+    throw describeMediaError(new DOMException("It was unplugged.", "NotFoundError"));
+  }
   const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR, {
     numberOfInputs: 1,
     numberOfOutputs: 1,

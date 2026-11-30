@@ -21,30 +21,26 @@ import {
   typeInComposer,
   within,
 } from "./scenarioKit.ts";
+import {
+  dictate,
+  MENU,
+  MIC,
+  NOTICE,
+  opened,
+  PICKER,
+  plug,
+  record,
+  setVoice,
+  textOf,
+  waitForText,
+} from "./voiceKit.ts";
 import { DEFAULT_YETI, HEADSET, stubVoice, YETI } from "./voiceStubs.ts";
+import { disconnectsWhileSwitching } from "./voiceSwitching.ts";
 
-const MIC = '[aria-label="Dictate"], [aria-label="Stop dictation"]';
-const PICKER = '[aria-label^="Microphone:"]';
-const NOTICE = "[data-voice-notice]";
-const MENU = '[role="menu"]';
 const DRAFT = "Ship it on Friday";
 const PREFERENCES = "scuttle.preferences.v1";
 
-const textOf = async (page: Page, selector: string) =>
-  String(await page.eval(`document.querySelector(${js(selector)})?.innerText ?? ""`));
-
 const announced = (page: Page) => textOf(page, "[data-voice-status]");
-
-const waitForText = (page: Page, selector: string, text: string) =>
-  page
-    .waitFor(
-      `document.querySelector(${js(selector)})?.textContent.includes(${js(text)}) === true`,
-      8_000,
-    )
-    .then(
-      () => true,
-      () => false,
-    );
 
 const focusedLabel = async (page: Page) =>
   String(
@@ -52,25 +48,6 @@ const focusedLabel = async (page: Page) =>
       `document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.innerText ?? ""`,
     ),
   );
-
-const setVoice = (page: Page, script: string) =>
-  page.eval(`(() => { const voice = window.__voice; ${script} })()`);
-
-const plug = (page: Page, devices: ReadonlyArray<unknown>) =>
-  setVoice(page, `voice.plug(${js(devices)});`);
-
-const opened = async (page: Page) => String(await page.eval("window.__voice.opened.join()"));
-
-const record = async (page: Page) => {
-  await page.click(MIC);
-  await page.waitForSelector('[aria-label="Stop dictation"]', 8_000);
-  await Bun.sleep(700);
-};
-
-const dictate = async (page: Page) => {
-  await record(page);
-  await page.click(MIC);
-};
 
 const micGlyph = (page: Page) =>
   page.eval(`document.querySelector(${js(MIC)})?.querySelector("svg")?.innerHTML ?? ""`);
@@ -326,29 +303,6 @@ const chooseByKeyboard = async (ctx: ScenarioContext) => {
   );
 };
 
-/** The old track ends while it is being flushed, which no real device can be made to do on time. */
-const switchWithLateDisconnect = async (ctx: ScenarioContext) => {
-  const { page, check } = ctx;
-  await page.click(PICKER);
-  await page.waitForSelector(MENU, 5_000);
-  await Bun.sleep(300);
-  await page.eval(`(async () => {
-    const old = [...window.__voice.live].find((track) => track.__device === "yeti");
-    [...document.querySelectorAll('[role="menuitemradio"]')]
-      .find((item) => item.innerText.includes(${js(HEADSET.label)}))
-      .click();
-    for (let turn = 0; turn < 20; turn += 1) await null;
-    old.dispatchEvent(new Event("ended"));
-  })()`);
-  await page.waitFor(`window.__voice.opened.at(-1) !== "yeti"`, 5_000);
-  await Bun.sleep(600);
-  check(
-    "A late disconnect of the previous microphone does not replace the new one",
-    (await opened(page)).endsWith("yeti,headset") && !(await page.exists(NOTICE)),
-    await opened(page),
-  );
-};
-
 const microphoneChoice: Scenario = {
   id: 45,
   name: "Microphone menu: choose, remember, unplug, replug, and withheld names",
@@ -412,7 +366,7 @@ const microphoneChoice: Scenario = {
       "Choosing another microphone switches the recording",
       await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano"),
     );
-    await switchWithLateDisconnect(ctx);
+    await disconnectsWhileSwitching(ctx);
     await plug(page, []);
     check(
       "Losing the last microphone keeps what was heard and says so",
