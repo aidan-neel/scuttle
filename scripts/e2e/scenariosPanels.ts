@@ -50,7 +50,7 @@ const expectPanel = async (ctx: ScenarioContext, label: string, panel: Panel) =>
 };
 
 const doors: Scenario = {
-  id: 51,
+  id: 38,
   name: "Header doors open, switch, and close panels by mouse, keys, Escape, and toggle",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

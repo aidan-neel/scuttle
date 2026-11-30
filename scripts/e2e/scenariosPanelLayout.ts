@@ -235,6 +235,7 @@ const inputCue: Scenario = {
       }
       await page.emulatePhone(390, 667);
       await Bun.sleep(400);
+      await page.focus(PANEL);
       await page.press("Escape");
       await closed(ctx);
       check(`${kind}: Escape closes only the panel`, await page.exists(target));
