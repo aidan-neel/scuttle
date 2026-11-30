@@ -12,6 +12,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
+import type { ServerLimits } from "../../src/serverLimits.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
@@ -29,7 +30,7 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
 };
 
 /** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
-export const makeCrewHarness = async () => {
+export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-crew-")),
   );
@@ -59,6 +60,7 @@ export const makeCrewHarness = async () => {
         dataDir: root,
         worktreeRoot: NodePath.join(root, "worktrees"),
         seedCwdProject: false,
+        limits: { maxActiveWorkers: null, maxTurnMs: null, ...limits },
       },
       undefined,
       { wakeupDebounceMs: 15, enableCheckInScheduler: false },

@@ -244,6 +244,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendAgentTurn: sendTurn,
       sendThreadTurn,
       bounceOps,
+      maxActiveWorkers: config.limits.maxActiveWorkers,
       ...(options.wakeupDebounceMs !== undefined
         ? { wakeupDebounceMs: options.wakeupDebounceMs }
         : {}),

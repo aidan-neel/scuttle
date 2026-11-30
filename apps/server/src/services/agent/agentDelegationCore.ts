@@ -40,6 +40,7 @@ import {
   nextWorkKey,
   readIssueById,
 } from "./agentWorkStore.ts";
+import type { WorkerSlot, WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 import { listRoleModels } from "./roleModels.ts";
 import { modelStackSection } from "./workerBrief.ts";
@@ -93,9 +94,10 @@ export const makeAgentDelegationCore = (deps: {
   readonly providers: ProviderService.ProviderService["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly git: GitService.GitService["Service"];
+  readonly slots: WorkerSlots;
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
-  const { db, eventBus, providers, threads, git, delegationLeftActive } = deps;
+  const { db, eventBus, providers, threads, git, slots, delegationLeftActive } = deps;
 
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
     const tooDeep = checkDelegationDepth(db, input.parentThreadId);
@@ -156,6 +158,7 @@ export const makeAgentDelegationCore = (deps: {
 
   const create = Effect.fn("AgentService.createDelegation")(function* (
     plan: Effect.Success<ReturnType<typeof resolve>>,
+    slot: WorkerSlot,
   ) {
     const { input, linkedIssue, resolved, runtime, shared } = plan;
     const selection = withHelperDefault(input, resolved);
@@ -226,6 +229,7 @@ export const makeAgentDelegationCore = (deps: {
       createdAt: new Date().toISOString(),
     };
     insertDelegation(db, delegation);
+    slot.release();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
     const retitled = renameThreadRow(db, childThread.id, key);
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
@@ -280,10 +284,13 @@ export const makeAgentDelegationCore = (deps: {
   });
 
   const delegate = Effect.fn("AgentService.delegateCore")(function* (input: DelegationRequest) {
-    return yield* start(yield* create(yield* resolve(input)));
+    const plan = yield* resolve(input);
+    const created = yield* slots.withSlot((slot) => create(plan, slot));
+    return yield* start(created);
   });
 
-  return { resolve, create, start, delegate };
+  return { resolve, create, start, delegate, withSlots: slots.withSlots };
 };
 
+export type DelegationPlan = Effect.Success<ReturnType<AgentDelegationCore["resolve"]>>;
 export type AgentDelegationCore = ReturnType<typeof makeAgentDelegationCore>;

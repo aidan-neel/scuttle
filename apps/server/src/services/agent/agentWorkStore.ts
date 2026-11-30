@@ -206,6 +206,13 @@ export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegati
     "SELECT * FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
   );
 
+export const countActiveDelegations = (db: Database): number =>
+  db
+    .query<{ readonly total: number }, []>(
+      "SELECT COUNT(*) AS total FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
+    )
+    .get()?.total ?? 0;
+
 export const listDelegationsByKey = (db: Database, key: string): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,

@@ -13,6 +13,7 @@ import {
   readDelegationByDelegationId,
   updateDelegationRow,
 } from "./agentWorkStore.ts";
+import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
 const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
@@ -42,8 +43,9 @@ export const makeDelegationFollowUpOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
+  readonly slots: Pick<WorkerSlots, "requireFree">;
 }) => {
-  const { db, eventBus, threads } = deps;
+  const { db, eventBus, threads, slots } = deps;
 
   const resettleFollowUpTurn = (turn: ThreadTurn): AgentDelegation | null => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
@@ -82,9 +84,8 @@ export const makeDelegationFollowUpOps = (deps: {
         reason: "rejected",
         detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
       });
-    const reopened = REOPENABLE.has(delegation.status)
-      ? reopenDelegationRow(db, delegation)
-      : delegation;
+    if (isReopenable(delegation)) yield* slots.requireFree();
+    const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
     const turn = yield* threads
       .sendTurn(delegation.childThreadId, { prompt: message }, { origin: "agent" })

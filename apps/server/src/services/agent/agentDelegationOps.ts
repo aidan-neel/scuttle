@@ -44,6 +44,7 @@ import {
   readIssueById,
   updateDelegationRow,
 } from "./agentWorkStore.ts";
+import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export const makeAgentDelegationOps = (deps: {
@@ -62,6 +63,7 @@ export const makeAgentDelegationOps = (deps: {
     "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
   >;
   readonly wakeupDebounceMs?: number;
+  readonly maxActiveWorkers: number | null;
 }) => {
   const {
     db,
@@ -78,8 +80,9 @@ export const makeAgentDelegationOps = (deps: {
     wakeupDebounceMs,
   } = deps;
 
-  const followUp = makeDelegationFollowUpOps({ db, eventBus, threads });
-  const peers = makeAgentPeerOps({ db, eventBus, threads });
+  const slots = makeWorkerSlots(db, deps.maxActiveWorkers);
+  const followUp = makeDelegationFollowUpOps({ db, eventBus, threads, slots });
+  const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
   const settleWaitingWorker = (threadId: ThreadId) => {
     const delegation = readActiveDelegationByChildThread(db, threadId);
@@ -106,6 +109,7 @@ export const makeAgentDelegationOps = (deps: {
     providers,
     threads,
     git,
+    slots,
     delegationLeftActive: wakeup.delegationLeftActive,
   });
   const fanOutSeats = makeSeatFanOut({ core, providers });

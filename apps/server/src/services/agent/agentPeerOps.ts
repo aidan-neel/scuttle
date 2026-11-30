@@ -9,6 +9,7 @@ import { readThreadById } from "../threadStore.ts";
 import { findCrewmate } from "./agentCrew.ts";
 import { isReopenable, reopenDelegationRow } from "./agentDelegationFollowUp.ts";
 import { readDelegationByChildThreadId, updateDelegationRow } from "./agentWorkStore.ts";
+import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export interface PeerMessageDelivery {
@@ -22,8 +23,9 @@ export const makeAgentPeerOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: Pick<ThreadService.ThreadService["Service"], "dispatchTurn">;
+  readonly slots: Pick<WorkerSlots, "requireFree">;
 }) => {
-  const { db, eventBus, threads } = deps;
+  const { db, eventBus, threads, slots } = deps;
 
   const callerLabel = (callerThreadId: ThreadId): string => {
     const own = readDelegationByChildThreadId(db, callerThreadId);
@@ -55,6 +57,7 @@ export const makeAgentPeerOps = (deps: {
     const child = readThreadById(db, delegation.childThreadId);
     if (!child) return yield* rejected(`Worker ${name}'s thread no longer exists.`);
 
+    if (isReopenable(delegation)) yield* slots.requireFree();
     const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
     if (reopened !== delegation)
       eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
