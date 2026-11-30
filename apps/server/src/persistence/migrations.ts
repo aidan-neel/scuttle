@@ -202,6 +202,7 @@ const SCHEMA_TABLES_SQL = `
     created_by TEXT NOT NULL DEFAULT 'user',
     labels_json TEXT NOT NULL DEFAULT '[]',
     due_date TEXT,
+    attachments_json TEXT,
     related_issue_id TEXT,
     external_url TEXT,
     assigned_thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,

@@ -6,6 +6,7 @@ import type {
   CreateDesignPageInput,
   DesignArtboard,
   DesignJsxFormat,
+  DesignWriteMode,
   SetDesignTextInput,
   UpdateDesignArtboardInput,
   UpdateDesignSelectionInput,
@@ -13,15 +14,20 @@ import type {
   UpsertDesignTokensInput,
   WriteDesignHtmlInput,
 } from "@scuttle/contracts";
-import type { DesignArtboardId, DesignFileId } from "@scuttle/shared/ids";
+import type { DesignArtboardId, DesignFileId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { CdpBrowserEngine } from "./browser/CdpBrowserEngine.ts";
 import { makeDesignCommentOps } from "./design/designComments.ts";
+import {
+  type DesignCanvasErrorReason,
+  DesignCanvasError,
+  makeError,
+} from "./design/designErrors.ts";
+import { DESIGN_GUIDE_TOPICS, DESIGN_GUIDES } from "./design/designGuides.ts";
 import {
   applyDeleteNodes,
   applyDuplicateNodes,
@@ -29,11 +35,12 @@ import {
   applySetTextContent,
   applyUpdateStyles,
   applyWriteHtml,
+  assertNodesExist,
   buildArtboardDocument,
   getNodeInfo as extractNodeInfo,
-  htmlToJsx,
   summarizeTree,
 } from "./design/designHtmlOps.ts";
+import { htmlToJsx } from "./design/designJsx.ts";
 import { createDesignPresenceStore, makeDesignPresenceOps } from "./design/designPresence.ts";
 import * as designStore from "./design/designStore.ts";
 import * as EventBus from "./EventBus.ts";
@@ -43,39 +50,10 @@ const writeExportFile = (filePath: string, bytes: Uint8Array) => {
   NodeFS.writeFileSync(filePath, bytes);
 };
 
-export const DesignCanvasErrorReason = Schema.Literals([
-  "not_found",
-  "invalid_input",
-  "browser_error",
-  "io",
-]);
-export type DesignCanvasErrorReason = typeof DesignCanvasErrorReason.Type;
-
-const ERROR_HTTP_STATUS: Readonly<Record<DesignCanvasErrorReason, number>> = {
-  not_found: 404,
-  invalid_input: 400,
-  browser_error: 502,
-  io: 500,
-};
-
-export class DesignCanvasError extends Schema.TaggedError<DesignCanvasError>()(
-  "DesignCanvasError",
-  {
-    reason: DesignCanvasErrorReason,
-    detail: Schema.String,
-  },
-) {
-  override get message(): string {
-    return this.detail;
-  }
-  get httpStatus(): number {
-    return ERROR_HTTP_STATUS[this.reason];
-  }
-}
-
 export interface WriteHtmlResult {
   readonly artboard: DesignArtboard;
   readonly assignedIds: ReadonlyArray<string>;
+  readonly tree: string;
 }
 export interface ScreenshotResult {
   readonly artboardId: DesignArtboardId;
@@ -88,22 +66,7 @@ export interface ScreenshotResult {
   readonly base64: string;
 }
 
-const DESIGN_GUIDES: Readonly<Record<string, string>> = {
-  workflow: [
-    "Scuttle Design Canvas workflow:",
-    "1. Check open comments first with scuttle_design_list_comments (and resolve addressed feedback with scuttle_design_resolve_comment).",
-    "2. Call scuttle_design_get_basic_info to inspect pages, tokens, artboards, and openCommentCount (or scuttle_design_create_file to create a thread-bound file).",
-    "3. Create pages (scuttle_design_create_page), tokens (scuttle_design_create_tokens), and artboards (scuttle_design_create_artboard; auto-laid out side-by-side +80px).",
-    "4. Build incrementally: add one visual section per scuttle_design_write_html call.",
-    "5. Inspect rendered output with scuttle_design_get_screenshot (set fitContent: true if clipped) and scuttle_design_get_computed_styles.",
-    "6. Export 2x PNGs (scuttle_design_export) or React JSX (scuttle_design_get_jsx), then call scuttle_design_finish_working_on_nodes when done.",
-  ].join("\n"),
-  "mobile-status-bar":
-    "Mobile (390x844): reserve 44-54px top status bar + 34px bottom home indicator; keep body >= 14px and tap targets >= 44px.",
-};
-
-const makeError = (reason: DesignCanvasErrorReason, err: unknown): DesignCanvasError =>
-  new DesignCanvasError({ reason, detail: err instanceof Error ? err.message : String(err) });
+const REPLACE_MODES = new Set<DesignWriteMode | undefined>(["replace-children", "replace-node"]);
 
 const makeService = (externalEngine?: CdpBrowserEngine) =>
   Effect.gen(function* () {
@@ -152,6 +115,26 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         return { artboard, extra };
       });
 
+    const requireNodes = (a: DesignArtboard, nodeIds: ReadonlyArray<string>) =>
+      Effect.try({
+        try: () => assertNodesExist(a.html, nodeIds),
+        catch: (e) => makeError("not_found", e),
+      });
+
+    const mutateNodes = <R>(
+      id: DesignArtboardId,
+      nodeIds: ReadonlyArray<string>,
+      fn: (cur: DesignArtboard) => { readonly patch: UpdateDesignArtboardInput; readonly extra: R },
+    ) =>
+      mutateArtboard(
+        id,
+        (cur) => {
+          assertNodesExist(cur.html, nodeIds);
+          return fn(cur);
+        },
+        "not_found",
+      );
+
     const buildDoc = (a: DesignArtboard) =>
       buildArtboardDocument(a, designStore.listTokensByFile(db, a.fileId));
 
@@ -163,17 +146,20 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
       const selector = opts?.nodeId
         ? `[data-scuttle-node="${opts.nodeId.replace(/["\\]/g, "\\$&")}"]`
         : undefined;
-      return Effect.tryPromise({
-        try: () =>
-          engine.renderHtmlToPng(buildDoc(a), {
-            width: a.width,
-            height: a.height,
-            fitContent: a.fitContent,
-            scale,
-            ...(selector ? { selector } : {}),
+      return requireNodes(a, opts?.nodeId ? [opts.nodeId] : []).pipe(
+        Effect.andThen(
+          Effect.tryPromise({
+            try: () =>
+              engine.renderHtmlToPng(buildDoc(a), {
+                width: a.width,
+                height: a.height,
+                fitContent: a.fitContent,
+                scale,
+                ...(selector ? { selector } : {}),
+              }),
+            catch: (e) => makeError("browser_error", e),
           }),
-        catch: (e) => makeError("browser_error", e),
-      }).pipe(
+        ),
         Effect.map((r) => ({
           artboardId: a.id,
           ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}),
@@ -283,28 +269,27 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
           const nextCss =
             input.css === undefined
               ? cur.css
-              : !input.targetNodeId && input.mode === "replace-node"
+              : !input.targetNodeId && REPLACE_MODES.has(input.mode)
                 ? input.css
                 : cur.css.trim() && input.css.trim()
                   ? `${cur.css}\n${input.css}`
                   : input.css || cur.css;
-          return { patch: { html: w.html, css: nextCss, working: true }, extra: w.assignedIds };
+          return { patch: { html: w.html, css: nextCss, working: true }, extra: w };
         });
-        return { artboard: res.artboard, assignedIds: res.extra };
+        return {
+          artboard: res.artboard,
+          assignedIds: res.extra.assignedIds,
+          tree: res.extra.tree,
+        };
       }),
       updateStyles: Effect.fn("DesignCanvasService.updateStyles")(function* (
         id: DesignArtboardId,
         input: UpdateDesignStylesInput,
       ) {
-        const res = yield* mutateArtboard(
-          id,
-          (cur) => {
-            const s = applyUpdateStyles(cur.html, input.nodeIds, input.styles);
-            if (s.updatedCount === 0) throw new Error("No matching nodeIds in artboard.");
-            return { patch: { html: s.html, working: true }, extra: undefined };
-          },
-          "not_found",
-        );
+        const res = yield* mutateNodes(id, input.nodeIds, (cur) => {
+          const s = applyUpdateStyles(cur.html, input.nodeIds, input.styles);
+          return { patch: { html: s.html, working: true }, extra: undefined };
+        });
         return res.artboard;
       }),
       setTextContent: Effect.fn("DesignCanvasService.setTextContent")(function* (
@@ -325,7 +310,7 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         id: DesignArtboardId,
         nodeIds: ReadonlyArray<string>,
       ) {
-        const res = yield* mutateArtboard(id, (cur) => {
+        const res = yield* mutateNodes(id, nodeIds, (cur) => {
           const d = applyDeleteNodes(cur.html, nodeIds);
           return { patch: { html: d.html, working: true }, extra: d.deletedCount };
         });
@@ -335,7 +320,7 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         id: DesignArtboardId,
         nodeIds: ReadonlyArray<string>,
       ) {
-        const res = yield* mutateArtboard(id, (cur) => {
+        const res = yield* mutateNodes(id, nodeIds, (cur) => {
           const d = applyDuplicateNodes(cur.html, nodeIds);
           return { patch: { html: d.html, working: true }, extra: d.duplicatedIds };
         });
@@ -345,10 +330,14 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         id: DesignArtboardId,
         updates: ReadonlyArray<{ readonly nodeId: string; readonly name: string }>,
       ) {
-        const res = yield* mutateArtboard(id, (cur) => {
-          const r = applyRenameNodes(cur.html, updates);
-          return { patch: { html: r.html }, extra: r.updatedCount };
-        });
+        const res = yield* mutateNodes(
+          id,
+          updates.map((u) => u.nodeId),
+          (cur) => {
+            const r = applyRenameNodes(cur.html, updates);
+            return { patch: { html: r.html }, extra: r.updatedCount };
+          },
+        );
         return { artboard: res.artboard, updatedCount: res.extra };
       }),
       getTreeSummary: Effect.fn("DesignCanvasService.getTreeSummary")(function* (
@@ -373,11 +362,13 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         nodeIds: ReadonlyArray<string>,
       ) {
         const a = yield* requireArtboard(id);
+        yield* requireNodes(a, nodeIds);
         return yield* Effect.tryPromise({
           try: () =>
             engine.extractComputedStyles(buildDoc(a), {
               width: a.width,
               height: a.height,
+              fitContent: a.fitContent,
               nodeIds,
             }),
           catch: (e) => makeError("browser_error", e),
@@ -439,7 +430,13 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
             }),
           catch: (e) => makeError("not_found", e),
         });
-        return { artboardId: id, ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}), format, code };
+        return {
+          artboardId: id,
+          ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}),
+          format,
+          code,
+          ...(a.css.trim() ? { css: a.css } : {}),
+        };
       }),
       setSelection: Effect.fn("DesignCanvasService.setSelection")(function* (
         fileId: DesignFileId,
@@ -467,6 +464,11 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
           eventBus.publishSync({ kind: "design.artboard.upserted", artboard });
         return updated;
       }),
+      listWorkingArtboardIds: Effect.fn("DesignCanvasService.listWorkingArtboardIds")(function* (
+        threadId: ThreadId,
+      ) {
+        return yield* Effect.sync(() => designStore.listWorkingArtboardIds(db, threadId));
+      }),
       ...presenceSupport.ops,
       ...makeDesignCommentOps({
         db,
@@ -474,8 +476,13 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         requireFound,
         hasFile: (fileId) => designStore.getFileById(db, fileId) !== null,
       }),
-      getGuide: (topic = "workflow") =>
-        Effect.succeed({ topic, instructions: DESIGN_GUIDES[topic] ?? DESIGN_GUIDES["workflow"]! }),
+      getGuide: Effect.fn("DesignCanvasService.getGuide")(function* (topic = "workflow") {
+        const instructions = yield* requireFound(
+          DESIGN_GUIDES[topic] ?? null,
+          `Unknown guide topic "${topic}". Available topics: ${DESIGN_GUIDE_TOPICS.join(", ")}.`,
+        );
+        return { topic, instructions };
+      }),
     };
   });
 

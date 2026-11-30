@@ -241,5 +241,6 @@ export const DesignJsxResult = Schema.Struct({
   nodeId: Schema.optionalKey(Schema.String),
   format: DesignJsxFormat,
   code: Schema.String,
+  css: Schema.optionalKey(Schema.String),
 });
 export type DesignJsxResult = typeof DesignJsxResult.Type;

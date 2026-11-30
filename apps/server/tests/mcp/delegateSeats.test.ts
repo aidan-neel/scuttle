@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ModelSelection } from "@scuttle/contracts";
 import { ProviderId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import type { DelegateSeatsMcpInput } from "../../src/mcp/delegateTaskArgs.ts";
 import { describeRoleModels } from "../../src/mcp/delegationModels.ts";
+import { AttachmentService } from "../../src/services/AttachmentService.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const seat = (
@@ -54,6 +56,29 @@ describe("delegating to a panel or council", () => {
       ["panel", "review", "running"],
       ["panel", "review", "running"],
     ]);
+  });
+
+  it("sends the issue's images to every seat", async () => {
+    crew.useStack({ panel: [SOL, OPUS] });
+    const image = await crew.run(
+      Effect.flatMap(AttachmentService, (attachments) =>
+        attachments.saveUpload({
+          name: "layout.png",
+          mimeType: "image/png",
+          bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]),
+        }),
+      ),
+    );
+    const issue = await crew.run(
+      crew.agents.createIssue(crew.agent.id, { title: "Layout", attachmentIds: [image.id] }),
+    );
+    const result = await fanOut({ issueId: issue.id });
+    expect(result.delegations).toHaveLength(2);
+    for (const { childThreadId } of result.delegations) {
+      const { turns } = await crew.run(crew.threads.getDetail(ThreadId.make(childThreadId)));
+      expect(turns[0]?.attachments?.map(({ id }) => id)).toEqual([image.id]);
+      expect(turns[0]?.userMessage).toContain(`${image.id}.png`);
+    }
   });
 
   it("wakes the captain once, with every result, after all council seats settle", async () => {
