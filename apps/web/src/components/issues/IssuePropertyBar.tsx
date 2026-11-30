@@ -2,7 +2,6 @@ import { Menu } from "@base-ui/react/menu";
 import {
   Plus as PlusIcon,
   ExternalLink as ExternalLinkIcon,
-  Calendar as CalendarIcon,
   X as XIcon,
   CheckCircle as CheckCircleIcon,
   Link as LinkIcon,
@@ -23,6 +22,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { cn } from "@/lib/utils.ts";
+import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
 import {
   ISSUE_PRIORITY_META,
   ISSUE_PRIORITY_ORDER,
@@ -60,7 +60,6 @@ export function IssuePropertyBar({
 }: IssuePropertyBarProps) {
   const [addingLabel, setAddingLabel] = useState(false);
   const [labelDraft, setLabelDraft] = useState("");
-  const [editingDue, setEditingDue] = useState(false);
 
   const stateMeta = ISSUE_STATE_META[issue.state];
   const priorityMeta = ISSUE_PRIORITY_META[issue.priority];
@@ -299,34 +298,11 @@ export function IssuePropertyBar({
           </MenuPopup>
         </Menu.Root>
 
-        {editingDue ? (
-          <div className="inline-flex h-7 items-center gap-1 rounded-control border border-edge-strong bg-panel px-2">
-            <input
-              type="date"
-              autoFocus
-              defaultValue={issue.dueDate ?? ""}
-              onBlur={(e) => {
-                setEditingDue(false);
-                const val = e.target.value.trim();
-                onPatch({ dueDate: val.length > 0 ? val : null, actor: "user" });
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setEditingDue(false);
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
-                }
-              }}
-              className="bg-transparent text-label text-fg outline-none"
-            />
-          </div>
-        ) : (
-          <button type="button" onClick={() => setEditingDue(true)} className={PILL_CLASS}>
-            <Icon icon={CalendarIcon} className="size-[0.9375rem] text-fg-muted" />
-            <span className={issue.dueDate ? "text-fg" : "text-fg-muted"}>
-              {issue.dueDate ?? "Due date"}
-            </span>
-          </button>
-        )}
+        <IssueDueDatePicker
+          value={issue.dueDate ?? null}
+          onChange={(dueDate) => onPatch({ dueDate, actor: "user" })}
+          className={PILL_CLASS}
+        />
 
         {issue.labels.map((label) => (
           <span

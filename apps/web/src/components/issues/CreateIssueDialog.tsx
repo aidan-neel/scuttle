@@ -29,11 +29,11 @@ import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { IssueDescriptionEditor } from "./IssueDescriptionEditor.tsx";
+import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
 import { ISSUE_IMAGE_TYPES } from "./issueImages.ts";
 import {
   COMPOSER_PILL_CLASS,
   IssueAssigneePicker,
-  IssueDueDatePicker,
   IssueLabelsPicker,
   IssuePriorityPicker,
   IssueStatePicker,
@@ -75,7 +75,7 @@ export function CreateIssueDialog({
         : { kind: "unassigned" },
   );
   const [labels, setLabels] = useState<ReadonlyArray<string>>([]);
-  const [dueDate, setDueDate] = useState("");
+  const [dueDate, setDueDate] = useState<string | null>(null);
   const [createMore, setCreateMore] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const description = useIssueDescription({ locked: submitting });
@@ -92,7 +92,7 @@ export function CreateIssueDialog({
     setState(nextState);
     setPriority("normal");
     setLabels([]);
-    setDueDate("");
+    setDueDate(null);
     setError(null);
   };
 
@@ -122,7 +122,7 @@ export function CreateIssueDialog({
           priority,
           assignee,
           labels: [...labels],
-          ...(dueDate.length > 0 ? { dueDate } : {}),
+          ...(dueDate !== null ? { dueDate } : {}),
           ...(draft.attachmentIds.length > 0 ? { attachmentIds: draft.attachmentIds } : {}),
           actor: "user",
         }),
@@ -132,7 +132,7 @@ export function CreateIssueDialog({
       if (createMore) {
         setTitle("");
         setLabels([]);
-        setDueDate("");
+        setDueDate(null);
         setError(null);
         requestAnimationFrame(() => titleInputRef.current?.focus());
       } else {
@@ -273,10 +273,7 @@ export function CreateIssueDialog({
             placeholder="Issue title"
             className="w-full bg-transparent font-display text-[1.25rem] leading-snug font-medium tracking-[-0.015em] text-fg outline-none placeholder:text-fg-faint"
           />
-          <IssueDescriptionEditor
-            controller={description}
-            onSubmit={() => void submitIssue()}
-          />
+          <IssueDescriptionEditor controller={description} onSubmit={() => void submitIssue()} />
 
           {labels.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -303,7 +300,11 @@ export function CreateIssueDialog({
             <IssueStatePicker value={state} onChange={setState} />
             <IssuePriorityPicker value={priority} onChange={setPriority} />
             <IssueAssigneePicker assignee={assignee} agents={agents} onChange={setAssignee} />
-            <IssueDueDatePicker value={dueDate} onChange={setDueDate} />
+            <IssueDueDatePicker
+              value={dueDate}
+              onChange={setDueDate}
+              className={COMPOSER_PILL_CLASS}
+            />
             <IssueLabelsPicker labels={labels} onChange={setLabels} />
             <button
               type="button"
