@@ -41,6 +41,15 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
+## Limits
+
+The server reads these environment variables once, at startup. Set one to `0` to turn its limit off.
+
+| Variable                     | Default | Limits                                                                                                   |
+| :--------------------------- | :------ | :------------------------------------------------------------------------------------------------------- |
+| `SCUTTLE_MAX_ACTIVE_WORKERS` | `12`    | Delegated workers active at once, across all projects. Starting another fails until one settles.         |
+| `SCUTTLE_MAX_TURN_MINUTES`   | `240`   | Minutes one turn can work before Scuttle stops it. Time spent waiting for you or a parent doesn't count. |
+
 ## Stack
 
 | Layer                            | Technologies                                                              |
