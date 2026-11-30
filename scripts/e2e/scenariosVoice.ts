@@ -1,5 +1,5 @@
 import type { Modifier, Page } from "./cdpDriver.ts";
-import { createThread, waitForIdle } from "./fixtures.ts";
+import { createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import {
   COMPOSER,
   composerText,
@@ -136,6 +136,33 @@ const problemsAt = async (ctx: ScenarioContext, threadId: string, label: string)
   check(`${label}: the draft is untouched`, (await composerText(page)) === DRAFT);
 };
 
+const trayButtonsReachable = (page: Page) =>
+  page.eval(`(() => {
+    const buttons = [...document.querySelectorAll('button[aria-label$="queued message 1"]')];
+    return buttons.length > 0 && buttons.every((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+  })()`);
+
+const noticeAboveTray = async (ctx: ScenarioContext) => {
+  const { h, page, check } = ctx;
+  const id = await createThread(h, ctx.fx, "Voice problem over a queue [slow:60]");
+  await waitForRunning(h, id);
+  await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: "Hold this", mode: "queue" });
+  for (const width of [1440, 390, 320]) {
+    await page.resize(width, 844);
+    await openThread(ctx, id);
+    await waitForText(page, "body", "Hold this");
+    await setVoice(page, "voice.transcript = { text: '' };");
+    await checkNotice(ctx, "No speech detected", `${width}-queue`, () => dictate(page));
+    check(
+      `${width}: the notice leaves the queued message's buttons clear`,
+      (await trayButtonsReachable(page)) === true,
+    );
+  }
+};
+
 const voiceStates: Scenario = {
   id: 44,
   name: "Voice problems are readable and dismissable without moving the composer",
@@ -225,6 +252,7 @@ const voiceStates: Scenario = {
       await ctx.shot(`${width}-listening`);
       await page.press("Escape");
     }
+    await noticeAboveTray(ctx);
   },
 };
 

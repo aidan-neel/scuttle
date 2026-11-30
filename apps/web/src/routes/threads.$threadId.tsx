@@ -25,6 +25,7 @@ import {
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
+import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
@@ -336,7 +337,7 @@ function ThreadView({
                 {submitError}
               </div>
             )}
-            <div>
+            <VoiceNoticeStack>
               <QueuedTurnsTray {...queue.tray} />
               <QuestionPromptPanel
                 approval={pendingQuestion}
@@ -365,7 +366,7 @@ function ThreadView({
                   updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
                 }
               />
-            </div>
+            </VoiceNoticeStack>
           </div>
         </div>
         <RewindDialog {...rewind.dialog} />
