@@ -1,8 +1,19 @@
 import type { Modifier, Page } from "./cdpDriver.ts";
 import { createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
+import { asRecord } from "./json.ts";
+import {
+  askQuestion,
+  pickDoor,
+  queueMessages,
+  resizeArea,
+  settle,
+  STOP,
+  typeDraft,
+} from "./panelLayoutKit.ts";
 import {
   COMPOSER,
   composerText,
+  hitBox,
   js,
   openThread,
   type Scenario,
@@ -145,6 +156,36 @@ const trayButtonsReachable = (page: Page) =>
     });
   })()`);
 
+const noticeInStackedThread = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  const id = await askQuestion(ctx, "Voice problem in a stacked thread");
+  await queueMessages(ctx, id, 3);
+  await openThread(ctx, id);
+  await resizeArea(ctx, 390, 961);
+  await pickDoor(ctx, "Changes");
+  await typeDraft(ctx, 12);
+  await setVoice(page, "voice.transcript = { text: '' };");
+  const before = await formBox(page);
+  await dictate(page);
+  check("stacked: the notice is shown", await waitForText(page, NOTICE, "No speech detected"));
+  await Bun.sleep(250);
+  const form = await formBox(page);
+  check(
+    "stacked: a tall draft, a question and a queue keep the composer in place",
+    js(form) === js(before),
+    { before, form },
+  );
+  await ctx.shot("stacked");
+  for (const [name, selector] of [
+    ["Dismiss", `[data-panel-layout="stacked"] ${NOTICE} [aria-label="Dismiss"]`],
+    ["Stop", STOP],
+  ] as const) {
+    const box = asRecord(await page.eval(hitBox(selector)), name);
+    check(`stacked: ${name} is on screen and clickable`, Number(box.height) >= 20, box);
+  }
+  await settle(ctx, id);
+};
+
 const noticeAboveTray = async (ctx: ScenarioContext) => {
   const { h, page, check } = ctx;
   const id = await createThread(h, ctx.fx, "Voice problem over a queue [slow:60]");
@@ -161,6 +202,8 @@ const noticeAboveTray = async (ctx: ScenarioContext) => {
       (await trayButtonsReachable(page)) === true,
     );
   }
+  await settle(ctx, id);
+  await noticeInStackedThread(ctx);
 };
 
 const voiceStates: Scenario = {

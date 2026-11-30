@@ -442,9 +442,13 @@ html[data-render="software"] .scrim-backdrop {
   }
 
   & > .composer-dock > * > :last-child {
-    & > section {
+    & > :not(:last-child) {
       min-height: 0;
       overflow-y: auto;
+    }
+
+    & > section {
+      flex-shrink: 9999;
     }
 
     & > :last-child {
