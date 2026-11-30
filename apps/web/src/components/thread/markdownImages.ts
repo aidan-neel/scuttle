@@ -1,10 +1,11 @@
-import type { AssistantAttachment } from "@scuttle/contracts";
+import type { AssistantAttachment, ThreadAttachment } from "@scuttle/contracts";
 import {
   imageAltText,
   type MarkdownTokenNode,
   visitMarkdownImages,
 } from "@scuttle/shared/markdownTokens";
 import type { Token } from "marked";
+import { formatByteSize } from "@/components/home/composerEmbeds.ts";
 import { lexMarkdown } from "./markdownLex.ts";
 
 const ATTACHMENT_PATH =
@@ -19,6 +20,7 @@ export interface GalleryImage {
   readonly source: ImageSource;
   readonly alt: string;
   readonly name: string;
+  readonly meta?: string;
 }
 
 export type MarkdownPart =
@@ -69,6 +71,23 @@ export const attachmentToImage = (attachment: AssistantAttachment): GalleryImage
   alt: attachment.caption ?? "",
   name: attachment.name,
 });
+
+export const uploadedToImage = (
+  attachment: ThreadAttachment & { readonly id: string },
+): GalleryImage => {
+  const meta = [
+    attachment.mimeType,
+    attachment.sizeBytes === undefined ? undefined : formatByteSize(attachment.sizeBytes),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return {
+    source: { kind: "attachment", id: attachment.id.toLowerCase() },
+    alt: "",
+    name: attachment.name,
+    ...(meta.length > 0 ? { meta } : {}),
+  };
+};
 
 export const imageGridColumns = (count: number): string =>
   count === 2 || count === 4 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3";

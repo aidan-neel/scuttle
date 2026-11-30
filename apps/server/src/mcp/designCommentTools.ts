@@ -5,6 +5,7 @@ import {
   type DesignFile,
   DesignJsxFormat,
   DesignWriteMode,
+  UpdateDesignArtboardInput,
   UpsertDesignTokensInput,
 } from "@scuttle/contracts";
 import {
@@ -44,6 +45,11 @@ export const CreateTokensArgs = Schema.Struct({
 export const CreateArtboardArgs = Schema.Struct({
   fileId: Schema.optionalKey(DesignFileId),
   ...CreateDesignArtboardInput.fields,
+});
+const { html: _html, working: _working, ...artboardSettings } = UpdateDesignArtboardInput.fields;
+export const UpdateArtboardArgs = Schema.Struct({
+  artboardId: DesignArtboardId,
+  ...artboardSettings,
 });
 export const WriteHtmlArgs = Schema.Struct({
   artboardId: DesignArtboardId,

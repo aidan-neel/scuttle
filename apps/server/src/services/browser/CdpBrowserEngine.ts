@@ -49,6 +49,24 @@ export interface ComputedNodeStyleResult {
   readonly styles: Record<string, string>;
 }
 
+const MAX_FIT_HEIGHT = 8000;
+
+const fitPageToContent = async (
+  page: CdpPageHandle,
+  size: { readonly width: number; readonly height: number },
+  scale: number,
+): Promise<number> => {
+  const measured = await page.evaluate<number>("document.body ? document.body.scrollHeight : 0");
+  const height = measured > 0 ? Math.min(MAX_FIT_HEIGHT, Math.ceil(measured)) : size.height;
+  await page.resize(size.width, height, false, scale);
+  return height;
+};
+
+const pngSize = (bytes: Uint8Array): { readonly width: number; readonly height: number } => {
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: header.getUint32(16), height: header.getUint32(20) };
+};
+
 interface RunningBrowser {
   readonly proc: ReturnType<typeof Bun.spawn>;
   readonly httpBase: string;
@@ -340,18 +358,11 @@ export class CdpBrowserEngine {
     });
     try {
       await page.setContent(html);
-      let finalWidth = Math.round(opts.width);
-      let finalHeight = Math.round(opts.height);
+      let clip: { x: number; y: number; width: number; height: number } | undefined;
       if (opts.fitContent) {
-        const measured = await page.evaluate<number>(
-          "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)",
-        );
-        if (typeof measured === "number" && measured > 0) {
-          finalHeight = Math.min(8000, Math.max(finalHeight, Math.ceil(measured)));
-          await page.resize(finalWidth, finalHeight, false, scale);
-        }
+        const height = await fitPageToContent(page, opts, scale);
+        clip = { x: 0, y: 0, width: opts.width, height };
       }
-      let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
       if (opts.selector) {
         const rect = await page.evaluate<{
           x: number;
@@ -361,11 +372,8 @@ export class CdpBrowserEngine {
         } | null>(
           `(() => { const el = document.querySelector(${JSON.stringify(opts.selector)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(1, r.width), height: Math.max(1, r.height) }; })()`,
         );
-        if (rect) {
-          clip = { ...rect, scale };
-          finalWidth = Math.round(rect.width);
-          finalHeight = Math.round(rect.height);
-        }
+        if (!rect) throw new Error(`No element matches ${opts.selector}.`);
+        clip = rect;
       }
       const bytes = await page.screenshot(
         clip ? { clip, captureBeyondViewport: true } : { captureBeyondViewport: true },
@@ -373,8 +381,7 @@ export class CdpBrowserEngine {
       return {
         bytes,
         base64: Buffer.from(bytes).toString("base64"),
-        width: finalWidth,
-        height: finalHeight,
+        ...pngSize(bytes),
       };
     } finally {
       await page.close();
@@ -386,12 +393,14 @@ export class CdpBrowserEngine {
     opts: {
       readonly width: number;
       readonly height: number;
+      readonly fitContent?: boolean;
       readonly nodeIds: ReadonlyArray<string>;
     },
   ): Promise<ReadonlyArray<ComputedNodeStyleResult>> {
     const page = await this.newPage({ width: opts.width, height: opts.height, mobile: false });
     try {
       await page.setContent(html);
+      if (opts.fitContent) await fitPageToContent(page, opts, 1);
       const expr = `(() => {
         const ids = ${JSON.stringify(opts.nodeIds)};
         const keys = ${JSON.stringify(COMPUTED_STYLE_KEYS)};

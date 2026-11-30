@@ -28,6 +28,7 @@ import {
   resolveSharedWorktree,
 } from "./agentCrew.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { supportedRuntime } from "./agentRuntime.ts";
@@ -193,6 +194,7 @@ export const makeAgentDelegationCore = (deps: {
           brief: input.brief,
           pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
           issue: linkedIssue,
+          issueImages: linkedIssue ? describeIssueAttachments(db, linkedIssue) : [],
           ...crew,
         })
       : buildThreadDelegationBrief({
@@ -227,15 +229,15 @@ export const makeAgentDelegationCore = (deps: {
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
     const retitled = renameThreadRow(db, childThread.id, key);
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
-    return { input, delegation, prompt };
+    return { input, delegation, turn: { prompt, ...issueTurnAttachments(linkedIssue) } };
   });
 
   const start = Effect.fn("AgentService.startDelegation")(function* (
     created: Effect.Success<ReturnType<typeof create>>,
   ) {
-    const { input, delegation, prompt } = created;
+    const { input, delegation, turn } = created;
     const { childThreadId, key } = delegation;
-    const sendResult = yield* threads.sendTurn(childThreadId, { prompt }).pipe(Effect.result);
+    const sendResult = yield* threads.sendTurn(childThreadId, turn).pipe(Effect.result);
     if (sendResult._tag === "Failure") {
       const failed: AgentDelegation = {
         ...delegation,

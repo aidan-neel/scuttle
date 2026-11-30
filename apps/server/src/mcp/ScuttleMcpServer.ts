@@ -246,11 +246,13 @@ const toToolResult = (payload: unknown, isError = false): Record<string, unknown
       };
     }
   }
+  const structured =
+    typeof payload === "string" ? { error: payload } : isPlainRecord(payload) ? payload : null;
   return {
     content: [
       { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) },
     ],
-    structuredContent: typeof payload === "string" ? { error: payload } : payload,
+    ...(structured ? { structuredContent: structured } : {}),
     isError,
   };
 };
