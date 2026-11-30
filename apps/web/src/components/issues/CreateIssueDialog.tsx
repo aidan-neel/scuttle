@@ -97,6 +97,7 @@ export function CreateIssueDialog({
   };
 
   const uploading = description.uploadingCount > 0;
+  const showsStatus = error !== null || uploading || description.uploadError !== null;
 
   const submitIssue = async () => {
     if (submitting || uploading) return;
@@ -327,8 +328,10 @@ export function CreateIssueDialog({
           </div>
         </div>
 
-        <footer className="flex h-14 shrink-0 items-center gap-3.5 border-t border-dialog-line px-6">
-          <div className="min-w-0 flex-1">
+        <footer className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3.5 gap-y-2 border-t border-dialog-line px-4 py-2 sm:px-6">
+          <div
+            className={cn("min-w-0 grow basis-full sm:basis-0", !showsStatus && "max-sm:hidden")}
+          >
             {error ? (
               <DialogAlert message={error} />
             ) : uploading || description.uploadError !== null ? (
@@ -337,6 +340,7 @@ export function CreateIssueDialog({
                   uploadingCount={description.uploadingCount}
                   uploadError={description.uploadError}
                   onDismissError={description.clearUploadError}
+                  messageClassName="sm:truncate"
                 />
               </div>
             ) : (

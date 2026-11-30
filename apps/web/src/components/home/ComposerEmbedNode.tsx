@@ -308,15 +308,17 @@ export function ComposerUploadStatus({
   uploadingCount,
   uploadError,
   onDismissError,
+  messageClassName = "truncate",
 }: {
   readonly uploadingCount: number;
   readonly uploadError: string | null;
   readonly onDismissError: () => void;
+  readonly messageClassName?: string;
 }) {
   if (uploadError) {
     return (
       <span role="alert" className="flex min-w-0 items-center gap-1 px-2 text-meta text-danger">
-        <span className="truncate">{uploadError}</span>
+        <span className={messageClassName}>{uploadError}</span>
         <button
           type="button"
           aria-label="Dismiss upload error"
