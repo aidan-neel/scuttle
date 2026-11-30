@@ -64,7 +64,7 @@ function harness(input: {
     hasFocus: () => true,
     setHud: () => undefined,
     copyText: async () => undefined,
-    selectedMicrophone: () => input.microphone ?? { kind: "default", label: null },
+    selectedMicrophone: () => input.microphone ?? { kind: "default", id: "default", label: null },
     refreshMicrophones: async () => undefined,
     speechApi: async () => api,
     startSession: async (options) => {

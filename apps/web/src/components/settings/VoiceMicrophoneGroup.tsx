@@ -13,6 +13,7 @@ import {
   captureIdOf,
   choiceFor,
   DEFAULT_MICROPHONE_ID,
+  listedIdOf,
   type MicrophoneInventory,
   type SelectedMicrophone,
   SYSTEM_DEFAULT,
@@ -135,7 +136,6 @@ export function VoiceMicrophoneGroup({
 }) {
   const { settings, status } = snapshot;
   const { inventory, selected } = useSelectedMicrophone(settings.microphoneId);
-  const microphoneId = captureIdOf(selected);
   const micOptions: ReadonlyArray<PickerOption<string>> = [
     { value: DEFAULT_MICROPHONE_ID, label: SYSTEM_DEFAULT },
     ...inventory.devices.map((device) => ({ value: device.id, label: device.label })),
@@ -164,7 +164,7 @@ export function VoiceMicrophoneGroup({
         control={
           <Picker
             label="Microphone"
-            value={selected.kind === "missing" ? MISSING : microphoneId}
+            value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
             options={micOptions}
             onValueChange={(next) => {
               const choice = choiceFor(next, inventory);
@@ -174,7 +174,7 @@ export function VoiceMicrophoneGroup({
           />
         }
       />
-      <MicrophoneTest microphoneId={microphoneId} />
+      <MicrophoneTest microphoneId={captureIdOf(selected)} />
       {languageOptions.length > 0 && (
         <SettingsRow
           title="Language"

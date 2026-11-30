@@ -7,6 +7,7 @@ import {
   type MediaInput,
   microphoneName,
   NO_MICROPHONES,
+  openedName,
   readInventory,
   selectMicrophone,
 } from "@/speech/microphoneModel.ts";
@@ -87,12 +88,22 @@ describe("readInventory", () => {
 
 describe("selectMicrophone", () => {
   test("uses the system default when nothing was chosen", () => {
-    expect(select(null)).toEqual({ kind: "default", label: "Yeti Nano" });
+    expect(select(null)).toEqual({ kind: "default", id: "default", label: "Yeti Nano" });
   });
 
   test("keeps a choice saved on the server by an older version when it is connected", () => {
     expect(select(null, inventory, "headset")).toMatchObject({ kind: "device", id: "headset" });
     expect(select(null, inventory, "gone")).toMatchObject({ kind: "default" });
+  });
+
+  test("asks for a choice saved by an older version before it is listed, and quietly falls back", () => {
+    const selected = select(null, inventory, "reconnecting");
+
+    expect(captureIdOf(selected)).toBe("reconnecting");
+    expect(microphoneName(selected)).toBe("Yeti Nano");
+    expect(fallbackFor(selected, { microphoneId: "default", lost: false })).toBeNull();
+    expect(openedName(selected, { microphoneId: "default" })).toBeNull();
+    expect(openedName(selected, { microphoneId: "reconnecting" })).toBe("Saved microphone");
   });
 
   test("requests a choice saved by an older version while the browser withholds device names", () => {
@@ -157,6 +168,13 @@ describe("a saved microphone is used by its id, or by a name the browser gave to
     ["one of two is left", "a", [yeti("a"), yeti("b")], [yeti("b")], null],
     ["the first of two is left", "b", [yeti("a"), yeti("b")], [yeti("a")], null],
     ["two of three are left", "a", [yeti("a"), yeti("b"), yeti("c")], [yeti("b"), yeti("c")], null],
+    [
+      "another is called what its number made it",
+      "a",
+      [yeti("a"), yeti("b")],
+      [input("v", "Yeti Nano 1"), yeti("b")],
+      null,
+    ],
     ["it is the one left", "b", [yeti("a"), yeti("b")], [yeti("b")], "b"],
     ["its twin is listed first", "a", [yeti("a"), yeti("b")], [yeti("b"), yeti("a")], "a"],
     ["another unnamed one is left", "a", [unnamed("a"), HEADSET], [unnamed("b"), HEADSET], null],
@@ -175,7 +193,7 @@ describe("a saved microphone is used by its id, or by a name the browser gave to
       const choice = choiceFor(saved, readInventory(before, "granted"));
       const now = select(choice, readInventory(after, "granted"));
 
-      expect(choice).toMatchObject({ kind: "device", id: saved });
+      expect(choice).toMatchObject({ id: saved });
       expect(now.kind === "device" ? now.id : now.kind).toBe(used ?? "missing");
     });
   }
@@ -194,7 +212,7 @@ describe("fallbackFor", () => {
 
   test("is silent when the wanted microphone opened", () => {
     expect(fallbackFor(YETI_CHOICE, { microphoneId: "yeti", lost: false })).toBeNull();
-    expect(fallbackFor({ kind: "default", label: null }, onDefault)).toBeNull();
+    expect(fallbackFor({ kind: "default", id: "default", label: null }, onDefault)).toBeNull();
   });
 
   test("reports a chosen microphone that could not open", () => {

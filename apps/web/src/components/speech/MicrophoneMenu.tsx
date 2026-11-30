@@ -14,9 +14,9 @@ import {
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 import {
-  captureIdOf,
   choiceFor,
   DEFAULT_MICROPHONE_ID,
+  listedIdOf,
   type MicrophoneInventory,
   microphoneName,
   type SelectedMicrophone,
@@ -115,7 +115,7 @@ export function MicrophoneMenu({
         className="max-w-[min(20rem,calc(100vw-2rem))]"
       >
         <Menu.RadioGroup
-          value={captureIdOf(selected)}
+          value={listedIdOf(selected)}
           onValueChange={(next: unknown) => {
             const choice = typeof next === "string" ? choiceFor(next, inventory) : null;
             if (choice === null) return;

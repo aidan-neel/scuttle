@@ -7,7 +7,13 @@ import {
   type VoiceHudState,
 } from "@scuttle/contracts";
 import { VoiceCaptureError } from "./browserPcmCapture.ts";
-import { captureIdOf, fallbackFor, type SelectedMicrophone } from "./microphoneModel.ts";
+import {
+  captureIdOf,
+  DEFAULT_MICROPHONE_ID,
+  fallbackFor,
+  openedName,
+  type SelectedMicrophone,
+} from "./microphoneModel.ts";
 import { getSpeechApi } from "./speechClient.ts";
 import {
   buildTranscriptionOptions,
@@ -79,7 +85,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   let submitAfterStop = false;
   let stopAfterStart = false;
   let microphoneGone = false;
-  let wanted: SelectedMicrophone = { kind: "default", label: null };
+  let wanted: SelectedMicrophone = { kind: "default", id: DEFAULT_MICROPHONE_ID, label: null };
   let hudActive = false;
   let hudSentAt = 0;
   let workspace: VoiceWorkspace = { skills: [], projectName: null };
@@ -185,9 +191,8 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const noteMicrophone = (opened: MicrophoneOpened) => {
     const { phase } = snapshot;
     if (phase.kind !== "recording") return;
-    const onDevice = wanted.kind === "device" && opened.microphoneId === wanted.id;
     emit({
-      phase: { ...phase, microphone: onDevice ? wanted.label : null },
+      phase: { ...phase, microphone: openedName(wanted, opened) },
       fallback: fallbackFor(wanted, opened),
     });
   };
