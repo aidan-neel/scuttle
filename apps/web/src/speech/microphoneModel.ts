@@ -12,6 +12,7 @@ export type MicrophoneChoice = typeof MicrophoneChoice.Type;
 export interface Microphone {
   readonly id: string;
   readonly label: string;
+  readonly hasTwin: boolean;
 }
 
 export type MicrophoneAccess = "granted" | "prompt" | "denied" | "unsupported";
@@ -37,13 +38,17 @@ export type SelectedMicrophone =
 
 export type MediaInput = Pick<MediaDeviceInfo, "kind" | "deviceId" | "groupId" | "label">;
 
-const numberDuplicates = (devices: ReadonlyArray<Microphone>): ReadonlyArray<Microphone> =>
+const numberTwins = (
+  devices: ReadonlyArray<Omit<Microphone, "hasTwin">>,
+): ReadonlyArray<Microphone> =>
   devices.map((device, index) => {
-    const isTwin = (other: Microphone) => other.label === device.label;
-    if (devices.filter(isTwin).length === 1) return device;
-    const position = devices.slice(0, index + 1).filter(isTwin).length;
-    return { ...device, label: `${device.label} ${position}` };
+    const isSameName = (other: { readonly label: string }) => other.label === device.label;
+    if (devices.filter(isSameName).length === 1) return { ...device, hasTwin: false };
+    const position = devices.slice(0, index + 1).filter(isSameName).length;
+    return { ...device, label: `${device.label} ${position}`, hasTwin: true };
   });
+
+const asDevice = ({ id, label }: Microphone) => ({ kind: "device", id, label }) as const;
 
 const findDefaultLabel = (
   inputs: ReadonlyArray<MediaInput>,
@@ -71,7 +76,7 @@ export function readInventory(
   );
   const devices =
     access === "granted"
-      ? numberDuplicates(
+      ? numberTwins(
           physical.map((input, index) => ({
             id: input.deviceId,
             label: input.label || `Microphone ${index + 1}`,
@@ -97,7 +102,7 @@ export function selectMicrophone(input: {
   if (choice === null) {
     const { legacyId } = input;
     const legacy = byId(legacyId);
-    if (legacy !== undefined) return { kind: "device", ...legacy };
+    if (legacy !== undefined) return asDevice(legacy);
     if (legacyId === DEFAULT_MICROPHONE_ID || legacyId === "") return fallback;
     return inventory.access !== "granted" || ALIAS_IDS.has(legacyId)
       ? { kind: "device", id: legacyId, label: "Saved microphone" }
@@ -105,11 +110,9 @@ export function selectMicrophone(input: {
   }
   if (choice.kind === "default") return fallback;
   if (inventory.access !== "granted") return choice;
-  const sameLabel = inventory.devices.filter((device) => device.label === choice.label);
-  const match = byId(choice.id) ?? (sameLabel.length === 1 ? sameLabel[0] : undefined);
-  return match === undefined
-    ? { kind: "missing", label: choice.label }
-    : { kind: "device", ...match };
+  const sameName = (device: Microphone) => !device.hasTwin && device.label === choice.label;
+  const match = byId(choice.id) ?? inventory.devices.find(sameName);
+  return match === undefined ? { kind: "missing", label: choice.label } : asDevice(match);
 }
 
 export const captureIdOf = (selected: SelectedMicrophone): string =>
@@ -123,7 +126,7 @@ export const microphoneName = (selected: SelectedMicrophone): string =>
 export const choiceFor = (id: string, inventory: MicrophoneInventory): MicrophoneChoice | null => {
   if (id === DEFAULT_MICROPHONE_ID) return { kind: "default" };
   const device = inventory.devices.find((entry) => entry.id === id);
-  return device === undefined ? null : { kind: "device", ...device };
+  return device === undefined ? null : asDevice(device);
 };
 
 export interface MicrophoneFallback {

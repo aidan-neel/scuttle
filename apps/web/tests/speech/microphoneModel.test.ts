@@ -132,6 +132,10 @@ describe("selectMicrophone", () => {
     const chosen = choiceFor("yeti", readInventory([YETI, twin], "granted"));
 
     expect(select(chosen, readInventory([twin], "granted"))).toMatchObject({ kind: "missing" });
+    const triplet = { ...YETI, deviceId: "triplet" };
+    expect(select(chosen, readInventory([twin, triplet], "granted"))).toMatchObject({
+      kind: "missing",
+    });
     expect(select(chosen, readInventory([twin, YETI], "granted"))).toMatchObject({ id: "yeti" });
   });
 
