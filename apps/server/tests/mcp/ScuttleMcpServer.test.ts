@@ -170,6 +170,7 @@ const makeHarness = () => {
         ]),
       ),
     }),
+    dispatchExtension: async () => ({ handled: true, result: [{ id: "a" }] }),
   };
 
   const handler = createScuttleMcpHandler({ registry, deps });
@@ -435,6 +436,16 @@ describe("ScuttleMcpServer", () => {
 
       const threadRead = await callTool(27, "scuttle_thread_read", { threadId: childThreadId });
       expect(threadRead.structuredContent.threadId).toBe(childThreadId);
+    }));
+
+  it("returns a list as text without structuredContent, which MCP allows only for objects", () =>
+    withHarness(async ({ rpc }) => {
+      const params = { name: "scuttle_design_list_files", arguments: {} };
+      const { envelope } = await rpc({ jsonrpc: "2.0", id: 30, method: "tools/call", params });
+      expect(envelope?.result).toEqual({
+        content: [{ type: "text", text: '[{"id":"a"}]' }],
+        isError: false,
+      });
     }));
 
   it("bridges stdio JSON-RPC over HTTP with session tracking and EOF DELETE", () =>

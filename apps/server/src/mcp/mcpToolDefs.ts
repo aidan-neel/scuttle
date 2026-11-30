@@ -1,4 +1,4 @@
-import { DESIGN_MCP_TOOLS } from "./designMcpTools.ts";
+import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
 import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
