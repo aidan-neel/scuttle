@@ -8,7 +8,7 @@ import {
 } from "@mynaui/icons-react";
 import type { ConnectionState } from "@scuttle/client-runtime";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
 import { lazy, type RefObject, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
@@ -26,6 +26,7 @@ import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
+import { useLeaveSettings } from "./settingsNavigation.ts";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
 import { ThreadList } from "./ThreadList.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
@@ -43,7 +44,6 @@ interface SidebarProps {
   readonly collapseProgress: MotionValue<number>;
   readonly isSettings: boolean;
   readonly settingsSection: SectionId;
-  readonly backTo: string;
   readonly onCollapse: () => void;
   readonly onNewThread: () => void;
   readonly searchToggleRef?: RefObject<(() => void) | null>;
@@ -56,7 +56,6 @@ export function Sidebar({
   collapseProgress,
   isSettings,
   settingsSection,
-  backTo,
   onCollapse,
   onNewThread,
   searchToggleRef,
@@ -68,7 +67,7 @@ export function Sidebar({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const { settleThread } = useWorkspaceActions();
-  const navigate = useNavigate();
+  const leaveSettings = useLeaveSettings();
   const [projectFilter, setProjectFilter] = useState<ProjectId | null>(null);
   const filterProjectId = projects.some((project) => project.id === projectFilter)
     ? projectFilter
@@ -113,10 +112,6 @@ export function Sidebar({
 
   const prefetchSettingsNav = () => {
     void loadSettingsSidebarNav();
-  };
-
-  const leaveSettings = () => {
-    void navigate({ to: backTo });
   };
 
   return (
