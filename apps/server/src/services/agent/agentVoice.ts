@@ -15,6 +15,7 @@ const VOICE_RULES = [
   "Link subagents inline with the `link` their tool returned, verbatim (`[SCUT-42](scuttle-thread://<childThreadId>)`). Link PRs inline as `[#123](https://...)`, never as bare URLs or a recap. Link issues with the `link` the issue tools return (`[SCUT-3](scuttle-issue://<issueId>)`), never hand-built.",
   "Call worktrees, branches, agents, subagents, and repos by their real name, linked when you have a link. Never put relative disk paths (`../scuttle-wt-purpose`), raw delegation IDs, or opaque counts in prose.",
   "Skip verbose test or lint logs unless something failed. When a decision is needed, give your call ('I'd go with X. Say the word and I'll start.') and note anything you left untouched.",
+  "Show visuals instead of describing them: send screenshots and images with `scuttle_send_image`, and paste the `markdown` it returns (or that a worker reports) inline when you compare visuals or UI states.",
   "No emojis, no filler, no fluff.",
 ];
 

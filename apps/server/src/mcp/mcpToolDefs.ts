@@ -1,5 +1,7 @@
 import { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 import { DESIGN_MCP_TOOLS } from "./designMcpTools.ts";
+import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
+import { PEER_MCP_TOOLS } from "./peerMcpTools.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
 import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
@@ -314,7 +316,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_delegate_task",
     title: "Delegate Task to Child Thread",
     description:
-      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Role `panel` or `council` (without providerId/model) starts one worker per configured seat, each on its own model in its own worktree with its seat in the title and linked to the same issue, and returns `{multiSeat: true, role, delegations, links, warnings}` with one entry per seat; list every link, end your turn, and Scuttle wakes you once when all seats settle. Any other role returns delegationId, childThreadId, a short key from the project's prefix (SCUT-42 in a project named Scuttle; issues share the counter), status, title, link, the resolved providerId/model/effort with modelSource (arguments, role-tier, agent-profile, or agent-default), `warnings` ([{code, message}]; codes model_fallthrough, brief_files_missing (the brief names files your checkout has but the worker's worktree lacks; paths absent everywhere are treated as files to create), uncommitted_changes, helper_models_ignored, setup_failed, single_seat (a panel or council ran on one model), seat_failed (one seat did not start; the rest did)) only when something needs attention, `helperModels` when you set it, the worker's worktreePath and branch, and the linked issue's key, state, assignee, and link (linking assigns an unassigned issue to this agent). A role with no configured tier (see scuttle_capabilities roleModels.configured), or no role and no model, runs on your own model and effort, at your price: pass role nano or small (if configured), or providerId and model, for a cheaper worker. Then end your turn without polling: Scuttle wakes this thread once every worker it started has settled, or as soon as one asks a question. For fixes and follow-ups prefer a fresh worker. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
+      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Workers can call this too, to add scouts and helpers that report back to them, up to 3 levels deep. Role `panel` or `council` (without providerId/model) starts one worker per configured seat, each on its own model in its own worktree (or the one shareWorktreeWith names) with its seat in the title and linked to the same issue, and returns `{multiSeat: true, role, delegations, links, warnings}` with one entry per seat; list every link, end your turn, and Scuttle wakes you once when all seats settle. Any other role returns delegationId, childThreadId, a short key from the project's prefix (SCUT-42 in a project named Scuttle; issues share the counter), status, title, link, the resolved providerId/model/effort with modelSource (arguments, role-tier, agent-profile, or agent-default), `warnings` ([{code, message}]; codes model_fallthrough, brief_files_missing (the brief names files your checkout has but the worker's worktree lacks; paths absent everywhere are treated as files to create), uncommitted_changes, helper_models_ignored, setup_failed, single_seat (a panel or council ran on one model), seat_failed (one seat did not start; the rest did)) only when something needs attention, `helperModels` when it is off, the worker's worktreePath and branch, and the linked issue's key, state, assignee, and link (linking assigns an unassigned issue to this agent). A role with no configured tier (see scuttle_capabilities roleModels.configured), or no role and no model, runs on your own model and effort, at your price: pass role nano or small (if configured), or providerId and model, for a cheaper worker. Then end your turn without polling: Scuttle wakes this thread once every worker it started has settled, or as soon as one asks a question. For fixes and follow-ups prefer a fresh worker. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
     inputSchema: obj(
       {
         title: { ...str(undefined, 1), description: "Concise task title." },
@@ -331,7 +333,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "string",
           enum: ["off"],
           description:
-            "Claude workers only: turn off Claude Code's advisor and its session-title call, which otherwise bill extra models inside the worker's runs (the advisor is often the costlier one).",
+            "Claude workers only: turn off Claude Code's advisor and its session-title call, which otherwise bill extra models inside the worker's runs (the advisor is often the costlier one). Default: off for nano, small, medium, fast, and workhorse, and for a call with no role; on for design, large, xlarge, max, review, panel, and council.",
         },
         role: {
           type: "string",
@@ -345,6 +347,11 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           ...s,
           description:
             "Optional name for the new branch the worker's worktree checks out (runtime='worktree'). Must not exist yet. Defaults to a generated name.",
+        },
+        shareWorktreeWith: {
+          ...s,
+          description:
+            "Run the worker in an existing worktree, on its branch, so several workers build one PR: a crewmate's key (SCUT-4), delegationId, or childThreadId, or `self` for your own worktree. It sees that worktree's uncommitted work, so give each worker disjoint files. Replaces branch; not allowed with headBranch or runtime local.",
         },
         issueId: {
           ...s,
@@ -436,6 +443,8 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
       ["questions"],
     ),
   },
+  ...MEDIA_MCP_TOOLS,
+  ...PEER_MCP_TOOLS,
   ...PREVIEW_MCP_TOOLS,
   ...PR_WATCH_MCP_TOOLS,
   ...SCHEDULE_MCP_TOOLS,

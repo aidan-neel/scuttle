@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
+import { AttachmentService } from "./AttachmentService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -89,6 +90,7 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderService.ProviderService;
   const checkpointService = yield* CheckpointService.CheckpointService;
+  const attachments = yield* AttachmentService;
   const perfService = yield* ModelPerformanceService.ModelPerformanceService;
   const worktrees = yield* WorktreeService.WorktreeService;
 
@@ -136,6 +138,7 @@ const make = Effect.gen(function* () {
     liveTurnBuffer,
     checkpointService,
     perfService,
+    attachments,
     projects,
     providers,
     deletingThreads,
@@ -176,7 +179,7 @@ const make = Effect.gen(function* () {
         updateThreadStatus,
         existing: readThreadById(db, existing.id) ?? existing,
         turnInput,
-        origin: "user",
+        origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
         skillsRoot: config.skillsRoot,

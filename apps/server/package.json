@@ -19,6 +19,7 @@
     "@scuttle/contracts": "workspace:*",
     "@scuttle/shared": "workspace:*",
     "effect": "^4.1.5",
+    "marked": "^18.3.0",
     "transcribe-cpp": "0.4.1"
   }
 }

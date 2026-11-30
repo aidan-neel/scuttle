@@ -29,7 +29,72 @@ const promptText = (params: JsonRecord): string => {
     .join("\n");
 };
 
+const strings = (value: unknown): ReadonlyArray<string> =>
+  Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
+
+const callScuttleTool = async (
+  server: JsonRecord,
+  name: string,
+  args: JsonRecord,
+): Promise<JsonRecord> => {
+  const env = Object.fromEntries(
+    (Array.isArray(server.env) ? server.env : [])
+      .filter(isRecord)
+      .map((entry) => [String(entry.name), String(entry.value)]),
+  );
+  const bridge = Bun.spawn([String(server.command), ...strings(server.args)], {
+    env: { ...process.env, ...env },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  void bridge.stdin.write(
+    `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })}\n`,
+  );
+  void bridge.stdin.end();
+  const response: unknown = JSON.parse(await new Response(bridge.stdout).text());
+  const result = isRecord(response) && isRecord(response.result) ? response.result : {};
+  if (result.isError !== false) throw new Error(JSON.stringify(response));
+  return isRecord(result.structuredContent) ? result.structuredContent : {};
+};
+
+const IMAGE_DIRECTIVE = /\[(image|send|send-inline):([^\]|]+)\|([^\]]*)\]/g;
+
+const MCP_DIRECTIVE = /\[mcp:(scuttle_\w+)\|([A-Za-z0-9+/=]+)\]/g;
+
+const mcpDirectiveText = async (
+  scuttleServer: JsonRecord | null,
+  name: string,
+  encodedArgs: string,
+): Promise<string> => {
+  if (scuttleServer === null) return "No Scuttle MCP server was offered.\n\n";
+  try {
+    const args: unknown = JSON.parse(Buffer.from(encodedArgs, "base64").toString());
+    const result = await callScuttleTool(scuttleServer, name, isRecord(args) ? args : {});
+    return `${name} returned ${JSON.stringify(result)}\n\n`;
+  } catch (error) {
+    return `${name} failed: ${String(error)}\n\n`;
+  }
+};
+
+const imageDirectiveText = async (
+  scuttleServer: JsonRecord | null,
+  kind: string | undefined,
+  path: string,
+  caption: string,
+): Promise<string> => {
+  if (kind === "image") return `![${caption}](${path})\n\n`;
+  if (scuttleServer === null) return "No Scuttle MCP server was offered.\n\n";
+  try {
+    const sent = await callScuttleTool(scuttleServer, "scuttle_send_image", { path, caption });
+    return kind === "send-inline" ? `${String(sent.markdown)}\n\n` : "";
+  } catch (error) {
+    return `scuttle_send_image failed: ${String(error)}\n\n`;
+  }
+};
+
 const runAgent = () => {
+  let scuttleServer: JsonRecord | null = null;
   let model: string = FAKE_MODELS[0].modelId;
   let active: ActivePrompt | null = null;
   const permissions = new Map<string, () => void>();
@@ -78,6 +143,13 @@ const runAgent = () => {
         `See ${FAKE_PR_URL} and issue QA-7 for context. Worker: scuttle-thread://missing-thread.\n`,
       );
     }
+    for (const [, kind, path, caption] of text.matchAll(IMAGE_DIRECTIVE)) {
+      const reply = await imageDirectiveText(scuttleServer, kind, path ?? "", caption ?? "");
+      if (reply.length > 0) chunk(sessionId, reply);
+    }
+    for (const [, name, args] of text.matchAll(MCP_DIRECTIVE)) {
+      chunk(sessionId, await mcpDirectiveText(scuttleServer, name ?? "", args ?? ""));
+    }
     const threadRef = /\[thread:([\w-]+)\]/.exec(text);
     if (threadRef?.[1] !== undefined) {
       chunk(sessionId, `Subagent: scuttle-thread://${threadRef[1]}\n`);
@@ -118,6 +190,10 @@ const runAgent = () => {
       permissions.delete(String(id));
       resolve?.();
       return;
+    }
+    if (Array.isArray(params.mcpServers)) {
+      scuttleServer =
+        params.mcpServers.filter(isRecord).find((server) => server.name === "scuttle") ?? null;
     }
     switch (method) {
       case "initialize":

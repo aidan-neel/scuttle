@@ -118,6 +118,7 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(providerLayer),
     Layer.provide(checkpointLayer),
+    Layer.provide(attachmentLayer),
     Layer.provide(modelPerformanceLayer),
   );
   const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(

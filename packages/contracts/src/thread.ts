@@ -212,6 +212,15 @@ export const UploadedAttachment = Schema.Struct({
 });
 export type UploadedAttachment = typeof UploadedAttachment.Type;
 
+export const AssistantAttachment = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  mimeType: Schema.String,
+  sizeBytes: Schema.Number,
+  caption: Schema.optionalKey(Schema.String),
+});
+export type AssistantAttachment = typeof AssistantAttachment.Type;
+
 export const ThreadTurn = Schema.Struct({
   id: TurnId,
   threadId: ThreadId,
@@ -229,6 +238,7 @@ export const ThreadTurn = Schema.Struct({
   error: Schema.optionalKey(Schema.String),
   modelSelection: ModelSelection,
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
+  assistantAttachments: Schema.optionalKey(Schema.Array(AssistantAttachment)),
   activities: Schema.Array(ActivityItem),
   approvals: Schema.Array(PendingApproval),
 });
@@ -259,6 +269,7 @@ export const QueuedTurn = Schema.Struct({
   modelSelection: Schema.optionalKey(ModelSelection),
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),
+  origin: Schema.optionalKey(TurnOrigin),
   position: Schema.Number,
   status: QueuedTurnStatus,
   createdAt: Schema.String,
@@ -290,9 +301,19 @@ export const UpdateProjectInput = Schema.Struct({
 });
 export type UpdateProjectInput = typeof UpdateProjectInput.Type;
 
+const requirePromptOrAttachment = Schema.makeFilter(
+  (input: {
+    readonly prompt: string;
+    readonly attachments?: ReadonlyArray<ThreadAttachment> | undefined;
+  }) =>
+    input.prompt.length > 0 ||
+    (input.attachments?.length ?? 0) > 0 ||
+    "Enter a message or attach a file.",
+);
+
 export const CreateThreadInput = Schema.Struct({
   projectId: ProjectId,
-  prompt: Schema.String.check(Schema.isMinLength(1)),
+  prompt: Schema.String,
   title: Schema.optionalKey(Schema.String),
   runtime: ThreadRuntime,
   branch: Schema.String.check(Schema.isMinLength(1)),
@@ -302,20 +323,20 @@ export const CreateThreadInput = Schema.Struct({
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
   worktreePath: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1))),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
-});
+}).check(requirePromptOrAttachment);
 export type CreateThreadInput = typeof CreateThreadInput.Type;
 
 export const SendTurnMode = Schema.Literals(["auto", "steer", "queue"]);
 export type SendTurnMode = typeof SendTurnMode.Type;
 
 export const SendTurnInput = Schema.Struct({
-  prompt: Schema.String.check(Schema.isMinLength(1)),
+  prompt: Schema.String,
   mode: Schema.optionalKey(SendTurnMode),
   modelSelection: Schema.optionalKey(ModelSelection),
   runtimeMode: Schema.optionalKey(RuntimeMode),
   interactionMode: Schema.optionalKey(InteractionMode),
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
-});
+}).check(requirePromptOrAttachment);
 export type SendTurnInput = typeof SendTurnInput.Type;
 
 export const SendTurnDisposition = Schema.Literals(["started", "steered", "queued"]);
@@ -338,9 +359,9 @@ export const SendTurnResult = Schema.Union([
 export type SendTurnResult = typeof SendTurnResult.Type;
 
 export const EditQueuedTurnInput = Schema.Struct({
-  prompt: Schema.String.check(Schema.isMinLength(1)),
+  prompt: Schema.String,
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
-});
+}).check(requirePromptOrAttachment);
 export type EditQueuedTurnInput = typeof EditQueuedTurnInput.Type;
 
 export const RewindThreadInput = Schema.Struct({

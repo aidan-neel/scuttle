@@ -1,5 +1,14 @@
-import type { Agent, AgentModelRole, ModelSelection, ModelTierSource } from "@scuttle/contracts";
-import { isMultiSeatRole, type ResolvedModelTiers, resolveSlotForRole } from "@scuttle/contracts";
+import type { Database } from "bun:sqlite";
+import type { Agent, ModelSelection, ModelTierSource } from "@scuttle/contracts";
+import {
+  AgentModelRole,
+  isMultiSeatRole,
+  resolveEffectiveModelTiers,
+  type ResolvedModelTiers,
+  resolveSlotForRole,
+} from "@scuttle/contracts";
+import { readScopedModelTierConfigs } from "../ModelTierService.ts";
+import type { RoleModelLine } from "./workerBrief.ts";
 
 export type RoleModelSource = Exclude<ModelTierSource, "inherit"> | "agent-profile";
 
@@ -20,4 +29,29 @@ export const resolveRoleModel = (
   return slot?.value && slot.source !== "inherit"
     ? { model: slot.value, source: slot.source }
     : undefined;
+};
+
+const ROLE_ALIASES: ReadonlySet<AgentModelRole> = new Set(["agent", "workhorse", "review", "fast"]);
+
+/** What each role runs in a project, as the one-line-per-role list a worker reads. */
+export const listRoleModels = (
+  db: Database,
+  projectId: string,
+  agent: Agent | null,
+): ReadonlyArray<RoleModelLine> => {
+  const tiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
+    projectId,
+    ...(agent ? { agentId: agent.id } : {}),
+  });
+  return AgentModelRole.literals.flatMap((role): ReadonlyArray<RoleModelLine> => {
+    if (ROLE_ALIASES.has(role)) return [];
+    if (isMultiSeatRole(role)) {
+      const seats = tiers[role].value ?? [];
+      return seats.length > 0 ? [{ role, model: seats.map((s) => s.model).join(" + ") }] : [];
+    }
+    const found = resolveRoleModel(tiers, agent, role);
+    if (!found) return [];
+    const { model, effort } = found.model;
+    return [{ role, model: effort ? `${model} (${effort})` : model }];
+  });
 };

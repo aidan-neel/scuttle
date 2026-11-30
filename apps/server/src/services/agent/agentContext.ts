@@ -47,6 +47,7 @@ import {
   readAgentIdForThread,
   readDelegationByDelegationId,
 } from "./agentWorkStore.ts";
+import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "nano",
@@ -259,8 +260,9 @@ const formatChildDelegationContext = (
         ]
       : []),
     perfTrackingEnabled
-      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render."
-      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render.",
+      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render, scuttle_send_image."
+      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render, scuttle_send_image.",
+    SEND_IMAGE_HINT,
     "</scuttle_delegation_context>",
   ].join("\n");
 

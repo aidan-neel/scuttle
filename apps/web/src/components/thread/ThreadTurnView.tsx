@@ -1,28 +1,26 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { X as XIcon, Image as ImageIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
+  AssistantAttachment,
   RespondApprovalInput,
   ThreadAttachment,
   ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { memo, type ReactNode, useEffect, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Skeleton } from "skullet/react";
-import {
-  attachmentUrl,
-  formatByteSize,
-  getCachedAttachmentBaseUrl,
-  resolveAttachmentBaseUrl,
-} from "@/components/home/composerEmbeds.ts";
+import { formatByteSize } from "@/components/home/composerEmbeds.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { unembeddedAttachments } from "./markdownImages.ts";
+import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
+import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
@@ -42,6 +40,8 @@ interface ThreadTurnViewProps {
     input: RespondApprovalInput,
   ) => Promise<void>;
 }
+
+const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
 export type ImageAttachment = ThreadAttachment & { readonly id: string };
 
@@ -183,6 +183,9 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
   );
 }
 
+const peerAuthor = (message: string): string | undefined =>
+  /^\[Peer message from ([^\]\n]+)\]:/.exec(message)?.[1];
+
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
@@ -196,30 +199,15 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
-  const isDesktop = getDesktopBridge() !== null;
-  const [desktopBaseUrl, setDesktopBaseUrl] = useState<string | undefined>(
-    getCachedAttachmentBaseUrl,
-  );
-
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
-  const needsDesktopUrl = isDesktop && imageAttachments.length > 0 && desktopBaseUrl === undefined;
-
-  useEffect(() => {
-    if (!needsDesktopUrl) return;
-    let active = true;
-    void resolveAttachmentBaseUrl().then((url) => {
-      if (active && url !== undefined) setDesktopBaseUrl(url);
-    });
-    return () => {
-      active = false;
-    };
-  }, [needsDesktopUrl]);
-
+  const srcFor = useAttachmentSrc(imageAttachments.length > 0);
+  const sentImages = unembeddedAttachments(
+    turn.assistantMessage,
+    turn.assistantAttachments ?? NO_SENT_IMAGES,
+  );
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
-  const srcFor = (id: string) =>
-    !isDesktop || desktopBaseUrl !== undefined ? attachmentUrl(id, desktopBaseUrl) : undefined;
 
   return (
     <article
@@ -240,10 +228,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
       ) : (
-        <div className="mb-6 flex flex-col items-end gap-1.5">
+        <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
           {turn.origin === "agent" && (
             <p className="text-meta text-fg-muted">
-              From {agentPromptAuthor ?? "the parent agent"}
+              From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
             </p>
           )}
           {imageAttachments.length > 0 && (
@@ -272,9 +260,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            <div className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words">
-              {turn.userMessage}
-            </div>
+            {turn.userMessage.length > 0 && (
+              <div
+                data-user-bubble=""
+                className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words"
+              >
+                {turn.userMessage}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -292,11 +285,18 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           />
         ))}
 
-        {turn.assistantMessage.trim().length > 0 && (
-          <div>
-            <MarkdownView content={turn.assistantMessage} streaming={streaming} />
-          </div>
-        )}
+        <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
+          {turn.assistantMessage.trim().length > 0 && (
+            <div>
+              <MarkdownView content={turn.assistantMessage} streaming={streaming} />
+            </div>
+          )}
+          {sentImages.length > 0 && (
+            <div data-sent-images="">
+              <AttachmentGallery attachments={sentImages} />
+            </div>
+          )}
+        </ImageGalleryProvider>
 
         {visualizations.map((viz) => (
           <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />

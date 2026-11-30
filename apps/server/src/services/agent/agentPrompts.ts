@@ -115,6 +115,8 @@ export const buildDelegationBrief = (input: {
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
   readonly issue?: AgentIssue | null;
   readonly isWorktree?: boolean;
+  readonly sharedBranch?: string | undefined;
+  readonly crewSection?: ReadonlyArray<string>;
 }): string => {
   const sections: string[] = [
     `You are a delegated worker for Agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
@@ -149,8 +151,9 @@ export const buildDelegationBrief = (input: {
   }
 
   sections.push(
-    ...worktreeBoundarySection(input.isWorktree === true),
+    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
     ...prWorkflowSection(input.kind),
+    ...(input.crewSection ?? []),
   );
 
   if (input.maxBounces > 0) {
