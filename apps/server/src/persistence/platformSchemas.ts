@@ -29,6 +29,23 @@ export const ensurePlatformSchemas = (db: Database): void => {
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS crew_findings (
+      id INTEGER PRIMARY KEY,
+      crew_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      author_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      author_kind TEXT,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(crew_thread_id, content)
+    );
+    CREATE INDEX IF NOT EXISTS idx_crew_findings_author ON crew_findings(author_thread_id);
+    CREATE TABLE IF NOT EXISTS thread_context_items (
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      item_key TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      PRIMARY KEY (thread_id, item_key)
+    );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,

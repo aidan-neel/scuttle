@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Database } from "bun:sqlite";
 import {
   formatResolvedModelTiers,
@@ -42,6 +41,8 @@ import {
   type SeenResult,
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
+import { hashContext } from "./turnContextItems.ts";
+import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
@@ -170,9 +171,6 @@ export const buildAgentStableContext = (input: {
   readonly apiBaseUrl: string;
 }): string => buildStableContextWithIds(input).text;
 
-export const computeAgentContextHash = (stableBlock: string): string =>
-  createHash("sha256").update(stableBlock).digest("hex").slice(0, 16);
-
 const formatSettledDelegation = (d: AgentDelegation): string =>
   `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
 
@@ -258,8 +256,8 @@ const formatChildDelegationContext = (
         ]
       : []),
     perfTrackingEnabled
-      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render, scuttle_send_image."
-      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render, scuttle_send_image.",
+      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render, scuttle_send_image."
+      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render, scuttle_send_image.",
     SEND_IMAGE_HINT,
     "</scuttle_delegation_context>",
   ].join("\n");
@@ -282,7 +280,7 @@ export const buildAgentContextBlock = (input: {
     agent,
     apiBaseUrl,
   });
-  const profileHash = computeAgentContextHash(stable);
+  const profileHash = hashContext(stable);
   const matched =
     userPrompt.trim().length > 0
       ? searchMemories(db, agent.id, userPrompt, 4, { excludePinned: true })
@@ -360,6 +358,9 @@ export const wrapPromptForThread = (input: {
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
+  const notes = assembleTurnNotes(db, thread);
+  // A resumed system prompt holds only what this turn appends; other providers keep it in history.
+  const currentNotes = isFreshProviderSession || useSystemAppend ? notes.fresh : notes.resumed;
 
   if (agent === null) {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
@@ -371,11 +372,13 @@ export const wrapPromptForThread = (input: {
     const ctxSections = [
       ...(isFreshProviderSession && childContext.length > 0 ? [childContext] : []),
       ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : []),
+      ...currentNotes,
       ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
     ];
     const freshCtxSections = [
       ...(childContext.length > 0 ? [childContext] : []),
       ...(handoff.length > 0 ? [handoff] : []),
+      ...notes.fresh,
       ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
     ];
     return {
@@ -388,7 +391,11 @@ export const wrapPromptForThread = (input: {
       ),
       ...(agentId ? { agentId } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
-      pendingEffects: { results: seenResults(threadDelta.surfacedDelegations), memoryIds: [] },
+      pendingEffects: {
+        results: seenResults(threadDelta.surfacedDelegations),
+        memoryIds: [],
+        shownItems: notes.shown,
+      },
     };
   }
 
@@ -398,20 +405,21 @@ export const wrapPromptForThread = (input: {
     apiBaseUrl,
     includeRestBridge: !useSystemAppend,
   });
-  const profileHash = computeAgentContextHash(stable);
+  const profileHash = hashContext(stable);
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
-  // A resumed system prompt holds only what this turn appends; other providers keep it in history.
   const ctxSections = [
     ...(needsFullContext || useSystemAppend
       ? [stable, ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : [])]
       : []),
+    ...currentNotes,
     ...(delta.header.length > 0 ? [delta.header] : []),
   ];
   const freshCtxSections = [
     stable,
     ...(handoff.length > 0 ? [handoff] : []),
+    ...notes.fresh,
     ...(delta.header.length > 0 ? [delta.header] : []),
   ];
   return {
@@ -427,6 +435,7 @@ export const wrapPromptForThread = (input: {
       ...(needsFullContext ? { contextHash: profileHash } : {}),
       results: seenResults(delta.surfacedDelegations),
       memoryIds: needsFullContext ? pinnedIds : [],
+      shownItems: notes.shown,
     },
   };
 };

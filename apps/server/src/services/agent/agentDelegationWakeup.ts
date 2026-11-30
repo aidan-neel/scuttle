@@ -35,7 +35,7 @@ export const DELEGATION_WAKEUP_PROMPT = [
 export const PARTIAL_WAKEUP_PROMPT = [
   "Scuttle woke you: a worker you delegated has settled while others still run. The new results are in the Scuttle delta for this turn.",
   REVIEW_LINE,
-  "Act only on what these results let you do now: start the worker they unblock, message or cancel a running one, or share a finding with the crew. Then end your turn. Scuttle wakes you again as the others settle, so never wait for them or repeat their work.",
+  "Act only on what these results let you do now: start the worker they unblock, message or cancel a running one, or share a finding with scuttle_findings. Then end your turn. Scuttle wakes you again as the others settle, so never wait for them or repeat their work.",
   "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
 ].join("\n");
 

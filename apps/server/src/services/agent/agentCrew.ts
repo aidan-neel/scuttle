@@ -27,6 +27,15 @@ const crewAncestry = (db: Database, threadId: ThreadId) => {
   }
 };
 
+/** The thread at the top of a crew, which is the thread itself when nothing delegated it. */
+export const crewRoot = (db: Database, threadId: ThreadId): ThreadId =>
+  crewAncestry(db, threadId).root;
+
+export const crewMemberLabel = (db: Database, threadId: ThreadId): string => {
+  const own = readDelegationByChildThreadId(db, threadId);
+  return own?.key ?? own?.title ?? readThreadById(db, threadId)?.title ?? "Captain";
+};
+
 /** Counts the delegations above a thread: 0 for a Captain, 1 for its workers. */
 export const delegationDepth = (db: Database, threadId: ThreadId): number =>
   crewAncestry(db, threadId).depth;
@@ -43,7 +52,7 @@ const isCrewmate = (db: Database, callerThreadId: ThreadId, target: AgentDelegat
   const issueId = readDelegationByChildThreadId(db, callerThreadId)?.issueId;
   return (
     (issueId !== undefined && issueId === target.issueId) ||
-    crewAncestry(db, callerThreadId).root === crewAncestry(db, target.childThreadId).root
+    crewRoot(db, callerThreadId) === crewRoot(db, target.childThreadId)
   );
 };
 

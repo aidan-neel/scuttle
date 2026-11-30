@@ -27,6 +27,7 @@ import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { buildAgentContextBlock } from "./agent/agentContext.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
+import { makeCrewFindingOps } from "./agent/crewFindings.ts";
 import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
@@ -212,6 +213,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendThreadTurn(agent.primaryThreadId, input, turnOptions);
     });
 
+    const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
     const issueOps = makeAgentIssueOps({
       db,
@@ -468,6 +470,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       cancelDelegationById: delegationOps.cancelDelegationById,
       messageDelegation: delegationOps.messageDelegation,
       messagePeer: delegationOps.messagePeer,
+      crewFindings: crewFindingOps.crewFindings,
       wakeInterruptedCoordinators: () => Effect.sync(delegationOps.wakeInterruptedCoordinators),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
