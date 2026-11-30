@@ -17,6 +17,8 @@ import type { IssueDescriptionController } from "./useIssueDescription.ts";
 
 const EDITOR_CONFIG = { ...COMPOSER_EDITOR_CONFIG, namespace: "scuttle-issue-description" };
 
+const runAfterLexicalCommand = (run: () => void) => queueMicrotask(run);
+
 interface IssueDescriptionEditorProps {
   readonly controller: IssueDescriptionController;
   readonly onSubmit: () => void;
@@ -33,8 +35,7 @@ export function IssueDescriptionEditor({ controller, onSubmit }: IssueDescriptio
       return false;
     }
     event.preventDefault();
-    // Submitting inside the key command would commit the editor while Lexical still handles it.
-    queueMicrotask(onSubmit);
+    runAfterLexicalCommand(onSubmit);
     return true;
   };
 
