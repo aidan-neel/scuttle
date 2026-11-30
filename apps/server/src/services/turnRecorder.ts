@@ -1,0 +1,290 @@
+import type { Database } from "bun:sqlite";
+import type {
+  ActivityItem,
+  PendingApproval,
+  Thread,
+  ThreadStatus,
+  ThreadTurn,
+  TurnUsage,
+} from "@scuttle/contracts";
+import { ActivityId, ApprovalId, type ThreadId } from "@scuttle/shared/ids";
+import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
+import type { HarnessEvent } from "../providers/types.ts";
+import type * as EventBus from "./EventBus.ts";
+import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
+import { readThreadById, readTurnById } from "./threadStore.ts";
+import { carryContextWindow } from "./turnCost.ts";
+import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
+import {
+  finishActivityRow,
+  insertActivityRow,
+  insertApprovalRow,
+  updateActivityRow,
+} from "./turnRunnerHelpers.ts";
+
+/** Records what the provider emits during one turn, and publishes it. */
+export const makeTurnRecorder = (input: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
+  readonly thread: Thread;
+  readonly turn: ThreadTurn;
+  readonly turnEpoch: number;
+  readonly run: ActiveRun;
+  readonly isClosed: () => boolean;
+}) => {
+  const {
+    db,
+    eventBus,
+    liveTurnBuffer,
+    pendingApprovals,
+    updateThreadStatus,
+    thread,
+    turn,
+    turnEpoch,
+    run,
+    isClosed,
+  } = input;
+  const startedMs = Date.parse(turn.startedAt);
+  let assistantText = "";
+  let thinkingText = "";
+  let needsParagraphBreak = false;
+  let activitySeq = 0;
+  const activitiesByKey = new Map<string, ActivityItem>();
+  let thinkingActivityKey: string | null = null;
+  let currentPhase: "thinking" | "working" = "thinking";
+  let latestUsage: TurnUsage | undefined;
+  let firstTokenMs: number | undefined;
+
+  const closeThinkingIfOpen = () => {
+    if (!thinkingActivityKey) return;
+    const item = activitiesByKey.get(thinkingActivityKey);
+    thinkingActivityKey = null;
+    if (!item || item.status !== "running") return;
+    const now = new Date().toISOString();
+    const updated: ActivityItem = {
+      ...item,
+      status: "completed",
+      completedAt: now,
+      durationMs: Math.max(0, Date.parse(now) - Date.parse(item.startedAt)),
+    };
+    activitiesByKey.set(item.id, updated);
+    finishActivityRow(db, updated);
+    eventBus.publishSync({ kind: "turn.activity", activity: updated });
+  };
+
+  const ensureThinkingActivity = () => {
+    if (thinkingActivityKey) return;
+    const id = ActivityId.make(crypto.randomUUID());
+    activitySeq += 1;
+    const item: ActivityItem = {
+      id,
+      turnId: turn.id,
+      threadId: thread.id,
+      kind: "thinking",
+      label: "Thought",
+      activeLabel: "Thinking",
+      status: "running",
+      startedAt: new Date().toISOString(),
+    };
+    thinkingActivityKey = id;
+    activitiesByKey.set(id, item);
+    insertActivityRow(db, activitySeq, item);
+    eventBus.publishSync({ kind: "turn.activity", activity: item });
+  };
+
+  const handleEvent = (event: HarnessEvent) => {
+    if (isClosed()) return;
+    switch (event.kind) {
+      case "session": {
+        const res = db
+          .query(
+            "UPDATE threads SET provider_session_id = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
+          )
+          .run(event.providerSessionId, new Date().toISOString(), thread.id, turnEpoch);
+        if (res.changes > 0) {
+          const refreshed = readThreadById(db, thread.id);
+          if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
+        }
+        return;
+      }
+      case "thinking.delta": {
+        if (firstTokenMs === undefined) firstTokenMs = Math.max(0, Date.now() - startedMs);
+        ensureThinkingActivity();
+        const offset = thinkingText.length;
+        thinkingText += event.text;
+        liveTurnBuffer.update(turn.id, assistantText, thinkingText);
+        eventBus.publishSync({
+          kind: "turn.delta",
+          threadId: thread.id,
+          turnId: turn.id,
+          channel: "thinking",
+          delta: event.text,
+          offset,
+        });
+        return;
+      }
+      case "assistant.delta": {
+        if (firstTokenMs === undefined) firstTokenMs = Math.max(0, Date.now() - startedMs);
+        closeThinkingIfOpen();
+        let delta = event.text;
+        if (needsParagraphBreak && delta.length > 0) {
+          needsParagraphBreak = false;
+          delta = paragraphSeparator(assistantText, delta) + delta;
+        }
+        const offset = assistantText.length;
+        assistantText += delta;
+        liveTurnBuffer.update(turn.id, assistantText, thinkingText);
+        eventBus.publishSync({
+          kind: "turn.delta",
+          threadId: thread.id,
+          turnId: turn.id,
+          channel: "assistant",
+          delta,
+          offset,
+        });
+        return;
+      }
+      case "assistant.replace": {
+        closeThinkingIfOpen();
+        needsParagraphBreak = false;
+        assistantText = event.text;
+        liveTurnBuffer.update(turn.id, assistantText, thinkingText);
+        liveTurnBuffer.flush(turn.id);
+        const refreshed = readThreadById(db, thread.id);
+        if (refreshed) {
+          const currentTurn = readTurnById(db, turn.id, refreshed.modelSelection);
+          if (currentTurn) eventBus.publishSync({ kind: "turn.upserted", turn: currentTurn });
+        }
+        return;
+      }
+      case "activity.started": {
+        closeThinkingIfOpen();
+        if (event.activityKind !== "thinking" && assistantText.length > 0) {
+          needsParagraphBreak = true;
+        }
+        if (currentPhase !== "working" && !run.superseded) {
+          currentPhase = "working";
+          updateThreadStatus(thread.id, {
+            kind: "running",
+            startedAt: turn.startedAt,
+            phase: "working",
+          });
+        }
+        if (activitiesByKey.has(event.key)) return;
+        const id = ActivityId.make(crypto.randomUUID());
+        activitySeq += 1;
+        const item: ActivityItem = {
+          id,
+          turnId: turn.id,
+          threadId: thread.id,
+          kind: event.activityKind,
+          label: event.label,
+          activeLabel: event.activeLabel,
+          ...(event.detail ? { detail: event.detail } : {}),
+          status: "running",
+          startedAt: new Date().toISOString(),
+        };
+        activitiesByKey.set(event.key, item);
+        insertActivityRow(db, activitySeq, item);
+        eventBus.publishSync({ kind: "turn.activity", activity: item });
+        return;
+      }
+      case "activity.updated": {
+        const item = activitiesByKey.get(event.key);
+        if (!item) return;
+        const now = new Date().toISOString();
+        const finished = event.status === "completed" || event.status === "failed";
+        const durationMs = finished
+          ? (event.durationMs ?? Math.max(0, Date.parse(now) - Date.parse(item.startedAt)))
+          : item.durationMs;
+        const updated: ActivityItem = {
+          ...item,
+          status: event.status,
+          label: event.label ?? item.label,
+          activeLabel: event.activeLabel ?? item.activeLabel,
+          ...(event.detail !== undefined
+            ? { detail: event.detail }
+            : item.detail
+              ? { detail: item.detail }
+              : {}),
+          ...(finished ? { completedAt: now } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {}),
+        };
+        activitiesByKey.set(event.key, updated);
+        updateActivityRow(db, updated);
+        eventBus.publishSync({ kind: "turn.activity", activity: updated });
+        return;
+      }
+      case "approval.requested": {
+        if (run.controller.signal.aborted) {
+          event.resolve({ optionId: "decline", dismissed: true });
+          return;
+        }
+        const approvalId = ApprovalId.make(crypto.randomUUID());
+        const approval: PendingApproval = {
+          id: approvalId,
+          threadId: thread.id,
+          turnId: turn.id,
+          kind: event.approvalKind,
+          title: event.title,
+          ...(event.description ? { description: event.description } : {}),
+          ...(event.command ? { command: event.command } : {}),
+          options: [...event.options],
+          ...(event.questions ? { questions: [...event.questions] } : {}),
+          status: "pending",
+          createdAt: new Date().toISOString(),
+        };
+        insertApprovalRow(db, approval);
+        pendingApprovals.set(approvalId, {
+          threadId: thread.id,
+          turnId: turn.id,
+          resolve: event.resolve,
+        });
+        eventBus.publishSync({ kind: "approval.updated", approval });
+        updateThreadStatus(thread.id, { kind: "needs-input", approvalId });
+        return;
+      }
+      case "usage": {
+        latestUsage = carryContextWindow(event.usage, thread.lastUsage);
+        const encoded = JSON.stringify(latestUsage);
+        liveTurnBuffer.flush(turn.id);
+        db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
+        db.query(
+          "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
+        ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
+        const refreshed = readThreadById(db, thread.id);
+        if (refreshed) {
+          eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
+          const currentTurn = readTurnById(db, turn.id, refreshed.modelSelection);
+          if (currentTurn) eventBus.publishSync({ kind: "turn.upserted", turn: currentTurn });
+        }
+        return;
+      }
+    }
+  };
+
+  const closeActivities = (completedAt: string, finalStatus: "completed" | "failed") => {
+    closeThinkingIfOpen();
+    for (const [key, item] of activitiesByKey.entries()) {
+      if (item.status !== "running") continue;
+      const doneItem: ActivityItem = {
+        ...item,
+        status: finalStatus,
+        completedAt,
+        durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(item.startedAt)),
+      };
+      activitiesByKey.set(key, doneItem);
+      finishActivityRow(db, doneItem);
+      eventBus.publishSync({ kind: "turn.activity", activity: doneItem });
+    }
+  };
+
+  return {
+    handleEvent,
+    closeActivities,
+    output: () => ({ assistantText, thinkingText, latestUsage, firstTokenMs }),
+  };
+};
