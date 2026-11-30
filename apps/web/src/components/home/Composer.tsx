@@ -11,7 +11,7 @@ import type {
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { $getSelection, CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
+import { CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type Ref,
@@ -250,7 +250,9 @@ function ComposerEditor({
     }
     if (!recalled) {
       historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
-      reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
+      if (!submitting && !tags.has(SUBMIT_CLEAR_TAG)) {
+        reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
+      }
     }
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {
@@ -276,6 +278,7 @@ function ComposerEditor({
   const submit = (flip = false) => {
     const editor = editorRef.current;
     if (voice.interceptSubmit() || editor === null || !ready) return;
+    const submittedState = editor.getEditorState();
     const submittedDraft = serializeComposerSegments(editor.read($readSnapshot).segments);
     if (submittedDraft === null) return;
     recordHistoryPrompt(submittedDraft.prompt);
@@ -298,18 +301,16 @@ function ComposerEditor({
         ...(mode !== undefined ? { mode } : {}),
       });
       if (outcome?.kind === "failed") {
-        if (shouldClearImmediately) {
-          editor.update(() => {
-            const current = editor.getEditorState().read(() => $getSelection());
-            if (current === null || editor.getRootElement()?.textContent?.trim() === "") {
-              $setComposerPlainText(submittedDraft.prompt);
-            }
-          });
+        if (
+          shouldClearImmediately &&
+          serializeComposerSegments(editor.read($readSnapshot).segments) === null
+        ) {
+          editor.setEditorState(submittedState);
         }
         return;
       }
       if (!shouldClearImmediately) clearSubmitted();
-      revokeBlobUrls();
+      reconcileTrackedBlobUrls(blobUrlsRef.current, editor.read($readSnapshot).embeds);
     };
     void run().finally(() => setSubmitting(false));
   };

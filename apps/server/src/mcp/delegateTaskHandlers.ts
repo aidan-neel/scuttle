@@ -165,6 +165,7 @@ export const makeDelegateTaskHandlers = (deps: {
         ...(input.runtime ? { runtime: input.runtime } : {}),
         ...(input.branch ? { branch: input.branch } : {}),
         ...(input.headBranch ? { headBranch: input.headBranch } : {}),
+        ...(input.shareWorktreeWith ? { shareWorktreeWith: input.shareWorktreeWith } : {}),
         ...(input.helperModels ? { helperModels: input.helperModels } : {}),
         ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
       },
@@ -176,7 +177,10 @@ export const makeDelegateTaskHandlers = (deps: {
     input: DelegateTaskMcpInput,
   ): Promise<DelegateTaskMcpResult> => {
     const callerProviderKind = readCallerProviderKind(db, ctx);
-    const caller = { callerProviderKind: callerProviderKind ?? null };
+    const caller = {
+      callerProviderKind: callerProviderKind ?? null,
+      callerThreadId: Ids.ThreadId.make(ctx.threadId),
+    };
     const choice = pickModel(
       db,
       ctx,
@@ -231,7 +235,10 @@ export const makeDelegateTaskHandlers = (deps: {
           seats: choice.seats,
           ...(input.effort ? { effort: input.effort } : {}),
         },
-        { callerProviderKind: readCallerProviderKind(db, ctx) ?? null },
+        {
+          callerProviderKind: readCallerProviderKind(db, ctx) ?? null,
+          callerThreadId: Ids.ThreadId.make(ctx.threadId),
+        },
       ),
     );
     const described = await Promise.all(

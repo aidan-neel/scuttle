@@ -11,6 +11,8 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "threads", "cost_session_models", "TEXT");
   ensureColumn(db, "turns", "cost_detail_json", "TEXT");
   ensureColumn(db, "turns", "final_report", "TEXT");
+  ensureColumn(db, "turns", "assistant_attachments_json", "TEXT");
+  ensureColumn(db, "queued_turns", "origin", "TEXT");
   db.run(`
     CREATE TABLE IF NOT EXISTS scuttle_worktrees (
       path TEXT PRIMARY KEY NOT NULL,

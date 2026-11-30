@@ -9,7 +9,7 @@ import {
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
-import { preloadCaptainTools } from "./captainTools.ts";
+import { preloadCoreTools } from "./captainTools.ts";
 import {
   decodeDelegateTaskArgs,
   type DelegateSeatsMcpInput,
@@ -423,7 +423,7 @@ export const createScuttleMcpHandler = (
             : SCUTTLE_MCP_TOOLS;
         return jsonRpcSuccess(
           requestId,
-          { tools: preloadCaptainTools(tools, session) },
+          { tools: preloadCoreTools(tools, session) },
           responseHeaders,
         );
       }

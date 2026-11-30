@@ -4,6 +4,7 @@ import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { appendAssistantAttachment } from "../services/assistantAttachments.ts";
 import * as AgentService from "../services/AgentService.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
@@ -12,6 +13,7 @@ import {
   readAgentIdForThread,
 } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
+import * as AttachmentService from "../services/AttachmentService.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
@@ -21,6 +23,7 @@ import * as PrWatchService from "../services/PrWatchService.ts";
 import * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
 import * as ThreadService from "../services/ThreadService.ts";
 import * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
+import { readThreadById } from "../services/threadStore.ts";
 import { readTurnFinalReport } from "../services/turnQueries.ts";
 import * as VisualizationStore from "../services/VisualizationStore.ts";
 import * as WorktreeService from "../services/WorktreeService.ts";
@@ -44,6 +47,8 @@ import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
+import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
+import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
 import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
@@ -51,6 +56,8 @@ import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import { buildThreadReadTurns } from "./threadReadView.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
 
+const MEDIA_TOOL_SET = new Set<string>(MEDIA_MCP_TOOL_NAMES);
+const PEER_TOOL_SET = new Set(PEER_MCP_TOOL_NAMES);
 const PREVIEW_TOOL_SET = new Set<string>(PREVIEW_MCP_TOOL_NAMES);
 const PR_WATCH_TOOL_SET = new Set<string>(PR_WATCH_MCP_TOOLS.map((t) => t.name));
 const SCHEDULE_TOOL_SET = new Set<string>(SCHEDULE_MCP_TOOL_NAMES);
@@ -95,6 +102,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     designSvc,
     worktrees,
     threadWorktrees,
+    attachments,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -108,16 +116,29 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     DesignCanvasService.DesignCanvasService,
     WorktreeService.WorktreeService,
     ThreadWorktreeService.ThreadWorktreeService,
+    AttachmentService.AttachmentService,
   ]);
 
+  const runningTurn = (threadId: string) =>
+    db
+      .query<{ id: string }, [string]>(
+        "SELECT id FROM turns WHERE thread_id = ? AND status = 'running' ORDER BY seq DESC LIMIT 1",
+      )
+      .get(threadId);
+
+  const attachToRunningTurn = async (threadId: string, attachment: C.AssistantAttachment) => {
+    const running = runningTurn(threadId);
+    if (!running) return false;
+    appendAssistantAttachment(db, running.id, attachment);
+    // The thread detail includes text still buffered in memory, which the turn row lacks.
+    const { turns } = await run(threadSvc.getDetail(Ids.ThreadId.make(threadId)));
+    const turn = turns.find((t) => t.id === running.id);
+    if (turn) eventBus.publishSync({ kind: "turn.upserted", turn });
+    return true;
+  };
+
   const saveViz = (tid: string, spec: C.ScuttleVizSpec, id?: string, title?: string) => {
-    const t = id
-      ? null
-      : db
-          .query<{ id: string }, [string]>(
-            "SELECT id FROM turns WHERE thread_id = ? AND status = 'running' ORDER BY seq DESC LIMIT 1",
-          )
-          .get(tid);
+    const t = id ? null : runningTurn(tid);
     return VisualizationStore.upsertVisualization(
       db,
       {
@@ -267,6 +288,26 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     askUser: (ctx, input) => run(threadSvc.askUser(Ids.ThreadId.make(ctx.threadId), input)),
     dispatchExtension: async (name, args, ctx) => {
       const guard = makeAntigravityGuard(db, ctx);
+      if (MEDIA_TOOL_SET.has(name)) {
+        return {
+          handled: true,
+          result: await dispatchMediaMcpTool(name, args, ctx, {
+            threadCwd: (threadId) => {
+              const thread = readThreadById(db, threadId);
+              if (!thread) throw new Error(`Thread "${threadId}" was not found.`);
+              return thread.cwd;
+            },
+            saveUpload: attachments.saveUpload,
+            attachToRunningTurn,
+          }),
+        };
+      }
+      if (PEER_TOOL_SET.has(name)) {
+        return {
+          handled: true,
+          result: await dispatchPeerMcpTool(name, args, ctx, { db, agents: agentSvc }),
+        };
+      }
       if (PREVIEW_TOOL_SET.has(name)) {
         return { handled: true, result: await dispatchPreviewMcpTool(name, args, ctx, previewSvc) };
       }

@@ -14,6 +14,12 @@ import {
   type MarkdownStreamCache,
 } from "./markdownStream.ts";
 import { lexMarkdown } from "./markdownLex.ts";
+import { groupImageBlocks, toGalleryImage } from "./markdownImages.ts";
+import {
+  InlineMarkdownImage,
+  MarkdownGalleryScope,
+  MarkdownImages,
+} from "./MarkdownImageGallery.tsx";
 
 const MIN_CHARS_PER_SECOND = 90;
 const CATCHUP_PER_SECOND = 7;
@@ -217,6 +223,14 @@ const renderInline = (
           </a>
         );
       }
+      case "image":
+        return (
+          <InlineMarkdownImage
+            key={key}
+            image={toGalleryImage(token as Tokens.Image)}
+            linked={!linkify}
+          />
+        );
       case "br":
         return <br key={key} />;
       default:
@@ -337,7 +351,15 @@ const renderBlocks = (
   tokens: ReadonlyArray<Token>,
   keyPrefix: string,
   streaming = false,
-): ReactNode => tokens.map((token, idx) => renderBlock(token, `${keyPrefix}-${idx}`, streaming));
+): ReactNode =>
+  groupImageBlocks(tokens).map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    return part.kind === "images" ? (
+      <MarkdownImages key={key} images={part.images} />
+    ) : (
+      renderBlock(part.token, key, streaming)
+    );
+  });
 
 const MarkdownBlock = memo(function MarkdownBlock({
   token,
@@ -350,6 +372,28 @@ const MarkdownBlock = memo(function MarkdownBlock({
 }) {
   return renderBlock(token, blockKey, streaming);
 });
+
+function MarkdownBlocks({
+  tokens,
+  settledCount,
+}: {
+  readonly tokens: ReadonlyArray<Token>;
+  readonly settledCount: number;
+}) {
+  return groupImageBlocks(tokens).map((part, idx) => {
+    const key = `b-${idx}`;
+    return part.kind === "images" ? (
+      <MarkdownImages key={key} images={part.images} />
+    ) : (
+      <MarkdownBlock
+        key={key}
+        token={part.token}
+        blockKey={key}
+        streaming={part.index >= settledCount}
+      />
+    );
+  });
+}
 
 const getStreamCache = (cacheId: string): MarkdownStreamCache => {
   let cache = streamCaches.get(cacheId);
@@ -380,16 +424,7 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
 
   return (
     <div className="text-[0.875rem] leading-[1.62] text-fg">
-      {settled.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`s-${idx}`} token={token} blockKey={`s-${idx}`} />
-        ),
-      )}
-      {tail.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`t-${idx}`} token={token} blockKey={`t-${idx}`} streaming />
-        ),
-      )}
+      <MarkdownBlocks tokens={[...settled, ...tail]} settledCount={settled.length} />
     </div>
   );
 }
@@ -404,11 +439,7 @@ const StaticMarkdownBody = memo(function StaticMarkdownBody({
   const tokens = lexMarkdown(content, softWrapped);
   return (
     <div className="text-[0.875rem] leading-[1.62] text-fg">
-      {tokens.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`m-${idx}`} token={token} blockKey={`m-${idx}`} />
-        ),
-      )}
+      <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
     </div>
   );
 });
@@ -425,9 +456,13 @@ export const MarkdownView = memo(function MarkdownView({
   streaming = false,
   softWrapped = false,
 }: MarkdownViewProps) {
-  return streaming ? (
-    <StreamingMarkdownBody content={content} />
-  ) : (
-    <StaticMarkdownBody content={content} softWrapped={softWrapped} />
+  return (
+    <MarkdownGalleryScope markdown={content}>
+      {streaming ? (
+        <StreamingMarkdownBody content={content} />
+      ) : (
+        <StaticMarkdownBody content={content} softWrapped={softWrapped} />
+      )}
+    </MarkdownGalleryScope>
   );
 });

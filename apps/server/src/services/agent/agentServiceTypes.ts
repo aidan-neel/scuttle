@@ -37,11 +37,14 @@ import type {
   TurnId,
 } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
+import type { PeerMessageDelivery } from "./agentPeerOps.ts";
 import type { Seat, SeatDelegations } from "./agentSeatOps.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export interface DelegationCaller {
   readonly callerProviderKind: ProviderKind | null;
+  /** The thread that delegates. A worker's own workers report to it instead of to the agent. */
+  readonly callerThreadId?: ThreadId;
 }
 
 export type SeatParent =
@@ -189,6 +192,12 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly messagePeer: (
+    callerThreadId: ThreadId,
+    target: string,
+    message: string,
+    callerProviderKind?: ProviderKind,
+  ) => Effect.Effect<PeerMessageDelivery, AgentServiceError>;
   readonly messageDelegation: (
     delegationId: AgentDelegationId,
     message: string,

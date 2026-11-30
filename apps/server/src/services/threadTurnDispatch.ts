@@ -14,7 +14,8 @@ import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
 import type { ResolvedAttachment } from "../providers/types.ts";
-import { tryReadStoredAttachment } from "./AttachmentService.ts";
+import { ingestAssistantImages } from "./assistantImageIngest.ts";
+import { type AttachmentService, tryReadStoredAttachment } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -46,6 +47,8 @@ import {
   type PendingApprovalResolver,
   type TurnRunnerDeps,
 } from "./turnRunner.ts";
+
+const ATTACHMENT_ONLY_PROMPT = "(This message has no text, only the attachments.)";
 
 const mcpRegistryByApiRef = new WeakMap<{ readonly url: string }, McpSessionRegistry>();
 const mcpRegistryByRunner = new WeakMap<TurnRunnerDeps, McpSessionRegistry>();
@@ -143,7 +146,7 @@ export const dispatchThreadTurn = (input: {
   const wrapped = wrapPromptForThread({
     db,
     thread: refreshed,
-    userPrompt: prompt,
+    userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
     apiBaseUrl,
     skillsRoot,
     providerKind: providerConfig.kind,
@@ -309,6 +312,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly liveTurnBuffer: LiveTurnBuffer;
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
   readonly perfService: ModelPerformanceService.ModelPerformanceService["Service"];
+  readonly attachments: AttachmentService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly providers: ProviderService.ProviderService["Service"];
   readonly deletingThreads: ReadonlySet<string>;
@@ -328,6 +332,8 @@ export const buildTurnRunnerDeps = (deps: {
       deps.perfService.isTrackingEnabledSync()
         ? Effect.runPromise(deps.perfService.recordMeasuredRun(input)).catch(() => null)
         : Promise.resolve(null),
+    ingestImages: (input) =>
+      Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
     onTurnSettled: (threadId) => {
       if (deps.isDisposed() || deps.deletingThreads.has(threadId)) return;
       void drainNextQueuedTurn({
@@ -365,7 +371,7 @@ export const buildTurnRunnerDeps = (deps: {
               ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
               ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
             },
-            origin: "user",
+            origin: next.origin ?? "user",
             providerConfig,
             apiBaseUrl: deps.apiBaseUrlRef.url,
             skillsRoot: deps.skillsRoot,

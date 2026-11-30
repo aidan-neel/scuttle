@@ -24,6 +24,7 @@ const makeParentWithResult = () => {
 
 const makeCoordinator = (db: Database, results: ReadonlyArray<"busy" | "blocked">) => {
   const sent: string[] = [];
+  const unreached: string[] = [];
   const fail = Effect.suspend(() => {
     const result = results[sent.length - 1] ?? "blocked";
     return Effect.fail(
@@ -41,9 +42,10 @@ const makeCoordinator = (db: Database, results: ReadonlyArray<"busy" | "blocked"
       sent.push(threadId);
       return fail;
     },
+    onNoWakeup: (threadId) => unreached.push(threadId),
     debounceMs: 5,
   });
-  return { wakeup, sent };
+  return { wakeup, sent, unreached };
 };
 
 describe("delegation wakeup coordinator", () => {
