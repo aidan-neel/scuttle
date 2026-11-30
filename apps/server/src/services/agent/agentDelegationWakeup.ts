@@ -5,6 +5,10 @@ import * as Effect from "effect/Effect";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import {
+  dismissInterruptedWorkers,
+  listInterruptedParentThreadIds,
+} from "./agentMaintenanceStore.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
   hasActiveDelegations,
@@ -106,8 +110,11 @@ export const makeDelegationWakeup = (deps: {
     awaitsWorkers: (threadId: ThreadId): boolean =>
       hasActiveDelegations(db, threadId) || hasUnnotifiedResults(db, { parentThreadId: threadId }),
     delegationLeftActive: schedule,
+    wakeInterruptedCoordinators: () => listInterruptedParentThreadIds(db).forEach(schedule),
     parentTurnSettled: (turn: ThreadTurn) => {
       const wasDeferred = deferred.delete(turn.threadId);
+      // Stopping the turn is the user's answer to the wakeup, so the next restart does not repeat it.
+      if (turn.status === "interrupted") dismissInterruptedWorkers(db, turn.threadId);
       if (disposed || (!wasDeferred && turn.status !== "completed")) return;
       if (!isReady(turn.threadId, readAgentByPrimaryThreadId(db, turn.threadId))) return;
       // The user's queued message starts next and already carries the delta.

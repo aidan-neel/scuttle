@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { ensureColumn } from "./legacyDelegationMigration.ts";
 
+// A v0 database rebuilds this table, so these columns are added after the rebuild.
+export const ensureDelegationColumns = (db: Database): void => {
+  ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
+};
+
 export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
   ensureColumn(db, "projects", "worktree_setup_script", "TEXT");

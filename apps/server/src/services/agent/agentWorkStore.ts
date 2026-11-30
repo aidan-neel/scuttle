@@ -359,7 +359,7 @@ export const hasUnnotifiedResults = (
       : ["parent_thread_id = ?", owner.parentThreadId];
   return rowExists(
     db,
-    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND status IN ('completed', 'failed') AND parent_notified_at IS NULL LIMIT 1`,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND (status IN ('completed', 'failed') OR interrupted_at IS NOT NULL) AND parent_notified_at IS NULL LIMIT 1`,
     id,
   );
 };

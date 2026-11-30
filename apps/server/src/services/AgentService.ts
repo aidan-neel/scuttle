@@ -466,6 +466,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       cancelDelegationById: delegationOps.cancelDelegationById,
       messageDelegation: delegationOps.messageDelegation,
       messagePeer: delegationOps.messagePeer,
+      wakeInterruptedCoordinators: () => Effect.sync(delegationOps.wakeInterruptedCoordinators),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });
