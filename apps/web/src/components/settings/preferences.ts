@@ -37,7 +37,6 @@ const StoredPreferences = Schema.Struct({
   monoFont: Schema.optionalKey(MonoFontId),
   compactAtByWindow: Schema.optionalKey(Schema.Record(Schema.String, Schema.Number)),
   notifyOnTurnComplete: Schema.optionalKey(Schema.Boolean),
-  soundOnTurnComplete: Schema.optionalKey(Schema.Boolean),
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -51,7 +50,6 @@ export interface Preferences {
   readonly monoFont: MonoFontId;
   readonly compactAtByWindow: Readonly<Record<string, number>>;
   readonly notifyOnTurnComplete: boolean;
-  readonly soundOnTurnComplete: boolean;
   readonly notifyOnlyWhenUnfocused: boolean;
 }
 
@@ -65,7 +63,6 @@ const DEFAULTS: Preferences = {
   monoFont: DEFAULT_MONO_FONT,
   compactAtByWindow: {},
   notifyOnTurnComplete: true,
-  soundOnTurnComplete: true,
   notifyOnlyWhenUnfocused: true,
 };
 
