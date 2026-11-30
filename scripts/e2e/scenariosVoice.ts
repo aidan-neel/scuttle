@@ -326,6 +326,29 @@ const chooseByKeyboard = async (ctx: ScenarioContext) => {
   );
 };
 
+/** The old track ends while it is being flushed, which no real device can be made to do on time. */
+const switchWithLateDisconnect = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await page.click(PICKER);
+  await page.waitForSelector(MENU, 5_000);
+  await Bun.sleep(300);
+  await page.eval(`(async () => {
+    const old = [...window.__voice.live].find((track) => track.__device === "yeti");
+    [...document.querySelectorAll('[role="menuitemradio"]')]
+      .find((item) => item.innerText.includes(${js(HEADSET.label)}))
+      .click();
+    for (let turn = 0; turn < 20; turn += 1) await null;
+    old.dispatchEvent(new Event("ended"));
+  })()`);
+  await page.waitFor(`window.__voice.opened.at(-1) !== "yeti"`, 5_000);
+  await Bun.sleep(600);
+  check(
+    "A late disconnect of the previous microphone does not replace the new one",
+    (await opened(page)).endsWith("yeti,headset") && !(await page.exists(NOTICE)),
+    await opened(page),
+  );
+};
+
 const microphoneChoice: Scenario = {
   id: 45,
   name: "Microphone menu: choose, remember, unplug, replug, and withheld names",
@@ -389,6 +412,7 @@ const microphoneChoice: Scenario = {
       "Choosing another microphone switches the recording",
       await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano"),
     );
+    await switchWithLateDisconnect(ctx);
     await plug(page, []);
     check(
       "Losing the last microphone keeps what was heard and says so",

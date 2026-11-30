@@ -152,6 +152,7 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
   const resampler = createPcmResampler(context.sampleRate, SPEECH_SAMPLE_RATE);
   const startedAt = performance.now();
   const maxDurationMs = options.maxDurationMs ?? MAX_DICTATION_MS;
+  let stopping = false;
   let done = false;
   let limitReached = false;
   let onFlushed: (() => void) | null = null;
@@ -179,7 +180,7 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
 
   for (const track of stream.getAudioTracks()) {
     track.addEventListener("ended", () => {
-      if (!done) options.onDisconnect?.();
+      if (!done && !stopping) options.onDisconnect?.();
     });
   }
 
@@ -197,6 +198,7 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
     microphoneId,
     stop: async () => {
       if (done) return;
+      stopping = true;
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
         onFlushed = () => {

@@ -108,7 +108,7 @@ The server binds to port 0 (`SCUTTLE_PORT=0`), and Vite binds to a free port. In
 Voice scenarios stub microphones and transcription in the page (`voiceStubs.ts`), so no device opens and no audio leaves it:
 
 44. Voice problems: with stubbed microphones and transcription, no speech, a failed transcription, no microphone and blocked access each show above the composer without moving it, stay inside 1440, 390 and 320 px, and are announced. In a stacked thread with a 12-line draft, a question and a queue, the composer doesn't move, and Dismiss and Stop stay clickable. Try again, Dismiss and Escape work from the keyboard, a focused problem does not time out, and the draft is kept.
-45. Microphone menu: the choice is made by keyboard, survives a reload and is the device recorded. Unplugging it mid-recording moves to the default, a missing one falls back, replugging restores it, choosing another switches the recording, and losing the last one keeps what was heard. Names stay hidden until access is allowed, and the settings model test shows no speech without a divider or second border.
+45. Microphone menu: the choice is made by keyboard, survives a reload and is the device recorded. Unplugging it mid-recording moves to the default, a missing one falls back, replugging restores it, choosing another switches the recording even when the old one disconnects late, and losing the last one keeps what was heard. Names stay hidden until access is allowed, and the settings model test shows no speech without a divider or second border.
 
 The waiting line, bare keys, panel layout and settings:
 
