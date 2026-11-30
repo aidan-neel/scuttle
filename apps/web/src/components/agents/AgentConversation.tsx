@@ -32,6 +32,7 @@ import {
 } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
+import { usePendingPermission } from "@/components/thread/usePendingPermission.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
@@ -108,12 +109,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(turns);
-  const { isAtBottom, scrollToBottom, anchoredTurnId, anchoredTurnMinHeightPx } = useStickToBottom(
-    scrollRef,
-    contentRef,
-    turns,
-    thread.id,
-  );
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const permission = usePendingPermission(scrollRef, turns, unpin);
   const contextUsage = estimateContextUsage({
     turns,
     model: thread.modelSelection.model,
@@ -260,7 +258,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             />
           </div>
         </div>
-        <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
+        <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} permission={permission} />
       </motion.div>
 
       <div className="shrink-0 px-4 pt-0 pb-6">
