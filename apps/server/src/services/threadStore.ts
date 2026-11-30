@@ -28,6 +28,7 @@ import {
   rowToActivity,
   rowToApproval,
   rowToTurn as baseRowToTurn,
+  SELECT_TURN,
   type TurnRow as BaseTurnRow,
 } from "./turnQueries.ts";
 
@@ -91,7 +92,7 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
 
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
   const turnRows = db
-    .query<TurnRow, [string]>("SELECT * FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+    .query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq ASC`)
     .all(thread.id);
   const activityRows = db
     .query<ActivityRow, [string]>("SELECT * FROM activities WHERE thread_id = ? ORDER BY seq ASC")
@@ -142,7 +143,7 @@ export const readTurnById = (
   turnId: string,
   fallbackModelSelection: ModelSelection,
 ): ThreadTurn | null => {
-  const row = db.query<TurnRow, [string]>("SELECT * FROM turns WHERE id = ?").get(turnId);
+  const row = db.query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.id = ?`).get(turnId);
   if (!row) return null;
   const { activities, approvals } = readTurnChildren(db, turnId);
   return rowToTurn(row, fallbackModelSelection, activities, approvals);

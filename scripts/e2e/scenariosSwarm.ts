@@ -10,13 +10,11 @@ import { asRecord, getString, records, type JsonRecord } from "./json.ts";
 import {
   bodyIncludes,
   js,
+  mcpDirective,
   openThread,
   type Scenario,
   type ScenarioContext,
 } from "./scenarioKit.ts";
-
-const directive = (tool: string, args: JsonRecord): string =>
-  `[mcp:${tool}|${Buffer.from(JSON.stringify(args)).toString("base64")}]`;
 
 const delegationsOf = async (ctx: ScenarioContext, threadId: string) =>
   records(await ctx.h.apiOk("GET", `/api/threads/${threadId}/delegations`), "delegations");
@@ -39,14 +37,14 @@ const swarm: Scenario = {
     const { primaryThreadId: captain } = await createAgent(h, fx, "Swarm Captain");
     const send = (prompt: string) => h.apiOk("POST", `/api/threads/${captain}/turns`, { prompt });
 
-    const scout = directive("scuttle_delegate_task", {
+    const scout = mcpDirective("scuttle_delegate_task", {
       title: "Scout",
       brief: "Look around",
       role: "nano",
       shareWorktreeWith: "self",
     });
     await send(
-      directive("scuttle_delegate_task", {
+      mcpDirective("scuttle_delegate_task", {
         title: "Api",
         brief: `Build the API ${scout} [slow:20]`,
       }),
@@ -56,14 +54,14 @@ const swarm: Scenario = {
     const apiKey = getString(api, "key", "delegation");
     await waitForIdle(h, captain);
 
-    const peer = directive("scuttle_peer_message", {
+    const peer = mcpDirective("scuttle_peer_message", {
       target: apiKey.toLowerCase(),
       message: "parse() moved to lib.ts",
     });
     await send(
-      directive("scuttle_delegate_task", {
+      mcpDirective("scuttle_delegate_task", {
         title: "Ui",
-        brief: `Build the UI ${directive("scuttle_team_list", {})} ${peer}`,
+        brief: `Build the UI ${mcpDirective("scuttle_team_list", {})} ${peer}`,
         role: "design",
         shareWorktreeWith: apiKey,
       }),

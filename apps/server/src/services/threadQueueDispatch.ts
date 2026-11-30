@@ -29,6 +29,7 @@ import {
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
 import { readThreadById } from "./threadStore.ts";
+import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
 
 const SUPERSEDED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
@@ -74,7 +75,7 @@ export const stopRunForPendingLocation = (
   turnInput: SendTurnInput,
   origin: TurnOrigin,
 ): Promise<void> =>
-  origin !== "system" &&
+  !isAutomatedOrigin(origin) &&
   (turnInput.mode ?? "steer") !== "queue" &&
   run.activeRuns.has(threadId) &&
   hasPendingThreadLocation(run.db, threadId)
@@ -99,7 +100,7 @@ export const dispatchMidRunTurn = (input: {
   readonly startSteeringTurn: StartSteeringTurn;
 }): { readonly error?: string; readonly result?: SendTurnResult } => {
   const { db, eventBus, existing, turnInput, origin } = input;
-  if (origin === "system") {
+  if (isAutomatedOrigin(origin)) {
     return {
       error: "This thread already has a turn running. Stop it before sending another message.",
     };

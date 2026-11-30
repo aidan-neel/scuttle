@@ -49,6 +49,7 @@ import {
   ThreadTurnList,
 } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
+import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { Button } from "@/components/ui/Button.tsx";
@@ -151,7 +152,8 @@ function ThreadView({
   const composerRef = useRef<ComposerHandle | null>(null);
   useWheelScrollGuard(scrollRef);
 
-  const { thread, turns } = detail;
+  const { thread } = detail;
+  const turns = visibleConversationTurns(detail.turns);
   const [visibleWindow, setVisibleWindow] = useState<{
     readonly threadId: string;
     readonly start: number;
@@ -194,9 +196,9 @@ function ThreadView({
   const sidePane = useThreadSidePane(thread.id);
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
-  const pendingQuestion = findPendingQuestion(turns);
+  const pendingQuestion = findPendingQuestion(detail.turns);
   const contextUsage = estimateContextUsage({
-    turns,
+    turns: detail.turns,
     model: thread.modelSelection.model,
     ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
     ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
@@ -261,7 +263,7 @@ function ThreadView({
 
   const software = isSoftwareRenderer();
   const gitTarget = { projectId: thread.projectId, threadId: thread.id };
-  const gitRefreshKey = `${thread.status.kind === "idle" ? turns.length : "busy"}:${thread.branch}:${thread.runtime}`;
+  const gitRefreshKey = `${thread.status.kind === "idle" ? detail.turns.length : "busy"}:${thread.branch}:${thread.runtime}`;
 
   return (
     <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
@@ -302,6 +304,7 @@ function ThreadView({
               <ThreadDelegationsBar threadId={thread.id} />
               <ThreadTurnList
                 turns={turns}
+                allTurns={detail.turns}
                 threadId={thread.id}
                 scrollRef={scrollRef}
                 visibleStart={visibleStart}
