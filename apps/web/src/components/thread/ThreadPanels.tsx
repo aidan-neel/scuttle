@@ -1,5 +1,5 @@
 import type { Thread } from "@scuttle/contracts";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
 import { useGitStatus } from "@/components/git/useGitStatus.ts";
 import {
@@ -55,7 +55,15 @@ export function ThreadPanels({
   const openDoor = (door: DoorId) =>
     door === "design" ? sidePane.openDesign(null) : showSurface(door);
 
-  useSidebarShortcuts(paneOpen, showSurface, sidePane.close);
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const closePane = () => {
+    const focusInPane = paneRef.current?.contains(document.activeElement) === true;
+    sidePane.close();
+    if (focusInPane) toggleRef.current?.focus();
+  };
+
+  useSidebarShortcuts(paneOpen, showSurface, closePane);
 
   return (
     <div className="@container/thread relative flex min-h-0 flex-1 overflow-hidden">
@@ -63,6 +71,7 @@ export function ThreadPanels({
         <PanelDoors
           doors={doors}
           paneOpen={paneOpen}
+          toggleRef={toggleRef}
           onOpen={openDoor}
           onToggle={sidePane.toggle}
           menu={headerMenu}
@@ -77,15 +86,18 @@ export function ThreadPanels({
         >
           {children}
         </section>
-        <ThreadSidePane
-          sidePane={sidePane}
-          threadId={thread.id}
-          projectId={thread.projectId}
-          gitTarget={gitTarget}
-          git={git}
-          onShow={showSurface}
-          onSendToThread={onSendToThread}
-        />
+        <div ref={paneRef} className="contents">
+          <ThreadSidePane
+            sidePane={sidePane}
+            threadId={thread.id}
+            projectId={thread.projectId}
+            gitTarget={gitTarget}
+            git={git}
+            onShow={showSurface}
+            onClose={closePane}
+            onSendToThread={onSendToThread}
+          />
+        </div>
       </div>
     </div>
   );

@@ -39,9 +39,17 @@ interface ThreadSidebarProps {
   readonly gitTarget: GitTargetRef;
   readonly git: GitStatusState;
   readonly onShow: (surface: LaunchableSurface) => void;
+  readonly onClose: () => void;
 }
 
-export function ThreadSidebar({ threadId, sidebar, gitTarget, git, onShow }: ThreadSidebarProps) {
+export function ThreadSidebar({
+  threadId,
+  sidebar,
+  gitTarget,
+  git,
+  onShow,
+  onClose,
+}: ThreadSidebarProps) {
   const [width, setWidth] = useState(readStoredWidth);
   const latestWidth = useRef(width);
   const [tabError, setTabError] = useState<string | null>(null);
@@ -98,7 +106,7 @@ export function ThreadSidebar({ threadId, sidebar, gitTarget, git, onShow }: Thr
           <BrowserSurface
             threadId={threadId}
             tab={surface === "new-tab" ? null : activeTab}
-            onClose={() => sidebar.setOpen(false)}
+            onClose={onClose}
           />
         )}
       </div>

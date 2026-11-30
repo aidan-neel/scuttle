@@ -9,7 +9,7 @@ import {
   PanelRight as PanelRightIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Kbd } from "@/components/settings/primitives.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -82,12 +82,20 @@ function PanelDoor({ door, onOpen }: { readonly door: Door; readonly onOpen: () 
 interface PanelDoorsProps {
   readonly doors: ReadonlyArray<Door>;
   readonly paneOpen: boolean;
+  readonly toggleRef: RefObject<HTMLButtonElement | null>;
   readonly onOpen: (door: DoorId) => void;
   readonly onToggle: () => void;
   readonly menu: ReactNode;
 }
 
-export function PanelDoors({ doors, paneOpen, onOpen, onToggle, menu }: PanelDoorsProps) {
+export function PanelDoors({
+  doors,
+  paneOpen,
+  toggleRef,
+  onOpen,
+  onToggle,
+  menu,
+}: PanelDoorsProps) {
   return (
     <>
       <div role="group" aria-label="Side panels" className="flex items-center gap-0.5">
@@ -97,6 +105,7 @@ export function PanelDoors({ doors, paneOpen, onOpen, onToggle, menu }: PanelDoo
       </div>
       {menu}
       <Button
+        ref={toggleRef}
         variant="ghost"
         size="icon"
         aria-pressed={paneOpen}

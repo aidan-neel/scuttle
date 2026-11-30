@@ -111,6 +111,7 @@ interface ThreadSidePaneProps {
   readonly gitTarget: GitTargetRef;
   readonly git: GitStatusState;
   readonly onShow: (surface: LaunchableSurface) => void;
+  readonly onClose: () => void;
   readonly onSendToThread: (message: string) => Promise<void>;
 }
 
@@ -121,6 +122,7 @@ export function ThreadSidePane({
   gitTarget,
   git,
   onShow,
+  onClose,
   onSendToThread,
 }: ThreadSidePaneProps) {
   const { pane, fullscreen } = sidePane;
@@ -135,6 +137,7 @@ export function ThreadSidePane({
           gitTarget={gitTarget}
           git={git}
           onShow={onShow}
+          onClose={onClose}
         />
       )}
       {pane.kind === "design" && (
