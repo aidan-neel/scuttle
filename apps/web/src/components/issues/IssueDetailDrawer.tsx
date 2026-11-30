@@ -10,6 +10,12 @@ import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { type SyntheticEvent, useEffect, useState } from "react";
+import {
+  type ImageAttachment,
+  ImageAttachmentLightbox,
+  ImageAttachmentList,
+  isImageAttachment,
+} from "@/components/thread/ImageAttachments.tsx";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -56,6 +62,11 @@ export function IssueDetailDrawer({
   const [sendingComment, setSendingComment] = useState(false);
   const [runningAgent, setRunningAgent] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [preview, setPreview] = useState<{
+    readonly attachment: ImageAttachment;
+    readonly src: string | undefined;
+  } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,6 +74,7 @@ export function IssueDetailDrawer({
     setDescDraft(issue.description);
     setEditingTitle(false);
     setEditingDesc(false);
+    setPreviewOpen(false);
     setError(null);
   }, [issue.id]);
 
@@ -77,6 +89,7 @@ export function IssueDetailDrawer({
   }, [issue.agentId, issue.id]);
 
   const agent = agents.find((a) => a.id === issue.agentId);
+  const images = (issue.attachments ?? []).filter(isImageAttachment);
   const stateMeta = ISSUE_STATE_META[issue.state];
 
   const handlePatch = (patch: UpdateIssueInput) => {
@@ -287,6 +300,16 @@ export function IssueDetailDrawer({
                 Add a description…
               </button>
             )}
+            {images.length > 0 && (
+              <ImageAttachmentList
+                attachments={images}
+                className="mt-3"
+                onPreview={(attachment, src) => {
+                  setPreview({ attachment, src });
+                  setPreviewOpen(true);
+                }}
+              />
+            )}
           </div>
 
           <IssueActivityFeed activities={activities} agents={agents} issueAgent={agent} />
@@ -326,6 +349,13 @@ export function IssueDetailDrawer({
           </div>
         </div>
       </motion.aside>
+
+      <ImageAttachmentLightbox
+        open={previewOpen}
+        attachment={preview?.attachment ?? null}
+        src={preview?.src}
+        onClose={() => setPreviewOpen(false)}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

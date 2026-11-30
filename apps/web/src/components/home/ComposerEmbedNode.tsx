@@ -338,19 +338,28 @@ export function ComposerUploadStatus({
   return null;
 }
 
-export function ComposerDropOverlay({ active }: { readonly active: boolean }) {
+export function ComposerDropOverlay({
+  active,
+  accepts = "Images and text files",
+  className,
+}: {
+  readonly active: boolean;
+  readonly accepts?: string;
+  readonly className?: string;
+}) {
   return (
     <div
       aria-hidden
       className={cn(
         "pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 rounded-composer bg-raised transition-opacity duration-150 ease-out",
         active ? "opacity-100" : "opacity-0",
+        className,
       )}
     >
       <span className="absolute inset-1.5 rounded-canvas border border-dashed border-edge-strong" />
       <Icon icon={ImageIcon} className="mb-1 size-[1.3125rem] text-fg-muted" />
       <span className="text-label text-fg">Drop to attach</span>
-      <span className="text-meta text-fg-muted">Images and text files</span>
+      <span className="text-meta text-fg-muted">{accepts}</span>
     </div>
   );
 }

@@ -157,6 +157,11 @@ export const uploadImageAttachment = async (file: File): Promise<UploadedAttachm
   return createScuttleApiClient(baseUrl).uploadAttachment(file);
 };
 
+export const deleteImageAttachment = async (id: string): Promise<void> => {
+  const baseUrl = await resolveAttachmentBaseUrl();
+  await createScuttleApiClient(baseUrl).deleteAttachment(id);
+};
+
 export const trackLoadedBlobUrls = (
   tracked: Set<string>,
   embeds: ReadonlyArray<ComposerEmbed>,

@@ -1,27 +1,21 @@
-import { Dialog } from "@base-ui/react/dialog";
-import { X as XIcon, Image as ImageIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
+import { Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   RespondApprovalInput,
-  ThreadAttachment,
   ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { memo, type ReactNode, useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
-import {
-  attachmentUrl,
-  formatByteSize,
-  getCachedAttachmentBaseUrl,
-  resolveAttachmentBaseUrl,
-} from "@/components/home/composerEmbeds.ts";
+import { memo, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import {
+  type ImageAttachment,
+  ImageAttachmentList,
+  isImageAttachment,
+} from "./ImageAttachments.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -41,132 +35,6 @@ interface ThreadTurnViewProps {
     approvalId: string,
     input: RespondApprovalInput,
   ) => Promise<void>;
-}
-
-export type ImageAttachment = ThreadAttachment & { readonly id: string };
-
-const isImageAttachment = (att: ThreadAttachment): att is ImageAttachment =>
-  typeof att.id === "string" &&
-  att.id.length > 0 &&
-  (att.kind === "image" || att.mimeType?.startsWith("image/") === true);
-
-function TurnImageThumbnail({
-  attachment,
-  src,
-  onPreview,
-}: {
-  readonly attachment: ImageAttachment;
-  readonly src: string | undefined;
-  readonly onPreview: () => void;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  return (
-    <button
-      type="button"
-      onClick={onPreview}
-      aria-label={`Preview ${attachment.name}`}
-      title={
-        attachment.sizeBytes !== undefined
-          ? `${attachment.name} · ${formatByteSize(attachment.sizeBytes)}`
-          : attachment.name
-      }
-      className="group relative cursor-pointer overflow-hidden rounded-card border border-edge/60 bg-panel transition-[border-color,opacity] duration-(--dur-hover) hover:border-edge-strong focus-visible:outline-none focus-visible:shadow-focus"
-    >
-      {src && !failed ? (
-        <img
-          src={src}
-          alt={attachment.name}
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="block max-h-40 max-w-56 object-cover transition-opacity duration-(--dur-hover) group-hover:opacity-90"
-        />
-      ) : (
-        <span className="flex items-center gap-1.5 px-2.5 py-1.5 text-meta text-fg-secondary">
-          <Icon icon={ImageIcon} className="size-[0.9375rem] text-fg-muted" />
-          <span className="max-w-44 truncate">{attachment.name}</span>
-        </span>
-      )}
-    </button>
-  );
-}
-
-export function TurnAttachmentLightbox({
-  open,
-  attachment,
-  src,
-  onClose,
-}: {
-  readonly open?: boolean;
-  readonly attachment: ImageAttachment | null;
-  readonly src: string | undefined;
-  readonly onClose: () => void;
-}) {
-  const meta = attachment
-    ? [
-        attachment.mimeType,
-        attachment.sizeBytes !== undefined ? formatByteSize(attachment.sizeBytes) : undefined,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-
-  return (
-    <DialogShell
-      open={open ?? attachment !== null}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(52rem,calc(100vw-2rem))]"
-    >
-      {attachment && (
-        <>
-          <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
-            <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-            <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
-              {attachment.name}
-            </Dialog.Title>
-            {meta.length > 0 && (
-              <Dialog.Description className="shrink-0 truncate text-meta text-fg-muted tabular-nums">
-                {meta}
-              </Dialog.Description>
-            )}
-            <span className="flex-1" />
-            <Dialog.Close
-              aria-label="Close preview"
-              render={<Button type="button" variant="ghost" size="icon" />}
-            >
-              <Icon icon={XIcon} />
-            </Dialog.Close>
-          </header>
-          <div className="flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
-            <Skeleton loading={src === null} label="Loading image">
-              {src ? (
-                <img
-                  src={src}
-                  alt={attachment.name}
-                  className="max-h-[min(75dvh,48rem)] max-w-full rounded-row object-contain"
-                />
-              ) : (
-                <div>
-                  <span skullet-own="" hidden />
-                  <div
-                    skullet-block=""
-                    className="h-[min(50dvh,24rem)] w-[min(70vw,36rem)] rounded-row"
-                  />
-                </div>
-              )}
-            </Skeleton>
-          </div>
-          <footer className="flex h-12 shrink-0 items-center justify-end border-t border-dialog-line px-3">
-            <Button type="button" variant="secondary" size="md" onClick={onClose}>
-              Done
-            </Button>
-          </footer>
-        </>
-      )}
-    </DialogShell>
-  );
 }
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
@@ -196,30 +64,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
-  const isDesktop = getDesktopBridge() !== null;
-  const [desktopBaseUrl, setDesktopBaseUrl] = useState<string | undefined>(
-    getCachedAttachmentBaseUrl,
-  );
-
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
-  const needsDesktopUrl = isDesktop && imageAttachments.length > 0 && desktopBaseUrl === undefined;
-
-  useEffect(() => {
-    if (!needsDesktopUrl) return;
-    let active = true;
-    void resolveAttachmentBaseUrl().then((url) => {
-      if (active && url !== undefined) setDesktopBaseUrl(url);
-    });
-    return () => {
-      active = false;
-    };
-  }, [needsDesktopUrl]);
-
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
-  const srcFor = (id: string) =>
-    !isDesktop || desktopBaseUrl !== undefined ? attachmentUrl(id, desktopBaseUrl) : undefined;
 
   return (
     <article
@@ -247,16 +95,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             </p>
           )}
           {imageAttachments.length > 0 && (
-            <div className="flex max-w-[78%] flex-wrap justify-end gap-2">
-              {imageAttachments.map((att) => (
-                <TurnImageThumbnail
-                  key={att.id}
-                  attachment={att}
-                  src={srcFor(att.id)}
-                  onPreview={() => onPreviewAttachment(att, srcFor(att.id))}
-                />
-              ))}
-            </div>
+            <ImageAttachmentList
+              attachments={imageAttachments}
+              onPreview={onPreviewAttachment}
+              className="max-w-[78%] justify-end"
+            />
           )}
           <div className="group/prompt flex max-w-[78%] items-start justify-end gap-1">
             {onRewind && (

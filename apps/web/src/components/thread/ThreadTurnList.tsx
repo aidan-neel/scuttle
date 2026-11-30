@@ -15,7 +15,8 @@ import {
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
-import { type ImageAttachment, ThreadTurnView, TurnAttachmentLightbox } from "./ThreadTurnView.tsx";
+import { type ImageAttachment, ImageAttachmentLightbox } from "./ImageAttachments.tsx";
+import { ThreadTurnView } from "./ThreadTurnView.tsx";
 
 export const INITIAL_VISIBLE_TURNS = 24;
 export const LOAD_EARLIER_BATCH = 24;
@@ -290,7 +291,7 @@ export function ThreadTurnList({
         )}
       </div>
       {(lightboxMounted || preview !== null) && (
-        <TurnAttachmentLightbox
+        <ImageAttachmentLightbox
           open={previewOpen && preview !== null && preview.threadId === threadId}
           attachment={preview?.attachment ?? null}
           src={preview?.src}
