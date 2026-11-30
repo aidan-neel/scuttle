@@ -21,8 +21,10 @@ const SHORTCUT_BLOCKERS =
 const TOOLTIP = "[data-tooltip-popup]";
 const PANEL_CONTROLS = "header, [data-side-pane]";
 
-const focusIsElsewhere = (target: EventTarget | null) =>
-  target instanceof Element && target !== document.body && target.closest(PANEL_CONTROLS) === null;
+const showsOwnTooltip = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(PANEL_CONTROLS) === null &&
+  target.closest("[data-popup-open]") !== null;
 
 const shortcutsBlocked = (target: EventTarget | null) =>
   isEditableElement(target) ||
@@ -100,7 +102,7 @@ export function useSidebarShortcuts(
     // An open tooltip closes on Escape and stops the event before it reaches the window.
     const onEscapeUnderTooltip = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || document.querySelector(TOOLTIP) === null) return;
-      if (!focusIsElsewhere(event.target)) onKeyDown(event);
+      if (!showsOwnTooltip(event.target)) onKeyDown(event);
     };
     window.addEventListener("keydown", onEscapeUnderTooltip, { capture: true });
     window.addEventListener("keydown", onKeyDown);

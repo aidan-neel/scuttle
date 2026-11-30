@@ -116,6 +116,14 @@ const doors: Scenario = {
     await expectPanel(ctx, "The next Escape closes the panel", "closed");
     await page.press("d");
     await expectPanel(ctx, "D opens Changes again", "changes");
+    await page.focus('a[href="/"]');
+    await page.hover(door("Changes"));
+    await page.waitForSelector(TOOLTIP, 4_000);
+    await page.press("Escape");
+    await expectPanel(ctx, "Escape under another control's tooltip closes the panel", "closed");
+    await page.hover('a[href="/"]');
+    await page.press("d");
+    await expectPanel(ctx, "D opens Changes once more", "changes");
     await page.focus(door("Changes"));
     await Bun.sleep(700);
     check(
