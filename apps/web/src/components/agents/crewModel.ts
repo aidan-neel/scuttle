@@ -58,7 +58,8 @@ export const findDelegationForThread = (
   return undefined;
 };
 
-export type CrewLineVerb = "running" | "waiting" | "finished" | "failed" | "canceled";
+/** History only: what still runs is listed once, by the line at the end of the conversation. */
+export type CrewLineVerb = "started" | "finished" | "failed" | "canceled";
 
 export interface CrewLifecycleLine {
   readonly id: string;
@@ -121,13 +122,12 @@ export const buildCrewLifecycleLines = (
       canceledCount: verb === "finished" ? countStatus(terminal, "canceled") : 0,
     });
   }
-  for (const status of ["waiting_parent", "running"] as const) {
-    const group = sorted.filter((d) => d.status === status);
-    if (group.length === 0) continue;
+  const active = sorted.filter(isDelegationActive);
+  if (active.length > 0) {
     lines.push({
-      id: `${status}:${group[0]?.id ?? ""}`,
-      members: toMembers(group),
-      verb: status === "running" ? "running" : "waiting",
+      id: `started:${active[0]?.id ?? ""}`,
+      members: toMembers(active),
+      verb: "started",
       workedMs: null,
       failedCount: 0,
       canceledCount: 0,

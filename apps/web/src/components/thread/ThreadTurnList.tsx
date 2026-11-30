@@ -124,6 +124,8 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
+  /** Belongs to the conversation, not to a turn; it sits inside the last turn's reserved height. */
+  readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
   readonly onRespondApproval: (
@@ -145,6 +147,7 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
+  endContent = null,
   hidePromptTurnId = null,
   agentPromptAuthor,
   onRespondApproval,
@@ -251,7 +254,7 @@ export function ThreadTurnList({
             </button>
           </div>
         )}
-        {groupTurns(turns, visibleStart).map((group) => {
+        {groupTurns(turns, visibleStart).map((group, groupIndex, groups) => {
           const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
           return (
             <div
@@ -278,6 +281,7 @@ export function ThreadTurnList({
                   onRespondApproval={onRespondApproval}
                 />
               ))}
+              {groupIndex === groups.length - 1 && endContent}
             </div>
           );
         })}

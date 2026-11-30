@@ -12,12 +12,7 @@ export interface WaitingOn {
   readonly asking: ReadonlyArray<WaitingWorker>;
 }
 
-export const MAX_LISTED_WORKERS = 3;
-
-export interface WorkerListing {
-  readonly listed: ReadonlyArray<WaitingWorker>;
-  readonly hiddenCount: number;
-}
+const MAX_ANNOUNCED_NAMES = 3;
 
 const hasOpenTurn = (
   status: Thread["status"],
@@ -49,20 +44,11 @@ export const resolveWaitingOn = (input: {
   };
 };
 
-export const listWorkers = (
-  workers: ReadonlyArray<WaitingWorker>,
-  expanded: boolean,
-): WorkerListing => {
-  if (expanded || workers.length <= MAX_LISTED_WORKERS) return { listed: workers, hiddenCount: 0 };
-  const listed = workers.slice(0, MAX_LISTED_WORKERS - 1);
-  return { listed, hiddenCount: workers.length - listed.length };
-};
-
 export const askingText = (count: number): string =>
   count === 1 ? "is waiting for an answer" : "are waiting for an answer";
 
 const nameWorkers = (workers: ReadonlyArray<WaitingWorker>): string =>
-  workers.length > MAX_LISTED_WORKERS
+  workers.length > MAX_ANNOUNCED_NAMES
     ? `${workers.length} workers`
     : workers
         .map((worker, index) => `${memberSeparator(index, workers.length)}${worker.label}`)

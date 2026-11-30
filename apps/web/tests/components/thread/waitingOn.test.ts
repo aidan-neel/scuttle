@@ -2,11 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { DelegationLink, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
 import { AgentDelegationId, ApprovalId, ProviderId, ThreadId } from "@scuttle/shared/ids";
-import {
-  describeWaitingOn,
-  listWorkers,
-  resolveWaitingOn,
-} from "../../../src/components/thread/waitingOn.ts";
+import { describeWaitingOn, resolveWaitingOn } from "../../../src/components/thread/waitingOn.ts";
 
 const PARENT = ThreadId.make("captain");
 
@@ -95,20 +91,6 @@ describe("resolveWaitingOn", () => {
     });
     const waiting = resolve([keyless, link("1", "running", { role: "council" })]);
     expect(labels(waiting?.running ?? [])).toEqual(["SCUT-1", "Review (council 2/2: opus)"]);
-  });
-});
-
-describe("listWorkers", () => {
-  const workers = (count: number) =>
-    Array.from({ length: count }, (_, i) => ({ threadId: `t${i}`, label: `SCUT-${i}` }));
-
-  test("lists up to three workers in full", () => {
-    expect(listWorkers(workers(3), false)).toEqual({ listed: workers(3), hiddenCount: 0 });
-  });
-
-  test("compacts four or more, and lists every worker once expanded", () => {
-    expect(listWorkers(workers(9), false)).toEqual({ listed: workers(2), hiddenCount: 7 });
-    expect(listWorkers(workers(9), true)).toEqual({ listed: workers(9), hiddenCount: 0 });
   });
 });
 

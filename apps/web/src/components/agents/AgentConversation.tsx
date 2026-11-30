@@ -258,21 +258,15 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onRewind={isRunning ? undefined : rewind.requestRewind}
               renderAfterTurn={(turnId) => {
                 const crew = crewByTurn.get(turnId);
-                const isWaiting = waiting !== null && turnId === turns.at(-1)?.id;
-                if (crew === undefined && !isWaiting) return null;
-                return (
-                  <>
-                    {crew !== undefined && (
-                      <CrewLifecycleLines
-                        delegations={crew}
-                        hideActive={waiting !== null}
-                        className="pt-1"
-                      />
-                    )}
-                    {isWaiting && <WaitingLine waiting={waiting} />}
-                  </>
+                return crew === undefined ? null : (
+                  <CrewLifecycleLines
+                    delegations={crew}
+                    hideActive={waiting !== null}
+                    className="pt-1"
+                  />
                 );
               }}
+              endContent={waiting !== null && <WaitingLine waiting={waiting} />}
               onRespondApproval={respondApproval}
             />
             <WaitingAnnouncement key={thread.id} waiting={waiting} />
