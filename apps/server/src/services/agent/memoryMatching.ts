@@ -13,8 +13,12 @@ const LONG_PROMPT_TOKENS = 12;
 export const formatMemoryLine = (memory: AgentMemory): string =>
   `- [${memory.category}${memory.pinned ? ", pinned" : ""}] (${memory.id}) ${truncate(memory.title, 120)}: ${truncate(memory.content, 240)}`;
 
+// The index splits identifiers at underscores, so the words compared here must too.
+const splitWords = (text: string, limit: number): ReadonlyArray<string> =>
+  searchTokens(text.replaceAll("_", " "), limit);
+
 const countHits = (tokens: ReadonlyArray<string>, memory: AgentMemory): number => {
-  const words = new Set(searchTokens(`${memory.title} ${memory.content}`, Infinity));
+  const words = new Set(splitWords(`${memory.title} ${memory.content}`, Infinity));
   return tokens.filter(
     (token) =>
       words.has(token) ||
@@ -24,14 +28,14 @@ const countHits = (tokens: ReadonlyArray<string>, memory: AgentMemory): number =
 
 export interface MemoryQuery {
   readonly agentId: string;
-  readonly prompt: string;
+  readonly message: string;
   /** Memories the context already holds. */
   readonly excludedIds: ReadonlyArray<string>;
 }
 
-/** Memories that share enough words with a user's message to be about it, best first. */
+/** Memories that share enough words with a user's message to be about it. */
 export const matchMemories = (db: Database, query: MemoryQuery): ReadonlyArray<AgentMemory> => {
-  const tokens = searchTokens(query.prompt, PROMPT_TOKENS);
+  const tokens = splitWords(query.message, PROMPT_TOKENS);
   const needed = Math.min(tokens.length, tokens.length > LONG_PROMPT_TOKENS ? 3 : 2);
   return searchMemoryIndex(db, query.agentId, tokens, CANDIDATES)
     .filter(

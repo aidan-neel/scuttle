@@ -9,7 +9,6 @@ import {
   type ProviderKind,
   type ResolvedModelTiers,
   type Thread,
-  type TurnOrigin,
 } from "@scuttle/contracts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
@@ -38,7 +37,7 @@ import {
   type SeenResult,
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
-import { formatMemoryLine } from "./memoryMatching.ts";
+import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { hashContext } from "./turnContextItems.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
@@ -294,9 +293,10 @@ export const wrapPromptForThread = (input: {
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
-  readonly origin?: TurnOrigin | undefined;
+  /** What the user wrote, for the memories it may be about. */
+  readonly userMessage?: string | undefined;
 }): WrappedThreadPrompt => {
-  const { db, thread, userPrompt, apiBaseUrl, skillsRoot, origin = "user" } = input;
+  const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;
   const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
   const useSystemAppend = effectiveKind === "antigravity";
   const agent = readAgentByPrimaryThreadId(db, thread.id);
@@ -319,7 +319,7 @@ export const wrapPromptForThread = (input: {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
     const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id) ?? undefined;
     const threadDelta = assembleThreadDelta(db, thread.id);
-    const notes = assembleTurnNotes(db, thread, null);
+    const notes = assembleTurnNotes(db, thread, []);
     const childContext = activeDelegation
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
@@ -366,7 +366,7 @@ export const wrapPromptForThread = (input: {
   const notes = assembleTurnNotes(
     db,
     thread,
-    origin === "user" ? { agentId: agent.id, prompt: userPrompt, excludedIds: pinnedIds } : null,
+    matchMemories(db, { agentId: agent.id, message: userMessage, excludedIds: pinnedIds }),
   );
   const ctxSections = [
     ...(needsFullContext || useSystemAppend

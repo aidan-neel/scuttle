@@ -42,9 +42,6 @@ const listReadable = (db: Database, reader: Reader): ReadonlyArray<CrewFinding> 
   );
 };
 
-// Keeps a finding from closing the block it is shown in.
-const inertTags = (text: string): string => text.replace(/<(?=\/?scuttle_)/gi, "&lt;");
-
 /** What the rest of the crew shared lately, oldest first. */
 export const recentFindingItems = (
   db: Database,
@@ -60,7 +57,7 @@ export const recentFindingItems = (
     .reverse()
     .map((finding) => ({
       key: `finding:${hashContext(finding.content)}`,
-      text: inertTags(`- ${crewMemberLabel(db, finding.authorThreadId)}: ${finding.content}`),
+      text: `- ${crewMemberLabel(db, finding.authorThreadId)}: ${finding.content}`,
     }));
 };
 

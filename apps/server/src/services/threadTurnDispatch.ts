@@ -149,7 +149,7 @@ export const dispatchThreadTurn = (input: {
     apiBaseUrl,
     skillsRoot,
     providerKind: providerConfig.kind,
-    origin,
+    ...(origin === "user" ? { userMessage: prompt } : {}),
   });
   const textAttachments = persistedAttachments.filter(
     (att) => !(att.id !== undefined && resolvedIds.has(att.id)),

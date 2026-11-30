@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
-import type { Thread } from "@scuttle/contracts";
+import type { AgentMemory, Thread } from "@scuttle/contracts";
+import { inertTags } from "./agentText.ts";
 import { recentFindingItems } from "./crewFindings.ts";
-import { formatMemoryLine, matchMemories, type MemoryQuery } from "./memoryMatching.ts";
+import { formatMemoryLine } from "./memoryMatching.ts";
 import {
   type ContextItem,
   selectUnseenItems,
@@ -25,7 +26,7 @@ const formatBlock = (
 ): ReadonlyArray<string> =>
   items.length === 0
     ? []
-    : [[`<${tag}>`, intro, ...items.map((item) => item.text), `</${tag}>`].join("\n")];
+    : [[`<${tag}>`, intro, ...items.map((item) => inertTags(item.text)), `</${tag}>`].join("\n")];
 
 const formatFindings = (items: ReadonlyArray<ContextItem>) =>
   formatBlock(
@@ -44,16 +45,14 @@ const formatMemories = (items: ReadonlyArray<ContextItem>) =>
 export const assembleTurnNotes = (
   db: Database,
   thread: Thread,
-  memoryQuery: MemoryQuery | null,
+  matched: ReadonlyArray<AgentMemory>,
 ): TurnNotes => {
   const findings = recentFindingItems(db, thread);
-  const memories = memoryQuery
-    ? matchMemories(db, memoryQuery).map((memory) => ({
-        key: `memory:${memory.id}`,
-        text: formatMemoryLine(memory),
-        memoryId: memory.id,
-      }))
-    : [];
+  const memories = matched.map((memory) => ({
+    key: `memory:${memory.id}`,
+    text: formatMemoryLine(memory),
+    memoryId: memory.id,
+  }));
   const unseenMemories = selectUnseenItems(db, thread.id, memories);
   return {
     resumed: [

@@ -204,7 +204,7 @@ export const listMemories = (
     .map(rowToMemory);
 };
 
-/** Memories with a word that starts with one of the tokens, best match first. */
+/** Memories with a word that starts with one of the tokens, pinned ones before better matches. */
 export const searchMemoryIndex = (
   db: Database,
   agentId: string,
