@@ -4,20 +4,13 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
-import { type ImageAttachment, ThreadTurnView, TurnAttachmentLightbox } from "./ThreadTurnView.tsx";
+import { ThreadTurnView } from "./ThreadTurnView.tsx";
 
 export const INITIAL_VISIBLE_TURNS = 24;
 export const LOAD_EARLIER_BATCH = 24;
@@ -154,13 +147,6 @@ export function ThreadTurnList({
   agentPromptAuthor,
   onRespondApproval,
 }: ThreadTurnListProps) {
-  const [preview, setPreview] = useState<{
-    readonly threadId: string;
-    readonly attachment: ImageAttachment;
-    readonly src: string | undefined;
-  } | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const [lightboxMounted, setLightboxMounted] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchorRef = useRef<{ readonly height: number; readonly top: number } | null>(null);
   const prevThreadIdRef = useRef(threadId);
@@ -219,12 +205,6 @@ export function ThreadTurnList({
     onLoadEarlier();
   };
 
-  const handlePreviewAttachment = (attachment: ImageAttachment, src: string | undefined) => {
-    setLightboxMounted(true);
-    setPreview({ threadId, attachment, src });
-    setPreviewOpen(true);
-  };
-
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
   const permissionRequests = hiddenPermissionRequests(allTurns);
@@ -244,72 +224,61 @@ export function ThreadTurnList({
   if (turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0) return null;
 
   return (
-    <>
-      <div className="flex flex-col gap-8">
-        {visibleStart > 0 && (
-          <div ref={sentinelRef} className="flex justify-center pb-1">
-            <button
-              type="button"
-              onClick={handleLoadEarlierClick}
-              className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
-            >
-              Show earlier messages ({visibleStart} more)
-            </button>
-          </div>
-        )}
-        {groupTurns(turns, visibleStart).map((group) => {
-          const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
-          return (
-            <div
-              key={group.id}
-              className="flex flex-col gap-8"
-              style={anchored ? { minHeight: anchoredTurnMinHeightPx } : undefined}
-            >
-              {group.turns.map(({ turn, index }) => (
-                <ThreadTurnView
-                  key={turn.id}
-                  turn={turn}
-                  timestamp={
-                    // The brief card above already shows when the first prompt was sent.
-                    turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                  }
-                  anchored={anchored}
-                  checkpoint={checkpointByTurn.get(turn.id)}
-                  visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                  onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-                  hidePrompt={turn.id === hidePromptTurnId}
-                  agentPromptAuthor={agentPromptAuthor}
-                  afterContent={renderAfterTurn?.(turn.id)}
-                  onPreviewAttachment={handlePreviewAttachment}
-                  onRespondApproval={onRespondApproval}
-                />
-              ))}
-            </div>
-          );
-        })}
-        {unlinked.length > 0 && (
-          <div className="flex flex-col gap-3">
-            {unlinked.map((viz) => (
-              <ScuttleVizCard key={viz.id} spec={viz.spec} />
+    <div className="flex flex-col gap-8">
+      {visibleStart > 0 && (
+        <div ref={sentinelRef} className="flex justify-center pb-1">
+          <button
+            type="button"
+            onClick={handleLoadEarlierClick}
+            className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
+          >
+            Show earlier messages ({visibleStart} more)
+          </button>
+        </div>
+      )}
+      {groupTurns(turns, visibleStart).map((group) => {
+        const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
+        return (
+          <div
+            key={group.id}
+            className="flex flex-col gap-8"
+            style={anchored ? { minHeight: anchoredTurnMinHeightPx } : undefined}
+          >
+            {group.turns.map(({ turn, index }) => (
+              <ThreadTurnView
+                key={turn.id}
+                turn={turn}
+                timestamp={
+                  // The brief card above already shows when the first prompt was sent.
+                  turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                }
+                anchored={anchored}
+                checkpoint={checkpointByTurn.get(turn.id)}
+                visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                hidePrompt={turn.id === hidePromptTurnId}
+                agentPromptAuthor={agentPromptAuthor}
+                afterContent={renderAfterTurn?.(turn.id)}
+                onRespondApproval={onRespondApproval}
+              />
             ))}
           </div>
-        )}
-        {permissionRequests.map((approval) => (
-          <ApprovalCard
-            key={approval.id}
-            approval={approval}
-            onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
-          />
-        ))}
-      </div>
-      {(lightboxMounted || preview !== null) && (
-        <TurnAttachmentLightbox
-          open={previewOpen && preview !== null && preview.threadId === threadId}
-          attachment={preview?.attachment ?? null}
-          src={preview?.src}
-          onClose={() => setPreviewOpen(false)}
-        />
+        );
+      })}
+      {unlinked.length > 0 && (
+        <div className="flex flex-col gap-3">
+          {unlinked.map((viz) => (
+            <ScuttleVizCard key={viz.id} spec={viz.spec} />
+          ))}
+        </div>
       )}
-    </>
+      {permissionRequests.map((approval) => (
+        <ApprovalCard
+          key={approval.id}
+          approval={approval}
+          onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
+        />
+      ))}
+    </div>
   );
 }

@@ -177,6 +177,7 @@ export interface ScuttleApiClient {
   readonly rateModelRun: (input: RateModelRunInput) => Promise<ModelPerfRun>;
   readonly deletePerformanceRun: (runId: string) => Promise<void>;
   readonly uploadAttachment: (file: File) => Promise<UploadedAttachment>;
+  readonly deleteAttachment: (id: string) => Promise<void>;
   readonly interruptTurn: (threadId: string) => Promise<void>;
   readonly settleThread: (threadId: string, input: SettleThreadInput) => Promise<Thread>;
   readonly compactThread: (
@@ -357,6 +358,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       form.append("file", file, file.name);
       return json("/api/attachments", { method: "POST", body: form }, decodeUploadedAttachment);
     },
+    deleteAttachment: (id) =>
+      empty(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }),
     interruptTurn: (threadId) =>
       empty(`/api/threads/${encodeURIComponent(threadId)}/interrupt`, postJson()),
     settleThread: (threadId, input) =>

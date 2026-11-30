@@ -84,6 +84,11 @@ export function ImageGalleryLightbox({
             <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
               {image.alt || image.name}
             </Dialog.Title>
+            {image.meta !== undefined && (
+              <Dialog.Description className="min-w-0 truncate text-meta text-fg-muted tabular-nums">
+                {image.meta}
+              </Dialog.Description>
+            )}
             {multiple && (
               <span
                 data-image-counter=""

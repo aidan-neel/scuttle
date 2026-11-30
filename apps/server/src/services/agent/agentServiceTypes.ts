@@ -37,6 +37,7 @@ import type {
   TurnId,
 } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
+import type { IssueAttachmentFile } from "./agentIssueAttachments.ts";
 import type { PeerMessageDelivery } from "./agentPeerOps.ts";
 import type { Seat, SeatDelegations } from "./agentSeatOps.ts";
 import type { AgentServiceError } from "./errors.ts";
@@ -104,6 +105,10 @@ export interface AgentServiceShape {
     memoryId: AgentMemoryId,
   ) => Effect.Effect<void, AgentServiceError>;
   readonly listAllIssues: () => Effect.Effect<ReadonlyArray<AgentIssue>>;
+  readonly listIssueAttachmentFiles: (
+    agentId: AgentId,
+    issueId: AgentIssueId,
+  ) => Effect.Effect<ReadonlyArray<IssueAttachmentFile>, AgentServiceError>;
   readonly listIssues: (
     agentId: AgentId,
   ) => Effect.Effect<ReadonlyArray<AgentIssue>, AgentServiceError>;
