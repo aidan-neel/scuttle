@@ -10,6 +10,7 @@ import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { type SyntheticEvent, useEffect, useState } from "react";
+import { ImageAttachmentList, isImageAttachment } from "@/components/thread/ImageAttachments.tsx";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -77,6 +78,7 @@ export function IssueDetailDrawer({
   }, [issue.agentId, issue.id]);
 
   const agent = agents.find((a) => a.id === issue.agentId);
+  const images = (issue.attachments ?? []).filter(isImageAttachment);
   const stateMeta = ISSUE_STATE_META[issue.state];
 
   const handlePatch = (patch: UpdateIssueInput) => {
@@ -286,6 +288,9 @@ export function IssueDetailDrawer({
               >
                 Add a description…
               </button>
+            )}
+            {images.length > 0 && (
+              <ImageAttachmentList key={issue.id} attachments={images} className="mt-3" />
             )}
           </div>
 

@@ -233,6 +233,14 @@ export const handleApiRequest = (
       );
     }
 
+    if (method === "DELETE" && attachmentById !== null) {
+      const attachmentService = yield* AttachmentService.AttachmentService;
+      return yield* attachmentService.deleteUnused(attachmentById[0]!).pipe(
+        Effect.map(() => new Response(null, { status: 204 })),
+        Effect.catch((err) => Effect.succeed(jsonError(err.message, err.httpStatus))),
+      );
+    }
+
     if (method === "GET" && pathname === "/api/usage") {
       const usageService = yield* UsageService.UsageService;
       const rangeOpt = decodeUsageRange(url.searchParams.get("range") ?? "7d");

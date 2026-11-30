@@ -197,7 +197,8 @@ export const dispatchThreadTurn = (input: {
     ...(wrapped.pendingContextHash !== undefined
       ? { pendingContextHash: wrapped.pendingContextHash }
       : {}),
-    pendingNotifiedDelegationIds: wrapped.pendingNotifiedDelegationIds,
+    // The user never sees a bounce turn, so results it carries stay due for a visible one.
+    pendingNotifiedDelegationIds: origin === "bounce" ? [] : wrapped.pendingNotifiedDelegationIds,
     pendingAccessedMemoryIds: wrapped.pendingAccessedMemoryIds,
     ...(input.waitBeforeStart !== undefined ? { waitBeforeStart: input.waitBeforeStart } : {}),
   });

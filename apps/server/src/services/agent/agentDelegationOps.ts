@@ -28,6 +28,7 @@ import { type DelegationRequest, makeAgentDelegationCore } from "./agentDelegati
 import { listActiveDescendants } from "./agentCrew.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
@@ -84,7 +85,9 @@ export const makeAgentDelegationOps = (deps: {
     const delegation = readActiveDelegationByChildThread(db, threadId);
     if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
     const thread = readThreadById(db, threadId);
-    const lastTurn = thread ? readTurnsForThread(db, thread).at(-1) : undefined;
+    const lastTurn = thread
+      ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
+      : undefined;
     if (lastTurn?.status !== "completed") return;
     settleChildDelegationOutcome(db, eventBus, lastTurn, delegation);
     wakeup.delegationLeftActive(delegation.parentThreadId);
@@ -337,10 +340,12 @@ export const makeAgentDelegationOps = (deps: {
       const prompt = [
         `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
         ...(issue.description ? ["", issue.description] : []),
+        ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
       const turn = yield* sendAgentTurn(agentId, {
         prompt,
+        ...issueTurnAttachments(issue),
         ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
       });
       return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;

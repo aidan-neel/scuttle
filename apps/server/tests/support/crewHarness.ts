@@ -109,6 +109,7 @@ export const makeCrewHarness = async () => {
     agent,
     project,
     captain,
+    turns,
     run,
     finish: (key: string) => gate(key).resolve(`${key} report`),
     fail: (key: string) => {

@@ -70,7 +70,7 @@ export const AGENT_RESOURCE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_issue_list",
     title: "List Issues",
     description:
-      "List this agent's Scuttle issues (or every workspace issue with scope: 'workspace'), newest first. The response echoes the `scope` it used (and `agentId` for agent scope). Each issue has key, state, priority, assignee, and a ready `link` such as [SCUT-3](scuttle-issue://<id>); paste the link verbatim when you mention the issue. Pass `issue` (key or id) to read one issue with its `activities`: comments as saved and every state change, including the ones Scuttle makes when a linked worker starts or finishes.",
+      "List this agent's Scuttle issues (or every workspace issue with scope: 'workspace'), newest first. The response echoes the `scope` it used (and `agentId` for agent scope). Each issue has key, state, priority, assignee, and a ready `link` such as [SCUT-3](scuttle-issue://<id>); paste the link verbatim when you mention the issue. Pass `issue` (key or id) to read one issue with its `activities`: comments as saved and every state change, including the ones Scuttle makes when a linked worker starts or finishes. When the issue has images, that read also returns `attachmentFiles` with a local `path` for each one; open the path to see the image.",
     inputSchema: {
       type: "object",
       properties: {
@@ -205,10 +205,12 @@ export const dispatchAgentResourceMcpTool = async (
             unknownIssueMessage(parsed.issue, await run(agents.listDelegations(agentId)), issues),
           );
         }
+        const attachmentFiles = await run(agents.listIssueAttachmentFiles(agentId, target.id));
         return {
           scope: "agent",
           agentId,
           issue: target,
+          ...(attachmentFiles.length > 0 ? { attachmentFiles } : {}),
           activities: await run(agents.listIssueActivities(agentId, target.id)),
         };
       }

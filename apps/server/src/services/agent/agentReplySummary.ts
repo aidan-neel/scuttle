@@ -12,7 +12,7 @@ export const recordAgentReply = (
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
 ): void => {
-  if (turn.status !== "completed") return;
+  if (turn.status !== "completed" || turn.origin === "bounce") return;
   const agent = readAgentByPrimaryThreadId(db, turn.threadId);
   if (!agent) return;
   const reply = (readTurnFinalReport(db, turn.id) ?? turn.assistantMessage).trim();

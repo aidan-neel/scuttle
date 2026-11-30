@@ -9,27 +9,42 @@ import {
   uploadImageAttachment,
 } from "./composerEmbeds.ts";
 
+export interface ScreenedFiles {
+  readonly accepted: ReadonlyArray<File>;
+  readonly error: string | null;
+}
+
+const acceptAnyFile = (files: ReadonlyArray<File>): ScreenedFiles => ({
+  accepted: files,
+  error: null,
+});
+
 export function useComposerFileIngest({
   blobUrlsRef,
   insertEmbeds,
+  screenFiles = acceptAnyFile,
+  uploadImage = uploadImageAttachment,
 }: {
   readonly blobUrlsRef: RefObject<Set<string>>;
   readonly insertEmbeds: (embeds: ReadonlyArray<ComposerEmbed>) => void;
+  readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
+  readonly uploadImage?: typeof uploadImageAttachment;
 }) {
   const [dragging, setDragging] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const dragDepthRef = useRef(0);
 
-  const addFiles = async (files: ReadonlyArray<File>) => {
-    if (files.length === 0) return;
+  const addFiles = async (candidates: ReadonlyArray<File>) => {
+    if (candidates.length === 0) return;
+    const { accepted: files, error: screenError } = screenFiles(candidates);
     const imageCount = files.slice(0, MAX_BATCH_FILES).filter(isImageFile).length;
-    setUploadError(null);
+    setUploadError(screenError);
     if (imageCount > 0) setUploadingCount((n) => n + imageCount);
     try {
-      let firstError: string | null = null;
+      let firstError = screenError;
       const loaded = await loadFileEmbeds(files, {
-        uploadAttachment: uploadImageAttachment,
+        uploadAttachment: uploadImage,
         onError: (message) => {
           firstError ??= message;
         },
