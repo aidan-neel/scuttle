@@ -23,6 +23,8 @@ import { useThreadLocationControls } from "@/components/home/useThreadLocationCo
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
+import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
+import { threadNotices } from "@/components/thread/threadNotices.ts";
 import {
   computeInitialVisibleStart,
   expandVisibleStart,
@@ -269,11 +271,13 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onDismiss={status.location.onDismissSetupFailure}
             />
           )}
-          {submitError !== null && (
-            <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
-              {submitError}
-            </div>
-          )}
+          <ThreadNotices
+            notices={threadNotices({
+              submitError,
+              status: thread.status,
+              lastTurn: turns.at(-1),
+            })}
+          />
           <div>
             <QueuedTurnsTray {...queue.tray} />
             <QuestionPromptPanel

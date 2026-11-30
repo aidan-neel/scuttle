@@ -34,6 +34,8 @@ import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.ts
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
+import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
+import { threadNotices } from "@/components/thread/threadNotices.ts";
 import {
   computeInitialVisibleStart,
   expandVisibleStart,
@@ -305,11 +307,13 @@ function ThreadView({
                 onDismiss={status.location.onDismissSetupFailure}
               />
             )}
-            {submitError && (
-              <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
-                {submitError}
-              </div>
-            )}
+            <ThreadNotices
+              notices={threadNotices({
+                submitError,
+                status: thread.status,
+                lastTurn: turns.at(-1),
+              })}
+            />
             <div>
               <QueuedTurnsTray {...queue.tray} />
               <QuestionPromptPanel
