@@ -10,6 +10,7 @@ import {
   isSpeechModelReady,
   type VoiceSpeechApi,
 } from "@/speech/voiceController.ts";
+import type { VoiceOrigin } from "@/speech/voiceModel.ts";
 import type { VoiceSession, VoiceSessionInput } from "@/speech/voiceSession.ts";
 
 const READY: Extract<SpeechStatus, { supported: true }> = {
@@ -315,11 +316,16 @@ describe("voice controller outcomes", () => {
 
 describe("voice controller microphones", () => {
   const YETI = { kind: "device", id: "yeti", label: "Yeti Nano" } as const;
-  const record = async (microphone: SelectedMicrophone, openedId: string) => {
+  const record = async (
+    microphone: SelectedMicrophone,
+    openedId: string,
+    origin: VoiceOrigin = "inline",
+  ) => {
     const opened: VoiceSessionInput[] = [];
     const result = harness({
       statuses: [READY],
       microphone,
+      settings: { backgroundAutoSend: true },
       session: async (options) => {
         opened.push(options);
         options.onMicrophone({ microphoneId: openedId, lost: false });
@@ -330,7 +336,7 @@ describe("voice controller microphones", () => {
         };
       },
     });
-    await result.controller.start("inline", TARGET);
+    await result.controller.start(origin, TARGET);
     const session = opened[0];
     if (session === undefined) throw new Error("no session was started");
     return { ...result, session };
@@ -372,6 +378,39 @@ describe("voice controller microphones", () => {
     const { phase } = controller.getSnapshot();
     expect(inserted).toEqual(["half a sentence"]);
     expect(phase.kind === "error" && phase.problem.title).toBe("Microphone disconnected");
+  });
+
+  test("keeps a cut-off background draft in the composer instead of auto-sending it", async () => {
+    const { controller, inserted, submits, session } = await record(YETI, "yeti", "background");
+
+    session.onMicrophoneGone();
+    await Bun.sleep(0);
+
+    expect(inserted).toEqual(["half a sentence"]);
+    expect(submits()).toBe(0);
+    expect(controller.getSnapshot().phase).toMatchObject({
+      kind: "error",
+      problem: { detail: "What it heard is in the composer. Connect one to keep dictating." },
+    });
+  });
+
+  test("keeps a cut-off draft in the composer when sending is requested after the disconnect", async () => {
+    const { controller, inserted, submits, session } = await record(YETI, "yeti");
+
+    session.onMicrophoneGone();
+    controller.requestSubmit(TARGET);
+    await Bun.sleep(0);
+
+    expect(inserted).toEqual(["half a sentence"]);
+    expect(submits()).toBe(0);
+  });
+
+  test("auto-sends a background draft that ended normally", async () => {
+    const { controller, submits } = await record(YETI, "yeti", "background");
+
+    await controller.stop();
+
+    expect(submits()).toBe(1);
   });
 
   test("clears the fallback message when dictation ends", async () => {

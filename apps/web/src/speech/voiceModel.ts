@@ -163,7 +163,9 @@ export function shouldAutoSubmitAfterDictation(input: {
   readonly submitRequested: boolean;
   readonly origin: VoiceOrigin;
   readonly backgroundAutoSend: boolean;
+  readonly microphoneGone: boolean;
 }): boolean {
+  if (input.microphoneGone) return false;
   return input.submitRequested || (input.origin === "background" && input.backgroundAutoSend);
 }
 

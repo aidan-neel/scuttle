@@ -241,6 +241,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       submitRequested: submitAfterStop,
       origin,
       backgroundAutoSend: snapshot.settings.backgroundAutoSend,
+      microphoneGone,
     });
     submitAfterStop = false;
     const target = resolveTarget(targetId);

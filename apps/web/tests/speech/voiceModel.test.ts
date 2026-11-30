@@ -162,6 +162,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "inline",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -169,6 +170,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "background",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -176,6 +178,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "inline",
         backgroundAutoSend: true,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -183,6 +186,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "background",
         backgroundAutoSend: true,
+        microphoneGone: false,
       }),
     ).toBe(true);
     expect(
@@ -190,7 +194,21 @@ describe("live state helpers", () => {
         submitRequested: true,
         origin: "inline",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(true);
+  });
+
+  test("never sends a draft cut off by a lost microphone, whoever asked for it", () => {
+    for (const origin of ["inline", "background"] as const) {
+      expect(
+        shouldAutoSubmitAfterDictation({
+          submitRequested: true,
+          origin,
+          backgroundAutoSend: true,
+          microphoneGone: true,
+        }),
+      ).toBe(false);
+    }
   });
 });
