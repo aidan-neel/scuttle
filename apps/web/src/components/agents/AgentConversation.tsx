@@ -101,7 +101,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     });
   };
 
-  const waiting = useWaitingOn(thread, turns);
+  const waiting = useWaitingOn(thread, detail.turns);
   const crewByTurn = groupDelegationsByTurn(
     turns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),

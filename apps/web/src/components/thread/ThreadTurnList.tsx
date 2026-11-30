@@ -244,7 +244,8 @@ export function ThreadTurnList({
     checkpointByTurn = map;
   }
 
-  if (turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0) return null;
+  const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
+  if (empty && !endContent) return null;
 
   return (
     <>
@@ -291,6 +292,7 @@ export function ThreadTurnList({
             </div>
           );
         })}
+        {turns.length === 0 && endContent}
         {unlinked.length > 0 && (
           <div className="flex flex-col gap-3">
             {unlinked.map((viz) => (

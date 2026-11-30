@@ -197,7 +197,7 @@ function ThreadView({
     composerRef,
     onError: setSubmitError,
   });
-  const waiting = useWaitingOn(thread, turns);
+  const waiting = useWaitingOn(thread, detail.turns);
   const rewind = useRewindFlow({ detail, composerRef });
   const sidePane = useThreadSidePane(thread.id);
   const agents = useWorkspaceSelector((s) => s.agents);

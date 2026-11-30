@@ -194,7 +194,7 @@ const probePlacement = async (ctx: ScenarioContext, seed: CrewSeed) =>
       const list = line.closest(${js(`${CREW_LIST}, ${WAITING_LINE}`)});
       const article = list.closest("article[data-turn-id]");
       const content = list.previousElementSibling;
-      const anchor = article?.closest('[style*="min-height"]');
+      const anchor = list.closest('[style*="min-height"]');
       const icon = line.querySelector("a svg");
       const iconBox = icon?.getBoundingClientRect();
       return {
@@ -237,7 +237,11 @@ const crewLinePlacement: Scenario = {
       Number(running.minHeight) > MIN_ANCHOR_PX,
       running,
     );
-    check("The crew line renders inside its turn", running.insideArticle === true, running);
+    check(
+      "The waiting line follows the newest turn instead of sitting inside it",
+      running.insideArticle === false,
+      running,
+    );
     check(
       "The crew line is less than 64px below the message",
       Number(running.gap) >= 0 && Number(running.gap) < MAX_LINE_GAP_PX,
