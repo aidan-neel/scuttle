@@ -239,19 +239,55 @@ export const removeAgents = (
   };
 };
 
+const withLinkStatuses = (
+  delegations: ReadonlyArray<AgentDelegation>,
+  statuses: ReadonlyMap<string, AgentDelegation["status"]>,
+): ReadonlyArray<AgentDelegation> => {
+  let changed = false;
+  const next = delegations.map((delegation) => {
+    const status = statuses.get(delegation.id);
+    if (status === undefined || status === delegation.status) return delegation;
+    changed = true;
+    return { ...delegation, status };
+  });
+  return changed ? next : delegations;
+};
+
+/** Cached delegation lists may predate a reconnect, so each load of the links corrects them. */
 export const delegationLinksLoaded = (
   slice: AgentSlice,
   links: ReadonlyArray<DelegationLink>,
   syncEpoch: number,
-): Pick<AgentSlice, "delegationLinks" | "delegationLinksEpoch"> => ({
-  delegationLinks: mergeDelegationLinks(
+): Pick<
+  AgentSlice,
+  "delegationLinks" | "delegationLinksEpoch" | "threadDelegations" | "agentWork"
+> => {
+  const delegationLinks = mergeDelegationLinks(
     slice.delegationLinks,
     links,
     slice.pushedDelegationIds,
     slice.deletedThreadIds,
-  ),
-  delegationLinksEpoch: syncEpoch,
-});
+  );
+  const statuses = new Map<string, AgentDelegation["status"]>(
+    delegationLinks.map((link) => [link.delegationId, link.status]),
+  );
+  return {
+    delegationLinks,
+    delegationLinksEpoch: syncEpoch,
+    threadDelegations: Object.fromEntries(
+      Object.entries(slice.threadDelegations).map(([threadId, delegations]) => [
+        threadId,
+        withLinkStatuses(delegations, statuses),
+      ]),
+    ),
+    agentWork: Object.fromEntries(
+      Object.entries(slice.agentWork).map(([agentId, work]) => {
+        const delegations = withLinkStatuses(work.delegations, statuses);
+        return [agentId, delegations === work.delegations ? work : { ...work, delegations }];
+      }),
+    ),
+  };
+};
 
 export const threadDelegationsLoaded = (
   slice: AgentSlice,
