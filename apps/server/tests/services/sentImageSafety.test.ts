@@ -12,7 +12,9 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as AttachmentService from "../../src/services/AttachmentService.ts";
+import * as DesignCanvasService from "../../src/services/DesignCanvasService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
+import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { insertTurnRow, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
@@ -177,5 +179,110 @@ describe("images a message shows", () => {
 
     expect(onDisk(shown.id)).toBe(true);
     expect(onDisk(unused.id)).toBe(false);
+  });
+
+  const designFile = (projectId: ProjectId) =>
+    Effect.gen(function* () {
+      const design = yield* DesignCanvasService.DesignCanvasService;
+      const file = yield* design.createFile({ name: "Board", projectId });
+      return { design, fileId: file.file.id };
+    });
+
+  const holders: ReadonlyArray<
+    readonly [string, (url: string, ids: Awaited<ReturnType<typeof agent>>) => Promise<unknown>]
+  > = [
+    [
+      "a design artboard background",
+      (url, { projectId }) =>
+        run(
+          Effect.gen(function* () {
+            const { design, fileId } = yield* designFile(projectId);
+            yield* design.createArtboard(fileId, { name: "Hero", background: `url(${url})` });
+          }),
+        ),
+    ],
+    [
+      "a design token",
+      (url, { projectId }) =>
+        run(
+          Effect.gen(function* () {
+            const { design, fileId } = yield* designFile(projectId);
+            yield* design.upsertTokens(fileId, {
+              tokens: [{ name: "--hero", value: `url(${url})` }],
+            });
+          }),
+        ),
+    ],
+    [
+      "a design comment",
+      (url, { projectId }) =>
+        run(
+          Effect.gen(function* () {
+            const { design, fileId } = yield* designFile(projectId);
+            const artboard = yield* design.createArtboard(fileId, { name: "Noted" });
+            yield* design.createComment(fileId, {
+              artboardId: artboard.id,
+              x: 0,
+              y: 0,
+              body: `Match ![this](${url})`,
+            });
+          }),
+        ),
+    ],
+    [
+      "an agent memory",
+      (url, { agentId }) =>
+        run(
+          Effect.flatMap(AgentService.AgentService, (agents) =>
+            agents.createMemory(agentId, {
+              category: "convention",
+              title: "Logo",
+              content: `Use ![logo](${url})`,
+            }),
+          ),
+        ),
+    ],
+    [
+      "an agent's instructions",
+      (url, { agentId }) =>
+        run(
+          Effect.flatMap(AgentService.AgentService, (agents) =>
+            agents.update(agentId, { instructionsMd: `Style guide: ![guide](${url})` }),
+          ),
+        ),
+    ],
+    [
+      "a scheduled prompt",
+      (url, { projectId }) =>
+        run(
+          Effect.flatMap(ScheduledTaskService.ScheduledTaskService, (tasks) =>
+            tasks.create({
+              projectId,
+              name: "Compare",
+              prompt: `Compare with ![ref](${url})`,
+              cronExpression: "0 9 * * *",
+              enabled: false,
+              modelSelection: { providerId: "claude", providerKind: "claude", model: "x" },
+            }),
+          ),
+        ),
+    ],
+    [
+      "a reply that spells its id in capitals",
+      async (url, { threadId }) => {
+        reply = `![shout](${url.replace(/[0-9a-f-]{36}/, (id) => id.toUpperCase())})`;
+        await send(threadId, "quote-in-capitals");
+        await settledReply(threadId, "quote-in-capitals");
+      },
+    ],
+  ];
+
+  it.each(holders)("cannot discard an image that %s links", async (label, hold) => {
+    const ids = await agent();
+    const image = await upload(label);
+    await hold(image.url, ids);
+
+    expect(await discard(image.id)).toContain("can't be discarded");
+    expect(onDisk(image.id)).toBe(true);
   });
 });

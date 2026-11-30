@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-// Every column that can name an attachment: lists of stored ids, and text that links or paths to the file.
+// Columns that can keep an attachment in use: lists of stored ids, and written text that links or paths to the file.
 const REFERENCE_COLUMNS = [
   [
     "turns",
@@ -17,7 +17,12 @@ const REFERENCE_COLUMNS = [
   ["agent_issue_activities", ["body"]],
   ["agent_delegations", ["brief", "result_summary"]],
   ["agent_delegation_questions", ["question", "context", "answer"]],
-  ["design_artboards", ["html", "css"]],
+  ["design_artboards", ["html", "css", "background"]],
+  ["design_tokens", ["value"]],
+  ["design_comments", ["body"]],
+  ["agent_memories", ["content"]],
+  ["agents", ["instructions_md"]],
+  ["scheduled_tasks", ["prompt"]],
 ] as const;
 
 export const listProjectIssueAttachmentIds = (
@@ -40,7 +45,7 @@ export const isAttachmentReferenced = (db: Database, id: string): boolean =>
       db
         .query<{ readonly present: number }, [string]>(
           `SELECT 1 AS present FROM ${table}
-           WHERE ${columns.map((column) => `instr(${column}, ?1) > 0`).join(" OR ")} LIMIT 1`,
+           WHERE ${columns.map((column) => `${column} LIKE '%' || ?1 || '%'`).join(" OR ")} LIMIT 1`,
         )
         .get(id) !== null,
   );
