@@ -264,6 +264,7 @@ export const makeAgentBounceDispatcher = (deps: {
     settleParentTurnQuestion,
   } = deps;
   const pumpingThreads = new Set<ThreadId>();
+  const pendingRetries = new Set<ThreadId>();
 
   const hasActiveParentTurnForThread = (parentThreadId: ThreadId): boolean => {
     for (const entry of activeParentTurns.values()) {
@@ -383,10 +384,17 @@ export const makeAgentBounceDispatcher = (deps: {
         repump = true;
       }
     }
-    if (repump) {
-      // The parent can stay busy after its turn row settles, so a retry waits instead of spinning.
-      setTimeout(() => triggerPump(parentThreadId), BUSY_PARENT_RETRY_MS);
-    }
+    if (repump) retryPump(parentThreadId);
+  };
+
+  // The parent can stay busy after its turn row settles, so a retry waits instead of spinning.
+  const retryPump = (parentThreadId: ThreadId) => {
+    if (pendingRetries.has(parentThreadId)) return;
+    pendingRetries.add(parentThreadId);
+    setTimeout(() => {
+      pendingRetries.delete(parentThreadId);
+      triggerPump(parentThreadId);
+    }, BUSY_PARENT_RETRY_MS);
   };
 
   const triggerPump = (parentThreadId: ThreadId) => {
