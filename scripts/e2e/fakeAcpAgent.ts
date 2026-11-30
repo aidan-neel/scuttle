@@ -69,6 +69,10 @@ const runAgent = () => {
       if (!current.cancelled && tick % 4 === 3) chunk(sessionId, `tick ${(tick + 1) / 4} `);
     }
     if (active === current) active = null;
+    if (text.includes("[fail]")) {
+      write({ id, error: { code: -32000, message: "Scripted failure" } });
+      return;
+    }
     write({
       id,
       result: {

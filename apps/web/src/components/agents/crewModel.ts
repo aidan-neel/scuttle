@@ -5,6 +5,7 @@ import type {
   ThreadRuntime,
   ThreadTurn,
 } from "@scuttle/contracts";
+import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatElapsedSeconds } from "@/lib/format.ts";
 
 type CrewSource = Pick<AgentDelegation, "key" | "title">;
@@ -73,8 +74,6 @@ const parseMs = (iso: string | undefined): number | null => {
   return Number.isFinite(ms) ? ms : null;
 };
 
-const isActive = (d: AgentDelegation) => d.status === "running" || d.status === "waiting_parent";
-
 const terminalVerb = (group: ReadonlyArray<AgentDelegation>): CrewLineVerb => {
   if (group.every((d) => d.status === "failed")) return "failed";
   if (group.every((d) => d.status === "canceled")) return "canceled";
@@ -104,7 +103,7 @@ export const buildCrewLifecycleLines = (
     (a, b) => (parseMs(a.createdAt) ?? 0) - (parseMs(b.createdAt) ?? 0),
   );
   const lines: Array<CrewLifecycleLine> = [];
-  const terminal = sorted.filter((d) => !isActive(d));
+  const terminal = sorted.filter((d) => !isDelegationActive(d));
   if (terminal.length > 0) {
     const verb = terminalVerb(terminal);
     lines.push({

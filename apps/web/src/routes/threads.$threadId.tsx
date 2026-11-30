@@ -50,6 +50,11 @@ import {
 } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
+import {
+  useWaitingOn,
+  WaitingAnnouncement,
+  WaitingLine,
+} from "@/components/thread/WaitingLine.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -190,6 +195,7 @@ function ThreadView({
     composerRef,
     onError: setSubmitError,
   });
+  const waiting = useWaitingOn(thread, turns);
   const rewind = useRewindFlow({ detail, composerRef });
   const sidePane = useThreadSidePane(thread.id);
   const agents = useWorkspaceSelector((s) => s.agents);
@@ -299,7 +305,7 @@ function ThreadView({
               {crewDelegation !== undefined && (
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}
-              <ThreadDelegationsBar threadId={thread.id} />
+              <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
               <ThreadTurnList
                 turns={turns}
                 threadId={thread.id}
@@ -313,8 +319,14 @@ function ThreadView({
                 onRewind={isRunning ? undefined : rewind.requestRewind}
                 hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                 agentPromptAuthor={crewParent?.name}
+                renderAfterTurn={(turnId) =>
+                  waiting !== null && turnId === turns.at(-1)?.id ? (
+                    <WaitingLine waiting={waiting} />
+                  ) : null
+                }
                 onRespondApproval={respondApproval}
               />
+              <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
           </div>
           <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />

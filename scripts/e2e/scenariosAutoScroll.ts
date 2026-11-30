@@ -11,6 +11,7 @@ import {
 } from "./scenarioKit.ts";
 import {
   CREW_LIST,
+  WAITING_LINE,
   type CrewSeed,
   delegateFromCaptain,
   settleCrew,
@@ -64,7 +65,7 @@ const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
 const crewLine = (seed: CrewSeed) =>
-  `document.querySelector(${js(`${CREW_LIST} a[href="/threads/${seed.childThreadId}"]`)})?.closest('[role="listitem"]')`;
+  `document.querySelector(${js(`:is(${CREW_LIST}, ${WAITING_LINE}) a[href="/threads/${seed.childThreadId}"]`)})?.closest(${js(`[role="listitem"], ${WAITING_LINE}`)})`;
 
 const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
@@ -169,8 +170,8 @@ const steerAutoScroll: Scenario = {
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
     await reachesBottom(
       ctx,
-      `"${seed.key} running" auto-scrolls into view`,
-      `${inView(crewLine(seed))} && ${crewLine(seed)}.textContent.includes("running")`,
+      `"Waiting on ${seed.key}" auto-scrolls into view`,
+      `${inView(crewLine(seed))} && ${crewLine(seed)}.textContent.includes("Waiting on")`,
     );
     const running = await scrollState(ctx);
     check(
@@ -190,7 +191,7 @@ const probePlacement = async (ctx: ScenarioContext, seed: CrewSeed) =>
   asRecord(
     await ctx.page.eval(`(() => {
       const line = ${crewLine(seed)};
-      const list = line.closest(${js(CREW_LIST)});
+      const list = line.closest(${js(`${CREW_LIST}, ${WAITING_LINE}`)});
       const article = list.closest("article[data-turn-id]");
       const content = list.previousElementSibling;
       const anchor = article?.closest('[style*="min-height"]');
@@ -248,18 +249,6 @@ const crewLinePlacement: Scenario = {
       running,
     );
     check("The crew line is in view", (await page.eval(inView(crewLine(seed)))) === true);
-    const size = Array.isArray(running.iconSize) ? running.iconSize.map(Number) : [];
-    check(
-      "The crew link icon is a stroked outline circle between 12 and 14px",
-      size.length === 2 &&
-        size.every((side) => side >= 12 && side <= 14) &&
-        running.iconFill === "none" &&
-        running.iconStroke === "currentColor" &&
-        Array.isArray(running.iconPaths) &&
-        running.iconPaths.length === 1 &&
-        String(running.iconPaths[0]).replaceAll(" ", "").includes("a9"),
-      running,
-    );
     await ctx.shot("running");
 
     await settleCrew(ctx, seed);
@@ -268,6 +257,18 @@ const crewLinePlacement: Scenario = {
     check(
       "The finished line keeps its place under the message",
       Number(finished.gap) >= 0 && Number(finished.gap) < MAX_LINE_GAP_PX,
+      finished,
+    );
+    const size = Array.isArray(finished.iconSize) ? finished.iconSize.map(Number) : [];
+    check(
+      "The crew link icon is a stroked outline circle between 12 and 14px",
+      size.length === 2 &&
+        size.every((side) => side >= 12 && side <= 14) &&
+        finished.iconFill === "none" &&
+        finished.iconStroke === "currentColor" &&
+        Array.isArray(finished.iconPaths) &&
+        finished.iconPaths.length === 1 &&
+        String(finished.iconPaths[0]).replaceAll(" ", "").includes("a9"),
       finished,
     );
     const wake = asRecord(

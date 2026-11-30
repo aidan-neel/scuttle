@@ -33,6 +33,11 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import {
+  useWaitingOn,
+  WaitingAnnouncement,
+  WaitingLine,
+} from "@/components/thread/WaitingLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { easeOut } from "@/lib/motion.ts";
@@ -94,6 +99,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     });
   };
 
+  const waiting = useWaitingOn(thread, turns);
   const crewByTurn = groupDelegationsByTurn(
     turns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
@@ -252,12 +258,24 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onRewind={isRunning ? undefined : rewind.requestRewind}
               renderAfterTurn={(turnId) => {
                 const crew = crewByTurn.get(turnId);
-                return crew === undefined ? null : (
-                  <CrewLifecycleLines delegations={crew} className="pt-1" />
+                const isWaiting = waiting !== null && turnId === turns.at(-1)?.id;
+                if (crew === undefined && !isWaiting) return null;
+                return (
+                  <>
+                    {crew !== undefined && (
+                      <CrewLifecycleLines
+                        delegations={crew}
+                        hideActive={waiting !== null}
+                        className="pt-1"
+                      />
+                    )}
+                    {isWaiting && <WaitingLine waiting={waiting} />}
+                  </>
                 );
               }}
               onRespondApproval={respondApproval}
             />
+            <WaitingAnnouncement key={thread.id} waiting={waiting} />
           </div>
         </div>
         <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
