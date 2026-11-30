@@ -1,6 +1,7 @@
 import { ArrowLeft as ArrowLeftIcon } from "@mynaui/icons-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { useLeaveSettings } from "@/components/shell/settingsNavigation.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import {
   HorizontalSlidingIndicator,
@@ -74,15 +75,17 @@ const revealInline = (node: HTMLAnchorElement | null) => {
 };
 
 export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
+  const leaveSettings = useLeaveSettings();
   return (
     <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 py-2 md:hidden">
-      <Link
-        to="/"
-        className="flex h-8 w-full items-center gap-2 rounded-row px-2 text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+      <button
+        type="button"
+        onClick={leaveSettings}
+        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
         <span>Settings</span>
-      </Link>
+      </button>
       <nav
         aria-label="Settings"
         className="scrollbar-none relative flex gap-1 overflow-x-auto px-0.5 pb-0.5"

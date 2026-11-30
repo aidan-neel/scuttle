@@ -66,8 +66,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "composer",
           "default model",
           "notifications",
-          "sound",
-          "chime",
           "alert",
         ],
       },

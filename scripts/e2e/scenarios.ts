@@ -15,6 +15,7 @@ import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
 import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
+import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
@@ -43,6 +44,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...PANEL_SCENARIOS,
   ...PANEL_LAYOUT_SCENARIOS,
   ...RUN_STATE_SCENARIOS,
+  ...SETTINGS_RETURN_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
