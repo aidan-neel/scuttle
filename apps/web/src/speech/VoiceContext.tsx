@@ -8,12 +8,10 @@ import {
 } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { refreshMicrophones, selectedMicrophone, useMicrophoneInventory } from "./microphones.ts";
 import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.ts";
-import {
-  createVoiceController,
-  type VoiceController,
-  type VoiceSnapshot,
-} from "./voiceController.ts";
+import { createVoiceController, type VoiceController } from "./voiceController.ts";
+import type { VoiceSnapshot } from "./voiceSnapshot.ts";
 import { primeVoiceAudio } from "./voiceSounds.ts";
 
 export const IS_MAC =
@@ -33,11 +31,14 @@ const createAppVoiceController = () =>
       navigator.clipboard === undefined
         ? Promise.reject(new Error("Clipboard is unavailable."))
         : navigator.clipboard.writeText(text),
+    selectedMicrophone,
+    refreshMicrophones,
   });
 
 export function VoiceProvider({ children }: { readonly children: ReactNode }) {
   const [controller] = useState(createAppVoiceController);
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  useMicrophoneInventory();
   const skills = useWorkspaceSelector((state) => state.skills);
   const projectId = useWorkspaceSelector((state) => state.selectedProjectId);
   const projectName = useWorkspaceSelector(

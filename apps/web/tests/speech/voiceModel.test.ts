@@ -10,6 +10,7 @@ import {
   isChordRelease,
   joinDictation,
   LEVEL_HISTORY,
+  problem,
   pushLevel,
   shortcutDownDecision,
   shortcutUpDecision,
@@ -127,7 +128,7 @@ describe("live state helpers", () => {
   test("maps phases to HUD states with level, preview, and error detail", () => {
     const live = { ...EMPTY_LIVE, level: 0.4, elapsedMs: 1_200, preview: "hello" };
     expect(
-      hudState({ kind: "recording", origin: "background", targetId: null, startedAt: 0 }, live),
+      hudState({ kind: "recording", origin: "background", targetId: null, microphone: null }, live),
     ).toEqual({
       phase: "recording",
       level: 0.4,
@@ -135,7 +136,7 @@ describe("live state helpers", () => {
       preview: "hello",
     });
     expect(
-      hudState({ kind: "error", message: "No mic", action: null, targetId: null }, live),
+      hudState({ kind: "error", problem: problem("No mic", "Connect one."), targetId: null }, live),
     ).toEqual({
       phase: "error",
       detail: "No mic",

@@ -1,0 +1,150 @@
+import * as Schema from "effect/Schema";
+
+export const DEFAULT_MICROPHONE_ID = "default";
+const ALIAS_IDS: ReadonlySet<string> = new Set([DEFAULT_MICROPHONE_ID, "communications"]);
+
+export const MicrophoneChoice = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("default") }),
+  Schema.Struct({ kind: Schema.Literal("device"), id: Schema.String, label: Schema.String }),
+]);
+export type MicrophoneChoice = typeof MicrophoneChoice.Type;
+
+export interface Microphone {
+  readonly id: string;
+  readonly label: string;
+}
+
+export type MicrophoneAccess = "granted" | "prompt" | "denied" | "unsupported";
+
+export interface MicrophoneInventory {
+  readonly access: MicrophoneAccess;
+  readonly connected: boolean;
+  readonly devices: ReadonlyArray<Microphone>;
+  readonly defaultLabel: string | null;
+}
+
+export const NO_MICROPHONES: MicrophoneInventory = {
+  access: "unsupported",
+  connected: false,
+  devices: [],
+  defaultLabel: null,
+};
+
+export type SelectedMicrophone =
+  | { readonly kind: "default"; readonly label: string | null }
+  | { readonly kind: "device"; readonly id: string; readonly label: string }
+  | { readonly kind: "missing"; readonly label: string };
+
+export type MediaInput = Pick<MediaDeviceInfo, "kind" | "deviceId" | "groupId" | "label">;
+
+const numberDuplicates = (devices: ReadonlyArray<Microphone>): ReadonlyArray<Microphone> => {
+  const seen = new Map<string, number>();
+  return devices.map((device) => {
+    const count = (seen.get(device.label) ?? 0) + 1;
+    seen.set(device.label, count);
+    return count === 1 ? device : { ...device, label: `${device.label} ${count}` };
+  });
+};
+
+const findDefaultLabel = (
+  inputs: ReadonlyArray<MediaInput>,
+  devices: ReadonlyArray<Microphone>,
+): string | null => {
+  if (devices.length === 1) return devices[0]?.label ?? null;
+  const alias = inputs.find((input) => input.deviceId === DEFAULT_MICROPHONE_ID);
+  if (alias === undefined || alias.groupId === "") return null;
+  const target = inputs.find(
+    (input) => input.groupId === alias.groupId && !ALIAS_IDS.has(input.deviceId),
+  );
+  return devices.find((device) => device.id === target?.deviceId)?.label ?? null;
+};
+
+export function readInventory(
+  media: ReadonlyArray<MediaInput>,
+  permission: PermissionState | null,
+): MicrophoneInventory {
+  const inputs = media.filter((entry) => entry.kind === "audioinput");
+  const named = inputs.some((input) => input.deviceId !== "" && input.label !== "");
+  const granted = named || (permission === "granted" && inputs.length === 0);
+  const access = permission === "denied" ? "denied" : granted ? "granted" : "prompt";
+  const physical = inputs.filter(
+    (input) => input.deviceId !== "" && !ALIAS_IDS.has(input.deviceId),
+  );
+  const devices =
+    access === "granted"
+      ? numberDuplicates(
+          physical.map((input, index) => ({
+            id: input.deviceId,
+            label: input.label || `Microphone ${index + 1}`,
+          })),
+        )
+      : [];
+  return {
+    access,
+    connected: inputs.length > 0,
+    devices,
+    defaultLabel: findDefaultLabel(inputs, devices),
+  };
+}
+
+export function selectMicrophone(input: {
+  readonly choice: MicrophoneChoice | null;
+  readonly legacyId: string;
+  readonly inventory: MicrophoneInventory;
+}): SelectedMicrophone {
+  const { choice, inventory } = input;
+  const byId = (id: string) => inventory.devices.find((device) => device.id === id);
+  const fallback = { kind: "default", label: inventory.defaultLabel } as const;
+  if (choice === null) {
+    const legacy = byId(input.legacyId);
+    return legacy === undefined ? fallback : { kind: "device", ...legacy };
+  }
+  if (choice.kind === "default") return fallback;
+  if (inventory.access !== "granted") return choice;
+  const sameLabel = inventory.devices.filter((device) => device.label === choice.label);
+  const match = byId(choice.id) ?? (sameLabel.length === 1 ? sameLabel[0] : undefined);
+  return match === undefined
+    ? { kind: "missing", label: choice.label }
+    : { kind: "device", ...match };
+}
+
+export const captureIdOf = (selected: SelectedMicrophone): string =>
+  selected.kind === "device" ? selected.id : DEFAULT_MICROPHONE_ID;
+
+export const SYSTEM_DEFAULT = "System default";
+
+export const microphoneName = (selected: SelectedMicrophone): string =>
+  selected.kind === "default" ? (selected.label ?? SYSTEM_DEFAULT) : selected.label;
+
+export const choiceFor = (id: string, inventory: MicrophoneInventory): MicrophoneChoice | null => {
+  if (id === DEFAULT_MICROPHONE_ID) return { kind: "default" };
+  const device = inventory.devices.find((entry) => entry.id === id);
+  return device === undefined ? null : { kind: "device", ...device };
+};
+
+export interface MicrophoneFallback {
+  readonly wanted: string | null;
+  readonly lost: boolean;
+}
+
+export function fallbackFor(
+  wanted: SelectedMicrophone,
+  opened: { readonly microphoneId: string; readonly lost: boolean },
+): MicrophoneFallback | null {
+  if (opened.lost) {
+    return { wanted: wanted.kind === "device" ? wanted.label : null, lost: true };
+  }
+  const onWanted = wanted.kind !== "missing" && opened.microphoneId === captureIdOf(wanted);
+  return onWanted ? null : { wanted: wanted.label, lost: false };
+}
+
+export function describeFallback(
+  fallback: MicrophoneFallback,
+  defaultLabel: string | null,
+): { readonly title: string; readonly detail: string } {
+  const wanted = fallback.wanted ?? "The microphone";
+  return {
+    title: fallback.lost ? `${wanted} disconnected` : `${wanted} isn’t available`,
+    detail: `Listening on ${defaultLabel ?? "the system default"} instead.`,
+  };
+}

@@ -43,7 +43,8 @@ export function useVoiceShortcuts(
         return;
       }
       const phase = controller.getSnapshot().phase;
-      if (event.key === "Escape" && isActivePhase(phase)) {
+      const inMenu = event.target instanceof Element && event.target.closest('[role="menu"]');
+      if (event.key === "Escape" && isActivePhase(phase) && !inMenu) {
         event.preventDefault();
         event.stopPropagation();
         controller.cancel();

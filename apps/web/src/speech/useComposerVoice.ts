@@ -82,6 +82,8 @@ export function useComposerVoice(input: {
     };
   }, [controller, editorRef, targetId]);
 
+  const focusEditor = () => editorRef.current?.focus();
+
   const phase = voice?.snapshot.phase ?? null;
   const mine =
     phase !== null &&
@@ -91,7 +93,8 @@ export function useComposerVoice(input: {
   return {
     targetId,
     voice,
-    showPill: mine,
+    focusEditor,
+    mine,
     dictating: mine && phase !== null && isActivePhase(phase),
     interceptSubmit: () => controller?.requestSubmit(targetId) ?? false,
   };

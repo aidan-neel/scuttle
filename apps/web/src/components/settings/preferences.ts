@@ -17,6 +17,7 @@ import {
   type ThemeDefinition,
   ThemeId,
 } from "@/lib/themes.ts";
+import { MicrophoneChoice } from "@/speech/microphoneModel.ts";
 
 const STORAGE_KEY = "scuttle.preferences.v1";
 const CHANGE_EVENT = "scuttle:preferences-changed";
@@ -30,6 +31,7 @@ export type ActiveTurnDispatch = typeof ActiveTurnDispatch.Type;
 const StoredPreferences = Schema.Struct({
   enterBehavior: Schema.optionalKey(EnterBehavior),
   activeTurnDispatch: Schema.optionalKey(ActiveTurnDispatch),
+  microphone: Schema.optionalKey(Schema.NullOr(MicrophoneChoice)),
   ditherBackground: Schema.optionalKey(Schema.Boolean),
   theme: Schema.optionalKey(ThemeId),
   sansFont: Schema.optionalKey(SansFontId),
@@ -44,6 +46,7 @@ const StoredPreferences = Schema.Struct({
 export interface Preferences {
   readonly enterBehavior: EnterBehavior;
   readonly activeTurnDispatch: ActiveTurnDispatch;
+  readonly microphone: MicrophoneChoice | null;
   readonly ditherBackground: boolean;
   readonly theme: ThemeId;
   readonly sansFont: SansFontId;
@@ -58,6 +61,7 @@ export interface Preferences {
 const DEFAULTS: Preferences = {
   enterBehavior: "enter",
   activeTurnDispatch: "steer",
+  microphone: null,
   ditherBackground: true,
   theme: DEFAULT_THEME_ID,
   sansFont: DEFAULT_SANS_FONT,

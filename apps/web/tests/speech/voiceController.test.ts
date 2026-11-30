@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SPEECH_SETTINGS, type SpeechStatus } from "@scuttle/contracts";
+import {
+  DEFAULT_SPEECH_SETTINGS,
+  type SpeechSettings,
+  type SpeechStatus,
+} from "@scuttle/contracts";
+import type { SelectedMicrophone } from "@/speech/microphoneModel.ts";
 import {
   createVoiceController,
   isSpeechModelReady,
@@ -30,18 +35,25 @@ const TARGET = "composer";
 function harness(input: {
   readonly statuses: ReadonlyArray<SpeechStatus>;
   readonly session?: (options: VoiceSessionInput) => Promise<VoiceSession>;
+  readonly microphone?: SelectedMicrophone;
+  readonly settings?: Partial<SpeechSettings>;
   readonly prepare?: () => Promise<void>;
 }) {
   const statuses = [...input.statuses];
   let current = statuses[0] ?? READY;
   let sessionsStarted = 0;
+  let submitted = 0;
   const inserted: string[] = [];
   const api: VoiceSpeechApi = {
     getStatus: async () => {
       current = statuses.shift() ?? current;
       return current;
     },
-    getSettings: async () => ({ ...DEFAULT_SPEECH_SETTINGS, soundCuesEnabled: false }),
+    getSettings: async () => ({
+      ...DEFAULT_SPEECH_SETTINGS,
+      soundCuesEnabled: false,
+      ...input.settings,
+    }),
     prepare: input.prepare ?? (async () => undefined),
     updateSettings: async () => DEFAULT_SPEECH_SETTINGS,
     getProjectDictionary: async (projectId) => ({ projectId, words: [] }),
@@ -51,21 +63,29 @@ function harness(input: {
     hasFocus: () => true,
     setHud: () => undefined,
     copyText: async () => undefined,
+    selectedMicrophone: () => input.microphone ?? { kind: "default", label: null },
+    refreshMicrophones: async () => undefined,
     speechApi: async () => api,
     startSession: async (options) => {
       sessionsStarted += 1;
       return input.session
         ? input.session(options)
-        : { finish: async () => "hello", cancel: () => undefined };
+        : {
+            finish: async () => "hello",
+            cancel: () => undefined,
+            switchMicrophone: async () => undefined,
+          };
     },
   });
   controller.registerTarget({
     id: TARGET,
     root: () => null,
     insert: (text) => inserted.push(text),
-    submit: () => undefined,
+    submit: () => {
+      submitted += 1;
+    },
   });
-  return { controller, inserted, sessionsStarted: () => sessionsStarted };
+  return { controller, inserted, submits: () => submitted, sessionsStarted: () => sessionsStarted };
 }
 
 describe("isSpeechModelReady", () => {
@@ -121,7 +141,7 @@ describe("voice controller model readiness gate", () => {
 
     const { phase, setupOpen } = controller.getSnapshot();
     expect(setupOpen).toBe(false);
-    expect(phase.kind === "error" && phase.message).toBe("No speech here.");
+    expect(phase.kind === "error" && phase.problem.detail).toBe("No speech here.");
   });
 
   test("opens setup when starting the session fails and the model is now missing", async () => {
@@ -158,6 +178,7 @@ describe("voice controller model readiness gate", () => {
       session: async () => ({
         finish: () => Promise.reject(new Error("model missing")),
         cancel: () => undefined,
+        switchMicrophone: async () => undefined,
       }),
     });
     await controller.refresh();
@@ -181,6 +202,7 @@ describe("voice controller model readiness gate", () => {
         cancel: () => {
           cancelled += 1;
         },
+        switchMicrophone: async () => undefined,
       }),
     });
     await controller.refresh();
@@ -204,5 +226,149 @@ describe("voice controller model readiness gate", () => {
 
     expect(sessionsStarted()).toBe(0);
     expect(controller.getSnapshot().setupOpen).toBe(false);
+  });
+});
+
+describe("voice controller outcomes", () => {
+  const silent = async () => ({
+    finish: async () => "  ",
+    cancel: () => undefined,
+    switchMicrophone: async () => undefined,
+  });
+  const problemOf = (controller: ReturnType<typeof harness>["controller"]) => {
+    const { phase } = controller.getSnapshot();
+    return phase.kind === "error" ? phase : null;
+  };
+
+  test("says no speech was detected, on the composer that dictated, when the transcript is blank", async () => {
+    const { controller, inserted } = harness({ statuses: [READY], session: silent });
+
+    await controller.start("inline", TARGET);
+    await controller.stop();
+
+    expect(inserted).toEqual([]);
+    expect(problemOf(controller)?.targetId).toBe(TARGET);
+    expect(problemOf(controller)?.problem).toMatchObject({
+      title: "No speech detected",
+      tone: "neutral",
+      retry: true,
+    });
+  });
+
+  test("sends the draft once when sending was requested but nothing was heard", async () => {
+    const { controller, submits } = harness({ statuses: [READY], session: silent });
+
+    await controller.start("inline", TARGET);
+    controller.requestSubmit(TARGET);
+    await Bun.sleep(0);
+
+    expect(submits()).toBe(1);
+    expect(problemOf(controller)?.problem.title).toBe("No speech detected");
+  });
+
+  test("does not auto-send a background draft when nothing was heard", async () => {
+    const { controller, submits } = harness({
+      statuses: [READY],
+      session: silent,
+      settings: { backgroundAutoSend: true },
+    });
+
+    await controller.start("background", TARGET);
+    await controller.stop();
+
+    expect(submits()).toBe(0);
+  });
+
+  test("retries on the same composer after a problem", async () => {
+    const { controller, sessionsStarted } = harness({ statuses: [READY], session: silent });
+    await controller.start("inline", TARGET);
+    await controller.stop();
+
+    await controller.retry();
+
+    expect(sessionsStarted()).toBe(2);
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", targetId: TARGET });
+  });
+
+  test("reports why when dictation is canceled or inserted", async () => {
+    const { controller } = harness({ statuses: [READY] });
+    await controller.start("inline", TARGET);
+    controller.cancel();
+    expect(controller.getSnapshot().outcome).toBe("canceled");
+
+    await controller.start("inline", TARGET);
+    expect(controller.getSnapshot().outcome).toBeNull();
+    await controller.stop();
+    expect(controller.getSnapshot().outcome).toBe("inserted");
+  });
+});
+
+describe("voice controller microphones", () => {
+  const YETI = { kind: "device", id: "yeti", label: "Yeti Nano" } as const;
+  const record = async (microphone: SelectedMicrophone, openedId: string) => {
+    const opened: VoiceSessionInput[] = [];
+    const result = harness({
+      statuses: [READY],
+      microphone,
+      session: async (options) => {
+        opened.push(options);
+        options.onMicrophone({ microphoneId: openedId, lost: false });
+        return {
+          finish: async () => "half a sentence",
+          cancel: () => undefined,
+          switchMicrophone: async () => undefined,
+        };
+      },
+    });
+    await result.controller.start("inline", TARGET);
+    const session = opened[0];
+    if (session === undefined) throw new Error("no session was started");
+    return { ...result, session };
+  };
+
+  test("records with the chosen microphone and names it", async () => {
+    const { controller, session } = await record(YETI, "yeti");
+
+    expect(session.microphoneId).toBe("yeti");
+    expect(controller.getSnapshot().phase).toMatchObject({ microphone: "Yeti Nano" });
+    expect(controller.getSnapshot().fallback).toBeNull();
+  });
+
+  test("falls back and says so when the chosen microphone is missing", async () => {
+    const { controller, session } = await record(
+      { kind: "missing", label: "Yeti Nano" },
+      "default",
+    );
+
+    expect(session.microphoneId).toBe("default");
+    expect(controller.getSnapshot().fallback).toEqual({ wanted: "Yeti Nano", lost: false });
+  });
+
+  test("keeps recording and says so when the microphone is unplugged and another takes over", async () => {
+    const { controller, session } = await record(YETI, "yeti");
+
+    session.onMicrophone({ microphoneId: "default", lost: true });
+
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", microphone: null });
+    expect(controller.getSnapshot().fallback).toEqual({ wanted: "Yeti Nano", lost: true });
+  });
+
+  test("inserts what it heard and reports the disconnect when no microphone is left", async () => {
+    const { controller, inserted, session } = await record(YETI, "yeti");
+
+    session.onMicrophoneGone();
+    await Bun.sleep(0);
+
+    const { phase } = controller.getSnapshot();
+    expect(inserted).toEqual(["half a sentence"]);
+    expect(phase.kind === "error" && phase.problem.title).toBe("Microphone disconnected");
+  });
+
+  test("clears the fallback message when dictation ends", async () => {
+    const { controller } = await record({ kind: "missing", label: "Yeti Nano" }, "default");
+
+    await controller.stop();
+
+    expect(controller.getSnapshot().fallback).toBeNull();
   });
 });

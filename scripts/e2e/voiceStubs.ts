@@ -42,6 +42,8 @@ const STATUS = {
  */
 export const stubVoice = (page: Page) =>
   page.addInitScript(`(() => {
+    const microphonePermission = new EventTarget();
+    Object.defineProperty(microphonePermission, "state", { get: () => window.__voice.permission });
     const voice = (window.__voice = {
       devices: ${JSON.stringify([DEFAULT_YETI, YETI, HEADSET])},
       permission: "granted",
@@ -61,6 +63,7 @@ export const stubVoice = (page: Page) =>
       },
       answer(permission) {
         this.permission = permission;
+        microphonePermission.dispatchEvent(new Event("change"));
         this.prompt?.();
       },
     });
@@ -98,7 +101,7 @@ export const stubVoice = (page: Page) =>
     };
     const realQuery = navigator.permissions.query.bind(navigator.permissions);
     navigator.permissions.query = async (descriptor) =>
-      descriptor.name === "microphone" ? { state: voice.permission } : realQuery(descriptor);
+      descriptor.name === "microphone" ? microphonePermission : realQuery(descriptor);
     const real = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;

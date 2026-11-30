@@ -13,7 +13,8 @@ import {
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import type { VoiceController, VoiceSnapshot } from "@/speech/voiceController.ts";
+import type { VoiceController } from "@/speech/voiceController.ts";
+import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import {
   applyAliasPreview,
   formatAliases,
