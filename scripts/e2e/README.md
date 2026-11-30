@@ -101,8 +101,8 @@ The server binds to port 0 (`SCUTTLE_PORT=0`), and Vite binds to a free port. In
 
 The waiting line and bare keys:
 
-44. One waiting line: an agent starts two workers after one turn and two after the next. A single line after the newest message lists all four, oldest first. One settles and drops off, a new user message hides the line for the agent's turn and brings it back, and a reload shows the same list. No earlier message says "Waiting on", and history lines never say waiting or running.
-45. Bare keys: a streamed agent reply links the bare keys of this project's workers and issues, with a spinner on a running worker, and no key inside code, a link, a URL, a path, a branch name, or a longer word. Unknown keys and another project's keys stay text. No link disappears while the reply streams, and a key still being typed never links. A key whose worker starts later links without a reload, a copy gives the plain text, a typed message links its keys outside code, and no key causes a request.
+46. One waiting line: an agent starts two workers after one turn and two after the next. A single line after the newest message lists all four, oldest first. One settles and drops off, a new user message hides the line for the agent's turn and brings it back, and a reload shows the same list. No earlier message says "Waiting on", and history lines never say waiting or running.
+47. Bare keys: a streamed agent reply links the bare keys of this project's workers and issues, with a spinner on a running worker, and no key inside code, a link, a URL, a path, a branch name, or a longer word. Unknown keys and another project's keys stay text. No link disappears while the reply streams, and a key still being typed never links. A key whose worker starts later links without a reload, a copy gives the plain text, a typed message links its keys outside code, and no key causes a request.
 
 ## Steer
 
