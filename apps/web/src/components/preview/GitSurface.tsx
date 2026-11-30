@@ -42,7 +42,7 @@ export function GitSurface({ kind, target, git }: GitSurfaceProps) {
       <Skeleton loading label="Reading Git status" className="skullet-fill">
         <div className="flex min-h-0 flex-1 flex-col">
           <span skullet-own="" hidden />
-          <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3.5 pt-0.5 pb-2.5">
+          <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3.5 py-2.5">
             <span skullet-block="" className="size-4 shrink-0 rounded-[4px]" />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="font-mono text-label text-fg">main</div>
@@ -104,7 +104,7 @@ function RepoBar({
   const webUrl = remote?.webUrl ?? null;
   const changed = status.summary.changed;
   return (
-    <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3.5 pt-0.5 pb-2.5">
+    <div className="flex shrink-0 items-center gap-2.5 border-b border-line px-3.5 py-2.5">
       <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">

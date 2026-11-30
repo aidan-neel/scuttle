@@ -105,49 +105,53 @@ describe("dispatch outcome", () => {
     expect(readPreferences().activeTurnDispatch).toBe("steer");
   });
 
-  test("composer action row stays normal with no steer/queue controls", () => {
-    const plusMenu = {
-      editorRef: { current: null },
-      filesAvailable: false,
-      onUpload: noop,
-      onMention: noop,
-      onSkills: noop,
-    };
-    const runningEmpty = renderToStaticMarkup(
+  const renderRow = (state: { readonly running: boolean; readonly hasDraft: boolean }) =>
+    renderToStaticMarkup(
       <ComposerActionRow
         compact
-        plusMenu={plusMenu}
+        plusMenu={{
+          editorRef: { current: null },
+          filesAvailable: false,
+          onUpload: noop,
+          onMention: noop,
+          onSkills: noop,
+        }}
         onPlanOff={null}
         uploadingCount={0}
         uploadError={null}
         onDismissUploadError={noop}
-        running
-        canSend={false}
-        hasDraft={false}
+        running={state.running}
+        canSend={state.hasDraft}
+        hasDraft={state.hasDraft}
         onStop={noop}
       />,
     );
-    expect(runningEmpty).toContain('aria-label="Stop running turn"');
-    expect(runningEmpty).not.toContain("Steer");
-    expect(runningEmpty).not.toContain("Queue");
+  const STOP = 'aria-label="Stop running turn"';
+  const SEND = 'aria-label="Send message"';
 
-    const runningDraft = renderToStaticMarkup(
-      <ComposerActionRow
-        compact
-        plusMenu={plusMenu}
-        onPlanOff={null}
-        uploadingCount={0}
-        uploadError={null}
-        onDismissUploadError={noop}
-        running
-        canSend
-        hasDraft
-        onStop={noop}
-      />,
-    );
-    expect(runningDraft).toContain('aria-label="Send message"');
-    expect(runningDraft).not.toContain("Steer");
-    expect(runningDraft).not.toContain("Queue");
+  test("composer action row stays normal with no steer/queue controls", () => {
+    for (const hasDraft of [false, true]) {
+      const html = renderRow({ running: true, hasDraft });
+      expect(html).not.toContain("Steer");
+      expect(html).not.toContain("Queue");
+    }
+  });
+
+  test("an active run with a draft keeps Stop beside Send, and only Send submits", () => {
+    const html = renderRow({ running: true, hasDraft: true });
+    expect(html.indexOf(STOP)).toBeGreaterThan(-1);
+    expect(html.indexOf(SEND)).toBeGreaterThan(html.indexOf(STOP));
+    expect(html.match(/type="submit"/g)).toHaveLength(1);
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-label="Send message"/);
+  });
+
+  test("Stop stands alone without a draft, and Send stands alone without a run", () => {
+    const running = renderRow({ running: true, hasDraft: false });
+    expect(running).toContain(STOP);
+    expect(running).not.toContain(SEND);
+    const idle = renderRow({ running: false, hasDraft: true });
+    expect(idle).toContain(SEND);
+    expect(idle).not.toContain(STOP);
   });
 });
 

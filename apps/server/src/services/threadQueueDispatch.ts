@@ -25,6 +25,7 @@ import {
   moveQueuedTurnToFront,
   popNextQueuedTurn,
   readQueuedTurnById,
+  requeueTurnAtFront,
 } from "./threadQueueStore.ts";
 import { hasPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { interruptThreadRun } from "./threadRewind.ts";
@@ -122,7 +123,6 @@ export const dispatchMidRunTurn = (input: {
       ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
       ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
       ...(origin === "user" ? {} : { origin }),
-      front: false,
     });
     publishQueue(db, eventBus, existing.id);
     return { result: { kind: "queued", queuedTurn } };
@@ -130,6 +130,32 @@ export const dispatchMidRunTurn = (input: {
 
   const waitBeforeStart = supersedeActiveRun(input.activeRuns, input.pendingApprovals, existing.id);
   return { result: { kind: "steered", turn: input.startSteeringTurn(turnInput, waitBeforeStart) } };
+};
+
+export const startQueuedTurnNow = (
+  run: {
+    readonly db: Database;
+    readonly eventBus: EventBus.EventBus["Service"];
+    readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+    readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  },
+  item: QueuedTurn,
+  startTurn: StartSteeringTurn,
+): ThreadTurn => {
+  markQueuedTurnPromoted(run.db, item.threadId, item.id);
+  publishQueue(run.db, run.eventBus, item.threadId);
+  const waitBeforeStart = supersedeActiveRun(run.activeRuns, run.pendingApprovals, item.threadId);
+  return startTurn(
+    {
+      prompt: item.prompt,
+      ...(item.attachments ? { attachments: item.attachments } : {}),
+      ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
+      ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
+      ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
+      ...(item.origin ? { origin: item.origin } : {}),
+    },
+    waitBeforeStart,
+  );
 };
 
 export const promoteQueuedTurnOnThread = (input: {
@@ -155,21 +181,7 @@ export const promoteQueuedTurnOnThread = (input: {
     sameProviderModel(selection, thread.modelSelection) &&
     !hasPendingThreadLocation(db, thread.id)
   ) {
-    markQueuedTurnPromoted(db, thread.id, queuedId);
-    publishQueue(db, eventBus, thread.id);
-    const waitBeforeStart = supersedeActiveRun(input.activeRuns, input.pendingApprovals, thread.id);
-    const turn = startSteeringTurn(
-      {
-        prompt: item.prompt,
-        ...(item.attachments ? { attachments: item.attachments } : {}),
-        ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
-        ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
-        ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
-        ...(item.origin ? { origin: item.origin } : {}),
-      },
-      waitBeforeStart,
-    );
-    return { kind: "steered", turn };
+    return { kind: "steered", turn: startQueuedTurnNow(input, item, startSteeringTurn) };
   }
 
   const moved = moveQueuedTurnToFront(db, thread.id, queuedId) ?? item;
@@ -201,6 +213,12 @@ export const cancelQueuedTurnOnThread = (
   return true;
 };
 
+const startingByRunner = new WeakMap<TurnRunnerDeps, Set<ThreadId>>();
+
+/** True while the queue holds a message it has taken but not yet started. */
+export const isStartingQueuedTurn = (runnerDeps: TurnRunnerDeps, threadId: ThreadId): boolean =>
+  startingByRunner.get(runnerDeps)?.has(threadId) === true;
+
 export const drainNextQueuedTurn = async (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -222,43 +240,37 @@ export const drainNextQueuedTurn = async (input: {
 
   const latestThread = readThreadById(db, threadId);
   if (!latestThread) return;
-  const providerId = next.modelSelection?.providerId ?? latestThread.modelSelection.providerId;
-  const providerConfig = await Effect.runPromise(
-    providers.getConfig(providerId).pipe(Effect.result),
-  );
-  if (isClosed() || runnerDeps.activeRuns.has(threadId) || !readThreadById(db, threadId)) return;
-  if (providerConfig._tag === "Failure") {
-    updateThreadStatus(threadId, { kind: "error", message: providerConfig.failure.message });
-    return;
+  const keepQueued = (message: string) => {
+    requeueTurnAtFront(db, threadId, next.id);
+    publishQueue(db, eventBus, threadId);
+    updateThreadStatus(threadId, { kind: "error", message });
+  };
+  const starting = startingByRunner.get(runnerDeps) ?? new Set<ThreadId>();
+  startingByRunner.set(runnerDeps, starting.add(threadId));
+  try {
+    const providerId = next.modelSelection?.providerId ?? latestThread.modelSelection.providerId;
+    const providerConfig = await Effect.runPromise(
+      providers.getConfig(providerId).pipe(Effect.result),
+    );
+    if (isClosed() || runnerDeps.activeRuns.has(threadId) || !readThreadById(db, threadId)) return;
+    if (providerConfig._tag === "Failure") {
+      keepQueued(providerConfig.failure.message);
+      return;
+    }
+    if (!providerConfig.success.enabled) {
+      keepQueued(`Provider "${providerConfig.success.name}" is disabled. Enable it in Settings.`);
+      return;
+    }
+    const prepared = input.prepareThread
+      ? await input.prepareThread(latestThread).catch((error: unknown) => {
+          const detail = error instanceof Error ? error.message : String(error);
+          keepQueued(`Could not switch runtime: ${detail}`);
+          return null;
+        })
+      : latestThread;
+    if (!prepared || isClosed() || runnerDeps.activeRuns.has(threadId)) return;
+    input.startTurn(prepared, next, providerConfig.success);
+  } finally {
+    starting.delete(threadId);
   }
-  if (!providerConfig.success.enabled) {
-    updateThreadStatus(threadId, {
-      kind: "error",
-      message: `Provider "${providerConfig.success.name}" is disabled. Enable it in Settings.`,
-    });
-    return;
-  }
-  const prepared = input.prepareThread
-    ? await input.prepareThread(latestThread).catch((error: unknown) => {
-        const detail = error instanceof Error ? error.message : String(error);
-        enqueueTurn(db, {
-          threadId,
-          prompt: next.prompt,
-          ...(next.attachments ? { attachments: next.attachments } : {}),
-          ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
-          ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
-          ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
-          ...(next.origin ? { origin: next.origin } : {}),
-          front: true,
-        });
-        publishQueue(db, eventBus, threadId);
-        updateThreadStatus(threadId, {
-          kind: "error",
-          message: `Could not switch runtime: ${detail}`,
-        });
-        return null;
-      })
-    : latestThread;
-  if (!prepared || isClosed() || runnerDeps.activeRuns.has(threadId)) return;
-  input.startTurn(prepared, next, providerConfig.success);
 };

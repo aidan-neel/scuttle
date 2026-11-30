@@ -97,6 +97,26 @@ const runAgent = () => {
   let scuttleServer: JsonRecord | null = null;
   let model: string = FAKE_MODELS[0].modelId;
   let active: ActivePrompt | null = null;
+  const permissions = new Map<string, () => void>();
+
+  const requestPermission = (sessionId: string) => {
+    const id = `permission-${crypto.randomUUID().slice(0, 8)}`;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    permissions.set(id, resolve);
+    write({
+      id,
+      method: "session/request_permission",
+      params: {
+        sessionId,
+        toolCall: { toolCallId: id, title: "Run bun test", kind: "execute" },
+        options: [
+          { optionId: "allow", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject", name: "Reject", kind: "reject_once" },
+        ],
+      },
+    });
+    return promise;
+  };
 
   const runPrompt = async (id: number | string, params: JsonRecord) => {
     if (active !== null) active.cancelled = true;
@@ -140,7 +160,12 @@ const runAgent = () => {
       await Bun.sleep(250);
       if (!current.cancelled && tick % 4 === 3) chunk(sessionId, `tick ${(tick + 1) / 4} `);
     }
+    if (text.includes("[permission]")) await requestPermission(sessionId);
     if (active === current) active = null;
+    if (text.includes("[fail]")) {
+      write({ id, error: { code: -32000, message: "Fake provider failure" } });
+      return;
+    }
     write({
       id,
       result: {
@@ -160,6 +185,12 @@ const runAgent = () => {
       return;
     }
     if (id === null) return;
+    if (method === "") {
+      const resolve = permissions.get(String(id));
+      permissions.delete(String(id));
+      resolve?.();
+      return;
+    }
     if (Array.isArray(params.mcpServers)) {
       scuttleServer =
         params.mcpServers.filter(isRecord).find((server) => server.name === "scuttle") ?? null;
