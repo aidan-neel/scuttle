@@ -253,7 +253,6 @@ const withLinkStatuses = (
   return changed ? next : delegations;
 };
 
-/** Cached delegation lists may predate a reconnect, so each load of the links corrects them. */
 export const delegationLinksLoaded = (
   slice: AgentSlice,
   links: ReadonlyArray<DelegationLink>,

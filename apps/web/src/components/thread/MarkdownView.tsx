@@ -114,7 +114,7 @@ const renderInline = (
         if (t.tokens) {
           return <span key={key}>{renderInline(t.tokens, key, linkify, open)}</span>;
         }
-        return linkify ? renderEntityText(t.text, key, { openEnd: open }) : t.text;
+        return linkify ? renderEntityText(t.text, key, { holdGrowingKeys: open }) : t.text;
       }
       case "strong":
         return (

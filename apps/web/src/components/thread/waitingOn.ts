@@ -27,7 +27,6 @@ const toWorker = (link: DelegationLink): WaitingWorker => ({
   label: crewKeyLabel(link),
 });
 
-/** Links arrive newest first; the line lists workers in the order the agent started them. */
 export const resolveWaitingOn = (input: {
   readonly thread: Pick<Thread, "id" | "status">;
   readonly turns: ReadonlyArray<Pick<ThreadTurn, "status">>;

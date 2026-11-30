@@ -146,7 +146,6 @@
   }
 }
 
-/* The sweep moves a veil of the chat background over the text, so only the compositor runs. */
 @layer utilities {
   .work-shimmer,
   .work-shimmer-settled {

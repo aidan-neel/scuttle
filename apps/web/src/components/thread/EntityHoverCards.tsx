@@ -24,7 +24,7 @@ import {
   prNumberLabel,
   projectKeyScope,
 } from "./entityLinks.ts";
-import { EntityProjectContext } from "./entityScope.ts";
+import { BareKeyProjectContext } from "./entityScope.ts";
 import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS, PILL_CLASS } from "./HoverCard.tsx";
 import { SubagentInlineLink } from "./SubagentInlineLink.tsx";
 
@@ -312,7 +312,7 @@ function LinkifiedText({
   const workers = useWorkspaceSelector((s) => s.delegationLinks);
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
-  const projectId = useContext(EntityProjectContext);
+  const projectId = useContext(BareKeyProjectContext);
   const scope = projectKeyScope(projectId, { agents, threads });
   const segments = linkifyText(text, keyResolver(issues, workers, scope), options);
   return segments.map((segment, idx) =>

@@ -62,7 +62,6 @@ export function WaitingLine({ waiting }: { readonly waiting: WaitingOn }) {
   );
 }
 
-/** Keeps the wording from when the wait began, so a settling worker is not read out again. */
 export function WaitingAnnouncement({ waiting }: { readonly waiting: WaitingOn | null }) {
   const [announced, setAnnounced] = useState<string | null>(null);
   if (waiting === null && announced !== null) setAnnounced(null);

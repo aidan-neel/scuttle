@@ -58,7 +58,6 @@ export const findDelegationForThread = (
   return undefined;
 };
 
-/** History only: what still runs is listed once, by the line at the end of the conversation. */
 export type CrewLineVerb = "started" | "finished" | "failed" | "canceled";
 
 export interface CrewLifecycleLine {

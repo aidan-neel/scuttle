@@ -33,7 +33,7 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
-import { EntityProjectContext } from "@/components/thread/entityScope.ts";
+import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import {
   useWaitingOn,
@@ -202,7 +202,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
-          <EntityProjectContext value={thread.projectId}>
+          <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
               <header className="flex flex-col items-center pt-2 pb-7 text-center">
                 <Identicon
@@ -276,7 +276,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
-          </EntityProjectContext>
+          </BareKeyProjectContext>
         </div>
         <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
       </motion.div>

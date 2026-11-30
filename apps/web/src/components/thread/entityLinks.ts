@@ -35,9 +35,9 @@ const GITHUB_PR =
   /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i;
 const GITLAB_MR =
   /^(https?:\/\/[^/\s]+)\/((?:[\w.-]+\/)+[\w.-]+)\/-\/merge_requests\/(\d+)(?:[/?#].*)?$/i;
-// A bare key stands alone: anything that would make it part of a path, URL, branch name, file name
-// or longer word rules it out, while sentence punctuation and possessives do not.
-const BARE_KEY = String.raw`(?<![\p{L}\p{N}_\-/\\.@#=&?%~$])[A-Z]{2,10}-\d+(?![\p{L}\p{N}_/\\]|[\-.@:=]+[\p{L}\p{N}_])`;
+const JOINS_KEY_BEFORE = String.raw`[\p{L}\p{N}_\-/\\.@#=&?%~$]`;
+const JOINS_KEY_AFTER = String.raw`[\p{L}\p{N}_/\\]|[\-.@:=]+[\p{L}\p{N}_]`;
+const BARE_KEY = String.raw`(?<!${JOINS_KEY_BEFORE})[A-Z]{2,10}-\d+(?!${JOINS_KEY_AFTER})`;
 const TOKEN = new RegExp(
   String.raw`scuttle-(?:thread|issue):\/\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>]+|${BARE_KEY}`,
   "gu",
@@ -45,7 +45,7 @@ const TOKEN = new RegExp(
 const TRAILING_PUNCTUATION = /[.,;:!?'")\]]+$/;
 const MAY_STILL_GROW = /^[-./\\:@=*~]*$/;
 const UNCLOSED_CODE_OR_LINK = /`|\[[^\]]*$/;
-const TYPED_VERBATIM = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\s]*\)/g;
+const USER_VERBATIM = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\s]*\)/g;
 const ENTITY_HINT = /scuttle-(?:thread|issue):\/\/|https?:\/\/|\b[A-Z]{2,10}-\d/;
 
 export const parsePrUrl = (url: string): PrRef | null => {
@@ -218,10 +218,8 @@ const classifyToken = (
 };
 
 export interface LinkifyOptions {
-  /** The text is still streaming and may continue where it stops. */
-  readonly openEnd?: boolean;
-  /** Plain text a person typed: only bare keys link, and its code and link syntax stay as written. */
-  readonly typed?: boolean;
+  readonly holdGrowingKeys?: boolean;
+  readonly userPlainText?: boolean;
 }
 
 const isHeld = (text: string, start: number, end: number): boolean =>
@@ -230,18 +228,18 @@ const isHeld = (text: string, start: number, end: number): boolean =>
 export const linkifyText = (
   text: string,
   resolveKey: KeyResolver,
-  { openEnd = false, typed = false }: LinkifyOptions = {},
+  { holdGrowingKeys = false, userPlainText = false }: LinkifyOptions = {},
 ): ReadonlyArray<TextSegment> => {
   if (!mayContainEntity(text)) return [{ kind: "text", text }];
-  const verbatim = typed ? [...text.matchAll(TYPED_VERBATIM)] : [];
+  const verbatim = userPlainText ? [...text.matchAll(USER_VERBATIM)] : [];
   const segments: Array<TextSegment> = [];
   let cursor = 0;
   for (const match of text.matchAll(TOKEN)) {
     const start = match.index;
     const isKey = isIssueKey(match[0]);
-    if (typed && !isKey) continue;
+    if (userPlainText && !isKey) continue;
     if (verbatim.some((v) => start >= v.index && start < v.index + v[0].length)) continue;
-    if (openEnd && isKey && isHeld(text, start, start + match[0].length)) continue;
+    if (holdGrowingKeys && isKey && isHeld(text, start, start + match[0].length)) continue;
     const hit = classifyToken(match[0], resolveKey);
     if (hit === null) continue;
     pushText(segments, text.slice(cursor, start));

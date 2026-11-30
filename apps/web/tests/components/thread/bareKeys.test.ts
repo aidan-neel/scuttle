@@ -96,7 +96,7 @@ describe("a bare key in prose", () => {
 });
 
 describe("a key in streaming text", () => {
-  const open = { openEnd: true };
+  const open = { holdGrowingKeys: true };
 
   test.each(["on SCUT-1", "on SCUT-1.", "on SCUT-1-", "on SCUT-1:", "**SCUT-1", "SCUT-1*"])(
     "is held while %p may still grow",
@@ -120,7 +120,7 @@ describe("a key in streaming text", () => {
     const final = linked(text);
     for (let end = 1; end <= text.length; end += 1) {
       const shown = text.slice(0, end);
-      const now = linked(shown, { openEnd: !/\s$/.test(shown) });
+      const now = linked(shown, { holdGrowingKeys: !/\s$/.test(shown) });
       expect(now).toEqual(final.slice(0, now.length));
     }
   });
@@ -140,7 +140,7 @@ describe("openTailStart", () => {
 });
 
 describe("a key in a typed message", () => {
-  const typed = { typed: true };
+  const typed = { userPlainText: true };
 
   test("links in prose", () => {
     expect(linked("check SCUT-12 and SCUT-14", typed)).toEqual(["SCUT-12", "SCUT-14"]);

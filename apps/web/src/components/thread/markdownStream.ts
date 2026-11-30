@@ -8,10 +8,6 @@ export const settledStreamingText = (text: string): string => {
   return UNSETTLED_LINE.test(text.slice(lineStart)) ? text.slice(0, lineStart) : text;
 };
 
-/**
- * The first inline token the unfinished source can still change: the last one, plus any before it
- * that no whitespace separates from it.
- */
 export const openTailStart = (tokens: ReadonlyArray<{ readonly raw: string }>): number => {
   let start = tokens.length - 1;
   while (start > 0 && !/\s/.test(tokens[start]?.raw ?? "")) start -= 1;

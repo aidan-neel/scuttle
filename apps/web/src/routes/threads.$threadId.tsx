@@ -51,7 +51,7 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
-import { EntityProjectContext } from "@/components/thread/entityScope.ts";
+import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import {
   useWaitingOn,
   WaitingAnnouncement,
@@ -304,7 +304,7 @@ function ThreadView({
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
           >
-            <EntityProjectContext value={thread.projectId}>
+            <BareKeyProjectContext value={thread.projectId}>
               <div ref={contentRef} className="mx-auto w-full max-w-composer">
                 {crewDelegation !== undefined && (
                   <CrewBriefCard thread={thread} delegation={crewDelegation} />
@@ -329,7 +329,7 @@ function ThreadView({
                 />
                 <WaitingAnnouncement key={thread.id} waiting={waiting} />
               </div>
-            </EntityProjectContext>
+            </BareKeyProjectContext>
           </div>
           <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
         </motion.div>

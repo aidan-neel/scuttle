@@ -43,7 +43,7 @@ interface ThreadTurnViewProps {
 }
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
-const TYPED_TEXT = { typed: true };
+const USER_TEXT = { userPlainText: true };
 
 export type ImageAttachment = ThreadAttachment & { readonly id: string };
 
@@ -267,7 +267,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 data-user-bubble=""
                 className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words"
               >
-                {renderEntityText(turn.userMessage, turn.id, TYPED_TEXT)}
+                {renderEntityText(turn.userMessage, turn.id, USER_TEXT)}
               </div>
             )}
           </div>

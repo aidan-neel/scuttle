@@ -128,7 +128,6 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
-  /** Belongs to the conversation, not to a turn; it sits inside the last turn's reserved height. */
   readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
