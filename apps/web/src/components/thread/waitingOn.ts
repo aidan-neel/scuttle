@@ -1,6 +1,7 @@
 import type { DelegationLink, Thread, ThreadTurn } from "@scuttle/contracts";
 import { crewKeyLabel, memberSeparator } from "@/components/agents/crewModel.ts";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { visibleConversationTurns } from "./conversationTurns.ts";
 
 export interface WaitingWorker {
   readonly threadId: string;
@@ -14,13 +15,10 @@ export interface WaitingOn {
 
 const MAX_ANNOUNCED_NAMES = 3;
 
-const hasOpenTurn = (
-  status: Thread["status"],
-  turns: ReadonlyArray<Pick<ThreadTurn, "status">>,
-): boolean =>
-  status.kind === "running" ||
-  status.kind === "needs-input" ||
-  turns.some((turn) => turn.status === "running");
+// Thread status can't decide this: the server marks a thread running before it sends the turn
+// that says whether the user will see it.
+const hasVisibleOpenTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">>) =>
+  visibleConversationTurns(turns).some((turn) => turn.status === "running");
 
 const toWorker = (link: DelegationLink): WaitingWorker => ({
   threadId: link.childThreadId,
@@ -28,11 +26,11 @@ const toWorker = (link: DelegationLink): WaitingWorker => ({
 });
 
 export const resolveWaitingOn = (input: {
-  readonly thread: Pick<Thread, "id" | "status">;
-  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status">>;
+  readonly thread: Pick<Thread, "id">;
+  readonly turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">>;
   readonly links: ReadonlyArray<DelegationLink>;
 }): WaitingOn | null => {
-  if (input.turns.length === 0 || hasOpenTurn(input.thread.status, input.turns)) return null;
+  if (input.turns.length === 0 || hasVisibleOpenTurn(input.turns)) return null;
   const active = input.links
     .filter((link) => link.parentThreadId === input.thread.id && isDelegationActive(link))
     .toReversed();

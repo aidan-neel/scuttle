@@ -65,6 +65,80 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
   );
 };
 
+/** Samples the conversation after every DOM change, so a one-frame flicker cannot slip through. */
+const watchConversation = (ctx: ScenarioContext) =>
+  ctx.page.eval(`(() => {
+    const column = document.querySelector("article[data-turn-id]").closest('[class*="max-w-composer"]');
+    const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
+    const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
+    const read = () => {
+      const lines = column.querySelectorAll(${js(WAITING_LINE)}).length;
+      const working = [...column.querySelectorAll("article[data-turn-id] button")]
+        .some((button) => button.textContent.startsWith("Working"));
+      seen.samples += 1;
+      if (lines === 0) seen.missing += 1;
+      if (lines > 1) seen.doubled += 1;
+      if (working) seen.working += 1;
+      if (working && lines > 0) seen.overlap += 1;
+      if (said() !== seen.announced.at(-1)) seen.announced.push(said());
+    };
+    new MutationObserver(read).observe(column, { subtree: true, childList: true, characterData: true, attributes: true });
+    window.__waitingWatch = seen;
+    return true;
+  })()`);
+
+const watched = async (ctx: ScenarioContext) =>
+  asRecord(await ctx.page.eval("window.__waitingWatch"), "waitingWatch");
+
+const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker: CrewSeed) => {
+  const { h, page, check } = ctx;
+  await watchConversation(ctx);
+  const turnsBefore = await page.count("article[data-turn-id]");
+  const answer = h.apiOk("POST", `/api/delegations/${asker.delegationId}/ask`, {
+    question: "Which port? [slow:4]",
+  });
+  await waitForThread(h, captainThreadId, (detail) =>
+    turnsOf(detail).some((turn) => turn.origin === "bounce" && turn.status === "running"),
+  );
+  const asking = await page
+    .waitFor(
+      `document.querySelector(${js(WAITING_LINE)})?.textContent.includes(${js(`${asker.key} is waiting for an answer`)})`,
+      4_000,
+    )
+    .then(() => true)
+    .catch(() => false);
+  check("The line says who is waiting for an answer while the agent answers", asking);
+  await Bun.sleep(1_500);
+  check(
+    "The hidden turn adds no message to the conversation",
+    (await page.count("article[data-turn-id]")) === turnsBefore,
+  );
+  await ctx.shot("answering-a-worker");
+  await answer;
+  await waitForThread(h, captainThreadId, (detail) =>
+    turnsOf(detail).every((turn) => turn.status === "completed"),
+  );
+  await page.waitFor(
+    `!document.querySelector(${js(WAITING_LINE)})?.textContent.includes("for an answer")`,
+    10_000,
+  );
+  await Bun.sleep(500);
+  const seen = await watched(ctx);
+  check(
+    "The line never flickers or doubles when the hidden turn starts and ends",
+    Number(seen.samples) > 0 && seen.missing === 0 && seen.doubled === 0,
+    seen,
+  );
+  check(`No "Working" label shows during the hidden turn`, seen.working === 0, seen);
+  check(
+    "The announcement does not change or repeat",
+    Array.isArray(seen.announced) &&
+      seen.announced.length === 1 &&
+      String(seen.announced[0]).startsWith("Waiting on"),
+    seen.announced,
+  );
+};
+
 const waitForCompleted = async (ctx: ScenarioContext, seed: CrewSeed) => {
   const deadline = Date.now() + 45_000;
   while (Date.now() < deadline) {
@@ -106,6 +180,12 @@ const oneLineAcrossTurns: Scenario = {
     await checkOneLine(ctx, "one settled", rest);
     await waitForIdle(h, captain.primaryThreadId);
 
+    const [asker] = rest;
+    if (asker === undefined) return;
+    await answerWorker(ctx, captain.primaryThreadId, asker);
+    await checkOneLine(ctx, "after the answer", rest);
+
+    await watchConversation(ctx);
     const turnsBefore = await page.count("article[data-turn-id]");
     await typeInComposer(page, "How is it going? [slow:5]");
     await page.press("Enter");
@@ -127,6 +207,12 @@ const oneLineAcrossTurns: Scenario = {
       10_000,
     );
     await checkOneLine(ctx, "after the new message", rest);
+    const seen = await watched(ctx);
+    check(
+      `The line and a "Working" label never show together`,
+      Number(seen.working) > 0 && seen.overlap === 0,
+      seen,
+    );
     await ctx.shot("returned");
 
     await page.goto(ctx.url(`/agents/${captain.agentId}`));

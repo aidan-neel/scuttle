@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import { AgentDelegationId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import type { AgentDelegation, Thread, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
+import { AgentDelegationId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import {
   buildCrewLifecycleLines,
   describeCrewLine,
@@ -62,7 +62,7 @@ const listed = (
   turns: ReadonlyArray<Pick<ThreadTurn, "status">> = TURNS,
 ) => {
   const waiting = resolveWaitingOn({
-    thread: { id: PARENT, status: { kind: "idle" } },
+    thread: { id: PARENT },
     turns,
     links: state.delegationLinks,
   });
@@ -102,6 +102,83 @@ describe("the conversation's waiting line", () => {
     });
     expect(listed(reloaded)).toEqual(["SCUT-1", "SCUT-2", "SCUT-3", "SCUT-4"]);
   });
+});
+
+const MODEL = {
+  providerId: ProviderId.make("claude"),
+  providerKind: "claude",
+  model: "opus",
+} as const;
+
+const captain: Thread = {
+  id: PARENT,
+  projectId: ProjectId.make("project"),
+  projectName: "Project",
+  title: "Captain",
+  runtime: "local",
+  branch: "main",
+  cwd: "/tmp/project",
+  modelSelection: MODEL,
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  status: { kind: "idle" },
+  createdAt: "2026-11-29T09:00:00Z",
+  updatedAt: "2026-11-29T09:00:00Z",
+};
+
+const reply = (status: ThreadTurn["status"], origin?: ThreadTurn["origin"]): ThreadTurn => ({
+  ...turn("reply", "2026-11-29T12:00:00Z", status),
+  ...(origin === undefined ? {} : { origin }),
+  threadId: PARENT,
+  userMessage: "Question or message",
+  assistantMessage: "",
+  thinkingText: "",
+  modelSelection: MODEL,
+  activities: [],
+  approvals: [],
+});
+
+/** Whether the line shows after each push the server sends for one turn, in its order. */
+const shownThroughTurn = (origin?: ThreadTurn["origin"]) => {
+  const threadPush = (status: ThreadStatus) =>
+    ({ kind: "thread.upserted", thread: { ...captain, status } }) as const;
+  const pushes = [
+    threadPush({ kind: "running", startedAt: "2026-11-29T12:00:00Z", phase: "thinking" }),
+    { kind: "turn.upserted", turn: reply("running", origin) },
+    threadPush({ kind: "idle" }),
+    { kind: "turn.upserted", turn: reply("completed", origin) },
+  ] as const;
+  let state = reduceWorkspaceState(
+    push(createInitialWorkspaceState(), { ...FIRST_TURN[0]!, status: "waiting_parent" }),
+    {
+      kind: "threadDetailLoaded",
+      detail: { thread: captain, turns: [{ ...reply("completed"), id: TurnId.make("t1") }] },
+    },
+  );
+  return pushes.map((event) => {
+    state = reduceWorkspaceState(state, { kind: "push", event });
+    const detail = state.threadDetails[PARENT]!;
+    return (
+      resolveWaitingOn({
+        thread: detail.thread,
+        turns: detail.turns,
+        links: state.delegationLinks,
+      }) !== null
+    );
+  });
+};
+
+describe("the waiting line while the agent runs a turn", () => {
+  test("stays through every push of a hidden turn that answers a worker", () => {
+    expect(shownThroughTurn("bounce")).toEqual([true, true, true, true]);
+  });
+
+  test.each([undefined, "system", "agent"] as const)(
+    "hides while a visible turn with origin %p runs",
+    (origin) => {
+      expect(shownThroughTurn(origin)).toEqual([true, false, false, true]);
+    },
+  );
 });
 
 describe("history lines under earlier messages", () => {

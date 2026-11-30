@@ -37,12 +37,12 @@ const appears = (ctx: ScenarioContext, expression: string) =>
     .then(() => true)
     .catch(() => false);
 
-const historyLineSaysStarted = (ctx: ScenarioContext, seed: CrewSeed) =>
+const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
   appears(
     ctx,
     `(() => {
-      const text = document.querySelector(${js(CREW_LIST)})?.textContent ?? "";
-      return text.includes(${js(seed.key)}) && text.includes("started") && !/waiting|running/i.test(text) && !document.querySelector(${js(WAITING_LINE)});
+      const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
+      return text.includes(${js(`${seed.key} is waiting for an answer`)}) && !document.querySelector(${js(CREW_LIST)});
     })()`,
   );
 
@@ -120,8 +120,8 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
     check(
-      "While the Captain answers, the waiting line hides and history only says started",
-      await historyLineSaysStarted(ctx, seed),
+      "While the Captain answers, the waiting line stays and says the worker is asking",
+      await waitingLineSaysAsking(ctx, seed),
     );
     await Bun.sleep(800);
     await checkHidden(ctx, "answering", before);
@@ -133,7 +133,10 @@ const bounceTurns: Scenario = {
       first.status === "answered" && String(first.answer).includes("fake-acp"),
       first,
     );
-    check("The waiting line returns after the answer", await waitingLineListsRunning(ctx, seed));
+    check(
+      "The waiting line lists the worker as running after the answer",
+      await waitingLineListsRunning(ctx, seed),
+    );
     await checkHidden(ctx, "answered", before);
 
     const toolAnswer = mcpDirective("scuttle_task_answer", {

@@ -1,7 +1,7 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import type { DelegationLink, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
-import { AgentDelegationId, ApprovalId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import type { DelegationLink, ThreadTurn } from "@scuttle/contracts";
+import { AgentDelegationId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { describeWaitingOn, resolveWaitingOn } from "../../../src/components/thread/waitingOn.ts";
 
 const PARENT = ThreadId.make("captain");
@@ -25,14 +25,8 @@ const link = (
 
 const resolve = (
   links: ReadonlyArray<DelegationLink>,
-  status: ThreadStatus = { kind: "idle" },
-  turnStatuses: ReadonlyArray<ThreadTurn["status"]> = ["completed"],
-) =>
-  resolveWaitingOn({
-    thread: { id: PARENT, status },
-    turns: turnStatuses.map((turnStatus) => ({ status: turnStatus })),
-    links,
-  });
+  turns: ReadonlyArray<Pick<ThreadTurn, "status" | "origin">> = [{ status: "completed" }],
+) => resolveWaitingOn({ thread: { id: PARENT }, turns, links });
 
 const labels = (workers: ReadonlyArray<{ readonly label: string }>) =>
   workers.map((worker) => worker.label);
@@ -65,23 +59,34 @@ describe("resolveWaitingOn", () => {
     expect(resolve([link("1", "running", { parentThreadId: ThreadId.make("other") })])).toBeNull();
   });
 
-  test("is null while a turn runs, waits on the user, or has not reached the server", () => {
+  test("is null while a visible turn runs, even beside a hidden one", () => {
+    expect(resolve([link("1")], [{ status: "completed" }, { status: "running" }])).toBeNull();
     expect(
-      resolve([link("1")], { kind: "running", startedAt: "2026-11-29", phase: "working" }),
+      resolve(
+        [link("1")],
+        [
+          { status: "running", origin: "bounce" },
+          { status: "running", origin: "system" },
+        ],
+      ),
     ).toBeNull();
-    expect(
-      resolve([link("1")], { kind: "needs-input", approvalId: ApprovalId.make("a") }),
-    ).toBeNull();
-    expect(resolve([link("1")], { kind: "idle" }, ["completed", "running"])).toBeNull();
+  });
+
+  test("stays up while only a hidden turn runs", () => {
+    const waiting = resolve(
+      [link("1", "waiting_parent")],
+      [{ status: "running", origin: "bounce" }],
+    );
+    expect(labels(waiting?.asking ?? [])).toEqual(["SCUT-1"]);
   });
 
   test("is null before the thread has any turn", () => {
-    expect(resolve([link("1")], { kind: "idle" }, [])).toBeNull();
+    expect(resolve([link("1")], [])).toBeNull();
   });
 
   test("shows after an interrupted or failed turn", () => {
-    expect(resolve([link("1")], { kind: "idle" }, ["interrupted"])).not.toBeNull();
-    expect(resolve([link("1")], { kind: "error", message: "x" }, ["failed"])).not.toBeNull();
+    expect(resolve([link("1")], [{ status: "interrupted" }])).not.toBeNull();
+    expect(resolve([link("1")], [{ status: "failed" }])).not.toBeNull();
   });
 
   test("lists each panel or council seat and falls back to the title without a key", () => {
