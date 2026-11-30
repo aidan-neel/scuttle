@@ -23,7 +23,7 @@ const queryPermission = async (): Promise<PermissionStatus | null> => {
   try {
     return await navigator.permissions.query({ name: "microphone" });
   } catch {
-    // Firefox before 131 rejects "microphone"; the device labels still show whether access is granted.
+    // Some browsers reject "microphone"; device labels still show whether access is granted.
     return null;
   }
 };

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   DEFAULT_SPEECH_SETTINGS,
   type SpeechSettings,
@@ -277,6 +277,16 @@ describe("voice controller outcomes", () => {
     await controller.stop();
 
     expect(submits()).toBe(0);
+  });
+
+  test("leaving a notice does not touch the timer of an unrelated message", async () => {
+    const { controller } = harness({ statuses: [READY] });
+    const timers = spyOn(globalThis, "setTimeout");
+
+    controller.holdError(false);
+
+    expect(timers).not.toHaveBeenCalled();
+    timers.mockRestore();
   });
 
   test("retries on the same composer after a problem", async () => {

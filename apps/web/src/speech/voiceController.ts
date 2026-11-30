@@ -199,6 +199,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   };
 
   const holdError = (held: boolean) => {
+    if (snapshot.phase.kind !== "error") return;
     if (!held) scheduleClear("phase", ERROR_CLEAR_MS);
     else if (clearTimer !== null) clearTimeout(clearTimer);
   };
