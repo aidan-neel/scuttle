@@ -32,6 +32,7 @@ import {
   type ClaimQueuedTurn,
   drainNextQueuedTurn,
   type QueueDrainOutcome,
+  startingTurn,
   type SupersedeRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
@@ -434,27 +435,38 @@ export const createThreadAndStartTurn = (deps: {
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(
-    Effect.map((thread) => {
-      const turn = startPreparedTurn({
-        db: deps.db,
-        eventBus: deps.eventBus,
-        runnerDeps: deps.runnerDeps,
-        existing: thread,
-        turnInput: {
-          prompt: deps.input.prompt,
-          ...(deps.input.attachments !== undefined ? { attachments: deps.input.attachments } : {}),
-        },
-        origin: "user",
-        providerConfig: deps.providerConfig,
-        apiBaseUrl: deps.apiBaseUrl,
-        skillsRoot: deps.skillsRoot,
-      });
-      return {
-        thread: readThreadById(deps.db, thread.id) ?? thread,
-        turns: [turn],
-        checkpoints: listCheckpointsByThread(deps.db, thread.id),
-        queuedTurns: [],
-        visualizations: [],
-      };
-    }),
+    Effect.flatMap((thread) =>
+      startingTurn(() =>
+        startPreparedTurn({
+          db: deps.db,
+          eventBus: deps.eventBus,
+          runnerDeps: deps.runnerDeps,
+          existing: thread,
+          turnInput: {
+            prompt: deps.input.prompt,
+            ...(deps.input.attachments !== undefined
+              ? { attachments: deps.input.attachments }
+              : {}),
+          },
+          origin: "user",
+          providerConfig: deps.providerConfig,
+          apiBaseUrl: deps.apiBaseUrl,
+          skillsRoot: deps.skillsRoot,
+        }),
+      ).pipe(
+        Effect.mapError((error) => error.detail),
+        Effect.tapError((message) =>
+          Effect.sync(() =>
+            deps.runnerDeps.updateThreadStatus(thread.id, { kind: "error", message }),
+          ),
+        ),
+        Effect.map((turn) => ({
+          thread: readThreadById(deps.db, thread.id) ?? thread,
+          turns: [turn],
+          checkpoints: listCheckpointsByThread(deps.db, thread.id),
+          queuedTurns: [],
+          visualizations: [],
+        })),
+      ),
+    ),
   );

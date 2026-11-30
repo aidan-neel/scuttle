@@ -91,6 +91,29 @@ describe("a turn whose start fails", () => {
     expect(await turns()).toEqual([]);
   });
 
+  it("reports why on a thread it was to open", async () => {
+    failStatusWrites(env.db, "running");
+    const { projectId, modelSelection } = env.thread;
+    const create = env.run(
+      env.threads.create({
+        projectId,
+        prompt: "Open",
+        runtime: "local",
+        branch: "main",
+        modelSelection,
+      }),
+    );
+    await expect(create).rejects.toMatchObject({
+      _tag: "ThreadServiceError",
+      detail: expect.stringContaining("disk I/O error"),
+    });
+    const opened = (await env.run(env.threads.list())).find(({ id }) => id !== env.thread.id);
+    expect(opened?.status).toMatchObject({
+      kind: "error",
+      message: expect.stringContaining("disk I/O error"),
+    });
+  });
+
   it("does not crash the server when the failure cannot be recorded either", async () => {
     await startFirst();
     await send("next", "queue");
