@@ -76,6 +76,21 @@ describe("waking a coordinator as its workers settle", () => {
     expect(wakeupPrompts().map(carries)).toEqual([["One", "Two"]]);
   });
 
+  it("sends a result once when the clock steps back before the wakeup that carries it", async () => {
+    const release = crew.holdTurns();
+    await crew.run(crew.threads.sendTurn(crew.agent.primaryThreadId, { prompt: "Hello" }));
+    await crew.delegate("One");
+    crew.finish("One");
+    await until(() => crew.active() === 0);
+    crew.db.exec("UPDATE agent_delegations SET completed_at = '2999-01-01T00:00:00.000Z'");
+    release();
+
+    await settledWakeups(1);
+    await Bun.sleep(QUIET_MS);
+    expect(wakeupPrompts().map(carries)).toEqual([["One"]]);
+    expect(crew.workers()[0]?.parentNotifiedAt).toBeDefined();
+  });
+
   it("collects results that arrive during a wakeup into the next one", async () => {
     for (const title of ["One", "Two", "Three", "Four"]) await crew.delegate(title);
     const release = crew.holdTurns();
