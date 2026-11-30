@@ -1,7 +1,6 @@
 import type {
   CompactThreadInput,
   CreateThreadInput,
-  EditQueuedTurnInput,
   ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
@@ -28,14 +27,12 @@ import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
-  cancelQueuedTurnOnThread,
   dispatchMidRunTurn,
-  editQueuedTurnOnThread,
-  promoteQueuedTurnOnThread,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
+import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   compactThreadState,
@@ -129,7 +126,7 @@ const make = Effect.gen(function* () {
   const runState = { db, activeRuns, pendingApprovals };
   const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
 
-  const runnerDeps = buildTurnRunnerDeps({
+  const { runnerDeps, drainQueue } = buildTurnRunnerDeps({
     db,
     eventBus,
     git,
@@ -335,54 +332,15 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const listQueuedTurns = Effect.fn("ThreadService.listQueuedTurns")(function* (
-    threadId: ThreadId,
-  ) {
-    yield* requireThread(threadId);
-    return listQueuedTurnsByThread(db, threadId);
-  });
-
-  const editQueuedTurn = Effect.fn("ThreadService.editQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-    input: EditQueuedTurnInput,
-  ) {
-    yield* requireThread(threadId);
-    const updated = editQueuedTurnOnThread(db, eventBus, threadId, queuedId, input);
-    if (!updated)
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    return updated;
-  });
-
-  const cancelQueuedTurn = Effect.fn("ThreadService.cancelQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    yield* requireThread(threadId);
-    if (!cancelQueuedTurnOnThread(db, eventBus, threadId, queuedId)) {
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    }
-  });
-
-  const promoteQueuedTurn = Effect.fn("ThreadService.promoteQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    const thread = yield* requireThread(threadId);
-    const providerConfig = activeRuns.has(threadId)
-      ? yield* requireEnabledProvider(thread.modelSelection.providerId)
-      : null;
-    const res = promoteQueuedTurnOnThread({
-      db,
-      eventBus,
-      activeRuns,
-      pendingApprovals,
-      thread,
-      queuedId,
-      startSteeringTurn: providerConfig ? steeringTurnStarter(thread, providerConfig) : null,
-    });
-    if ("error" in res) return yield* new ThreadServiceError({ detail: res.error });
-    return res;
+  const queue = makeThreadQueueOps({
+    db,
+    eventBus,
+    activeRuns,
+    pendingApprovals,
+    requireThread,
+    requireEnabledProvider,
+    steeringTurnStarter,
+    drainQueue,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (
@@ -482,10 +440,7 @@ const make = Effect.gen(function* () {
     settle,
     compact,
     rewindThread,
-    listQueuedTurns,
-    editQueuedTurn,
-    cancelQueuedTurn,
-    promoteQueuedTurn,
+    ...queue,
     listVisualizations,
     update,
     remove,

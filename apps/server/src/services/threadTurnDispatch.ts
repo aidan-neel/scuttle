@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
   ProviderConfig,
-  QueuedTurn,
   SendTurnInput,
   Thread,
   ThreadAttachment,
@@ -29,7 +28,7 @@ import type * as ProjectService from "./ProjectService.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import { maybeRolloverThreadSession } from "./threadCompaction.ts";
-import { drainNextQueuedTurn } from "./threadQueueDispatch.ts";
+import { drainNextQueuedTurn, type QueueDrainOutcome } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
@@ -321,7 +320,34 @@ export const buildTurnRunnerDeps = (deps: {
   readonly skillsRoot?: string | undefined;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
-}): TurnRunnerDeps => {
+}): {
+  readonly runnerDeps: TurnRunnerDeps;
+  readonly drainQueue: (threadId: ThreadId) => Promise<QueueDrainOutcome>;
+} => {
+  const drainQueue = (threadId: ThreadId) =>
+    drainNextQueuedTurn({
+      db: deps.db,
+      eventBus: deps.eventBus,
+      activeRuns: deps.activeRuns,
+      updateThreadStatus: deps.updateThreadStatus,
+      providers: deps.providers,
+      threadId,
+      isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
+      prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
+      startTurn: (existing, turnInput, providerConfig) =>
+        startPreparedTurn({
+          db: deps.db,
+          eventBus: deps.eventBus,
+          runnerDeps,
+          updateThreadStatus: deps.updateThreadStatus,
+          existing,
+          turnInput,
+          origin: turnInput.origin ?? "user",
+          providerConfig,
+          apiBaseUrl: deps.apiBaseUrlRef.url,
+          skillsRoot: deps.skillsRoot,
+        }),
+    });
   const runnerDeps: TurnRunnerDeps = {
     db: deps.db,
     eventBus: deps.eventBus,
@@ -335,50 +361,7 @@ export const buildTurnRunnerDeps = (deps: {
         : Promise.resolve(null),
     ingestImages: (input) =>
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
-    onTurnSettled: (threadId) => {
-      if (deps.isDisposed() || deps.deletingThreads.has(threadId)) return;
-      void drainNextQueuedTurn({
-        db: deps.db,
-        eventBus: deps.eventBus,
-        runnerDeps,
-        updateThreadStatus: deps.updateThreadStatus,
-        providers: deps.providers,
-        threadId,
-        isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
-        prepareThread: (thread) =>
-          Effect.runPromise(
-            applyPendingThreadLocation(
-              {
-                db: deps.db,
-                eventBus: deps.eventBus,
-                git: deps.git,
-                worktrees: deps.worktrees,
-                projects: deps.projects,
-              },
-              thread,
-            ),
-          ),
-        startTurn: (existing, next: QueuedTurn, providerConfig) =>
-          startPreparedTurn({
-            db: deps.db,
-            eventBus: deps.eventBus,
-            runnerDeps,
-            updateThreadStatus: deps.updateThreadStatus,
-            existing,
-            turnInput: {
-              prompt: next.prompt,
-              ...(next.attachments ? { attachments: next.attachments } : {}),
-              ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
-              ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
-              ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
-            },
-            origin: next.origin ?? "user",
-            providerConfig,
-            apiBaseUrl: deps.apiBaseUrlRef.url,
-            skillsRoot: deps.skillsRoot,
-          }),
-      }).catch(() => undefined);
-    },
+    onTurnSettled: (threadId) => void drainQueue(threadId),
     updateThreadStatus: deps.updateThreadStatus,
     onProjectActivity: (thread, summary) => {
       if (!deps.isDisposed()) {
@@ -389,7 +372,7 @@ export const buildTurnRunnerDeps = (deps: {
   };
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
   if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
-  return runnerDeps;
+  return { runnerDeps, drainQueue };
 };
 
 export const createThreadAndStartTurn = (deps: {

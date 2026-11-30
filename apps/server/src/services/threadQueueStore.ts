@@ -190,11 +190,7 @@ export const cancelQueuedTurnRow = (db: Database, threadId: ThreadId, queuedId: 
     )
     .run(new Date().toISOString(), queuedId, threadId).changes > 0;
 
-export const markQueuedTurnPromoted = (
-  db: Database,
-  threadId: ThreadId,
-  queuedId: string,
-): boolean =>
+const markQueuedTurnPromoted = (db: Database, threadId: ThreadId, queuedId: string): boolean =>
   db
     .query(
       "UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
@@ -219,21 +215,23 @@ export const moveQueuedTurnToFront = (
   })();
 };
 
-export const popNextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | null => {
-  const now = new Date().toISOString();
-  return db.transaction(() => {
-    const row = db
-      .query<QueuedTurnRow, [string]>(
-        "SELECT * FROM queued_turns WHERE thread_id = ? AND status = 'queued' ORDER BY position ASC, created_at ASC, rowid ASC LIMIT 1",
-      )
-      .get(threadId);
-    if (!row) return null;
-    db.query("UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ?").run(
-      now,
-      row.id,
-    );
-    return rowToQueuedTurn({ ...row, status: "promoted", updated_at: now });
-  })();
+/** Claims the item for `start`, and puts it back in its place when the turn cannot start. */
+export const startQueuedTurn = <A>(
+  db: Database,
+  threadId: ThreadId,
+  queuedId: string,
+  start: (item: QueuedTurn) => A,
+): A | null => {
+  const item = readQueuedTurnById(db, threadId, queuedId);
+  if (!item || !markQueuedTurnPromoted(db, threadId, queuedId)) return null;
+  try {
+    return start(item);
+  } catch (error) {
+    db.query(
+      "UPDATE queued_turns SET status = 'queued', updated_at = ? WHERE id = ? AND status = 'promoted'",
+    ).run(new Date().toISOString(), queuedId);
+    throw error;
+  }
 };
 
 export const resolveAttachmentPayloads = (

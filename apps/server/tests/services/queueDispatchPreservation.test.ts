@@ -102,21 +102,14 @@ const drain = async (
     readonly isClosed?: () => boolean;
   } = {},
 ) => {
-  const { db, eventBus, providers, thread, threads } = input;
+  const { db, eventBus, providers, thread } = input;
   const activeRuns = new Map<string, ActiveRun>();
   const started: string[] = [];
   const { prepareThread } = options;
   await drainNextQueuedTurn({
     db,
     eventBus,
-    runnerDeps: {
-      db,
-      eventBus,
-      activeRuns,
-      pendingApprovals: new Map(),
-      updateThreadStatus: () => null,
-      onProjectActivity: () => undefined,
-    },
+    activeRuns,
     updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => {
       db.query("UPDATE threads SET status_json = ? WHERE id = ?").run(
         JSON.stringify(status),
@@ -125,7 +118,6 @@ const drain = async (
       return readThreadById(db, threadId);
     },
     providers: {
-      ...providers,
       getConfig: (id) =>
         Effect.sync(() => options.duringLookup?.(activeRuns)).pipe(
           Effect.andThen(providers.getConfig(id)),
@@ -133,17 +125,13 @@ const drain = async (
     },
     threadId: thread.id,
     isClosed: options.isClosed ?? (() => false),
-    ...(prepareThread
-      ? { prepareThread: (next: Thread) => prepareThread(next, activeRuns) }
-      : {}),
+    ...(prepareThread ? { prepareThread: (next: Thread) => prepareThread(next, activeRuns) } : {}),
     startTurn: (_existing, next) => {
       options.startTurn?.(next.prompt);
       started.push(next.prompt);
-      const turn = threadTurn(thread.id, next.prompt);
-      return turn;
+      return threadTurn(thread.id, next.prompt);
     },
-  }).catch(() => undefined);
-  expect(threads).toBeDefined();
+  });
   return started;
 };
 
