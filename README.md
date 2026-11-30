@@ -37,6 +37,7 @@ Compile and install/update the standalone desktop app in-place (supports WSL -> 
 bun run desktop:compile          # compile & install/update Scuttle Dev
 bun run desktop:install          # compile, install/update, and launch
 bun run desktop:compile -- --installer   # also build Windows Setup.exe
+bun run desktop:verify           # compile without installing, then E2E-test the compiled bundle
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 

@@ -231,7 +231,7 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
       return null;
     case "paragraph":
       return (
-        <p key={key} className="my-2.5 leading-[1.65] text-fg first:mt-0 last:mb-0">
+        <p key={key} className="my-4 leading-[1.65] text-fg first:mt-0 last:mb-0">
           {renderInline((token as Tokens.Paragraph).tokens, key)}
         </p>
       );
@@ -275,7 +275,7 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
       return (
         <Tag
           key={key}
-          className={`my-2.5 space-y-1.5 pl-5 text-fg ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
+          className={`my-3.5 space-y-1.5 pl-5 text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
         >
           {list.items.map((item, itemIdx) => (
             <li key={`${key}-li-${itemIdx}`} className="leading-[1.6] pl-0.5">

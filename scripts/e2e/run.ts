@@ -3,6 +3,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
 import { Driver } from "./cdpDriver.ts";
+import { resolveBundleLayout } from "./desktopBundle.ts";
 import { type DogfoodRuntime, runDogfood } from "./dogfoodAgent.ts";
 import { setupFixture } from "./fixtures.ts";
 import { startHarness, type WebMode } from "./harness.ts";
@@ -18,6 +19,7 @@ const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer]
   --screenshots-dir <dir>   Where to write screenshots + report.json (default: tmp dir)
   --only <ids>              Comma-separated scenario ids, e.g. --only 1,4,11
   --web <vite|dist>         Serve the live tree through Vite (default) or apps/web/dist
+  --desktop-bundle <dir>    Run the server and web assets of this compiled desktop bundle
   --keep-temp               Keep the isolated temp DB/data/home for inspection
   --project <path>          Dogfood: project to point the agent at (default: repo root)
   --rounds <n>              Dogfood: number of polish rounds (default: 1)
@@ -36,7 +38,11 @@ const USAGE = `Usage: bun scripts/e2e/run.ts [--scenarios] [--dogfood] [--steer]
 
 const log = (line: string) => process.stdout.write(`${line}\n`);
 
-const parseWeb = (value: string | undefined): WebMode => {
+const parseWeb = (value: string | undefined, desktopBundle: string | undefined): WebMode => {
+  if (desktopBundle !== undefined) {
+    if (value !== undefined) throw new Error("Pass either --web or --desktop-bundle, not both.");
+    return resolveBundleLayout(NodePath.resolve(desktopBundle));
+  }
   if (value === undefined || value === "vite") return "vite";
   if (value === "dist") return "dist";
   throw new Error(`--web must be vite or dist (got ${value})`);
@@ -55,7 +61,7 @@ const parseOnly = (value: string | undefined): ReadonlySet<number> | null => {
   return new Set(ids);
 };
 
-const summarize = (results: ReadonlyArray<ScenarioResult>) => {
+export const summarize = (results: ReadonlyArray<ScenarioResult>) => {
   log("\n=== Scenario summary ===");
   for (const r of results) {
     const failed = r.checks.filter((c) => !c.ok).length;
@@ -74,7 +80,7 @@ const summarize = (results: ReadonlyArray<ScenarioResult>) => {
   log(`\n${passed}/${results.length} scenarios passed`);
 };
 
-const runScenarioSuite = async (options: {
+export const runScenarioSuite = async (options: {
   readonly web: WebMode;
   readonly keepTemp: boolean;
   readonly only: ReadonlySet<number> | null;
@@ -116,6 +122,7 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
       "screenshots-dir": { type: "string" },
       only: { type: "string" },
       web: { type: "string" },
+      "desktop-bundle": { type: "string" },
       "keep-temp": { type: "boolean", default: false },
       project: { type: "string" },
       rounds: { type: "string" },
@@ -141,7 +148,7 @@ export const main = async (argv: ReadonlyArray<string>): Promise<number> => {
     values["screenshots-dir"] ?? NodePath.join(NodeOS.tmpdir(), `scuttle-e2e-artifacts-${stamp}`),
   );
   NodeFS.mkdirSync(screenshotsDir, { recursive: true });
-  const web = parseWeb(values.web);
+  const web = parseWeb(values.web, values["desktop-bundle"]);
   let exitCode = 0;
 
   if (values.scenarios) {

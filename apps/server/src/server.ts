@@ -22,6 +22,7 @@ import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
+export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
@@ -88,6 +89,7 @@ export const makeAppLayer = (
   const skillLayer = SkillService.layer.pipe(Layer.provide(configLayer));
   const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
   const modelTierLayer = ModelTierService.layer.pipe(
+    Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );

@@ -1,0 +1,240 @@
+import type { Database } from "bun:sqlite";
+import type {
+  Agent,
+  AgentDelegation,
+  AgentDelegationKind,
+  AgentIssue,
+  AgentModelRole,
+  CreateThreadDelegationInput,
+  ModelSelection,
+  Project,
+  ProviderKind,
+} from "@scuttle/contracts";
+import { AgentDelegationId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import type * as EventBus from "../EventBus.ts";
+import type * as GitService from "../GitService.ts";
+import type * as ProviderService from "../ProviderService.ts";
+import type * as ThreadService from "../ThreadService.ts";
+import { renameThreadRow } from "../threadStore.ts";
+import {
+  buildThreadDelegationBrief,
+  resolveDelegationModelSelection,
+} from "./agentBounceDispatcher.ts";
+import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
+import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { buildDelegationBrief } from "./agentPrompts.ts";
+import { supportedRuntime } from "./agentRuntime.ts";
+import { listMemories, readAgentById } from "./agentStore.ts";
+import {
+  formatDelegationLink,
+  insertDelegation,
+  issueKeyPrefix,
+  nextWorkKey,
+  readIssueById,
+} from "./agentWorkStore.ts";
+import { AgentServiceError } from "./errors.ts";
+
+export interface DelegationRequest {
+  readonly parentThreadId: ThreadId;
+  readonly project: Project;
+  readonly agent: Agent | null;
+  readonly fallbackSelection?: ModelSelection;
+  readonly role: AgentModelRole;
+  readonly kind: AgentDelegationKind;
+  readonly title: string;
+  readonly brief: string;
+  readonly runtime?: CreateThreadDelegationInput["runtime"];
+  readonly branch?: string;
+  readonly headBranch?: string;
+  readonly issueId?: AgentIssueId;
+  readonly modelSelection?: ModelSelection;
+  readonly providerId?: CreateThreadDelegationInput["providerId"];
+  readonly model?: string;
+  readonly effort?: CreateThreadDelegationInput["effort"];
+  readonly helperModels?: ModelSelection["helperModels"];
+  readonly maxBounces?: number;
+  readonly callerProviderKind?: ProviderKind | null;
+}
+
+const rejected = (error: { readonly message: string }) =>
+  new AgentServiceError({ reason: "rejected", detail: error.message });
+
+export const makeAgentDelegationCore = (deps: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly providers: ProviderService.ProviderService["Service"];
+  readonly threads: ThreadService.ThreadService["Service"];
+  readonly git: GitService.GitService["Service"];
+  readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
+}) => {
+  const { db, eventBus, providers, threads, git, delegationLeftActive } = deps;
+
+  const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
+    let linkedIssue: AgentIssue | null = null;
+    if (input.issueId && input.agent) {
+      linkedIssue = readIssueById(db, input.agent.id, input.issueId);
+      if (!linkedIssue)
+        return yield* new AgentServiceError({
+          reason: "not-found",
+          detail: `Issue "${input.issueId}" was not found.`,
+        });
+    }
+    const policy = makeDelegationPolicy(db, input);
+    const snapshots = input.modelSelection ? [] : policy.rank(yield* providers.listSnapshots());
+    const resolved = resolveDelegationModelSelection({
+      db,
+      snapshots,
+      fallback: policy.fallback(snapshots),
+      projectId: input.project.id,
+      agent: input.agent,
+      role: input.role,
+      ...(input.modelSelection ? { explicitSelection: input.modelSelection } : {}),
+      ...(input.providerId ? { providerId: input.providerId } : {}),
+      ...(input.model ? { model: input.model } : {}),
+      ...(input.effort ? { effort: input.effort } : {}),
+    });
+    if ("missingProviderId" in resolved) {
+      return yield* new AgentServiceError({
+        reason: "not-found",
+        detail: `Provider "${resolved.missingProviderId}" was not found.`,
+      });
+    }
+    const agyBlocked = policy.check(resolved);
+    if (agyBlocked !== null)
+      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
+    const runtime = yield* supportedRuntime(git, input.project.path, input.runtime ?? "worktree");
+    if (input.headBranch && runtime !== "worktree")
+      return yield* new AgentServiceError({
+        reason: "invalid",
+        detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
+      });
+    return { input, linkedIssue, resolved, runtime };
+  });
+
+  const create = Effect.fn("AgentService.createDelegation")(function* (
+    plan: Effect.Success<ReturnType<typeof resolve>>,
+  ) {
+    const { input, linkedIssue, resolved, runtime } = plan;
+    const selection: ModelSelection = input.helperModels
+      ? { ...resolved, helperModels: input.helperModels }
+      : resolved;
+    const maxBounces = input.maxBounces ?? 3;
+    const delegationId = AgentDelegationId.make(crypto.randomUUID());
+    const childThread = yield* threads
+      .createIdle({
+        projectId: input.project.id,
+        title: input.title,
+        runtime,
+        branch: input.branch?.trim() || input.project.defaultBranch,
+        modelSelection: resolved,
+        setupWorktree: runtime === "worktree",
+        headBranch: input.headBranch,
+      })
+      .pipe(Effect.mapError(rejected));
+
+    const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
+    const prompt = input.agent
+      ? buildDelegationBrief({
+          agent: input.agent,
+          delegationId,
+          maxBounces,
+          kind: input.kind,
+          title: input.title,
+          brief: input.brief,
+          pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
+          issue: linkedIssue,
+          issueImages: linkedIssue ? describeIssueAttachments(db, linkedIssue) : [],
+          isWorktree: runtime === "worktree",
+        })
+      : buildThreadDelegationBrief({
+          project: input.project,
+          delegationId,
+          maxBounces,
+          kind: input.kind,
+          title: input.title,
+          brief: input.brief,
+          isWorktree: runtime === "worktree",
+        });
+
+    const delegation: AgentDelegation = {
+      id: delegationId,
+      ...(input.agent ? { agentId: input.agent.id } : {}),
+      parentThreadId: input.parentThreadId,
+      childThreadId: childThread.id,
+      key,
+      link: formatDelegationLink({ key, title: input.title, childThreadId: childThread.id }),
+      role: input.role,
+      kind: input.kind,
+      title: input.title,
+      brief: input.brief,
+      modelSelection: selection,
+      status: "running",
+      bounceCount: 0,
+      maxBounces,
+      ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
+      createdAt: new Date().toISOString(),
+    };
+    insertDelegation(db, delegation);
+    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
+    const retitled = renameThreadRow(db, childThread.id, key);
+    if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
+    return { input, delegation, turn: { prompt, ...issueTurnAttachments(linkedIssue) } };
+  });
+
+  const start = Effect.fn("AgentService.startDelegation")(function* (
+    created: Effect.Success<ReturnType<typeof create>>,
+  ) {
+    const { input, delegation, turn } = created;
+    const { childThreadId, key } = delegation;
+    const sendResult = yield* threads.sendTurn(childThreadId, turn).pipe(Effect.result);
+    if (sendResult._tag === "Failure") {
+      const failed: AgentDelegation = {
+        ...delegation,
+        status: "failed",
+        resultSummary: sendResult.failure.message,
+        completedAt: new Date().toISOString(),
+      };
+      eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: failed });
+      yield* threads.remove(childThreadId).pipe(Effect.ignore);
+      // Workers that settled while this one counted as active were still waiting on it.
+      advanceLinkedIssue(db, eventBus, failed);
+      delegationLeftActive(delegation.parentThreadId);
+      return yield* rejected(sendResult.failure);
+    }
+    const linkedIssue =
+      delegation.issueId && input.agent
+        ? readIssueById(db, input.agent.id, delegation.issueId)
+        : null;
+    if (linkedIssue && input.agent) {
+      const updatedIssue: AgentIssue = {
+        ...linkedIssue,
+        assignedThreadId: childThreadId,
+        assignee:
+          linkedIssue.assignee.kind === "unassigned"
+            ? { kind: "agent", agentId: input.agent.id }
+            : linkedIssue.assignee,
+        state:
+          linkedIssue.state === "backlog" || linkedIssue.state === "todo"
+            ? "in_progress"
+            : linkedIssue.state,
+        updatedAt: new Date().toISOString(),
+      };
+      saveAutomaticIssueUpdate(db, eventBus, linkedIssue, updatedIssue, `when ${key} started`);
+    }
+    if (input.agent) {
+      const refreshed = readAgentById(db, input.agent.id);
+      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
+    }
+    return delegation;
+  });
+
+  const delegate = Effect.fn("AgentService.delegateCore")(function* (input: DelegationRequest) {
+    return yield* start(yield* create(yield* resolve(input)));
+  });
+
+  return { resolve, create, start, delegate };
+};
+
+export type AgentDelegationCore = ReturnType<typeof makeAgentDelegationCore>;

@@ -15,6 +15,7 @@ import {
   runClaudeProbeWithEnv,
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
+import { makeClaudeCompactionTracker } from "./claudeCompaction.ts";
 import { buildClaudeTurnEnv } from "./claudeEnv.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
 import { terminateProcess } from "./processTermination.ts";
@@ -165,7 +166,7 @@ export const claudeAdapter: HarnessAdapter & {
       const runtime = buildClaudeRuntime(input.config);
       args.push(...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs));
 
-      const env = buildClaudeTurnEnv(runtime.env, input.extraEnv);
+      const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env);
 
       const turnStartMs = Date.now();
       const proc = Bun.spawn([executable, ...args], {
@@ -243,6 +244,7 @@ export const claudeAdapter: HarnessAdapter & {
       const seenToolIds = new Set<string>();
       let stderrText = "";
 
+      const compaction = makeClaudeCompactionTracker(input.emit);
       const markFirstToken = () => {
         if (firstTokenMs === undefined) {
           firstTokenMs = Math.max(0, Date.now() - turnStartMs);
@@ -274,6 +276,11 @@ export const claudeAdapter: HarnessAdapter & {
             },
             pendingResolvers: pendingApprovalResolvers,
           });
+          return;
+        }
+
+        if (eventType === "system") {
+          compaction.handleSystemEvent(parsed);
           return;
         }
 
@@ -414,6 +421,7 @@ export const claudeAdapter: HarnessAdapter & {
             }
           }
           turnEnded = true;
+          compaction.turnEnded();
           closeStdin();
         }
       };

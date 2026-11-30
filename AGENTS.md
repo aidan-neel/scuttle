@@ -49,6 +49,14 @@ Run before finishing any change:
 bun run check          # fmt:check + lint + typecheck + test + rust:check + check:file-length
 ```
 
+Run before any release, and after changing the desktop shell, the server bundle, or the web build:
+
+```bash
+bun run desktop:verify # compile the desktop app, check the bundle, run every E2E scenario against it
+```
+
+`desktop:verify` is the release verification command. It runs the `desktop:compile` build pipeline in a private stage directory (nothing is installed), checks the bundle layout (launcher, Bun runtime, manifests, `bun/index.js`, `wsl-server/server.mjs` and `stdioBridge.mjs`, every referenced `views/mainview` asset, `astack/skills`), boots the compiled `wsl-server/server.mjs` with the compiled `views/mainview` on isolated state, and requires every `scripts/e2e` scenario to pass with no console errors or failed requests. Pass `--bundle <dir>` to check an already compiled bundle. It drives the UI in headless Chromium and does not open the Electrobun window, so check window chrome, the preload bridge and WebView2 behavior by hand.
+
 For fast iteration:
 
 - `bun run dev` — starts `@scuttle/server` and `@scuttle/web` together (single-origin on `:5173`).

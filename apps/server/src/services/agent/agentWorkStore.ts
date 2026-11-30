@@ -94,6 +94,8 @@ const AGENT_MODEL_ROLES = {
   workhorse: "workhorse",
   review: "review",
   fast: "fast",
+  panel: "panel",
+  council: "council",
 } as const satisfies Record<AgentModelRole, AgentModelRole>;
 
 const DELEGATION_KINDS = {

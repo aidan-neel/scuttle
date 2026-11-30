@@ -90,6 +90,7 @@ const ACTIVITY_KINDS = {
   file: "file",
   search: "search",
   tool: "tool",
+  compaction: "compaction",
   error: "error",
 } as const satisfies Record<ActivityKind, ActivityKind>;
 

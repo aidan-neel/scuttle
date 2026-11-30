@@ -46,6 +46,23 @@ describe("describeWorkerActivity", () => {
     ).toBe("Between tool calls (1 so far in this turn). Last: Ran command: bun test (failed)");
   });
 
+  it("names a running compaction without counting it as a tool call", () => {
+    const compaction = {
+      ...activity("compaction", "running", "Compacting"),
+      label: "Compacted context",
+      activeLabel: "Compacting context",
+    };
+    expect(describeWorkerActivity([activity("command", "completed", "ls"), compaction])).toBe(
+      "Compacting context (1 tool calls so far in this turn)",
+    );
+    expect(
+      describeWorkerActivity([
+        activity("command", "completed", "ls"),
+        { ...compaction, status: "completed" },
+      ]),
+    ).toBe("Between tool calls (1 so far in this turn). Last: Ran command: ls");
+  });
+
   it("says the worker is thinking before its first tool call", () => {
     expect(describeWorkerActivity([activity("thinking", "running", "hm")])).toBe(
       "Thinking; no tool calls yet in this turn",
@@ -145,6 +162,8 @@ describe("describeRunningRun", () => {
       elapsedMs: 30_000,
       blockedOnParentMs: 4_000,
       toolCalls: 1,
+      compactionCount: 0,
+      compactionDurationMs: 0,
       lastCallUsage: null,
       tokensUnavailableReason:
         "No token usage has been reported for this run yet; it arrives after the first model call completes, or only at the end for some providers.",

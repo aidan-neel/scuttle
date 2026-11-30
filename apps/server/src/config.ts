@@ -13,6 +13,8 @@ export interface ServerConfigValues {
   readonly worktreeRoot: string;
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
+  /** Model tiers of last resort. Unset unless an entrypoint opts in. */
+  readonly astackModelsPath: string | undefined;
   readonly seedCwdProject: boolean;
   readonly version: string;
   readonly apiBaseUrlRef: { url: string };
@@ -87,6 +89,7 @@ export const defaultServerConfig = (
     worktreeRoot,
     webDistDir,
     skillsRoot,
+    astackModelsPath: overrides?.astackModelsPath,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {

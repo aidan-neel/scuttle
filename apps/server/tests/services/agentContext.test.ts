@@ -131,6 +131,7 @@ describe("agentContext & check-in scheduler", () => {
           expect(recordedPrompts[0]!.prompt).toContain("status line during a long tool call");
           expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");
           expect(recordedPrompts[0]!.prompt).toContain("Delegate fast, then stop and yield.");
+          expect(recordedPrompts[0]!.prompt).toContain("Write short, airy paragraphs");
           expect(recordedPrompts[0]!.prompt).not.toContain("scuttle_task_wait");
           expect(recordedPrompts[0]!.prompt).toContain("Converse First, Then Delegate and Yield");
           expect(recordedPrompts[0]!.prompt).toContain(

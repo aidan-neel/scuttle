@@ -82,7 +82,7 @@ describe("Windows taskbar identity and relaunch metadata", () => {
   it("stages the full src/bun directory in WSL compile and dev scripts", () => {
     const repoRoot = NodePath.resolve(import.meta.dir, "../../..");
     const compileScript = NodeFS.readFileSync(
-      NodePath.join(repoRoot, "scripts/compile-desktop.ts"),
+      NodePath.join(repoRoot, "scripts/desktop-bundle.ts"),
       "utf8",
     );
     const devScript = NodeFS.readFileSync(

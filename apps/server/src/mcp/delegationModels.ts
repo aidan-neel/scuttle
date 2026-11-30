@@ -7,7 +7,8 @@ import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import type { ModelSource } from "./delegationMcpTypes.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
-import type { DelegateTaskMcpInput } from "./ScuttleMcpServer.ts";
+import type { Seat } from "../services/agent/agentSeatOps.ts";
+import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
 
 const resolveContext = (db: Database, ctx: McpSessionContext) => {
   const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
@@ -22,14 +23,17 @@ const resolveContext = (db: Database, ctx: McpSessionContext) => {
 
 export const describeRoleModels = (db: Database, ctx: McpSessionContext) => {
   const { agent, tiers } = resolveContext(db, ctx);
+  const single = C.AgentModelRole.literals.flatMap((role) => {
+    const found = resolveRoleModel(tiers, agent, role);
+    return found ? [[role, { ...found.model, source: found.source }] as const] : [];
+  });
+  const multiSeat = C.MultiSeatRole.literals.flatMap((role) => {
+    const { value: seats = [], source } = tiers[role];
+    return seats.length > 0 ? [[role, { seats, source }] as const] : [];
+  });
   return {
-    configured: Object.fromEntries(
-      C.AgentModelRole.literals.flatMap((role) => {
-        const found = resolveRoleModel(tiers, agent, role);
-        return found ? [[role, { ...found.model, source: found.source }]] : [];
-      }),
-    ),
-    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, or global) or agent-profile (the agent's own model stack). A role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
+    configured: { ...Object.fromEntries(single), ...Object.fromEntries(multiSeat) },
+    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, global, or astack for ~/.config/astack/models.md) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
   };
 };
 
@@ -75,6 +79,51 @@ export const pickModel = (
     selection: input.effort ? { ...found.model, effort: input.effort } : found.model,
     source: found.source === "agent-profile" ? "agent-profile" : "role-tier",
   };
+};
+
+export interface SeatChoice {
+  readonly seats: ReadonlyArray<Seat>;
+  readonly source: ModelSource;
+  readonly configured: number;
+}
+
+export const pickSeats = (
+  db: Database,
+  ctx: McpSessionContext,
+  input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
+): SeatChoice => {
+  const { agent, tiers } = resolveContext(db, ctx);
+  const withEffort = (seat: Seat): Seat =>
+    seat && input.effort ? { ...seat, effort: input.effort } : seat;
+  const configured = tiers[input.role].value ?? [];
+  if (configured.length > 0)
+    return {
+      seats: configured.map(withEffort),
+      source: "role-tier",
+      configured: configured.length,
+    };
+  const reviewer = resolveRoleModel(tiers, agent, "review");
+  return {
+    seats: [withEffort(reviewer?.model)],
+    source: !reviewer
+      ? "agent-default"
+      : reviewer.source === "agent-profile"
+        ? "agent-profile"
+        : "role-tier",
+    configured: 0,
+  };
+};
+
+export const singleSeatWarning = (
+  role: C.MultiSeatRole,
+  configured: number,
+  model: string | undefined,
+): string => {
+  const cause =
+    configured === 0
+      ? `Role "${role}" has no seats configured`
+      : `Role "${role}" has only one seat configured`;
+  return `${cause}, so one worker runs on ${model ?? "its model"} instead of an independent ${role}. Add seats in Settings → Model stack, or a "${role}:" line in ~/.config/astack/models.md.`;
 };
 
 export const fallthroughWarning = (role: string | undefined, sel: C.ModelSelection): string => {

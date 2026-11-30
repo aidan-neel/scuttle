@@ -51,7 +51,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_message",
     title: "Send Follow-Up To Delegated Task",
     description:
-      "Send review feedback or more work to a settled worker. The delegation reopens as running, the worker continues in the same thread and worktree, and its next result replaces the summary. Returns the task's scuttle_task_status; a linked issue keeps its state. Then end your turn: Scuttle wakes you when the worker settles again. Rejected while the worker is still running.",
+      "Resume a settled worker that holds expensive uncommitted worktree state or a live process; for other fixes and reviews delegate a fresh worker. The delegation reopens as running, the worker continues in the same thread and worktree, and its next result replaces the summary. Returns the task's scuttle_task_status; a linked issue keeps its state. Then end your turn: Scuttle wakes you when the worker settles again. Rejected while the worker is still running.",
     inputSchema: {
       type: "object",
       properties: {

@@ -34,7 +34,7 @@ export const withWslEnv = (keys: readonly string[]): Record<string, string | und
 
 export const readWindowsCommandOutput = async (command: string): Promise<string> => {
   const proc = Bun.spawn(["cmd.exe", "/c", command], {
-    cwd: process.platform === "win32" ? undefined : "/mnt/c",
+    ...(process.platform === "win32" ? {} : { cwd: "/mnt/c" }),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -55,7 +55,7 @@ export const runPowerShell = async (script: string): Promise<string> => {
   const proc = Bun.spawn(
     ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
     {
-      cwd: process.platform === "win32" ? undefined : "/mnt/c",
+      ...(process.platform === "win32" ? {} : { cwd: "/mnt/c" }),
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

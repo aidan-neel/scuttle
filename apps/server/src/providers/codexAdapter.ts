@@ -156,10 +156,17 @@ export const codexAdapter: HarnessAdapter & {
     let activeTurnId: string | undefined;
     let streamedAssistant = "";
     let finalAssistantText: string | undefined;
+    const commentaryItemIds = new Set<string>();
+    let latestCommentary: string | undefined;
+    let streamedThinking = false;
     let latestUsage: TurnUsage | undefined;
     let firstTokenMs: number | undefined;
     let turnEnded = false;
 
+    const emitThinking = (text: string) => {
+      streamedThinking = true;
+      input.emit({ kind: "thinking.delta", text });
+    };
     const markFirstToken = () => {
       if (firstTokenMs === undefined) {
         firstTokenMs = Math.max(0, Date.now() - turnStartMs);
@@ -192,6 +199,11 @@ export const codexAdapter: HarnessAdapter & {
           const delta = asString(params.delta);
           if (delta) {
             markFirstToken();
+            const itemId = asString(params.itemId);
+            if (itemId && commentaryItemIds.has(itemId)) {
+              emitThinking(delta);
+              return;
+            }
             streamedAssistant += delta;
             input.emit({ kind: "assistant.delta", text: delta });
           }
@@ -202,7 +214,7 @@ export const codexAdapter: HarnessAdapter & {
           const delta = asString(params.delta);
           if (delta) {
             markFirstToken();
-            input.emit({ kind: "thinking.delta", text: delta });
+            emitThinking(delta);
           }
           return;
         }
@@ -217,6 +229,11 @@ export const codexAdapter: HarnessAdapter & {
           const itemId = asString(item.id);
           const itemType = asString(item.type);
           if (itemType === "agentMessage") {
+            if (itemId && item.phase === "commentary") {
+              commentaryItemIds.add(itemId);
+              if (streamedThinking) emitThinking("\n\n");
+              return;
+            }
             if (streamedAssistant.length > 0 && !streamedAssistant.endsWith("\n")) {
               streamedAssistant += "\n\n";
               input.emit({ kind: "assistant.delta", text: "\n\n" });
@@ -244,6 +261,10 @@ export const codexAdapter: HarnessAdapter & {
           const itemType = asString(item.type);
           if (itemType === "agentMessage") {
             const text = asString(item.text);
+            if (item.phase === "commentary" || (itemId && commentaryItemIds.has(itemId))) {
+              latestCommentary = text ?? latestCommentary;
+              return;
+            }
             if (text) {
               finalAssistantText = text;
               if (streamedAssistant.length === 0) {
@@ -436,8 +457,12 @@ export const codexAdapter: HarnessAdapter & {
       input.signal.removeEventListener("abort", onAbort);
       rpc.kill();
     }
+    // A turn that ends without a final answer still has to say something.
+    const commentaryReply =
+      streamedAssistant.length === 0 && !input.signal.aborted ? latestCommentary : undefined;
+    const finalText = finalAssistantText ?? commentaryReply;
     return {
-      ...(finalAssistantText ? { finalText: finalAssistantText } : {}),
+      ...(finalText ? { finalText } : {}),
       ...(providerThreadId ? { providerSessionId: providerThreadId } : {}),
       ...(input.signal.aborted ? { interrupted: true } : {}),
       ...(latestUsage ? { usage: latestUsage } : {}),

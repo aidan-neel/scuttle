@@ -1,3 +1,4 @@
+import { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
 import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
@@ -22,19 +23,6 @@ const str = (maxLength?: number, minLength?: number) => ({
 const keyProp = str(120, 1);
 const labelProp = str(200);
 const bodyProp = str(4000);
-const AGENT_ROLES = [
-  "nano",
-  "small",
-  "medium",
-  "large",
-  "xlarge",
-  "max",
-  "design",
-  "agent",
-  "workhorse",
-  "review",
-  "fast",
-] as const;
 const toneProp = {
   type: "string",
   enum: ["neutral", "primary", "success", "warning", "danger"],
@@ -326,7 +314,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_delegate_task",
     title: "Delegate Task to Child Thread",
     description:
-      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Returns delegationId, childThreadId, a short key from the project's prefix (SCUT-42 in a project named Scuttle; issues share the counter), status, title, link, the resolved providerId/model/effort with modelSource (arguments, role-tier, agent-profile, or agent-default), `warnings` ([{code, message}]; codes model_fallthrough, brief_files_missing (the brief names files your checkout has but the worker's worktree lacks; paths absent everywhere are treated as files to create), uncommitted_changes, helper_models_ignored, setup_failed) only when something needs attention, `helperModels` when you set it, the worker's worktreePath and branch, and the linked issue's key, state, assignee, and link (linking assigns an unassigned issue to this agent). A role with no configured tier (see scuttle_capabilities roleModels.configured), or no role and no model, runs on your own model and effort, at your price: pass role nano or small (if configured), or providerId and model, for a cheaper worker. Then end your turn without polling: Scuttle wakes this thread once every worker it started has settled, or as soon as one asks a question. Send review feedback with scuttle_task_message. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
+      "Spawn a child thread (local or worktree isolation) on any enabled provider instance/model or astack tier/role. Role `panel` or `council` (without providerId/model) starts one worker per configured seat, each on its own model in its own worktree with its seat in the title and linked to the same issue, and returns `{multiSeat: true, role, delegations, links, warnings}` with one entry per seat; list every link, end your turn, and Scuttle wakes you once when all seats settle. Any other role returns delegationId, childThreadId, a short key from the project's prefix (SCUT-42 in a project named Scuttle; issues share the counter), status, title, link, the resolved providerId/model/effort with modelSource (arguments, role-tier, agent-profile, or agent-default), `warnings` ([{code, message}]; codes model_fallthrough, brief_files_missing (the brief names files your checkout has but the worker's worktree lacks; paths absent everywhere are treated as files to create), uncommitted_changes, helper_models_ignored, setup_failed, single_seat (a panel or council ran on one model), seat_failed (one seat did not start; the rest did)) only when something needs attention, `helperModels` when you set it, the worker's worktreePath and branch, and the linked issue's key, state, assignee, and link (linking assigns an unassigned issue to this agent). A role with no configured tier (see scuttle_capabilities roleModels.configured), or no role and no model, runs on your own model and effort, at your price: pass role nano or small (if configured), or providerId and model, for a cheaper worker. Then end your turn without polling: Scuttle wakes this thread once every worker it started has settled, or as soon as one asks a question. For fixes and follow-ups prefer a fresh worker. When referencing this subagent in your reply, include the returned `link` verbatim so the user can hover or click straight into it.",
     inputSchema: obj(
       {
         title: { ...str(undefined, 1), description: "Concise task title." },
@@ -347,10 +335,11 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         },
         role: {
           type: "string",
-          enum: [...AGENT_ROLES],
-          description: "Optional astack tier/role when providerId/model omitted.",
+          enum: [...AgentModelRole.literals],
+          description:
+            "Optional astack tier/role when providerId/model omitted: nano (read-only lookups), small (routine edits, verification), medium (default), design (UI), large/xlarge/max (hard problems), panel/council (independent review, one worker per seat).",
         },
-        kind: { type: "string", enum: ["task", "pr", "review", "issue"], default: "task" },
+        kind: { type: "string", enum: [...AgentDelegationKind.literals], default: "task" },
         branch: { ...s, description: "Optional base branch when runtime='worktree'." },
         headBranch: {
           ...s,
@@ -360,7 +349,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         issueId: {
           ...s,
           description:
-            "Link an issue by key (SCUT-3) or id; it moves from backlog or todo to in_progress now, and to in_review when the worker completes. A follow-up message does not move it back.",
+            "Link an issue by key (SCUT-3) or id; it moves from backlog or todo to in_progress now, and to in_review once every worker on it has settled. A follow-up message does not move it back.",
         },
       },
       ["title", "brief"],
@@ -370,7 +359,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_status",
     title: "Check Delegated Task Status",
     description:
-      "Check status, key, title, link, model, effort, helperModels (when set), summary, and real measured telemetry of a delegated task. `telemetry` describes the worker's latest run only (`scope: latestRun` and its `turnId`): tokensPerSecond is output tokens over that run's wall time, inputTokens excludes cached input (see cacheReadTokens), and costUsd is that run alone; runCount and totalCostUsd cover every run of the worker. cacheCreationTokens counts cache writes, and costByModel (Claude only) splits that run's costUsd across every model the harness billed, including helper or advisor models that the top-level token counts exclude; helperModels and helperCostUsd summarize the helper share of that run (`[]` and 0 when none ran; absent when the provider reports no per-model cost) (the harness does not report which feature called them). While the worker runs, `summary` is its latest progress paragraph (null with `summaryUnavailableReason` before it writes any), `currentActivity` names its current or last tool call, and `telemetry` is `scope: running` with elapsedMs, toolCalls, blockedOnParentMs, and lastCallUsage (null with `tokensUnavailableReason` until the provider reports usage). Once settled, `summary` is its final report (the last 6,000 characters when longer); durationMs includes time blocked on a question, reported separately as blockedOnParentMs; helperCostWarning appears when helper models cost more than the worker's own. `startedAt` is the worker's first run and `runStartedAt` the latest. `issue` carries a linked issue's key, state, and link. Do not poll it: Scuttle wakes you when the worker settles. Use the returned `link` verbatim when mentioning the subagent.",
+      "Check status, key, title, link, model, effort, helperModels (when set), summary, and real measured telemetry of a delegated task. `telemetry` describes the worker's latest run only (`scope: latestRun` and its `turnId`): tokensPerSecond is output tokens over that run's wall time, inputTokens excludes cached input (see cacheReadTokens), and costUsd is that run alone; runCount and totalCostUsd cover every run of the worker. cacheCreationTokens counts cache writes, and costByModel (Claude only) splits that run's costUsd across every model the harness billed, including helper or advisor models that the top-level token counts exclude; helperModels and helperCostUsd summarize the helper share of that run (`[]` and 0 when none ran; absent when the provider reports no per-model cost) (the harness does not report which feature called them). While the worker runs, `summary` is its latest progress paragraph (null with `summaryUnavailableReason` before it writes any), `currentActivity` names its current or last tool call, and `telemetry` is `scope: running` with elapsedMs, toolCalls, blockedOnParentMs, compactionCount and compactionDurationMs (context compactions in this run and the time they took, also in latestRun telemetry), and lastCallUsage (null with `tokensUnavailableReason` until the provider reports usage). Once settled, `summary` is its final report (the last 6,000 characters when longer); durationMs includes time blocked on a question, reported separately as blockedOnParentMs; helperCostWarning appears when helper models cost more than the worker's own. `startedAt` is the worker's first run and `runStartedAt` the latest. `issue` carries a linked issue's key, state, and link. Do not poll it: Scuttle wakes you when the worker settles. Use the returned `link` verbatim when mentioning the subagent.",
     inputSchema: obj({ delegationId: str(undefined, 1), childThreadId: str(undefined, 1) }, []),
   },
   {

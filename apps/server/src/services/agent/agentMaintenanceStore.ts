@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { AgentDelegationId, PrWatchId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import { ensureDelegationSchema } from "./agentWorkStore.ts";
 
-export const recoverStaleDelegations = (db: Database): void => {
+export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelegationId> => {
   ensureDelegationSchema(db);
   const hasActiveDelegations =
     db
@@ -16,14 +16,18 @@ export const recoverStaleDelegations = (db: Database): void => {
         "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' LIMIT 1",
       )
       .get() !== null;
-  if (!hasActiveDelegations && !hasPendingQuestions) return;
+  if (!hasActiveDelegations && !hasPendingQuestions) return [];
   const now = new Date().toISOString();
+  const canceled: AgentDelegationId[] = [];
   db.transaction(() => {
     if (hasActiveDelegations) {
-      db.prepare(
-        `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
-         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`,
-      ).run(now);
+      const rows = db
+        .query<{ readonly id: string }, [string]>(
+          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
+         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id`,
+        )
+        .all(now);
+      canceled.push(...rows.map((row) => AgentDelegationId.make(row.id)));
     }
     if (hasPendingQuestions) {
       db.prepare(
@@ -32,6 +36,7 @@ export const recoverStaleDelegations = (db: Database): void => {
       ).run(now);
     }
   })();
+  return canceled;
 };
 
 export interface AgentOwnedWork {
