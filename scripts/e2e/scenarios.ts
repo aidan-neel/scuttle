@@ -12,6 +12,7 @@ import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
+import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
@@ -37,6 +38,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...COMPOSER_IMAGE_SCENARIOS,
   ...SWARM_SCENARIOS,
   ...BOUNCE_SCENARIOS,
+  ...SETTINGS_RETURN_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

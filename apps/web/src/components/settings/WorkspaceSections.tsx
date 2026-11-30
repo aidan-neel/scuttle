@@ -1,4 +1,4 @@
-import { Check as CheckIcon, VolumeHigh as VolumeHighIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import { useEffect, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -9,7 +9,6 @@ import { usePrefersReducedMotion } from "@/lib/dither";
 import { applyTheme, THEMES, type ThemeDefinition } from "@/lib/themes.ts";
 import {
   getBrowserNotificationPermission,
-  playTurnSound,
   requestBrowserNotificationPermission,
 } from "@/lib/turnNotifications.ts";
 import { cn } from "@/lib/utils";
@@ -57,7 +56,7 @@ function DefaultModelRow() {
 }
 
 function NotificationsGroup() {
-  const { notifyOnTurnComplete, soundOnTurnComplete, notifyOnlyWhenUnfocused } = usePreferences();
+  const { notifyOnTurnComplete, notifyOnlyWhenUnfocused } = usePreferences();
   const [permission, setPermission] = useState(getBrowserNotificationPermission);
 
   const toggleDesktopNotify = async (checked: boolean) => {
@@ -87,29 +86,6 @@ function NotificationsGroup() {
               checked={notifyOnTurnComplete}
               aria-label="Desktop notifications"
               onCheckedChange={(checked) => void toggleDesktopNotify(checked)}
-            />
-          </div>
-        }
-      />
-      <SettingsRow
-        title="Completion sound"
-        control={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Preview completion sound"
-              className="text-fg-muted hover:text-fg"
-              onClick={() => {
-                playTurnSound("completed");
-              }}
-            >
-              <Icon icon={VolumeHighIcon} />
-            </Button>
-            <Switch
-              checked={soundOnTurnComplete}
-              aria-label="Completion sound"
-              onCheckedChange={(checked) => writePreference("soundOnTurnComplete", checked)}
             />
           </div>
         }
