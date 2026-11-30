@@ -6,7 +6,11 @@ import type { GitStatusState } from "@/components/git/useGitStatus.ts";
 import { ThreadDesignPanel } from "@/components/design/ThreadDesignPanel.tsx";
 import { useThreadDesign } from "@/components/design/useThreadDesign.ts";
 import { AnimatedRightPane } from "@/components/preview/AnimatedRightPane.tsx";
-import { clampSidebarWidth, type LaunchableSurface, PREVIEW_SIDEBAR } from "@/components/preview/sidebarModel.ts";
+import {
+  clampSidebarWidth,
+  type LaunchableSurface,
+  PREVIEW_SIDEBAR,
+} from "@/components/preview/sidebarModel.ts";
 import { ThreadSidebar } from "@/components/preview/ThreadSidebar.tsx";
 import { useThreadSidebar } from "@/components/preview/useThreadSidebar.ts";
 import { paneToReopen } from "./panelDoors.ts";

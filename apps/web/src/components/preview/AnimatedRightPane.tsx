@@ -78,7 +78,7 @@ export function AnimatedRightPane({
     return (
       <aside
         aria-label={ariaLabel}
-        className="relative row-span-full flex h-full min-h-0 min-w-0 flex-1 flex-col"
+        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col @max-[45rem]/thread:z-30 @max-[45rem]/thread:col-start-1 @max-[45rem]/thread:row-start-1 @max-[45rem]/thread:bg-canvas"
       >
         {children}
       </aside>

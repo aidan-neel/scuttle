@@ -40,9 +40,7 @@ function CheckSummary({ state }: { readonly state: CheckState }) {
     <span className={cn("flex items-center gap-1.5 font-medium", tone)}>
       <span className="@max-[42rem]/header:hidden">{checkStateText(state)}</span>
       <Icon icon={icon} className="hidden size-[0.8125rem] @max-[42rem]/header:block" />
-      {"count" in state && (
-        <span className="hidden @max-[42rem]/header:block">{state.count}</span>
-      )}
+      {"count" in state && <span className="hidden @max-[42rem]/header:block">{state.count}</span>}
     </span>
   );
 }

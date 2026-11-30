@@ -6,7 +6,12 @@ import { BrowserSurface } from "./BrowserSurface.tsx";
 import { GitSurface } from "./GitSurface.tsx";
 import { PreviewTabStrip } from "./PreviewTabStrip.tsx";
 import { SurfaceLauncher } from "./SurfaceLauncher.tsx";
-import { gitAvailability, type LaunchableSurface, PREVIEW_SIDEBAR, parseStoredSidebarWidth } from "./sidebarModel.ts";
+import {
+  gitAvailability,
+  type LaunchableSurface,
+  PREVIEW_SIDEBAR,
+  parseStoredSidebarWidth,
+} from "./sidebarModel.ts";
 import { surfaceList } from "./surfaces.ts";
 import type { ThreadSidebarController } from "./useThreadSidebar.ts";
 
@@ -36,13 +41,7 @@ interface ThreadSidebarProps {
   readonly onShow: (surface: LaunchableSurface) => void;
 }
 
-export function ThreadSidebar({
-  threadId,
-  sidebar,
-  gitTarget,
-  git,
-  onShow,
-}: ThreadSidebarProps) {
+export function ThreadSidebar({ threadId, sidebar, gitTarget, git, onShow }: ThreadSidebarProps) {
   const [width, setWidth] = useState(readStoredWidth);
   const latestWidth = useRef(width);
   const [tabError, setTabError] = useState<string | null>(null);

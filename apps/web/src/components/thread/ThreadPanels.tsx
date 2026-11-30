@@ -71,8 +71,8 @@ export function ThreadPanels({
       <div className="flex min-h-0 min-w-0 flex-1 @max-[45rem]/thread:grid @max-[45rem]/thread:grid-cols-[minmax(0,1fr)] @max-[45rem]/thread:grid-rows-[minmax(0,1fr)_auto]">
         <section
           className={cn(
-            "min-h-0 min-w-0 flex-1 flex-col [&>:first-child]:row-start-1 [&>:nth-child(2)]:row-start-2 [&>*]:col-start-1",
-            fullscreen ? "hidden" : "flex @max-[45rem]/thread:contents",
+            "min-h-0 min-w-0 flex-1 flex-col @max-[45rem]/thread:contents [&>:first-child]:row-start-1 [&>:nth-child(2)]:row-start-2 [&>*]:col-start-1",
+            fullscreen ? "hidden" : "flex",
           )}
         >
           {children}

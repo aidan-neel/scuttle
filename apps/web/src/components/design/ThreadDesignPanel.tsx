@@ -109,6 +109,7 @@ export function ThreadDesignPanel({
           aria-label={fullscreen ? "Exit full screen" : "Full screen"}
           aria-pressed={fullscreen}
           onClick={onToggleFullscreen}
+          className="@max-[45rem]/thread:hidden"
         >
           <Icon icon={fullscreen ? MinimizeIcon : MaximizeIcon} />
         </Button>
