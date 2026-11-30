@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 import type { Driver, Page } from "./cdpDriver.ts";
 import type { Fixture } from "./fixtures.ts";
 import { type Harness, REPO_ROOT } from "./harness.ts";
+import { asRecord } from "./json.ts";
 
 export interface Check {
   readonly label: string;
@@ -232,4 +233,25 @@ export const openThreadsAsTabs = async (ctx: ScenarioContext, ids: ReadonlyArray
   if (first === undefined) return;
   await openThread(ctx, first);
   for (const id of rest) await clickSidebarThread(ctx.page, id);
+};
+
+const MIN_TOUCH_PX = 44;
+
+export const hitBox = (selector: string) => `(() => {
+  const el = document.querySelector(${js(selector)});
+  if (!el) return null;
+  const box = el.getBoundingClientRect();
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const hits = (x, y) => {
+    const at = document.elementFromPoint(Math.min(Math.max(x, 0.5), innerWidth - 0.5), y);
+    return at !== null && (at === el || el.contains(at));
+  };
+  const reach = (dx, dy) => { let n = 0; while (n < 60 && hits(cx + dx * (n + 0.5), cy + dy * (n + 0.5))) n += 1; return n; };
+  return { width: reach(-1, 0) + reach(1, 0), height: reach(0, -1) + reach(0, 1), left: box.left, right: box.right };
+})()`;
+
+export const checkTouchTarget = async (ctx: ScenarioContext, label: string, selector: string) => {
+  const box = asRecord(await ctx.page.eval(hitBox(selector)), "hitBox");
+  ctx.check(label, Number(box.width) >= MIN_TOUCH_PX && Number(box.height) >= MIN_TOUCH_PX, box);
 };

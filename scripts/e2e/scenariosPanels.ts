@@ -1,0 +1,234 @@
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import {
+  createAgent,
+  createProject,
+  createThread,
+  waitForIdle,
+  waitForRunning,
+} from "./fixtures.ts";
+import { asRecord } from "./json.ts";
+import {
+  checkTouchTarget,
+  COMPOSER,
+  hitBox,
+  js,
+  openThread,
+  type Scenario,
+  type ScenarioContext,
+} from "./scenarioKit.ts";
+
+const TOGGLE = 'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
+const STOP = '[aria-label="Stop running turn"]';
+
+const door = (name: string) => `header [aria-label="Side panels"] button[aria-label^=${js(name)}]`;
+
+type Panel = "closed" | "launcher" | "changes" | "requests" | "browser" | "design" | "unknown";
+
+const OPEN_PANEL = `(() => {
+  const open = [...document.querySelectorAll("aside")].find((el) => !el.inert && ["Side panel", "Preview", "Design canvas"].some((name) => (el.ariaLabel ?? "").startsWith(name)));
+  const toggle = document.querySelector(${js(TOGGLE)});
+  if (toggle?.getAttribute("aria-pressed") !== "true") return "closed";
+  const pressed = document.querySelector('header [aria-label="Side panels"] [aria-pressed="true"]');
+  const label = pressed?.getAttribute("aria-label") ?? "";
+  if (label.startsWith("Changes")) return "changes";
+  if (label.startsWith("Pull request") || /^\\d+ pull requests/.test(label)) return "requests";
+  if (label === "Browser") return "browser";
+  if (label === "Design") return "design";
+  return open === undefined && label === "" && document.querySelector('nav[aria-label]') === null ? "unknown" : "launcher";
+})()`;
+
+const expectPanel = async (ctx: ScenarioContext, label: string, panel: Panel) => {
+  const reached = await ctx.page
+    .waitFor(`${OPEN_PANEL} === ${js(panel)}`, 4_000)
+    .then(() => true)
+    .catch(() => false);
+  ctx.check(label, reached, reached ? undefined : await ctx.page.eval(OPEN_PANEL));
+  await Bun.sleep(450);
+};
+
+const doors: Scenario = {
+  id: 37,
+  name: "Header doors open, switch, and close panels by mouse, keys, Escape, and toggle",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const scratch = NodePath.join(fx.repoDir, "doors-37.txt");
+    NodeFS.writeFileSync(scratch, "changed\n");
+    const id = await createThread(h, fx, "Doors 37");
+    await waitForIdle(h, id);
+    await h.apiOk("POST", "/api/design/files", { name: "Doors board", threadId: id });
+    await openThread(ctx, id);
+    await page.waitForSelector(door("Design"), 10_000);
+    check("Changes door counts the changed file", await page.exists(door("Changes, 1 file")));
+
+    await page.click(TOGGLE);
+    await expectPanel(ctx, "Toggle opens the launcher when no panel was used", "launcher");
+    check(
+      "Launcher keeps quick open for a port or URL",
+      await page.exists('[aria-label="Quick open a port or URL"]'),
+    );
+    await page.click(TOGGLE);
+    await expectPanel(ctx, "Toggle closes the launcher", "closed");
+
+    for (const [name, panel] of [
+      ["Changes", "changes"],
+      ["Pull request", "requests"],
+      ["Browser", "browser"],
+      ["Design", "design"],
+    ] as const) {
+      await page.click(door(name));
+      await expectPanel(ctx, `${name} door opens its panel`, panel);
+      await ctx.shot(`panel-${panel}`);
+    }
+    await page.press("Escape");
+    await expectPanel(ctx, "Escape closes the design panel", "closed");
+    await page.click(TOGGLE);
+    await expectPanel(ctx, "Toggle reopens the last used panel", "design");
+
+    await page.focus(door("Browser"));
+    for (const [key, panel] of [
+      ["d", "changes"],
+      ["p", "requests"],
+      ["b", "browser"],
+    ] as const) {
+      await page.press(key);
+      await expectPanel(ctx, `${key.toUpperCase()} opens its panel`, panel);
+    }
+    await page.press("Escape");
+    await expectPanel(ctx, "Escape closes the browser panel", "closed");
+    await page.press("d");
+    await expectPanel(ctx, "D opens Changes while every panel is closed", "changes");
+    check(
+      "The panel has no close button or surface menu of its own",
+      !(await page.exists('[aria-label="Close side panel"], [aria-label^="Switch surface"]')),
+    );
+
+    await page.click(COMPOSER);
+    await page.type("dpb");
+    await page.press("d");
+    await expectPanel(ctx, "Typing in the composer opens nothing", "changes");
+
+    await page.click('textarea[aria-label="Commit message"]');
+    await page.type("test: commit from the door");
+    const commit = await page.pick("button", { text: "Commit 1" });
+    if (commit !== null) await page.click(commit);
+    const committed = await page
+      .waitFor(`document.querySelector(${js(door("Changes, "))}) === null`, 8_000)
+      .then(() => true)
+      .catch(() => false);
+    check("Committing in the panel clears the door's count", committed);
+    await ctx.shot("committed");
+  },
+};
+
+const narrowDoors: Scenario = {
+  id: 38,
+  name: "Narrow headers keep every door; Stop and the 44px toggle stay reachable",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const { primaryThreadId, agentId } = await createAgent(h, fx, "Narrow Agent");
+    await h.apiOk("POST", "/api/design/files", { name: "Board", threadId: primaryThreadId });
+    const id = await createThread(h, fx, "Narrow run [slow:40]");
+    await h.apiOk("POST", "/api/design/files", { name: "Board", threadId: id });
+    await waitForRunning(h, id);
+
+    const measure = `(() => {
+      const header = document.querySelector("header.desktop-drag");
+      const buttons = [...header.querySelectorAll('[aria-label="Side panels"] button, [aria-label$=" options"]'), document.querySelector(${js(TOGGLE)})];
+      const boxes = buttons.map((el) => el.getBoundingClientRect());
+      const tabs = header.querySelector('[role="tablist"]').getBoundingClientRect();
+      const active = header.querySelector('[role="tab"][aria-selected="true"]').getBoundingClientRect();
+      return {
+        labels: buttons.map((el) => el.getAttribute("aria-label")),
+        inside: boxes.every((box) => box.width > 0 && box.right <= innerWidth && box.left >= 0),
+        left: Math.min(...boxes.map((box) => box.left)),
+        width: boxes[boxes.length - 1].right - Math.min(...boxes.map((box) => box.left)),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+        tabs: tabs.width,
+        activeTabShown: Math.min(active.right, tabs.right) - Math.max(active.left, tabs.left),
+      };
+    })()`;
+
+    for (const [path, doorCount] of [
+      [`/threads/${id}`, 5],
+      [`/agents/${agentId}`, 6],
+    ] as const) {
+      await page.resize(1440, 900);
+      await page.goto(ctx.url(path));
+      await page.waitForSelector(door("Design"), 20_000);
+      for (const width of [1440, 1024, 768, 390]) {
+        await page.resize(width, 844);
+        await Bun.sleep(500);
+        const header = asRecord(await page.eval(measure), "header");
+        const labels = Array.isArray(header.labels) ? header.labels : [];
+        check(
+          `${path.split("/")[1]} at ${width}: ${doorCount} controls, all on screen`,
+          labels.length === doorCount && header.inside === true && Number(header.overflow) <= 0,
+          header,
+        );
+        check(
+          `${path.split("/")[1]} at ${width}: the active tab stays in view`,
+          Number(header.activeTabShown) >= 60,
+          header.activeTabShown,
+        );
+        await ctx.shot(`${path.split("/")[1]}-${width}`);
+      }
+    }
+
+    await page.goto(ctx.url(`/threads/${id}`));
+    await page.waitForSelector(STOP, 20_000);
+    for (const name of ["Changes", "Pull request", "Browser", "Design"]) {
+      await page.click(door(name));
+      await Bun.sleep(700);
+      const box = asRecord(await page.eval(hitBox(STOP)), "stop");
+      check(`At 390 Stop is clickable while ${name} is open`, Number(box.width) >= 28, box);
+      if (name !== "Browser") await ctx.shot(`open-${name.toLowerCase().replace(" ", "-")}`);
+    }
+    await checkTouchTarget(ctx, "At 390 the panel toggle is a 44px touch target", TOGGLE);
+    await page.click(TOGGLE);
+    await expectPanel(ctx, "The toggle closes the panel at 390", "closed");
+
+    await page.eval(
+      `document.querySelector('[style*="--desktop-controls-inset"]').style.setProperty("--desktop-controls-inset", "146px")`,
+    );
+    await page.resize(768, 844);
+    await Bun.sleep(400);
+    const desktop = asRecord(await page.eval(measure), "header");
+    const right = Number(desktop.left) + Number(desktop.width);
+    check("Doors stay clear of 146px of desktop window controls", right <= 768 - 146, desktop);
+    await ctx.shot("desktop-controls");
+    await page.domClick(STOP);
+    await waitForIdle(h, id);
+  },
+};
+
+const noRepoDoors: Scenario = {
+  id: 39,
+  name: "Outside a Git repository the two Git doors are disabled",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const dir = NodePath.join(h.tempRoot, "plain-folder-39");
+    NodeFS.mkdirSync(dir, { recursive: true });
+    const projectId = await createProject(h, dir);
+    const id = await createThread(h, { ...fx, projectId }, "No repo");
+    await waitForIdle(h, id);
+    await openThread(ctx, id);
+    const disabled = (name: string) =>
+      `document.querySelector(${js(door(name))})?.getAttribute("aria-disabled") === "true"`;
+    const both = await page
+      .waitFor(`${disabled("Changes")} && ${disabled("Pull request")}`, 8_000)
+      .then(() => true)
+      .catch(() => false);
+    check("Changes and Pull request are disabled", both);
+    await page.press("d");
+    await page.click(door("Changes"));
+    await expectPanel(ctx, "Neither D nor a click opens a disabled door", "closed");
+    await page.focus(door("Changes"));
+    await Bun.sleep(900);
+    await ctx.shot("disabled-tooltip");
+    await page.click(door("Browser"));
+    await expectPanel(ctx, "Browser still opens", "browser");
+  },
+};
+
+export const PANEL_SCENARIOS: ReadonlyArray<Scenario> = [doors, narrowDoors, noRepoDoors];
