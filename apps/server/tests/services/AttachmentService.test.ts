@@ -264,6 +264,7 @@ describe("AttachmentService and HTTP routes", () => {
             pendingApprovals: new Map(),
             updateThreadStatus: () => threadRow,
             onProjectActivity: () => {},
+            maxTurnMs: null,
           };
           const providerConfig: ProviderConfig = {
             id: ProviderId.make("claude"),

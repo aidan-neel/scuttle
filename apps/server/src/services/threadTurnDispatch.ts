@@ -318,6 +318,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly deletingThreads: ReadonlySet<string>;
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
+  readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
 }): {
@@ -368,6 +369,7 @@ export const buildTurnRunnerDeps = (deps: {
         void Effect.runPromise(deps.projects.touchActivity(thread.projectId, summary));
       }
     },
+    maxTurnMs: deps.maxTurnMs,
     isDisposed: deps.isDisposed,
   };
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);

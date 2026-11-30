@@ -13,7 +13,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { FORCE_KILL_GRACE_MS } from "../providers/processTermination.ts";
+import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import {
@@ -30,8 +30,6 @@ import { interruptThreadRun } from "./threadRewind.ts";
 import { readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
-
-const SUPERSEDED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
 
 export type SteeringTurnInput = Pick<
   SendTurnInput,
@@ -56,7 +54,7 @@ export const supersedeActiveRun = (
   active.superseded = true;
   interruptThreadRun(activeRuns, pendingApprovals, threadId, active.turnId);
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, SUPERSEDED_RUN_WAIT_MS);
+    const timer = setTimeout(resolve, ABORTED_RUN_WAIT_MS);
     void active.donePromise.then(() => {
       clearTimeout(timer);
       resolve();

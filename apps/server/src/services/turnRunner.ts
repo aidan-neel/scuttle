@@ -12,12 +12,18 @@ import type {
   TurnUsage,
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
-import type { ApprovalDecision, ResolvedAttachment } from "../providers/types.ts";
+import type {
+  ApprovalDecision,
+  HarnessTurnResult,
+  ResolvedAttachment,
+} from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { commitTurnContextEffects } from "./agent/agentContext.ts";
+import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
@@ -30,6 +36,7 @@ import {
   persistSettledTurn,
   refreshThreadTitleOnSettle,
 } from "./turnRunnerHelpers.ts";
+import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 export interface ActiveRun {
   readonly turnId: TurnId;
@@ -56,6 +63,8 @@ export interface TurnRunnerDeps {
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
+  /** Working time one turn can use. Null means no limit. */
+  readonly maxTurnMs: number | null;
   readonly isDisposed?: () => boolean;
 }
 
@@ -105,6 +114,8 @@ export const launchTurnExecution = (
   activeRuns.set(thread.id, activeRun);
 
   const startedMs = Date.parse(turn.startedAt);
+  let timeout: TurnTimeoutError | undefined;
+  let settling = false;
   const recorder = makeTurnRecorder({
     db,
     eventBus,
@@ -115,7 +126,7 @@ export const launchTurnExecution = (
     turn,
     turnEpoch,
     run: activeRun,
-    isClosed,
+    isClosed: () => settling || isClosed(),
   });
 
   const releaseRun = () => {
@@ -136,6 +147,7 @@ export const launchTurnExecution = (
     readonly commitEffects: boolean;
   }) => {
     if (isClosed()) return;
+    settling = true;
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
@@ -208,39 +220,58 @@ export const launchTurnExecution = (
   };
 
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);
-  void Promise.resolve()
-    .then(async () => {
-      if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
-      if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
-        await ensureBaselineCheckpoint({
-          db,
-          eventBus,
-          checkpointService: deps.checkpointService,
-          thread,
-        });
-      }
-      if (controller.signal.aborted) return { interrupted: true };
-      const latest = readThreadById(db, thread.id);
-      return adapter.runTurn({
-        ...buildHarnessTurnInput({
-          thread,
-          providerConfig,
-          prompt: fullPrompt,
-          providerSessionId: (latest ?? thread).providerSessionId,
-          extraEnv,
-          launchOptions,
-        }),
-        signal: controller.signal,
-        emit: recorder.handleEvent,
+  const runAdapter = async (): Promise<HarnessTurnResult> => {
+    if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
+    if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
+      await ensureBaselineCheckpoint({
+        db,
+        eventBus,
+        checkpointService: deps.checkpointService,
+        thread,
       });
-    })
+    }
+    if (controller.signal.aborted) return { interrupted: true };
+    const latest = readThreadById(db, thread.id);
+    return adapter.runTurn({
+      ...buildHarnessTurnInput({
+        thread,
+        providerConfig,
+        prompt: fullPrompt,
+        providerSessionId: (latest ?? thread).providerSessionId,
+        extraEnv,
+        launchOptions,
+      }),
+      signal: controller.signal,
+      emit: recorder.handleEvent,
+    });
+  };
+  // Time spent on a person's answer, or on a parent's, is not the turn's own work.
+  const isWaiting = () =>
+    [...pendingApprovals.values()].some((pending) => pending.turnId === turn.id) ||
+    readActiveDelegationByChildThread(db, thread.id)?.status === "waiting_parent";
+
+  void Promise.resolve()
+    .then(() =>
+      runWithTurnTimeout({
+        limitMs: deps.maxTurnMs,
+        stopWaitMs: ABORTED_RUN_WAIT_MS,
+        isWaiting,
+        stop: (error) => {
+          if (!controller.signal.aborted) timeout = error;
+          controller.abort();
+        },
+        run: runAdapter,
+      }),
+    )
     .then((result) => {
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
       const { assistantText, latestUsage } = recorder.output();
       const settledUsage = result.usage ?? latestUsage;
       const costUsd = recordHarnessResult(db, thread.id, turn.id, result);
       return settleTurn({
-        status: isInterrupted ? "interrupted" : "completed",
+        ...(timeout
+          ? { status: "failed", errorMessage: timeout.message }
+          : { status: isInterrupted ? "interrupted" : "completed" }),
         finalMessage:
           assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
         ...(costUsd !== undefined ? { costUsd } : {}),
@@ -251,15 +282,16 @@ export const launchTurnExecution = (
       });
     })
     .catch((error: unknown) => {
-      const isAborted = controller.signal.aborted;
+      const isInterrupted = controller.signal.aborted && timeout === undefined;
+      const cause = timeout ?? error;
       const { assistantText, latestUsage } = recorder.output();
       return settleTurn({
-        status: isAborted ? "interrupted" : "failed",
+        status: isInterrupted ? "interrupted" : "failed",
         finalMessage: assistantText,
         ...(latestUsage ? { usage: latestUsage } : {}),
-        ...(isAborted
+        ...(isInterrupted
           ? {}
-          : { errorMessage: error instanceof Error ? error.message : String(error) }),
+          : { errorMessage: cause instanceof Error ? cause.message : String(cause) }),
         commitEffects: false,
       });
     })

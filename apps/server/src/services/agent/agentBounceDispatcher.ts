@@ -78,8 +78,11 @@ export const summarizeTurnOutput = (
   finalReport?: string,
 ): string => {
   const text = finalReport ?? turn.assistantMessage.trim();
-  if (text.length > 0) return finalReportTail(text);
-  if (turn.error && turn.error.trim().length > 0) return turn.error.trim().slice(0, 500);
+  const report = text.length > 0 ? finalReportTail(text) : "";
+  const error = turn.error?.trim().slice(0, 500) ?? "";
+  // The parent's delta shows only the start of a summary, so a failure states its cause first.
+  if (error.length > 0) return report ? `${error}\n\nLast output:\n${report}` : error;
+  if (report.length > 0) return report;
   return `Delegation ${fallbackStatus}.`;
 };
 

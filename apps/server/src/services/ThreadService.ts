@@ -142,6 +142,7 @@ const make = Effect.gen(function* () {
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
+    maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
   });
