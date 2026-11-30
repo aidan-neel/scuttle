@@ -1,4 +1,4 @@
-import type { Page } from "./cdpDriver.ts";
+import type { Modifier, Page } from "./cdpDriver.ts";
 import { createThread, waitForIdle } from "./fixtures.ts";
 import {
   COMPOSER,
@@ -61,10 +61,10 @@ const dictate = async (page: Page) => {
   await page.click(MIC);
 };
 
-const tabTo = async (page: Page, selector: string) => {
-  for (let i = 0; i < 40; i++) {
+const tabTo = async (page: Page, selector: string, modifiers: ReadonlyArray<Modifier> = []) => {
+  for (let i = 0; i < 8; i++) {
     if (await page.eval(`document.activeElement?.matches(${js(selector)}) === true`)) return true;
-    await page.press("Tab");
+    await page.press("Tab", modifiers);
   }
   return false;
 };
@@ -145,6 +145,7 @@ const voiceStates: Scenario = {
 
     await openThread(ctx, threadId);
     await setVoice(page, "voice.transcript = { text: '' };");
+    await page.click(COMPOSER);
     check("Keyboard reaches the dictate button", await tabTo(page, MIC));
     await page.press("Enter");
     await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano");
@@ -157,7 +158,10 @@ const voiceStates: Scenario = {
     check("Focus stays on the dictate button", (await focusedLabel(page)) === "Stop dictation");
     await page.press("Enter");
     await waitForText(page, NOTICE, "No speech detected");
-    check("Keyboard reaches Try again", await tabTo(page, `${NOTICE} button`));
+    check(
+      "Keyboard reaches Try again",
+      await tabTo(page, `${NOTICE} button:not([aria-label])`, ["Shift"]),
+    );
     await Bun.sleep(9_000);
     check("A focused problem does not time out", await page.exists(NOTICE));
     await page.press("Enter");
@@ -216,6 +220,7 @@ const voiceStates: Scenario = {
 
 const chooseByKeyboard = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
+  await page.click(COMPOSER);
   check("Keyboard reaches the microphone menu", await tabTo(page, PICKER));
   await page.press("Enter");
   await page.waitForSelector(MENU, 5_000);
