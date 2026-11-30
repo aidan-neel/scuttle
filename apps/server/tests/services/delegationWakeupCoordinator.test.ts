@@ -1,10 +1,17 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import { ThreadId } from "@scuttle/shared/ids";
+import type { ThreadTurn } from "@scuttle/contracts";
+import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { makeDelegationWakeup } from "../../src/services/agent/agentDelegationWakeup.ts";
+import {
+  DELEGATION_WAKEUP_PROMPT,
+  makeDelegationWakeup,
+  PARTIAL_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AgentServiceError } from "../../src/services/agent/errors.ts";
+import { listOwedWakeups } from "../../src/services/agent/owedWakeupStore.ts";
+import { until } from "../support/crewHarness.ts";
 
 const makeParentWithResult = () => {
   const db = new Database(":memory:");
@@ -56,6 +63,35 @@ const makeCoordinator = (
     debounceMs,
   });
   return { wakeup, sent, unreached };
+};
+
+const parentTurn = (status: "completed" | "failed" | "interrupted"): ThreadTurn => ({
+  id: TurnId.make("turn"),
+  threadId: ThreadId.make("parent"),
+  origin: "system",
+  userMessage: DELEGATION_WAKEUP_PROMPT,
+  assistantMessage: "",
+  thinkingText: "",
+  status,
+  startedAt: "2026-11-29T00:00:00Z",
+  modelSelection: { providerId: ProviderId.make("claude"), providerKind: "claude", model: "m" },
+  activities: [],
+  approvals: [],
+});
+
+const makeDeliveringCoordinator = (db: Database, delivered: Promise<void> = Promise.resolve()) => {
+  const sent: string[] = [];
+  const wakeup = makeDelegationWakeup({
+    db,
+    sendAgentTurn: () => Effect.die("The parent is not an agent."),
+    sendThreadTurn: (_threadId, { prompt }) => {
+      sent.push(prompt);
+      return Effect.promise(() => delivered).pipe(Effect.as(parentTurn("completed")));
+    },
+    onNoWakeup: () => undefined,
+    debounceMs: 5,
+  });
+  return { wakeup, sent };
 };
 
 describe("delegation wakeup coordinator", () => {
@@ -114,6 +150,65 @@ describe("delegation wakeup coordinator", () => {
     for (let i = 0; i < 200 && sent.length < 2; i += 1) await Bun.sleep(5);
     await Bun.sleep(20);
     expect(unreached).toEqual(["parent"]);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it("sends the final wakeup after a restart when the last worker was canceled before it", async () => {
+    const db = makeParentWithResult();
+    addRunningWorker(db);
+    const before = makeDeliveringCoordinator(db);
+    before.wakeup.delegationLeftActive(parent);
+    await until(() => before.sent.length === 1);
+    db.run("UPDATE agent_delegations SET parent_notified_at = created_at WHERE id = 'd'");
+    before.wakeup.parentTurnSettled(parentTurn("completed"));
+    db.run("UPDATE agent_delegations SET status = 'canceled' WHERE id = 'running'");
+    before.wakeup.delegationLeftActive(parent);
+    before.wakeup.dispose();
+
+    const after = makeDeliveringCoordinator(db);
+    after.wakeup.wakeOwedCoordinators();
+    await until(() => after.sent.length === 1);
+    expect([...before.sent, ...after.sent]).toEqual([
+      PARTIAL_WAKEUP_PROMPT,
+      DELEGATION_WAKEUP_PROMPT,
+    ]);
+    after.wakeup.dispose();
+    db.close();
+  });
+
+  it("sends a result that arrived while a wakeup was still being sent", async () => {
+    const db = makeParentWithResult();
+    const gate = Promise.withResolvers<void>();
+    const { wakeup, sent } = makeDeliveringCoordinator(db, gate.promise);
+    wakeup.delegationLeftActive(parent);
+    await until(() => sent.length === 1);
+    wakeup.delegationLeftActive(parent);
+    await Bun.sleep(40);
+    gate.resolve();
+    await Bun.sleep(10);
+    wakeup.parentTurnSettled(parentTurn("failed"));
+    await until(() => sent.length === 2);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it.each([
+    ["no longer owed once the user stops it", { kind: "idle" }, 0],
+    [
+      "still owed once a message replaces it",
+      { kind: "running", startedAt: "2026-11-29T00:00:00Z", phase: "thinking" },
+      1,
+    ],
+  ] as const)("is %s", (_case, threadStatus, owed) => {
+    const db = makeParentWithResult();
+    const { wakeup } = makeDeliveringCoordinator(db);
+    wakeup.delegationLeftActive(parent);
+    db.run("UPDATE threads SET status_json = ? WHERE id = 'parent'", [
+      JSON.stringify(threadStatus),
+    ]);
+    wakeup.parentTurnSettled(parentTurn("interrupted"));
+    expect(listOwedWakeups(db)).toHaveLength(owed);
     wakeup.dispose();
     db.close();
   });

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import type { AgentDelegationId } from "@scuttle/shared/ids";
+import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
@@ -44,15 +44,15 @@ export const makeDelegationFollowUpOps = (deps: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly slots: Pick<WorkerSlots, "requireFree">;
+  readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
-  const { db, eventBus, threads, slots } = deps;
+  const { db, eventBus, threads, slots, delegationLeftActive } = deps;
 
-  const resettleFollowUpTurn = (turn: ThreadTurn): AgentDelegation | null => {
+  const resettleFollowUpTurn = (turn: ThreadTurn): void => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
-    if (delegation === null || !isFollowUpTurn(delegation, turn)) return null;
+    if (delegation === null || !isFollowUpTurn(delegation, turn)) return;
     const reopened = reopenDelegationRow(db, delegation);
-    settleChildDelegationOutcome(db, eventBus, turn, reopened);
-    return reopened;
+    settleChildDelegationOutcome(db, eventBus, turn, reopened, delegationLeftActive);
   };
 
   const messageDelegation = Effect.fn("AgentService.messageDelegation")(function* (

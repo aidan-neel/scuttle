@@ -81,7 +81,6 @@ export const makeAgentDelegationOps = (deps: {
   } = deps;
 
   const slots = makeWorkerSlots(db, deps.maxActiveWorkers);
-  const followUp = makeDelegationFollowUpOps({ db, eventBus, threads, slots });
   const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
   const settleWaitingWorker = (threadId: ThreadId) => {
@@ -92,8 +91,7 @@ export const makeAgentDelegationOps = (deps: {
       ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
       : undefined;
     if (lastTurn?.status !== "completed") return;
-    settleChildDelegationOutcome(db, eventBus, lastTurn, delegation);
-    wakeup.delegationLeftActive(delegation.parentThreadId);
+    settleChildDelegationOutcome(db, eventBus, lastTurn, delegation, wakeup.delegationLeftActive);
   };
 
   const wakeup = makeDelegationWakeup({
@@ -102,6 +100,13 @@ export const makeAgentDelegationOps = (deps: {
     sendThreadTurn,
     onNoWakeup: settleWaitingWorker,
     ...(wakeupDebounceMs !== undefined ? { debounceMs: wakeupDebounceMs } : {}),
+  });
+  const followUp = makeDelegationFollowUpOps({
+    db,
+    eventBus,
+    threads,
+    slots,
+    delegationLeftActive: wakeup.delegationLeftActive,
   });
   const core = makeAgentDelegationCore({
     db,
@@ -124,8 +129,7 @@ export const makeAgentDelegationOps = (deps: {
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (!delegation) {
       recordAgentReply(db, eventBus, turn);
-      const resettled = followUp.resettleFollowUpTurn(turn);
-      if (resettled) wakeup.delegationLeftActive(resettled.parentThreadId);
+      followUp.resettleFollowUpTurn(turn);
       return;
     }
     const steered = turn.status === "interrupted" && hasRunningTurnOnThread(db, turn.threadId);
@@ -138,8 +142,7 @@ export const makeAgentDelegationOps = (deps: {
       { restoreDelegation: steered || awaiting },
     );
     if (steered || awaiting) return;
-    settleChildDelegationOutcome(db, eventBus, turn, delegation);
-    wakeup.delegationLeftActive(delegation.parentThreadId);
+    settleChildDelegationOutcome(db, eventBus, turn, delegation, wakeup.delegationLeftActive);
   };
 
   // The deleted thread's delegation is gone with it, so any worker may have waited on it.
@@ -266,10 +269,12 @@ export const makeAgentDelegationOps = (deps: {
       resultSummary: latest.resultSummary ?? (reason ? `Canceled: ${reason}` : "Canceled by user."),
       completedAt: new Date().toISOString(),
     };
-    updateDelegationRow(db, canceled);
+    db.transaction(() => {
+      updateDelegationRow(db, canceled);
+      wakeup.delegationLeftActive(existing.parentThreadId);
+    })();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: canceled });
     advanceLinkedIssue(db, eventBus, canceled);
-    wakeup.delegationLeftActive(existing.parentThreadId);
     if (existing.agentId) {
       const refreshed = readAgentById(db, existing.agentId);
       if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });

@@ -92,6 +92,7 @@ export const settleChildDelegationOutcome = (
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
+  leftActive: (parentThreadId: ThreadId) => void,
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
   const status =
@@ -107,7 +108,10 @@ export const settleChildDelegationOutcome = (
     completedAt,
     ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
   };
-  updateDelegationRow(db, nextDelegation);
+  db.transaction(() => {
+    updateDelegationRow(db, nextDelegation);
+    leftActive(nextDelegation.parentThreadId);
+  })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
   advanceLinkedIssue(db, eventBus, nextDelegation, pr);
   if (delegation.agentId) {
