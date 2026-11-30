@@ -1,6 +1,24 @@
 import type { Database } from "bun:sqlite";
 
-const REFERENCING_TABLES = ["turns", "queued_turns", "agent_issues"] as const;
+// Every column that can name an attachment: lists of stored ids, and text that links or paths to the file.
+const REFERENCE_COLUMNS = [
+  [
+    "turns",
+    [
+      "attachments_json",
+      "assistant_attachments_json",
+      "user_message",
+      "assistant_message",
+      "final_report",
+    ],
+  ],
+  ["queued_turns", ["attachments_json", "prompt"]],
+  ["agent_issues", ["attachments_json", "description"]],
+  ["agent_issue_activities", ["body"]],
+  ["agent_delegations", ["brief", "result_summary"]],
+  ["agent_delegation_questions", ["question", "context", "answer"]],
+  ["design_artboards", ["html", "css"]],
+] as const;
 
 export const listProjectIssueAttachmentIds = (
   db: Database,
@@ -17,12 +35,12 @@ export const listProjectIssueAttachmentIds = (
     .map((row) => row.id);
 
 export const isAttachmentReferenced = (db: Database, id: string): boolean =>
-  REFERENCING_TABLES.some(
-    (table) =>
+  REFERENCE_COLUMNS.some(
+    ([table, columns]) =>
       db
         .query<{ readonly present: number }, [string]>(
           `SELECT 1 AS present FROM ${table}
-           WHERE attachments_json IS NOT NULL AND instr(attachments_json, ?) > 0 LIMIT 1`,
+           WHERE ${columns.map((column) => `instr(${column}, ?1) > 0`).join(" OR ")} LIMIT 1`,
         )
         .get(id) !== null,
   );
