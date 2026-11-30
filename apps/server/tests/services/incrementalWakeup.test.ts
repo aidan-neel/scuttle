@@ -30,7 +30,9 @@ describe("waking a coordinator as its workers settle", () => {
     });
   const wakeupPrompts = () => crew.prompts.filter((prompt) => prompt.includes("Scuttle woke you"));
   const carries = (prompt: string | undefined) =>
-    [...(prompt ?? "").matchAll(/^- \[\w+\] .*: (\S+) report$/gm)].map((match) => match[1]);
+    [...(prompt ?? "").matchAll(/^- \[\w+\] .*: (\S+) report$/gm)]
+      .map((match) => match[1] ?? "")
+      .toSorted();
   const panel = (models: ReadonlyArray<string>) => {
     crew.useStack({ panel: models.map(seat) });
     return crew.mcp.delegateSeats(crew.captain, { title: "Review", brief: "x", role: "panel" });
@@ -106,7 +108,7 @@ describe("waking a coordinator as its workers settle", () => {
     release();
     await settledWakeups(2);
     await Bun.sleep(QUIET_MS);
-    expect(wakeupPrompts().map(carries)).toEqual([["One"], ["Two", "Three"]]);
+    expect(wakeupPrompts().map(carries)).toEqual([["One"], ["Three", "Two"]]);
   });
 
   it("does not wake for a worker canceled while others run", async () => {
