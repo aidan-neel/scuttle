@@ -20,6 +20,7 @@ import {
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import { writeModelTierScope } from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -74,7 +75,7 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     ),
   );
   const run = runtime.runPromise;
-  const { agents, threads, db, mcp, agent, project } = await run(
+  const { agents, threads, db, eventBus, mcp, agent, project } = await run(
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const agentService = yield* AgentService.AgentService;
@@ -87,6 +88,7 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
         agents: agentService,
         threads: yield* ThreadService.ThreadService,
         db,
+        eventBus: yield* EventBus.EventBus,
         mcp: yield* buildScuttleMcpDeps,
         agent: (yield* agentService.list()).find((a) => a.projectId === created.id)!,
         project: created,
@@ -121,6 +123,7 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     agents,
     threads,
     db,
+    eventBus,
     mcp,
     agent,
     project,

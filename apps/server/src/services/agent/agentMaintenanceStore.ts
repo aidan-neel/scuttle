@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AgentDelegationId, PrWatchId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import { ensureDelegationSchema } from "./agentWorkStore.ts";
+import { oweWakeup } from "./owedWakeupStore.ts";
 
 export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelegationId> => {
   ensureDelegationSchema(db);
@@ -22,11 +23,12 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
   db.transaction(() => {
     if (hasActiveDelegations) {
       const rows = db
-        .query<{ readonly id: string }, [string]>(
+        .query<{ readonly id: string; readonly parent_thread_id: string }, [string]>(
           `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted by a server restart before it finished.'), completed_at = COALESCE(completed_at, ?1), interrupted_at = ?1
-         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id`,
+         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id, parent_thread_id`,
         )
         .all(now);
+      for (const row of rows) oweWakeup(db, ThreadId.make(row.parent_thread_id));
       canceled.push(...rows.map((row) => AgentDelegationId.make(row.id)));
     }
     if (hasPendingQuestions) {
@@ -37,22 +39,6 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
     }
   })();
   return canceled;
-};
-
-/** Threads that wait for a worker a restart interrupted, until a turn has shown them the result. */
-export const listInterruptedParentThreadIds = (db: Database): ReadonlyArray<ThreadId> =>
-  db
-    .query<{ readonly id: string }, []>(
-      `SELECT DISTINCT parent_thread_id AS id FROM agent_delegations
-       WHERE interrupted_at IS NOT NULL AND parent_notified_at IS NULL`,
-    )
-    .all()
-    .map((row) => ThreadId.make(row.id));
-
-export const dismissInterruptedWorkers = (db: Database, parentThreadId: ThreadId): void => {
-  db.prepare(
-    "UPDATE agent_delegations SET interrupted_at = NULL WHERE parent_thread_id = ? AND interrupted_at IS NOT NULL",
-  ).run(parentThreadId);
 };
 
 export interface AgentOwnedWork {

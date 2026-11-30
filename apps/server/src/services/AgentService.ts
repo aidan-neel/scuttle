@@ -258,6 +258,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             delegationOps.handleTurnSettled(event.turn);
           }
           if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
+          if (event.kind === "queue.updated")
+            delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
         }),
       ),
@@ -456,7 +458,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       messageDelegation: delegationOps.messageDelegation,
       messagePeer: delegationOps.messagePeer,
       crewFindings: crewFindingOps.crewFindings,
-      wakeInterruptedCoordinators: () => Effect.sync(delegationOps.wakeInterruptedCoordinators),
+      wakeOwedCoordinators: () => Effect.sync(delegationOps.wakeOwedCoordinators),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

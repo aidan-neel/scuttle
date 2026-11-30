@@ -21,11 +21,14 @@ const makeHost = () => {
   const dbPath = NodePath.join(root, "state.sqlite");
   const prompts: string[] = [];
   let hangAutomatedTurns = false;
+  let workersHang = true;
   const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
     (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
       prompts.push(input.prompt);
       const isWorker = /^Task \(\w+\): /m.test(input.prompt);
-      const hangs = isWorker || (hangAutomatedTurns && input.prompt.includes("Scuttle woke you"));
+      const hangs = isWorker
+        ? workersHang
+        : hangAutomatedTurns && /Scuttle woke you|Hang/.test(input.prompt);
       if (!hangs) return Promise.resolve({ finalText: "Ok." });
       return new Promise((resolve) =>
         input.signal.addEventListener("abort", () => resolve({ interrupted: true }), {
@@ -78,6 +81,9 @@ const makeHost = () => {
     sql,
     hangWakeups: (hang: boolean) => {
       hangAutomatedTurns = hang;
+    },
+    hangWorkers: (hang: boolean) => {
+      workersHang = hang;
     },
     captain: async () => {
       await request("/api/projects", "POST", { path: root, name: "restart" });
@@ -158,6 +164,48 @@ describe("restarting the server while delegated workers run", () => {
       (await host.wakeups(captain.primaryThreadId)).some((turn) => turn.status === "completed"),
     );
     expect(host.prompts.at(-1)).toContain("Parser");
+  });
+
+  it("wakes the captain again when a restart interrupts the wakeup for a finished worker", async () => {
+    host.hangWorkers(false);
+    host.hangWakeups(true);
+    await host.delegate(captain, "Parser");
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
+
+    host.hangWakeups(false);
+    await host.restart();
+    await until(async () =>
+      (await host.wakeups(captain.primaryThreadId)).some((turn) => turn.status === "completed"),
+    );
+    expect(host.prompts.at(-1)).toContain("Parser");
+  });
+
+  it("wakes the captain when a restart interrupts the message that steered the wakeup", async () => {
+    await host.delegate(captain, "Parser");
+    host.hangWakeups(true);
+    await host.restart();
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
+    const steer = { prompt: "Hang on, which worker was that?" };
+    await host.request(`/api/threads/${captain.primaryThreadId}/turns`, "POST", steer);
+    await settledWakeups(1);
+
+    host.hangWakeups(false);
+    await host.restart();
+    await settledWakeups(2);
+    expect(host.prompts.at(-1)).toContain("Parser");
+  });
+
+  it("leaves a wakeup for a finished worker alone once the user stopped it", async () => {
+    host.hangWorkers(false);
+    host.hangWakeups(true);
+    await host.delegate(captain, "Parser");
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
+    await host.request(`/api/threads/${captain.primaryThreadId}/interrupt`, "POST", {});
+    await settledWakeups(1);
+
+    await host.restart();
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
   });
 
   it("leaves a wakeup the user stopped alone after the next restart", async () => {

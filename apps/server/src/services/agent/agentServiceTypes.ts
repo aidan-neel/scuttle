@@ -194,7 +194,7 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly wakeInterruptedCoordinators: () => Effect.Effect<void>;
+  readonly wakeOwedCoordinators: () => Effect.Effect<void>;
   readonly messagePeer: (
     callerThreadId: ThreadId,
     target: string,

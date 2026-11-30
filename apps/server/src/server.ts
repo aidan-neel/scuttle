@@ -386,7 +386,7 @@ export const startScuttleServer = async (
   config.apiBaseUrlRef.url = boundUrl;
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
-    Effect.flatMap(AgentService.AgentService, (agents) => agents.wakeInterruptedCoordinators()),
+    Effect.flatMap(AgentService.AgentService, (agents) => agents.wakeOwedCoordinators()),
   );
 
   return {

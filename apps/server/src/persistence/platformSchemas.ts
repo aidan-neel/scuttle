@@ -46,6 +46,9 @@ export const ensurePlatformSchemas = (db: Database): void => {
       session_id TEXT NOT NULL,
       PRIMARY KEY (thread_id, item_key)
     );
+    CREATE TABLE IF NOT EXISTS owed_wakeups (
+      thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+    );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,

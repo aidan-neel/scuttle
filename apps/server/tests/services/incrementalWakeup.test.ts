@@ -5,6 +5,9 @@ import {
   DELEGATION_WAKEUP_PROMPT,
   PARTIAL_WAKEUP_PROMPT,
 } from "../../src/services/agent/agentDelegationWakeup.ts";
+import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import { cancelQueuedTurnOnThread } from "../../src/services/threadQueueDispatch.ts";
+import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 // Longer than the harness's partial debounce of 12 x 15 ms.
@@ -207,5 +210,96 @@ describe("waking a coordinator as its workers settle", () => {
     expect(carries(wakeupPrompts()[0])).toEqual(["One"]);
     const queued = await crew.run(crew.threads.listQueuedTurns(crew.agent.primaryThreadId));
     expect(queued.map((item) => item.prompt)).toEqual(["Queued"]);
+  });
+
+  it("wakes the captain when the queued message that held its results is canceled", async () => {
+    const threadId = crew.agent.primaryThreadId;
+    await crew.delegate("One");
+    const release = crew.holdTurns();
+    await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "Busy" }));
+    await crew.run(crew.threads.dispatchTurn(threadId, { prompt: "Queued", mode: "queue" }));
+    crew.finish("One");
+    await until(() => crew.active() === 0);
+    await Bun.sleep(QUIET_MS);
+    const unsubscribe = crew.eventBus.subscribe((event) => {
+      if (event.kind !== "turn.upserted" || event.turn.userMessage !== "Busy") return;
+      const [queued] = listQueuedTurnsByThread(crew.db, threadId);
+      if (event.turn.status === "completed" && queued)
+        cancelQueuedTurnOnThread(crew.db, crew.eventBus, threadId, queued.id);
+    });
+    release();
+    await settledWakeups(1);
+    unsubscribe();
+    expect(carries(wakeupPrompts()[0])).toEqual(["One"]);
+  });
+
+  describe("when the last worker is canceled after a partial wakeup", () => {
+    const cancel = (title: string) => {
+      const worker = crew.workers().find((w) => w.title === title);
+      return crew.run(crew.agents.cancelDelegationById(worker!.id));
+    };
+    const wakeupKinds = async () => (await crew.wakeups()).map((turn) => turn.userMessage);
+
+    it("sends the final wakeup", async () => {
+      for (const title of ["One", "Two"]) await crew.delegate(title);
+      crew.finish("One");
+      await settledWakeups(1);
+      await cancel("Two");
+      await settledWakeups(2);
+      await Bun.sleep(QUIET_MS);
+      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]);
+      expect(wakeupPrompts()[1]).toContain("[canceled]");
+    });
+
+    it("sends the final wakeup once the partial one has ended", async () => {
+      for (const title of ["One", "Two"]) await crew.delegate(title);
+      const release = crew.holdTurns();
+      crew.finish("One");
+      await until(async () => (await crew.wakeups()).length === 1);
+      await cancel("Two");
+      await Bun.sleep(QUIET_MS);
+      release();
+      await settledWakeups(2);
+      await Bun.sleep(QUIET_MS);
+      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]);
+    });
+
+    it("sends no final wakeup when a queued message already showed the cancellation", async () => {
+      for (const title of ["One", "Two"]) await crew.delegate(title);
+      crew.finish("One");
+      await settledWakeups(1);
+      const release = crew.holdTurns();
+      await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "Busy" }));
+      await crew.run(
+        crew.threads.dispatchTurn(crew.agent.primaryThreadId, { prompt: "Queued", mode: "queue" }),
+      );
+      await cancel("Two");
+      release();
+      await until(async () => (await crew.turns()).at(-1)?.userMessage === "Queued");
+      await Bun.sleep(QUIET_MS);
+      expect(await wakeupKinds()).toEqual([PARTIAL_WAKEUP_PROMPT]);
+    });
+
+    it("lets a worker that coordinates a crew finish before its parent hears of it", async () => {
+      await crew.delegate("Lead");
+      const leadThread = crew.workers()[0]!.childThreadId;
+      const asLead = { ...crew.captain, agentId: undefined, threadId: leadThread };
+      for (const title of ["Scout-1", "Scout-2"])
+        await crew.mcp.delegateTask(asLead, { title, brief: "x", role: "nano", runtime: "local" });
+      crew.finish("Lead");
+      crew.finish("Scout-1");
+      await settledWakeups(1, leadThread);
+      const scout = listDelegationsByParentThread(crew.db, leadThread).find(
+        (worker) => worker.title === "Scout-2",
+      );
+      await crew.run(crew.agents.cancelDelegationById(scout!.id));
+      await settledWakeups(1);
+      await Bun.sleep(QUIET_MS);
+      expect((await crew.wakeups(leadThread)).map((turn) => turn.userMessage)).toEqual([
+        PARTIAL_WAKEUP_PROMPT,
+        DELEGATION_WAKEUP_PROMPT,
+      ]);
+      expect(await wakeupKinds()).toEqual([DELEGATION_WAKEUP_PROMPT]);
+    });
   });
 });

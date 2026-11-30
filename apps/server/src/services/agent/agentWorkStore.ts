@@ -373,16 +373,21 @@ export const hasActiveDelegations = (db: Database, parentThreadId: string): bool
     parentThreadId,
   );
 
-/** True when a due result should wake its parent. A worker canceled on purpose reports quietly. */
-export const hasUnnotifiedResults = (
-  db: Database,
-  owner: { readonly agentId: string } | { readonly parentThreadId: string },
-): boolean => {
+export type ResultOwner = { readonly agentId: string } | { readonly parentThreadId: string };
+
+const hasDueResult = (db: Database, owner: ResultOwner, condition: string): boolean => {
   const [scope, id] =
     "agentId" in owner ? [AGENT_LEVEL, owner.agentId] : [PARENT_LEVEL, owner.parentThreadId];
   return rowExists(
     db,
-    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT} AND (status != 'canceled' OR interrupted_at IS NOT NULL) LIMIT 1`,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT} AND ${condition} LIMIT 1`,
     id,
   );
 };
+
+/** True when a due result should wake its parent. A worker canceled on purpose reports quietly. */
+export const hasUnnotifiedResults = (db: Database, owner: ResultOwner): boolean =>
+  hasDueResult(db, owner, "(status != 'canceled' OR interrupted_at IS NOT NULL)");
+
+export const hasUnnotifiedCancel = (db: Database, owner: ResultOwner): boolean =>
+  hasDueResult(db, owner, "status = 'canceled'");
