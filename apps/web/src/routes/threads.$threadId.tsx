@@ -172,7 +172,7 @@ function ThreadView({
 
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
-  const permission = usePendingPermission(scrollRef, turns, unpin);
+  const permission = usePendingPermission(scrollRef, detail.turns, unpin);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
     detail,

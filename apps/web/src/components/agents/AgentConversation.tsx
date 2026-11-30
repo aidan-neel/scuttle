@@ -113,7 +113,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const pendingQuestion = findPendingQuestion(turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
-  const permission = usePendingPermission(scrollRef, turns, unpin);
+  const permission = usePendingPermission(scrollRef, detail.turns, unpin);
   const contextUsage = estimateContextUsage({
     turns,
     model: thread.modelSelection.model,

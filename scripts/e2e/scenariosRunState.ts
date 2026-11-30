@@ -77,6 +77,17 @@ const permissionPill: Scenario = {
       await waitForThread(h, id, (detail) => threadStatus(detail) === "needs-input");
       await page.waitForSelector(CARD, 10_000);
       await Bun.sleep(1_000);
+      await page.eval(`(() => {
+        const card = document.querySelector(${js(CARD)});
+        const turn = card.closest("article[data-turn-id]");
+        window.cardHome = document.createComment("card");
+        card.before(window.cardHome);
+        turn.after(card);
+      })()`);
+      check(
+        `${surface}: the card is outside its turn`,
+        await page.exists(`article[data-turn-id] + ${CARD}`),
+      );
       await scrollTo(ctx, -6_000);
       await waitForPill(
         ctx,
@@ -109,6 +120,7 @@ const permissionPill: Scenario = {
       );
       check(`${surface}: still announced only once`, (await page.eval(status)) === 1);
       await ctx.shot(`${surface}-card-focused`);
+      await page.eval(`window.cardHome.replaceWith(document.querySelector(${js(CARD)}))`);
       await scrollTo(ctx, -6_000);
       await waitForPill(ctx, `${surface}: scrolling away asks again`, "Input needed");
       const approvalId = await page.eval(
