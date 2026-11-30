@@ -3,7 +3,7 @@ import type { Scenario } from "./scenarioKit.ts";
 
 const REMOTE = "https://github.com/scuttle-e2e/fixture.git";
 const PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
-const GIT_TRIGGER = 'button[aria-label^="Git:"]';
+const REQUEST_DOOR = 'header button[aria-label^="Pull request #42"]';
 const WATCH_ROW = 'section[aria-label="Watched pull requests"] li';
 // The isolated HOME has no forge login, so the real listing would answer 401.
 const STUB_PR_LIST = `(() => {
@@ -31,17 +31,14 @@ const agentPrWatch: Scenario = {
       });
 
       await page.goto(ctx.url(`/agents/${agentId}`));
-      const hasTrigger = await page
-        .waitForSelector(GIT_TRIGGER, 10_000)
+      const hasDoor = await page
+        .waitForSelector(REQUEST_DOOR, 10_000)
         .then(() => true)
         .catch(() => false);
-      check("Agent header has the Git popover", hasTrigger);
-      if (!hasTrigger) return;
+      check("Agent header's pull request door names the watched PR", hasDoor);
+      if (!hasDoor) return;
       await page.eval(STUB_PR_LIST);
-      await page.click(GIT_TRIGGER);
-      await page.waitFor(`document.querySelector('[role="tab"]') !== null`, 10_000);
-      const tab = await page.pick('[role="tab"]', { text: "Pull requests" });
-      if (tab !== null) await page.click(tab);
+      await page.click(REQUEST_DOOR);
       const listed = await page
         .waitFor(
           `[...document.querySelectorAll('${WATCH_ROW}')].some((el) => el.textContent.includes("#42") && el.textContent.includes("Until merged"))`,
@@ -49,7 +46,7 @@ const agentPrWatch: Scenario = {
         )
         .then(() => true)
         .catch(() => false);
-      check("Pull requests tab lists the agent's watch", listed);
+      check("Pull request panel lists the agent's watch", listed);
       await ctx.shot("agent-pr-watch");
       await page.press("Escape");
     } finally {
