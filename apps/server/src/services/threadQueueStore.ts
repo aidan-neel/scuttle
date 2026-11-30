@@ -45,6 +45,7 @@ const TURN_ORIGINS = {
   user: "user",
   agent: "agent",
   system: "system",
+  bounce: "bounce",
 } as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 const QUEUED_STATUSES = {
