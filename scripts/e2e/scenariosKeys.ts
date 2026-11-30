@@ -44,7 +44,7 @@ const recordStream = (ctx: ScenarioContext) =>
   })()`);
 
 const bareKeys: Scenario = {
-  id: 39,
+  id: 45,
   name: "Bare keys link in chat without flicker",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

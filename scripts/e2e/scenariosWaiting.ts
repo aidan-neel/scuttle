@@ -79,7 +79,7 @@ const waitForCompleted = async (ctx: ScenarioContext, seed: CrewSeed) => {
 };
 
 const oneLineAcrossTurns: Scenario = {
-  id: 38,
+  id: 44,
   name: "One waiting line lists the workers of every turn",
   run: async (ctx) => {
     const { h, page, check } = ctx;

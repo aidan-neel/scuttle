@@ -65,7 +65,6 @@ const MCP_DIRECTIVE = /\[mcp:(scuttle_\w+)\|([A-Za-z0-9+/=]+)\]/g;
 const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
 const STREAM_PAUSE = "⏸";
 
-/** Streams a file one character at a time, resting at each pause mark so a page can be probed. */
 const streamFile = async (sessionId: string, path: string, current: ActivePrompt) => {
   for (const character of await Bun.file(path).text()) {
     if (current.cancelled) return;
