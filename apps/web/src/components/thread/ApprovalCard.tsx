@@ -31,7 +31,13 @@ function PermissionCard({ approval, onRespond }: ApprovalCardProps) {
   };
 
   return (
-    <div className="my-4 rounded-card bg-panel p-4 shadow-raised">
+    <div
+      data-approval-id={approval.id}
+      role="group"
+      aria-label={`Input needed: ${approval.title}`}
+      tabIndex={-1}
+      className="my-4 rounded-card bg-panel p-4 shadow-raised outline-none focus-visible:shadow-focus"
+    >
       <div className="flex items-start gap-2.5">
         <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
         <div className="min-w-0 flex-1 space-y-2">

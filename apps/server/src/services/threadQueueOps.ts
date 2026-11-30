@@ -38,6 +38,7 @@ export const makeThreadQueueOps = (deps: {
     providerConfig: ProviderConfig,
   ) => StartSteeringTurn;
   readonly drainQueue: (threadId: ThreadId) => Promise<QueueDrainOutcome>;
+  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
 }) => {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
 
@@ -89,6 +90,8 @@ export const makeThreadQueueOps = (deps: {
     );
     if ("error" in promoted) return yield* new ThreadServiceError({ detail: promoted.error });
     if (promoted.kind === "steered" || activeRuns.has(threadId)) return promoted;
+    // The message that is already starting goes first, and this one is next.
+    if (deps.isDrainingQueue(threadId)) return promoted;
     const drained = yield* Effect.tryPromise({
       try: () => deps.drainQueue(threadId),
       catch: turnStartError,

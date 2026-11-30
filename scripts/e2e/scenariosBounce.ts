@@ -7,6 +7,7 @@ import {
   delegateFromCaptain,
   settleCrew,
   startCaptain,
+  WAITING_LINE,
 } from "./scenariosCrew.ts";
 
 const CAPTAIN = "Captain Bounce";
@@ -18,28 +19,45 @@ const bounceTurnsOf = (detail: JsonRecord) =>
 const readView = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => {
-      const column = document.querySelector(${js(CREW_LIST)})?.closest('[class*="max-w-composer"]');
+      const column = document.querySelector("[data-turn-id]")?.closest('[class*="max-w-composer"]');
       const row = [...document.querySelectorAll('aside li button, nav li button, li button')]
         .find((el) => el.textContent.includes(${js(CAPTAIN)}));
       return {
         turnIds: [...document.querySelectorAll("[data-turn-id]")].map((el) => el.dataset.turnId),
         transcript: column?.innerText ?? "",
-        crewLine: document.querySelector(${js(CREW_LIST)})?.textContent.trim() ?? "",
         subtitle: row?.lastElementChild?.lastElementChild?.textContent.trim() ?? "",
       };
     })()`),
     "agentView",
   );
 
-const crewLineShows = (ctx: ScenarioContext, verb: string) =>
+const appears = (ctx: ScenarioContext, expression: string) =>
   ctx.page
-    .waitFor(`document.querySelector(${js(CREW_LIST)})?.textContent.includes(${js(verb)})`, 10_000)
+    .waitFor(expression, 10_000)
     .then(() => true)
     .catch(() => false);
 
+const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
+  appears(
+    ctx,
+    `(() => {
+      const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
+      return text.includes(${js(`${seed.key} is waiting for an answer`)}) && !document.querySelector(${js(CREW_LIST)});
+    })()`,
+  );
+
+const waitingLineListsRunning = (ctx: ScenarioContext, seed: CrewSeed) =>
+  appears(
+    ctx,
+    `(() => {
+      const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
+      return text.includes("Waiting on " + ${js(seed.key)}) && !text.includes("for an answer");
+    })()`,
+  );
+
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.page.goto(ctx.url(`/agents/${seed.agentId}`));
-  await ctx.page.waitForSelector(CREW_LIST, 20_000);
+  await ctx.page.waitForSelector(WAITING_LINE, 20_000);
   await Bun.sleep(400);
 };
 
@@ -101,7 +119,10 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).every((turn) => turn.origin === "bounce"),
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
-    check("The crew line shows the worker waiting", await crewLineShows(ctx, "waiting"));
+    check(
+      "While the Captain answers, the waiting line stays and says the worker is asking",
+      await waitingLineSaysAsking(ctx, seed),
+    );
     await Bun.sleep(800);
     await checkHidden(ctx, "answering", before);
     await ctx.shot("answering");
@@ -112,7 +133,10 @@ const bounceTurns: Scenario = {
       first.status === "answered" && String(first.answer).includes("fake-acp"),
       first,
     );
-    check("The crew line returns to running", await crewLineShows(ctx, "running"));
+    check(
+      "The waiting line lists the worker as running after the answer",
+      await waitingLineListsRunning(ctx, seed),
+    );
     await checkHidden(ctx, "answered", before);
 
     const toolAnswer = mcpDirective("scuttle_task_answer", {

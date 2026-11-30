@@ -98,6 +98,7 @@ export function ComposerActionRow({
   voice,
   voicePill,
 }: ComposerActionRowProps) {
+  const showStop = running && onStop !== undefined;
   return (
     <div className={cn("flex items-center gap-1 px-2.5 pt-1", compact ? "pb-2.5" : "pb-3")}>
       <ComposerPlusMenu {...plusMenu} />
@@ -124,28 +125,32 @@ export function ComposerActionRow({
         {voicePill}
         {voice}
       </div>
-      {running && onStop && !hasDraft ? (
-        <Button
-          type="button"
-          variant="destructive"
-          size="icon"
-          aria-label="Stop running turn"
-          onClick={onStop}
-        >
-          <Icon icon={StopIcon} />
-        </Button>
-      ) : (
-        <Button
-          type="submit"
-          variant={hasDraft ? "primary" : "secondary"}
-          size="icon"
-          aria-label="Send message"
-          disabled={!canSend}
-          className="disabled:opacity-50"
-        >
-          <Icon icon={ArrowUpIcon} />
-        </Button>
-      )}
+      <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
+        {showStop && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="icon"
+            aria-label="Stop running turn"
+            onClick={onStop}
+            className="pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+          >
+            <Icon icon={StopIcon} />
+          </Button>
+        )}
+        {(!showStop || hasDraft) && (
+          <Button
+            type="submit"
+            variant={hasDraft ? "primary" : "secondary"}
+            size="icon"
+            aria-label="Send message"
+            disabled={!canSend}
+            className="disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+          >
+            <Icon icon={ArrowUpIcon} />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

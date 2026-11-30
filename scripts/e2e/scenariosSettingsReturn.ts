@@ -65,7 +65,7 @@ const pressBack = async (page: Page) => {
 };
 
 const settingsReturn: Scenario = {
-  id: 38,
+  id: 51,
   name: "Settings back returns to the previous page",
   run: async (ctx) => {
     const { h, fx, page, check, shot } = ctx;

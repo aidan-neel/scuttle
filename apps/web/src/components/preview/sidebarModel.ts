@@ -1,4 +1,4 @@
-import type { PreviewTab } from "@scuttle/contracts";
+import type { GitStatus, PreviewTab } from "@scuttle/contracts";
 import { removePreviewTab, upsertPreviewTab } from "./previewModel.ts";
 
 export type SidebarSurface = "launcher" | "browser" | "new-tab" | "changes" | "requests";
@@ -25,14 +25,18 @@ export const mergeLoadedTabs = (
   loaded: ReadonlyArray<PreviewTab>,
 ): SidebarState => ({ ...state, tabs: loaded.reduce(upsertPreviewTab, state.tabs) });
 
-export const applyPreviewUpdated = (state: SidebarState, tab: PreviewTab): SidebarState => {
+export const applyPreviewUpdated = (
+  state: SidebarState,
+  tab: PreviewTab,
+  mayOpen = true,
+): SidebarState => {
   const previous = state.tabs.find((existing) => existing.id === tab.id);
   const navigated = previous === undefined || previous.url !== tab.url;
   return {
     ...state,
     tabs: upsertPreviewTab(state.tabs, tab),
     selectedId: previous === undefined ? tab.id : state.selectedId,
-    open: state.open || navigated,
+    open: state.open || (navigated && mayOpen),
     surface: navigated ? "browser" : state.surface,
   };
 };
@@ -59,6 +63,9 @@ export const activePreviewTab = (state: SidebarState): PreviewTab | null =>
   state.tabs.find((tab) => tab.id === state.selectedId) ?? state.tabs.at(-1) ?? null;
 
 export type GitAvailability = "unknown" | "repo" | "not-a-repo";
+
+export const gitAvailability = (status: GitStatus | null): GitAvailability =>
+  status === null ? "unknown" : status.kind === "repo" ? "repo" : "not-a-repo";
 
 export const isSurfaceDisabled = (surface: LaunchableSurface, git: GitAvailability): boolean =>
   surface !== "browser" && git === "not-a-repo";
@@ -119,10 +126,11 @@ const SURFACE_BY_KEY = new Map(
 export const resolveSidebarKey = (
   event: SidebarKeyEvent,
   focusBlocked: boolean,
+  paneOpen: boolean,
 ): SidebarKeyAction | null => {
   if (focusBlocked || event.defaultPrevented || event.isComposing || event.repeat) return null;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
-  if (event.key === "Escape") return { kind: "close" };
+  if (event.key === "Escape") return paneOpen ? { kind: "close" } : null;
   const surface = SURFACE_BY_KEY.get(event.key.toLowerCase());
   return surface === undefined ? null : { kind: "show", surface };
 };

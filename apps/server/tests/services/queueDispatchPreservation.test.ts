@@ -8,6 +8,7 @@ import {
   cancelQueuedTurnRow,
   editQueuedTurnRow,
   enqueueTurn,
+  moveQueuedTurnToFront,
 } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import type { ActiveRun } from "../../src/services/turnRunner.ts";
@@ -111,8 +112,8 @@ describe("a queued message that cannot start", () => {
       threadId: env.thread.id,
       prompt: "gone",
       modelSelection: { ...CLAUDE, providerId: ProviderId.make("missing") },
-      front: true,
     });
+    moveQueuedTurnToFront(env.db, env.thread.id, gone.id);
     const started = await drain(env, {
       duringLookup: () => cancelQueuedTurnRow(env.db, env.thread.id, gone.id),
     });
@@ -125,8 +126,8 @@ describe("a queued message that cannot start", () => {
       threadId: env.thread.id,
       prompt: "gone",
       modelSelection: { ...CLAUDE, providerId: ProviderId.make("missing") },
-      front: true,
     });
+    moveQueuedTurnToFront(env.db, env.thread.id, gone.id);
     expect(await drain(env)).toEqual([]);
     expect(env.queued()[0]).toEqual({ id: gone.id, prompt: "gone" });
     expect(env.status()).toMatchObject({ kind: "error" });

@@ -11,6 +11,9 @@ export const tabListWheelDelta = (
   return event.deltaMode === 0 ? event.deltaY : event.deltaY * WHEEL_LINE_PX;
 };
 
+export const tabListNarrowed = (before: number, after: number, contentWidth: number): boolean =>
+  after < before && contentWidth > after;
+
 export function useTabListScroll(list: HTMLDivElement | null) {
   useEffect(() => {
     if (list === null) return;
@@ -21,7 +24,7 @@ export function useTabListScroll(list: HTMLDivElement | null) {
       event.preventDefault();
       list.scrollLeft += delta;
     };
-    // Only a change of active tab scrolls, so closing another tab never moves the bar back.
+    // Only a new active tab or a narrower bar scrolls, so closing another tab never moves it back.
     let revealed: Element | null = null;
     const reveal = () => {
       const active = list.querySelector(ACTIVE_TAB_SELECTOR);
@@ -36,10 +39,20 @@ export function useTabListScroll(list: HTMLDivElement | null) {
       attributes: true,
       attributeFilter: ["aria-selected"],
     });
+    let width = list.clientWidth;
+    const resize = new ResizeObserver(() => {
+      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) {
+        revealed = null;
+        reveal();
+      }
+      width = list.clientWidth;
+    });
+    resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
     reveal();
     return () => {
       mutation.disconnect();
+      resize.disconnect();
       list.removeEventListener("wheel", onWheel);
     };
   }, [list]);

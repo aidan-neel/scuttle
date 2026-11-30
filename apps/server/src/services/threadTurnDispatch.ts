@@ -340,9 +340,12 @@ export const buildTurnRunnerDeps = (deps: {
 }): {
   readonly runnerDeps: TurnRunnerDeps;
   readonly drainQueue: (threadId: ThreadId) => Promise<QueueDrainOutcome>;
+  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
 } => {
-  const drainQueue = (threadId: ThreadId) =>
-    drainNextQueuedTurn({
+  const draining = new Set<ThreadId>();
+  const drainQueue = (threadId: ThreadId) => {
+    draining.add(threadId);
+    return drainNextQueuedTurn({
       db: deps.db,
       eventBus: deps.eventBus,
       activeRuns: deps.activeRuns,
@@ -364,7 +367,8 @@ export const buildTurnRunnerDeps = (deps: {
           apiBaseUrl: deps.apiBaseUrlRef.url,
           skillsRoot: deps.skillsRoot,
         }),
-    });
+    }).finally(() => draining.delete(threadId));
+  };
   const runnerDeps: TurnRunnerDeps = {
     db: deps.db,
     eventBus: deps.eventBus,
@@ -397,7 +401,7 @@ export const buildTurnRunnerDeps = (deps: {
   };
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
   if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
-  return { runnerDeps, drainQueue };
+  return { runnerDeps, drainQueue, isDrainingQueue: (threadId) => draining.has(threadId) };
 };
 
 export const createThreadAndStartTurn = (deps: {

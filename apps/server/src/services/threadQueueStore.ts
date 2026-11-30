@@ -119,7 +119,6 @@ export const enqueueTurn = (
     readonly runtimeMode?: RuntimeMode;
     readonly interactionMode?: InteractionMode;
     readonly origin?: TurnOrigin;
-    readonly front?: boolean;
   },
 ): QueuedTurn => {
   const now = new Date().toISOString();
@@ -128,20 +127,12 @@ export const enqueueTurn = (
     input.attachments && input.attachments.length > 0 ? JSON.stringify(input.attachments) : null;
   const modelSelectionJson = input.modelSelection ? JSON.stringify(input.modelSelection) : null;
   return db.transaction(() => {
-    let position: number;
-    if (input.front) {
-      db.query(
-        "UPDATE queued_turns SET position = position + 1, updated_at = ? WHERE thread_id = ? AND status = 'queued'",
-      ).run(now, input.threadId);
-      position = 0;
-    } else {
-      const maxRow = db
+    const position =
+      db
         .query<{ readonly next_pos: number }, [string]>(
           "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM queued_turns WHERE thread_id = ? AND status = 'queued'",
         )
-        .get(input.threadId);
-      position = maxRow?.next_pos ?? 0;
-    }
+        .get(input.threadId)?.next_pos ?? 0;
     db.query(
       `INSERT INTO queued_turns
          (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)

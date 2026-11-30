@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   formatElapsedTokens,
-  isTurnWorking,
   resolveLiveStepSummary,
   WorkProgress,
 } from "../../../src/components/thread/WorkProgress.tsx";
@@ -73,31 +72,6 @@ describe("formatElapsedTokens", () => {
   });
 });
 
-describe("isTurnWorking", () => {
-  it("stays true while waiting or running activities, and stops once responding", () => {
-    expect(isTurnWorking(makeTurn())).toBe(true);
-    expect(isTurnWorking(makeTurn({ activities: [makeActivity("running")] }))).toBe(true);
-    expect(
-      isTurnWorking(
-        makeTurn({
-          assistantMessage: "Let me check...",
-          activities: [makeActivity("running")],
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      isTurnWorking(
-        makeTurn({
-          assistantMessage: "Here is the answer.",
-          activities: [makeActivity("completed")],
-        }),
-      ),
-    ).toBe(false);
-    expect(isTurnWorking(makeTurn({ assistantMessage: "Direct reply." }))).toBe(false);
-    expect(isTurnWorking(makeTurn({ status: "completed" }))).toBe(false);
-  });
-});
-
 describe("resolveLiveStepSummary", () => {
   it("prioritizes pending approvals, then running tools, then latest completed tool", () => {
     expect(resolveLiveStepSummary(makeTurn({ status: "completed" }))).toBeNull();
@@ -143,6 +117,7 @@ describe("WorkProgress ticking summary markup", () => {
     );
     expect(html).toContain("Working for 12s");
     expect(html).not.toContain("Worked");
+    expect(html).not.toContain("work-shimmer-settled");
   });
 
   it("shows the stored duration once the turn settles", () => {

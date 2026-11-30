@@ -4,12 +4,14 @@ import type { ForgeKind, GitRepoStatus, PullRequest } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { prNumberLabel } from "@/components/thread/entityLinks.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { type Feedback, FeedbackLine, GitInput, GitTextarea } from "./fields.tsx";
 import { getGitApi, openExternalUrl } from "./gitApi.ts";
 import { PrWatchSection } from "./PrWatchSection.tsx";
+import { REQUEST_NOUN } from "./requestNoun.ts";
 
 const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
   {
@@ -47,11 +49,6 @@ const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
   },
 ];
 
-export const REQUEST_NOUN: Record<ForgeKind, { readonly short: string; readonly long: string }> = {
-  github: { short: "PR", long: "pull request" },
-  gitlab: { short: "MR", long: "merge request" },
-};
-
 type ListState =
   | { readonly kind: "loading" }
   | { readonly kind: "ready"; readonly items: ReadonlyArray<PullRequest> }
@@ -82,8 +79,7 @@ function PullRequestRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-label text-fg">{item.title}</span>
           <span className="block truncate font-mono text-meta text-fg-muted">
-            {forge === "gitlab" ? "!" : "#"}
-            {item.number} · {item.headBranch} → {item.baseBranch}
+            {prNumberLabel({ forge, number: item.number })} · {item.headBranch} → {item.baseBranch}
           </span>
         </span>
       </button>

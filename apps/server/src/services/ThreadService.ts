@@ -127,7 +127,7 @@ const make = Effect.gen(function* () {
   const runState = { db, activeRuns, pendingApprovals };
   const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
 
-  const { runnerDeps, drainQueue } = buildTurnRunnerDeps({
+  const { runnerDeps, drainQueue, isDrainingQueue } = buildTurnRunnerDeps({
     db,
     eventBus,
     git,
@@ -243,6 +243,13 @@ const make = Effect.gen(function* () {
       if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     }
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    const prepared = activeRuns.has(threadId)
+      ? existing
+      : yield* applyPendingThreadLocation(
+          locationDeps,
+          readThreadById(db, threadId) ?? existing,
+        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+    // Checked after the preparation, because a run can start while it waits.
     if (activeRuns.has(threadId)) {
       const outcome = yield* startingTurn(() =>
         dispatchMidRunTurn({
@@ -250,10 +257,10 @@ const make = Effect.gen(function* () {
           eventBus,
           activeRuns,
           pendingApprovals,
-          existing,
+          existing: prepared,
           turnInput: input,
           origin,
-          startSteeringTurn: steeringTurnStarter(existing, providerConfig),
+          startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
         }),
       );
       if (outcome.error !== undefined || !outcome.result) {
@@ -263,10 +270,6 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
-    const prepared = yield* applyPendingThreadLocation(
-      locationDeps,
-      readThreadById(db, threadId) ?? existing,
-    ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
     const turn = yield* startingTurn(() =>
       startPreparedTurn({
         db,
@@ -345,6 +348,7 @@ const make = Effect.gen(function* () {
     requireEnabledProvider,
     steeringTurnStarter,
     drainQueue,
+    isDrainingQueue,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (

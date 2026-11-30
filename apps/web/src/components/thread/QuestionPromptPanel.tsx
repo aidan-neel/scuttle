@@ -256,7 +256,7 @@ function QuestionWizard({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || busy) return;
+      if (event.defaultPrevented || busy || rootRef.current?.closest("[inert]") != null) return;
       const action = questionKeyAction(describeKeyEvent(event, rootRef.current));
       if (action === null) return;
       event.preventDefault();
@@ -283,7 +283,7 @@ function QuestionWizard({
   const allowCustom = question.allowCustom !== false;
 
   return (
-    <div ref={rootRef} tabIndex={-1} className="outline-none">
+    <div ref={rootRef} tabIndex={-1} data-question-panel="" className="outline-none">
       <header className="flex h-7 items-center gap-2 px-2">
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-input" />
         <span className="shrink-0 text-meta font-medium text-fg-secondary">

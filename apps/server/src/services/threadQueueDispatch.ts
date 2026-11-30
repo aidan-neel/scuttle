@@ -127,7 +127,6 @@ export const dispatchMidRunTurn = (input: {
       ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
       ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
       ...(origin === "user" ? {} : { origin }),
-      front: false,
     });
     publishQueue(db, eventBus, existing.id);
     return { result: { kind: "queued", queuedTurn } };
@@ -218,9 +217,6 @@ export const turnStartError = (error: unknown) =>
 export const startingTurn = <A>(start: () => A): Effect.Effect<A, ThreadServiceError> =>
   Effect.try({ try: start, catch: turnStartError });
 
-const nextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | undefined =>
-  listQueuedTurnsByThread(db, threadId)[0];
-
 export type QueueDrainOutcome =
   | { readonly kind: "started"; readonly turn: ThreadTurn }
   | { readonly kind: "idle" }
@@ -252,14 +248,14 @@ export const drainNextQueuedTurn = async (input: {
 
   while (!cannotStart()) {
     const thread = readThreadById(db, threadId);
-    const next = nextQueuedTurn(db, threadId);
+    const next = listQueuedTurnsByThread(db, threadId)[0];
     if (!thread || !next) break;
     const providerId = next.modelSelection?.providerId ?? thread.modelSelection.providerId;
     const config = await Effect.runPromise(
       input.providers.getConfig(providerId).pipe(Effect.result),
     );
     if (cannotStart()) break;
-    if (nextQueuedTurn(db, threadId)?.id !== next.id) continue;
+    if (!readQueuedTurnById(db, threadId, next.id)) continue;
     if (config._tag === "Failure") return block(config.failure.message);
     const providerConfig = config.success;
     if (!providerConfig.enabled)
@@ -270,8 +266,8 @@ export const drainNextQueuedTurn = async (input: {
       (error: unknown) => ({ kind: "failed", detail: errorDetail(error) }) as const,
     );
     if (cannotStart()) break;
-    const item = nextQueuedTurn(db, threadId);
-    if (item?.id !== next.id) continue;
+    const item = readQueuedTurnById(db, threadId, next.id);
+    if (!item) continue;
     if (prepared.kind === "failed") return block(`Could not switch runtime: ${prepared.detail}`);
 
     try {

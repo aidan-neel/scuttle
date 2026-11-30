@@ -1,7 +1,3 @@
-import {
-  DangerCircle as DangerCircleIcon,
-  QuestionCircle as QuestionCircleIcon,
-} from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import { isAgentId } from "@scuttle/shared/ids";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -9,26 +5,15 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
-import { AgentCostPopover } from "@/components/agents/AgentCostPopover.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
-import { ThreadGitPopover } from "@/components/git/ThreadGitPopover.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
-import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
-import {
-  SidePaneHeaderButtons,
-  ThreadSidePane,
-  useThreadSidePane,
-} from "@/components/thread/ThreadSidePane.tsx";
+import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
-import { formatAgentWorkingLabel, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
-import { cn } from "@/lib/utils.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/agents/$agentId")({
@@ -37,9 +22,6 @@ export const Route = createFileRoute("/agents/$agentId")({
   pendingComponent: RoutePendingSkeleton,
   component: AgentPage,
 });
-
-const STATUS_BADGE_CLASS =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control px-2.5 text-label font-medium";
 
 type LoadState =
   | { readonly kind: "loading" }
@@ -75,7 +57,6 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   );
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const sidePane = useThreadSidePane(primaryThreadId ?? "");
 
   useEffect(() => {
     if (!isAgentId(agentId)) {
@@ -123,19 +104,6 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   }
 
   const isLoading = agent === undefined || work === undefined || detail === undefined;
-  const git =
-    detail === undefined || primaryThreadId === null
-      ? null
-      : {
-          target: { projectId: detail.thread.projectId, threadId: primaryThreadId },
-          refreshKey: `${detail.thread.status.kind === "idle" ? detail.turns.length : "busy"}:${detail.thread.branch}:${detail.thread.runtime}`,
-          paused: detail.thread.status.kind === "running",
-        };
-  const activityStatus =
-    agent !== undefined && detail !== undefined
-      ? resolveAgentActivityStatus(agent, detail.thread, work?.delegations)
-      : null;
-
   return (
     <Skeleton loading={isLoading} label="Loading agent" className="skullet-fill">
       {isLoading ? (
@@ -153,98 +121,52 @@ function AgentView({ agentId }: { readonly agentId: string }) {
           }
         />
       ) : (
-        <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
-          <section
-            className={cn(
-              "relative flex min-h-0 min-w-0 flex-1 flex-col",
-              sidePane.fullscreen && "hidden",
-            )}
-          >
-            <WorkspaceHeaderActions>
-              {activityStatus?.kind === "working" && (
-                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-input/10 text-input")}>
-                  <DotSpinner
-                    variant="working"
-                    label="Working"
-                    className="size-[0.8125rem] text-input"
-                  />
-                  {formatAgentWorkingLabel(activityStatus.activeDelegations)}
-                </span>
-              )}
-              {activityStatus?.kind === "needs-input" && (
-                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-input/10 text-input")}>
-                  <Icon icon={QuestionCircleIcon} className="size-[0.8125rem]" />
-                  Input needed
-                </span>
-              )}
-              {activityStatus?.kind === "error" && (
-                <span role="status" className={cn(STATUS_BADGE_CLASS, "bg-danger/10 text-danger")}>
-                  <Icon icon={DangerCircleIcon} className="size-[0.8125rem]" />
-                  Error
-                </span>
-              )}
-              <AgentCostPopover
+        <>
+          <ThreadPanels
+            thread={detail.thread}
+            turns={detail.turns}
+            headerMenu={
+              <AgentHeaderMenu
                 agent={agent}
                 primaryThread={detail.thread}
                 delegations={work.delegations}
-              />
-              {git !== null && (
-                <ThreadGitPopover
-                  target={git.target}
-                  fallbackBranch={detail.thread.branch}
-                  refreshKey={git.refreshKey}
-                  paused={git.paused}
-                />
-              )}
-              <SidePaneHeaderButtons sidePane={sidePane} />
-              <AgentHeaderMenu
-                agent={agent}
                 handlers={{
                   onOpenProfile: () => setProfileOpen(true),
                   onRequestRemove: () => setConfirmRemove(true),
                 }}
               />
-            </WorkspaceHeaderActions>
+            }
+            onSendToThread={async (prompt) => {
+              await sendAgentTurn(agent.id, {
+                prompt,
+                modelSelection: detail.thread.modelSelection,
+              });
+            }}
+          >
             <AgentConversation
               agent={agent}
               detail={detail}
               onViewAgent={() => setProfileOpen(true)}
             />
-            <AgentProfileDialog
-              agent={agent}
-              open={profileOpen}
-              onOpenChange={setProfileOpen}
-              onRequestRemove={() => setConfirmRemove(true)}
-            />
-            <ConfirmDialog
-              open={confirmRemove}
-              onOpenChange={setConfirmRemove}
-              title={`Remove ${agent.name}?`}
-              description={REMOVE_AGENT_DESCRIPTION}
-              confirmLabel="Remove agent"
-              onConfirm={async () => {
-                await deleteAgent(agent.id);
-                void navigate({ to: "/" });
-              }}
-            />
-          </section>
-          {primaryThreadId !== null && git !== null && (
-            <ThreadSidePane
-              sidePane={sidePane}
-              threadId={primaryThreadId}
-              projectId={detail.thread.projectId}
-              gitTarget={git.target}
-              gitRefreshKey={git.refreshKey}
-              gitPaused={git.paused}
-              onSendToThread={async (prompt) => {
-                await sendAgentTurn(agent.id, {
-                  prompt,
-                  modelSelection: detail.thread.modelSelection,
-                });
-              }}
-            />
-          )}
-        </div>
+          </ThreadPanels>
+          <AgentProfileDialog
+            agent={agent}
+            open={profileOpen}
+            onOpenChange={setProfileOpen}
+            onRequestRemove={() => setConfirmRemove(true)}
+          />
+          <ConfirmDialog
+            open={confirmRemove}
+            onOpenChange={setConfirmRemove}
+            title={`Remove ${agent.name}?`}
+            description={REMOVE_AGENT_DESCRIPTION}
+            confirmLabel="Remove agent"
+            onConfirm={async () => {
+              await deleteAgent(agent.id);
+              void navigate({ to: "/" });
+            }}
+          />
+        </>
       )}
     </Skeleton>
   );

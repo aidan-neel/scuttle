@@ -289,6 +289,11 @@ export class Page {
     await this.handle.resize(width, height, false, 1);
   }
 
+  async emulatePhone(width: number, height: number) {
+    await this.handle.resize(width, height, true, 1);
+    await this.handle.cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  }
+
   async layoutShiftScore(): Promise<number> {
     const value = await this.eval("window.__e2eLayoutShift ?? 0");
     return typeof value === "number" ? value : 0;

@@ -9,6 +9,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -233,20 +234,38 @@ const resolvePendingLocation = Effect.fn("threadLocationUpdate.resolvePendingLoc
   return updated;
 });
 
+const switchLocks = new WeakMap<Database, Map<ThreadId, Semaphore.Semaphore>>();
+
+const switchLockFor = (db: Database, threadId: ThreadId): Semaphore.Semaphore => {
+  const locks = switchLocks.get(db) ?? new Map<ThreadId, Semaphore.Semaphore>();
+  switchLocks.set(db, locks);
+  const lock = locks.get(threadId) ?? Semaphore.makeUnsafe(1);
+  locks.set(threadId, lock);
+  return lock;
+};
+
+/** Applies a pending switch once, also when several messages try to start on the thread together. */
 export const applyPendingThreadLocation = (
   deps: PendingLocationDeps,
   thread: Thread,
-): Effect.Effect<Thread, string> => {
-  const activeRuntime = readThreadActiveRuntime(deps.db, thread.id);
-  if (activeRuntime === null) return Effect.succeed(thread);
-  return resolvePendingLocation(deps, thread, activeRuntime).pipe(
-    Effect.tapError((detail) =>
-      Effect.sync(() =>
-        deps.updateThreadStatus?.(thread.id, {
-          kind: "error",
-          message: `Could not switch runtime: ${detail}`,
-        }),
-      ),
-    ),
-  );
-};
+): Effect.Effect<Thread, string> =>
+  Effect.suspend(() => {
+    if (!hasPendingThreadLocation(deps.db, thread.id)) return Effect.succeed(thread);
+    return switchLockFor(deps.db, thread.id).withPermit(
+      Effect.suspend(() => {
+        const latest = readThreadById(deps.db, thread.id) ?? thread;
+        const activeRuntime = readThreadActiveRuntime(deps.db, thread.id);
+        if (activeRuntime === null) return Effect.succeed(latest);
+        return resolvePendingLocation(deps, latest, activeRuntime).pipe(
+          Effect.tapError((detail) =>
+            Effect.sync(() =>
+              deps.updateThreadStatus?.(thread.id, {
+                kind: "error",
+                message: `Could not switch runtime: ${detail}`,
+              }),
+            ),
+          ),
+        );
+      }),
+    );
+  });

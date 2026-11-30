@@ -1,9 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import type { Agent, AgentIssue, ModelSelection, ThreadDetail } from "@scuttle/contracts";
-import { AgentId, AgentIssueId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import type {
+  Agent,
+  AgentDelegation,
+  AgentIssue,
+  ModelSelection,
+  ThreadDetail,
+} from "@scuttle/contracts";
+import {
+  AgentDelegationId,
+  AgentId,
+  AgentIssueId,
+  ProjectId,
+  ProviderId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
+  type WorkspaceState,
 } from "../../src/lib/workspaceReducer.ts";
 
 const MODEL: ModelSelection = {
@@ -117,5 +131,57 @@ describe("needsYouIssueCount", () => {
       event: { kind: "agent.deleted", agentId: a2.id },
     });
     expect(state.needsYouIssueCount).toBe(0);
+  });
+});
+
+const DELEGATION: AgentDelegation = {
+  id: AgentDelegationId.make("d1"),
+  agentId: AgentId.make("captain-agent"),
+  parentThreadId: ThreadId.make("captain"),
+  childThreadId: ThreadId.make("child"),
+  key: "SCUT-1",
+  role: "medium",
+  kind: "task",
+  title: "Task",
+  brief: "Brief",
+  modelSelection: MODEL,
+  status: "running",
+  bounceCount: 0,
+  maxBounces: 3,
+  createdAt: "2026-11-29T10:00:00.000Z",
+};
+
+const pushDelegation = (state: WorkspaceState) =>
+  reduceWorkspaceState(state, {
+    kind: "push",
+    event: { kind: "agent.delegation.upserted", delegation: DELEGATION },
+  });
+
+describe("delegation links", () => {
+  test("a pushed delegation keeps its work key, so its bare key still links", () => {
+    const state = pushDelegation(createInitialWorkspaceState());
+    expect(state.delegationLinks[0]?.key).toBe("SCUT-1");
+  });
+
+  test("links reloaded after a reconnect settle workers cached as running", () => {
+    const withWork = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "agentDetailLoaded",
+      detail: {
+        agent: makeAgent("captain-agent", "captain"),
+        primaryThread: makePrimaryThread("captain"),
+        memories: [],
+        issues: [],
+        delegations: [DELEGATION],
+        checkIns: [],
+      },
+    });
+    const reconnected = reduceWorkspaceState(pushDelegation(withWork), { kind: "wsReconnected" });
+    const state = reduceWorkspaceState(reconnected, {
+      kind: "delegationLinksLoaded",
+      syncEpoch: reconnected.syncEpoch,
+      links: [{ ...reconnected.delegationLinks[0]!, status: "canceled" }],
+    });
+    expect(state.threadDelegations["captain"]?.[0]?.status).toBe("canceled");
+    expect(state.agentWork["captain-agent"]?.delegations[0]?.status).toBe("canceled");
   });
 });
