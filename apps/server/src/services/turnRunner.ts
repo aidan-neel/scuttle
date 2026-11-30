@@ -239,6 +239,7 @@ export const launchTurnExecution = (
   };
   // Time spent on a person's answer, or on a parent's, is not the turn's own work.
   const isWaiting = () =>
+    isClosed() ||
     [...pendingApprovals.values()].some((pending) => pending.turnId === turn.id) ||
     readActiveDelegationByChildThread(db, thread.id)?.status === "waiting_parent";
 

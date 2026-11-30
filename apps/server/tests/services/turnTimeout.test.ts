@@ -5,6 +5,7 @@ import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegati
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { sampleTurnClock, TurnTimeoutError } from "../../src/services/turnTimeout.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+import { makeQueueHarness } from "../support/queueHarness.ts";
 
 const LIMIT_MS = 150;
 
@@ -117,6 +118,29 @@ describe("a turn that works past the time limit", () => {
     expect(threadStatus()).toEqual({ kind: "idle" });
   });
 
+  it("declines what its provider asks after ignoring the abort", async () => {
+    await start();
+    let stuck: HarnessTurnInput | undefined;
+    mockTurn((input) => {
+      stuck = input;
+      return new Promise(() => undefined);
+    });
+    await send("Hang");
+    await until(async () => (await lastTurn())?.status === "failed");
+    const answer = await new Promise((resolve) =>
+      stuck?.emit({
+        kind: "approval.requested",
+        requestId: "1",
+        approvalKind: "permission",
+        title: "Run it?",
+        options: [{ id: "yes", label: "Yes" }],
+        resolve,
+      }),
+    );
+    expect(answer).toEqual({ optionId: "decline", dismissed: true });
+    expect((await lastTurn())?.approvals).toEqual([]);
+  });
+
   it("keeps a message queued behind it", async () => {
     await start();
     mockTurn(
@@ -190,5 +214,19 @@ describe("a turn that works past the time limit", () => {
     expect((await lastTurn())?.status).toBe("running");
     gate.resolve({ finalText: "Done." });
     await until(async () => (await lastTurn())?.status === "completed");
+  });
+});
+
+describe("a turn that outlives its server", () => {
+  it("leaves the closed database alone", async () => {
+    const spy = spyOn(getHarnessAdapter("claude"), "runTurn").mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    const env = await makeQueueHarness({ maxTurnMs: LIMIT_MS });
+    await env.run(env.threads.sendTurn(env.thread.id, { prompt: "Hang" }));
+    await until(() => spy.mock.calls.length === 1);
+    await env.dispose();
+    await Bun.sleep(LIMIT_MS);
+    spy.mockRestore();
   });
 });

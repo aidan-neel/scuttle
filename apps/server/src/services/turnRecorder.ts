@@ -95,6 +95,10 @@ export const makeTurnRecorder = (input: {
   };
 
   const handleEvent = (event: HarnessEvent) => {
+    if (event.kind === "approval.requested" && (isClosed() || run.controller.signal.aborted)) {
+      event.resolve({ optionId: "decline", dismissed: true });
+      return;
+    }
     if (isClosed()) return;
     switch (event.kind) {
       case "session": {
@@ -218,10 +222,6 @@ export const makeTurnRecorder = (input: {
         return;
       }
       case "approval.requested": {
-        if (run.controller.signal.aborted) {
-          event.resolve({ optionId: "decline", dismissed: true });
-          return;
-        }
         const approvalId = ApprovalId.make(crypto.randomUUID());
         const approval: PendingApproval = {
           id: approvalId,

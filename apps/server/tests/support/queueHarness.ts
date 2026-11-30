@@ -7,6 +7,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
+import type { ServerLimits } from "../../src/serverLimits.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
@@ -20,12 +21,19 @@ export const CLAUDE = {
   model: "claude-sonnet-5-5",
 };
 
-export const makeQueueHarness = async () => {
+export const makeQueueHarness = async (limits: Partial<ServerLimits> = {}) => {
   const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-queue-"));
   const runtime = ManagedRuntime.make(
-    makeAppLayer({ dbPath: ":memory:", dataDir: root, seedCwdProject: false }, undefined, {
-      enableCheckInScheduler: false,
-    }),
+    makeAppLayer(
+      {
+        dbPath: ":memory:",
+        dataDir: root,
+        seedCwdProject: false,
+        limits: { maxActiveWorkers: null, maxTurnMs: null, ...limits },
+      },
+      undefined,
+      { enableCheckInScheduler: false },
+    ),
   );
   const run = runtime.runPromise;
   const services = await run(
