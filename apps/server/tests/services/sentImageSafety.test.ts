@@ -2,7 +2,13 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { type AgentId, type ProjectId, type ThreadId, TurnId } from "@scuttle/shared/ids";
+import {
+  type AgentId,
+  type ProjectId,
+  ProviderId,
+  type ThreadId,
+  TurnId,
+} from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -262,7 +268,11 @@ describe("images a message shows", () => {
               prompt: `Compare with ![ref](${url})`,
               cronExpression: "0 9 * * *",
               enabled: false,
-              modelSelection: { providerId: "claude", providerKind: "claude", model: "x" },
+              modelSelection: {
+                providerId: ProviderId.make("claude"),
+                providerKind: "claude",
+                model: "x",
+              },
             }),
           ),
         ),
