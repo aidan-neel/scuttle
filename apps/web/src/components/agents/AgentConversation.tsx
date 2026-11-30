@@ -33,6 +33,7 @@ import {
   ThreadTurnList,
 } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
+import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { usePendingPermission } from "@/components/thread/usePendingPermission.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
@@ -71,7 +72,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
   const introTask = useTask();
-  const { thread, turns } = detail;
+  const { thread } = detail;
+  const turns = visibleConversationTurns(detail.turns);
   const [visibleWindow, setVisibleWindow] = useState<{
     readonly threadId: string;
     readonly start: number;
@@ -110,12 +112,12 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     onError: setSubmitError,
   });
   const rewind = useRewindFlow({ detail, composerRef });
-  const pendingQuestion = findPendingQuestion(turns);
+  const pendingQuestion = findPendingQuestion(detail.turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const permission = usePendingPermission(scrollRef, detail.turns, unpin);
   const contextUsage = estimateContextUsage({
-    turns,
+    turns: detail.turns,
     model: thread.modelSelection.model,
     ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
     ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
@@ -212,7 +214,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 >
                   View Agent
                 </button>
-                {turns.length === 0 && !isRunning && (
+                {detail.turns.length === 0 && !isRunning && (
                   <button
                     type="button"
                     disabled={introTask.busy !== null}
@@ -241,6 +243,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
 
             <ThreadTurnList
               turns={turns}
+              allTurns={detail.turns}
               threadId={thread.id}
               scrollRef={scrollRef}
               visibleStart={visibleStart}
@@ -275,7 +278,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             notices={threadNotices({
               submitError,
               status: thread.status,
-              lastTurn: turns.at(-1),
+              turns: detail.turns,
             })}
           />
           <div>

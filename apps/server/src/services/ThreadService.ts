@@ -66,6 +66,7 @@ import {
   insertThreadWithProject,
   startPreparedTurn,
 } from "./threadTurnDispatch.ts";
+import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import * as WorktreeService from "./WorktreeService.ts";
@@ -236,7 +237,7 @@ const make = Effect.gen(function* () {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
-    if (origin === "system") {
+    if (isAutomatedOrigin(origin)) {
       const blocked = antigravityAutomationBlockReason(
         providerConfig,
         "automated background turns",

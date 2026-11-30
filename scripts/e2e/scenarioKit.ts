@@ -3,7 +3,7 @@ import * as NodePath from "node:path";
 import type { Driver, Page } from "./cdpDriver.ts";
 import type { Fixture } from "./fixtures.ts";
 import { type Harness, REPO_ROOT } from "./harness.ts";
-import { asRecord } from "./json.ts";
+import { asRecord, type JsonRecord } from "./json.ts";
 
 export interface Check {
   readonly label: string;
@@ -162,6 +162,10 @@ export const TABLIST = '[role="tablist"][aria-label="Open sessions"]';
 export const TAB = `${TABLIST} [role="tab"]`;
 
 export const js = (value: unknown) => JSON.stringify(value);
+
+/** A prompt directive that makes the fake agent call a Scuttle MCP tool. */
+export const mcpDirective = (tool: string, args: JsonRecord): string =>
+  `[mcp:${tool}|${Buffer.from(JSON.stringify(args)).toString("base64")}]`;
 
 export const POPUP_OPEN = `[...document.querySelectorAll("[data-open]")].some((el) => el.getBoundingClientRect().height > 20 && String(el.className).includes("bg-menu"))`;
 

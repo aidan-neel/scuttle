@@ -1,5 +1,4 @@
 import {
-  createAgent,
   createThread,
   getThreadDetail,
   threadOf,
@@ -20,6 +19,7 @@ import {
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
+import { delegateFromCaptain, settleCrew, startCaptain } from "./scenariosCrew.ts";
 
 const STOP = '[aria-label="Stop running turn"]';
 const SEND = '[aria-label="Send message"]';
@@ -49,94 +49,99 @@ const scrollTo = async (ctx: ScenarioContext, top: number) => {
   await Bun.sleep(600);
 };
 
+const checkPermissionPill = async (
+  ctx: ScenarioContext,
+  surface: string,
+  threadId: string,
+  ask: () => Promise<unknown>,
+) => {
+  const { h, page, check } = ctx;
+  const asked = ask();
+  await waitForThread(h, threadId, (detail) => threadStatus(detail) === "needs-input");
+  await page.waitForSelector(CARD, 10_000);
+  await Bun.sleep(1_000);
+  await scrollTo(ctx, -6_000);
+  await waitForPill(ctx, `${surface}: scrolled away, the pill reads Input needed`, "Input needed");
+  const status = `[...document.querySelectorAll('[role="status"]')].filter((el) => el.textContent.trim() === "Input needed").length`;
+  check(`${surface}: one polite announcement`, (await page.eval(status)) === 1);
+  await ctx.shot(`${surface}-input-needed`);
+  const pill = await page.pick("button", { text: "Input needed", exact: true });
+  if (pill !== null) await page.click(pill);
+  await Bun.sleep(700);
+  const focus = asRecord(
+    await page.eval(`(() => {
+      const card = document.querySelector(${js(CARD)});
+      const box = card.getBoundingClientRect();
+      const view = card.closest(".scroll-fade-y").getBoundingClientRect();
+      return { focused: document.activeElement === card, inView: box.top >= view.top && box.bottom <= view.bottom };
+    })()`),
+    "focus",
+  );
+  check(
+    `${surface}: the pill shows and focuses the card`,
+    focus.focused === true && focus.inView === true,
+    focus,
+  );
+  check(`${surface}: the pill no longer asks for input`, (await pillText(ctx)) !== "Input needed");
+  check(`${surface}: still announced only once`, (await page.eval(status)) === 1);
+  await ctx.shot(`${surface}-card-focused`);
+  await scrollTo(ctx, -6_000);
+  await waitForPill(ctx, `${surface}: scrolling away asks again`, "Input needed");
+  const approvalId = await page.eval(
+    `document.querySelector(${js(CARD)}).getAttribute("data-approval-id")`,
+  );
+  await h.apiOk("POST", `/api/threads/${threadId}/approvals/${String(approvalId)}`, {
+    optionId: "allow",
+  });
+  await asked;
+  await waitForIdle(h, threadId);
+  await waitForPill(ctx, `${surface}: answered, it reads Scroll to end again`, "Scroll to end");
+};
+
 const permissionPill: Scenario = {
-  id: 40,
+  id: 41,
   name: "A permission out of view turns the scroll pill into Input needed",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
-    const { agentId, primaryThreadId } = await createAgent(h, fx, "Permission Agent");
     const thread = await createThread(h, fx, tall("History"), {
       runtimeMode: "approval-required",
     });
     await waitForIdle(h, thread);
-    await h.apiOk("PATCH", `/api/threads/${primaryThreadId}`, {
+    const captain = await startCaptain(ctx, "Permission Agent", tall("History"));
+    await h.apiOk("PATCH", `/api/threads/${captain.primaryThreadId}`, {
       runtimeMode: "approval-required",
     });
-    await h.apiOk("POST", `/api/threads/${primaryThreadId}/turns`, { prompt: tall("History") });
-    await waitForIdle(h, primaryThreadId);
 
     for (const [surface, id, path] of [
       ["thread", thread, `/threads/${thread}`],
-      ["agent", primaryThreadId, `/agents/${agentId}`],
+      ["agent", captain.primaryThreadId, `/agents/${captain.agentId}`],
     ] as const) {
       await page.goto(ctx.url(path));
       await page.waitForSelector(COMPOSER, 20_000);
-      await h.apiOk("POST", `/api/threads/${id}/turns`, {
-        prompt: `${tall("Ask")}\n[permission]`,
-      });
-      await waitForThread(h, id, (detail) => threadStatus(detail) === "needs-input");
-      await page.waitForSelector(CARD, 10_000);
-      await Bun.sleep(1_000);
-      await page.eval(`(() => {
-        const card = document.querySelector(${js(CARD)});
-        const turn = card.closest("article[data-turn-id]");
-        window.cardHome = document.createComment("card");
-        card.before(window.cardHome);
-        turn.after(card);
-      })()`);
-      check(
-        `${surface}: the card is outside its turn`,
-        await page.exists(`article[data-turn-id] + ${CARD}`),
+      await checkPermissionPill(ctx, surface, id, () =>
+        h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: `${tall("Ask")}\n[permission]` }),
       );
-      await scrollTo(ctx, -6_000);
-      await waitForPill(
-        ctx,
-        `${surface}: scrolled away, the pill reads Input needed`,
-        "Input needed",
-      );
-      const status = `[...document.querySelectorAll('[role="status"]')].filter((el) => el.textContent.trim() === "Input needed").length`;
-      check(`${surface}: one polite announcement`, (await page.eval(status)) === 1);
-      await ctx.shot(`${surface}-input-needed`);
-      const pill = await page.pick("button", { text: "Input needed", exact: true });
-      if (pill !== null) await page.click(pill);
-      await Bun.sleep(700);
-      const focus = asRecord(
-        await page.eval(`(() => {
-          const card = document.querySelector(${js(CARD)});
-          const box = card.getBoundingClientRect();
-          const view = card.closest(".scroll-fade-y").getBoundingClientRect();
-          return { focused: document.activeElement === card, inView: box.top >= view.top && box.bottom <= view.bottom };
-        })()`),
-        "focus",
-      );
-      check(
-        `${surface}: the pill shows and focuses the card`,
-        focus.focused === true && focus.inView === true,
-        focus,
-      );
-      check(
-        `${surface}: the pill no longer asks for input`,
-        (await pillText(ctx)) !== "Input needed",
-      );
-      check(`${surface}: still announced only once`, (await page.eval(status)) === 1);
-      await ctx.shot(`${surface}-card-focused`);
-      await page.eval(`window.cardHome.replaceWith(document.querySelector(${js(CARD)}))`);
-      await scrollTo(ctx, -6_000);
-      await waitForPill(ctx, `${surface}: scrolling away asks again`, "Input needed");
-      const approvalId = await page.eval(
-        `document.querySelector(${js(CARD)}).getAttribute("data-approval-id")`,
-      );
-      await h.apiOk("POST", `/api/threads/${id}/approvals/${String(approvalId)}`, {
-        optionId: "allow",
-      });
-      await waitForIdle(h, id);
-      await waitForPill(ctx, `${surface}: answered, it reads Scroll to end again`, "Scroll to end");
     }
+
+    const seed = await delegateFromCaptain(ctx, captain, "Asking worker", "Build it [slow:20]");
+    await waitForRunning(h, seed.childThreadId);
+    await checkPermissionPill(ctx, "hidden turn", captain.primaryThreadId, async () => {
+      const asked = h.apiOk("POST", `/api/delegations/${seed.delegationId}/ask`, {
+        question: "Which port? [permission]",
+      });
+      await page.waitForSelector(CARD, 20_000);
+      check(
+        "hidden turn: no turn in the transcript holds the card",
+        !(await page.exists(`article[data-turn-id] ${CARD}`)),
+      );
+      return asked;
+    });
+    await settleCrew(ctx, seed);
   },
 };
 
 const threadErrorNotice: Scenario = {
-  id: 41,
+  id: 42,
   name: "A thread error without a failed turn shows above the composer and survives reload",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
@@ -211,7 +216,7 @@ const threadErrorNotice: Scenario = {
 };
 
 const stopBesideSend: Scenario = {
-  id: 42,
+  id: 43,
   name: "Stop stays beside Send while a run has a draft",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

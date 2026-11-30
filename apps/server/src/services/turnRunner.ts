@@ -394,7 +394,7 @@ export const launchTurnExecution = (
           ? { pendingAccessedMemoryIds: launchOptions.pendingAccessedMemoryIds }
           : {}),
       });
-      refreshThreadTitleOnSettle(db, eventBus, thread.id);
+      if (turn.origin !== "bounce") refreshThreadTitleOnSettle(db, eventBus, thread.id);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({
           db,
@@ -427,7 +427,7 @@ export const launchTurnExecution = (
     }
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {
-      if (outcome.status === "completed") {
+      if (outcome.status === "completed" && turn.origin !== "bounce") {
         onProjectActivity(thread, finalMessage.trim() || turn.userMessage);
       }
       deps.onTurnSettled?.(thread.id, outcome.status);

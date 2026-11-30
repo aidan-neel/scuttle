@@ -16,7 +16,7 @@ const notices = (
   threadNotices({
     submitError,
     status,
-    lastTurn: lastTurn === null ? undefined : { status: lastTurn },
+    turns: lastTurn === null ? [] : [{ status: lastTurn }],
   });
 
 describe("threadNotices", () => {
@@ -28,6 +28,11 @@ describe("threadNotices", () => {
 
   it("leaves the error to the turn when the last turn failed", () => {
     expect(notices(ERROR, "failed")).toEqual([]);
+  });
+
+  it("shows the error when the failed last turn is hidden from the transcript", () => {
+    const turns = [{ status: "failed" }, { status: "failed", origin: "bounce" }] as const;
+    expect(threadNotices({ submitError: null, status: ERROR, turns })).toEqual([DISABLED]);
   });
 
   it("clears when the thread leaves the error state", () => {

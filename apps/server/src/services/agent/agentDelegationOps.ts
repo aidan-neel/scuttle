@@ -84,7 +84,9 @@ export const makeAgentDelegationOps = (deps: {
     const delegation = readActiveDelegationByChildThread(db, threadId);
     if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
     const thread = readThreadById(db, threadId);
-    const lastTurn = thread ? readTurnsForThread(db, thread).at(-1) : undefined;
+    const lastTurn = thread
+      ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
+      : undefined;
     if (lastTurn?.status !== "completed") return;
     settleChildDelegationOutcome(db, eventBus, lastTurn, delegation);
     wakeup.delegationLeftActive(delegation.parentThreadId);

@@ -48,13 +48,13 @@ const expectPanel = async (ctx: ScenarioContext, label: string, panel: Panel) =>
 };
 
 const doors: Scenario = {
-  id: 37,
+  id: 38,
   name: "Header doors open, switch, and close panels by mouse, keys, Escape, and toggle",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
-    const scratch = NodePath.join(fx.repoDir, "doors-37.txt");
+    const scratch = NodePath.join(fx.repoDir, "doors.txt");
     NodeFS.writeFileSync(scratch, "changed\n");
-    const id = await createThread(h, fx, "Doors 37");
+    const id = await createThread(h, fx, "Doors");
     await waitForIdle(h, id);
     await h.apiOk("POST", "/api/design/files", { name: "Doors board", threadId: id });
     await openThread(ctx, id);
@@ -143,7 +143,7 @@ const doors: Scenario = {
 };
 
 const narrowDoors: Scenario = {
-  id: 38,
+  id: 39,
   name: "Narrow headers keep every door; Stop and the 44px toggle stay reachable",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
@@ -224,11 +224,11 @@ const narrowDoors: Scenario = {
 };
 
 const noRepoDoors: Scenario = {
-  id: 39,
+  id: 40,
   name: "Outside a Git repository the two Git doors are disabled",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
-    const dir = NodePath.join(h.tempRoot, "plain-folder-39");
+    const dir = NodePath.join(h.tempRoot, "plain-folder");
     NodeFS.mkdirSync(dir, { recursive: true });
     const projectId = await createProject(h, dir);
     const id = await createThread(h, { ...fx, projectId }, "No repo");

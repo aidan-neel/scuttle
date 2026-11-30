@@ -44,6 +44,7 @@ import {
   ThreadTurnList,
 } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
+import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { usePendingPermission } from "@/components/thread/usePendingPermission.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
@@ -144,7 +145,8 @@ function ThreadView({
   const composerRef = useRef<ComposerHandle | null>(null);
   useWheelScrollGuard(scrollRef);
 
-  const { thread, turns } = detail;
+  const { thread } = detail;
+  const turns = visibleConversationTurns(detail.turns);
   const [visibleWindow, setVisibleWindow] = useState<{
     readonly threadId: string;
     readonly start: number;
@@ -183,9 +185,9 @@ function ThreadView({
   const rewind = useRewindFlow({ detail, composerRef });
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
-  const pendingQuestion = findPendingQuestion(turns);
+  const pendingQuestion = findPendingQuestion(detail.turns);
   const contextUsage = estimateContextUsage({
-    turns,
+    turns: detail.turns,
     model: thread.modelSelection.model,
     ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
     ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
@@ -254,7 +256,7 @@ function ThreadView({
     <>
       <ThreadPanels
         thread={thread}
-        turnCount={turns.length}
+        turnCount={detail.turns.length}
         onSendToThread={async (prompt) => {
           await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
         }}
@@ -277,6 +279,7 @@ function ThreadView({
               <ThreadDelegationsBar threadId={thread.id} />
               <ThreadTurnList
                 turns={turns}
+                allTurns={detail.turns}
                 threadId={thread.id}
                 scrollRef={scrollRef}
                 visibleStart={visibleStart}
@@ -311,7 +314,7 @@ function ThreadView({
               notices={threadNotices({
                 submitError,
                 status: thread.status,
-                lastTurn: turns.at(-1),
+                turns: detail.turns,
               })}
             />
             <div>

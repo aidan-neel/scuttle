@@ -177,7 +177,7 @@ export const createTurnNotificationTracker = () => {
         turnStatuses.set(turn.id, turn.status);
         const justFinished =
           prev === "running" && (turn.status === "completed" || turn.status === "failed");
-        if (!justFinished || notifiedTurnIds.has(turn.id)) continue;
+        if (!justFinished || turn.origin === "bounce" || notifiedTurnIds.has(turn.id)) continue;
         notifiedTurnIds.add(turn.id);
 
         const thread = threadById.get(turn.threadId);
