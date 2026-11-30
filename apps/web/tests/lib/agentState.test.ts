@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent, AgentIssue, ModelSelection, ThreadDetail } from "@scuttle/contracts";
-import { AgentId, AgentIssueId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import {
+  AgentDelegationId,
+  AgentId,
+  AgentIssueId,
+  ProjectId,
+  ProviderId,
+  ThreadId,
+} from "@scuttle/shared/ids";
 import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
@@ -117,5 +124,32 @@ describe("needsYouIssueCount", () => {
       event: { kind: "agent.deleted", agentId: a2.id },
     });
     expect(state.needsYouIssueCount).toBe(0);
+  });
+});
+
+describe("delegation links", () => {
+  test("a pushed delegation keeps its work key, so its bare key still links", () => {
+    const state = reduceWorkspaceState(createInitialWorkspaceState(), {
+      kind: "push",
+      event: {
+        kind: "agent.delegation.upserted",
+        delegation: {
+          id: AgentDelegationId.make("d1"),
+          parentThreadId: ThreadId.make("captain"),
+          childThreadId: ThreadId.make("child"),
+          key: "SCUT-1",
+          role: "medium",
+          kind: "task",
+          title: "Task",
+          brief: "Brief",
+          modelSelection: MODEL,
+          status: "running",
+          bounceCount: 0,
+          maxBounces: 3,
+          createdAt: "2026-11-29T10:00:00.000Z",
+        },
+      },
+    });
+    expect(state.delegationLinks[0]?.key).toBe("SCUT-1");
   });
 });
