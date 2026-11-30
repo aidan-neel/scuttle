@@ -23,6 +23,8 @@ import { useThreadLocationControls } from "@/components/home/useThreadLocationCo
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
+import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
+import { threadNotices } from "@/components/thread/threadNotices.ts";
 import {
   computeInitialVisibleStart,
   expandVisibleStart,
@@ -117,12 +119,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
-  const { isAtBottom, scrollToBottom, anchoredTurnId, anchoredTurnMinHeightPx } = useStickToBottom(
-    scrollRef,
-    contentRef,
-    turns,
-    thread.id,
-  );
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+    useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
@@ -278,10 +276,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             </div>
           </BareKeyProjectContext>
         </div>
-        <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
+        <ScrollToEndButton
+          visible={!isAtBottom}
+          onClick={scrollToBottom}
+          scrollRef={scrollRef}
+          turns={detail.turns}
+          unpin={unpin}
+        />
       </motion.div>
 
-      <div className="shrink-0 px-4 pt-0 pb-6">
+      <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
         <div className="mx-auto w-full max-w-composer space-y-2">
           {status.location?.setupFailure != null && (
             <WorktreeSetupNotice
@@ -289,11 +293,13 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onDismiss={status.location.onDismissSetupFailure}
             />
           )}
-          {submitError !== null && (
-            <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
-              {submitError}
-            </div>
-          )}
+          <ThreadNotices
+            notices={threadNotices({
+              submitError,
+              status: thread.status,
+              turns: detail.turns,
+            })}
+          />
           <div>
             <QueuedTurnsTray {...queue.tray} />
             <QuestionPromptPanel

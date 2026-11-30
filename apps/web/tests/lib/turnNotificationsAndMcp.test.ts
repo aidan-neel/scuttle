@@ -70,10 +70,7 @@ describe("turnNotificationTracker", () => {
       ctx,
     );
     expect(decisions).toHaveLength(1);
-    expect(decisions[0]?.tone).toBe("completed");
     expect(decisions[0]?.title).toBe("Refactor notifications finished");
-    expect(decisions[0]?.playSound).toBe(true);
-    expect(decisions[0]?.showDesktop).toBe(true);
 
     // Duplicate completed event is suppressed
     expect(
@@ -130,7 +127,6 @@ describe("turnNotificationTracker", () => {
     };
     const approvalDecisions = tracker.evaluateEvents([approvalEvent], unfocused);
     expect(approvalDecisions).toHaveLength(1);
-    expect(approvalDecisions[0]?.tone).toBe("needs-input");
     expect(approvalDecisions[0]?.title).toContain("needs input");
   });
 });

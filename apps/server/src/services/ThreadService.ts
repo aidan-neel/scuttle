@@ -31,11 +31,11 @@ import {
   cancelQueuedTurnOnThread,
   dispatchMidRunTurn,
   editQueuedTurnOnThread,
-  promoteQueuedTurnOnThread,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
+import { makePromoteQueuedTurn } from "./threadQueuePromote.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   compactThreadState,
@@ -245,16 +245,23 @@ const make = Effect.gen(function* () {
       if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     }
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    const prepared = activeRuns.has(threadId)
+      ? existing
+      : yield* applyPendingThreadLocation(
+          locationDeps,
+          readThreadById(db, threadId) ?? existing,
+        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+    // Checked after the preparation, because a run can start while it waits.
     if (activeRuns.has(threadId)) {
       const outcome = dispatchMidRunTurn({
         db,
         eventBus,
         activeRuns,
         pendingApprovals,
-        existing,
+        existing: prepared,
         turnInput: input,
         origin,
-        startSteeringTurn: steeringTurnStarter(existing, providerConfig),
+        startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
       });
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
@@ -263,10 +270,6 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
-    const prepared = yield* applyPendingThreadLocation(
-      locationDeps,
-      readThreadById(db, threadId) ?? existing,
-    ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
     const turn = startPreparedTurn({
       db,
       eventBus,
@@ -364,25 +367,12 @@ const make = Effect.gen(function* () {
     }
   });
 
-  const promoteQueuedTurn = Effect.fn("ThreadService.promoteQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    const thread = yield* requireThread(threadId);
-    const providerConfig = activeRuns.has(threadId)
-      ? yield* requireEnabledProvider(thread.modelSelection.providerId)
-      : null;
-    const res = promoteQueuedTurnOnThread({
-      db,
-      eventBus,
-      activeRuns,
-      pendingApprovals,
-      thread,
-      queuedId,
-      startSteeringTurn: providerConfig ? steeringTurnStarter(thread, providerConfig) : null,
-    });
-    if ("error" in res) return yield* new ThreadServiceError({ detail: res.error });
-    return res;
+  const promoteQueuedTurn = makePromoteQueuedTurn({
+    runnerDeps,
+    requireThread,
+    requireEnabledProvider,
+    prepareThread: (thread) => applyPendingThreadLocation(locationDeps, thread),
+    steeringTurnStarter,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (

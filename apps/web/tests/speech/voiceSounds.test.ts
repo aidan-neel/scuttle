@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ToneContext } from "@/lib/turnNotifications.ts";
-import { playVoiceCue, type VoiceCue } from "@/speech/voiceSounds.ts";
+import { playVoiceCue, type ToneContext, type VoiceCue } from "@/speech/voiceSounds.ts";
 
 const mockContext = () => {
   const oscillators: Array<{

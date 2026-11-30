@@ -1,4 +1,3 @@
-import { Stop as StopIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   AgentDelegation,
@@ -12,7 +11,6 @@ import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
-import { ThreadGitPopover } from "@/components/git/ThreadGitPopover.tsx";
 import {
   Composer,
   type ComposerHandle,
@@ -27,7 +25,6 @@ import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTur
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
-import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import {
   briefTurnId,
   CrewBriefCard,
@@ -36,11 +33,9 @@ import {
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
-import {
-  SidePaneHeaderButtons,
-  ThreadSidePane,
-  useThreadSidePane,
-} from "@/components/thread/ThreadSidePane.tsx";
+import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
+import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
+import { threadNotices } from "@/components/thread/threadNotices.ts";
 import {
   computeInitialVisibleStart,
   expandVisibleStart,
@@ -58,15 +53,12 @@ import {
   WaitingLine,
 } from "@/components/thread/WaitingLine.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
-import { cn } from "@/lib/utils.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -185,12 +177,8 @@ function ThreadView({
     });
   };
 
-  const { isAtBottom, scrollToBottom, anchoredTurnId, anchoredTurnMinHeightPx } = useStickToBottom(
-    scrollRef,
-    contentRef,
-    turns,
-    thread.id,
-  );
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+    useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
     detail,
@@ -200,7 +188,6 @@ function ThreadView({
   });
   const waiting = useWaitingOn(thread, detail.turns);
   const rewind = useRewindFlow({ detail, composerRef });
-  const sidePane = useThreadSidePane(thread.id);
   const agents = useWorkspaceSelector((s) => s.agents);
   const crewParent = crewDelegation ? findParentAgent(agents, crewDelegation) : undefined;
   const pendingQuestion = findPendingQuestion(detail.turns);
@@ -269,30 +256,16 @@ function ThreadView({
   };
 
   const software = isSoftwareRenderer();
-  const gitTarget = { projectId: thread.projectId, threadId: thread.id };
-  const gitRefreshKey = `${thread.status.kind === "idle" ? detail.turns.length : "busy"}:${thread.branch}:${thread.runtime}`;
 
   return (
-    <div className="@container relative flex min-h-0 flex-1 overflow-hidden">
-      <section
-        className={cn("flex min-h-0 min-w-0 flex-1 flex-col", sidePane.fullscreen && "hidden")}
+    <>
+      <ThreadPanels
+        thread={thread}
+        turns={detail.turns}
+        onSendToThread={async (prompt) => {
+          await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
+        }}
       >
-        <WorkspaceHeaderActions>
-          <ThreadGitPopover
-            target={gitTarget}
-            fallbackBranch={thread.branch}
-            refreshKey={gitRefreshKey}
-            paused={isRunning}
-          />
-          {isRunning && (
-            <Button variant="destructive" size="md" onClick={handleStop}>
-              <Icon icon={StopIcon} />
-              Stop
-            </Button>
-          )}
-          <SidePaneHeaderButtons sidePane={sidePane} />
-        </WorkspaceHeaderActions>
-
         <motion.div
           key={thread.id}
           initial={software ? false : { opacity: 0 }}
@@ -331,10 +304,16 @@ function ThreadView({
               </div>
             </BareKeyProjectContext>
           </div>
-          <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
+          <ScrollToEndButton
+            visible={!isAtBottom}
+            onClick={scrollToBottom}
+            scrollRef={scrollRef}
+            turns={detail.turns}
+            unpin={unpin}
+          />
         </motion.div>
 
-        <div className="shrink-0 px-4 pt-0 pb-6">
+        <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
           <div className="mx-auto w-full max-w-composer space-y-2">
             {status.location?.setupFailure != null && (
               <WorktreeSetupNotice
@@ -342,11 +321,13 @@ function ThreadView({
                 onDismiss={status.location.onDismissSetupFailure}
               />
             )}
-            {submitError && (
-              <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-1.5 text-label text-danger">
-                {submitError}
-              </div>
-            )}
+            <ThreadNotices
+              notices={threadNotices({
+                submitError,
+                status: thread.status,
+                turns: detail.turns,
+              })}
+            />
             <div>
               <QueuedTurnsTray {...queue.tray} />
               <QuestionPromptPanel
@@ -379,19 +360,8 @@ function ThreadView({
             </div>
           </div>
         </div>
-        <RewindDialog {...rewind.dialog} />
-      </section>
-      <ThreadSidePane
-        sidePane={sidePane}
-        threadId={thread.id}
-        projectId={thread.projectId}
-        gitTarget={gitTarget}
-        gitRefreshKey={gitRefreshKey}
-        gitPaused={isRunning}
-        onSendToThread={async (prompt) => {
-          await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
-        }}
-      />
-    </div>
+      </ThreadPanels>
+      <RewindDialog {...rewind.dialog} />
+    </>
   );
 }

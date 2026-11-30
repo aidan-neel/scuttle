@@ -73,7 +73,9 @@ export function Tooltip({
           sideOffset={sideOffset}
           className="pointer-events-none z-60 outline-none"
         >
-          <BaseTooltip.Popup className={cn(POPUP_CLASS, className)}>{content}</BaseTooltip.Popup>
+          <BaseTooltip.Popup data-tooltip-popup="" className={cn(POPUP_CLASS, className)}>
+            {content}
+          </BaseTooltip.Popup>
         </BaseTooltip.Positioner>
       </BaseTooltip.Portal>
     </BaseTooltip.Root>

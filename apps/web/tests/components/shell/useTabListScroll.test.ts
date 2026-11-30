@@ -1,6 +1,9 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { tabListWheelDelta } from "../../../src/components/shell/useTabListScroll.ts";
+import {
+  tabListNarrowed,
+  tabListWheelDelta,
+} from "../../../src/components/shell/useTabListScroll.ts";
 
 const wheel = (overrides: Partial<Parameters<typeof tabListWheelDelta>[0]> = {}) => ({
   deltaX: 0,
@@ -28,5 +31,14 @@ describe("tabListWheelDelta", () => {
     expect(tabListWheelDelta(wheel({ deltaX: 40 }), true)).toBeNull();
     expect(tabListWheelDelta(wheel({ ctrlKey: true }), true)).toBeNull();
     expect(tabListWheelDelta(wheel({ deltaY: 0 }), true)).toBeNull();
+  });
+});
+
+describe("tabListNarrowed", () => {
+  test("is true only when the bar shrinks below its tabs", () => {
+    expect(tabListNarrowed(600, 200, 500)).toBe(true);
+    expect(tabListNarrowed(600, 550, 500)).toBe(false);
+    expect(tabListNarrowed(200, 600, 900)).toBe(false);
+    expect(tabListNarrowed(300, 300, 900)).toBe(false);
   });
 });

@@ -1,13 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { ForgeKind, PrCiLogsResult, PrWatch } from "@scuttle/contracts";
+import type { PrCiLogsResult, PrWatch } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { prNumberLabel } from "@/components/thread/entityLinks.ts";
 import { DialogAlert, DialogCloseButton, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-
-const refPrefix = (forge: ForgeKind) => (forge === "gitlab" ? "!" : "#");
 
 type LogsState =
   | { readonly kind: "loading" }
@@ -100,8 +99,7 @@ export function CiLogsDialog({
           CI logs
         </Dialog.Title>
         <Dialog.Description className="mt-1 truncate text-label text-fg-muted">
-          {refPrefix(watch.forge)}
-          {watch.number} · {watch.title}
+          {prNumberLabel(watch)} · {watch.title}
         </Dialog.Description>
       </div>
       <CiLogsBody threadId={threadId} watch={watch} />

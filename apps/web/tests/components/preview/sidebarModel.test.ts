@@ -53,6 +53,13 @@ describe("sidebar preview events", () => {
     expect(next.selectedId).toBe("tab_a");
   });
 
+  it("adds the tab without opening the panel when it may not open", () => {
+    const next = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1), false);
+    expect(next.open).toBe(false);
+    expect(next.surface).toBe("browser");
+    expect(next.selectedId).toBe("tab_a");
+  });
+
   it("keeps the current surface when only the tab revision changes", () => {
     const opened = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1));
     const onChanges = showSurface(opened, "changes");
@@ -117,23 +124,28 @@ describe("sidebar width", () => {
 
 describe("sidebar shortcuts", () => {
   it("maps B, D, and P to surfaces and Escape to close", () => {
-    expect(resolveSidebarKey(key("b"), false)).toEqual({ kind: "show", surface: "browser" });
-    expect(resolveSidebarKey(key("d"), false)).toEqual({ kind: "show", surface: "changes" });
-    expect(resolveSidebarKey(key("p"), false)).toEqual({ kind: "show", surface: "requests" });
-    expect(resolveSidebarKey(key("Escape"), false)).toEqual({ kind: "close" });
+    expect(resolveSidebarKey(key("b"), false, true)).toEqual({ kind: "show", surface: "browser" });
+    expect(resolveSidebarKey(key("d"), false, true)).toEqual({ kind: "show", surface: "changes" });
+    expect(resolveSidebarKey(key("p"), false, true)).toEqual({ kind: "show", surface: "requests" });
+    expect(resolveSidebarKey(key("Escape"), false, true)).toEqual({ kind: "close" });
+  });
+
+  it("opens a panel while none is open, and leaves Escape to the rest of the page", () => {
+    expect(resolveSidebarKey(key("d"), false, false)).toEqual({ kind: "show", surface: "changes" });
+    expect(resolveSidebarKey(key("Escape"), false, false)).toBeNull();
   });
 
   it("ignores keys with modifiers so Ctrl+B keeps toggling the left sidebar", () => {
-    expect(resolveSidebarKey(key("b", { ctrlKey: true }), false)).toBeNull();
-    expect(resolveSidebarKey(key("b", { metaKey: true }), false)).toBeNull();
-    expect(resolveSidebarKey(key("B", { shiftKey: true }), false)).toBeNull();
+    expect(resolveSidebarKey(key("b", { ctrlKey: true }), false, true)).toBeNull();
+    expect(resolveSidebarKey(key("b", { metaKey: true }), false, true)).toBeNull();
+    expect(resolveSidebarKey(key("B", { shiftKey: true }), false, true)).toBeNull();
   });
 
   it("ignores repeats, IME composition, handled events, and blocked focus", () => {
-    expect(resolveSidebarKey(key("d", { repeat: true }), false)).toBeNull();
-    expect(resolveSidebarKey(key("d", { isComposing: true }), false)).toBeNull();
-    expect(resolveSidebarKey(key("d", { defaultPrevented: true }), false)).toBeNull();
-    expect(resolveSidebarKey(key("d"), true)).toBeNull();
-    expect(resolveSidebarKey(key("x"), false)).toBeNull();
+    expect(resolveSidebarKey(key("d", { repeat: true }), false, true)).toBeNull();
+    expect(resolveSidebarKey(key("d", { isComposing: true }), false, true)).toBeNull();
+    expect(resolveSidebarKey(key("d", { defaultPrevented: true }), false, true)).toBeNull();
+    expect(resolveSidebarKey(key("d"), true, true)).toBeNull();
+    expect(resolveSidebarKey(key("x"), false, true)).toBeNull();
   });
 });

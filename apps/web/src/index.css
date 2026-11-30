@@ -425,3 +425,35 @@ html[data-render="software"] .scrim-backdrop {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+
+/* The lower half of a stacked thread: the trays above the composer scroll, the composer never leaves. */
+[data-panel-layout="stacked"] {
+  & > :first-child {
+    min-height: min(6rem, 20%);
+  }
+
+  & > .composer-dock,
+  & > .composer-dock > *,
+  & > .composer-dock > * > :last-child {
+    display: flex;
+    min-height: 0;
+    flex-shrink: 1;
+    flex-direction: column;
+  }
+
+  & > .composer-dock > * > :last-child {
+    & > section {
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    & > :last-child {
+      flex-shrink: 0;
+    }
+  }
+
+  & > .composer-dock > * > :not(:last-child) {
+    min-height: 2.5rem;
+    overflow-y: auto;
+  }
+}

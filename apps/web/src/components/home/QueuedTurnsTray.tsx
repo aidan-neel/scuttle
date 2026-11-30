@@ -102,7 +102,7 @@ function QueuedTurnRow({
             size="sm"
             disabled={busy}
             onClick={onSteerNow}
-            title={running ? "Send into the active turn now" : "Move to the front of the queue"}
+            title={running ? "Send into the active turn now" : "Send now, ahead of the queue"}
             className="active:scale-[0.97]"
           >
             <Icon icon={NavigationIcon} />
