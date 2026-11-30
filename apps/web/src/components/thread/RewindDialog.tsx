@@ -62,7 +62,9 @@ function RewindBody({
         </Dialog.Description>
       </div>
       <div className="mx-5 mt-3 rounded-card bg-panel px-3 py-2.5 shadow-raised">
-        <p className="line-clamp-2 text-label text-fg-secondary">{plan.turn.userMessage}</p>
+        <p className="line-clamp-2 text-label text-fg-secondary">
+          {plan.turn.userMessage || "Attachments only"}
+        </p>
         <p className="mt-1.5 flex items-center gap-2 font-mono text-meta text-fg-muted tabular-nums">
           <span>Checkpoint #{plan.target.ordinal}</span>
           <span aria-hidden>·</span>

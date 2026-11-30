@@ -17,20 +17,22 @@ import { ActivityId, ApprovalId, type ThreadId, type TurnId } from "@scuttle/sha
 import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import type { ApprovalDecision, HarnessEvent, ResolvedAttachment } from "../providers/types.ts";
+import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import { commitTurnContextEffects } from "./agent/agentContext.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
-import { readThreadById, readTurnById, updateTurnOutcomeRow } from "./threadStore.ts";
+import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordHarnessResult } from "./turnCost.ts";
-import { readTurnChildren } from "./turnQueries.ts";
 import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import {
   emitMeasuredTurnPerformance,
   finishActivityRow,
   insertActivityRow,
+  ingestReplyImages,
   insertApprovalRow,
+  persistSettledTurn,
   refreshThreadTitleOnSettle,
   updateActivityRow,
 } from "./turnRunnerHelpers.ts";
@@ -56,6 +58,7 @@ export interface TurnRunnerDeps {
   readonly liveTurnBuffer?: LiveTurnBuffer;
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly recordPerformance?: (input: RecordMeasuredRunInput) => Promise<ModelPerfRun | null>;
+  readonly ingestImages?: IngestAssistantImages;
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
@@ -363,21 +366,15 @@ export const launchTurnExecution = (
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     closeRunningActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
-    const { activities, approvals } = readTurnChildren(db, turn.id);
-    const settledTurn: ThreadTurn = {
-      ...turn,
-      assistantMessage: outcome.finalMessage,
+    const finalMessage = await ingestReplyImages(deps, thread, turn.id, outcome.finalMessage);
+    if (isClosed()) return;
+    const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
+      ...outcome,
+      finalMessage,
       thinkingText,
-      status: outcome.status,
       completedAt,
       durationMs,
-      ...(outcome.costUsd !== undefined && outcome.costUsd > 0 ? { costUsd: outcome.costUsd } : {}),
-      ...(outcome.usage ? { usage: outcome.usage } : {}),
-      ...(outcome.errorMessage !== undefined ? { error: outcome.errorMessage } : {}),
-      activities,
-      approvals,
-    };
-    updateTurnOutcomeRow(db, thread.id, turnEpoch, settledTurn);
+    });
     liveTurnBuffer.delete(turn.id);
     if (outcome.commitEffects) {
       commitTurnContextEffects({
@@ -431,7 +428,7 @@ export const launchTurnExecution = (
     eventBus.publishSync({ kind: "turn.upserted", turn: settledTurn });
     if (ownsThread && outcome.status !== "failed") {
       if (outcome.status === "completed") {
-        onProjectActivity(thread, outcome.finalMessage.trim() || turn.userMessage);
+        onProjectActivity(thread, finalMessage.trim() || turn.userMessage);
       }
       deps.onTurnSettled?.(thread.id, outcome.status);
     }

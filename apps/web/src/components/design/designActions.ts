@@ -1,5 +1,6 @@
 import type { DesignArtboard, DesignJsxFormat, DesignToken } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { saveBlob } from "@/lib/saveBlob.ts";
 import { base64ToBytes, buildPreviewSrcDoc, downloadFileName } from "./designCanvasModel.ts";
 
 export interface PngExport {
@@ -12,12 +13,7 @@ export interface PngExport {
 export const downloadArtboardPng = async (artboard: DesignArtboard): Promise<PngExport> => {
   const exported = await (await getPlatformApi()).exportDesignArtboard(artboard.id, { scale: 2 });
   const blob = new Blob([base64ToBytes(exported.base64)], { type: exported.mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = downloadFileName(artboard.name, exported.scale);
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(blob, downloadFileName(artboard.name, exported.scale));
   return {
     width: exported.width,
     height: exported.height,

@@ -16,7 +16,10 @@ import { AgentServiceError } from "./errors.ts";
 
 const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
 
-const reopenDelegationRow = (db: Database, delegation: AgentDelegation): AgentDelegation => {
+export const isReopenable = (delegation: AgentDelegation): boolean =>
+  REOPENABLE.has(delegation.status);
+
+export const reopenDelegationRow = (db: Database, delegation: AgentDelegation): AgentDelegation => {
   db.prepare(
     "UPDATE agent_delegations SET status = 'running', result_summary = NULL, completed_at = NULL, parent_notified_at = NULL WHERE id = ?",
   ).run(delegation.id);
@@ -99,5 +102,14 @@ export const makeDelegationFollowUpOps = (deps: {
     return { delegation: reopened, turnId: turn.id };
   });
 
-  return { resettleFollowUpTurn, messageDelegation };
+  // A queued peer message or a wakeup starts a turn on a worker that already settled.
+  const reopenForAutomaticTurn = (turn: ThreadTurn): void => {
+    if (turn.origin !== "agent" && turn.origin !== "system") return;
+    const delegation = readDelegationByChildThreadId(db, turn.threadId);
+    if (delegation === null || !isReopenable(delegation)) return;
+    const reopened = reopenDelegationRow(db, delegation);
+    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
+  };
+
+  return { resettleFollowUpTurn, messageDelegation, reopenForAutomaticTurn };
 };

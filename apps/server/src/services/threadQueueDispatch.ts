@@ -36,7 +36,7 @@ const SUPERSEDED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
 export type SteeringTurnInput = Pick<
   SendTurnInput,
   "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
->;
+> & { readonly origin?: TurnOrigin };
 
 export type StartSteeringTurn = (
   turnInput: SteeringTurnInput,
@@ -120,6 +120,7 @@ export const dispatchMidRunTurn = (input: {
       ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
       ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
       ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
+      ...(origin === "user" ? {} : { origin }),
       front: false,
     });
     publishQueue(db, eventBus, existing.id);
@@ -163,6 +164,7 @@ export const promoteQueuedTurnOnThread = (input: {
         ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
         ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
         ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
+        ...(item.origin ? { origin: item.origin } : {}),
       },
       waitBeforeStart,
     );
@@ -245,6 +247,7 @@ export const drainNextQueuedTurn = async (input: {
           ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
           ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
           ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
+          ...(next.origin ? { origin: next.origin } : {}),
           front: true,
         });
         publishQueue(db, eventBus, threadId);

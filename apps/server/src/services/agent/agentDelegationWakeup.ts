@@ -6,7 +6,11 @@ import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
-import { hasActiveDelegations, hasUnnotifiedResults } from "./agentWorkStore.ts";
+import {
+  hasActiveDelegations,
+  hasUnnotifiedResults,
+  readDelegationByChildThreadId,
+} from "./agentWorkStore.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
@@ -28,9 +32,17 @@ export const makeDelegationWakeup = (deps: {
   readonly db: Database;
   readonly sendAgentTurn: SendTurn<AgentId>;
   readonly sendThreadTurn: SendTurn<ThreadId>;
+  /** Called when a thread's workers have all left active and no wakeup will reach it. */
+  readonly onNoWakeup: (threadId: ThreadId) => void;
   readonly debounceMs?: number;
 }) => {
-  const { db, sendAgentTurn, sendThreadTurn, debounceMs = DEFAULT_WAKEUP_DEBOUNCE_MS } = deps;
+  const {
+    db,
+    sendAgentTurn,
+    sendThreadTurn,
+    onNoWakeup,
+    debounceMs = DEFAULT_WAKEUP_DEBOUNCE_MS,
+  } = deps;
   const timers = new Map<ThreadId, ReturnType<typeof setTimeout>>();
   const deferred = new Set<ThreadId>();
   const sending = new Set<ThreadId>();
@@ -39,6 +51,10 @@ export const makeDelegationWakeup = (deps: {
   const isReady = (parentThreadId: ThreadId, agent: Agent | null): boolean =>
     !hasActiveDelegations(db, parentThreadId) &&
     hasUnnotifiedResults(db, agent ? { agentId: agent.id } : { parentThreadId });
+
+  // Canceling a worker stops it for good, so results it was waiting on must not restart it.
+  const isCanceledWorker = (threadId: ThreadId): boolean =>
+    readDelegationByChildThreadId(db, threadId)?.status === "canceled";
 
   const schedule = (parentThreadId: ThreadId) => {
     if (disposed || timers.has(parentThreadId)) return;
@@ -54,7 +70,11 @@ export const makeDelegationWakeup = (deps: {
   const fire = (parentThreadId: ThreadId) => {
     if (disposed || sending.has(parentThreadId) || !readThreadById(db, parentThreadId)) return;
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
-    if (!isReady(parentThreadId, agent)) return;
+    if (isCanceledWorker(parentThreadId)) return;
+    if (!isReady(parentThreadId, agent)) {
+      if (!hasActiveDelegations(db, parentThreadId)) onNoWakeup(parentThreadId);
+      return;
+    }
     if (hasRunningTurnOnThread(db, parentThreadId)) {
       deferred.add(parentThreadId);
       return;
@@ -74,7 +94,7 @@ export const makeDelegationWakeup = (deps: {
           }
           return Effect.logWarning(
             `Delegation wakeup for thread ${parentThreadId} was not sent: ${error.message}`,
-          );
+          ).pipe(Effect.andThen(Effect.sync(() => onNoWakeup(parentThreadId))));
         }),
         Effect.ensuring(Effect.sync(() => sending.delete(parentThreadId))),
       ),
@@ -82,6 +102,9 @@ export const makeDelegationWakeup = (deps: {
   };
 
   return {
+    /** True while a thread's own workers will start its next turn. */
+    awaitsWorkers: (threadId: ThreadId): boolean =>
+      hasActiveDelegations(db, threadId) || hasUnnotifiedResults(db, { parentThreadId: threadId }),
     delegationLeftActive: schedule,
     parentTurnSettled: (turn: ThreadTurn) => {
       const wasDeferred = deferred.delete(turn.threadId);

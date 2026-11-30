@@ -93,13 +93,18 @@ describe("delegation friction fixes", () => {
           waitForTaskStatus(deps, ctx, delegationId);
         NodeFS.writeFileSync(NodePath.join(repo, "uncommitted.txt"), "wip\n");
         const first = yield* Effect.promise(async () =>
-          deps.delegateTask(parent, { title: "First", brief: "Do it", issueId: issue.key }),
+          deps.delegateTask(parent, {
+            title: "First",
+            brief: "Do it",
+            role: "large",
+            issueId: issue.key,
+          }),
         );
         yield* settle(parent, first.delegationId);
         const fromCleanWorktree = yield* Effect.promise(async () =>
           deps.delegateTask(
             { ...parent, threadId: first.childThreadId, agentId: undefined },
-            { title: "Nested", brief: "Do more", helperModels: "off" },
+            { title: "Nested", brief: "Do more" },
           ),
         );
         yield* settle(parent, fromCleanWorktree.delegationId);
@@ -160,7 +165,7 @@ describe("delegation friction fixes", () => {
         ]),
       },
     });
-    // The first worker keeps the advisor; the nested one stays without it across its follow-up.
+    // The large worker keeps the advisor; the routine nested one stays without it across its follow-up.
     expect(advisorSettings.filter((setting) => setting === "1")).toHaveLength(2);
     expect(advisorSettings[0]).toBeUndefined();
     expect(result.capabilities).toMatchObject({

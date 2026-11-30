@@ -54,12 +54,10 @@ export const upsertTurnWithOptimisticCleanup = (
     (turn) => isOptimisticTurnId(turn.id) && turn.userMessage === incoming.userMessage,
   );
   if (optimisticIndex !== -1) {
-    const withoutDuplicate = turns.filter(
-      (turn, idx) => idx === optimisticIndex || turn.id !== incoming.id,
-    );
-    return withoutDuplicate.map((turn) =>
-      isOptimisticTurnId(turn.id) && turn.userMessage === incoming.userMessage ? incoming : turn,
-    );
+    return turns.flatMap((turn, idx) => {
+      if (idx === optimisticIndex) return [incoming];
+      return turn.id === incoming.id ? [] : [turn];
+    });
   }
   return upsertById(turns, incoming, false);
 };

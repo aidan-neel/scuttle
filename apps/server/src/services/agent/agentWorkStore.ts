@@ -2,27 +2,14 @@ import type { Database } from "bun:sqlite";
 import type {
   AgentDelegation,
   AgentDelegationKind,
-  AgentDelegationQuestion,
-  AgentDelegationQuestionKind,
-  AgentDelegationQuestionStatus,
   AgentDelegationStatus,
   AgentModelRole,
   DelegationLink,
 } from "@scuttle/contracts";
-import {
-  AgentDelegationId,
-  AgentDelegationQuestionId,
-  AgentId,
-  AgentIssueId,
-  ThreadId,
-  TurnId,
-} from "@scuttle/shared/ids";
-import {
-  ensureColumn,
-  migrateLegacyDelegationTables,
-} from "../../persistence/legacyDelegationMigration.ts";
+import { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
 import { formatThreadLink } from "./agentLinks.ts";
+import { ensureDelegationSchema } from "./delegationSchema.ts";
 
 export {
   deleteIssueRow,
@@ -40,6 +27,17 @@ export {
   readIssueByKey,
   updateIssueRow,
 } from "./agentIssueStore.ts";
+
+export {
+  insertThreadQuestion,
+  listPendingQuestionIdsByAgent,
+  listQuestionsByDelegationId,
+  readPendingThreadQuestionForDelegation,
+  readThreadQuestionById,
+  updateThreadQuestionRow,
+} from "./delegationQuestionStore.ts";
+
+export { ensureDelegationSchema } from "./delegationSchema.ts";
 
 interface DelegationRow {
   readonly id: string;
@@ -61,25 +59,6 @@ interface DelegationRow {
   readonly parent_notified_at: string | null;
   readonly created_at: string;
   readonly completed_at: string | null;
-}
-
-interface QuestionRow {
-  readonly id: string;
-  readonly delegation_id: string;
-  readonly agent_id: string | null;
-  readonly child_thread_id: string;
-  readonly parent_thread_id: string;
-  readonly parent_turn_id: string | null;
-  readonly kind: string;
-  readonly question: string;
-  readonly attempted: string | null;
-  readonly context: string | null;
-  readonly status: string;
-  readonly answer: string | null;
-  readonly error: string | null;
-  readonly bounce_number: number;
-  readonly created_at: string;
-  readonly answered_at: string | null;
 }
 
 const AGENT_MODEL_ROLES = {
@@ -113,45 +92,8 @@ const DELEGATION_STATUSES = {
   canceled: "canceled",
 } as const satisfies Record<AgentDelegationStatus, AgentDelegationStatus>;
 
-const QUESTION_KINDS = {
-  missing_context: "missing_context",
-  test_failure: "test_failure",
-  unexpected_error: "unexpected_error",
-  plan_conflict: "plan_conflict",
-  other: "other",
-} as const satisfies Record<AgentDelegationQuestionKind, AgentDelegationQuestionKind>;
-
-const QUESTION_STATUSES = {
-  pending: "pending",
-  answered: "answered",
-  failed: "failed",
-  canceled: "canceled",
-} as const satisfies Record<AgentDelegationQuestionStatus, AgentDelegationQuestionStatus>;
-
-const migratedDatabases = new WeakSet<Database>();
-
 const DELEGATION_COLS =
   "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
-const QUESTION_COLS =
-  "id, delegation_id, agent_id, child_thread_id, parent_thread_id, parent_turn_id, kind, question, attempted, context, status, answer, error, bounce_number, created_at, answered_at";
-
-export const ensureDelegationSchema = (db: Database): void => {
-  if (migratedDatabases.has(db)) return;
-  const version =
-    db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-  if (version >= 1) {
-    migratedDatabases.add(db);
-    return;
-  }
-  migrateLegacyDelegationTables(db);
-  ensureColumn(db, "agent_delegations", "key", "TEXT");
-  db.run(`
-    CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);
-  `);
-  migratedDatabases.add(db);
-};
-
 export const formatDelegationLink = (
   d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
 ): string => formatThreadLink(d.key ?? d.title, d.childThreadId);
@@ -181,25 +123,6 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   ...(row.parent_notified_at !== null ? { parentNotifiedAt: row.parent_notified_at } : {}),
   createdAt: row.created_at,
   ...(row.completed_at !== null ? { completedAt: row.completed_at } : {}),
-});
-
-const rowToQuestion = (row: QuestionRow): AgentDelegationQuestion => ({
-  id: AgentDelegationQuestionId.make(row.id),
-  delegationId: AgentDelegationId.make(row.delegation_id),
-  ...(row.agent_id !== null ? { agentId: AgentId.make(row.agent_id) } : {}),
-  childThreadId: ThreadId.make(row.child_thread_id),
-  parentThreadId: ThreadId.make(row.parent_thread_id),
-  ...(row.parent_turn_id !== null ? { parentTurnId: TurnId.make(row.parent_turn_id) } : {}),
-  kind: lookupEnum(QUESTION_KINDS, row.kind) ?? "other",
-  question: row.question,
-  ...(row.attempted !== null ? { attempted: row.attempted } : {}),
-  ...(row.context !== null ? { context: row.context } : {}),
-  status: lookupEnum(QUESTION_STATUSES, row.status) ?? "pending",
-  ...(row.answer !== null ? { answer: row.answer } : {}),
-  ...(row.error !== null ? { error: row.error } : {}),
-  bounceNumber: row.bounce_number,
-  createdAt: row.created_at,
-  ...(row.answered_at !== null ? { answeredAt: row.answered_at } : {}),
 });
 
 const queryDelegations = (db: Database, sql: string, ...params: (string | number)[]) =>
@@ -277,6 +200,29 @@ export const readDelegationByChildThreadId = (
     childThreadId,
   );
 
+export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(
+    db,
+    "SELECT * FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
+  );
+
+export const listDelegationsByKey = (db: Database, key: string): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(
+    db,
+    "SELECT * FROM agent_delegations WHERE UPPER(key) = ? ORDER BY created_at DESC",
+    key.toUpperCase(),
+  );
+
+export const listDelegationsByIssue = (
+  db: Database,
+  issueId: string,
+): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(
+    db,
+    "SELECT * FROM agent_delegations WHERE issue_id = ? ORDER BY created_at DESC",
+    issueId,
+  );
+
 export const listActiveDelegationLinks = (db: Database): ReadonlyArray<DelegationLink> => {
   ensureDelegationSchema(db);
   return queryDelegations(
@@ -351,13 +297,17 @@ export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {
   );
 };
 
+// A worker's own sub-workers report to that worker, not to the agent.
+const AGENT_LEVEL =
+  "agent_id = ? AND parent_thread_id NOT IN (SELECT w.child_thread_id FROM agent_delegations w WHERE w.agent_id = agent_delegations.agent_id)";
+
 export const listUnnotifiedSettledDelegations = (
   db: Database,
   agentId: string,
 ): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE agent_id = ? AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10",
+    `SELECT * FROM agent_delegations WHERE ${AGENT_LEVEL} AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
     agentId,
   );
 
@@ -403,96 +353,13 @@ export const hasUnnotifiedResults = (
   db: Database,
   owner: { readonly agentId: string } | { readonly parentThreadId: string },
 ): boolean => {
-  const [column, id] =
-    "agentId" in owner ? ["agent_id", owner.agentId] : ["parent_thread_id", owner.parentThreadId];
+  const [scope, id] =
+    "agentId" in owner
+      ? [AGENT_LEVEL, owner.agentId]
+      : ["parent_thread_id = ?", owner.parentThreadId];
   return rowExists(
     db,
-    `SELECT 1 AS present FROM agent_delegations WHERE ${column} = ? AND status IN ('completed', 'failed') AND parent_notified_at IS NULL LIMIT 1`,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND status IN ('completed', 'failed') AND parent_notified_at IS NULL LIMIT 1`,
     id,
   );
 };
-
-export const insertThreadQuestion = (db: Database, q: AgentDelegationQuestion): void => {
-  ensureDelegationSchema(db);
-  db.prepare(
-    `INSERT INTO agent_delegation_questions (${QUESTION_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    q.id,
-    q.delegationId,
-    q.agentId ?? null,
-    q.childThreadId,
-    q.parentThreadId,
-    q.parentTurnId ?? null,
-    q.kind,
-    q.question,
-    q.attempted ?? null,
-    q.context ?? null,
-    q.status,
-    q.answer ?? null,
-    q.error ?? null,
-    q.bounceNumber,
-    q.createdAt,
-    q.answeredAt ?? null,
-  );
-};
-
-export const updateThreadQuestionRow = (db: Database, q: AgentDelegationQuestion): void => {
-  db.prepare(
-    "UPDATE agent_delegation_questions SET parent_turn_id = ?, status = ?, answer = ?, error = ?, answered_at = ? WHERE id = ?",
-  ).run(
-    q.parentTurnId ?? null,
-    q.status,
-    q.answer ?? null,
-    q.error ?? null,
-    q.answeredAt ?? null,
-    q.id,
-  );
-};
-
-const queryQuestions = (db: Database, sql: string, ...params: string[]) =>
-  db
-    .query<QuestionRow, string[]>(sql)
-    .all(...params)
-    .map(rowToQuestion);
-
-const queryOneQuestion = (db: Database, sql: string, ...params: string[]) => {
-  const row = db.query<QuestionRow, string[]>(sql).get(...params);
-  return row ? rowToQuestion(row) : null;
-};
-
-export const readThreadQuestionById = (
-  db: Database,
-  questionId: string,
-): AgentDelegationQuestion | null =>
-  queryOneQuestion(db, "SELECT * FROM agent_delegation_questions WHERE id = ?", questionId);
-
-export const readPendingThreadQuestionForDelegation = (
-  db: Database,
-  delegationId: string,
-): AgentDelegationQuestion | null =>
-  queryOneQuestion(
-    db,
-    "SELECT * FROM agent_delegation_questions WHERE delegation_id = ? AND status = 'pending' ORDER BY created_at DESC, rowid DESC LIMIT 1",
-    delegationId,
-  );
-
-export const listQuestionsByDelegationId = (
-  db: Database,
-  delegationId: string,
-): ReadonlyArray<AgentDelegationQuestion> =>
-  queryQuestions(
-    db,
-    "SELECT * FROM agent_delegation_questions WHERE delegation_id = ? ORDER BY created_at ASC, rowid ASC",
-    delegationId,
-  );
-
-export const listPendingQuestionIdsByAgent = (
-  db: Database,
-  agentId: string,
-): ReadonlyArray<AgentDelegationQuestionId> =>
-  db
-    .query<{ readonly id: string }, [string]>(
-      "SELECT id FROM agent_delegation_questions WHERE agent_id = ? AND status = 'pending'",
-    )
-    .all(agentId)
-    .map((row) => AgentDelegationQuestionId.make(row.id));

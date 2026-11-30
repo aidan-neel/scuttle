@@ -7,6 +7,7 @@ import {
   type QueuedTurnStatus,
   type RuntimeMode,
   ThreadAttachment,
+  type TurnOrigin,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
@@ -22,6 +23,7 @@ interface QueuedTurnRow {
   readonly model_selection_json: string | null;
   readonly runtime_mode: string | null;
   readonly interaction_mode: string | null;
+  readonly origin: string | null;
   readonly position: number;
   readonly status: string;
   readonly created_at: string;
@@ -38,6 +40,12 @@ const INTERACTION_MODES = {
   default: "default",
   plan: "plan",
 } as const satisfies Record<InteractionMode, InteractionMode>;
+
+const TURN_ORIGINS = {
+  user: "user",
+  agent: "agent",
+  system: "system",
+} as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 const QUEUED_STATUSES = {
   queued: "queued",
@@ -57,6 +65,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     : null;
   const runtimeMode = lookupEnum(RUNTIME_MODES, row.runtime_mode);
   const interactionMode = lookupEnum(INTERACTION_MODES, row.interaction_mode);
+  const origin = lookupEnum(TURN_ORIGINS, row.origin);
   return {
     id: row.id,
     threadId: ThreadId.make(row.thread_id),
@@ -67,6 +76,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     ...(msOpt && msOpt._tag === "Some" ? { modelSelection: msOpt.value } : {}),
     ...(runtimeMode !== undefined ? { runtimeMode } : {}),
     ...(interactionMode !== undefined ? { interactionMode } : {}),
+    ...(origin !== undefined ? { origin } : {}),
     position: row.position,
     status: lookupEnum(QUEUED_STATUSES, row.status) ?? "queued",
     createdAt: row.created_at,
@@ -107,6 +117,7 @@ export const enqueueTurn = (
     readonly modelSelection?: ModelSelection;
     readonly runtimeMode?: RuntimeMode;
     readonly interactionMode?: InteractionMode;
+    readonly origin?: TurnOrigin;
     readonly front?: boolean;
   },
 ): QueuedTurn => {
@@ -132,8 +143,8 @@ export const enqueueTurn = (
     }
     db.query(
       `INSERT INTO queued_turns
-         (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, position, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+         (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
     ).run(
       id,
       input.threadId,
@@ -142,6 +153,7 @@ export const enqueueTurn = (
       modelSelectionJson,
       input.runtimeMode ?? null,
       input.interactionMode ?? null,
+      input.origin ?? null,
       position,
       now,
       now,
