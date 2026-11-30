@@ -66,7 +66,7 @@ export function ThreadSidebar({ threadId, sidebar, gitTarget, git, onShow }: Thr
       }}
     >
       {inBrowser && tabs.length > 0 && (
-        <div className="flex h-10 shrink-0 items-center px-2">
+        <div className="flex h-10 shrink-0 items-center border-b border-line px-2">
           <PreviewTabStrip
             tabs={tabs}
             activeId={surface === "new-tab" ? null : (activeTab?.id ?? null)}
@@ -95,7 +95,11 @@ export function ThreadSidebar({ threadId, sidebar, gitTarget, git, onShow }: Thr
         ) : surface === "changes" || surface === "requests" ? (
           <GitSurface kind={surface} target={gitTarget} git={git} />
         ) : (
-          <BrowserSurface threadId={threadId} tab={surface === "new-tab" ? null : activeTab} />
+          <BrowserSurface
+            threadId={threadId}
+            tab={surface === "new-tab" ? null : activeTab}
+            onClose={() => sidebar.setOpen(false)}
+          />
         )}
       </div>
     </AnimatedRightPane>
