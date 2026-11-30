@@ -66,7 +66,6 @@ export interface TurnRunnerDeps {
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
-  /** Working time one turn can use. Null means no limit. */
   readonly maxTurnMs: number | null;
   readonly isDisposed?: () => boolean;
 }

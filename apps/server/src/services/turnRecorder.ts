@@ -22,7 +22,6 @@ import {
   updateActivityRow,
 } from "./turnRunnerHelpers.ts";
 
-/** Records what the provider emits during one turn, and publishes it. */
 export const makeTurnRecorder = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];

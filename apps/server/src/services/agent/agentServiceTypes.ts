@@ -194,7 +194,6 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  /** Wakes every thread that waits for a worker the last shutdown interrupted. */
   readonly wakeInterruptedCoordinators: () => Effect.Effect<void>;
   readonly messagePeer: (
     callerThreadId: ThreadId,

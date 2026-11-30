@@ -29,7 +29,6 @@ const countHits = (tokens: ReadonlyArray<string>, memory: AgentMemory): number =
 export interface MemoryQuery {
   readonly agentId: string;
   readonly message: string;
-  /** Memories the context already holds. */
   readonly excludedIds: ReadonlyArray<string>;
 }
 

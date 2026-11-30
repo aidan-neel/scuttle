@@ -293,7 +293,6 @@ export const wrapPromptForThread = (input: {
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
-  /** What the user wrote, for the memories it may be about. */
   readonly userMessage?: string | undefined;
 }): WrappedThreadPrompt => {
   const { db, thread, userPrompt, apiBaseUrl, skillsRoot, userMessage = "" } = input;

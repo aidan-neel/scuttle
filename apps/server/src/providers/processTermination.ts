@@ -1,7 +1,6 @@
 import type { Subprocess } from "bun";
 
 export const FORCE_KILL_GRACE_MS = 1_500;
-/** How long an aborted run has to end before its thread goes on without it. */
 export const ABORTED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
 
 type TerminableProcess = Pick<Subprocess, "kill" | "exited">;
