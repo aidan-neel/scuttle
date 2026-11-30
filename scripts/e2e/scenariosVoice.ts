@@ -61,6 +61,9 @@ const dictate = async (page: Page) => {
   await page.click(MIC);
 };
 
+const micGlyph = (page: Page) =>
+  page.eval(`document.querySelector(${js(MIC)})?.querySelector("svg")?.innerHTML ?? ""`);
+
 const tabTo = async (page: Page, selector: string, modifiers: ReadonlyArray<Modifier> = []) => {
   for (let i = 0; i < 8; i++) {
     if (await page.eval(`document.activeElement?.matches(${js(selector)}) === true`)) return true;
@@ -147,6 +150,7 @@ const voiceStates: Scenario = {
     await setVoice(page, "voice.transcript = { text: '' };");
     await page.click(COMPOSER);
     check("Keyboard reaches the dictate button", await tabTo(page, MIC));
+    const idleGlyph = await micGlyph(page);
     await page.press("Enter");
     await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano");
     check(
@@ -156,6 +160,12 @@ const voiceStates: Scenario = {
     );
     await Bun.sleep(700);
     check("Focus stays on the dictate button", (await focusedLabel(page)) === "Stop dictation");
+    const recordingGlyph = await micGlyph(page);
+    check(
+      "Recording keeps the microphone icon, so it can't be mistaken for stopping the run",
+      idleGlyph !== "" && recordingGlyph === idleGlyph,
+      { idleGlyph, recordingGlyph },
+    );
     await page.press("Enter");
     await waitForText(page, NOTICE, "No speech detected");
     check(

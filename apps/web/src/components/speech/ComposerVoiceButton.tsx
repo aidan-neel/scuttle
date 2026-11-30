@@ -1,4 +1,4 @@
-import { Microphone as MicrophoneIcon, Stop as StopIcon } from "@mynaui/icons-react";
+import { Microphone as MicrophoneIcon } from "@mynaui/icons-react";
 import { formatKeyChordParts } from "@scuttle/shared/speech";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -43,11 +43,7 @@ export function ComposerVoiceButton({
           else void controller.start("inline", targetId);
         }}
       >
-        {busy ? (
-          <DotSpinner variant="loading" label={busyLabel} />
-        ) : (
-          <Icon icon={recording ? StopIcon : MicrophoneIcon} />
-        )}
+        {busy ? <DotSpinner variant="loading" label={busyLabel} /> : <Icon icon={MicrophoneIcon} />}
       </Button>
     </>
   );
