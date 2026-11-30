@@ -112,11 +112,7 @@ export interface ThreadServiceShape {
   readonly promoteQueuedTurn: (
     threadId: ThreadId,
     queuedId: string,
-  ) => Effect.Effect<
-    | { readonly kind: "steered"; readonly turn: ThreadTurn }
-    | { readonly kind: "queued"; readonly queuedTurn: QueuedTurn },
-    ThreadServiceError
-  >;
+  ) => Effect.Effect<SendTurnResult, ThreadServiceError>;
   readonly listVisualizations: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadVisualization>, ThreadServiceError>;

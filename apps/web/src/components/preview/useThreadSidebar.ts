@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import {
@@ -18,12 +18,20 @@ import {
 const SHORTCUT_BLOCKERS =
   '[role="application"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
 
+const TOOLTIP = "[data-tooltip-popup]";
+const PANEL_CONTROLS = "header, [data-side-pane]";
+
+const showsOwnTooltip = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(PANEL_CONTROLS) === null &&
+  target.closest("[data-popup-open]") !== null;
+
 const shortcutsBlocked = (target: EventTarget | null) =>
   isEditableElement(target) ||
   (target instanceof Element && target.closest(SHORTCUT_BLOCKERS) !== null) ||
   document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
-export function useThreadSidebar(threadId: string) {
+export function useThreadSidebar(threadId: string, mayOpen: () => boolean) {
   const [state, setState] = useState(() => initialSidebarState(threadId));
   const current = state.threadId === threadId ? state : initialSidebarState(threadId);
   if (state.threadId !== threadId) setState(current);
@@ -51,7 +59,8 @@ export function useThreadSidebar(threadId: string) {
   usePlatformEvents((event) => {
     if (event.kind === "preview.updated") {
       if (event.tab.threadId !== threadId) return;
-      update((s) => applyPreviewUpdated(s, event.tab));
+      const allowed = mayOpen();
+      update((s) => applyPreviewUpdated(s, event.tab, allowed));
     } else if (event.kind === "preview.closed") {
       update((s) => applyPreviewClosed(s, event.tabId));
     }
@@ -72,23 +81,34 @@ export function useThreadSidebar(threadId: string) {
 export type ThreadSidebarController = ReturnType<typeof useThreadSidebar>;
 
 export function useSidebarShortcuts(
-  enabled: boolean,
+  paneOpen: boolean,
   onShow: (surface: LaunchableSurface) => void,
   onClose: () => void,
 ) {
-  const handlers = useRef({ onShow, onClose });
-  handlers.current = { onShow, onClose };
+  const latest = useRef({ paneOpen, onShow, onClose });
+  useLayoutEffect(() => {
+    latest.current = { paneOpen, onShow, onClose };
+  });
 
   useEffect(() => {
-    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = resolveSidebarKey(event, shortcutsBlocked(event.target));
+      const { paneOpen, onShow, onClose } = latest.current;
+      const action = resolveSidebarKey(event, shortcutsBlocked(event.target), paneOpen);
       if (action === null) return;
       event.preventDefault();
-      if (action.kind === "close") handlers.current.onClose();
-      else handlers.current.onShow(action.surface);
+      if (action.kind === "close") onClose();
+      else onShow(action.surface);
     };
+    // An open tooltip closes on Escape and stops the event before it reaches the window.
+    const onEscapeUnderTooltip = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector(TOOLTIP) === null) return;
+      if (!showsOwnTooltip(event.target)) onKeyDown(event);
+    };
+    window.addEventListener("keydown", onEscapeUnderTooltip, { capture: true });
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
+    return () => {
+      window.removeEventListener("keydown", onEscapeUnderTooltip, { capture: true });
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
 }

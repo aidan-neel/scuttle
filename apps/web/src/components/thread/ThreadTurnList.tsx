@@ -121,6 +121,7 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
+  readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
   readonly onRespondApproval: (
@@ -143,6 +144,7 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
+  endContent = null,
   hidePromptTurnId = null,
   agentPromptAuthor,
   onRespondApproval,
@@ -221,7 +223,8 @@ export function ThreadTurnList({
     checkpointByTurn = map;
   }
 
-  if (turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0) return null;
+  const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
+  if (empty && !endContent) return null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -236,7 +239,7 @@ export function ThreadTurnList({
           </button>
         </div>
       )}
-      {groupTurns(turns, visibleStart).map((group) => {
+      {groupTurns(turns, visibleStart).map((group, groupIndex, groups) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         return (
           <div
@@ -262,9 +265,11 @@ export function ThreadTurnList({
                 onRespondApproval={onRespondApproval}
               />
             ))}
+            {groupIndex === groups.length - 1 && endContent}
           </div>
         );
       })}
+      {turns.length === 0 && endContent}
       {unlinked.length > 0 && (
         <div className="flex flex-col gap-3">
           {unlinked.map((viz) => (

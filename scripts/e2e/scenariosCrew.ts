@@ -3,6 +3,7 @@ import { asRecord, getString, isRecord, type JsonRecord, records } from "./json.
 import { js, type Scenario, type ScenarioContext, within } from "./scenarioKit.ts";
 
 export const CREW_LIST = '[role="list"][aria-label="Crew activity"]';
+export const WAITING_LINE = '[role="group"][aria-label="Waiting on workers"]';
 const BRIEF_CARD = 'section[aria-label="Brief"]';
 const CREW_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
 
@@ -85,7 +86,7 @@ export const settleCrew = async (ctx: ScenarioContext, seed: CrewSeed) => {
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.page.goto(ctx.url(`/agents/${seed.agentId}`));
   await ctx.page.waitForSelector(
-    `${CREW_LIST} a[href=${js(`/threads/${seed.childThreadId}`)}]`,
+    `:is(${CREW_LIST}, ${WAITING_LINE}) a[href=${js(`/threads/${seed.childThreadId}`)}]`,
     20_000,
   );
   await Bun.sleep(400);
@@ -275,15 +276,19 @@ const inlineLinkAndHoverCard: Scenario = {
   },
 };
 
-const checkLifecycleLine = async (ctx: ScenarioContext, seed: CrewSeed, verb: string) => {
+const checkCrewLine = async (
+  ctx: ScenarioContext,
+  seed: CrewSeed,
+  verb: string,
+  lineSelector: string,
+) => {
   const line = asRecord(
     await ctx.page.eval(`(() => {
-      const list = document.querySelector(${js(CREW_LIST)});
-      const item = list.querySelector('[role="listitem"]');
+      const item = document.querySelector(${js(lineSelector)});
       const range = document.createRange();
       range.selectNodeContents(item);
       const content = range.getBoundingClientRect();
-      const column = list.closest('[class*="max-w-composer"]');
+      const column = item.closest('[class*="max-w-composer"]');
       const col = column.getBoundingClientRect();
       const backgrounds = [];
       for (let el = item; el && el !== column; el = el.parentElement) backgrounds.push(getComputedStyle(el).backgroundColor);
@@ -298,16 +303,16 @@ const checkLifecycleLine = async (ctx: ScenarioContext, seed: CrewSeed, verb: st
         borderRadius: getComputedStyle(item).borderTopLeftRadius,
       };
     })()`),
-    "lifecycleLine",
+    "crewLine",
   );
   const text = String(line.text);
   ctx.check(
-    `[${verb}] Lifecycle line names the crew key and its ${verb} state`,
+    `[${verb}] Crew line names the crew key and its ${verb} state`,
     text.includes(seed.key) && text.includes(verb),
     text,
   );
   ctx.check(
-    `[${verb}] Lifecycle line is centered in the conversation column`,
+    `[${verb}] Crew line is centered in the conversation column`,
     line.textAlign === "center" &&
       within(Number(line.contentCenter), Number(line.columnCenter), 4) &&
       Number(line.contentWidth) < Number(line.columnWidth) * 0.8,
@@ -315,7 +320,7 @@ const checkLifecycleLine = async (ctx: ScenarioContext, seed: CrewSeed, verb: st
   );
   const backgrounds = Array.isArray(line.backgrounds) ? line.backgrounds.map(String) : [];
   ctx.check(
-    `[${verb}] Lifecycle line is not a chat bubble (no fill, no radius)`,
+    `[${verb}] Crew line is not a chat bubble (no fill, no radius)`,
     backgrounds.every((bg) => bg === "rgba(0, 0, 0, 0)") && line.borderRadius === "0px",
     { backgrounds, radius: line.borderRadius },
   );
@@ -323,7 +328,7 @@ const checkLifecycleLine = async (ctx: ScenarioContext, seed: CrewSeed, verb: st
 
 const lifecycleAndBriefCard: Scenario = {
   id: 15,
-  name: "Centered crew lifecycle lines + brief-first crew header card",
+  name: "Centered crew lines + brief-first crew header card",
   run: async (ctx) => {
     const { page, check } = ctx;
     const phrase = "Audit the centered crew lifecycle";
@@ -334,8 +339,9 @@ const lifecycleAndBriefCard: Scenario = {
       `${phrase} [slow:6]`,
     );
     await openCaptain(ctx, seed);
-    await checkLifecycleLine(ctx, seed, "running");
-    await ctx.shot("lifecycle-running");
+    await checkCrewLine(ctx, seed, "Waiting on", WAITING_LINE);
+    check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
+    await ctx.shot("waiting");
     await settleCrew(ctx, seed);
     const finished = await page
       .waitFor(
@@ -344,9 +350,9 @@ const lifecycleAndBriefCard: Scenario = {
       )
       .then(() => true)
       .catch(() => false);
-    check("Lifecycle line updates live from running to finished", finished);
+    check("The waiting line becomes a finished lifecycle line live", finished);
     await Bun.sleep(300);
-    await checkLifecycleLine(ctx, seed, "finished");
+    await checkCrewLine(ctx, seed, "finished", `${CREW_LIST} [role="listitem"]`);
     await ctx.shot("lifecycle-finished");
 
     await page.click(crewLink(seed));

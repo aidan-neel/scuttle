@@ -63,14 +63,14 @@ export const handleThreadExtraApiRequest = (
       const queuedId = threadQueuePromote[1]!;
       return yield* threads.promoteQueuedTurn(id, queuedId).pipe(
         Effect.map((res) =>
-          res.kind === "steered"
-            ? Response.json({
+          res.kind === "queued"
+            ? Response.json({ kind: "queued", disposition: "queued", queuedTurn: res.queuedTurn })
+            : Response.json({
                 ...res.turn,
-                kind: "steered",
-                disposition: "steered",
+                kind: res.kind,
+                disposition: res.kind,
                 turn: res.turn,
-              })
-            : Response.json({ kind: "queued", disposition: "queued", queuedTurn: res.queuedTurn }),
+              }),
         ),
         Effect.catch((err) =>
           Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),

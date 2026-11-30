@@ -202,8 +202,15 @@ const headerAlignment: Scenario = {
       cy: getNumber(toggleBox, "cy"),
     };
     check("Side panel toggle is 28px tall", within(toggleRecord.height, 28, 0.5), toggleRecord);
-    const gitBadge = items.find((item) => String(item.label).startsWith("Git: "));
-    check("Header shows a Git: <branch> badge", gitBadge !== undefined, items);
+    const doors = items.map((item) => String(item.label));
+    check(
+      "Header doors read Changes, Pull request, Browser, in that order",
+      doors.length === 3 &&
+        doors[0]?.startsWith("Changes") === true &&
+        doors[1] === "Pull request" &&
+        doors[2] === "Browser",
+      doors,
+    );
     const maxOtherRight = Math.max(0, ...items.map((item) => getNumber(item, "right")));
     check(
       "Side panel toggle is the rightmost header control",

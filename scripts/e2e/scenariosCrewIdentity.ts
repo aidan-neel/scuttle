@@ -29,17 +29,30 @@ const crewIdentity: Scenario = {
     const { page, check, h } = ctx;
     const seed = await startCaptainCrew(ctx, NAME, "Identity worker", "Check identity [slow:10]");
 
-    const costButton = '[aria-label^="Agent cost"]';
+    const menuButton = `button[aria-label=${js(`${NAME} options`)}]`;
+    const menu = `[role="menu"][aria-label=${js(`${NAME} actions`)}]`;
     await page.goto(ctx.url(`/agents/${seed.agentId}`));
-    await page.waitForSelector(costButton, 20_000);
+    await page.waitForSelector(menuButton, 20_000);
     await Bun.sleep(500);
-    const cost = await page.eval(`document.querySelector(${js(costButton)}).textContent.trim()`);
+    await page.click(menuButton);
+    await page.waitForSelector(menu, 5_000);
+    const cost = await page.text(`${menu} [role="menuitem"]`);
     check(
-      "Cost header says pending instead of $0.00 during a first run",
-      cost === "Cost pending",
+      "Agent menu says cost is pending instead of $0.00 during a first run",
+      cost?.replace(/\s+/g, "") === "CostPending",
       cost,
     );
+    await Bun.sleep(300);
     await ctx.shot("captain-cost-pending");
+    await page.click(`${menu} [role="menuitem"]`);
+    const breakdown = await page
+      .waitForSelector('[aria-label="Agent cost breakdown"]', 5_000)
+      .then(() => true)
+      .catch(() => false);
+    check("Choosing Cost opens the cost breakdown", breakdown);
+    await Bun.sleep(400);
+    await ctx.shot("captain-cost-breakdown");
+    await page.press("Escape");
 
     await workerPage(ctx, seed);
     const running = await probeWorker(ctx);

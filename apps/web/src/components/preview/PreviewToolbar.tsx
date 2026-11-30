@@ -74,7 +74,7 @@ export function PreviewToolbar({
   const errorCount = previewErrorCount(tab);
 
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2 pb-1.5">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
       <AddressBar
         key={`${tab.id}:${tab.url}`}
         tab={tab}
