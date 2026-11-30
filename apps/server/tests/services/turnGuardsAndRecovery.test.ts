@@ -78,7 +78,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -197,7 +199,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -287,7 +291,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -430,7 +436,9 @@ describe("turn guards and deferred commit", () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
 
     try {
       await runtime.runPromise(

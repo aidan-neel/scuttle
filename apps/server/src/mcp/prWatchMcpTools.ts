@@ -3,6 +3,7 @@ import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as PrWatchService from "../services/PrWatchService.ts";
+import type { AntigravityGuard } from "./antigravityGuard.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
@@ -193,6 +194,7 @@ export const dispatchPrWatchMcpTool = async (
   args: Record<string, unknown>,
   ctx: McpSessionContext,
   service: PrWatchServiceInstance,
+  guard: Pick<AntigravityGuard, "assertThread">,
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_pr_watch": {
@@ -201,6 +203,7 @@ export const dispatchPrWatchMcpTool = async (
         ...parsed,
         threadId: parsed.threadId ?? ctx.threadId,
       });
+      guard.assertThread(input.threadId, "watching a pull request");
       return await Effect.runPromise(service.watch(input));
     }
     case "scuttle_pr_unwatch": {

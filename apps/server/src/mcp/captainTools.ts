@@ -3,7 +3,6 @@ import type { McpSessionContext } from "./McpSessionRegistry.ts";
 
 export const CAPTAIN_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_delegate_task",
-  "scuttle_task_wait",
   "scuttle_task_status",
   "scuttle_task_answer",
   "scuttle_task_message",

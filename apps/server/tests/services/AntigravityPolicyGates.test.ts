@@ -247,6 +247,16 @@ describe("Antigravity unattended policy gates", () => {
         });
         expect(apiSchedule.name).toBe("Allowed Cron");
 
+        const unpinned = yield* schedules.create({
+          projectId,
+          name: "Unpinned Cron",
+          prompt: "check repo",
+          cronExpression: "0 9 * * *",
+        });
+        const unpinnedRun = yield* schedules.runNow(unpinned.id);
+        expect(unpinnedRun.status).toBe("failed");
+        expect(unpinnedRun.error).toContain("non-Antigravity provider");
+
         const consumerWatch = yield* prWatch
           .watch({
             threadId: consumerThreadId,

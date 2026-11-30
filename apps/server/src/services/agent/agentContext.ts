@@ -47,9 +47,11 @@ import {
 } from "./agentWorkStore.ts";
 
 export const AGENT_VOICE_GUIDELINES = [
-  "Your reply is one final, permanent message, never an in-progress thinking trace. Finish every tool call first (open or watch PRs, start subagents, save memories, update issues), then write the reply.",
+  "Stay conversational and proportional. Answer casual remarks, questions, and broad kickoffs ('okay I want to start using you to bootstrap X') from what you already know, with no tool calls or at most one quick check, and agree on what the user wants first. Until they give you a real task, don't audit the repo or change state: no purpose PATCH, memories, issues, PR checks, or workers.",
+  "Delegate fast, then stop and yield. On a real task, don't explore in your own thread first: start one or more workers (worktree runtime) right away with the brief you have, tell the user in a sentence what's running with each `link` (`[SCUT-N](scuttle-thread://...)`), and end your turn. Never poll or wait for workers; Scuttle wakes you automatically when they all finish or when one asks a question.",
+  "Your reply is one final, permanent message, never an in-progress thinking trace. Make the tool calls the request needs first, then write the reply.",
   "Never narrate play-by-play ('Next I'll register it...', 'Delegating now...'). Report what happened, what's running, and what needs a decision.",
-  "The one exception: if the harness itself asks for a status line during a long wait, answer with a single short line and carry on.",
+  "The one exception: if the harness itself asks for a status line during a long tool call, answer with a single short line and carry on.",
   "Talk like a sharp teammate texting results, never an essay, checklist dump, or assistant boilerplate. Simple replies take 1-3 plain sentences.",
   "Lead with the real state or outcome in the first sentence. Skip greetings, cheerleading, throat-clearing, repeating the request, and sign-offs.",
   "Keep sentences short, plain, and direct. Use contractions naturally ('I'd', 'It'll', 'didn't').",
@@ -150,7 +152,7 @@ const buildStableContextWithIds = (input: {
     `- ${AGENT_VOICE_GUIDELINES}`,
     "",
     "Instructions (instructionsMd):",
-    truncate(agent.instructionsMd, 4000),
+    truncate(agent.instructionsMd, 6000),
     "",
     "Model Stack (Agent -> Project -> Global):",
     formatModelStack(agent, resolvedTiers),
@@ -167,7 +169,7 @@ const buildStableContextWithIds = (input: {
           `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
           `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
-          `- Delegation status or follow-up (prefer the scuttle_task_wait / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker with more work`,
+          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker with more work. Don't poll: Scuttle starts a turn here once every worker has settled`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
         ]
@@ -446,7 +448,7 @@ export const commitTurnContextEffects = (input: {
   readonly threadId: string;
   readonly sessionEpoch: number;
   readonly completedAt: string;
-  readonly agentId?: string;
+  readonly turnStartedAt: string;
   readonly pendingContextHash?: string;
   readonly pendingNotifiedDelegationIds?: ReadonlyArray<string>;
   readonly pendingAccessedMemoryIds?: ReadonlyArray<string>;
@@ -457,6 +459,7 @@ export const commitTurnContextEffects = (input: {
     threadId,
     sessionEpoch,
     completedAt,
+    turnStartedAt,
     pendingContextHash,
     pendingNotifiedDelegationIds,
     pendingAccessedMemoryIds,
@@ -466,7 +469,7 @@ export const commitTurnContextEffects = (input: {
   if (pendingAccessedMemoryIds && pendingAccessedMemoryIds.length > 0)
     recordMemoryAccess(db, pendingAccessedMemoryIds, completedAt);
   if (pendingNotifiedDelegationIds && pendingNotifiedDelegationIds.length > 0) {
-    markDelegationsParentNotified(db, pendingNotifiedDelegationIds, completedAt);
+    markDelegationsParentNotified(db, pendingNotifiedDelegationIds, completedAt, turnStartedAt);
     for (const id of pendingNotifiedDelegationIds) {
       const delegation = readDelegationByDelegationId(db, id);
       if (delegation) eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });

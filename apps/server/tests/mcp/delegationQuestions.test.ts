@@ -10,9 +10,10 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 
 describe("worker questions while the parent turn is running", () => {
-  it("surfaces the question to scuttle_task_wait and resumes the worker with the parent's answer", async () => {
+  it("surfaces the question in scuttle_task_status and resumes the worker with the parent's answer", async () => {
     const root = NodeFS.realpathSync(
       NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dq-")),
     );
@@ -54,10 +55,7 @@ describe("worker questions while the parent turn is running", () => {
           );
           const call = (name: string, args: Record<string, unknown>, as = ctx) =>
             Effect.promise(async () => (await deps.dispatchExtension(name, args, as)).result);
-          const waited = yield* call("scuttle_task_wait", {
-            delegationIds: [delegation.id],
-            timeoutSeconds: 10,
-          });
+          const asking = yield* waitForTaskStatus(deps, ctx, delegation.id, ["waiting_parent"]);
           const stranger = yield* call(
             "scuttle_task_answer",
             { delegationId: delegation.id, answer: "main" },
@@ -68,12 +66,12 @@ describe("worker questions while the parent turn is running", () => {
             answer: "Branch from HEAD.",
           });
           const question = yield* Effect.promise(() => asked);
-          return { waited, stranger, resumed, question };
+          return { asking, stranger, resumed, question };
         }),
       );
-      expect(result.waited).toMatchObject({
-        timedOut: false,
-        tasks: [{ status: "waiting_parent", question: { question: "Which base branch?" } }],
+      expect(result.asking).toMatchObject({
+        status: "waiting_parent",
+        question: { question: "Which base branch?" },
       });
       expect(String(result.stranger)).toContain("Only the thread that delegated");
       expect(result.resumed).toMatchObject({ status: "running" });

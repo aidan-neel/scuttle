@@ -11,6 +11,7 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 type AppServices = Layer.Success<AppLayer>;
@@ -101,13 +102,7 @@ describe("delegation MCP responses", () => {
             deps.delegateTask(ctx, { title: "Bad", brief: "x", issueId: "NOPE-1" }),
           ).catch((err: unknown) => (err instanceof Error ? err.message : String(err))),
         );
-        yield* Effect.promise(async () =>
-          deps.dispatchExtension(
-            "scuttle_task_wait",
-            { delegationIds: [delegated.delegationId], timeoutSeconds: 10 },
-            ctx,
-          ),
-        );
+        yield* waitForTaskStatus(deps, ctx, delegated.delegationId);
         const read = yield* Effect.promise(async () =>
           deps.readThread(ctx, { threadId: delegated.childThreadId, compact: true }),
         );

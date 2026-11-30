@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as ThreadWorktreeService from "../services/ThreadWorktreeService.ts";
 import type * as WorktreeService from "../services/WorktreeService.ts";
+import type { AntigravityGuard } from "./antigravityGuard.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
@@ -94,6 +95,7 @@ export const dispatchWorktreeMcpTool = async (
   args: Record<string, unknown>,
   ctx: McpSessionContext,
   services: {
+    readonly guard: Pick<AntigravityGuard, "assertThread">;
     readonly worktrees: WorktreeService.WorktreeService["Service"];
     readonly threadWorktrees: ThreadWorktreeService.ThreadWorktreeService["Service"];
     readonly usage: (projectId: string, path: string, isMain: boolean) => WorktreeUsage;
@@ -148,6 +150,9 @@ export const dispatchWorktreeMcpTool = async (
     case "scuttle_worktree_handoff": {
       const { threadId, ...input } = Schema.decodeUnknownSync(HandoffArgs)(args);
       const target = ThreadId.make(threadId ?? ctx.threadId);
+      if (target !== ctx.threadId) {
+        services.guard.assertThread(target, "moving a thread to a worktree");
+      }
       return await Effect.runPromise(services.threadWorktrees.handoff(target, input));
     }
     default:

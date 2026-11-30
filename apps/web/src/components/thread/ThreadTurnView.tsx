@@ -7,7 +7,7 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { memo, useEffect, useState } from "react";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import {
   attachmentUrl,
@@ -28,12 +28,13 @@ import { WorkProgress } from "./WorkProgress.tsx";
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
   readonly timestamp?: string | undefined;
-  readonly minHeightPx?: number;
+  readonly anchored?: boolean;
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
+  readonly afterContent?: ReactNode;
   readonly onPreviewAttachment: (attachment: ImageAttachment, src: string | undefined) => void;
   readonly onRespondApproval: (
     threadId: string,
@@ -185,12 +186,13 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
-  minHeightPx = 0,
+  anchored = false,
   checkpoint,
   visualizations = [],
   onRewind,
   hidePrompt = false,
   agentPromptAuthor,
+  afterContent = null,
   onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -216,14 +218,12 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
-  const anchored = minHeightPx > 0;
   const srcFor = (id: string) =>
     !isDesktop || desktopBaseUrl !== undefined ? attachmentUrl(id, desktopBaseUrl) : undefined;
 
   return (
     <article
       data-turn-id={turn.id}
-      style={anchored ? { minHeight: minHeightPx } : undefined}
       className={
         streaming || anchored
           ? "scroll-mt-6"
@@ -313,6 +313,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             {turn.error}
           </div>
         )}
+
+        {afterContent}
       </div>
     </article>
   );

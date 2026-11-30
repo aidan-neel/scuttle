@@ -279,14 +279,10 @@ describe("Unified thread orchestration", () => {
         jsonReq("POST", { prompt: "Summarize child result" }),
       );
       expect(followUpRes.status).toBe(201);
-      await waitUntil(() =>
-        recordedTurns.some(
-          (t) =>
-            t.prompt.includes("Summarize child result") &&
-            t.prompt.includes("<scuttle_thread_delta"),
-        ),
-      );
-      const deltaTurn = recordedTurns.find((t) => t.prompt.includes("Summarize child result"))!;
+      const hasDelta = (t: { readonly prompt: string }) =>
+        t.prompt.includes("<scuttle_thread_delta") && t.prompt.includes("Thread child done");
+      await waitUntil(() => recordedTurns.some(hasDelta));
+      const deltaTurn = recordedTurns.find(hasDelta)!;
       expect(deltaTurn.prompt).toContain("Ask regular parent");
       expect(deltaTurn.prompt).toContain("Thread child done with Use PORT_REGULAR.");
 

@@ -193,7 +193,8 @@ export const listProjectsMissingAgents = (
     >(
       `SELECT p.id, p.name, p.path, p.default_branch
        FROM projects p
-       WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
+       WHERE p.agent_removed = 0
+         AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
     )
     .all();
 
@@ -222,6 +223,7 @@ export const insertAgent = (db: Database, agent: Agent): void => {
     agent.createdAt,
     agent.updatedAt,
   );
+  db.prepare("UPDATE projects SET agent_removed = 0 WHERE id = ?").run(agent.projectId);
 };
 
 export const updateAgentRow = (db: Database, agent: Agent): void => {

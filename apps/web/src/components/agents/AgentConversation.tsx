@@ -139,6 +139,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     try {
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
+      if (payload.mode !== "queue") scrollToBottom();
       if (payload.mode === undefined) {
         await sendAgentTurn(agent.id, input);
         return { kind: "started" };
@@ -192,7 +193,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
-          <div className="mx-auto flex w-full max-w-composer flex-col">
+          <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
               <Identicon
                 name={agent.name}
@@ -242,7 +243,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               turns={turns}
               threadId={thread.id}
               scrollRef={scrollRef}
-              contentRef={contentRef}
               visibleStart={visibleStart}
               anchoredTurnId={anchoredTurnId}
               anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
@@ -253,7 +253,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               renderAfterTurn={(turnId) => {
                 const crew = crewByTurn.get(turnId);
                 return crew === undefined ? null : (
-                  <CrewLifecycleLines delegations={crew} className="-mt-5" />
+                  <CrewLifecycleLines delegations={crew} className="pt-1" />
                 );
               }}
               onRespondApproval={respondApproval}

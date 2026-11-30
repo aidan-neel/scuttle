@@ -123,6 +123,11 @@ export const purgeAgentRows = (db: Database, agentId: string, work: AgentOwnedWo
     db.prepare("DELETE FROM model_tier_configs WHERE scope_kind = 'agent' AND target_id = ?").run(
       agentId,
     );
+    db.prepare(
+      `UPDATE projects SET agent_removed = 1
+       WHERE id = (SELECT project_id FROM agents WHERE id = ?1)
+         AND NOT EXISTS (SELECT 1 FROM agents WHERE project_id = projects.id AND id != ?1)`,
+    ).run(agentId);
     db.prepare("DELETE FROM agents WHERE id = ?").run(agentId);
   })();
 };

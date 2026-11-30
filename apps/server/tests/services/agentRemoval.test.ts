@@ -195,6 +195,41 @@ describe("agent removal", () => {
     }
   });
 
+  it("does not reseed a project whose last agent was removed until the user adds one again", async () => {
+    const { root, repo } = makeGitRepo();
+    tempRoots.push(root);
+    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const proj = yield* projects.create({ path: repo, name: "scuttle" });
+          const ids = Effect.map(agents.list(), (all) =>
+            all.filter((a) => a.projectId === proj.id).map((a) => a.id),
+          );
+          const [seeded] = yield* ids;
+          const second = yield* agents.create({ projectId: proj.id, name: "Second" });
+
+          yield* agents.remove(second.id);
+          expect(yield* ids).toEqual([seeded!]);
+          yield* agents.remove(seeded!);
+          expect(yield* ids).toEqual([]);
+          expect(yield* ids).toEqual([]);
+
+          const added = yield* agents.create({ projectId: proj.id, name: "Back" });
+          expect(yield* ids).toEqual([added.id]);
+          const { db } = yield* Sqlite.SqliteDatabase;
+          expect(db.query("SELECT agent_removed FROM projects WHERE id = ?").get(proj.id)).toEqual({
+            agent_removed: 0,
+          });
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
   it("purges rows of agents that no longer exist without touching live agents or thread delegations", () => {
     const db = new Database(":memory:");
     try {

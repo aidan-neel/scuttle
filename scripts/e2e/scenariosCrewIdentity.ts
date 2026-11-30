@@ -16,7 +16,7 @@ const probeWorker = async (ctx: ScenarioContext) =>
     await ctx.page.eval(`(() => ({
       parentTab: Boolean(document.querySelector('[role="tab"] [title=${js(`Subagent of ${NAME}`)}]')),
       scrollToEnd: [...document.querySelectorAll("button")].some((b) => b.textContent.includes("Scroll to end")),
-      briefTimestamps: document.querySelectorAll("article[data-turn-id]:first-of-type > p").length,
+      briefTimestamps: document.querySelectorAll("article[data-turn-id]").item(0).querySelectorAll(":scope > p").length,
       text: document.querySelector('section[aria-label="Brief"]').parentElement.innerText,
     }))()`),
     "workerProbe",

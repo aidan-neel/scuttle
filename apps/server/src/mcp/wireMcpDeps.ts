@@ -11,6 +11,7 @@ import {
   listQuestionsByDelegationId,
   readAgentIdForThread,
 } from "../services/agent/agentWorkStore.ts";
+import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
@@ -28,6 +29,7 @@ import {
   AGENT_RESOURCE_MCP_TOOL_NAMES,
   dispatchAgentResourceMcpTool,
 } from "./agentResourceMcpTools.ts";
+import { makeAntigravityGuard } from "./antigravityGuard.ts";
 import { buildCapabilitiesProviders, listHiddenProviders } from "./capabilitiesView.ts";
 import {
   describeThreadOwner,
@@ -182,9 +184,10 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     },
     queryPerf: (_ctx, input) => run(perfSvc.querySummary(input)),
     getCapabilities: async (ctx, input) => {
+      const callerProviderKind = readCallerProviderKind(db, ctx);
       const snapshots = await run(provSvc.listSnapshots());
-      const providers = buildCapabilitiesProviders(snapshots, input);
-      const hidden = listHiddenProviders(snapshots, input);
+      const providers = buildCapabilitiesProviders(snapshots, input, callerProviderKind);
+      const hidden = listHiddenProviders(snapshots, input, callerProviderKind);
       const base = {
         providers,
         roleModels: describeRoleModels(db, ctx),
@@ -262,22 +265,27 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     },
     askUser: (ctx, input) => run(threadSvc.askUser(Ids.ThreadId.make(ctx.threadId), input)),
     dispatchExtension: async (name, args, ctx) => {
+      const guard = makeAntigravityGuard(db, ctx);
       if (PREVIEW_TOOL_SET.has(name)) {
         return { handled: true, result: await dispatchPreviewMcpTool(name, args, ctx, previewSvc) };
       }
       if (PR_WATCH_TOOL_SET.has(name)) {
-        return { handled: true, result: await dispatchPrWatchMcpTool(name, args, ctx, prWatchSvc) };
+        return {
+          handled: true,
+          result: await dispatchPrWatchMcpTool(name, args, ctx, prWatchSvc, guard),
+        };
       }
       if (SCHEDULE_TOOL_SET.has(name)) {
         return {
           handled: true,
-          result: await dispatchScheduleMcpTool(name, args, ctx, scheduleSvc),
+          result: await dispatchScheduleMcpTool(name, args, ctx, scheduleSvc, guard),
         };
       }
       if (DELEGATION_TOOL_SET.has(name)) {
         return {
           handled: true,
           result: await dispatchDelegationMcpTool(name, args, {
+            guard,
             status: async (delegationId) => getTaskStatus(ctx, { delegationId }),
             ask: async (input) => {
               const own = findDel(db, undefined, ctx.threadId);
@@ -303,6 +311,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         return {
           handled: true,
           result: await dispatchWorktreeMcpTool(name, args, ctx, {
+            guard,
             worktrees,
             threadWorktrees,
             usage: (projectId, path, isMain) => ({

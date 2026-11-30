@@ -386,7 +386,7 @@ export const launchTurnExecution = (
         threadId: thread.id,
         sessionEpoch: turnEpoch,
         completedAt,
-        ...(launchOptions?.agentId !== undefined ? { agentId: launchOptions.agentId } : {}),
+        turnStartedAt: turn.startedAt,
         ...(launchOptions?.pendingContextHash !== undefined
           ? { pendingContextHash: launchOptions.pendingContextHash }
           : {}),

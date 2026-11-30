@@ -16,7 +16,7 @@ import type {
 } from "@scuttle/contracts";
 import type * as Effect from "effect/Effect";
 
-// Blocking tools such as scuttle_task_wait and scuttle_ask_user outlast the CLIs' ~60s default.
+// Blocking tools such as scuttle_ask_parent and scuttle_ask_user outlast the CLIs' ~60s default.
 export const SCUTTLE_MCP_TOOL_TIMEOUT_SEC = 3_900;
 
 export interface ResolvedAttachment {

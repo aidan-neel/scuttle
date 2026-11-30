@@ -15,6 +15,7 @@ import {
   listQuestionsByDelegationId,
   readAgentIdForThread,
 } from "../services/agent/agentWorkStore.ts";
+import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
@@ -236,7 +237,15 @@ export const makeDelegationMcpHandlers = (deps: {
   };
 
   const delegateTask: ScuttleMcpDeps["delegateTask"] = async (ctx, input) => {
-    const choice = pickModel(db, ctx, input, await run(provSvc.listSnapshots()));
+    const callerProviderKind = readCallerProviderKind(db, ctx);
+    const caller = { callerProviderKind: callerProviderKind ?? null };
+    const choice = pickModel(
+      db,
+      ctx,
+      input,
+      await run(provSvc.listSnapshots()),
+      callerProviderKind,
+    );
     const sel = choice.selection;
     const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
     const base = {
@@ -252,12 +261,16 @@ export const makeDelegationMcpHandlers = (deps: {
     } as const;
     const d = agentId
       ? await run(
-          agentSvc.delegateTask(Ids.AgentId.make(agentId), {
-            ...base,
-            ...(input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
-          }),
+          agentSvc.delegateTask(
+            Ids.AgentId.make(agentId),
+            {
+              ...base,
+              ...(input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
+            },
+            caller,
+          ),
         )
-      : await run(agentSvc.delegateFromThread(Ids.ThreadId.make(ctx.threadId), base));
+      : await run(agentSvc.delegateFromThread(Ids.ThreadId.make(ctx.threadId), base, caller));
     const issue = linkedIssueRef(db, d.agentId, d.issueId);
     const warnings: ReadonlyArray<DelegationWarning> = [
       ...(choice.source === "agent-default"

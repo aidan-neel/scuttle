@@ -236,3 +236,53 @@ describe("buildCapabilitiesProviders", () => {
     expect(oc?.modelsTruncated).toBe(true);
   });
 });
+
+describe("Antigravity in capabilities", () => {
+  const antigravity = decodeSnapshot({
+    id: "antigravity-api",
+    kind: "antigravity",
+    name: "Antigravity API",
+    enabled: true,
+    status: "ready",
+    authMethod: "gemini-api-key",
+    binaryPath: "agy",
+    launchArgs: "",
+    models: models("gemini", 3),
+    checkedAt: "2026-11-29T00:00:00.000Z",
+  });
+  const acpWrapped = decodeSnapshot({
+    ...antigravity,
+    id: "acp-agy",
+    kind: "acp-registry",
+    binaryPath: "/opt/bin/agy",
+  });
+  const all = [claude, antigravity, acpWrapped];
+
+  for (const caller of ["claude", "codex", undefined] as const) {
+    it(`hides ready Antigravity providers from a caller on ${caller ?? "an unknown provider"}`, () => {
+      expect(buildCapabilitiesProviders(all, {}, caller).map((p) => String(p.id))).toEqual([
+        "claude-work",
+      ]);
+      const hidden = listHiddenProviders(all, {}, caller);
+      expect(hidden.map((p) => String(p.id))).toEqual(["antigravity-api", "acp-agy"]);
+      for (const p of hidden) expect(p.delegationBlockedReason).toContain("Terms of Service");
+    });
+
+    it(`explains the block to ${caller ?? "an unknown provider"} when the provider is asked for`, () => {
+      for (const args of [{ includeUnavailable: true }, { providerId: "antigravity-api" }]) {
+        const view = buildCapabilitiesProviders(all, args, caller).find(
+          (p) => p.id === antigravity.id,
+        );
+        expect(view?.delegatable).toBe(false);
+        expect(view?.delegationBlockedReason).toContain("Antigravity Terms of Service");
+      }
+    });
+  }
+
+  it("keeps Antigravity delegatable for an Antigravity caller", () => {
+    const views = buildCapabilitiesProviders(all, {}, "antigravity");
+    expect(views.map((p) => p.delegatable)).toEqual([true, true, true]);
+    for (const view of views) expect(view.delegationBlockedReason).toBeUndefined();
+    expect(listHiddenProviders(all, {}, "antigravity")).toEqual([]);
+  });
+});

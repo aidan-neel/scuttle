@@ -2,7 +2,7 @@ import { createAgent, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString, isRecord, type JsonRecord, records } from "./json.ts";
 import { js, type Scenario, type ScenarioContext, within } from "./scenarioKit.ts";
 
-const CREW_LIST = '[role="list"][aria-label="Crew activity"]';
+export const CREW_LIST = '[role="list"][aria-label="Crew activity"]';
 const BRIEF_CARD = 'section[aria-label="Brief"]';
 const CREW_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
 
@@ -21,16 +21,19 @@ const delegationList = (value: unknown): ReadonlyArray<JsonRecord> =>
     ? records(value, "delegations")
     : records(asRecord(value, "delegations").delegations, "delegations");
 
-export const startCaptainCrew = async (
-  ctx: ScenarioContext,
-  name: string,
+export const startCaptain = async (ctx: ScenarioContext, name: string, prompt: string) => {
+  const captain = await createAgent(ctx.h, ctx.fx, name);
+  await ctx.h.apiOk("POST", `/api/threads/${captain.primaryThreadId}/turns`, { prompt });
+  await waitForIdle(ctx.h, captain.primaryThreadId);
+  return captain;
+};
+
+export const delegateFromCaptain = async (
+  { h, fx }: ScenarioContext,
+  { agentId, primaryThreadId }: Pick<CrewSeed, "agentId" | "primaryThreadId">,
   title: string,
   brief: string,
 ): Promise<CrewSeed> => {
-  const { h, fx } = ctx;
-  const { agentId, primaryThreadId } = await createAgent(h, fx, name);
-  await h.apiOk("POST", `/api/threads/${primaryThreadId}/turns`, { prompt: "Plan the crew" });
-  await waitForIdle(h, primaryThreadId);
   const created = asRecord(
     await h.apiOk("POST", `/api/agents/${agentId}/delegations`, {
       role: "small",
@@ -49,19 +52,32 @@ export const startCaptainCrew = async (
   return { agentId, primaryThreadId, delegationId: id, childThreadId, key, title, brief };
 };
 
+export const startCaptainCrew = async (
+  ctx: ScenarioContext,
+  name: string,
+  title: string,
+  brief: string,
+): Promise<CrewSeed> =>
+  delegateFromCaptain(ctx, await startCaptain(ctx, name, "Plan the crew"), title, brief);
+
+/** Waits for the worker to finish and for the captain's wake-up turn about it to settle. */
 export const settleCrew = async (ctx: ScenarioContext, seed: CrewSeed) => {
   const deadline = Date.now() + 30_000;
   let status = "running";
+  let notified = false;
   while (Date.now() < deadline) {
     const list = delegationList(
       await ctx.h.apiOk("GET", `/api/agents/${seed.agentId}/delegations`),
     );
-    status = String(list.find((d) => d.id === seed.delegationId)?.status ?? "missing");
-    if (status === "completed") break;
+    const delegation = list.find((d) => d.id === seed.delegationId);
+    status = String(delegation?.status ?? "missing");
+    notified = delegation?.parentNotifiedAt !== undefined;
+    if (status === "completed" && notified) break;
     await Bun.sleep(250);
   }
   if (status !== "completed")
     throw new Error(`Delegation ${seed.key} did not complete (${status})`);
+  if (!notified) throw new Error(`Delegation ${seed.key} never woke its captain`);
   await waitForIdle(ctx.h, seed.childThreadId);
   await waitForIdle(ctx.h, seed.primaryThreadId);
 };

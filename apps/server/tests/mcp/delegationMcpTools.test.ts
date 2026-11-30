@@ -13,87 +13,17 @@ const statusOf = (delegationId: string, status: string): TaskStatusMcpResult => 
   link: `[X](scuttle-thread://child-${delegationId})`,
 });
 
-const fakeClock = () => {
-  let t = 0;
-  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
-};
+const allowAll = { assertDelegation: () => undefined };
 
 describe("delegation MCP tools", () => {
-  it("registers scuttle_task_wait and scuttle_task_message in the tool list", () => {
+  it("registers every delegation tool and offers no blocking wait", () => {
+    expect(SCUTTLE_MCP_TOOL_NAMES.filter((name) => name.startsWith("scuttle_task_"))).toEqual([
+      "scuttle_task_status",
+      "scuttle_task_cancel",
+      "scuttle_task_answer",
+      "scuttle_task_message",
+    ]);
     for (const name of DELEGATION_MCP_TOOL_NAMES) expect(SCUTTLE_MCP_TOOL_NAMES).toContain(name);
-  });
-
-  it("returns as soon as every waited task stops running", async () => {
-    const clock = fakeClock();
-    let polls = 0;
-    const result = await dispatchDelegationMcpTool(
-      "scuttle_task_wait",
-      { delegationIds: ["a", "b"] },
-      {
-        ...clock,
-        status: async (id) => statusOf(id, id === "a" || polls++ >= 4 ? "completed" : "running"),
-        message: async () => null,
-        answer: async () => null,
-        ask: async () => null,
-      },
-    );
-    expect(result).toEqual({
-      timedOut: false,
-      tasks: [statusOf("a", "completed"), statusOf("b", "completed")],
-    });
-    expect(clock.now()).toBeLessThan(10_000);
-  });
-
-  it("treats a worker waiting on its parent as settled so the parent can answer", async () => {
-    const result = await dispatchDelegationMcpTool(
-      "scuttle_task_wait",
-      { delegationIds: ["a"] },
-      {
-        ...fakeClock(),
-        status: async (id) => statusOf(id, "waiting_parent"),
-        message: async () => null,
-        answer: async () => null,
-        ask: async () => null,
-      },
-    );
-    expect(result).toMatchObject({ timedOut: false });
-  });
-
-  it("reports timedOut with the latest status when a worker outlives the timeout", async () => {
-    const clock = fakeClock();
-    const result = await dispatchDelegationMcpTool(
-      "scuttle_task_wait",
-      { delegationIds: ["a"], timeoutSeconds: 5 },
-      {
-        ...clock,
-        status: async (id) => statusOf(id, "running"),
-        message: async () => null,
-        answer: async () => null,
-        ask: async () => null,
-      },
-    );
-    expect(result).toEqual({ timedOut: true, tasks: [statusOf("a", "running")] });
-    expect(clock.now()).toBe(5_000);
-  });
-
-  it("rejects an empty or oversized delegation list and timeouts past the cap", async () => {
-    const deps = {
-      ...fakeClock(),
-      status: async () => statusOf("a", "running"),
-      message: async () => null,
-      answer: async () => null,
-      ask: async () => null,
-    };
-    await expect(
-      dispatchDelegationMcpTool("scuttle_task_wait", { delegationIds: [] }, deps),
-    ).rejects.toThrow();
-    await expect(
-      dispatchDelegationMcpTool(
-        "scuttle_task_wait",
-        { delegationIds: ["a"], timeoutSeconds: 601 },
-        deps,
-      ),
-    ).rejects.toThrow();
   });
 
   it("sends a follow-up and returns the reopened task status", async () => {
@@ -102,6 +32,7 @@ describe("delegation MCP tools", () => {
       "scuttle_task_message",
       { delegationId: "a", message: "Also strip env." },
       {
+        guard: allowAll,
         status: async (id) => statusOf(id, "running"),
         message: async (id, message) => void sent.push([id, message]),
         answer: async () => null,
@@ -112,29 +43,13 @@ describe("delegation MCP tools", () => {
     expect(result).toEqual(statusOf("a", "running"));
   });
 
-  it("returns early when one worker asks a question while another still runs", async () => {
-    const clock = fakeClock();
-    const result = await dispatchDelegationMcpTool(
-      "scuttle_task_wait",
-      { delegationIds: ["a", "b"] },
-      {
-        ...clock,
-        status: async (id) => statusOf(id, id === "a" ? "waiting_parent" : "running"),
-        message: async () => null,
-        answer: async () => null,
-        ask: async () => null,
-      },
-    );
-    expect(result).toMatchObject({ timedOut: false });
-    expect(clock.now()).toBe(0);
-  });
-
   it("delivers an answer and returns the resumed task status", async () => {
     const answers: Array<[string, string]> = [];
     const result = await dispatchDelegationMcpTool(
       "scuttle_task_answer",
       { delegationId: "a", answer: "Use HEAD only." },
       {
+        guard: allowAll,
         status: async (id) => statusOf(id, "running"),
         message: async () => null,
         answer: async (id, answer) => void answers.push([id, answer]),
@@ -143,5 +58,27 @@ describe("delegation MCP tools", () => {
     );
     expect(answers).toEqual([["a", "Use HEAD only."]]);
     expect(result).toEqual(statusOf("a", "running"));
+  });
+
+  it("sends nothing to a worker the caller may not control", async () => {
+    const sent: string[] = [];
+    const deps = {
+      guard: {
+        assertDelegation: () => {
+          throw new Error("blocked by policy");
+        },
+      },
+      status: async (id: string) => statusOf(id, "running"),
+      message: async (id: string) => void sent.push(id),
+      answer: async (id: string) => void sent.push(id),
+      ask: async () => null,
+    };
+    await expect(
+      dispatchDelegationMcpTool("scuttle_task_message", { delegationId: "a", message: "x" }, deps),
+    ).rejects.toThrow("blocked by policy");
+    await expect(
+      dispatchDelegationMcpTool("scuttle_task_answer", { delegationId: "a", answer: "x" }, deps),
+    ).rejects.toThrow("blocked by policy");
+    expect(sent).toEqual([]);
   });
 });

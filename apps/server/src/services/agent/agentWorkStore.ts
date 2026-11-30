@@ -375,14 +375,39 @@ export const markDelegationsParentNotified = (
   db: Database,
   delegationIds: ReadonlyArray<string>,
   notifiedAt: string,
+  turnStartedAt: string,
 ): void => {
   if (delegationIds.length === 0) return;
+  // A follow-up sent during the turn replaces the result this turn saw, so it stays unnotified.
   db.transaction(() => {
     const stmt = db.prepare(
-      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL",
+      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL AND completed_at <= ?",
     );
-    for (const id of delegationIds) stmt.run(notifiedAt, id);
+    for (const id of delegationIds) stmt.run(notifiedAt, id, turnStartedAt);
   })();
+};
+
+const rowExists = (db: Database, sql: string, param: string): boolean =>
+  db.query<{ readonly present: number }, [string]>(sql).get(param) !== null;
+
+export const hasActiveDelegations = (db: Database, parentThreadId: string): boolean =>
+  rowExists(
+    db,
+    "SELECT 1 AS present FROM agent_delegations WHERE parent_thread_id = ? AND status IN ('running', 'waiting_parent') LIMIT 1",
+    parentThreadId,
+  );
+
+export const hasUnnotifiedResults = (
+  db: Database,
+  owner: { readonly agentId: string } | { readonly parentThreadId: string },
+): boolean => {
+  const [column, id] =
+    "agentId" in owner ? ["agent_id", owner.agentId] : ["parent_thread_id", owner.parentThreadId];
+  return rowExists(
+    db,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${column} = ? AND status IN ('completed', 'failed') AND parent_notified_at IS NULL LIMIT 1`,
+    id,
+  );
 };
 
 export const insertThreadQuestion = (db: Database, q: AgentDelegationQuestion): void => {

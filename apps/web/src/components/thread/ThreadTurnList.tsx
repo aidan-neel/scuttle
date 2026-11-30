@@ -5,7 +5,6 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import {
-  Fragment,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -81,6 +80,33 @@ export const turnTimestamp = (
     : undefined;
 };
 
+type GroupableTurn = Pick<ThreadTurn, "id" | "origin">;
+
+export interface TurnGroup<T extends GroupableTurn> {
+  readonly id: string;
+  readonly turns: ReadonlyArray<{ readonly turn: T; readonly index: number }>;
+}
+
+/**
+ * A system turn joins the prompt before it, so an anchored prompt's reserved height also covers
+ * the wake-up reply that follows instead of leaving blank space between them.
+ */
+export const groupTurns = <T extends GroupableTurn>(
+  turns: ReadonlyArray<T>,
+  visibleStart: number,
+): ReadonlyArray<TurnGroup<T>> => {
+  const groups: Array<{ readonly id: string; readonly turns: Array<{ turn: T; index: number }> }> =
+    [];
+  turns.forEach((turn, index) => {
+    const open = groups.at(-1);
+    const group =
+      open === undefined || turn.origin !== "system" ? { id: turn.id, turns: [] } : open;
+    if (group !== open) groups.push(group);
+    if (index >= visibleStart) group.turns.push({ turn, index });
+  });
+  return groups.filter((group) => group.turns.length > 0);
+};
+
 export function expandVisibleStart(currentStart: number, batchSize: number): number {
   if (currentStart <= 0) return 0;
   return Math.max(0, currentStart - Math.max(0, batchSize));
@@ -90,7 +116,6 @@ interface ThreadTurnListProps {
   readonly turns: ReadonlyArray<ThreadTurn>;
   readonly threadId: string;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
-  readonly contentRef?: RefObject<HTMLDivElement | null>;
   readonly visibleStart: number;
   readonly anchoredTurnId?: string | null;
   readonly anchoredTurnMinHeightPx?: number;
@@ -112,7 +137,6 @@ export function ThreadTurnList({
   turns,
   threadId,
   scrollRef,
-  contentRef,
   visibleStart,
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
@@ -213,11 +237,9 @@ export function ThreadTurnList({
 
   if (turns.length === 0 && unlinked.length === 0) return null;
 
-  const visibleTurns = visibleStart > 0 ? turns.slice(visibleStart) : turns;
-
   return (
     <>
-      <div ref={contentRef} className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8">
         {visibleStart > 0 && (
           <div ref={sentinelRef} className="flex justify-center pb-1">
             <button
@@ -229,28 +251,36 @@ export function ThreadTurnList({
             </button>
           </div>
         )}
-        {visibleTurns.map((turn, index) => (
-          <Fragment key={turn.id}>
-            <ThreadTurnView
-              turn={turn}
-              timestamp={
-                // The brief card above already shows when the first prompt was sent.
-                turn.id === hidePromptTurnId
-                  ? undefined
-                  : turnTimestamp(turns, visibleStart + index)
-              }
-              minHeightPx={turn.id === anchoredTurnId ? anchoredTurnMinHeightPx : 0}
-              checkpoint={checkpointByTurn.get(turn.id)}
-              visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-              onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-              hidePrompt={turn.id === hidePromptTurnId}
-              agentPromptAuthor={agentPromptAuthor}
-              onPreviewAttachment={handlePreviewAttachment}
-              onRespondApproval={onRespondApproval}
-            />
-            {renderAfterTurn?.(turn.id)}
-          </Fragment>
-        ))}
+        {groupTurns(turns, visibleStart).map((group) => {
+          const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
+          return (
+            <div
+              key={group.id}
+              className="flex flex-col gap-8"
+              style={anchored ? { minHeight: anchoredTurnMinHeightPx } : undefined}
+            >
+              {group.turns.map(({ turn, index }) => (
+                <ThreadTurnView
+                  key={turn.id}
+                  turn={turn}
+                  timestamp={
+                    // The brief card above already shows when the first prompt was sent.
+                    turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                  }
+                  anchored={anchored}
+                  checkpoint={checkpointByTurn.get(turn.id)}
+                  visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                  onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                  hidePrompt={turn.id === hidePromptTurnId}
+                  agentPromptAuthor={agentPromptAuthor}
+                  afterContent={renderAfterTurn?.(turn.id)}
+                  onPreviewAttachment={handlePreviewAttachment}
+                  onRespondApproval={onRespondApproval}
+                />
+              ))}
+            </div>
+          );
+        })}
         {unlinked.length > 0 && (
           <div className="flex flex-col gap-3">
             {unlinked.map((viz) => (

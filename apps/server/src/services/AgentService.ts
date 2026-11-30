@@ -1,12 +1,7 @@
 import type {
   Agent,
-  AgentDelegation,
-  AgentDelegationQuestion,
   AgentDetail,
-  AskDelegationParentInput,
   CreateAgentInput,
-  CreateThreadDelegationInput,
-  DelegationLink,
   ModelSelection,
   Project,
   SendTurnInput,
@@ -14,13 +9,7 @@ import type {
   TurnOrigin,
   UpdateAgentInput,
 } from "@scuttle/contracts";
-import {
-  type AgentDelegationId,
-  AgentId,
-  ProjectId,
-  type ThreadId,
-  type TurnId,
-} from "@scuttle/shared/ids";
+import { AgentId, ProjectId, type ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -45,7 +34,7 @@ import {
   pickDefaultModelSelection,
 } from "./agent/agentPrompts.ts";
 import { supportedRuntime } from "./agent/agentRuntime.ts";
-import type { AgentServiceShape } from "./agent/agentServiceTypes.ts";
+import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
 import {
   collectAgentOwnedWork,
   purgeAgentRows,
@@ -76,41 +65,12 @@ import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 
 export { AgentServiceError } from "./agent/errors.ts";
 
-export interface UnifiedAgentServiceShape extends AgentServiceShape {
-  readonly listActiveDelegationLinks: () => Effect.Effect<ReadonlyArray<DelegationLink>>;
-  readonly listThreadDelegations: (
-    parentThreadId: ThreadId,
-  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
-  readonly delegateFromThread: (
-    parentThreadId: ThreadId,
-    input: CreateThreadDelegationInput,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly getDelegation: (
-    delegationId: AgentDelegationId,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly cancelDelegationById: (
-    delegationId: AgentDelegationId,
-    reason?: string,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly messageDelegation: (
-    delegationId: AgentDelegationId,
-    message: string,
-  ) => Effect.Effect<{ delegation: AgentDelegation; turnId: TurnId }, AgentServiceError>;
-  readonly askParentByDelegation: (
-    delegationId: AgentDelegationId,
-    input: AskDelegationParentInput,
-    options?: { readonly signal?: AbortSignal },
-  ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
-  readonly listDelegationQuestionsById: (
-    delegationId: AgentDelegationId,
-  ) => Effect.Effect<ReadonlyArray<AgentDelegationQuestion>, AgentServiceError>;
-}
-
 export interface AgentServiceOptions {
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
   readonly enableCheckInScheduler?: boolean;
   readonly askParentTimeoutMs?: number;
+  readonly wakeupDebounceMs?: number;
 }
 
 const DEFAULT_OPTIONS: AgentServiceOptions = {
@@ -276,7 +236,11 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       gitForge,
       requireAgent,
       sendAgentTurn: sendTurn,
+      sendThreadTurn,
       bounceOps,
+      ...(options.wakeupDebounceMs !== undefined
+        ? { wakeupDebounceMs: options.wakeupDebounceMs }
+        : {}),
     });
 
     yield* Effect.acquireRelease(
@@ -290,6 +254,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       (unsubscribe) =>
         Effect.sync(() => {
           unsubscribe();
+          delegationOps.dispose();
           bounceOps.dispose();
         }),
     );

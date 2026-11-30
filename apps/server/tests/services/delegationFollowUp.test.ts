@@ -56,7 +56,9 @@ describe("delegation follow-ups", () => {
       calls += 1;
       return { finalText: `Pass ${calls} done.` };
     });
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -112,7 +114,9 @@ describe("delegation follow-ups", () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ finalText: "late" }), 5_000)),
     );
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     try {
       await runtime.runPromise(
         Effect.gen(function* () {

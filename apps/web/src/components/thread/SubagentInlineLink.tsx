@@ -1,5 +1,5 @@
 import {
-  Chat as ChatIcon,
+  Circle as CircleIcon,
   Folder as FolderIcon,
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
@@ -120,7 +120,7 @@ export function SubagentInlineLink({
   };
   const trigger = (
     <a href={`/threads/${threadId}`} onClick={go} className={cn(LINK_CLASS, "font-medium")}>
-      <Icon icon={ChatIcon} className={cn(INLINE_ICON_CLASS, "text-fg-muted")} />
+      <Icon icon={CircleIcon} className={cn(INLINE_ICON_CLASS, "size-[0.8125rem] text-fg-muted")} />
       {label ?? key}
     </a>
   );
@@ -147,7 +147,7 @@ export function SubagentInlineLink({
               className="size-3.5"
             />
           )}
-          <Icon icon={ChatIcon} className="size-[0.8125rem] shrink-0" />
+          <Icon icon={CircleIcon} className="size-[0.8125rem] shrink-0" />
           <span className="truncate font-mono text-[0.6875rem] tracking-tight">{key}</span>
           <StatusIndicator status={status} />
         </div>
@@ -194,7 +194,7 @@ export function SubagentInlineLink({
                 </span>
                 {nestedRows.slice(0, MAX_NESTED_ROWS).map((row) => (
                   <div key={row.id} className="flex min-w-0 items-center gap-1.5 text-meta">
-                    <Icon icon={ChatIcon} className="size-3 shrink-0 text-fg-faint" />
+                    <Icon icon={CircleIcon} className="size-3 shrink-0 text-fg-faint" />
                     <span className="min-w-0 flex-1 truncate text-fg">{row.title}</span>
                     <span className="shrink-0 truncate text-fg-muted">{row.model}</span>
                   </div>

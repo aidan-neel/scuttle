@@ -1,0 +1,104 @@
+import type { Database } from "bun:sqlite";
+import type { Agent, SendTurnInput, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
+import type { AgentId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
+import { readThreadById } from "../threadStore.ts";
+import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
+import { hasActiveDelegations, hasUnnotifiedResults } from "./agentWorkStore.ts";
+import type { AgentServiceError } from "./errors.ts";
+
+export const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
+
+export const DELEGATION_WAKEUP_PROMPT = [
+  "Scuttle woke you: every worker you delegated has settled. Their results are in the Scuttle delta for this turn.",
+  "Review them now. Call scuttle_thread_read with compact: true only when a summary leaves out something you need.",
+  "If a worker needs fixes, send it scuttle_task_message and end your turn; Scuttle wakes you again when it settles.",
+  "Otherwise give the user a concise final update.",
+].join("\n");
+
+export type SendTurn<Id> = (
+  id: Id,
+  input: SendTurnInput,
+  options?: { readonly origin?: TurnOrigin },
+) => Effect.Effect<ThreadTurn, AgentServiceError>;
+
+export const makeDelegationWakeup = (deps: {
+  readonly db: Database;
+  readonly sendAgentTurn: SendTurn<AgentId>;
+  readonly sendThreadTurn: SendTurn<ThreadId>;
+  readonly debounceMs?: number;
+}) => {
+  const { db, sendAgentTurn, sendThreadTurn, debounceMs = DEFAULT_WAKEUP_DEBOUNCE_MS } = deps;
+  const timers = new Map<ThreadId, ReturnType<typeof setTimeout>>();
+  const deferred = new Set<ThreadId>();
+  const sending = new Set<ThreadId>();
+  let disposed = false;
+
+  const isReady = (parentThreadId: ThreadId, agent: Agent | null): boolean =>
+    !hasActiveDelegations(db, parentThreadId) &&
+    hasUnnotifiedResults(db, agent ? { agentId: agent.id } : { parentThreadId });
+
+  const schedule = (parentThreadId: ThreadId) => {
+    if (disposed || timers.has(parentThreadId)) return;
+    timers.set(
+      parentThreadId,
+      setTimeout(() => {
+        timers.delete(parentThreadId);
+        fire(parentThreadId);
+      }, debounceMs),
+    );
+  };
+
+  const fire = (parentThreadId: ThreadId) => {
+    if (disposed || sending.has(parentThreadId) || !readThreadById(db, parentThreadId)) return;
+    const agent = readAgentByPrimaryThreadId(db, parentThreadId);
+    if (!isReady(parentThreadId, agent)) return;
+    if (hasRunningTurnOnThread(db, parentThreadId)) {
+      deferred.add(parentThreadId);
+      return;
+    }
+    deferred.delete(parentThreadId);
+    sending.add(parentThreadId);
+    const input: SendTurnInput = { prompt: DELEGATION_WAKEUP_PROMPT };
+    const send = agent
+      ? sendAgentTurn(agent.id, input, { origin: "system" })
+      : sendThreadTurn(parentThreadId, input, { origin: "system" });
+    Effect.runFork(
+      send.pipe(
+        Effect.catch((error) => {
+          // A turn's row settles before its run is released, so "already running" can outlive it.
+          if (error.message.includes("already has a turn running")) {
+            return Effect.sync(() => schedule(parentThreadId));
+          }
+          return Effect.logWarning(
+            `Delegation wakeup for thread ${parentThreadId} was not sent: ${error.message}`,
+          );
+        }),
+        Effect.ensuring(Effect.sync(() => sending.delete(parentThreadId))),
+      ),
+    );
+  };
+
+  return {
+    delegationLeftActive: schedule,
+    parentTurnSettled: (turn: ThreadTurn) => {
+      const wasDeferred = deferred.delete(turn.threadId);
+      if (disposed || (!wasDeferred && turn.status !== "completed")) return;
+      if (!isReady(turn.threadId, readAgentByPrimaryThreadId(db, turn.threadId))) return;
+      // The user's queued message starts next and already carries the delta.
+      if (turn.status !== "failed" && listQueuedTurnsByThread(db, turn.threadId).length > 0) {
+        deferred.add(turn.threadId);
+        return;
+      }
+      schedule(turn.threadId);
+    },
+    dispose: () => {
+      disposed = true;
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      deferred.clear();
+    },
+  };
+};

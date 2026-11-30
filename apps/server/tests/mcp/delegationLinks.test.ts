@@ -11,6 +11,7 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { formatPrLink, formatThreadLink } from "../../src/services/agent/agentLinks.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 
 const decodeThreadList = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -71,7 +72,9 @@ describe("scuttle MCP delegation links", () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({
       finalText: "Done",
     }));
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -119,13 +122,7 @@ describe("scuttle MCP delegation links", () => {
             status.model,
           ]);
 
-          yield* Effect.promise(async () =>
-            deps.dispatchExtension(
-              "scuttle_task_wait",
-              { delegationIds: [delegated.delegationId], timeoutSeconds: 5 },
-              ctx,
-            ),
-          );
+          yield* waitForTaskStatus(deps, ctx, delegated.delegationId);
           const rawRead = yield* Effect.promise(async () =>
             deps.readThread(ctx, { threadId: delegated.childThreadId, compact: true }),
           );
@@ -156,7 +153,9 @@ describe("scuttle MCP task status report", () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({
       finalText: report,
     }));
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
@@ -175,17 +174,7 @@ describe("scuttle MCP task status report", () => {
           const d = yield* Effect.promise(async () =>
             deps.delegateTask(ctx, { title: "Report", brief: "Write a long report" }),
           );
-          const waited = yield* Effect.promise(async () =>
-            deps.dispatchExtension(
-              "scuttle_task_wait",
-              { delegationIds: [d.delegationId], timeoutSeconds: 5 },
-              ctx,
-            ),
-          );
-          expect(waited.result).toMatchObject({ timedOut: false });
-          const status = yield* Effect.promise(async () =>
-            deps.getTaskStatus(ctx, { delegationId: d.delegationId }),
-          );
+          const status = yield* waitForTaskStatus(deps, ctx, d.delegationId);
           expect(status.status).toBe("completed");
           expect(status.summary).toBe(report);
           const summary = (yield* agents.list()).find((a) => a.id === agent.id)?.lastSummary;

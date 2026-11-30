@@ -16,6 +16,7 @@ import {
   type TurnId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { checkParentControl } from "../antigravityOrchestration.ts";
 import type * as EventBus from "../EventBus.ts";
 import { type ActiveParentTurn, makeAgentBounceDispatcher } from "./agentBounceDispatcher.ts";
 import {
@@ -262,6 +263,9 @@ export const makeAgentBounceOps = (deps: {
     const inputError = validateAskInput(input);
     if (inputError !== null)
       return yield* new AgentServiceError({ reason: "invalid", detail: inputError });
+    const agyBlocked = checkParentControl(db, delegation, "answering a worker's question");
+    if (agyBlocked !== null)
+      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
     if (delegation.status !== "running") {
       return yield* new AgentServiceError({
         reason: "rejected",

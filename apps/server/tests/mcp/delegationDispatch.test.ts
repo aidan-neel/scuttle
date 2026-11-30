@@ -13,6 +13,7 @@ import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 
 describe("delegating from an agent", () => {
   it("isolates the agent, names the worker branch, and relays questions and cancel reasons", async () => {
@@ -71,7 +72,7 @@ describe("delegating from an agent", () => {
           const asked = Effect.runPromise(
             call("scuttle_ask_parent", { question: "Which file?" }, child),
           );
-          yield* call("scuttle_task_wait", { delegationIds: [delegated.delegationId] }, ctx);
+          yield* waitForTaskStatus(deps, ctx, delegated.delegationId, ["waiting_parent"]);
           yield* Effect.promise(async () =>
             deps.cancelTask(ctx, {
               delegationId: delegated.delegationId,

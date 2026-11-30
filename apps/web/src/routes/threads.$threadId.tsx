@@ -224,6 +224,7 @@ function ThreadView({
     try {
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
+      if (payload.mode !== "queue") scrollToBottom();
       const result = await sendTurn(thread.id, {
         prompt: payload.prompt,
         modelSelection: payload.modelSelection,
@@ -294,7 +295,7 @@ function ThreadView({
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
           >
-            <div className="mx-auto w-full max-w-composer">
+            <div ref={contentRef} className="mx-auto w-full max-w-composer">
               {crewDelegation !== undefined && (
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}
@@ -303,7 +304,6 @@ function ThreadView({
                 turns={turns}
                 threadId={thread.id}
                 scrollRef={scrollRef}
-                contentRef={contentRef}
                 visibleStart={visibleStart}
                 anchoredTurnId={anchoredTurnId}
                 anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}

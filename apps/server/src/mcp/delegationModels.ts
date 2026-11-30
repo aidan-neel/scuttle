@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import * as C from "@scuttle/contracts";
 import { readScopedModelTierConfigs } from "../services/ModelTierService.ts";
+import { antigravityLast } from "../services/agent/agentDelegationPolicy.ts";
 import { readAgentById } from "../services/agent/agentStore.ts";
 import { resolveRoleModel } from "../services/agent/roleModels.ts";
 import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
@@ -48,8 +49,12 @@ export const pickModel = (
   ctx: McpSessionContext,
   input: DelegateTaskMcpInput,
   snaps: ReadonlyArray<C.ProviderSnapshot>,
+  callerProviderKind: C.ProviderKind | undefined,
 ): { readonly selection: C.ModelSelection | undefined; readonly source: ModelSource } => {
-  const on = snaps.filter((p) => p.enabled);
+  const on = antigravityLast(
+    snaps.filter((p) => p.enabled),
+    callerProviderKind,
+  );
   if (input.providerId || input.model) {
     const s = input.providerId
       ? on.find((p) => p.id === input.providerId)

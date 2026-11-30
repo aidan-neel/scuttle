@@ -1,5 +1,6 @@
 import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -27,6 +28,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...THEME_SCENARIOS,
   ...EDGE_WORKTREE_SCENARIOS,
   ...EDGE_PROJECT_SCENARIOS,
+  ...AUTO_SCROLL_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

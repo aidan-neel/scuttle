@@ -11,7 +11,10 @@ import type {
 } from "@scuttle/contracts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
-import { allowsUnattendedAntigravity } from "../../providers/antigravityPolicy.ts";
+import {
+  allowsUnattendedAntigravity,
+  isAntigravityInstance,
+} from "../../providers/antigravityPolicy.ts";
 import { AGENT_VOICE_GUIDELINES, buildAgentContextBlock } from "./agentContext.ts";
 import { formatDelegationMention } from "./agentWorkStore.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
@@ -27,11 +30,16 @@ const FALLBACK_SELECTION: ModelSelection = {
 
 export const pickDefaultModelSelection = (
   snapshots: ReadonlyArray<ProviderSnapshot>,
-  options?: { readonly excludeConsumerAntigravity?: boolean },
+  options?: {
+    readonly excludeConsumerAntigravity?: boolean;
+    readonly excludeAntigravity?: boolean;
+  },
 ): ModelSelection => {
-  const pool = options?.excludeConsumerAntigravity
-    ? snapshots.filter(allowsUnattendedAntigravity)
-    : snapshots;
+  const pool = snapshots.filter(
+    (s) =>
+      !(options?.excludeConsumerAntigravity && !allowsUnattendedAntigravity(s)) &&
+      !(options?.excludeAntigravity && isAntigravityInstance(s)),
+  );
   const ready =
     pool.find((p) => p.enabled && p.status === "ready" && p.models.length > 0) ??
     pool.find((p) => p.enabled && p.models.length > 0) ??
@@ -75,9 +83,9 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 - ${AGENT_VOICE_GUIDELINES}
 
 ## Responsibilities
-1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. When the user does tell you a purpose, name, working rules, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\` and save durable facts to memory.
-2. **Maintain Durable Memory**: Record important facts, architectural decisions, repo conventions, and PR/issue context so future turns start informed. Pin critical invariants.
-3. **Coordinate Work**: Triage issues, break large tasks into focused sub-tasks, and delegate execution to worker threads instead of crowding your own primary thread. Start every subagent before you reply, then link each one inline with its returned \`link\`.
+1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
+2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started. Pin critical invariants.
+3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you when every worker has finished. Then review the results, send fixes with \`scuttle_task_message\` and end your turn again, or give the user a concise final update.
 4. **Model Tiers & Delegation**:
    - \`nano\`: Read-only explorers, dispatchers, tooling checks, trivial edits
    - \`small\`: Swarm workers, routine code, verification runs, targeted fixes

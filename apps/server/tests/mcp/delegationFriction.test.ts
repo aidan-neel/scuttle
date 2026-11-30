@@ -14,6 +14,7 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { waitForTaskStatus } from "../support/taskStatus.ts";
 
 type AppLayer = ReturnType<typeof makeAppLayer>;
 
@@ -89,13 +90,7 @@ describe("delegation friction fixes", () => {
           lastSeenAt: Date.now(),
         };
         const settle = (ctx: typeof parent, delegationId: string) =>
-          Effect.promise(async () =>
-            deps.dispatchExtension(
-              "scuttle_task_wait",
-              { delegationIds: [delegationId], timeoutSeconds: 10 },
-              ctx,
-            ),
-          );
+          waitForTaskStatus(deps, ctx, delegationId);
         NodeFS.writeFileSync(NodePath.join(repo, "uncommitted.txt"), "wip\n");
         const first = yield* Effect.promise(async () =>
           deps.delegateTask(parent, { title: "First", brief: "Do it", issueId: issue.key }),
@@ -230,10 +225,13 @@ describe("delegation friction fixes", () => {
         })
       ).structuredContent,
     );
-    await callTool("scuttle_task_wait", {
-      delegationIds: [worker.delegationId],
-      timeoutSeconds: 10,
-    });
+    await runtime.runPromise(
+      waitForTaskStatus(
+        deps,
+        { threadId, projectId, createdAt: Date.now(), lastSeenAt: Date.now() },
+        worker.delegationId,
+      ),
+    );
     const read = async (includeActivities: "none" | "summary") =>
       decodeTurns(
         (

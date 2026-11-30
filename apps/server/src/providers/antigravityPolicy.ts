@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AntigravityAuthMethod, type ProviderConfig, type ProviderKind } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
+import { getBuiltInProviderSpec } from "./catalog.ts";
 
 const decodeAuthMethod = Schema.decodeUnknownOption(AntigravityAuthMethod);
 
@@ -27,6 +28,34 @@ export const allowsUnattendedAntigravity = (
   config: Pick<ProviderConfig, "kind" | "authMethod">,
 ): boolean =>
   config.kind !== "antigravity" || effectiveAntigravityAuthMethod(config) !== "oauth-personal";
+
+const ANTIGRAVITY_BINARIES = new Set(["agy", "antigravity"]);
+
+export const isAntigravityInstance = (
+  config: Pick<ProviderConfig, "kind" | "binaryPath" | "acpAgentId">,
+): boolean => {
+  if (config.kind === "antigravity") return true;
+  const binary = config.binaryPath.split(/[\\/]/).at(-1) ?? "";
+  return (
+    ANTIGRAVITY_BINARIES.has(binary.toLowerCase().replace(/\.(exe|cmd)$/, "")) ||
+    config.acpAgentId?.toLowerCase().includes("antigravity") === true
+  );
+};
+
+const callerLabel = (kind: ProviderKind | null | undefined): string => {
+  if (!kind) return "an unidentified caller";
+  return kind === "acp-registry" ? "an ACP Registry agent" : getBuiltInProviderSpec(kind).name;
+};
+
+export const checkAntigravityOrchestrationPolicy = (input: {
+  readonly callerProviderKind: ProviderKind | null | undefined;
+  readonly targetProviderKind: ProviderKind;
+  readonly actionLabel: string;
+}): string | null => {
+  if (input.targetProviderKind !== "antigravity") return null;
+  if (input.callerProviderKind === "antigravity") return null;
+  return `Blocked ${input.actionLabel} from ${callerLabel(input.callerProviderKind)}. Under the Antigravity Terms of Service, Antigravity models may only be controlled by Antigravity itself, never by Claude, Codex, or other providers, including via ACP. Choose a non-Antigravity provider, or start this from an Antigravity thread.`;
+};
 
 export const antigravityAutomationBlockReason = (
   config: Pick<ProviderConfig, "kind" | "name" | "authMethod">,

@@ -230,8 +230,9 @@ describe("PrWatchService", () => {
         ).toMatchObject({ forge: "gitlab", pendingChecks: 1 });
 
         const ctx = { threadId: THREAD_ID, projectId: PROJECT_ID, createdAt: 0, lastSeenAt: 0 };
+        const guard = { assertThread: () => undefined };
         expect(
-          await dispatchPrWatchMcpTool("scuttle_pr_list_watches", {}, ctx, h.svc),
+          await dispatchPrWatchMcpTool("scuttle_pr_list_watches", {}, ctx, h.svc, guard),
         ).toMatchObject({ watches: [{ forge: "gitlab", repo: "group/app", number: 12 }] });
         expect(
           await dispatchPrWatchMcpTool(
@@ -239,6 +240,7 @@ describe("PrWatchService", () => {
             { url: PR_URL, tailLines: 1 },
             ctx,
             h.svc,
+            guard,
           ),
         ).toMatchObject({
           checks: [

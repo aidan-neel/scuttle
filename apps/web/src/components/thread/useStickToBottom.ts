@@ -1,8 +1,8 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AT_BOTTOM_PX, distanceFromBottom, makeAutoScroller } from "./autoScroller.ts";
 
 export const STICK_THRESHOLD_PX = 220;
-export const AT_BOTTOM_PX = 32;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 
@@ -52,8 +52,31 @@ export const computeNextPinned = ({
   return scrollTop > prevScrollTop;
 };
 
-const distanceFromBottom = (el: HTMLElement) =>
-  Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+type TrackedTurn = Pick<ThreadTurn, "id" | "origin">;
+
+export interface TurnTrack {
+  readonly key: string | undefined;
+  readonly lastTurnId: string | null;
+  readonly count: number;
+}
+
+export type TurnChange = "none" | "repin" | "follow";
+
+/**
+ * A user or parent-agent prompt always brings the reader to the bottom, also when the server's
+ * turn replaces its optimistic copy. A system turn only follows a reader who is already there.
+ */
+export const classifyTurnChange = (
+  prev: TurnTrack,
+  next: TurnTrack,
+  lastTurn: TrackedTurn | undefined,
+): TurnChange => {
+  if (prev.key !== next.key || lastTurn === undefined) return "none";
+  if (next.lastTurnId === prev.lastTurnId || next.count < prev.count) return "none";
+  return isAnchorableTurn(lastTurn) ? "repin" : "follow";
+};
+
+const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -77,17 +100,21 @@ export function useStickToBottom(
   }));
 
   const pinnedRef = useRef(true);
-  const autoScrollingRef = useRef(false);
+  const pendingScrollRef = useRef(false);
   const prevScrollTopRef = useRef(0);
   const prevDistanceRef = useRef(0);
   const suppressPinUntilRef = useRef(0);
-  const resizeRafRef = useRef<number | null>(null);
-  const prevTrackRef = useRef<{
-    readonly key: string | undefined;
-    readonly lastTurnId: string | null;
-    readonly count: number;
-  }>({ key: resetKey, lastTurnId, count: turns.length });
+  const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
   const hasTurns = turns.length > 0;
+
+  const [scroller] = useState(() =>
+    makeAutoScroller((el) => {
+      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+      prevScrollTopRef.current = el.scrollTop;
+      prevDistanceRef.current = distanceFromBottom(el);
+      setIsAtBottom(prevDistanceRef.current <= AT_BOTTOM_PX);
+    }),
+  );
 
   const anchoredTurnId =
     anchor.key === resetKey ? anchor.turnId : lastTurnRunning ? lastTurnId : null;
@@ -109,48 +136,51 @@ export function useStickToBottom(
 
   useLayoutEffect(() => {
     const prev = prevTrackRef.current;
-    const sameThread = prev.key === resetKey;
-    const appendedTurn =
-      sameThread &&
-      lastTurnId !== null &&
-      lastTurnId !== prev.lastTurnId &&
-      turns.length > prev.count;
-    prevTrackRef.current = { key: resetKey, lastTurnId, count: turns.length };
+    const next: TurnTrack = { key: resetKey, lastTurnId, count: turns.length };
+    prevTrackRef.current = next;
 
-    if (!sameThread) {
+    if (prev.key !== resetKey) {
       setAnchor({ key: resetKey, turnId: lastTurnRunning ? lastTurnId : null });
       return;
     }
 
-    if (appendedTurn && lastTurnAnchorable) {
-      setAnchor({ key: resetKey, turnId: lastTurnId });
-      pinnedRef.current = true;
-      autoScrollingRef.current = true;
-      suppressPinUntilRef.current = 0;
-    }
-  }, [lastTurnAnchorable, lastTurnId, lastTurnRunning, resetKey, turns.length]);
+    const change = classifyTurnChange(prev, next, lastTurn);
+    if (change === "none" || (change === "follow" && !pinnedRef.current)) return;
+    pinnedRef.current = true;
+    suppressPinUntilRef.current = 0;
+    pendingScrollRef.current = true;
+    if (lastTurnAnchorable) setAnchor({ key: resetKey, turnId: lastTurnId });
+  }, [lastTurn, lastTurnAnchorable, lastTurnId, lastTurnRunning, resetKey, turns.length]);
 
+  // Runs after the anchor's minimum height is in the DOM, so the scroll targets the new bottom.
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || anchoredTurnId === null || !autoScrollingRef.current) return;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
-    prevScrollTopRef.current = el.scrollTop;
-    prevDistanceRef.current = distanceFromBottom(el);
-    setIsAtBottom(true);
-  }, [anchoredTurnId, anchoredTurnMinHeightPx, scrollRef]);
+    if (!el || !pendingScrollRef.current) return;
+    if (lastTurnAnchorable && anchoredTurnId !== lastTurnId) return;
+    pendingScrollRef.current = false;
+    scroller.start(el, prefersSmooth());
+  }, [
+    anchoredTurnId,
+    anchoredTurnMinHeightPx,
+    lastTurnAnchorable,
+    lastTurnId,
+    scroller,
+    scrollRef,
+  ]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     pinnedRef.current = true;
-    autoScrollingRef.current = false;
+    pendingScrollRef.current = false;
+    scroller.cancel();
     suppressPinUntilRef.current = 0;
     el.scrollTop = el.scrollHeight;
     prevScrollTopRef.current = el.scrollTop;
     prevDistanceRef.current = distanceFromBottom(el);
     setIsAtBottom(true);
-  }, [resetKey, scrollRef]);
+    return scroller.cancel;
+  }, [resetKey, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -159,28 +189,18 @@ export function useStickToBottom(
     if (!target) return;
 
     const observer = new ResizeObserver(() => {
-      if (!pinnedRef.current || autoScrollingRef.current || resizeRafRef.current !== null) return;
-      resizeRafRef.current = requestAnimationFrame(() => {
-        resizeRafRef.current = null;
-        if (!pinnedRef.current || autoScrollingRef.current) return;
-        const sh = el.scrollHeight;
-        const ch = el.clientHeight;
-        el.scrollTop = sh;
-        prevScrollTopRef.current = Math.max(0, sh - ch);
-        prevDistanceRef.current = 0;
-        setIsAtBottom(true);
-      });
+      if (!pinnedRef.current) return;
+      scroller.follow(el);
+      if (scroller.isActive()) return;
+      prevScrollTopRef.current = el.scrollTop;
+      prevDistanceRef.current = distanceFromBottom(el);
+      setIsAtBottom(true);
     });
 
     observer.observe(target);
-    return () => {
-      if (resizeRafRef.current !== null) {
-        cancelAnimationFrame(resizeRafRef.current);
-        resizeRafRef.current = null;
-      }
-      observer.disconnect();
-    };
-  }, [contentRef, hasTurns, resetKey, scrollRef]);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -188,23 +208,17 @@ export function useStickToBottom(
 
     let rafId: number | null = null;
     const measureAtBottom = () => {
-      const nextAtBottom = distanceFromBottom(el) <= AT_BOTTOM_PX;
+      const nextAtBottom = scroller.isActive() || distanceFromBottom(el) <= AT_BOTTOM_PX;
       setIsAtBottom((prev) => (prev === nextAtBottom ? prev : nextAtBottom));
     };
 
     const onScroll = () => {
       const scrollTop = el.scrollTop;
       const dist = distanceFromBottom(el);
-      if (autoScrollingRef.current) {
-        if (scrollTop < prevScrollTopRef.current && dist > prevDistanceRef.current) {
-          autoScrollingRef.current = false;
-          pinnedRef.current = false;
-        } else if (dist <= AT_BOTTOM_PX) {
-          autoScrollingRef.current = false;
-          pinnedRef.current = true;
-        } else {
-          pinnedRef.current = true;
-        }
+      if (scroller.isActive()) {
+        const movedAway = scrollTop < prevScrollTopRef.current && dist > prevDistanceRef.current;
+        pinnedRef.current = !movedAway;
+        if (movedAway || dist <= AT_BOTTOM_PX) scroller.cancel();
       } else {
         pinnedRef.current = computeNextPinned({
           currentlyPinned: pinnedRef.current,
@@ -233,26 +247,20 @@ export function useStickToBottom(
       if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener("scroll", onScroll);
     };
-  }, [hasTurns, resetKey, scrollRef]);
+  }, [hasTurns, resetKey, scroller, scrollRef]);
 
   const unpin = () => {
-    autoScrollingRef.current = false;
+    scroller.cancel();
     pinnedRef.current = false;
     suppressPinUntilRef.current = performance.now() + UNPIN_SUPPRESS_MS;
-    if (resizeRafRef.current !== null) {
-      cancelAnimationFrame(resizeRafRef.current);
-      resizeRafRef.current = null;
-    }
   };
 
   const scrollToBottom = () => {
     const el = scrollRef.current;
     if (!el) return;
     pinnedRef.current = true;
-    autoScrollingRef.current = true;
     suppressPinUntilRef.current = 0;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
+    scroller.start(el, prefersSmooth());
   };
 
   return { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx };

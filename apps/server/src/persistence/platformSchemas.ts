@@ -5,6 +5,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
   ensureColumn(db, "projects", "worktree_setup_script", "TEXT");
   ensureColumn(db, "projects", "thread_code", "TEXT");
+  ensureColumn(db, "projects", "agent_removed", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "threads", "cost_session_id", "TEXT");
   ensureColumn(db, "threads", "cost_session_usd", "REAL");
   ensureColumn(db, "threads", "cost_session_models", "TEXT");

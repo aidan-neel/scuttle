@@ -41,6 +41,7 @@ const setup = () => {
       args,
       { threadId, projectId: "p1", createdAt: 0, lastSeenAt: 0 },
       service,
+      { assertThread: () => undefined },
     );
   return { removed, call };
 };

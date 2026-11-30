@@ -4,6 +4,7 @@ import type { AgentDelegationId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
+import { checkParentControl } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
 import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import {
@@ -40,11 +41,12 @@ export const makeDelegationFollowUpOps = (deps: {
 }) => {
   const { db, eventBus, threads } = deps;
 
-  const resettleFollowUpTurn = (turn: ThreadTurn): boolean => {
+  const resettleFollowUpTurn = (turn: ThreadTurn): AgentDelegation | null => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
-    if (delegation === null || !isFollowUpTurn(delegation, turn)) return false;
-    settleChildDelegationOutcome(db, eventBus, turn, reopenDelegationRow(db, delegation));
-    return true;
+    if (delegation === null || !isFollowUpTurn(delegation, turn)) return null;
+    const reopened = reopenDelegationRow(db, delegation);
+    settleChildDelegationOutcome(db, eventBus, turn, reopened);
+    return reopened;
   };
 
   const messageDelegation = Effect.fn("AgentService.messageDelegation")(function* (
@@ -62,6 +64,9 @@ export const makeDelegationFollowUpOps = (deps: {
         reason: "rejected",
         detail: `Delegation ${delegation.key ?? delegation.id} was canceled. Delegate a new task instead.`,
       });
+    const agyBlocked = checkParentControl(db, delegation, "messaging a worker");
+    if (agyBlocked !== null)
+      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
     const child = readThreadById(db, delegation.childThreadId);
     if (delegation.status === "waiting_parent")
       return yield* new AgentServiceError({
@@ -71,7 +76,7 @@ export const makeDelegationFollowUpOps = (deps: {
     if (child?.status.kind === "running")
       return yield* new AgentServiceError({
         reason: "rejected",
-        detail: `Worker ${delegation.key ?? delegation.id} is still running. Call scuttle_task_wait until it settles, then send the follow-up.`,
+        detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
       });
     const reopened = REOPENABLE.has(delegation.status)
       ? reopenDelegationRow(db, delegation)
