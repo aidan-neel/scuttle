@@ -1,18 +1,17 @@
-import { PanelRight as PanelRightIcon } from "@mynaui/icons-react";
 import type { GitTargetRef } from "@scuttle/client-runtime";
 import type { DesignFileId } from "@scuttle/shared/ids";
 import { AnimatePresence } from "motion/react";
 import { useState } from "react";
+import type { GitStatusState } from "@/components/git/useGitStatus.ts";
 import { ThreadDesignPanel } from "@/components/design/ThreadDesignPanel.tsx";
 import { useThreadDesign } from "@/components/design/useThreadDesign.ts";
 import { AnimatedRightPane } from "@/components/preview/AnimatedRightPane.tsx";
-import { clampSidebarWidth, PREVIEW_SIDEBAR } from "@/components/preview/sidebarModel.ts";
+import { clampSidebarWidth, type LaunchableSurface, PREVIEW_SIDEBAR } from "@/components/preview/sidebarModel.ts";
 import { ThreadSidebar } from "@/components/preview/ThreadSidebar.tsx";
 import { useThreadSidebar } from "@/components/preview/useThreadSidebar.ts";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
+import { paneToReopen } from "./panelDoors.ts";
 
-export type SidePane =
+type SidePane =
   | { readonly kind: "closed" }
   | { readonly kind: "preview" }
   | { readonly kind: "design"; readonly fileId: DesignFileId | null };
@@ -20,6 +19,7 @@ export type SidePane =
 interface SidePaneState {
   readonly threadId: string;
   readonly pane: SidePane;
+  readonly lastOpened: "preview" | "design";
   readonly previewSeen: boolean;
   readonly fullscreen: boolean;
   readonly designWidth: number;
@@ -35,6 +35,7 @@ const initialDesignWidth = () =>
 const initialState = (threadId: string, designWidth: number): SidePaneState => ({
   threadId,
   pane: CLOSED,
+  lastOpened: "preview",
   previewSeen: false,
   fullscreen: false,
   designWidth,
@@ -50,13 +51,18 @@ export function useThreadSidePane(threadId: string) {
       : current.pane.kind === "preview"
         ? CLOSED
         : current.pane;
-    current = { ...current, previewSeen: sidebar.open, pane };
+    current = {
+      ...current,
+      previewSeen: sidebar.open,
+      pane,
+      lastOpened: sidebar.open ? "preview" : current.lastOpened,
+    };
   }
   if (current !== state) setState(current);
 
   const openDesign = (fileId: DesignFileId | null) => {
     sidebar.setOpen(false);
-    setState((s) => ({ ...s, pane: { kind: "design", fileId } }));
+    setState((s) => ({ ...s, pane: { kind: "design", fileId }, lastOpened: "design" }));
   };
 
   const design = useThreadDesign({
@@ -71,6 +77,13 @@ export function useThreadSidePane(threadId: string) {
     setState((s) => ({ ...s, pane: CLOSED, fullscreen: false }));
   };
 
+  const toggle = () => {
+    if (current.pane.kind !== "closed") close();
+    else if (paneToReopen(current.lastOpened, design.files.length > 0) === "design")
+      openDesign(null);
+    else sidebar.setOpen(true);
+  };
+
   return {
     pane: current.pane,
     sidebar,
@@ -79,41 +92,21 @@ export function useThreadSidePane(threadId: string) {
     designWidth: current.designWidth,
     openDesign,
     close,
-    togglePreview: () => (current.pane.kind !== "closed" ? close() : sidebar.setOpen(true)),
+    toggle,
     setFullscreen: (fullscreen: boolean) => setState((s) => ({ ...s, fullscreen })),
     setDesignWidth: (designWidth: number) => setState((s) => ({ ...s, designWidth })),
   };
 }
 
-export type ThreadSidePaneController = ReturnType<typeof useThreadSidePane>;
-
-export function SidePaneHeaderButtons({
-  sidePane,
-}: {
-  readonly sidePane: ThreadSidePaneController;
-}) {
-  const isOpen = sidePane.pane.kind !== "closed";
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      aria-pressed={isOpen}
-      aria-label={isOpen ? "Hide side panel" : "Show side panel"}
-      onClick={sidePane.togglePreview}
-      className="aria-pressed:bg-(--wash) aria-pressed:text-fg"
-    >
-      <Icon icon={PanelRightIcon} />
-    </Button>
-  );
-}
+type ThreadSidePaneController = ReturnType<typeof useThreadSidePane>;
 
 interface ThreadSidePaneProps {
   readonly sidePane: ThreadSidePaneController;
   readonly threadId: string;
   readonly projectId: string | null;
   readonly gitTarget: GitTargetRef;
-  readonly gitRefreshKey: string;
-  readonly gitPaused: boolean;
+  readonly git: GitStatusState;
+  readonly onShow: (surface: LaunchableSurface) => void;
   readonly onSendToThread: (message: string) => Promise<void>;
 }
 
@@ -122,8 +115,8 @@ export function ThreadSidePane({
   threadId,
   projectId,
   gitTarget,
-  gitRefreshKey,
-  gitPaused,
+  git,
+  onShow,
   onSendToThread,
 }: ThreadSidePaneProps) {
   const { pane, fullscreen } = sidePane;
@@ -136,8 +129,8 @@ export function ThreadSidePane({
           threadId={threadId}
           sidebar={sidePane.sidebar}
           gitTarget={gitTarget}
-          gitRefreshKey={gitRefreshKey}
-          gitPaused={gitPaused}
+          git={git}
+          onShow={onShow}
         />
       )}
       {pane.kind === "design" && (
@@ -156,7 +149,6 @@ export function ThreadSidePane({
             projectId={projectId}
             fullscreen={fullscreen}
             onToggleFullscreen={() => sidePane.setFullscreen(!fullscreen)}
-            onClose={sidePane.close}
             onSelectFile={sidePane.openDesign}
             onSendToThread={onSendToThread}
           />

@@ -78,7 +78,7 @@ export function AnimatedRightPane({
     return (
       <aside
         aria-label={ariaLabel}
-        className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+        className="relative row-span-full flex h-full min-h-0 min-w-0 flex-1 flex-col"
       >
         {children}
       </aside>
@@ -95,7 +95,7 @@ export function AnimatedRightPane({
       aria-label={ariaLabel}
       inert={!isPresent}
       style={{ width: frameWidth }}
-      className="relative h-full min-h-0 shrink-0 max-md:absolute max-md:inset-0 max-md:z-30 max-md:w-full!"
+      className="relative h-full min-h-0 shrink-0 @max-[45rem]/thread:z-30 @max-[45rem]/thread:col-start-1 @max-[45rem]/thread:row-start-1 @max-[45rem]/thread:w-full!"
     >
       {isPresent && (
         <SidebarResizeHandle
@@ -105,14 +105,14 @@ export function AnimatedRightPane({
           onReset={onReset}
         />
       )}
-      <div className="relative h-full w-full overflow-x-clip md:bg-canvas">
+      <div className="relative h-full w-full overflow-x-clip bg-canvas">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-px bg-line max-md:hidden"
+          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-px bg-line @max-[45rem]/thread:hidden"
         />
         <motion.div
           style={{ width: innerWidth, opacity: contentOpacity, x: contentX }}
-          className="flex h-full min-h-0 flex-col bg-canvas max-md:w-full!"
+          className="flex h-full min-h-0 flex-col bg-canvas @max-[45rem]/thread:w-full!"
         >
           {children}
         </motion.div>

@@ -56,7 +56,7 @@ export function SidebarResizeHandle({
       onPointerDown={startDrag}
       onKeyDown={nudge}
       onDoubleClick={onReset}
-      className="group/handle absolute inset-y-0 left-0 z-20 flex w-2 -translate-x-1/2 cursor-col-resize justify-center outline-none max-md:hidden"
+      className="group/handle absolute inset-y-0 left-0 z-20 flex w-2 -translate-x-1/2 cursor-col-resize justify-center outline-none @max-[45rem]/thread:hidden"
     >
       <span className="h-full w-px bg-transparent transition-colors duration-150 ease-out group-hover/handle:bg-edge-strong group-focus-visible/handle:w-0.5 group-focus-visible/handle:bg-primary/60 group-active/handle:bg-fg-muted" />
     </div>

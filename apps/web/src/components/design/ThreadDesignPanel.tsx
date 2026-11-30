@@ -1,7 +1,6 @@
 import {
   MaximizeOne as MaximizeIcon,
   MinimizeOne as MinimizeIcon,
-  PanelRightClose as PanelRightCloseIcon,
   Plus as PlusIcon,
   Swatches as SwatchesIcon,
 } from "@mynaui/icons-react";
@@ -23,7 +22,6 @@ interface ThreadDesignPanelProps {
   readonly projectId: string | null;
   readonly fullscreen: boolean;
   readonly onToggleFullscreen: () => void;
-  readonly onClose: () => void;
   readonly onSelectFile: (fileId: DesignFileId | null) => void;
   readonly onSendToThread: (message: string) => Promise<void>;
 }
@@ -34,7 +32,6 @@ export function ThreadDesignPanel({
   projectId,
   fullscreen,
   onToggleFullscreen,
-  onClose,
   onSelectFile,
   onSendToThread,
 }: ThreadDesignPanelProps) {
@@ -114,9 +111,6 @@ export function ThreadDesignPanel({
           onClick={onToggleFullscreen}
         >
           <Icon icon={fullscreen ? MinimizeIcon : MaximizeIcon} />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Close design pane" onClick={onClose}>
-          <Icon icon={PanelRightCloseIcon} />
         </Button>
       </div>
 

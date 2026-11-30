@@ -196,7 +196,7 @@ export function WorkspaceTabBar({
   return (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
+      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
     >
       <ExpandSidebarButton className="-mr-1.5 shrink-0" contentClassName="pr-1.5" divider />
       <div
@@ -314,7 +314,7 @@ export function WorkspaceTabBar({
         </Button>
       </div>
 
-      <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-1.5" />
+      <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-0.5" />
     </header>
   );
 }

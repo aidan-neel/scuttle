@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import {
@@ -72,23 +72,25 @@ export function useThreadSidebar(threadId: string) {
 export type ThreadSidebarController = ReturnType<typeof useThreadSidebar>;
 
 export function useSidebarShortcuts(
-  enabled: boolean,
+  paneOpen: boolean,
   onShow: (surface: LaunchableSurface) => void,
   onClose: () => void,
 ) {
-  const handlers = useRef({ onShow, onClose });
-  handlers.current = { onShow, onClose };
+  const latest = useRef({ paneOpen, onShow, onClose });
+  useLayoutEffect(() => {
+    latest.current = { paneOpen, onShow, onClose };
+  });
 
   useEffect(() => {
-    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = resolveSidebarKey(event, shortcutsBlocked(event.target));
+      const { paneOpen, onShow, onClose } = latest.current;
+      const action = resolveSidebarKey(event, shortcutsBlocked(event.target), paneOpen);
       if (action === null) return;
       event.preventDefault();
-      if (action.kind === "close") handlers.current.onClose();
-      else handlers.current.onShow(action.surface);
+      if (action.kind === "close") onClose();
+      else onShow(action.surface);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
+  }, []);
 }
