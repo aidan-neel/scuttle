@@ -131,19 +131,14 @@ export function NewThreadCheckoutControls({
         )
       ) : (
         branch !== undefined && (
-          <>
-            {mode === "new-worktree" && (
-              <span className="pl-1 text-label text-fg-faint select-none">from</span>
-            )}
-            <BranchPicker
-              side="top"
-              align="start"
-              branches={branches}
-              value={branch}
-              onValueChange={onBranchChange}
-              className="min-w-0 max-w-[min(22rem,45vw)] shrink"
-            />
-          </>
+          <BranchPicker
+            side="top"
+            align="start"
+            branches={branches}
+            value={branch}
+            onValueChange={onBranchChange}
+            className="min-w-0 max-w-[min(22rem,45vw)] shrink"
+          />
         )
       )}
     </>

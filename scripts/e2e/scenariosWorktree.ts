@@ -76,10 +76,7 @@ const newThreadCheckout: Scenario = {
       (await ariaLabel(page, CHECKOUT)) === "Checkout: New worktree",
       await ariaLabel(page, CHECKOUT),
     );
-    check(
-      'New worktree shows "from <branch>" base picker',
-      await page.exists('[aria-label^="Branch:"]'),
-    );
+    check("New worktree shows base branch picker", await page.exists('[aria-label^="Branch:"]'));
     await page.click(CHECKOUT);
     await page.waitForSelector('[role="menuitemradio"]', 5_000);
     const modes = await menuTexts(page);
