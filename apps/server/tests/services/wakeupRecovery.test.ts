@@ -156,13 +156,18 @@ describe("a worker with its own workers, once the question it is answering is dr
   const leadTurns = () => crew.turns(lead.childThreadId);
   const leadWakeups = () => crew.wakeups(lead.childThreadId);
   const leadIs = (status: AgentDelegation["status"]) =>
-    until(() => crew.workers()[0]?.status === status);
-  const cancelWhileAsking = async (asker: AgentDelegation) => {
+    until(() => leadWorker()?.status === status);
+  const leadWorker = () => crew.workers().find((worker) => worker.id === lead.id);
+  const cancelWhileAsking = async (
+    asker: AgentDelegation,
+    beforeCancel: () => Promise<void> = async () => undefined,
+  ) => {
     const release = crew.holdTurns();
     const asking = crew
       .run(crew.agents.askParentByDelegation(asker.id, { question: "Which branch?" }))
       .catch(() => undefined);
     await until(async () => (await leadTurns()).at(-1)?.origin === "bounce");
+    await beforeCancel();
     await crew.run(crew.agents.cancelDelegationById(asker.id));
     await Bun.sleep(QUIET_MS);
     release();
@@ -189,7 +194,7 @@ describe("a worker with its own workers, once the question it is answering is dr
     await until(async () => (await leadTurns())[0]?.status === "completed");
     await cancelWhileAsking(asker);
     await leadIs("completed");
-    expect(crew.workers()[0]?.resultSummary).toBe("Lead report");
+    expect(leadWorker()?.resultSummary).toBe("Lead report");
   });
 
   it("stays failed when its own turn had failed", async () => {
@@ -198,6 +203,36 @@ describe("a worker with its own workers, once the question it is answering is dr
     await leadIs("failed");
     await cancelWhileAsking(asker);
     await Bun.sleep(QUIET_MS);
-    expect(crew.workers()[0]?.status).toBe("failed");
+    expect(leadWorker()?.status).toBe("failed");
+  });
+
+  it("completes when it had passed the question on to its own parent", async () => {
+    const asker = await delegateFromLead("B");
+    crew.finish("Lead");
+    await until(async () => (await leadTurns())[0]?.status === "completed");
+    let passedOn: Promise<unknown> = Promise.resolve();
+    await cancelWhileAsking(asker, async () => {
+      passedOn = crew
+        .run(crew.agents.askParentByDelegation(lead.id, { question: "Which branch?" }))
+        .catch(() => undefined);
+      await leadIs("waiting_parent");
+    });
+    await leadIs("completed");
+    await passedOn;
+    expect(crew.active()).toBe(0);
+  });
+
+  it("fails again when a peer's message that reopened it was removed", async () => {
+    const asker = await delegateFromLead("B");
+    const peer = await crew.delegate("Peer");
+    crew.fail("Lead");
+    await leadIs("failed");
+    await cancelWhileAsking(asker, async () => {
+      await crew.run(crew.agents.messagePeer(peer.childThreadId, lead.id, "Hi"));
+      const { queuedTurns } = await crew.run(crew.threads.getDetail(lead.childThreadId));
+      await crew.run(crew.threads.cancelQueuedTurn(lead.childThreadId, queuedTurns?.[0]?.id ?? ""));
+      await leadIs("running");
+    });
+    await leadIs("failed");
   });
 });

@@ -10,6 +10,7 @@ import {
   isMultiSeatRole,
   type Project,
   type ThreadTurn,
+  type TurnStatus,
 } from "@scuttle/contracts";
 import type { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -83,14 +84,17 @@ export const makeAgentDelegationOps = (deps: {
   const slots = makeWorkerSlots(db, deps.maxActiveWorkers);
   const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
 
-  const settleWaitingWorker = (threadId: ThreadId) => {
+  const settleWaitingWorker = (
+    threadId: ThreadId,
+    settling: ReadonlyArray<TurnStatus> = ["completed"],
+  ) => {
     const delegation = readActiveDelegationByChildThread(db, threadId);
     if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
     const thread = readThreadById(db, threadId);
     const lastTurn = thread
       ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
       : undefined;
-    if (lastTurn?.status !== "completed") return;
+    if (!lastTurn || !settling.includes(lastTurn.status)) return;
     settleChildDelegationOutcome(db, eventBus, lastTurn, delegation, wakeup.delegationLeftActive);
   };
 
@@ -98,7 +102,7 @@ export const makeAgentDelegationOps = (deps: {
     db,
     sendAgentTurn,
     sendThreadTurn,
-    onNoWakeup: settleWaitingWorker,
+    onNoWakeup: (threadId) => settleWaitingWorker(threadId),
     ...(wakeupDebounceMs !== undefined ? { debounceMs: wakeupDebounceMs } : {}),
   });
   const followUp = makeDelegationFollowUpOps({
@@ -126,11 +130,18 @@ export const makeAgentDelegationOps = (deps: {
     }
     wakeup.parentTurnSettled(turn);
     const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
+    const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (answersWorker || turn.origin === "bounce") {
-      if (!wakeup.awaitsWorkers(turn.threadId)) settleWaitingWorker(turn.threadId);
+      if (delegation)
+        bounceOps.cancelForDelegation(
+          delegation.id,
+          "The turn that asked ended before its parent answered.",
+          { restoreDelegation: true },
+        );
+      if (!wakeup.awaitsWorkers(turn.threadId))
+        settleWaitingWorker(turn.threadId, ["completed", "failed"]);
       return;
     }
-    const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (!delegation) {
       recordAgentReply(db, eventBus, turn);
       followUp.resettleFollowUpTurn(turn);
