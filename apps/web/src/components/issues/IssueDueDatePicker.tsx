@@ -1,18 +1,58 @@
 import { Popover } from "@base-ui/react/popover";
-import { Calendar as CalendarIcon } from "@mynaui/icons-react";
+import {
+  Calendar as CalendarIcon,
+  CalendarX as CalendarXIcon,
+  Check as CheckIcon,
+} from "@mynaui/icons-react";
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/Button.tsx";
 import { Calendar } from "@/components/ui/Calendar.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { calendarDateAfter, formatCalendarDate } from "@/lib/calendarDate.ts";
+import { formatCalendarDate } from "@/lib/calendarDate.ts";
+import { dueDatePresets } from "@/lib/dueDatePresets.ts";
 import { cn } from "@/lib/utils.ts";
 import { POPOVER_CLASS } from "./IssuePropertyPickers.tsx";
 
-const PRESETS = [
-  { label: "Today", days: 0 },
-  { label: "Tomorrow", days: 1 },
-  { label: "In 1 week", days: 7 },
-] as const;
+const ROW_CLASS =
+  "group flex h-7 w-full cursor-pointer items-center gap-2 rounded-chip px-2 text-label outline-none transition-[background-color] duration-(--dur-hover) ease-hover hover:bg-(--wash) active:bg-(--wash-strong) focus-visible:shadow-focus";
+
+function PresetRow({
+  label,
+  date,
+  icon,
+  selected = false,
+  onClick,
+}: {
+  readonly label: string;
+  readonly date?: string;
+  readonly icon: typeof CalendarIcon;
+  readonly selected?: boolean;
+  readonly onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={date === undefined ? undefined : selected}
+      onClick={onClick}
+      className={cn(ROW_CLASS, selected && "bg-selected")}
+    >
+      <Icon
+        icon={selected ? CheckIcon : icon}
+        className={cn("size-3.5 shrink-0", selected ? "text-fg" : "text-fg-faint")}
+      />
+      <span className="shrink-0 font-bold text-fg">{label}</span>
+      {date !== undefined && (
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate text-right group-hover:text-fg-secondary",
+            selected ? "text-fg-secondary" : "text-fg-muted",
+          )}
+        >
+          {formatCalendarDate(date, { weekday: true, year: "never" })}
+        </span>
+      )}
+    </button>
+  );
+}
 
 interface IssueDueDatePickerProps {
   readonly value: string | null;
@@ -48,6 +88,7 @@ export function IssueDueDatePicker({ value, onChange, className }: IssueDueDateP
           side="bottom"
           align="start"
           sideOffset={6}
+          collisionAvoidance={{ side: "shift", align: "shift", fallbackAxisSide: "none" }}
           className="z-60 outline-none"
         >
           <Popover.Popup
@@ -57,41 +98,28 @@ export function IssueDueDatePicker({ value, onChange, className }: IssueDueDateP
               popupRef.current?.querySelector<HTMLElement>('[role="grid"] button[tabindex="0"]') ??
               true
             }
-            className={cn(POPOVER_CLASS, "w-62 p-3")}
+            className={cn(
+              POPOVER_CLASS,
+              "max-h-(--available-height) w-60 overflow-y-auto overscroll-contain p-0",
+            )}
           >
-            <Calendar value={value} onSelect={pick} />
-            <div className="mt-2 flex gap-1">
-              {PRESETS.map(({ label, days }) => {
-                const date = calendarDateAfter(days);
-                return (
-                  <Button
-                    key={label}
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={date === value}
-                    onClick={() => pick(date)}
-                    className={cn("flex-1", date === value && "bg-selected text-fg")}
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-            </div>
-            <div className="mt-2 flex h-8 items-end justify-between gap-2 border-t border-edge pt-2">
-              <span
-                className={cn(
-                  "self-center pl-1 text-label tabular-nums",
-                  value === null ? "text-fg-muted" : "text-fg",
-                )}
-              >
-                {value === null ? "No due date" : formatCalendarDate(value, { weekday: true })}
-              </span>
+            <div className="p-1">
+              {dueDatePresets().map(({ label, date }) => (
+                <PresetRow
+                  key={label}
+                  label={label}
+                  date={date}
+                  icon={CalendarIcon}
+                  selected={date === value}
+                  onClick={() => pick(date)}
+                />
+              ))}
               {value !== null && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => pick(null)}>
-                  Clear
-                </Button>
+                <PresetRow label="No due date" icon={CalendarXIcon} onClick={() => pick(null)} />
               )}
+            </div>
+            <div className="border-t border-line p-2">
+              <Calendar value={value} onSelect={pick} />
             </div>
           </Popover.Popup>
         </Popover.Positioner>

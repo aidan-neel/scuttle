@@ -10,10 +10,21 @@ import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 
 const DAY_CLASS =
-  "relative grid h-8 w-full cursor-pointer place-items-center rounded-control text-label tabular-nums outline-none transition-[background-color,color] duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
+  "grid h-7 w-full cursor-pointer place-items-center rounded-control text-meta tabular-nums outline-none transition-[background-color,color] duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
 
-const TODAY_DOT_CLASS =
-  "after:absolute after:bottom-[0.1875rem] after:size-[0.1875rem] after:rounded-full after:bg-current";
+const SELECTED_DAY_CLASS =
+  "bg-primary font-bold text-on-primary hover:bg-(--fill-primary-hover-bottom) active:bg-(--fill-primary-press-bottom)";
+
+const TODAY_CLASS = "bg-fg/8 hover:bg-fg/13 hover:text-fg active:bg-fg/17";
+
+const PLAIN_DAY_CLASS = "hover:bg-(--wash) hover:text-fg active:bg-(--wash-strong)";
+
+const dayClass = ({ selected, today, outside }: DayButtonProps["modifiers"]): string => {
+  if (selected) return SELECTED_DAY_CLASS;
+  const surface = today ? TODAY_CLASS : PLAIN_DAY_CLASS;
+  if (!outside) return cn(surface, "font-bold text-fg");
+  return cn(surface, today ? "text-fg-secondary" : "text-fg-muted");
+};
 
 function CalendarDay({ day: _day, modifiers, className: _class, ...props }: DayButtonProps) {
   const ref = useRef<HTMLButtonElement | null>(null);
@@ -22,21 +33,7 @@ function CalendarDay({ day: _day, modifiers, className: _class, ...props }: DayB
     if (modifiers.focused) ref.current?.focus();
   }, [modifiers.focused]);
 
-  return (
-    <button
-      ref={ref}
-      {...props}
-      className={cn(
-        DAY_CLASS,
-        modifiers.selected
-          ? "bg-primary font-medium text-on-primary"
-          : "hover:bg-(--wash) hover:text-fg active:bg-(--wash-strong)",
-        !modifiers.selected && (modifiers.outside ? "text-fg-muted" : "text-fg"),
-        modifiers.today && cn("font-medium", TODAY_DOT_CLASS),
-        modifiers.today && !modifiers.selected && "after:bg-primary",
-      )}
-    />
-  );
+  return <button ref={ref} {...props} className={cn(DAY_CLASS, dayClass(modifiers))} />;
 }
 
 const navButton = (icon: typeof ChevronLeftIcon) =>
@@ -45,13 +42,13 @@ const navButton = (icon: typeof ChevronLeftIcon) =>
       <Button
         type="button"
         variant="ghost"
-        size="icon"
+        size="icon-sm"
         tooltip={false}
-        className="size-6"
+        className="text-fg-muted"
         aria-label={label}
         onClick={onClick}
       >
-        <Icon icon={icon} className="size-[0.9375rem]" />
+        <Icon icon={icon} className="size-2.5" />
       </Button>
     );
   };
@@ -76,6 +73,7 @@ export function Calendar({
       required
       showOutsideDays
       fixedWeeks
+      weekStartsOn={1}
       selected={selected}
       {...(selected ? { defaultMonth: selected } : {})}
       onSelect={(date) => onSelect(toCalendarDate(date))}
@@ -84,12 +82,12 @@ export function Calendar({
         root: "relative",
         months: "",
         month: "",
-        nav: "absolute top-0 right-0 flex gap-0.5",
-        month_caption: "flex h-6 items-center pl-1",
-        caption_label: "text-label font-medium text-fg",
-        month_grid: "mt-2 w-full table-fixed border-collapse",
-        weekday: "h-6 p-0 text-center text-meta font-normal text-fg-muted",
-        day: "p-0",
+        nav: "absolute top-0 right-0 flex gap-1.5",
+        month_caption: "flex h-[1.375rem] items-center pl-1",
+        caption_label: "text-meta font-bold text-fg",
+        month_grid: "mt-1 w-full table-fixed border-collapse",
+        weekday: "h-7 p-0 text-center text-meta font-normal text-fg-muted",
+        day: "p-px",
       }}
     />
   );

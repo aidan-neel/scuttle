@@ -19,7 +19,11 @@ export const calendarDateAfter = (days: number, today = new Date()): string =>
 
 export function formatCalendarDate(
   value: string,
-  { weekday = false, today = new Date() }: { weekday?: boolean; today?: Date } = {},
+  {
+    weekday = false,
+    year = "unless-current",
+    today = new Date(),
+  }: { weekday?: boolean; year?: "unless-current" | "never"; today?: Date } = {},
 ): string {
   const date = parseCalendarDate(value);
   if (date === null) return value;
@@ -27,6 +31,6 @@ export function formatCalendarDate(
     month: "short",
     day: "numeric",
     ...(weekday ? { weekday: "short" } : {}),
-    ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
+    ...(year === "never" || date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
   });
 }
