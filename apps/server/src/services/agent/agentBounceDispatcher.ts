@@ -283,7 +283,7 @@ export const makeAgentBounceDispatcher = (deps: {
     const delegation = readDelegationByDelegationId(db, question.delegationId);
     const prompt = formatParentQuestionPrompt(delegation, question);
     const result = await Effect.runPromise(
-      sendThreadTurn(parentThreadId, { prompt }, { origin: "system" }).pipe(Effect.result),
+      sendThreadTurn(parentThreadId, { prompt }, { origin: "bounce" }).pipe(Effect.result),
     );
     if (isDisposed()) return "busy";
 

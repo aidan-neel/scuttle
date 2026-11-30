@@ -39,6 +39,7 @@ export interface TurnRow {
   readonly assistant_attachments_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
+  readonly answers_worker?: number;
 }
 
 export interface ActivityRow {
@@ -77,7 +78,19 @@ const TURN_ORIGINS = {
   user: "user",
   system: "system",
   agent: "agent",
+  bounce: "bounce",
 } as const satisfies Record<TurnOrigin, TurnOrigin>;
+
+/** Scuttle started the turn itself, so it must not interrupt a run or bypass automation policy. */
+export const isAutomatedOrigin = (origin: TurnOrigin | undefined): boolean =>
+  origin === "system" || origin === "bounce";
+
+// Bounce turns stored before the "bounce" origin existed are "system" rows linked to a question.
+export const SELECT_TURN = `SELECT t.*, t.origin = 'system' AND EXISTS (
+    SELECT 1 FROM agent_delegation_questions q
+    WHERE q.parent_thread_id = t.thread_id AND q.parent_turn_id = t.id
+  ) AS answers_worker
+  FROM turns t`;
 
 const TURN_STATUSES = {
   running: "running",
@@ -153,7 +166,7 @@ export const rowToTurn = (
   approvals: PendingApproval[],
   preparsedModelSelection?: ModelSelection,
 ): ThreadTurn => {
-  const origin = lookupEnum(TURN_ORIGINS, row.origin);
+  const origin = row.answers_worker === 1 ? "bounce" : lookupEnum(TURN_ORIGINS, row.origin);
   const status = lookupEnum(TURN_STATUSES, row.status) ?? "completed";
   const modelSelection =
     preparsedModelSelection ??
@@ -184,7 +197,7 @@ export const rowToTurn = (
 
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
   const turnRows = db
-    .query<TurnRow, [string]>("SELECT * FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+    .query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq ASC`)
     .all(thread.id);
   const activityRows = db
     .query<ActivityRow, [string]>("SELECT * FROM activities WHERE thread_id = ? ORDER BY seq ASC")
@@ -253,7 +266,7 @@ export const readTurnById = (
   turnId: string,
   fallbackModelSelection: ModelSelection,
 ): ThreadTurn | null => {
-  const row = db.query<TurnRow, [string]>("SELECT * FROM turns WHERE id = ?").get(turnId);
+  const row = db.query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.id = ?`).get(turnId);
   if (!row) return null;
   const { activities, approvals } = readTurnChildren(db, turnId);
   return rowToTurn(row, fallbackModelSelection, activities, approvals);
@@ -283,7 +296,7 @@ export const readTurnFinalReport = (db: Database, turnId: string): string | unde
 export const readCompletedTurnCount = (db: Database, threadId: string): number => {
   const row = db
     .query<{ readonly count: number }, [string]>(
-      "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND status = 'completed'",
+      "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce'",
     )
     .get(threadId);
   return row?.count ?? 0;
@@ -296,7 +309,7 @@ export const readRecentCompletedTitleTurns = (
 ): ReadonlyArray<TitleTurn> => {
   const rows = db
     .query<{ readonly user_message: string; readonly assistant_message: string }, [string, number]>(
-      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' ORDER BY seq DESC LIMIT ?",
+      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce' ORDER BY seq DESC LIMIT ?",
     )
     .all(threadId, limit);
   return rows.reverse().map((row) => ({
