@@ -183,6 +183,7 @@ describe("crew findings", () => {
   it("reach an Antigravity worker only from Antigravity threads", async () => {
     const claude = await crew.delegate("api");
     const agy = await crew.delegate("ui");
+    await findings({ ...as(agy), providerId: "claude" }, "From its own Claude session");
     crew.db
       .query(
         "UPDATE threads SET provider_id = 'antigravity', provider_kind = 'antigravity' WHERE id = ?",
@@ -193,8 +194,8 @@ describe("crew findings", () => {
     await findings(agyCtx, "From Antigravity");
 
     expect((await findings(agyCtx)).map((finding) => finding.text)).toEqual(["From Antigravity"]);
-    expect(await findings(as(claude))).toHaveLength(2);
-    expect(await findings(crew.captain)).toHaveLength(2);
+    expect(await findings(as(claude))).toHaveLength(3);
+    expect(await findings(crew.captain)).toHaveLength(3);
   });
 
   it("are deleted with their author or their crew", async () => {

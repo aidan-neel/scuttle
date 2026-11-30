@@ -33,7 +33,6 @@ const listReadable = (db: Database, reader: Reader): ReadonlyArray<CrewFinding> 
   return listFindings(db, root).filter(
     (finding) =>
       root === reader.threadId ||
-      finding.authorThreadId === reader.threadId ||
       checkAntigravityOrchestrationPolicy({
         callerProviderKind: finding.authorKind,
         targetProviderKind: reader.providerKind,
