@@ -37,14 +37,13 @@ export type SelectedMicrophone =
 
 export type MediaInput = Pick<MediaDeviceInfo, "kind" | "deviceId" | "groupId" | "label">;
 
-const numberDuplicates = (devices: ReadonlyArray<Microphone>): ReadonlyArray<Microphone> => {
-  const seen = new Map<string, number>();
-  return devices.map((device) => {
-    const count = (seen.get(device.label) ?? 0) + 1;
-    seen.set(device.label, count);
-    return count === 1 ? device : { ...device, label: `${device.label} ${count}` };
+const numberDuplicates = (devices: ReadonlyArray<Microphone>): ReadonlyArray<Microphone> =>
+  devices.map((device, index) => {
+    const isTwin = (other: Microphone) => other.label === device.label;
+    if (devices.filter(isTwin).length === 1) return device;
+    const position = devices.slice(0, index + 1).filter(isTwin).length;
+    return { ...device, label: `${device.label} ${position}` };
   });
-};
 
 const findDefaultLabel = (
   inputs: ReadonlyArray<MediaInput>,
@@ -99,8 +98,8 @@ export function selectMicrophone(input: {
     const { legacyId } = input;
     const legacy = byId(legacyId);
     if (legacy !== undefined) return { kind: "device", ...legacy };
-    const unlisted = inventory.access !== "granted";
-    return unlisted && legacyId !== DEFAULT_MICROPHONE_ID && legacyId !== ""
+    if (legacyId === DEFAULT_MICROPHONE_ID || legacyId === "") return fallback;
+    return inventory.access !== "granted" || ALIAS_IDS.has(legacyId)
       ? { kind: "device", id: legacyId, label: "Saved microphone" }
       : fallback;
   }

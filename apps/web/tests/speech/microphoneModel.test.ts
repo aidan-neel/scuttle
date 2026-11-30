@@ -74,7 +74,7 @@ describe("readInventory", () => {
     const read = readInventory([YETI, { ...YETI, deviceId: "b" }, input("c", "")], "granted");
 
     expect(read.devices.map((device) => device.label)).toEqual([
-      "Yeti Nano",
+      "Yeti Nano 1",
       "Yeti Nano 2",
       "Microphone 3",
     ]);
@@ -102,6 +102,10 @@ describe("selectMicrophone", () => {
     expect(select(null, withheld, "")).toMatchObject({ kind: "default" });
   });
 
+  test("keeps requesting the communications alias saved by an older version", () => {
+    expect(captureIdOf(select(null, inventory, "communications"))).toBe("communications");
+  });
+
   test("prefers an explicit system default over the older saved choice", () => {
     expect(select({ kind: "default" }, inventory, "headset")).toMatchObject({ kind: "default" });
   });
@@ -121,6 +125,14 @@ describe("selectMicrophone", () => {
     expect(missing).toEqual({ kind: "missing", label: "Yeti Nano" });
     expect(captureIdOf(missing)).toBe("default");
     expect(microphoneName(missing)).toBe("Yeti Nano");
+  });
+
+  test("does not pass off an identical microphone as the chosen one after it is unplugged", () => {
+    const twin = { ...YETI, deviceId: "twin" };
+    const chosen = choiceFor("yeti", readInventory([YETI, twin], "granted"));
+
+    expect(select(chosen, readInventory([twin], "granted"))).toMatchObject({ kind: "missing" });
+    expect(select(chosen, readInventory([twin, YETI], "granted"))).toMatchObject({ id: "yeti" });
   });
 
   test("trusts the saved choice until labels are revealed", () => {
