@@ -29,7 +29,7 @@ const shortcutsBlocked = (target: EventTarget | null) =>
   (target instanceof Element && target.closest(SHORTCUT_BLOCKERS) !== null) ||
   document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') !== null;
 
-export function useThreadSidebar(threadId: string) {
+export function useThreadSidebar(threadId: string, mayOpen: () => boolean) {
   const [state, setState] = useState(() => initialSidebarState(threadId));
   const current = state.threadId === threadId ? state : initialSidebarState(threadId);
   if (state.threadId !== threadId) setState(current);
@@ -57,7 +57,8 @@ export function useThreadSidebar(threadId: string) {
   usePlatformEvents((event) => {
     if (event.kind === "preview.updated") {
       if (event.tab.threadId !== threadId) return;
-      update((s) => applyPreviewUpdated(s, event.tab));
+      const allowed = mayOpen();
+      update((s) => applyPreviewUpdated(s, event.tab, allowed));
     } else if (event.kind === "preview.closed") {
       update((s) => applyPreviewClosed(s, event.tabId));
     }

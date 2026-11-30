@@ -3,11 +3,12 @@ import type { PendingApproval, ThreadTurn } from "@scuttle/contracts";
 import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalCard } from "../../../src/components/thread/ApprovalCard.tsx";
-import { ScrollToEndButton } from "../../../src/components/thread/ScrollToEndButton.tsx";
 import {
+  findPendingInput,
   findPendingPermissionId,
-  isMostlyInView,
-} from "../../../src/components/thread/usePendingPermission.ts";
+} from "../../../src/components/thread/pendingInput.ts";
+import { ScrollPill } from "../../../src/components/thread/ScrollToEndButton.tsx";
+import { isMostlyInView } from "../../../src/components/thread/usePendingPermission.ts";
 
 const AT = "2026-11-30T00:00:00.000Z";
 const THREAD_ID = ThreadId.make("thread-1");
@@ -64,6 +65,21 @@ describe("findPendingPermissionId", () => {
   });
 });
 
+describe("findPendingInput", () => {
+  it("reports a permission and a question that wait at the same time", () => {
+    const turns = [turn([approval("card"), approval("ask", { kind: "question" })])];
+    expect(findPendingInput(turns)).toEqual({
+      permissionId: ApprovalId.make("card"),
+      questionId: ApprovalId.make("ask"),
+    });
+  });
+
+  it("reports nothing once every request is answered", () => {
+    const turns = [turn([approval("card", { status: "resolved" })])];
+    expect(findPendingInput(turns)).toEqual({ permissionId: null, questionId: null });
+  });
+});
+
 describe("isMostlyInView", () => {
   it("needs half of the card, or half of the viewport for a card taller than it", () => {
     expect(isMostlyInView({ height: 120, visibleHeight: 60 }, 600)).toBe(true);
@@ -74,33 +90,29 @@ describe("isMostlyInView", () => {
 });
 
 describe("scroll pill", () => {
-  const render = (visible: boolean, outOfView: boolean, announcedId: string | null) =>
+  const render = (visible: boolean, outOfView: boolean) =>
     renderToStaticMarkup(
-      <ScrollToEndButton
+      <ScrollPill
         visible={visible}
         onClick={() => undefined}
-        permission={{
-          outOfView,
-          announcedId: announcedId === null ? null : ApprovalId.make(announcedId),
-          reveal: () => undefined,
-        }}
+        permission={{ outOfView, reveal: () => undefined }}
       />,
     );
 
   it("asks for input in place of scrolling to the end, even when already at the end", () => {
-    const html = render(false, true, "first");
+    const html = render(false, true);
     expect(html).toContain("Input needed</span></span></button>");
     expect(html).not.toContain("Scroll to end");
   });
 
-  it("returns to Scroll to end once the card is visible, without a second announcement", () => {
-    const html = render(true, false, "first");
+  it("returns to Scroll to end once the card is visible", () => {
+    const html = render(true, false);
     expect(html).toContain("Scroll to end");
-    expect(html.match(/Input needed/g)).toHaveLength(1);
+    expect(html).not.toContain("Input needed");
   });
 
   it("stays out of the way when the reader is at the end and nothing is waiting", () => {
-    const html = render(false, false, null);
+    const html = render(false, false);
     expect(html).not.toContain("<button");
     expect(html).not.toContain("Input needed");
   });

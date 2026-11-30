@@ -1,20 +1,10 @@
-import type { ApprovalId } from "@scuttle/shared/ids";
 import type { ThreadTurn } from "@scuttle/contracts";
-import { type RefObject, useEffect, useState } from "react";
-import { isQuestionApproval } from "./questionModel.ts";
+import type { ApprovalId } from "@scuttle/shared/ids";
+import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { useThreadPanel } from "./panelContext.ts";
+import { findPendingPermissionId } from "./pendingInput.ts";
 
 const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1];
-
-export const findPendingPermissionId = (turns: ReadonlyArray<ThreadTurn>): ApprovalId | null => {
-  for (const turn of turns) {
-    if (turn.status !== "running") continue;
-    const match = turn.approvals.find(
-      (approval) => approval.status === "pending" && !isQuestionApproval(approval),
-    );
-    if (match !== undefined) return match.id;
-  }
-  return null;
-};
 
 export const isMostlyInView = (
   card: { readonly height: number; readonly visibleHeight: number },
@@ -26,7 +16,6 @@ const findCard = (root: HTMLElement | null, approvalId: ApprovalId): HTMLElement
 
 export interface PendingPermission {
   readonly outOfView: boolean;
-  readonly announcedId: ApprovalId | null;
   readonly reveal: () => void;
 }
 
@@ -35,11 +24,10 @@ export function usePendingPermission(
   turns: ReadonlyArray<ThreadTurn>,
   unpin: () => void,
 ): PendingPermission {
+  const { covered, announce, revealPermissionRef } = useThreadPanel();
   const approvalId = findPendingPermissionId(turns);
   const [hiddenId, setHiddenId] = useState<ApprovalId | null>(null);
-  const [announcedId, setAnnouncedId] = useState<ApprovalId | null>(null);
-  const outOfView = approvalId !== null && hiddenId === approvalId;
-  if (outOfView && announcedId !== approvalId) setAnnouncedId(approvalId);
+  const outOfView = approvalId !== null && (covered || hiddenId === approvalId);
 
   useEffect(() => {
     if (approvalId === null) return;
@@ -58,6 +46,7 @@ export function usePendingPermission(
           root.clientHeight,
         );
         setHiddenId(inView ? null : approvalId);
+        if (!inView) announce(approvalId);
       },
       { root, threshold: THRESHOLDS },
     );
@@ -66,7 +55,7 @@ export function usePendingPermission(
       observer.disconnect();
       setHiddenId(null);
     };
-  }, [approvalId, scrollRef]);
+  }, [approvalId, scrollRef, announce]);
 
   const reveal = () => {
     const card = approvalId === null ? null : findCard(scrollRef.current, approvalId);
@@ -76,5 +65,12 @@ export function usePendingPermission(
     card.focus({ preventScroll: true });
   };
 
-  return { outOfView, announcedId: approvalId === announcedId ? announcedId : null, reveal };
+  useLayoutEffect(() => {
+    revealPermissionRef.current = reveal;
+    return () => {
+      revealPermissionRef.current = null;
+    };
+  });
+
+  return { outOfView, reveal };
 }

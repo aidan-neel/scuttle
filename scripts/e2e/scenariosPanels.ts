@@ -21,6 +21,7 @@ import {
 const TOGGLE = 'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
 const TOOLTIP = "[data-tooltip-popup]";
 const STOP = '[aria-label="Stop running turn"]';
+const CLOSE = '[data-side-pane] aside:not([inert]) [aria-label="Close panel"]';
 
 const door = (name: string) => `header [aria-label="Side panels"] button[aria-label^=${js(name)}]`;
 
@@ -132,8 +133,8 @@ const doors: Scenario = {
     await page.press("d");
     await expectPanel(ctx, "D opens Changes while every panel is closed", "changes");
     check(
-      "The panel has no close button or surface menu of its own",
-      !(await page.exists('[aria-label="Close side panel"], [aria-label^="Switch surface"]')),
+      "A wide panel has no close button or surface menu of its own",
+      !(await page.exists('[aria-label="Close panel"], [aria-label^="Switch surface"]')),
     );
 
     await page.click(COMPOSER);
@@ -161,7 +162,7 @@ const narrowDoors: Scenario = {
     const { h, fx, page, check } = ctx;
     const { primaryThreadId, agentId } = await createAgent(h, fx, "Narrow Agent");
     await h.apiOk("POST", "/api/design/files", { name: "Board", threadId: primaryThreadId });
-    const id = await createThread(h, fx, "Narrow run [slow:40]");
+    const id = await createThread(h, fx, "Narrow run [slow:90]");
     await h.apiOk("POST", "/api/design/files", { name: "Board", threadId: id });
     await waitForRunning(h, id);
 
@@ -213,13 +214,31 @@ const narrowDoors: Scenario = {
     for (const name of ["Changes", "Pull request", "Browser", "Design"]) {
       await page.click(door(name));
       await Bun.sleep(700);
-      const box = asRecord(await page.eval(hitBox(STOP)), "stop");
-      check(`At 390 Stop is clickable while ${name} is open`, Number(box.width) >= 28, box);
       if (name !== "Browser") await ctx.shot(`open-${name.toLowerCase().replace(" ", "-")}`);
+      await page.click(CLOSE);
+      await expectPanel(ctx, `At 390 one tap on Close closes ${name}`, "closed");
+      const box = asRecord(await page.eval(hitBox(STOP)), "stop");
+      check(`At 390 that brings Stop back after ${name}`, Number(box.width) >= 28, box);
     }
+    await page.click(TOGGLE);
+    await expectPanel(ctx, "The toggle reopens the last panel at 390", "design");
     await checkTouchTarget(ctx, "At 390 the panel toggle is a 44px touch target", TOGGLE);
     await page.click(TOGGLE);
     await expectPanel(ctx, "The toggle closes the panel at 390", "closed");
+    for (const [width, height, layout] of [
+      [390, 1100, "stacked"],
+      [1440, 844, "wide"],
+    ] as const) {
+      await page.resize(width, height);
+      await Bun.sleep(400);
+      await page.click(door("Changes"));
+      await expectPanel(ctx, `Changes opens when ${layout}`, "changes");
+      const box = asRecord(await page.eval(hitBox(STOP)), "stop");
+      check(`Stop is clickable while a ${layout} panel is open`, Number(box.width) >= 28, box);
+      await ctx.shot(`stop-${layout}`);
+      await page.click(TOGGLE);
+      await expectPanel(ctx, `The toggle closes the ${layout} panel`, "closed");
+    }
 
     await page.eval(
       `document.querySelector('[style*="--desktop-controls-inset"]').style.setProperty("--desktop-controls-inset", "146px")`,
@@ -230,8 +249,14 @@ const narrowDoors: Scenario = {
     const right = Number(desktop.left) + Number(desktop.width);
     check("Doors stay clear of 146px of desktop window controls", right <= 768 - 146, desktop);
     await ctx.shot("desktop-controls");
-    await page.domClick(STOP);
+    await page.resize(390, 844);
+    await page.click(door("Changes"));
+    await expectPanel(ctx, "Changes opens at 390 again", "changes");
+    await page.click(CLOSE);
+    await expectPanel(ctx, "Close closes it", "closed");
+    await page.click(STOP);
     await waitForIdle(h, id);
+    check("The Stop that Close brought back stops the run", true);
   },
 };
 

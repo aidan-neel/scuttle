@@ -124,7 +124,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         <>
           <ThreadPanels
             thread={detail.thread}
-            turnCount={detail.turns.length}
+            turns={detail.turns}
             headerMenu={
               <AgentHeaderMenu
                 agent={agent}

@@ -35,7 +35,6 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
-import { usePendingPermission } from "@/components/thread/usePendingPermission.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
@@ -115,7 +114,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const pendingQuestion = findPendingQuestion(detail.turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
-  const permission = usePendingPermission(scrollRef, detail.turns, unpin);
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
@@ -263,10 +261,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             />
           </div>
         </div>
-        <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} permission={permission} />
+        <ScrollToEndButton
+          visible={!isAtBottom}
+          onClick={scrollToBottom}
+          scrollRef={scrollRef}
+          turns={detail.turns}
+          unpin={unpin}
+        />
       </motion.div>
 
-      <div className="shrink-0 px-4 pt-0 pb-6">
+      <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
         <div className="mx-auto w-full max-w-composer space-y-2">
           {status.location?.setupFailure != null && (
             <WorktreeSetupNotice

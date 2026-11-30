@@ -45,8 +45,8 @@ const initialState = (threadId: string, designWidth: number): SidePaneState => (
   designWidth,
 });
 
-export function useThreadSidePane(threadId: string) {
-  const sidebar = useThreadSidebar(threadId);
+export function useThreadSidePane(threadId: string, mayOpen: () => boolean) {
+  const sidebar = useThreadSidebar(threadId, mayOpen);
   const [state, setState] = useState(() => initialState(threadId, initialDesignWidth()));
   let current = state.threadId === threadId ? state : initialState(threadId, state.designWidth);
   if (sidebar.open !== current.previewSeen) {
@@ -73,7 +73,9 @@ export function useThreadSidePane(threadId: string) {
     threadId,
     preferredFileId: current.pane.kind === "design" ? current.pane.fileId : null,
     active: current.pane.kind === "design",
-    onNewFile: (file) => openDesign(file.id),
+    onNewFile: (file) => {
+      if (mayOpen()) openDesign(file.id);
+    },
   });
 
   const close = () => {

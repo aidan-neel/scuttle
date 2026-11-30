@@ -25,14 +25,18 @@ export const mergeLoadedTabs = (
   loaded: ReadonlyArray<PreviewTab>,
 ): SidebarState => ({ ...state, tabs: loaded.reduce(upsertPreviewTab, state.tabs) });
 
-export const applyPreviewUpdated = (state: SidebarState, tab: PreviewTab): SidebarState => {
+export const applyPreviewUpdated = (
+  state: SidebarState,
+  tab: PreviewTab,
+  mayOpen = true,
+): SidebarState => {
   const previous = state.tabs.find((existing) => existing.id === tab.id);
   const navigated = previous === undefined || previous.url !== tab.url;
   return {
     ...state,
     tabs: upsertPreviewTab(state.tabs, tab),
     selectedId: previous === undefined ? tab.id : state.selectedId,
-    open: state.open || navigated,
+    open: state.open || (navigated && mayOpen),
     surface: navigated ? "browser" : state.surface,
   };
 };

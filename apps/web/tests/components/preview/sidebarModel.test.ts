@@ -53,6 +53,13 @@ describe("sidebar preview events", () => {
     expect(next.selectedId).toBe("tab_a");
   });
 
+  it("adds the tab without opening the panel when it may not open", () => {
+    const next = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1), false);
+    expect(next.open).toBe(false);
+    expect(next.surface).toBe("browser");
+    expect(next.selectedId).toBe("tab_a");
+  });
+
   it("keeps the current surface when only the tab revision changes", () => {
     const opened = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1));
     const onChanges = showSurface(opened, "changes");

@@ -2,26 +2,25 @@ import {
   ArrowDown as ArrowDownIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
+import type { ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { easeOut, spring } from "@/lib/motion.ts";
-import type { PendingPermission } from "./usePendingPermission.ts";
+import { type PendingPermission, usePendingPermission } from "./usePendingPermission.ts";
 
-interface ScrollToEndButtonProps {
+interface ScrollPillProps {
   readonly visible: boolean;
   readonly onClick: () => void;
   readonly permission: PendingPermission;
 }
 
-export function ScrollToEndButton({ visible, onClick, permission }: ScrollToEndButtonProps) {
+export function ScrollPill({ visible, onClick, permission }: ScrollPillProps) {
   const still = useReducedMotion() === true;
 
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center">
-      <span role="status" className="sr-only">
-        {permission.announcedId !== null && <span key={permission.announcedId}>Input needed</span>}
-      </span>
       <AnimatePresence>
         {(visible || permission.outOfView) && (
           <motion.div
@@ -49,4 +48,23 @@ export function ScrollToEndButton({ visible, onClick, permission }: ScrollToEndB
       </AnimatePresence>
     </div>
   );
+}
+
+interface ScrollToEndButtonProps {
+  readonly visible: boolean;
+  readonly onClick: () => void;
+  readonly scrollRef: RefObject<HTMLDivElement | null>;
+  readonly turns: ReadonlyArray<ThreadTurn>;
+  readonly unpin: () => void;
+}
+
+export function ScrollToEndButton({
+  visible,
+  onClick,
+  scrollRef,
+  turns,
+  unpin,
+}: ScrollToEndButtonProps) {
+  const permission = usePendingPermission(scrollRef, turns, unpin);
+  return <ScrollPill visible={visible} onClick={onClick} permission={permission} />;
 }

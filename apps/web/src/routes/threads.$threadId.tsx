@@ -46,7 +46,6 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
-import { usePendingPermission } from "@/components/thread/usePendingPermission.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import {
   ConversationPageSkeleton,
@@ -174,7 +173,6 @@ function ThreadView({
 
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
-  const permission = usePendingPermission(scrollRef, detail.turns, unpin);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
     detail,
@@ -256,7 +254,7 @@ function ThreadView({
     <>
       <ThreadPanels
         thread={thread}
-        turnCount={detail.turns.length}
+        turns={detail.turns}
         onSendToThread={async (prompt) => {
           await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
         }}
@@ -298,11 +296,13 @@ function ThreadView({
           <ScrollToEndButton
             visible={!isAtBottom}
             onClick={scrollToBottom}
-            permission={permission}
+            scrollRef={scrollRef}
+            turns={detail.turns}
+            unpin={unpin}
           />
         </motion.div>
 
-        <div className="shrink-0 px-4 pt-0 pb-6">
+        <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
           <div className="mx-auto w-full max-w-composer space-y-2">
             {status.location?.setupFailure != null && (
               <WorktreeSetupNotice
