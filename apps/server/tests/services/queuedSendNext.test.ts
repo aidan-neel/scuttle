@@ -93,6 +93,24 @@ describe("Send next on a thread with no run", () => {
     expect(run.sentPrompts()).toEqual(["First", "Newer", "One"]);
   });
 
+  it("does not start a second run when a new message finishes preparing after it starts", async () => {
+    const run = await erroredRunWithQueue("One");
+    await run.setEnabled(true);
+    const release = run.holdNextPreparation();
+    const before = run.preparations();
+    const sending = run.send("Newer");
+    await waitUntil(() => run.preparations() > before);
+    run.holdRuns();
+    expect((await run.sendNext(run.queuedId("One"))).kind).toBe("started");
+    await waitUntil(() => run.runCount() === 2);
+    release();
+    expect((await sending).kind).toBe("steered");
+    expect(run.runCount()).toBe(2);
+    run.finishRun();
+    await waitUntil(() => run.runCount() === 3 && run.status()?.kind === "idle");
+    expect(run.sentPrompts()).toEqual(["First", "One", "Newer"]);
+  });
+
   it("starts a message once when Send next is pressed twice", async () => {
     const run = await erroredRunWithQueue("One");
     await run.setEnabled(true);

@@ -245,16 +245,23 @@ const make = Effect.gen(function* () {
       if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     }
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    const prepared = activeRuns.has(threadId)
+      ? existing
+      : yield* applyPendingThreadLocation(
+          locationDeps,
+          readThreadById(db, threadId) ?? existing,
+        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+    // Checked after the preparation, because a run can start while it waits.
     if (activeRuns.has(threadId)) {
       const outcome = dispatchMidRunTurn({
         db,
         eventBus,
         activeRuns,
         pendingApprovals,
-        existing,
+        existing: prepared,
         turnInput: input,
         origin,
-        startSteeringTurn: steeringTurnStarter(existing, providerConfig),
+        startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
       });
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
@@ -263,10 +270,6 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
-    const prepared = yield* applyPendingThreadLocation(
-      locationDeps,
-      readThreadById(db, threadId) ?? existing,
-    ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
     const turn = startPreparedTurn({
       db,
       eventBus,
