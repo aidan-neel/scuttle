@@ -67,14 +67,14 @@ describe("buildCrewLifecycleLines", () => {
       delegation("c", { key: "SCUT-44", status: "running" }),
     ]);
     expect(lines).toHaveLength(2);
-    const [done, running] = lines;
+    const [done, started] = lines;
     expect(done?.members.map((m) => m.label)).toEqual(["SCUT-41", "SCUT-43"]);
     expect(done?.verb).toBe("finished");
     expect(done === undefined ? "" : describeCrewLine(done)).toBe(
       "finished · worked for 1m 20s · 1 failed",
     );
-    expect(running?.verb).toBe("running");
-    expect(running === undefined ? "" : describeCrewLine(running)).toBe("running");
+    expect(started?.verb).toBe("started");
+    expect(started === undefined ? "" : describeCrewLine(started)).toBe("started");
   });
 
   test("uses failed or canceled when every member ended that way", () => {
@@ -83,6 +83,17 @@ describe("buildCrewLifecycleLines", () => {
     expect(failed[0]?.failedCount).toBe(0);
     const canceled = buildCrewLifecycleLines([delegation("a", { status: "canceled" })]);
     expect(canceled[0]?.verb).toBe("canceled");
+  });
+
+  test("counts canceled members in a mixed line instead of calling them finished", () => {
+    const [line] = buildCrewLifecycleLines([
+      delegation("a", { status: "completed" }),
+      delegation("b", { status: "failed" }),
+      delegation("c", { status: "canceled" }),
+    ]);
+    expect(line === undefined ? "" : describeCrewLine(line)).toBe(
+      "finished · 1 failed · 1 canceled",
+    );
   });
 
   test("returns nothing for an empty crew", () => {

@@ -6,7 +6,7 @@ export type AgentActivityStatus =
   | { readonly kind: "error" }
   | { readonly kind: "idle" };
 
-const isDelegationActive = (delegation: AgentDelegation): boolean =>
+export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">): boolean =>
   delegation.status === "running" || delegation.status === "waiting_parent";
 
 export const countActiveDelegations = (

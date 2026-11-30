@@ -10,6 +10,7 @@ import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
 import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
 import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
+import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
 import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
 import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
@@ -20,6 +21,7 @@ import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
+import { WAITING_SCENARIOS } from "./scenariosWaiting.ts";
 import { WORKTREE_SCENARIOS } from "./scenariosWorktree.ts";
 
 export const SCENARIOS: ReadonlyArray<Scenario> = [
@@ -45,6 +47,8 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...PANEL_LAYOUT_SCENARIOS,
   ...RUN_STATE_SCENARIOS,
   ...SETTINGS_RETURN_SCENARIOS,
+  ...WAITING_SCENARIOS,
+  ...KEY_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

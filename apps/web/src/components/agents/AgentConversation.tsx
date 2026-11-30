@@ -35,7 +35,13 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
+import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import {
+  useWaitingOn,
+  WaitingAnnouncement,
+  WaitingLine,
+} from "@/components/thread/WaitingLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { easeOut } from "@/lib/motion.ts";
@@ -98,6 +104,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     });
   };
 
+  const waiting = useWaitingOn(thread, detail.turns);
   const crewByTurn = groupDelegationsByTurn(
     turns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
@@ -193,73 +200,81 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
-          <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
-            <header className="flex flex-col items-center pt-2 pb-7 text-center">
-              <Identicon
-                name={agent.name}
-                style={agent.identiconStyle}
-                size="xl"
-                className="size-16 rounded-dialog"
-              />
-              <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                {agent.name}
-              </h2>
-              <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                <button
-                  type="button"
-                  onClick={onViewAgent}
-                  className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
-                >
-                  View Agent
-                </button>
-                {detail.turns.length === 0 && !isRunning && (
+          <BareKeyProjectContext value={thread.projectId}>
+            <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
+              <header className="flex flex-col items-center pt-2 pb-7 text-center">
+                <Identicon
+                  name={agent.name}
+                  style={agent.identiconStyle}
+                  size="xl"
+                  className="size-16 rounded-dialog"
+                />
+                <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
+                  {agent.name}
+                </h2>
+                <div className="mt-2 flex items-center justify-center gap-4 text-label">
                   <button
                     type="button"
-                    disabled={introTask.busy !== null}
-                    onClick={() =>
-                      void introTask.run(
-                        "intro",
-                        () => startAgentSetup(agent.id),
-                        "Could not start introduction.",
-                      )
-                    }
-                    className="inline-flex cursor-pointer items-center gap-1.5 text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
+                    onClick={onViewAgent}
+                    className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
                   >
-                    {introTask.busy !== null && (
-                      <DotSpinner variant="working" label="Starting introduction" />
-                    )}
-                    Introduce
+                    View Agent
                   </button>
+                  {detail.turns.length === 0 && !isRunning && (
+                    <button
+                      type="button"
+                      disabled={introTask.busy !== null}
+                      onClick={() =>
+                        void introTask.run(
+                          "intro",
+                          () => startAgentSetup(agent.id),
+                          "Could not start introduction.",
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1.5 text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
+                    >
+                      {introTask.busy !== null && (
+                        <DotSpinner variant="working" label="Starting introduction" />
+                      )}
+                      Introduce
+                    </button>
+                  )}
+                </div>
+                {introTask.error !== null && (
+                  <p role="alert" className="mt-2 text-label text-danger">
+                    {introTask.error}
+                  </p>
                 )}
-              </div>
-              {introTask.error !== null && (
-                <p role="alert" className="mt-2 text-label text-danger">
-                  {introTask.error}
-                </p>
-              )}
-            </header>
+              </header>
 
-            <ThreadTurnList
-              turns={turns}
-              allTurns={detail.turns}
-              threadId={thread.id}
-              scrollRef={scrollRef}
-              visibleStart={visibleStart}
-              anchoredTurnId={anchoredTurnId}
-              anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-              onLoadEarlier={handleLoadEarlier}
-              checkpoints={detail.checkpoints}
-              visualizations={detail.visualizations}
-              onRewind={isRunning ? undefined : rewind.requestRewind}
-              renderAfterTurn={(turnId) => {
-                const crew = crewByTurn.get(turnId);
-                return crew === undefined ? null : (
-                  <CrewLifecycleLines delegations={crew} className="pt-1" />
-                );
-              }}
-              onRespondApproval={respondApproval}
-            />
-          </div>
+              <ThreadTurnList
+                turns={turns}
+                allTurns={detail.turns}
+                threadId={thread.id}
+                scrollRef={scrollRef}
+                visibleStart={visibleStart}
+                anchoredTurnId={anchoredTurnId}
+                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                onLoadEarlier={handleLoadEarlier}
+                checkpoints={detail.checkpoints}
+                visualizations={detail.visualizations}
+                onRewind={isRunning ? undefined : rewind.requestRewind}
+                renderAfterTurn={(turnId) => {
+                  const crew = crewByTurn.get(turnId);
+                  return crew === undefined ? null : (
+                    <CrewLifecycleLines
+                      delegations={crew}
+                      hideActive={waiting !== null}
+                      className="pt-1"
+                    />
+                  );
+                }}
+                endContent={waiting !== null && <WaitingLine waiting={waiting} />}
+                onRespondApproval={respondApproval}
+              />
+              <WaitingAnnouncement key={thread.id} waiting={waiting} />
+            </div>
+          </BareKeyProjectContext>
         </div>
         <ScrollToEndButton
           visible={!isAtBottom}

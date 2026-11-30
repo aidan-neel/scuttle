@@ -17,6 +17,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { markdownToPlainText } from "@/lib/plainText.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -35,6 +36,7 @@ const STATUS_META: Record<SubagentStatus, { readonly label: string; readonly dot
   idle: { label: "Idle", dot: "bg-fg-faint" },
 };
 
+const GLYPH_SIZE = "size-[0.8125rem]";
 const MAX_NESTED_ROWS = 3;
 
 const isRunningStatus = (status: SubagentStatus) =>
@@ -66,9 +68,11 @@ function MetaItem({ icon, children }: { readonly icon: ReactNode; readonly child
 export function SubagentInlineLink({
   threadId,
   label,
+  glyph = "status",
 }: {
   readonly threadId: string;
   readonly label?: ReactNode;
+  readonly glyph?: "status" | "none";
 }) {
   const navigate = useNavigate();
   const threads = useWorkspaceSelector((s) => s.threads);
@@ -120,7 +124,16 @@ export function SubagentInlineLink({
   };
   const trigger = (
     <a href={`/threads/${threadId}`} onClick={go} className={cn(LINK_CLASS, "font-medium")}>
-      <Icon icon={CircleIcon} className={cn(INLINE_ICON_CLASS, "size-[0.8125rem] text-fg-muted")} />
+      {glyph === "status" &&
+        (source !== undefined && isDelegationActive(source) ? (
+          <DotSpinner
+            variant="working"
+            label={STATUS_META[source.status].label}
+            className={cn(INLINE_ICON_CLASS, GLYPH_SIZE)}
+          />
+        ) : (
+          <Icon icon={CircleIcon} className={cn(INLINE_ICON_CLASS, GLYPH_SIZE, "text-fg-muted")} />
+        ))}
       {label ?? key}
     </a>
   );

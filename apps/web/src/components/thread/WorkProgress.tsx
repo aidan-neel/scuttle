@@ -54,12 +54,6 @@ export const formatElapsedTokens = (ms: number): ReadonlyArray<ElapsedToken> => 
   return tokens;
 };
 
-export const isTurnWorking = (turn: ThreadTurn): boolean => {
-  if (turn.status !== "running") return false;
-  if (turn.activities.some((activity) => activity.status === "running")) return true;
-  return turn.assistantMessage.trim().length === 0;
-};
-
 export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
   if (turn.status !== "running") return null;
   const pendingApproval = turn.approvals.find((approval) => approval.status === "pending");
@@ -242,7 +236,6 @@ function TraceStep({
 
 export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const running = turn.status === "running";
-  const working = isTurnWorking(turn);
   const nowMs = useLiveNow(running, turn.startedAt);
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -271,7 +264,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           )}
         >
           <span className="shrink-0">
-            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={working} />
+            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={running} />
           </span>
         </button>
       </div>
@@ -291,7 +284,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
                     <TraceStep
                       key={step.id}
                       step={step}
-                      live={working && step.status === "running"}
+                      live={running && step.status === "running"}
                       nowMs={nowMs}
                     />
                   ))}

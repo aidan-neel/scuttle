@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
+import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
@@ -36,6 +37,7 @@ interface ThreadTurnViewProps {
 }
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
+const USER_TEXT = { userPlainText: true };
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -125,7 +127,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 data-user-bubble=""
                 className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words"
               >
-                {turn.userMessage}
+                {renderEntityText(turn.userMessage, turn.id, USER_TEXT)}
               </div>
             )}
           </div>
