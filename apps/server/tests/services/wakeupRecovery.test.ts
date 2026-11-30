@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { PARTIAL_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import type { AgentDelegation } from "@scuttle/contracts";
+import {
+  DELEGATION_WAKEUP_PROMPT,
+  PARTIAL_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { listOwedWakeups } from "../../src/services/agent/owedWakeupStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
@@ -96,6 +100,29 @@ describe("a wakeup that is stopped or interrupted", () => {
     await until(() => listOwedWakeups(crew.db).length === 0);
   });
 
+  it("still sends the final one after the user stops their own turn that held it", async () => {
+    for (const title of ["One", "Two"]) await crew.delegate(title);
+    crew.finish("One");
+    await settledWakeups(1);
+    const release = crew.holdTurns();
+    await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "Busy" }));
+    await cancel("Two");
+    await Bun.sleep(QUIET_MS);
+    await stopCaptain();
+    release();
+    await settledWakeups(2);
+  });
+
+  it("is sent even when it cannot be recorded for a restart", async () => {
+    await crew.delegate("One");
+    crew.db.exec(
+      "CREATE TRIGGER fail_owed BEFORE INSERT ON owed_wakeups BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END",
+    );
+    crew.finish("One");
+    await settledWakeups(1);
+    expect(crew.workers()[0]?.status).toBe("completed");
+  });
+
   it("is sent even when the rest of its worker's settlement cannot be saved", async () => {
     await crew.delegate("One");
     crew.db.exec(
@@ -104,5 +131,64 @@ describe("a wakeup that is stopped or interrupted", () => {
     crew.finish("One");
     await settledWakeups(1);
     expect(crew.workers()[0]?.status).toBe("completed");
+  });
+});
+
+describe("a worker with its own workers, once the question it is answering is dropped", () => {
+  let crew: CrewHarness;
+  let lead: AgentDelegation;
+  beforeEach(async () => {
+    crew = await makeCrewHarness();
+    lead = await crew.delegate("Lead");
+  });
+  afterEach(() => crew.dispose());
+
+  const delegateFromLead = (title: string) =>
+    crew.run(
+      crew.agents.delegateFromThread(lead.childThreadId, {
+        role: "small",
+        kind: "task",
+        title,
+        brief: title,
+        runtime: "local",
+      }),
+    );
+  const leadTurns = () => crew.turns(lead.childThreadId);
+  const leadWakeups = () => crew.wakeups(lead.childThreadId);
+  const leadIs = (status: AgentDelegation["status"]) =>
+    until(() => crew.workers()[0]?.status === status);
+  const cancelWhileAsking = async (asker: AgentDelegation) => {
+    const release = crew.holdTurns();
+    const asking = crew
+      .run(crew.agents.askParentByDelegation(asker.id, { question: "Which branch?" }))
+      .catch(() => undefined);
+    await until(async () => (await leadTurns()).at(-1)?.origin === "bounce");
+    await crew.run(crew.agents.cancelDelegationById(asker.id));
+    await Bun.sleep(QUIET_MS);
+    release();
+    await asking;
+  };
+
+  it("still gets its final wakeup and then completes", async () => {
+    await delegateFromLead("A");
+    const asker = await delegateFromLead("B");
+    crew.finish("Lead");
+    crew.finish("A");
+    await until(async () => (await leadWakeups()).some((turn) => turn.status === "completed"));
+    await cancelWhileAsking(asker);
+    await leadIs("completed");
+    expect((await leadWakeups()).map((turn) => turn.userMessage)).toEqual([
+      PARTIAL_WAKEUP_PROMPT,
+      DELEGATION_WAKEUP_PROMPT,
+    ]);
+  });
+
+  it("completes with its own report when nothing is left to wake it for", async () => {
+    const asker = await delegateFromLead("B");
+    crew.finish("Lead");
+    await until(async () => (await leadTurns())[0]?.status === "completed");
+    await cancelWhileAsking(asker);
+    await leadIs("completed");
+    expect(crew.workers()[0]?.resultSummary).toBe("Lead report");
   });
 });

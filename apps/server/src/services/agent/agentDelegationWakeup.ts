@@ -4,6 +4,7 @@ import type { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
+import { readLatestTurnPrompt } from "../turnQueries.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
@@ -90,7 +91,9 @@ export const makeDelegationWakeup = (deps: {
     return (
       awaitsFinalWakeup(db, parentThreadId) &&
       !hasActiveDelegations(db, parentThreadId) &&
-      hasUnnotifiedCancel(db, owner)
+      (hasUnnotifiedCancel(db, owner) ||
+        // The last worker settled while this wakeup was starting, so its result was already in it.
+        readLatestTurnPrompt(db, parentThreadId) === PARTIAL_WAKEUP_PROMPT)
     );
   };
 
@@ -135,7 +138,16 @@ export const makeDelegationWakeup = (deps: {
   const schedule = (parentThreadId: ThreadId) => {
     if (disposed) return;
     startTimer(parentThreadId);
-    oweWakeup(db, parentThreadId);
+    try {
+      oweWakeup(db, parentThreadId);
+    } catch (error) {
+      Effect.runFork(
+        Effect.logWarning(
+          `The wakeup for thread ${parentThreadId} is lost if the server stops before it is sent.`,
+          error,
+        ),
+      );
+    }
   };
 
   const settledWithoutWakeup = (parentThreadId: ThreadId) => {
@@ -191,11 +203,10 @@ export const makeDelegationWakeup = (deps: {
     );
   };
 
-  // A message that replaces the turn leaves the thread running. Scuttle itself stops the turn that
-  // answers a worker's question once nobody waits for the answer.
-  const wasStopped = (turn: ThreadTurn): boolean =>
+  // A message that replaces the wakeup leaves the thread running.
+  const isStoppedWakeup = (turn: ThreadTurn): boolean =>
     turn.status === "interrupted" &&
-    turn.origin !== "bounce" &&
+    isWakeup(turn) &&
     readThreadById(db, turn.threadId)?.status.kind === "idle";
 
   return {
@@ -208,9 +219,9 @@ export const makeDelegationWakeup = (deps: {
       const { threadId, status } = turn;
       const wasDeferred = deferred.delete(threadId);
       // The user's answer to a wakeup can be to stop it, so nothing sends it again.
-      if (wasStopped(turn)) {
+      if (isStoppedWakeup(turn)) {
         forget(threadId);
-        if (isWakeup(turn)) return cancelTimer(threadId);
+        return cancelTimer(threadId);
       }
       if (disposed || (!wasDeferred && status !== "completed")) return;
       if (!hasNews(threadId)) return forget(threadId);

@@ -125,7 +125,11 @@ export const makeAgentDelegationOps = (deps: {
       return;
     }
     wakeup.parentTurnSettled(turn);
-    if (bounceOps.handlePrimaryOrParentTurnSettled(turn)) return;
+    const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
+    if (answersWorker || turn.origin === "bounce") {
+      if (!wakeup.awaitsWorkers(turn.threadId)) settleWaitingWorker(turn.threadId);
+      return;
+    }
     const delegation = readActiveDelegationByChildThread(db, turn.threadId);
     if (!delegation) {
       recordAgentReply(db, eventBus, turn);

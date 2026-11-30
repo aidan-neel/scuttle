@@ -79,6 +79,13 @@ const parentTurn = (status: "completed" | "failed" | "interrupted"): ThreadTurn 
   approvals: [],
 });
 
+const startTurn = (db: Database, prompt: string) =>
+  db.run(
+    `INSERT INTO turns (id, thread_id, seq, origin, user_message, status, started_at, model_selection_json)
+     SELECT 'turn-' || COUNT(*), 'parent', COUNT(*), 'system', ?, 'running', '2026-11-29T00:00:00Z', '{}' FROM turns`,
+    [prompt],
+  );
+
 const makeDeliveringCoordinator = (db: Database, delivered: Promise<void> = Promise.resolve()) => {
   const sent: string[] = [];
   const wakeup = makeDelegationWakeup({
@@ -189,6 +196,32 @@ describe("delegation wakeup coordinator", () => {
     await Bun.sleep(10);
     wakeup.parentTurnSettled(parentTurn("failed"));
     await until(() => sent.length === 2);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it("still sends the final wakeup when a partial one already carried the last result", async () => {
+    const db = makeParentWithResult();
+    addRunningWorker(db);
+    const gate = Promise.withResolvers<void>();
+    const { wakeup, sent } = makeDeliveringCoordinator(db, gate.promise);
+    wakeup.delegationLeftActive(parent);
+    await until(() => sent.length === 1);
+    db.run("UPDATE agent_delegations SET status = 'completed', completed_at = created_at");
+    wakeup.delegationLeftActive(parent);
+    startTurn(db, PARTIAL_WAKEUP_PROMPT);
+    gate.resolve();
+    await Bun.sleep(40);
+    db.run("UPDATE agent_delegations SET parent_notified_at = created_at");
+    db.run("UPDATE turns SET status = 'completed'");
+    wakeup.parentTurnSettled({ ...parentTurn("completed"), userMessage: PARTIAL_WAKEUP_PROMPT });
+    await until(() => sent.length === 2);
+    startTurn(db, DELEGATION_WAKEUP_PROMPT);
+    db.run("UPDATE turns SET status = 'completed'");
+    wakeup.parentTurnSettled(parentTurn("completed"));
+    await Bun.sleep(40);
+    expect(sent).toEqual([PARTIAL_WAKEUP_PROMPT, DELEGATION_WAKEUP_PROMPT]);
+    expect(listOwedWakeups(db)).toEqual([]);
     wakeup.dispose();
     db.close();
   });
