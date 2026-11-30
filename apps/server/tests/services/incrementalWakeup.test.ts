@@ -136,6 +136,15 @@ describe("waking a coordinator as its workers settle", () => {
     expect(carries(wakeupPrompts()[1])).toEqual(["seat-a", "seat-b"]);
   });
 
+  it("reports a panel of more than ten seats in one wakeup", async () => {
+    const seats = Array.from({ length: 12 }, (_, i) => `seat-${i + 10}`);
+    await panel(seats);
+    for (const name of seats) crew.finish(name);
+    await settledWakeups(1);
+    await Bun.sleep(QUIET_MS);
+    expect(wakeupPrompts().map(carries)).toEqual([seats]);
+  });
+
   it("keeps a held seat's result out of the user's own turns", async () => {
     await panel(["seat-a", "seat-b"]);
     crew.finish("seat-a");

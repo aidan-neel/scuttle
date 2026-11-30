@@ -310,31 +310,36 @@ export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {
 const AGENT_LEVEL =
   "agent_id = ? AND parent_thread_id NOT IN (SELECT w.child_thread_id FROM agent_delegations w WHERE w.agent_id = agent_delegations.agent_id)";
 
+const PARENT_LEVEL = "parent_thread_id = ?";
+
 // A result is due once its worker, and every worker in its batch, has left active.
 const DUE_RESULT = `status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL AND NOT EXISTS (
   SELECT 1 FROM agent_delegations b
   WHERE b.batch_id = agent_delegations.batch_id AND b.status IN ('running', 'waiting_parent'))`;
 
+// A batch reports as a whole, so the limit counts it by its first result and then takes the rest.
+const listDueResults = (db: Database, scope: string, id: string): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(
+    db,
+    `WITH due AS (SELECT * FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT}),
+          first AS (SELECT id, batch_id FROM due ORDER BY completed_at ASC, created_at ASC LIMIT 10)
+     SELECT * FROM due
+     WHERE id IN (SELECT id FROM first) OR batch_id IN (SELECT batch_id FROM first)
+     ORDER BY completed_at ASC, created_at ASC`,
+    id,
+  );
+
 export const listUnnotifiedSettledDelegations = (
   db: Database,
   agentId: string,
-): ReadonlyArray<AgentDelegation> =>
-  queryDelegations(
-    db,
-    `SELECT * FROM agent_delegations WHERE ${AGENT_LEVEL} AND ${DUE_RESULT} ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
-    agentId,
-  );
+): ReadonlyArray<AgentDelegation> => listDueResults(db, AGENT_LEVEL, agentId);
 
 export const listUnnotifiedSettledDelegationsByParentThread = (
   db: Database,
   parentThreadId: string,
 ): ReadonlyArray<AgentDelegation> => {
   ensureDelegationSchema(db);
-  return queryDelegations(
-    db,
-    `SELECT * FROM agent_delegations WHERE parent_thread_id = ? AND ${DUE_RESULT} ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
-    parentThreadId,
-  );
+  return listDueResults(db, PARENT_LEVEL, parentThreadId);
 };
 
 export interface SeenResult {
@@ -374,9 +379,7 @@ export const hasUnnotifiedResults = (
   owner: { readonly agentId: string } | { readonly parentThreadId: string },
 ): boolean => {
   const [scope, id] =
-    "agentId" in owner
-      ? [AGENT_LEVEL, owner.agentId]
-      : ["parent_thread_id = ?", owner.parentThreadId];
+    "agentId" in owner ? [AGENT_LEVEL, owner.agentId] : [PARENT_LEVEL, owner.parentThreadId];
   return rowExists(
     db,
     `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT} AND (status != 'canceled' OR interrupted_at IS NOT NULL) LIMIT 1`,
