@@ -15,6 +15,7 @@ import {
 } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { parseAssistantAttachments } from "./assistantAttachments.ts";
 import { lookupEnum, parseModelSelection, parseTurnUsage, safeJsonParse } from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
 
@@ -35,6 +36,7 @@ export interface TurnRow {
   readonly duration_ms: number | null;
   readonly cost_usd: number;
   readonly usage_json?: string | null;
+  readonly assistant_attachments_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
 }
@@ -157,6 +159,7 @@ export const rowToTurn = (
     preparsedModelSelection ??
     parseModelSelection(row.model_selection_json, fallbackModelSelection);
   const usage = parseTurnUsage(row.usage_json);
+  const assistantAttachments = parseAssistantAttachments(row.assistant_attachments_json);
   return {
     id: TurnId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
@@ -173,6 +176,7 @@ export const rowToTurn = (
     ...(usage !== undefined ? { usage } : {}),
     ...(row.error ? { error: row.error } : {}),
     modelSelection,
+    ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     activities,
     approvals,
   };

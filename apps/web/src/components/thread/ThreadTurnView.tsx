@@ -1,5 +1,6 @@
 import { Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
+  AssistantAttachment,
   RespondApprovalInput,
   ThreadCheckpoint,
   ThreadTurn,
@@ -11,11 +12,9 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import {
-  type ImageAttachment,
-  ImageAttachmentList,
-  isImageAttachment,
-} from "./ImageAttachments.tsx";
+import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
+import { unembeddedAttachments } from "./markdownImages.ts";
+import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -29,13 +28,14 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly afterContent?: ReactNode;
-  readonly onPreviewAttachment: (attachment: ImageAttachment, src: string | undefined) => void;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
     input: RespondApprovalInput,
   ) => Promise<void>;
 }
+
+const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -51,6 +51,9 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
   );
 }
 
+const peerAuthor = (message: string): string | undefined =>
+  /^\[Peer message from ([^\]\n]+)\]:/.exec(message)?.[1];
+
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
@@ -61,10 +64,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   afterContent = null,
-  onPreviewAttachment,
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
+  const sentImages = unembeddedAttachments(
+    turn.assistantMessage,
+    turn.assistantAttachments ?? NO_SENT_IMAGES,
+  );
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
@@ -88,16 +94,15 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <p className="mb-2 text-center text-meta text-fg-faint tabular-nums">{clockTime}</p>
         )
       ) : (
-        <div className="mb-6 flex flex-col items-end gap-1.5">
+        <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
           {turn.origin === "agent" && (
             <p className="text-meta text-fg-muted">
-              From {agentPromptAuthor ?? "the parent agent"}
+              From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
             </p>
           )}
           {imageAttachments.length > 0 && (
             <ImageAttachmentList
               attachments={imageAttachments}
-              onPreview={onPreviewAttachment}
               className="max-w-[78%] justify-end"
             />
           )}
@@ -115,9 +120,14 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            <div className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words">
-              {turn.userMessage}
-            </div>
+            {turn.userMessage.length > 0 && (
+              <div
+                data-user-bubble=""
+                className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words"
+              >
+                {turn.userMessage}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -135,11 +145,18 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           />
         ))}
 
-        {turn.assistantMessage.trim().length > 0 && (
-          <div>
-            <MarkdownView content={turn.assistantMessage} streaming={streaming} />
-          </div>
-        )}
+        <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
+          {turn.assistantMessage.trim().length > 0 && (
+            <div>
+              <MarkdownView content={turn.assistantMessage} streaming={streaming} />
+            </div>
+          )}
+          {sentImages.length > 0 && (
+            <div data-sent-images="">
+              <AttachmentGallery attachments={sentImages} />
+            </div>
+          )}
+        </ImageGalleryProvider>
 
         {visualizations.map((viz) => (
           <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />

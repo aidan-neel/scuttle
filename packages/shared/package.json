@@ -12,6 +12,10 @@
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"
     },
+    "./markdownTokens": {
+      "types": "./src/markdownTokens.ts",
+      "default": "./src/markdownTokens.ts"
+    },
     "./speech": {
       "types": "./src/speech.ts",
       "default": "./src/speech.ts"

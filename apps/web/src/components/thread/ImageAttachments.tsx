@@ -1,19 +1,12 @@
-import { Dialog } from "@base-ui/react/dialog";
-import { Image as ImageIcon, X as XIcon } from "@mynaui/icons-react";
+import { Image as ImageIcon } from "@mynaui/icons-react";
 import type { ThreadAttachment } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
-import {
-  attachmentUrl,
-  formatByteSize,
-  getCachedAttachmentBaseUrl,
-  resolveAttachmentBaseUrl,
-} from "@/components/home/composerEmbeds.ts";
-import { Button } from "@/components/ui/Button.tsx";
-import { DialogShell } from "@/components/ui/DialogShell.tsx";
+import { useState } from "react";
+import { formatByteSize } from "@/components/home/composerEmbeds.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils.ts";
+import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
+import { uploadedToImage } from "./markdownImages.ts";
+import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
 export type ImageAttachment = ThreadAttachment & { readonly id: string };
 
@@ -63,123 +56,37 @@ function ImageThumbnail({
   );
 }
 
-export function ImageAttachmentLightbox({
-  open,
-  attachment,
-  src,
-  onClose,
-}: {
-  readonly open?: boolean;
-  readonly attachment: ImageAttachment | null;
-  readonly src: string | undefined;
-  readonly onClose: () => void;
-}) {
-  const meta = attachment
-    ? [
-        attachment.mimeType,
-        attachment.sizeBytes !== undefined ? formatByteSize(attachment.sizeBytes) : undefined,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : "";
-
-  return (
-    <DialogShell
-      open={open ?? attachment !== null}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(52rem,calc(100vw-2rem))]"
-    >
-      {attachment && (
-        <>
-          <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
-            <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-            <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
-              {attachment.name}
-            </Dialog.Title>
-            {meta.length > 0 && (
-              <Dialog.Description className="shrink-0 truncate text-meta text-fg-muted tabular-nums">
-                {meta}
-              </Dialog.Description>
-            )}
-            <span className="flex-1" />
-            <Dialog.Close
-              aria-label="Close preview"
-              render={<Button type="button" variant="ghost" size="icon" />}
-            >
-              <Icon icon={XIcon} />
-            </Dialog.Close>
-          </header>
-          <div className="flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
-            <Skeleton loading={src === null} label="Loading image">
-              {src ? (
-                <img
-                  src={src}
-                  alt={attachment.name}
-                  className="max-h-[min(75dvh,48rem)] max-w-full rounded-row object-contain"
-                />
-              ) : (
-                <div>
-                  <span skullet-own="" hidden />
-                  <div
-                    skullet-block=""
-                    className="h-[min(50dvh,24rem)] w-[min(70vw,36rem)] rounded-row"
-                  />
-                </div>
-              )}
-            </Skeleton>
-          </div>
-          <footer className="flex h-12 shrink-0 items-center justify-end border-t border-dialog-line px-3">
-            <Button type="button" variant="secondary" size="md" onClick={onClose}>
-              Done
-            </Button>
-          </footer>
-        </>
-      )}
-    </DialogShell>
-  );
-}
-
+/** Thumbnails of uploaded images, with one lightbox that pages through them. */
 export function ImageAttachmentList({
   attachments,
-  onPreview,
   className,
 }: {
   readonly attachments: ReadonlyArray<ImageAttachment>;
-  readonly onPreview: (attachment: ImageAttachment, src: string | undefined) => void;
   readonly className?: string;
 }) {
-  const isDesktop = getDesktopBridge() !== null;
-  const [desktopBaseUrl, setDesktopBaseUrl] = useState<string | undefined>(
-    getCachedAttachmentBaseUrl,
-  );
-  const needsDesktopUrl = isDesktop && desktopBaseUrl === undefined;
-
-  useEffect(() => {
-    if (!needsDesktopUrl) return;
-    let active = true;
-    void resolveAttachmentBaseUrl().then((url) => {
-      if (active && url !== undefined) setDesktopBaseUrl(url);
-    });
-    return () => {
-      active = false;
-    };
-  }, [needsDesktopUrl]);
+  const srcFor = useAttachmentSrc(attachments.length > 0);
+  const [preview, setPreview] = useState<{ readonly index: number | null } | null>(null);
 
   return (
-    <div className={cn("flex flex-wrap gap-2", className)}>
-      {attachments.map((attachment) => {
-        const src = needsDesktopUrl ? undefined : attachmentUrl(attachment.id, desktopBaseUrl);
-        return (
+    <>
+      <div className={cn("flex flex-wrap gap-2", className)}>
+        {attachments.map((attachment, index) => (
           <ImageThumbnail
             key={attachment.id}
             attachment={attachment}
-            src={src}
-            onPreview={() => onPreview(attachment, src)}
+            src={srcFor(attachment.id)}
+            onPreview={() => setPreview({ index })}
           />
-        );
-      })}
-    </div>
+        ))}
+      </div>
+      {preview !== null && (
+        <ImageGalleryLightbox
+          images={attachments.map(uploadedToImage)}
+          index={preview.index}
+          onIndexChange={(index) => setPreview({ index })}
+          onClose={() => setPreview({ index: null })}
+        />
+      )}
+    </>
   );
 }

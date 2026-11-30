@@ -36,7 +36,7 @@ export const makeDelegationPolicy = (
   // A per-turn model switch updates the thread but not its agent, so the thread wins.
   const parentSelection = parent ?? input.agent?.modelSelection ?? input.fallbackSelection;
   const parentKind = parentSelection ? controllerProviderKind(db, parentSelection) : undefined;
-  // A worker delegates on its agent's thread, so both must be Antigravity.
+  // The running session and the delegating thread must both be Antigravity.
   const controllerKind =
     input.callerProviderKind !== undefined && input.callerProviderKind !== "antigravity"
       ? (input.callerProviderKind ?? undefined)
@@ -53,7 +53,14 @@ export const makeDelegationPolicy = (
     rank: (snapshots: ReadonlyArray<ProviderSnapshot>) =>
       antigravityLast(snapshots, controllerKind),
     fallback: (snapshots: ReadonlyArray<ProviderSnapshot>): ModelSelection => {
-      for (const selection of [input.agent?.modelSelection, input.fallbackSelection, parent]) {
+      const byWorker = input.agent !== null && input.agent.primaryThreadId !== input.parentThreadId;
+      const own = byWorker ? [input.fallbackSelection] : [];
+      for (const selection of [
+        ...own,
+        input.agent?.modelSelection,
+        input.fallbackSelection,
+        parent,
+      ]) {
         if (selection && blocksOrchestration(selection) === null) return selection;
       }
       return pickDefaultModelSelection(snapshots, {

@@ -255,6 +255,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "turn.upserted") {
             delegationOps.handleTurnSettled(event.turn);
           }
+          if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
         }),
       ),
       (unsubscribe) =>
@@ -464,6 +465,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
       messageDelegation: delegationOps.messageDelegation,
+      messagePeer: delegationOps.messagePeer,
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

@@ -21,6 +21,12 @@ import {
   buildThreadDelegationBrief,
   resolveDelegationModelSelection,
 } from "./agentBounceDispatcher.ts";
+import {
+  checkDelegationDepth,
+  delegationDepth,
+  MAX_DELEGATION_DEPTH,
+  resolveSharedWorktree,
+} from "./agentCrew.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
@@ -35,6 +41,8 @@ import {
   readIssueById,
 } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
+import { listRoleModels } from "./roleModels.ts";
+import { modelStackSection } from "./workerBrief.ts";
 
 export interface DelegationRequest {
   readonly parentThreadId: ThreadId;
@@ -48,6 +56,7 @@ export interface DelegationRequest {
   readonly runtime?: CreateThreadDelegationInput["runtime"];
   readonly branch?: string;
   readonly headBranch?: string;
+  readonly shareWorktreeWith?: string;
   readonly issueId?: AgentIssueId;
   readonly modelSelection?: ModelSelection;
   readonly providerId?: CreateThreadDelegationInput["providerId"];
@@ -57,6 +66,23 @@ export interface DelegationRequest {
   readonly maxBounces?: number;
   readonly callerProviderKind?: ProviderKind | null;
 }
+
+// Routine work should not pay for an advisor model that costs more than the worker.
+const ROUTINE_ROLES: ReadonlySet<AgentModelRole> = new Set([
+  "nano",
+  "small",
+  "medium",
+  "fast",
+  "workhorse",
+]);
+
+const withHelperDefault = (input: DelegationRequest, resolved: ModelSelection): ModelSelection => {
+  const helperModels =
+    input.helperModels ??
+    resolved.helperModels ??
+    (ROUTINE_ROLES.has(input.role) ? ("off" as const) : undefined);
+  return helperModels === undefined ? resolved : { ...resolved, helperModels };
+};
 
 const rejected = (error: { readonly message: string }) =>
   new AgentServiceError({ reason: "rejected", detail: error.message });
@@ -72,6 +98,21 @@ export const makeAgentDelegationCore = (deps: {
   const { db, eventBus, providers, threads, git, delegationLeftActive } = deps;
 
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
+    const tooDeep = checkDelegationDepth(db, input.parentThreadId);
+    if (tooDeep !== null)
+      return yield* new AgentServiceError({ reason: "rejected", detail: tooDeep });
+    const shared =
+      input.shareWorktreeWith === undefined
+        ? null
+        : resolveSharedWorktree(db, {
+            callerThreadId: input.parentThreadId,
+            projectId: input.project.id,
+            target: input.shareWorktreeWith,
+            headBranch: input.headBranch,
+            runtime: input.runtime,
+          });
+    if (shared?.kind === "invalid")
+      return yield* new AgentServiceError({ reason: "invalid", detail: shared.detail });
     let linkedIssue: AgentIssue | null = null;
     if (input.issueId && input.agent) {
       linkedIssue = readIssueById(db, input.agent.id, input.issueId);
@@ -110,16 +151,14 @@ export const makeAgentDelegationCore = (deps: {
         reason: "invalid",
         detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
       });
-    return { input, linkedIssue, resolved, runtime };
+    return { input, linkedIssue, resolved, runtime, shared };
   });
 
   const create = Effect.fn("AgentService.createDelegation")(function* (
     plan: Effect.Success<ReturnType<typeof resolve>>,
   ) {
-    const { input, linkedIssue, resolved, runtime } = plan;
-    const selection: ModelSelection = input.helperModels
-      ? { ...resolved, helperModels: input.helperModels }
-      : resolved;
+    const { input, linkedIssue, resolved, runtime, shared } = plan;
+    const selection = withHelperDefault(input, resolved);
     const maxBounces = input.maxBounces ?? 3;
     const delegationId = AgentDelegationId.make(crypto.randomUUID());
     const childThread = yield* threads
@@ -127,14 +166,24 @@ export const makeAgentDelegationCore = (deps: {
         projectId: input.project.id,
         title: input.title,
         runtime,
-        branch: input.branch?.trim() || input.project.defaultBranch,
+        branch: shared?.branch ?? (input.branch?.trim() || input.project.defaultBranch),
         modelSelection: resolved,
-        setupWorktree: runtime === "worktree",
+        setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
+        worktreePath: shared?.worktreePath,
       })
       .pipe(Effect.mapError(rejected));
 
     const key = nextWorkKey(db, input.project.threadCode ?? issueKeyPrefix(input.project.name));
+    const crew = {
+      isWorktree: runtime === "worktree",
+      sharedBranch: shared?.branch,
+      crewSection: modelStackSection({
+        roles: listRoleModels(db, input.project.id, input.agent),
+        canDelegate: delegationDepth(db, input.parentThreadId) + 1 < MAX_DELEGATION_DEPTH,
+        isWorktree: runtime === "worktree",
+      }),
+    };
     const prompt = input.agent
       ? buildDelegationBrief({
           agent: input.agent,
@@ -146,7 +195,7 @@ export const makeAgentDelegationCore = (deps: {
           pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
           issue: linkedIssue,
           issueImages: linkedIssue ? describeIssueAttachments(db, linkedIssue) : [],
-          isWorktree: runtime === "worktree",
+          ...crew,
         })
       : buildThreadDelegationBrief({
           project: input.project,
@@ -155,7 +204,7 @@ export const makeAgentDelegationCore = (deps: {
           kind: input.kind,
           title: input.title,
           brief: input.brief,
-          isWorktree: runtime === "worktree",
+          ...crew,
         });
 
     const delegation: AgentDelegation = {

@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
+import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import {
   NewThreadCheckoutControls,
   useNewThreadCheckout,
@@ -89,10 +90,12 @@ function HomePage() {
     ? branch
     : (branches[0]?.name ?? "main");
 
-  const handleSubmit = async (payload: ComposerSubmitPayload) => {
+  const handleSubmit = async (
+    payload: ComposerSubmitPayload,
+  ): Promise<ComposerSubmitOutcome | void> => {
     if (!activeProject) {
       openAddProject();
-      return;
+      return { kind: "failed" };
     }
     setSubmitError(null);
     try {
@@ -108,6 +111,7 @@ function HomePage() {
       await navigate({ to: "/threads/$threadId", params: { threadId: detail.thread.id } });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");
+      return { kind: "failed" };
     }
   };
 

@@ -160,6 +160,11 @@ const hasImageMagicBytes = (mimeType: string, bytes: Uint8Array): boolean => {
   }
 };
 
+export const IMAGE_SIGNATURE_BYTES = 12;
+
+export const detectImageMimeType = (bytes: Uint8Array): string | undefined =>
+  Object.keys(IMAGE_MIME_TO_EXT).find((mimeType) => hasImageMagicBytes(mimeType, bytes));
+
 const parseSafeUuid = (rawId: string): string | null => {
   const trimmed = rawId.trim();
   return UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;

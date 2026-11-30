@@ -1,4 +1,4 @@
-import type { AgentDelegationKind } from "@scuttle/contracts";
+import type { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 
 export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<string> =>
   kind === "pr"
@@ -11,14 +11,50 @@ export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<stri
       ]
     : [];
 
-export const worktreeBoundarySection = (isWorktree: boolean): ReadonlyArray<string> =>
-  isWorktree
+export const worktreeBoundarySection = (
+  isWorktree: boolean,
+  sharedBranch?: string,
+): ReadonlyArray<string> =>
+  isWorktree && sharedBranch !== undefined
     ? [
         "",
-        "## Workspace Boundaries",
-        "Your worktree starts from committed history. Work only inside it. Never read, diff, check out, or copy from `refs/scuttle/*` checkpoint refs, other worktrees, or the main checkout: they can hold the user's private uncommitted work. `--all` includes those refs, so search history from `HEAD` instead. If something you need is missing, ask your parent or report it.",
+        "## Shared Worktree",
+        `You share this worktree and branch \`${sharedBranch}\` with at least one other worker, possibly at the same time. Edit only the files your brief gives you. Commit only your own paths (\`git add <paths>\`, then \`git commit -- <paths>\`). Never run \`git add -A\`, stash, reset, checkout, rebase, or clean here: they destroy the other worker's work. Push to this branch, and reuse its pull request if one is open. Never open a second one.`,
+        "Don't read or copy from `refs/scuttle/*` checkpoint refs, other worktrees, or the main checkout: they can hold the user's private uncommitted work.",
       ]
-    : [];
+    : isWorktree
+      ? [
+          "",
+          "## Workspace Boundaries",
+          "Your worktree starts from committed history. Work only inside it. Never read, diff, check out, or copy from `refs/scuttle/*` checkpoint refs, other worktrees, or the main checkout: they can hold the user's private uncommitted work. `--all` includes those refs, so search history from `HEAD` instead. If something you need is missing, ask your parent or report it.",
+        ]
+      : [];
+
+export const SEND_IMAGE_HINT =
+  "To show the user a screenshot or other image, call `scuttle_send_image` with its path; when comparing visuals or UI states, paste the `markdown` it returns inline instead.";
 
 export const ASK_PARENT_TOOL_HINT =
   "Prefer the `scuttle_ask_parent` MCP tool: it blocks until the answer arrives and returns `status` and `answer`. Use the HTTP request below only if that tool is unavailable.";
+
+export interface RoleModelLine {
+  readonly role: AgentModelRole;
+  readonly model: string;
+}
+
+export const modelStackSection = (input: {
+  readonly roles: ReadonlyArray<RoleModelLine>;
+  readonly canDelegate: boolean;
+  readonly isWorktree: boolean;
+}): ReadonlyArray<string> => [
+  "",
+  "## Model Stack & Peer Collaboration",
+  input.roles.length > 0
+    ? `Roles here: ${input.roles.map(({ role, model }) => `${role} ${model}`).join(", ")}. Any other role runs on your own model.`
+    : "No role has its own model here, so every role runs on your own model.",
+  ...(input.canDelegate
+    ? [
+        `You can start your own workers with \`scuttle_delegate_task\`: a \`nano\` scout for lookups, or a \`small\` helper for a separable slice${input.isWorktree ? ' (`shareWorktreeWith: "self"` puts it in your worktree, on your branch)' : ""}. Then end your turn. Scuttle wakes you when they settle, and your task stays open until then.`,
+      ]
+    : ["You are at the deepest delegation level, so do this work yourself."]),
+  `\`scuttle_team_list\` shows your parent, peers, and workers. \`scuttle_peer_message\` messages a peer directly.${input.isWorktree ? " A peer with your `worktreePath` edits the same checkout, so agree on files first and commit only your own paths." : ""}`,
+];

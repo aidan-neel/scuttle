@@ -108,7 +108,7 @@ export const settleChildDelegationOutcome = (
   advanceLinkedIssue(db, eventBus, nextDelegation, pr);
   if (delegation.agentId) {
     const parent = readAgentById(db, delegation.agentId);
-    if (parent) {
+    if (parent && parent.primaryThreadId === delegation.parentThreadId) {
       const nextAgent: Agent = {
         ...parent,
         lastSummary: `[${delegation.title}]\n\n${(finalReport?.trim() || resultSummary).slice(0, AGENT_SUMMARY_LIMIT)}`,
@@ -129,6 +129,8 @@ export const buildThreadDelegationBrief = (input: {
   readonly title: string;
   readonly brief: string;
   readonly isWorktree?: boolean;
+  readonly sharedBranch?: string | undefined;
+  readonly crewSection?: ReadonlyArray<string>;
 }): string =>
   [
     `You are a delegated worker on project **${input.project.name}** (\`${input.project.path}\`).`,
@@ -137,8 +139,9 @@ export const buildThreadDelegationBrief = (input: {
     "",
     "## Brief",
     input.brief,
-    ...worktreeBoundarySection(input.isWorktree === true),
+    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
     ...prWorkflowSection(input.kind),
+    ...(input.crewSection ?? []),
     ...(input.maxBounces > 0
       ? [
           "",

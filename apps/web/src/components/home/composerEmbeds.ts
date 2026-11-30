@@ -383,10 +383,7 @@ const inlinePiece = (
     case "context":
       return { piece: { kind: "text", text: embed.token }, attachment: null };
     case "image":
-      return {
-        piece: { kind: "text", text: `[Image: ${embed.name}]` },
-        attachment: embed.attachment,
-      };
+      return { piece: { kind: "gap" }, attachment: embed.attachment };
     case "file":
       return {
         piece: { kind: "text", text: `[File: ${embed.name}]` },
@@ -403,6 +400,12 @@ const inlinePiece = (
   }
 };
 
+const joinAcrossGap = (before: string, after: string): string => {
+  if (/[ \t]$/.test(before) && /^[ \t]/.test(after)) return before + after.slice(1);
+  const glued = /\S$/.test(before) && /^[^\s.,;:!?)\]}]/.test(after);
+  return glued ? `${before} ${after}` : before + after;
+};
+
 const joinPieces = (pieces: ReadonlyArray<Piece>): string => {
   let out = "";
   let afterGap = false;
@@ -411,8 +414,7 @@ const joinPieces = (pieces: ReadonlyArray<Piece>): string => {
       afterGap = true;
       continue;
     }
-    const seamDuplicated = afterGap && /[ \t]$/.test(out) && /^[ \t]/.test(piece.text);
-    out += seamDuplicated ? piece.text.slice(1) : piece.text;
+    out = afterGap ? joinAcrossGap(out, piece.text) : out + piece.text;
     afterGap = false;
   }
   return out.trim();
@@ -437,7 +439,7 @@ export function serializeComposerSegments(
     }
   }
   const body = joinPieces(pieces);
-  if (body.length === 0 && skillCommand === null) return null;
+  if (body.length === 0 && skillCommand === null && attachments.length === 0) return null;
   const prompt = skillCommand === null ? body : `${skillCommand} ${body}`.trim();
   return { prompt, attachments };
 }

@@ -22,6 +22,7 @@ const DelegateTaskArgsSchema = Schema.Struct({
   kind: Schema.optionalKey(AgentDelegationKind),
   branch: Schema.optionalKey(NonEmpty),
   headBranch: Schema.optionalKey(NonEmpty),
+  shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(NonEmpty),
 });
 export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
