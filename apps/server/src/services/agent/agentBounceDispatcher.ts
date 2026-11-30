@@ -62,6 +62,7 @@ export const extractPrFromText = (
 };
 
 const SUMMARY_LIMIT = 1_500;
+const BUSY_PARENT_RETRY_MS = 50;
 
 export const finalReportTail = (text: string, limit = SUMMARY_LIMIT): string => {
   if (text.length <= limit) return text;
@@ -379,9 +380,8 @@ export const makeAgentBounceDispatcher = (deps: {
       }
     }
     if (repump) {
-      queueMicrotask(() => {
-        triggerPump(parentThreadId);
-      });
+      // The parent can stay busy after its turn row settles, so a retry waits instead of spinning.
+      setTimeout(() => triggerPump(parentThreadId), BUSY_PARENT_RETRY_MS);
     }
   };
 
