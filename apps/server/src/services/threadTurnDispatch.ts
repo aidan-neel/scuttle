@@ -340,11 +340,11 @@ export const buildTurnRunnerDeps = (deps: {
   readonly isDisposed: () => boolean;
 }): {
   readonly runnerDeps: TurnRunnerDeps;
-  readonly drainQueue: (threadId: ThreadId) => Promise<QueueDrainOutcome>;
+  readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
   readonly isDrainingQueue: (threadId: ThreadId) => boolean;
 } => {
   const draining = new Set<ThreadId>();
-  const drainQueue = (threadId: ThreadId) => {
+  const drainQueue = (threadId: ThreadId, queuedId?: string) => {
     draining.add(threadId);
     return drainNextQueuedTurn({
       db: deps.db,
@@ -353,6 +353,7 @@ export const buildTurnRunnerDeps = (deps: {
       updateThreadStatus: deps.updateThreadStatus,
       providers: deps.providers,
       threadId,
+      queuedId,
       isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
       prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
       startTurn: (existing, turnInput, providerConfig, claim) =>

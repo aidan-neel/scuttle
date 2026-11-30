@@ -17,7 +17,7 @@ import {
   type StartSteeringTurn,
   turnStartError,
 } from "./threadQueueDispatch.ts";
-import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
+import { listQueuedTurnsByThread, readQueuedTurnById } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
@@ -37,7 +37,7 @@ export const makeThreadQueueOps = (deps: {
     existing: Thread,
     providerConfig: ProviderConfig,
   ) => StartSteeringTurn;
-  readonly drainQueue: (threadId: ThreadId) => Promise<QueueDrainOutcome>;
+  readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
   readonly isDrainingQueue: (threadId: ThreadId) => boolean;
 }) => {
   const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
@@ -93,7 +93,7 @@ export const makeThreadQueueOps = (deps: {
     // The message that is already starting goes first, and this one is next.
     if (deps.isDrainingQueue(threadId)) return promoted;
     const drained = yield* Effect.tryPromise({
-      try: () => deps.drainQueue(threadId),
+      try: () => deps.drainQueue(threadId, queuedId),
       catch: turnStartError,
     });
     switch (drained.kind) {
@@ -102,6 +102,7 @@ export const makeThreadQueueOps = (deps: {
       case "blocked":
         return yield* new ThreadServiceError({ detail: drained.detail });
       case "idle":
+        if (!readQueuedTurnById(db, threadId, queuedId)) return yield* notFound(queuedId);
         return promoted;
     }
   });

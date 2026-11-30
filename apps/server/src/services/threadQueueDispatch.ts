@@ -222,7 +222,10 @@ export type QueueDrainOutcome =
   | { readonly kind: "idle" }
   | { readonly kind: "blocked"; readonly detail: string };
 
-/** Starts the next queued message. A message leaves the queue only once its turn has started. */
+/**
+ * Starts the next queued message, or only the one named by `queuedId`. A message leaves the queue
+ * only once its turn has started.
+ */
 export const drainNextQueuedTurn = async (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -230,6 +233,7 @@ export const drainNextQueuedTurn = async (input: {
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly providers: Pick<ProviderService.ProviderService["Service"], "getConfig">;
   readonly threadId: ThreadId;
+  readonly queuedId?: string | undefined;
   readonly isClosed: () => boolean;
   readonly prepareThread?: (thread: Thread) => Promise<Thread>;
   readonly startTurn: (
@@ -239,7 +243,7 @@ export const drainNextQueuedTurn = async (input: {
     claim: ClaimQueuedTurn,
   ) => ThreadTurn;
 }): Promise<QueueDrainOutcome> => {
-  const { db, eventBus, activeRuns, threadId } = input;
+  const { db, eventBus, activeRuns, threadId, queuedId } = input;
   const cannotStart = () => input.isClosed() || activeRuns.has(threadId);
   const block = (detail: string): QueueDrainOutcome => {
     input.updateThreadStatus(threadId, { kind: "error", message: detail });
@@ -248,7 +252,10 @@ export const drainNextQueuedTurn = async (input: {
 
   while (!cannotStart()) {
     const thread = readThreadById(db, threadId);
-    const next = listQueuedTurnsByThread(db, threadId)[0];
+    const next =
+      queuedId === undefined
+        ? listQueuedTurnsByThread(db, threadId)[0]
+        : readQueuedTurnById(db, threadId, queuedId);
     if (!thread || !next) break;
     const providerId = next.modelSelection?.providerId ?? thread.modelSelection.providerId;
     const config = await Effect.runPromise(

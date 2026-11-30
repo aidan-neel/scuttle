@@ -13,6 +13,7 @@ import {
 import { readThreadById } from "../../src/services/threadStore.ts";
 import type { ActiveRun } from "../../src/services/turnRunner.ts";
 import { until } from "../support/crewHarness.ts";
+import { disposeQueuedRun, erroredRunWithQueue } from "../support/queuedRunHarness.ts";
 import { CLAUDE, makeQueueHarness, type QueueHarness } from "../support/queueHarness.ts";
 
 const activeRun = (): ActiveRun => ({
@@ -265,5 +266,24 @@ describe("sending a preserved queued message", () => {
     gate.resolve({ finalText: "Done." });
     await until(() => env.status()?.kind === "error");
     expect(env.queued().map((item) => item.prompt)).toEqual(["next"]);
+  });
+});
+
+describe("sending one queued message now", () => {
+  afterEach(() => disposeQueuedRun());
+
+  it("starts no other message when that one is canceled while the runtime is prepared", async () => {
+    const run = await erroredRunWithQueue("One", "Two");
+    await run.setEnabled(true);
+    const release = run.holdNextPreparation();
+    const before = run.preparations();
+    const sending = run.sendNext(run.queuedId("Two"));
+    await until(() => run.preparations() > before);
+    cancelQueuedTurnRow(run.db, run.threadId, run.queuedId("Two"));
+    release();
+    await expect(sending).rejects.toThrow("was not found");
+    await Bun.sleep(50);
+    expect(run.queued()).toEqual(["One"]);
+    expect(run.sentPrompts()).toEqual(["First"]);
   });
 });
