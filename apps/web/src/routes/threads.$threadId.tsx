@@ -51,6 +51,7 @@ import {
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
+import { EntityProjectContext } from "@/components/thread/entityScope.ts";
 import {
   useWaitingOn,
   WaitingAnnouncement,
@@ -303,30 +304,32 @@ function ThreadView({
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
           >
-            <div ref={contentRef} className="mx-auto w-full max-w-composer">
-              {crewDelegation !== undefined && (
-                <CrewBriefCard thread={thread} delegation={crewDelegation} />
-              )}
-              <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
-              <ThreadTurnList
-                turns={turns}
-                allTurns={detail.turns}
-                threadId={thread.id}
-                scrollRef={scrollRef}
-                visibleStart={visibleStart}
-                anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                onLoadEarlier={handleLoadEarlier}
-                checkpoints={detail.checkpoints}
-                visualizations={detail.visualizations}
-                onRewind={isRunning ? undefined : rewind.requestRewind}
-                hidePromptTurnId={briefTurnId(turns, crewDelegation)}
-                agentPromptAuthor={crewParent?.name}
-                endContent={waiting !== null && <WaitingLine waiting={waiting} />}
-                onRespondApproval={respondApproval}
-              />
-              <WaitingAnnouncement key={thread.id} waiting={waiting} />
-            </div>
+            <EntityProjectContext value={thread.projectId}>
+              <div ref={contentRef} className="mx-auto w-full max-w-composer">
+                {crewDelegation !== undefined && (
+                  <CrewBriefCard thread={thread} delegation={crewDelegation} />
+                )}
+                <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
+                <ThreadTurnList
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  visibleStart={visibleStart}
+                  anchoredTurnId={anchoredTurnId}
+                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                  onLoadEarlier={handleLoadEarlier}
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={isRunning ? undefined : rewind.requestRewind}
+                  hidePromptTurnId={briefTurnId(turns, crewDelegation)}
+                  agentPromptAuthor={crewParent?.name}
+                  endContent={waiting !== null && <WaitingLine waiting={waiting} />}
+                  onRespondApproval={respondApproval}
+                />
+                <WaitingAnnouncement key={thread.id} waiting={waiting} />
+              </div>
+            </EntityProjectContext>
           </div>
           <ScrollToEndButton visible={!isAtBottom} onClick={scrollToBottom} />
         </motion.div>

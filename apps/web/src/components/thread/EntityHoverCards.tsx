@@ -6,7 +6,7 @@ import {
 } from "@mynaui/icons-react";
 import type { AgentIssue, PrSnapshot } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { type MouseEvent, type ReactNode, useSyncExternalStore } from "react";
+import { type MouseEvent, type ReactNode, useContext, useSyncExternalStore } from "react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ISSUE_PRIORITY_META, ISSUE_STATE_META } from "@/components/issues/issueMeta.ts";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -15,12 +15,16 @@ import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   type EntityRef,
+  isIssueKey,
   keyResolver,
+  type LinkifyOptions,
   linkifyText,
   mayContainEntity,
   type PrRef,
   prNumberLabel,
+  projectKeyScope,
 } from "./entityLinks.ts";
+import { EntityProjectContext } from "./entityScope.ts";
 import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS, PILL_CLASS } from "./HoverCard.tsx";
 import { SubagentInlineLink } from "./SubagentInlineLink.tsx";
 
@@ -297,14 +301,32 @@ export function EntityLink({
   }
 }
 
-function LinkifiedText({ text }: { readonly text: string }) {
+function LinkifiedText({
+  text,
+  options,
+}: {
+  readonly text: string;
+  readonly options?: LinkifyOptions | undefined;
+}) {
   const issues = useWorkspaceSelector((s) => s.issues);
   const workers = useWorkspaceSelector((s) => s.delegationLinks);
-  const segments = linkifyText(text, keyResolver(issues, workers));
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const threads = useWorkspaceSelector((s) => s.threads);
+  const projectId = useContext(EntityProjectContext);
+  const scope = projectKeyScope(projectId, { agents, threads });
+  const segments = linkifyText(text, keyResolver(issues, workers, scope), options);
   return segments.map((segment, idx) =>
-    segment.kind === "text" ? segment.text : <EntityLink key={idx} entity={segment.ref} />,
+    segment.kind === "text" ? (
+      segment.text
+    ) : (
+      <EntityLink
+        key={idx}
+        entity={segment.ref}
+        label={isIssueKey(segment.text) ? segment.text : undefined}
+      />
+    ),
   );
 }
 
-export const renderEntityText = (text: string, key: string): ReactNode =>
-  mayContainEntity(text) ? <LinkifiedText key={key} text={text} /> : text;
+export const renderEntityText = (text: string, key: string, options?: LinkifyOptions): ReactNode =>
+  mayContainEntity(text) ? <LinkifiedText key={key} text={text} options={options} /> : text;

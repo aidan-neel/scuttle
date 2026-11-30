@@ -62,6 +62,21 @@ const IMAGE_DIRECTIVE = /\[(image|send|send-inline):([^\]|]+)\|([^\]]*)\]/g;
 
 const MCP_DIRECTIVE = /\[mcp:(scuttle_\w+)\|([A-Za-z0-9+/=]+)\]/g;
 
+const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
+const STREAM_PAUSE = "⏸";
+
+/** Streams a file one character at a time, resting at each pause mark so a page can be probed. */
+const streamFile = async (sessionId: string, path: string, current: ActivePrompt) => {
+  for (const character of await Bun.file(path).text()) {
+    if (current.cancelled) return;
+    if (character === STREAM_PAUSE) await Bun.sleep(1_000);
+    else {
+      chunk(sessionId, character);
+      await Bun.sleep(25);
+    }
+  }
+};
+
 const mcpDirectiveText = async (
   scuttleServer: JsonRecord | null,
   name: string,
@@ -134,6 +149,8 @@ const runAgent = () => {
     if (threadRef?.[1] !== undefined) {
       chunk(sessionId, `Subagent: scuttle-thread://${threadRef[1]}\n`);
     }
+    const streamed = STREAM_DIRECTIVE.exec(text);
+    if (streamed?.[1] !== undefined) await streamFile(sessionId, streamed[1], current);
     const slow = /\[slow:(\d+)\]/.exec(text);
     const seconds = slow?.[1] !== undefined ? Number(slow[1]) : 0;
     for (let tick = 0; tick < seconds * 4 && !current.cancelled; tick += 1) {
