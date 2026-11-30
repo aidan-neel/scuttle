@@ -96,8 +96,13 @@ export function selectMicrophone(input: {
   const byId = (id: string) => inventory.devices.find((device) => device.id === id);
   const fallback = { kind: "default", label: inventory.defaultLabel } as const;
   if (choice === null) {
-    const legacy = byId(input.legacyId);
-    return legacy === undefined ? fallback : { kind: "device", ...legacy };
+    const { legacyId } = input;
+    const legacy = byId(legacyId);
+    if (legacy !== undefined) return { kind: "device", ...legacy };
+    const unlisted = inventory.access !== "granted";
+    return unlisted && legacyId !== DEFAULT_MICROPHONE_ID && legacyId !== ""
+      ? { kind: "device", id: legacyId, label: "Saved microphone" }
+      : fallback;
   }
   if (choice.kind === "default") return fallback;
   if (inventory.access !== "granted") return choice;

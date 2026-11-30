@@ -140,6 +140,9 @@ export function VoiceMicrophoneGroup({
     { value: DEFAULT_MICROPHONE_ID, label: SYSTEM_DEFAULT },
     ...inventory.devices.map((device) => ({ value: device.id, label: device.label })),
     ...(selected.kind === "missing" ? [{ value: MISSING, label: selected.label }] : []),
+    ...(selected.kind === "device" && choiceFor(selected.id, inventory) === null
+      ? [{ value: selected.id, label: selected.label }]
+      : []),
   ];
   const supported = status?.supported === true ? status : null;
   const languageOptions: ReadonlyArray<PickerOption<string>> = supported

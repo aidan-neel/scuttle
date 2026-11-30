@@ -6,6 +6,7 @@ import {
   fallbackFor,
   type MediaInput,
   microphoneName,
+  NO_MICROPHONES,
   readInventory,
   selectMicrophone,
 } from "@/speech/microphoneModel.ts";
@@ -88,6 +89,17 @@ describe("selectMicrophone", () => {
   test("keeps a choice saved on the server by an older version when it is connected", () => {
     expect(select(null, inventory, "headset")).toMatchObject({ kind: "device", id: "headset" });
     expect(select(null, inventory, "gone")).toMatchObject({ kind: "default" });
+  });
+
+  test("requests a choice saved by an older version while the browser withholds device names", () => {
+    const withheld = readInventory([input("", "", "")], "prompt");
+    for (const from of [withheld, NO_MICROPHONES]) {
+      const selected = select(null, from, "headset");
+      expect(captureIdOf(selected)).toBe("headset");
+      expect(microphoneName(selected)).toBe("Saved microphone");
+    }
+    expect(select(null, withheld, "default")).toMatchObject({ kind: "default" });
+    expect(select(null, withheld, "")).toMatchObject({ kind: "default" });
   });
 
   test("prefers an explicit system default over the older saved choice", () => {
