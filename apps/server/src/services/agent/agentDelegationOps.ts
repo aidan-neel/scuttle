@@ -39,6 +39,7 @@ import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { buildDelegationBrief } from "./agentPrompts.ts";
 import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
@@ -213,6 +214,7 @@ export const makeAgentDelegationOps = (deps: {
           brief: input.brief,
           pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
           issue: linkedIssue,
+          issueImages: linkedIssue ? describeIssueAttachments(db, linkedIssue) : [],
           isWorktree: runtime === "worktree",
         })
       : buildThreadDelegationBrief({
@@ -249,7 +251,7 @@ export const makeAgentDelegationOps = (deps: {
     const retitled = renameThreadRow(db, childThread.id, key);
     if (retitled) eventBus.publishSync({ kind: "thread.upserted", thread: retitled });
     const sendResult = yield* threads
-      .sendTurn(childThread.id, { prompt: fullBrief })
+      .sendTurn(childThread.id, { prompt: fullBrief, ...issueTurnAttachments(linkedIssue) })
       .pipe(Effect.result);
     if (sendResult._tag === "Failure") {
       eventBus.publishSync({
@@ -443,10 +445,12 @@ export const makeAgentDelegationOps = (deps: {
       const prompt = [
         `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
         ...(issue.description ? ["", issue.description] : []),
+        ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
       const turn = yield* sendAgentTurn(agentId, {
         prompt,
+        ...issueTurnAttachments(issue),
         ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
       });
       return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;

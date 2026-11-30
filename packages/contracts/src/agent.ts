@@ -14,7 +14,7 @@ import {
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { EffortLevel, ModelSelection } from "./provider.ts";
-import { ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
+import { ThreadDetail, ThreadRuntime, ThreadTurn, UploadedAttachment } from "./thread.ts";
 
 export const IdenticonStyle = Schema.Literals(IDENTICON_STYLE_IDS);
 export type IdenticonStyle = typeof IdenticonStyle.Type;
@@ -25,6 +25,23 @@ const BoundedQuestion = Schema.String.check(
   Schema.isMaxLength(4_000),
   Schema.isPattern(/\S/),
 );
+
+export const MAX_ISSUE_ATTACHMENTS = 20;
+
+const isRealCalendarDate = (value: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (match === null) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  if (!year || !month || !day || month > 12) return false;
+  return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+};
+
+export const CalendarDate = Schema.String.check(
+  Schema.makeFilter(isRealCalendarDate, {
+    expected: "a calendar date in YYYY-MM-DD form, such as 2026-11-29",
+  }),
+);
+export type CalendarDate = typeof CalendarDate.Type;
 
 export const AgentModelRole = Schema.Literals([
   "nano",
@@ -170,6 +187,7 @@ export const AgentIssue = Schema.Struct({
   createdBy: IssueActorKind,
   labels: Schema.Array(Schema.String),
   dueDate: Schema.optionalKey(Schema.String),
+  attachments: Schema.optionalKey(Schema.Array(UploadedAttachment)),
   relatedIssueId: Schema.optionalKey(AgentIssueId),
   commentCount: Schema.optionalKey(Schema.Number),
   externalUrl: Schema.optionalKey(Schema.String),
@@ -343,7 +361,10 @@ export const CreateIssueInput = Schema.Struct({
   assignee: Schema.optionalKey(AgentIssueAssignee),
   createdBy: Schema.optionalKey(IssueActorKind),
   labels: Schema.optionalKey(Schema.Array(Schema.String)),
-  dueDate: Schema.optionalKey(Schema.String),
+  dueDate: Schema.optionalKey(CalendarDate),
+  attachmentIds: Schema.optionalKey(
+    Schema.Array(NonEmpty).check(Schema.isMaxLength(MAX_ISSUE_ATTACHMENTS)),
+  ),
   relatedIssueId: Schema.optionalKey(AgentIssueId),
   externalUrl: Schema.optionalKey(Schema.String),
   prNumber: Schema.optionalKey(Schema.Number),
@@ -360,7 +381,7 @@ export const UpdateIssueInput = Schema.Struct({
   priority: Schema.optionalKey(AgentIssuePriority),
   assignee: Schema.optionalKey(AgentIssueAssignee),
   labels: Schema.optionalKey(Schema.Array(Schema.String)),
-  dueDate: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  dueDate: Schema.optionalKey(Schema.NullOr(CalendarDate)),
   relatedIssueId: Schema.optionalKey(Schema.NullOr(AgentIssueId)),
   externalUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
   assignedThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),

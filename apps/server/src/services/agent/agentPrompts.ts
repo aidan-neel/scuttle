@@ -116,6 +116,7 @@ export const buildDelegationBrief = (input: {
   readonly brief: string;
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
   readonly issue?: AgentIssue | null;
+  readonly issueImages?: ReadonlyArray<string>;
   readonly isWorktree?: boolean;
 }): string => {
   const sections: string[] = [
@@ -136,6 +137,7 @@ export const buildDelegationBrief = (input: {
         ? [`Description: ${input.issue.description}`]
         : []),
       ...(input.issue.externalUrl ? [`URL: ${input.issue.externalUrl}`] : []),
+      ...(input.issueImages ?? []),
       "Scuttle moves this issue's state as your task runs and your parent handles its updates, so don't update it or report on its status.",
     );
   }

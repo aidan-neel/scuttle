@@ -1,15 +1,17 @@
 import type { Database } from "bun:sqlite";
-import type {
-  AgentIssue,
-  AgentIssueActivity,
-  AgentIssueActivityKind,
-  AgentIssueAssignee,
-  AgentIssuePriority,
-  AgentIssueState,
-  IssueActorKind,
+import {
+  type AgentIssue,
+  type AgentIssueActivity,
+  type AgentIssueActivityKind,
+  type AgentIssueAssignee,
+  type AgentIssuePriority,
+  type AgentIssueState,
+  type IssueActorKind,
+  UploadedAttachment,
 } from "@scuttle/contracts";
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
-import { lookupEnum, parseStringArray } from "../rowDecoders.ts";
+import * as Schema from "effect/Schema";
+import { lookupEnum, parseStringArray, safeJsonParse } from "../rowDecoders.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 
 interface IssueRow {
@@ -25,6 +27,7 @@ interface IssueRow {
   readonly created_by: string;
   readonly labels_json: string;
   readonly due_date: string | null;
+  readonly attachments_json: string | null;
   readonly related_issue_id: string | null;
   readonly external_url: string | null;
   readonly assigned_thread_id: string | null;
@@ -105,6 +108,14 @@ const ISSUE_LIST_SELECT = `
   ) cc ON cc.issue_id = i.id
 `;
 
+const decodeAttachments = Schema.decodeUnknownOption(Schema.Array(UploadedAttachment));
+
+const parseAttachments = (raw: string | null): Pick<AgentIssue, "attachments"> => {
+  if (raw === null) return {};
+  const decoded = decodeAttachments(safeJsonParse(raw));
+  return decoded._tag === "Some" && decoded.value.length > 0 ? { attachments: decoded.value } : {};
+};
+
 const rowToIssue = (row: IssueRow): AgentIssue => ({
   id: AgentIssueId.make(row.id),
   agentId: AgentId.make(row.agent_id),
@@ -118,6 +129,7 @@ const rowToIssue = (row: IssueRow): AgentIssue => ({
   createdBy: lookupEnum(ISSUE_ACTOR_KINDS, row.created_by) ?? "user",
   labels: parseStringArray(row.labels_json),
   ...(row.due_date !== null ? { dueDate: row.due_date } : {}),
+  ...parseAttachments(row.attachments_json),
   ...(row.related_issue_id !== null
     ? { relatedIssueId: AgentIssueId.make(row.related_issue_id) }
     : {}),
@@ -226,9 +238,9 @@ export const insertIssue = (db: Database, issue: AgentIssue): void => {
   db.prepare(
     `INSERT INTO agent_issues
        (id, agent_id, key, title, description, state, priority, assignee_kind, assignee_agent_id,
-        created_by, labels_json, due_date, related_issue_id, external_url, assigned_thread_id,
-        pr_number, pr_url, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        created_by, labels_json, due_date, attachments_json, related_issue_id, external_url,
+        assigned_thread_id, pr_number, pr_url, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     issue.id,
     issue.agentId,
@@ -242,6 +254,7 @@ export const insertIssue = (db: Database, issue: AgentIssue): void => {
     issue.createdBy,
     JSON.stringify(issue.labels),
     issue.dueDate ?? null,
+    issue.attachments && issue.attachments.length > 0 ? JSON.stringify(issue.attachments) : null,
     issue.relatedIssueId ?? null,
     issue.externalUrl ?? null,
     issue.assignedThreadId ?? null,

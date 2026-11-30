@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
 import * as GitService from "./GitService.ts";
@@ -25,6 +26,7 @@ import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
 import { buildAgentContextBlock } from "./agent/agentContext.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
+import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
 import {
@@ -352,6 +354,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);
       for (const delegationId of work.delegationIds)
         bounceOps.cancelForDelegation(delegationId, reason);
+      const issueImageIds = issueAttachmentIds(listIssues(db, existing.id));
       purgeAgentRows(db, existing.id, work);
       for (const taskId of work.scheduledTaskIds) {
         eventBus.publishSync({ kind: "schedule.deleted", taskId });
@@ -375,6 +378,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           );
       }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
+      deleteUnreferencedAttachments(db, issueImageIds);
     });
 
     const startSetup = Effect.fn("AgentService.startSetup")(function* (
@@ -415,6 +419,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       deleteMemory: memoryOps.remove,
       listAllIssues: issueOps.listAll,
       listIssues: issueOps.list,
+      listIssueAttachmentFiles: issueOps.listAttachmentFiles,
       listIssueActivities: issueOps.listActivities,
       createIssue: issueOps.create,
       updateIssue: issueOps.update,
