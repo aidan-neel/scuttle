@@ -221,40 +221,37 @@ export const drainNextQueuedTurn = async (input: {
 
   const latestThread = readThreadById(db, threadId);
   if (!latestThread) return;
+  const keepQueued = (message: string) => {
+    enqueueTurn(db, {
+      threadId,
+      prompt: next.prompt,
+      ...(next.attachments ? { attachments: next.attachments } : {}),
+      ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
+      ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
+      ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
+      ...(next.origin ? { origin: next.origin } : {}),
+      front: true,
+    });
+    publishQueue(db, eventBus, threadId);
+    updateThreadStatus(threadId, { kind: "error", message });
+  };
   const providerId = next.modelSelection?.providerId ?? latestThread.modelSelection.providerId;
   const providerConfig = await Effect.runPromise(
     providers.getConfig(providerId).pipe(Effect.result),
   );
   if (isClosed() || runnerDeps.activeRuns.has(threadId) || !readThreadById(db, threadId)) return;
   if (providerConfig._tag === "Failure") {
-    updateThreadStatus(threadId, { kind: "error", message: providerConfig.failure.message });
+    keepQueued(providerConfig.failure.message);
     return;
   }
   if (!providerConfig.success.enabled) {
-    updateThreadStatus(threadId, {
-      kind: "error",
-      message: `Provider "${providerConfig.success.name}" is disabled. Enable it in Settings.`,
-    });
+    keepQueued(`Provider "${providerConfig.success.name}" is disabled. Enable it in Settings.`);
     return;
   }
   const prepared = input.prepareThread
     ? await input.prepareThread(latestThread).catch((error: unknown) => {
         const detail = error instanceof Error ? error.message : String(error);
-        enqueueTurn(db, {
-          threadId,
-          prompt: next.prompt,
-          ...(next.attachments ? { attachments: next.attachments } : {}),
-          ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
-          ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
-          ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
-          ...(next.origin ? { origin: next.origin } : {}),
-          front: true,
-        });
-        publishQueue(db, eventBus, threadId);
-        updateThreadStatus(threadId, {
-          kind: "error",
-          message: `Could not switch runtime: ${detail}`,
-        });
+        keepQueued(`Could not switch runtime: ${detail}`);
         return null;
       })
     : latestThread;
