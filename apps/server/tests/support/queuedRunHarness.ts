@@ -2,7 +2,7 @@ import { spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { SendTurnInput, TurnOrigin } from "@scuttle/contracts";
+import type { SendTurnInput, ThreadRuntime, TurnOrigin } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -16,6 +16,7 @@ import * as threadLocation from "../../src/services/threadLocationUpdate.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { makeTempGitRepo } from "./gitRepo.ts";
 
 const CLAUDE = ProviderId.make("claude");
 const prepareLocation = threadLocation.applyPendingThreadLocation;
@@ -37,7 +38,8 @@ export const blockedRun = async () => {
     return { finalText: "done" };
   });
   const location = spyOn(threadLocation, "applyPendingThreadLocation");
-  const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+  const worktreeRoot = NodePath.join(dir, "worktrees");
+  const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:", worktreeRoot }));
   cleanup = async () => {
     await runtime.dispose();
     adapter.mockRestore();
@@ -50,7 +52,10 @@ export const blockedRun = async () => {
       const projects = yield* ProjectService.ProjectService;
       const providers = yield* ProviderService.ProviderService;
       const threads = yield* ThreadService.ThreadService;
-      const project = yield* projects.create({ path: dir, name: "queued" });
+      const project = yield* projects.create({
+        path: makeTempGitRepo(dir, "repo"),
+        name: "queued",
+      });
       const { thread } = yield* threads.create({
         projectId: project.id,
         prompt: "First",
@@ -111,6 +116,8 @@ export const blockedRun = async () => {
             handleApiRequest(new Request(url.href, { method: "POST" }), url),
           );
         },
+        setRuntime: (next: ThreadRuntime) =>
+          runtime.runPromise(threads.update(thread.id, { runtime: next })),
         setEnabled: (enabled: boolean) =>
           runtime.runPromise(providers.updateConfig(CLAUDE, { enabled })),
         removeProvider: () => db.query("DELETE FROM provider_configs WHERE id = ?").run(CLAUDE),

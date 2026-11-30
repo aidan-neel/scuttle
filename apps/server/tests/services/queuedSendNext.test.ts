@@ -123,6 +123,26 @@ describe("Send next on a thread with no run", () => {
     expect(run.sentPrompts()).toEqual(["First", "One"]);
   });
 
+  it("switches the runtime once when Send next is pressed on two messages", async () => {
+    const run = await blockedRun();
+    await run.send("One", "queue");
+    await run.send("Two", "queue");
+    await run.setRuntime("worktree");
+    await run.setEnabled(false);
+    run.finishRun();
+    await waitUntil(() => run.status()?.kind === "error");
+    await run.setEnabled(true);
+    run.holdRuns();
+    const ids = [run.queuedId("One"), run.queuedId("Two")];
+    const results = await Promise.all(ids.map((id) => run.sendNext(id)));
+    expect(results.map((result) => result.kind).toSorted()).toEqual(["queued", "started"]);
+    expect(run.status()?.kind).toBe("running");
+    expect(run.thread()?.runtime).toBe("worktree");
+    run.finishRun();
+    await waitUntil(() => run.runCount() === 3 && run.status()?.kind === "idle");
+    expect(run.queued()).toEqual([]);
+  });
+
   it("waits behind a message the queue is already starting", async () => {
     const run = await blockedRun();
     await run.send("One", "queue");
