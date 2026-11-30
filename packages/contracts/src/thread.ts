@@ -185,7 +185,7 @@ export type PendingApproval = typeof PendingApproval.Type;
 export const TurnStatus = Schema.Literals(["running", "completed", "failed", "interrupted"]);
 export type TurnStatus = typeof TurnStatus.Type;
 
-export const TurnOrigin = Schema.Literals(["user", "system", "agent"]);
+export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce"]);
 export type TurnOrigin = typeof TurnOrigin.Type;
 
 export const AttachmentKind = Schema.Literals(["image", "file"]);

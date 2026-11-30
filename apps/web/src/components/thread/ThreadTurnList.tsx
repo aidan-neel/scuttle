@@ -15,6 +15,8 @@ import {
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
+import { ApprovalCard } from "./ApprovalCard.tsx";
+import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { type ImageAttachment, ThreadTurnView, TurnAttachmentLightbox } from "./ThreadTurnView.tsx";
 
 export const INITIAL_VISIBLE_TURNS = 24;
@@ -114,6 +116,8 @@ export function expandVisibleStart(currentStart: number, batchSize: number): num
 
 interface ThreadTurnListProps {
   readonly turns: ReadonlyArray<ThreadTurn>;
+  /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
+  readonly allTurns: ReadonlyArray<ThreadTurn>;
   readonly threadId: string;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly visibleStart: number;
@@ -135,6 +139,7 @@ interface ThreadTurnListProps {
 
 export function ThreadTurnList({
   turns,
+  allTurns,
   threadId,
   scrollRef,
   visibleStart,
@@ -221,11 +226,12 @@ export function ThreadTurnList({
   };
 
   const vizByTurn = groupVisualizationsByTurn(visualizations);
-  const unlinked = unlinkedVisualizations(turns, visualizations);
+  const unlinked = unlinkedVisualizations(allTurns, visualizations);
+  const permissionRequests = hiddenPermissionRequests(allTurns);
   const rewindable =
     onRewind === undefined || checkpoints.length === 0
       ? EMPTY_STRING_SET
-      : rewindableTurnIds(turns, checkpoints);
+      : rewindableTurnIds(allTurns, checkpoints);
   let checkpointByTurn = EMPTY_CHECKPOINT_MAP;
   if (checkpoints.length > 0) {
     const map = new Map<string, ThreadCheckpoint>();
@@ -235,7 +241,7 @@ export function ThreadTurnList({
     checkpointByTurn = map;
   }
 
-  if (turns.length === 0 && unlinked.length === 0) return null;
+  if (turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0) return null;
 
   return (
     <>
@@ -288,6 +294,13 @@ export function ThreadTurnList({
             ))}
           </div>
         )}
+        {permissionRequests.map((approval) => (
+          <ApprovalCard
+            key={approval.id}
+            approval={approval}
+            onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
+          />
+        ))}
       </div>
       {(lightboxMounted || preview !== null) && (
         <TurnAttachmentLightbox

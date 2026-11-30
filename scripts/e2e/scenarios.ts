@@ -1,6 +1,7 @@
 import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
+import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
@@ -36,6 +37,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...MEDIA_SCENARIOS,
   ...COMPOSER_IMAGE_SCENARIOS,
   ...SWARM_SCENARIOS,
+  ...BOUNCE_SCENARIOS,
   ...SETTINGS_RETURN_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
