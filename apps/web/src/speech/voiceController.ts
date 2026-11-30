@@ -377,7 +377,11 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       if (heard || submitAfterStop) deliver(text, phase.origin, phase.targetId);
       if (gone || !heard) {
         fail(
-          gone ? microphoneGoneProblem(heard) : noSpeechProblem(phase.microphone),
+          gone
+            ? microphoneGoneProblem(heard)
+            : noSpeechProblem(
+                phase.microphone ?? (wanted.kind === "default" ? wanted.label : null),
+              ),
           phase.targetId,
         );
         return;

@@ -62,7 +62,7 @@ export function VoiceNotice({
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1 basis-44 wrap-anywhere">
           <p className="font-medium text-fg">{title}</p>
-          {detail !== null && <p className="text-fg-muted">{detail}</p>}
+          {detail !== null && <p className="text-pretty text-fg-muted">{detail}</p>}
         </div>
         {children !== undefined && <div className="flex items-center gap-1">{children}</div>}
       </div>
@@ -94,15 +94,6 @@ export function VoiceProblemNotice({
 }) {
   const actions = (
     <>
-      {problem.settings && (
-        <Link
-          to="/settings/$section"
-          params={{ section: "voice" }}
-          className={buttonClass("ghost", "sm")}
-        >
-          Voice settings
-        </Link>
-      )}
       {problem.retry && (
         <Button
           type="button"
@@ -113,6 +104,15 @@ export function VoiceProblemNotice({
         >
           Try again
         </Button>
+      )}
+      {problem.settings && (
+        <Link
+          to="/settings/$section"
+          params={{ section: "voice" }}
+          className={buttonClass("ghost", "sm")}
+        >
+          Voice settings
+        </Link>
       )}
     </>
   );

@@ -22,7 +22,8 @@ export function ComposerVoiceButton({
   const chord = formatKeyChordParts(settings.shortcutChord, IS_MAC).join(IS_MAC ? "" : "+");
   const recording = dictating && phase.kind === "recording";
   const busy = dictating && (phase.kind === "preparing" || phase.kind === "transcribing");
-  const label = recording ? "Stop dictation" : busy ? "Transcribing" : "Dictate";
+  const busyLabel = phase.kind === "preparing" ? "Starting microphone" : "Transcribing";
+  const label = recording ? "Stop dictation" : busy ? busyLabel : "Dictate";
 
   return (
     <>
@@ -43,7 +44,7 @@ export function ComposerVoiceButton({
         }}
       >
         {busy ? (
-          <DotSpinner variant="loading" label="Transcribing" />
+          <DotSpinner variant="loading" label={busyLabel} />
         ) : (
           <Icon icon={recording ? StopIcon : MicrophoneIcon} />
         )}
