@@ -10,6 +10,7 @@ import {
   isChordRelease,
   joinDictation,
   LEVEL_HISTORY,
+  problem,
   pushLevel,
   shortcutDownDecision,
   shortcutUpDecision,
@@ -127,7 +128,7 @@ describe("live state helpers", () => {
   test("maps phases to HUD states with level, preview, and error detail", () => {
     const live = { ...EMPTY_LIVE, level: 0.4, elapsedMs: 1_200, preview: "hello" };
     expect(
-      hudState({ kind: "recording", origin: "background", targetId: null, startedAt: 0 }, live),
+      hudState({ kind: "recording", origin: "background", targetId: null, microphone: null }, live),
     ).toEqual({
       phase: "recording",
       level: 0.4,
@@ -135,7 +136,7 @@ describe("live state helpers", () => {
       preview: "hello",
     });
     expect(
-      hudState({ kind: "error", message: "No mic", action: null, targetId: null }, live),
+      hudState({ kind: "error", problem: problem("No mic", "Connect one."), targetId: null }, live),
     ).toEqual({
       phase: "error",
       detail: "No mic",
@@ -161,6 +162,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "inline",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -168,6 +170,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "background",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -175,6 +178,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "inline",
         backgroundAutoSend: true,
+        microphoneGone: false,
       }),
     ).toBe(false);
     expect(
@@ -182,6 +186,7 @@ describe("live state helpers", () => {
         submitRequested: false,
         origin: "background",
         backgroundAutoSend: true,
+        microphoneGone: false,
       }),
     ).toBe(true);
     expect(
@@ -189,7 +194,21 @@ describe("live state helpers", () => {
         submitRequested: true,
         origin: "inline",
         backgroundAutoSend: false,
+        microphoneGone: false,
       }),
     ).toBe(true);
+  });
+
+  test("never sends a draft cut off by a lost microphone, whoever asked for it", () => {
+    for (const origin of ["inline", "background"] as const) {
+      expect(
+        shouldAutoSubmitAfterDictation({
+          submitRequested: true,
+          origin,
+          backgroundAutoSend: true,
+          microphoneGone: true,
+        }),
+      ).toBe(false);
+    }
   });
 });

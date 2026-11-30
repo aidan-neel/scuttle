@@ -1,39 +1,45 @@
 import { Microphone as MicrophoneIcon, Stop as StopIcon } from "@mynaui/icons-react";
 import type { SpeechSettingsPatch } from "@scuttle/contracts";
 import { useEffect, useRef, useState } from "react";
+import { SettingsVoiceNotice } from "@/components/speech/VoiceNotice.tsx";
 import { VoiceLevelBars } from "@/components/speech/VoiceLevelBars.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
-import { listMicrophones, type MicMonitor, startMicMonitor } from "@/speech/browserPcmCapture.ts";
+import { type MicMonitor, startMicMonitor, VoiceCaptureError } from "@/speech/browserPcmCapture.ts";
 import { languageName } from "@/speech/modelFormat.ts";
-import type { VoiceSnapshot } from "@/speech/voiceController.ts";
-import { LEVEL_HISTORY } from "@/speech/voiceModel.ts";
+import {
+  captureIdOf,
+  choiceFor,
+  DEFAULT_MICROPHONE_ID,
+  listedIdOf,
+  type MicrophoneInventory,
+  type SelectedMicrophone,
+  SYSTEM_DEFAULT,
+} from "@/speech/microphoneModel.ts";
+import { refreshMicrophones, saveMicrophone, useSelectedMicrophone } from "@/speech/microphones.ts";
+import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
+import { captureProblem, LEVEL_HISTORY, problem, type VoiceProblem } from "@/speech/voiceModel.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+
+const MISSING = "missing";
+
+const microphoneHint = (
+  inventory: MicrophoneInventory,
+  selected: SelectedMicrophone,
+): string | undefined => {
+  if (selected.kind === "missing") return "Not available. Using the system default.";
+  if (inventory.access === "denied") return "Blocked in your browser or system settings.";
+  if (inventory.access === "granted" && !inventory.connected) return "No microphone connected.";
+  if (inventory.access === "prompt") return "Select Listen to allow access and list microphones.";
+  return selected.kind === "default" ? (inventory.defaultLabel ?? undefined) : undefined;
+};
 
 type MicTest =
   | { readonly kind: "idle" }
   | { readonly kind: "active"; readonly levels: ReadonlyArray<number> }
-  | { readonly kind: "error"; readonly message: string };
-
-function useMicrophones(): ReadonlyArray<MediaDeviceInfo> {
-  const [devices, setDevices] = useState<ReadonlyArray<MediaDeviceInfo>>([]);
-  useEffect(() => {
-    let cancelled = false;
-    const load = () =>
-      void listMicrophones().then((next) => {
-        if (!cancelled) setDevices(next);
-      });
-    load();
-    navigator.mediaDevices?.addEventListener?.("devicechange", load);
-    return () => {
-      cancelled = true;
-      navigator.mediaDevices?.removeEventListener?.("devicechange", load);
-    };
-  }, []);
-  return devices;
-}
+  | { readonly kind: "error"; readonly problem: VoiceProblem };
 
 function MicrophoneTest({ microphoneId }: { readonly microphoneId: string }) {
   const [test, setTest] = useState<MicTest>({ kind: "idle" });
@@ -80,38 +86,44 @@ function MicrophoneTest({ microphoneId }: { readonly microphoneId: string }) {
         return;
       }
       monitor.current = next;
+      void refreshMicrophones();
     } catch (error) {
       if (attempt.current !== id) return;
       setTest({
         kind: "error",
-        message: error instanceof Error ? error.message : "Microphone failed.",
+        problem:
+          error instanceof VoiceCaptureError
+            ? captureProblem(error)
+            : problem("Microphone failed", "Try again or pick another one."),
       });
     }
   };
 
   return (
-    <SettingsRow
-      title="Test microphone"
-      description={test.kind === "error" ? test.message : undefined}
-      control={
-        <div className="flex items-center gap-2.5">
-          {test.kind === "active" && (
-            <VoiceLevelBars levels={test.levels} className="text-fg-secondary" />
-          )}
-          {test.kind === "active" ? (
-            <Button variant="secondary" size="sm" onClick={stop}>
-              <Icon icon={StopIcon} />
-              Stop
-            </Button>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={() => void start()}>
-              <Icon icon={MicrophoneIcon} />
-              Listen
-            </Button>
-          )}
-        </div>
-      }
-    />
+    <div>
+      <SettingsRow
+        title="Test microphone"
+        control={
+          <div className="flex items-center gap-2.5">
+            {test.kind === "active" && (
+              <VoiceLevelBars levels={test.levels} className="text-fg-secondary" />
+            )}
+            {test.kind === "active" ? (
+              <Button variant="secondary" size="sm" onClick={stop}>
+                <Icon icon={StopIcon} />
+                Stop
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={() => void start()}>
+                <Icon icon={MicrophoneIcon} />
+                Listen
+              </Button>
+            )}
+          </div>
+        }
+      />
+      {test.kind === "error" && <SettingsVoiceNotice problem={test.problem} onDismiss={stop} />}
+    </div>
   );
 }
 
@@ -123,19 +135,15 @@ export function VoiceMicrophoneGroup({
   readonly patch: (patch: SpeechSettingsPatch) => void;
 }) {
   const { settings, status } = snapshot;
-  const devices = useMicrophones();
-  const connected: ReadonlyArray<PickerOption<string>> = [
-    { value: "default", label: "System default" },
-    ...devices
-      .filter((device) => device.deviceId !== "default")
-      .map((device, index) => ({
-        value: device.deviceId,
-        label: device.label || `Microphone ${index + 1}`,
-      })),
+  const { inventory, selected } = useSelectedMicrophone(settings.microphoneId);
+  const micOptions: ReadonlyArray<PickerOption<string>> = [
+    { value: DEFAULT_MICROPHONE_ID, label: SYSTEM_DEFAULT },
+    ...inventory.devices.map((device) => ({ value: device.id, label: device.label })),
+    ...(selected.kind === "missing" ? [{ value: MISSING, label: selected.label }] : []),
+    ...(selected.kind === "device" && choiceFor(selected.id, inventory) === null
+      ? [{ value: selected.id, label: selected.label }]
+      : []),
   ];
-  const micOptions = connected.some((option) => option.value === settings.microphoneId)
-    ? connected
-    : [...connected, { value: settings.microphoneId, label: "Saved microphone (not connected)" }];
   const supported = status?.supported === true ? status : null;
   const languageOptions: ReadonlyArray<PickerOption<string>> = supported
     ? [
@@ -152,16 +160,21 @@ export function VoiceMicrophoneGroup({
     <SettingsGroup title="Microphone and recognition">
       <SettingsRow
         title="Microphone"
+        description={microphoneHint(inventory, selected)}
         control={
           <Picker
             label="Microphone"
-            value={settings.microphoneId}
+            value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
             options={micOptions}
-            onValueChange={(microphoneId) => patch({ microphoneId })}
+            onValueChange={(next) => {
+              const choice = choiceFor(next, inventory);
+              if (choice !== null) saveMicrophone(choice);
+            }}
+            className="max-w-full"
           />
         }
       />
-      <MicrophoneTest microphoneId={settings.microphoneId} />
+      <MicrophoneTest microphoneId={captureIdOf(selected)} />
       {languageOptions.length > 0 && (
         <SettingsRow
           title="Language"

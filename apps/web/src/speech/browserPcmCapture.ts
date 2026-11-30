@@ -1,4 +1,5 @@
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
+import { DEFAULT_MICROPHONE_ID } from "./microphoneModel.ts";
 import { concatPcm, createPcmResampler, rmsLevel } from "./pcmResampler.ts";
 import { PCM_WORKLET_PROCESSOR, pcmWorkletUrl } from "./pcmWorklet.ts";
 
@@ -11,9 +12,10 @@ export class VoiceCaptureError extends Error {
   override readonly name = "VoiceCaptureError";
   constructor(
     readonly kind: VoiceCaptureErrorKind,
-    message: string,
+    readonly title: string,
+    readonly detail: string,
   ) {
-    super(message);
+    super(`${title}. ${detail}`);
   }
 }
 
@@ -22,36 +24,52 @@ export interface PcmCaptureOptions {
   readonly onChunk: (pcm: Float32Array<ArrayBuffer>) => void;
   readonly onLevel?: (level: number, elapsedMs: number) => void;
   readonly onLimit?: () => void;
+  readonly onDisconnect?: () => void;
   readonly maxDurationMs?: number;
 }
 
 export interface PcmCapture {
+  readonly microphoneId: string;
   readonly stop: () => Promise<void>;
   readonly cancel: () => void;
 }
 
+const unsupportedCapture = () =>
+  new VoiceCaptureError(
+    "unsupported",
+    "This browser can’t record audio here",
+    "Use the desktop app or open Scuttle over HTTPS.",
+  );
+
+// Safari's OverconstrainedError is not an Error.
+const errorName = (error: unknown): string =>
+  typeof error === "object" && error !== null && "name" in error ? String(error.name) : "";
+
 const describeMediaError = (error: unknown): VoiceCaptureError => {
-  const name = error instanceof DOMException ? error.name : "";
+  const name = errorName(error);
   if (name === "NotAllowedError" || name === "SecurityError") {
     return new VoiceCaptureError(
       "permission-denied",
-      "Microphone access is blocked. Allow it in your browser or system settings, then try again.",
+      "Microphone access is blocked",
+      "Allow it in your browser or system settings, then try again.",
     );
   }
   if (name === "NotFoundError" || name === "OverconstrainedError") {
     return new VoiceCaptureError(
       "no-device",
-      "No microphone was found. Connect one or pick another in Settings → Voice.",
+      "No microphone found",
+      "Connect one, then try again.",
     );
   }
   return new VoiceCaptureError(
     "failed",
-    error instanceof Error && error.message ? error.message : "The microphone could not start.",
+    "The microphone could not start",
+    error instanceof Error && error.message ? error.message : "Try again or pick another one.",
   );
 };
 
 const audioConstraints = (microphoneId: string): MediaTrackConstraints => ({
-  ...(microphoneId !== "default" && microphoneId !== ""
+  ...(microphoneId !== DEFAULT_MICROPHONE_ID && microphoneId !== ""
     ? { deviceId: { exact: microphoneId } }
     : {}),
   channelCount: 1,
@@ -60,25 +78,31 @@ const audioConstraints = (microphoneId: string): MediaTrackConstraints => ({
   autoGainControl: true,
 });
 
-const openMicrophone = async (microphoneId: string): Promise<MediaStream> => {
+interface OpenMicrophone {
+  readonly stream: MediaStream;
+  readonly microphoneId: string;
+}
+
+const openMicrophone = async (microphoneId: string): Promise<OpenMicrophone> => {
   const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
   if (media?.getUserMedia === undefined) {
-    throw new VoiceCaptureError(
-      "unsupported",
-      "This browser cannot record audio here. Use the desktop app or open Scuttle over HTTPS.",
-    );
+    throw unsupportedCapture();
   }
   try {
-    return await media.getUserMedia({ audio: audioConstraints(microphoneId) });
+    const stream = await media.getUserMedia({ audio: audioConstraints(microphoneId) });
+    return { stream, microphoneId };
   } catch (error) {
-    if (error instanceof DOMException && error.name === "OverconstrainedError") {
-      return media.getUserMedia({ audio: audioConstraints("default") }).catch((retry: unknown) => {
-        throw describeMediaError(retry);
-      });
+    if (errorName(error) === "OverconstrainedError" && microphoneId !== DEFAULT_MICROPHONE_ID) {
+      return openMicrophone(DEFAULT_MICROPHONE_ID);
     }
     throw describeMediaError(error);
   }
 };
+
+export async function requestMicrophoneAccess(): Promise<void> {
+  const { stream } = await openMicrophone(DEFAULT_MICROPHONE_ID);
+  for (const track of stream.getTracks()) track.stop();
+}
 
 const openGraph = (
   stream: MediaStream,
@@ -102,9 +126,9 @@ const openGraph = (
 
 export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCapture> {
   if (typeof AudioContext === "undefined" || typeof AudioWorkletNode === "undefined") {
-    throw new VoiceCaptureError("unsupported", "This browser does not support audio capture.");
+    throw unsupportedCapture();
   }
-  const stream = await openMicrophone(options.microphoneId);
+  const { stream, microphoneId } = await openMicrophone(options.microphoneId);
   let graph: ReturnType<typeof openGraph>;
   try {
     graph = openGraph(stream);
@@ -114,6 +138,10 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
     throw describeMediaError(error);
   }
   const { context, source } = graph;
+  if (!stream.active) {
+    void context.close().catch(() => undefined);
+    throw describeMediaError(new DOMException("It was unplugged.", "NotFoundError"));
+  }
   const node = new AudioWorkletNode(context, PCM_WORKLET_PROCESSOR, {
     numberOfInputs: 1,
     numberOfOutputs: 1,
@@ -128,6 +156,7 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
   const resampler = createPcmResampler(context.sampleRate, SPEECH_SAMPLE_RATE);
   const startedAt = performance.now();
   const maxDurationMs = options.maxDurationMs ?? MAX_DICTATION_MS;
+  let stopping = false;
   let done = false;
   let limitReached = false;
   let onFlushed: (() => void) | null = null;
@@ -153,6 +182,12 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
     }
   };
 
+  for (const track of stream.getAudioTracks()) {
+    track.addEventListener("ended", () => {
+      if (!done && !stopping) options.onDisconnect?.();
+    });
+  }
+
   const teardown = () => {
     done = true;
     node.port.onmessage = null;
@@ -164,8 +199,10 @@ export async function startPcmCapture(options: PcmCaptureOptions): Promise<PcmCa
   };
 
   return {
+    microphoneId,
     stop: async () => {
       if (done) return;
+      stopping = true;
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, FLUSH_TIMEOUT_MS);
         onFlushed = () => {
@@ -223,9 +260,9 @@ export async function startMicMonitor(input: {
   readonly onLevel: (level: number) => void;
 }): Promise<MicMonitor> {
   if (typeof AudioContext === "undefined") {
-    throw new VoiceCaptureError("unsupported", "This browser does not support audio capture.");
+    throw unsupportedCapture();
   }
-  const stream = await openMicrophone(input.microphoneId);
+  const { stream } = await openMicrophone(input.microphoneId);
   let context: AudioContext;
   let source: MediaStreamAudioSourceNode;
   try {
@@ -266,9 +303,8 @@ export async function startMicMonitor(input: {
   };
 }
 
-export async function listMicrophones(): Promise<ReadonlyArray<MediaDeviceInfo>> {
+export async function listMediaDevices(): Promise<ReadonlyArray<MediaDeviceInfo> | null> {
   const media = typeof navigator === "undefined" ? undefined : navigator.mediaDevices;
-  if (media?.enumerateDevices === undefined) return [];
-  const devices = await media.enumerateDevices().catch(() => []);
-  return devices.filter((device) => device.kind === "audioinput" && device.deviceId !== "");
+  if (media?.enumerateDevices === undefined) return null;
+  return media.enumerateDevices().catch(() => null);
 }

@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/Switch.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
-import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceController.ts";
+import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { playVoiceCue } from "@/speech/voiceSounds.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ShortcutRecorder } from "./ShortcutRecorder.tsx";

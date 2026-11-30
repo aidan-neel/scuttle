@@ -23,6 +23,7 @@ import {
 import { isSubmitKey, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
+import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
 import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
@@ -441,26 +442,29 @@ function ComposerEditor({
           className="hidden"
           onChange={(event) => void ingest.onFilesPicked(event)}
         />
-        <ComposerActionRow
-          compact={compact}
-          plusMenu={{
-            editorRef: rootRef,
-            filesAvailable: filesRoot !== undefined,
-            onUpload: () => fileInputRef.current?.click(),
-            onMention: palette.openMentionCategory,
-            onSkills: palette.openSlashMenu,
-          }}
-          onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
-          uploadingCount={uploadingCount}
-          uploadError={uploadError}
-          onDismissUploadError={clearUploadError}
-          running={running}
-          canSend={canSend}
-          hasDraft={draft !== null || voice.dictating}
-          onStop={onStop}
-          voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
-          voicePill={<ComposerVoicePill composerVoice={voice} inline />}
-        />
+        <ComposerVoiceNotice composerVoice={voice} />
+        <div className="@container/composer">
+          <ComposerActionRow
+            compact={compact}
+            plusMenu={{
+              editorRef: rootRef,
+              filesAvailable: filesRoot !== undefined,
+              onUpload: () => fileInputRef.current?.click(),
+              onMention: palette.openMentionCategory,
+              onSkills: palette.openSlashMenu,
+            }}
+            onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
+            uploadingCount={uploadingCount}
+            uploadError={uploadError}
+            onDismissUploadError={clearUploadError}
+            running={running}
+            canSend={canSend}
+            hasDraft={draft !== null || voice.dictating}
+            onStop={onStop}
+            voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
+            voicePill={<ComposerVoicePill composerVoice={voice} />}
+          />
+        </div>
         <ComposerDropOverlay active={dragging} />
       </form>
       <ComposerEmbedPreviewDialog

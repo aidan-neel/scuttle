@@ -1,60 +1,47 @@
 import { describeApiError, type ScuttleSpeechApi } from "@scuttle/client-runtime";
 import {
   DEFAULT_SPEECH_SETTINGS,
-  type ScuttleSkill,
   type SpeechCustomWords,
-  type SpeechSettings,
   type SpeechSettingsPatch,
   type SpeechStatus,
   type VoiceHudState,
 } from "@scuttle/contracts";
 import { VoiceCaptureError } from "./browserPcmCapture.ts";
+import {
+  captureIdOf,
+  DEFAULT_MICROPHONE_ID,
+  fallbackFor,
+  openedName,
+  type SelectedMicrophone,
+} from "./microphoneModel.ts";
 import { getSpeechApi } from "./speechClient.ts";
 import {
   buildTranscriptionOptions,
+  captureProblem,
   EMPTY_LIVE,
   hudState,
   IDLE_PHASE,
   isActivePhase,
+  microphoneGoneProblem,
+  noSpeechProblem,
+  problem,
   promoteSpokenSkill,
   pushLevel,
   shouldAutoSubmitAfterDictation,
   speechHints,
   type VoiceOrigin,
   type VoicePhase,
+  type VoiceProblem,
 } from "./voiceModel.ts";
 import { createVoiceLiveStore, type VoiceLiveStore } from "./voiceLiveStore.ts";
-import { startVoiceSession, type VoiceSession } from "./voiceSession.ts";
+import { type MicrophoneOpened, startVoiceSession, type VoiceSession } from "./voiceSession.ts";
+import type {
+  GlobalShortcutState,
+  VoiceSnapshot,
+  VoiceTarget,
+  VoiceWorkspace,
+} from "./voiceSnapshot.ts";
 import { playVoiceCue, type VoiceCue } from "./voiceSounds.ts";
-
-export interface VoiceTarget {
-  readonly id: string;
-  readonly root: () => HTMLElement | null;
-  readonly insert: (text: string, skill: ScuttleSkill | null) => void;
-  readonly submit: () => void;
-}
-
-export type GlobalShortcutState =
-  | { readonly kind: "unsupported" }
-  | { readonly kind: "off" }
-  | { readonly kind: "registered"; readonly accelerator: string }
-  | { readonly kind: "failed"; readonly accelerator: string | null };
-
-export interface VoiceSnapshot {
-  readonly phase: VoicePhase;
-  readonly status: SpeechStatus | null;
-  readonly settings: SpeechSettings;
-  readonly projectId: string | null;
-  readonly projectWords: SpeechCustomWords;
-  readonly setupOpen: boolean;
-  readonly notice: string | null;
-  readonly globalShortcut: GlobalShortcutState;
-}
-
-export interface VoiceWorkspace {
-  readonly skills: ReadonlyArray<ScuttleSkill>;
-  readonly projectName: string | null;
-}
 
 export type VoiceSpeechApi = Pick<
   ScuttleSpeechApi,
@@ -70,6 +57,8 @@ export interface VoiceControllerDeps {
   readonly hasFocus: () => boolean;
   readonly setHud: (state: VoiceHudState) => void;
   readonly copyText: (text: string) => Promise<void>;
+  readonly selectedMicrophone: (legacyId: string) => SelectedMicrophone;
+  readonly refreshMicrophones: () => Promise<void>;
   readonly speechApi?: () => Promise<VoiceSpeechApi>;
   readonly startSession?: typeof startVoiceSession;
 }
@@ -95,6 +84,8 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   let generation = 0;
   let submitAfterStop = false;
   let stopAfterStart = false;
+  let microphoneGone = false;
+  let wanted: SelectedMicrophone = { kind: "default", id: DEFAULT_MICROPHONE_ID, label: null };
   let hudActive = false;
   let hudSentAt = 0;
   let workspace: VoiceWorkspace = { skills: [], projectName: null };
@@ -107,6 +98,8 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     projectWords: [],
     setupOpen: false,
     notice: null,
+    fallback: null,
+    outcome: null,
     globalShortcut: { kind: "unsupported" },
   };
 
@@ -129,6 +122,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const settle = () => {
     submitAfterStop = false;
     stopAfterStart = false;
+    microphoneGone = false;
     live.set(EMPTY_LIVE);
   };
 
@@ -148,13 +142,14 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     if (snapshot.settings.soundCuesEnabled) playVoiceCue(name);
   };
 
-  const fail = (message: string, action: "settings" | "setup" | null = "settings") => {
+  const targetOf = (phase: VoicePhase) => (phase.kind === "idle" ? null : phase.targetId);
+
+  const fail = (next: VoiceProblem, targetId = targetOf(snapshot.phase)) => {
     session?.cancel();
     session = null;
     settle();
     cue("error");
-    const targetId = snapshot.phase.kind === "idle" ? null : snapshot.phase.targetId;
-    emit({ phase: { kind: "error", message, action, targetId } });
+    emit({ phase: { kind: "error", problem: next, targetId }, fallback: null });
     scheduleClear("phase", ERROR_CLEAR_MS);
   };
 
@@ -163,7 +158,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     session?.cancel();
     session = null;
     settle();
-    emit({ phase: IDLE_PHASE, setupOpen: true });
+    emit({ phase: IDLE_PHASE, setupOpen: true, fallback: null });
     pushHud({ phase: "idle" });
   };
 
@@ -182,15 +177,42 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     return status !== null && status.supported && !isSpeechModelReady(status);
   };
 
-  const failOrSetup = async (runId: number, error: unknown, fallback: string) => {
+  const failOrSetup = async (runId: number, error: unknown, title: string) => {
     if (error instanceof VoiceCaptureError) {
-      if (runId === generation) fail(error.message);
+      if (runId === generation) fail(captureProblem(error));
       return;
     }
     const missing = await modelWentMissing();
     if (runId !== generation) return;
     if (missing) openSetup();
-    else fail(describeApiError(error, fallback));
+    else fail(problem(title, describeApiError(error, "Try again.")));
+  };
+
+  const noteMicrophone = (opened: MicrophoneOpened) => {
+    const { phase } = snapshot;
+    if (phase.kind !== "recording") return;
+    emit({
+      phase: { ...phase, microphone: openedName(wanted, opened) },
+      fallback: fallbackFor(wanted, opened),
+    });
+  };
+
+  const switchMicrophone = () => {
+    if (snapshot.phase.kind !== "recording" || session === null) return;
+    wanted = deps.selectedMicrophone(snapshot.settings.microphoneId);
+    void session.switchMicrophone(captureIdOf(wanted));
+  };
+
+  const holdError = (held: boolean) => {
+    if (snapshot.phase.kind !== "error") return;
+    if (!held) scheduleClear("phase", ERROR_CLEAR_MS);
+    else if (clearTimer !== null) clearTimeout(clearTimer);
+  };
+
+  const dismissError = () => {
+    if (snapshot.phase.kind !== "error") return;
+    emit({ phase: IDLE_PHASE });
+    pushHud({ phase: "idle" });
   };
 
   const resolveTarget = (preferred: string | null): VoiceTarget | null => {
@@ -224,6 +246,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       submitRequested: submitAfterStop,
       origin,
       backgroundAutoSend: snapshot.settings.backgroundAutoSend,
+      microphoneGone,
     });
     submitAfterStop = false;
     const target = resolveTarget(targetId);
@@ -240,6 +263,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     if (promoted.text.length > 0 || promoted.skill !== null) {
       target.insert(promoted.text, promoted.skill);
       cue("inserted");
+      emit({ outcome: "inserted" });
       pushHud({
         phase: "inserted",
         ...(promoted.skill ? { skillLabel: promoted.skill.command } : {}),
@@ -253,18 +277,33 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     const runId = ++generation;
     const preferred = targetId ?? resolveTarget(null)?.id ?? null;
     hudActive = origin === "background";
-    emit({ phase: { kind: "preparing", origin, targetId: preferred }, notice: null });
+    emit({
+      phase: { kind: "preparing", origin, targetId: preferred },
+      notice: null,
+      fallback: null,
+      outcome: null,
+    });
     try {
       await fetchStatus();
     } catch (error) {
       if (runId === generation)
-        fail(describeApiError(error, "Scuttle could not reach the speech service."));
+        fail(
+          problem(
+            "Scuttle couldn’t reach the speech service",
+            describeApiError(error, "Try again."),
+          ),
+        );
       return;
     }
     if (runId !== generation) return;
     const status = snapshot.status;
     if (status === null || !status.supported) {
-      fail(status?.supported === false ? status.reason : "Speech is not available.", null);
+      fail(
+        problem("Dictation is unavailable", status?.supported === false ? status.reason : null, {
+          settings: false,
+          retry: false,
+        }),
+      );
       return;
     }
     if (!isSpeechModelReady(status)) {
@@ -283,10 +322,12 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       hints: speechHints(workspace.skills, workspace.projectName),
     });
     live.set(EMPTY_LIVE);
+    wanted = deps.selectedMicrophone(snapshot.settings.microphoneId);
+    let opened: MicrophoneOpened | null = null;
     try {
       const next = await startSession({
         options,
-        microphoneId: snapshot.settings.microphoneId,
+        microphoneId: captureIdOf(wanted),
         stream:
           snapshot.settings.streamingEnabled &&
           (status.supportsStreaming || status.supportsBufferedStreaming),
@@ -297,6 +338,15 @@ export function createVoiceController(deps: VoiceControllerDeps) {
         },
         onPreview: (preview) => live.set({ ...live.get(), preview }),
         onLimit: () => void stop(),
+        onMicrophone: (next) => {
+          opened = next;
+          if (runId === generation && snapshot.phase.kind === "recording") noteMicrophone(next);
+        },
+        onMicrophoneGone: () => {
+          if (runId !== generation) return;
+          microphoneGone = true;
+          void stop();
+        },
       });
       if (runId !== generation) {
         next.cancel();
@@ -304,10 +354,12 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       }
       session = next;
       cue("start");
-      emit({ phase: { kind: "recording", origin, targetId: preferred, startedAt: Date.now() } });
+      emit({ phase: { kind: "recording", origin, targetId: preferred, microphone: null } });
+      if (opened !== null) noteMicrophone(opened);
+      void deps.refreshMicrophones();
       if (submitAfterStop || stopAfterStart) void stop();
     } catch (error) {
-      if (runId === generation) await failOrSetup(runId, error, "Dictation could not start.");
+      if (runId === generation) await failOrSetup(runId, error, "Dictation could not start");
     }
   };
 
@@ -326,19 +378,32 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       const text = await current.finish();
       if (runId !== generation) return;
       live.set(EMPTY_LIVE);
-      emit({ phase: IDLE_PHASE });
-      deliver(text, phase.origin, phase.targetId);
+      const heard = text.trim().length > 0;
+      const gone = microphoneGone;
+      emit({ phase: IDLE_PHASE, fallback: null });
+      if (heard || submitAfterStop) deliver(text, phase.origin, phase.targetId);
+      if (gone || !heard) {
+        fail(
+          gone
+            ? microphoneGoneProblem(heard)
+            : noSpeechProblem(
+                phase.microphone ?? (wanted.kind === "default" ? wanted.label : null),
+              ),
+          phase.targetId,
+        );
+        return;
+      }
       setTimeout(() => {
         if (runId === generation && snapshot.phase.kind === "idle") pushHud({ phase: "idle" });
       }, HUD_INSERTED_MS);
     } catch (error) {
-      if (runId === generation) await failOrSetup(runId, error, "Transcription failed.");
+      if (runId === generation) await failOrSetup(runId, error, "Transcription failed");
     }
   };
 
   const cancel = () => {
     if (!isActivePhase(snapshot.phase)) {
-      if (snapshot.phase.kind === "error") emit({ phase: IDLE_PHASE });
+      dismissError();
       return;
     }
     generation += 1;
@@ -346,7 +411,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     session = null;
     settle();
     cue("cancel");
-    emit({ phase: IDLE_PHASE });
+    emit({ phase: IDLE_PHASE, fallback: null, outcome: "canceled" });
     pushHud({ phase: "idle" });
   };
 
@@ -403,11 +468,11 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     setStatus: (status: SpeechStatus) => emit({ status }),
     setSetupOpen: (setupOpen: boolean) => emit({ setupOpen }),
     setGlobalShortcut: (globalShortcut: GlobalShortcutState) => emit({ globalShortcut }),
-    dismissError: () => {
-      if (snapshot.phase.kind !== "error") return;
-      emit({ phase: IDLE_PHASE });
-      pushHud({ phase: "idle" });
-    },
+    dismissError,
+    dismissFallback: () => emit({ fallback: null }),
+    holdError,
+    switchMicrophone,
+    retry: () => start("inline", targetOf(snapshot.phase)),
     registerTarget: (target: VoiceTarget) => {
       targets.push(target);
       return () => {

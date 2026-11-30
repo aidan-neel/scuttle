@@ -32,6 +32,7 @@ import {
   LOAD_EARLIER_BATCH,
   ThreadTurnList,
 } from "@/components/thread/ThreadTurnList.tsx";
+import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -300,7 +301,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               turns: detail.turns,
             })}
           />
-          <div>
+          <VoiceNoticeStack>
             <QueuedTurnsTray {...queue.tray} />
             <QuestionPromptPanel
               approval={pendingQuestion}
@@ -330,7 +331,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onSubmit={handleSubmit}
               onStop={handleStop}
             />
-          </div>
+          </VoiceNoticeStack>
         </div>
       </div>
       <RewindDialog {...rewind.dialog} />

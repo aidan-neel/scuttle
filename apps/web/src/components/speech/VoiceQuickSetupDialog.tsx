@@ -23,11 +23,8 @@ import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { formatModelSize, summarizeLanguages } from "@/speech/modelFormat.ts";
 import { isBusyModel, preferredLanguages, useSpeechModels } from "@/speech/useSpeechModels.ts";
 import { useVoice } from "@/speech/VoiceContext.tsx";
-import {
-  isSpeechModelReady,
-  type VoiceController,
-  type VoiceSnapshot,
-} from "@/speech/voiceController.ts";
+import { isSpeechModelReady, type VoiceController } from "@/speech/voiceController.ts";
+import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { ModelProgress } from "./ModelProgress.tsx";
 
 const HEIGHT_TRANSITION = "height 220ms cubic-bezier(0.23, 1, 0.32, 1)";
