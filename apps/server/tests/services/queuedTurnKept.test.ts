@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -21,51 +21,94 @@ const waitUntil = async (fn: () => boolean, ms = 6_000) => {
   throw new Error("Timed out waiting for condition.");
 };
 
+let cleanup: () => Promise<void> = async () => undefined;
+afterEach(() => cleanup());
+
+const blockedRun = async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-queued-kept-"));
+  const gate = Promise.withResolvers<void>();
+  const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => {
+    await gate.promise;
+    return { finalText: "done" };
+  });
+  const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+  cleanup = async () => {
+    await runtime.dispose();
+    spy.mockRestore();
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  };
+  return runtime.runPromise(
+    Effect.gen(function* () {
+      const { db } = yield* Sqlite.SqliteDatabase;
+      const projects = yield* ProjectService.ProjectService;
+      const providers = yield* ProviderService.ProviderService;
+      const threads = yield* ThreadService.ThreadService;
+      const project = yield* projects.create({ path: dir, name: "queued" });
+      const { thread } = yield* threads.create({
+        projectId: project.id,
+        prompt: "First",
+        runtime: "local",
+        branch: "main",
+        modelSelection: { providerId: CLAUDE, providerKind: "claude", model: "claude-opus-5-5" },
+      });
+      yield* Effect.promise(() => waitUntil(() => spy.mock.calls.length === 1));
+      return {
+        db,
+        threadId: thread.id,
+        finishRun: gate.resolve,
+        runCount: () => spy.mock.calls.length,
+        status: () => readThreadById(db, thread.id)?.status,
+        queued: () => listQueuedTurnsByThread(db, thread.id).map((item) => item.prompt),
+        send: (prompt: string, mode?: "queue") =>
+          runtime.runPromise(
+            threads.dispatchTurn(thread.id, { prompt, ...(mode === undefined ? {} : { mode }) }),
+          ),
+        setEnabled: (enabled: boolean) =>
+          runtime.runPromise(providers.updateConfig(CLAUDE, { enabled })),
+        sentPrompts: () =>
+          db
+            .query<{ readonly user_message: string }, [string]>(
+              "SELECT user_message FROM turns WHERE thread_id = ? ORDER BY started_at, rowid",
+            )
+            .all(thread.id)
+            .map((row) => row.user_message),
+      };
+    }),
+  );
+};
+
 describe("a queued message whose provider can't start it", () => {
-  it("stays queued when the provider was disabled during the run", async () => {
-    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-queued-kept-"));
-    const gate = Promise.withResolvers<void>();
-    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => {
-      await gate.promise;
-      return { finalText: "done" };
-    });
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
-    try {
-      await runtime.runPromise(
-        Effect.gen(function* () {
-          const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
-          const providers = yield* ProviderService.ProviderService;
-          const threads = yield* ThreadService.ThreadService;
-          const project = yield* projects.create({ path: dir, name: "queued" });
-          const created = yield* threads.create({
-            projectId: project.id,
-            prompt: "First",
-            runtime: "local",
-            branch: "main",
-            modelSelection: {
-              providerId: CLAUDE,
-              providerKind: "claude",
-              model: "claude-opus-5-5",
-            },
-          });
-          const threadId = created.thread.id;
-          yield* Effect.promise(() => waitUntil(() => spy.mock.calls.length === 1));
-          yield* threads.dispatchTurn(threadId, { prompt: "Keep me", mode: "queue" });
-          yield* providers.updateConfig(CLAUDE, { enabled: false });
-          gate.resolve();
-          yield* Effect.promise(() =>
-            waitUntil(() => readThreadById(db, threadId)?.status.kind === "error"),
-          );
-          expect(listQueuedTurnsByThread(db, threadId).map((item) => item.prompt)).toEqual([
-            "Keep me",
-          ]);
-        }),
-      );
-    } finally {
-      await runtime.dispose();
-      spy.mockRestore();
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-    }
+  it("keeps every message in order when the provider was disabled during the run", async () => {
+    const run = await blockedRun();
+    await run.send("One", "queue");
+    await run.send("Two", "queue");
+    await run.setEnabled(false);
+    run.finishRun();
+    await waitUntil(() => run.status()?.kind === "error");
+    expect(run.queued()).toEqual(["One", "Two"]);
+    expect(run.runCount()).toBe(1);
+  });
+
+  it("stays queued when the provider was removed during the run", async () => {
+    const run = await blockedRun();
+    await run.send("Keep me", "queue");
+    run.db.query("DELETE FROM provider_configs WHERE id = ?").run(CLAUDE);
+    run.finishRun();
+    await waitUntil(() => run.status()?.kind === "error");
+    expect(run.queued()).toEqual(["Keep me"]);
+  });
+
+  it("runs once the provider is back and the thread runs again", async () => {
+    const run = await blockedRun();
+    await run.send("One", "queue");
+    await run.send("Two", "queue");
+    await run.setEnabled(false);
+    run.finishRun();
+    await waitUntil(() => run.status()?.kind === "error");
+    await run.setEnabled(true);
+    await run.send("Again");
+    await waitUntil(() => run.runCount() === 4 && run.status()?.kind === "idle");
+    expect(run.queued()).toEqual([]);
+    expect(run.sentPrompts()).toEqual(["First", "Again", "One", "Two"]);
   });
 });
