@@ -28,6 +28,7 @@ import { type DelegationRequest, makeAgentDelegationCore } from "./agentDelegati
 import { listActiveDescendants } from "./agentCrew.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
@@ -339,10 +340,12 @@ export const makeAgentDelegationOps = (deps: {
       const prompt = [
         `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
         ...(issue.description ? ["", issue.description] : []),
+        ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
       const turn = yield* sendAgentTurn(agentId, {
         prompt,
+        ...issueTurnAttachments(issue),
         ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
       });
       return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;

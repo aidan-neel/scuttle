@@ -422,6 +422,17 @@ export const deleteArtboard = (
   return current;
 };
 
+export const listWorkingArtboardIds = (
+  db: Database,
+  threadId: ThreadId,
+): ReadonlyArray<DesignArtboardId> =>
+  db
+    .query<{ readonly id: string }, [string]>(
+      "SELECT a.id FROM design_artboards a JOIN design_files f ON f.id = a.file_id WHERE f.thread_id = ? AND a.working = 1",
+    )
+    .all(threadId)
+    .map((row) => DesignArtboardId.make(row.id));
+
 export const setWorkingState = (
   db: Database,
   artboardIds: ReadonlyArray<DesignArtboardId>,

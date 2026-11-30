@@ -1,7 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Popover } from "@base-ui/react/popover";
 import {
-  Calendar as CalendarIcon,
   Check as CheckIcon,
   Plus as PlusIcon,
   Tag as TagIcon,
@@ -29,23 +28,8 @@ import {
 export const COMPOSER_PILL_CLASS =
   "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel/65 px-2.5 text-label font-medium text-fg-secondary outline-none transition-[background-color,border-color,color,transform] duration-(--dur-hover) ease-hover hover:border-edge-strong hover:bg-raised hover:text-fg active:scale-[0.98] focus-visible:shadow-focus";
 
-const POPOVER_CLASS =
+export const POPOVER_CLASS =
   "origin-(--transform-origin) rounded-card bg-menu p-2.5 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:-translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
-
-const formatShortDate = (isoDate: string): string => {
-  const parsed = new Date(`${isoDate}T00:00:00`);
-  if (Number.isNaN(parsed.getTime())) return isoDate;
-  return parsed.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-};
-
-const isoOffsetDays = (days: number): string => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
 
 export function IssueStatePicker({
   value,
@@ -184,83 +168,6 @@ export function IssueAssigneePicker({
         })}
       </MenuPopup>
     </Menu.Root>
-  );
-}
-
-export function IssueDueDatePicker({
-  value,
-  onChange,
-}: {
-  readonly value: string;
-  readonly onChange: (dueDate: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const pick = (next: string) => {
-    onChange(next);
-    setOpen(false);
-  };
-
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        className={cn(COMPOSER_PILL_CLASS, value.length > 0 ? "text-fg" : "text-fg-muted")}
-      >
-        <Icon icon={CalendarIcon} className="size-[0.9375rem] text-fg-muted" />
-        <span>{value.length > 0 ? formatShortDate(value) : "Due date"}</span>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Positioner
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          className="z-60 outline-none"
-        >
-          <Popover.Popup aria-label="Due date" className={cn(POPOVER_CLASS, "w-56 space-y-2")}>
-            <div className="flex flex-col gap-0.5">
-              {[
-                { label: "Today", value: isoOffsetDays(0) },
-                { label: "Tomorrow", value: isoOffsetDays(1) },
-                { label: "In 1 week", value: isoOffsetDays(7) },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => pick(preset.value)}
-                  className={cn(
-                    MENU_ITEM_CLASS,
-                    "w-full justify-between",
-                    value === preset.value && "bg-selected text-fg",
-                  )}
-                >
-                  <span>{preset.label}</span>
-                  <span className="text-meta text-fg-faint tabular-nums">
-                    {formatShortDate(preset.value)}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="border-t border-edge pt-2">
-              <input
-                type="date"
-                aria-label="Custom due date"
-                value={value}
-                onChange={(e) => pick(e.target.value)}
-                className="h-7 w-full rounded-control border border-edge bg-panel px-2 text-label text-fg outline-none focus-visible:shadow-focus"
-              />
-            </div>
-            {value.length > 0 && (
-              <button
-                type="button"
-                onClick={() => pick("")}
-                className="w-full cursor-pointer rounded-chip py-1 text-center text-meta text-fg-muted transition-colors hover:bg-(--wash) hover:text-fg"
-              >
-                Clear due date
-              </button>
-            )}
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
   );
 }
 

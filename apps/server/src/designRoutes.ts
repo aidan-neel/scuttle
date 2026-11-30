@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
+import { DesignCanvasError } from "./services/design/designErrors.ts";
 
 type DesignCanvasShape = DesignCanvasService.DesignCanvasService["Service"];
 
@@ -39,7 +40,7 @@ const ComputedStylesRequestSchema = Schema.Struct({
 const decodeJsxFormat = Schema.decodeUnknownOption(DesignJsxFormat);
 
 const errStatus = (err: unknown): number =>
-  err instanceof DesignCanvasService.DesignCanvasError ? err.httpStatus : 400;
+  err instanceof DesignCanvasError ? err.httpStatus : 400;
 
 const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 

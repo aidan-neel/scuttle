@@ -1,5 +1,5 @@
 import { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
-import { DESIGN_MCP_TOOLS } from "./designMcpTools.ts";
+import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
 import { PEER_MCP_TOOLS } from "./peerMcpTools.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
