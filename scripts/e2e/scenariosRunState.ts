@@ -130,7 +130,10 @@ const threadErrorNotice: Scenario = {
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Notice [slow:4]");
     await waitForRunning(h, id);
-    await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: "Queued", mode: "queue" });
+    await h.apiOk("POST", `/api/threads/${id}/turns`, {
+      prompt: "Hold this message",
+      mode: "queue",
+    });
     await openThread(ctx, id);
     const provider = `/api/providers/${fx.model.providerId}`;
     const notices = `[...document.querySelectorAll('[role="alert"]')].map((el) => el.textContent)`;
@@ -144,7 +147,7 @@ const threadErrorNotice: Scenario = {
       check("The provider error shows in the notice slot", shown, await page.eval(notices));
       check(
         "The queued message stays in the tray",
-        (await page.eval(`document.body.innerText.includes("Queued")`)) === true,
+        (await page.eval(`document.body.innerText.includes("Hold this message")`)) === true,
       );
       await ctx.shot("notice");
       await openThread(ctx, id);
