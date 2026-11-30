@@ -337,19 +337,24 @@ export const listUnnotifiedSettledDelegationsByParentThread = (
   );
 };
 
+export interface SeenResult {
+  readonly delegationId: string;
+  readonly completedAt: string | null;
+}
+
+/** Marks the results a turn showed. One that a follow-up replaced during the turn stays due. */
 export const markDelegationsParentNotified = (
   db: Database,
-  delegationIds: ReadonlyArray<string>,
+  results: ReadonlyArray<SeenResult>,
   notifiedAt: string,
-  turnStartedAt: string,
 ): void => {
-  if (delegationIds.length === 0) return;
-  // A follow-up sent during the turn replaces the result this turn saw, so it stays unnotified.
+  if (results.length === 0) return;
   db.transaction(() => {
     const stmt = db.prepare(
-      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL AND completed_at <= ?",
+      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL AND completed_at IS ?",
     );
-    for (const id of delegationIds) stmt.run(notifiedAt, id, turnStartedAt);
+    for (const { delegationId, completedAt } of results)
+      stmt.run(notifiedAt, delegationId, completedAt);
   })();
 };
 

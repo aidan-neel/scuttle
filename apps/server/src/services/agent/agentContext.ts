@@ -11,7 +11,6 @@ import {
   type ResolvedModelTiers,
   type Thread,
 } from "@scuttle/contracts";
-import type * as EventBus from "../EventBus.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
@@ -19,11 +18,7 @@ import {
   looksLikeSkillInvocation,
   matchSkillInvocation,
 } from "../SkillService.ts";
-import {
-  hasCompletedTurnInEpoch,
-  readThreadContextHash,
-  updateThreadContextHash,
-} from "../threadStore.ts";
+import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
 import {
@@ -42,11 +37,11 @@ import {
   listRecentUserIssueActivities,
   listUnnotifiedSettledDelegations,
   listUnnotifiedSettledDelegationsByParentThread,
-  markDelegationsParentNotified,
   readActiveDelegationByChildThread,
   readAgentIdForThread,
-  readDelegationByDelegationId,
+  type SeenResult,
 } from "./agentWorkStore.ts";
+import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
 const ROLES: ReadonlyArray<keyof AgentModelStack> = [
@@ -181,6 +176,9 @@ export const computeAgentContextHash = (stableBlock: string): string =>
 const formatSettledDelegation = (d: AgentDelegation): string =>
   `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
 
+const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>
+  surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
+
 const assembleAgentDelta = (input: {
   readonly db: Database;
   readonly agentId: string;
@@ -308,9 +306,7 @@ export interface WrappedThreadPrompt {
   readonly freshSystemPromptAppend?: string;
   readonly agentId?: string;
   readonly delegationId?: string;
-  readonly pendingContextHash?: string;
-  readonly pendingNotifiedDelegationIds: ReadonlyArray<string>;
-  readonly pendingAccessedMemoryIds: ReadonlyArray<string>;
+  readonly pendingEffects: PendingContextEffects;
 }
 
 const packSections = (
@@ -392,8 +388,7 @@ export const wrapPromptForThread = (input: {
       ),
       ...(agentId ? { agentId } : {}),
       ...(activeDelegation ? { delegationId: activeDelegation.id } : {}),
-      pendingNotifiedDelegationIds: threadDelta.surfacedDelegations.map((d) => d.id),
-      pendingAccessedMemoryIds: [],
+      pendingEffects: { results: seenResults(threadDelta.surfacedDelegations), memoryIds: [] },
     };
   }
 
@@ -428,43 +423,10 @@ export const wrapPromptForThread = (input: {
       isResumedSession,
     ),
     agentId: agent.id,
-    ...(needsFullContext ? { pendingContextHash: profileHash } : {}),
-    pendingNotifiedDelegationIds: delta.surfacedDelegations.map((d) => d.id),
-    pendingAccessedMemoryIds: needsFullContext ? pinnedIds : [],
+    pendingEffects: {
+      ...(needsFullContext ? { contextHash: profileHash } : {}),
+      results: seenResults(delta.surfacedDelegations),
+      memoryIds: needsFullContext ? pinnedIds : [],
+    },
   };
-};
-
-export const commitTurnContextEffects = (input: {
-  readonly db: Database;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly threadId: string;
-  readonly sessionEpoch: number;
-  readonly completedAt: string;
-  readonly turnStartedAt: string;
-  readonly pendingContextHash?: string;
-  readonly pendingNotifiedDelegationIds?: ReadonlyArray<string>;
-  readonly pendingAccessedMemoryIds?: ReadonlyArray<string>;
-}): void => {
-  const {
-    db,
-    eventBus,
-    threadId,
-    sessionEpoch,
-    completedAt,
-    turnStartedAt,
-    pendingContextHash,
-    pendingNotifiedDelegationIds,
-    pendingAccessedMemoryIds,
-  } = input;
-  if (pendingContextHash !== undefined)
-    updateThreadContextHash(db, threadId, pendingContextHash, sessionEpoch);
-  if (pendingAccessedMemoryIds && pendingAccessedMemoryIds.length > 0)
-    recordMemoryAccess(db, pendingAccessedMemoryIds, completedAt);
-  if (pendingNotifiedDelegationIds && pendingNotifiedDelegationIds.length > 0) {
-    markDelegationsParentNotified(db, pendingNotifiedDelegationIds, completedAt, turnStartedAt);
-    for (const id of pendingNotifiedDelegationIds) {
-      const delegation = readDelegationByDelegationId(db, id);
-      if (delegation) eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
-    }
-  }
 };

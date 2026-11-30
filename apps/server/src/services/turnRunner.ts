@@ -22,8 +22,11 @@ import type {
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
-import { commitTurnContextEffects } from "./agent/agentContext.ts";
 import { readActiveDelegationByChildThread } from "./agent/agentWorkStore.ts";
+import {
+  commitTurnContextEffects,
+  type PendingContextEffects,
+} from "./agent/turnContextEffects.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
@@ -81,9 +84,7 @@ export interface TurnLaunchOptions {
   };
   readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
   readonly agentId?: string;
-  readonly pendingContextHash?: string;
-  readonly pendingNotifiedDelegationIds?: ReadonlyArray<string>;
-  readonly pendingAccessedMemoryIds?: ReadonlyArray<string>;
+  readonly pendingEffects?: PendingContextEffects;
   readonly waitBeforeStart?: Promise<void>;
 }
 
@@ -162,23 +163,15 @@ export const launchTurnExecution = (
     });
     liveTurnBuffer.delete(turn.id);
     if (outcome.commitEffects) {
-      commitTurnContextEffects({
-        db,
-        eventBus,
-        threadId: thread.id,
-        sessionEpoch: turnEpoch,
-        completedAt,
-        turnStartedAt: turn.startedAt,
-        ...(launchOptions?.pendingContextHash !== undefined
-          ? { pendingContextHash: launchOptions.pendingContextHash }
-          : {}),
-        ...(launchOptions?.pendingNotifiedDelegationIds !== undefined
-          ? { pendingNotifiedDelegationIds: launchOptions.pendingNotifiedDelegationIds }
-          : {}),
-        ...(launchOptions?.pendingAccessedMemoryIds !== undefined
-          ? { pendingAccessedMemoryIds: launchOptions.pendingAccessedMemoryIds }
-          : {}),
-      });
+      if (launchOptions?.pendingEffects)
+        commitTurnContextEffects({
+          db,
+          eventBus,
+          threadId: thread.id,
+          sessionEpoch: turnEpoch,
+          completedAt,
+          effects: launchOptions.pendingEffects,
+        });
       if (turn.origin !== "bounce") refreshThreadTitleOnSettle(db, eventBus, thread.id);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({

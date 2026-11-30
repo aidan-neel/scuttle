@@ -112,7 +112,7 @@ describe("agent voice", () => {
         apiBaseUrl: API,
         providerKind: kind,
       });
-      updateThreadContextHash(db, thread.id, first.pendingContextHash!, 0);
+      updateThreadContextHash(db, thread.id, first.pendingEffects.contextHash!, 0);
       db.prepare(
         "INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at, completed_at, model_selection_json) VALUES ('turn-1', ?, 1, 'hey', 'Hi.', 'completed', ?, ?, '{}')",
       ).run(thread.id, NOW, NOW);
@@ -123,7 +123,7 @@ describe("agent voice", () => {
         apiBaseUrl: API,
         providerKind: kind,
       });
-      expect(resumed.pendingContextHash).toBeUndefined();
+      expect(resumed.pendingEffects.contextHash).toBeUndefined();
       expect(resumed.prompt).toBe("status?");
       // Antigravity takes context as a per-session system prompt; the rest keep it in history.
       if (kind === "antigravity") {

@@ -193,12 +193,9 @@ export const dispatchThreadTurn = (input: {
     ...(mcpServer !== undefined ? { mcpServer } : {}),
     ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
     ...(wrapped.agentId !== undefined ? { agentId: wrapped.agentId } : {}),
-    ...(wrapped.pendingContextHash !== undefined
-      ? { pendingContextHash: wrapped.pendingContextHash }
-      : {}),
     // The user never sees a bounce turn, so results it carries stay due for a visible one.
-    pendingNotifiedDelegationIds: origin === "bounce" ? [] : wrapped.pendingNotifiedDelegationIds,
-    pendingAccessedMemoryIds: wrapped.pendingAccessedMemoryIds,
+    pendingEffects:
+      origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
     ...(input.waitBeforeStart !== undefined ? { waitBeforeStart: input.waitBeforeStart } : {}),
   });
   return turn;
