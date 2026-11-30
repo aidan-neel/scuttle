@@ -406,7 +406,7 @@ const voicePill: Scenario = {
     );
     const dialog = await page.exists('[role="dialog"]');
     const pill = await page.pick(
-      '[role="status"], [aria-label="Cancel dictation"], [aria-label="Finish dictation"], [aria-label="Dismiss"]',
+      '[aria-label="Cancel dictation"], [aria-label="Finish dictation"], [aria-label="Dismiss"]',
     );
     if (pill !== null && !dialog) {
       const pillRect = await page.rect(pill);
