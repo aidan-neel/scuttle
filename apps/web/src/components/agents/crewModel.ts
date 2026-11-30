@@ -66,6 +66,7 @@ export interface CrewLifecycleLine {
   readonly verb: CrewLineVerb;
   readonly workedMs: number | null;
   readonly failedCount: number;
+  readonly canceledCount: number;
 }
 
 const parseMs = (iso: string | undefined): number | null => {
@@ -79,6 +80,11 @@ const terminalVerb = (group: ReadonlyArray<AgentDelegation>): CrewLineVerb => {
   if (group.every((d) => d.status === "canceled")) return "canceled";
   return "finished";
 };
+
+const countStatus = (
+  group: ReadonlyArray<AgentDelegation>,
+  status: AgentDelegation["status"],
+): number => group.filter((d) => d.status === status).length;
 
 const workedSpan = (group: ReadonlyArray<AgentDelegation>): number | null => {
   let start = Number.POSITIVE_INFINITY;
@@ -111,7 +117,8 @@ export const buildCrewLifecycleLines = (
       members: toMembers(terminal),
       verb,
       workedMs: workedSpan(terminal),
-      failedCount: verb === "finished" ? terminal.filter((d) => d.status === "failed").length : 0,
+      failedCount: verb === "finished" ? countStatus(terminal, "failed") : 0,
+      canceledCount: verb === "finished" ? countStatus(terminal, "canceled") : 0,
     });
   }
   for (const status of ["waiting_parent", "running"] as const) {
@@ -123,6 +130,7 @@ export const buildCrewLifecycleLines = (
       verb: status === "running" ? "running" : "waiting",
       workedMs: null,
       failedCount: 0,
+      canceledCount: 0,
     });
   }
   return lines;
@@ -132,6 +140,7 @@ export const describeCrewLine = (line: CrewLifecycleLine): string => {
   const parts: Array<string> = [line.verb];
   if (line.workedMs !== null) parts.push(`worked for ${formatElapsedSeconds(line.workedMs)}`);
   if (line.failedCount > 0) parts.push(`${line.failedCount} failed`);
+  if (line.canceledCount > 0) parts.push(`${line.canceledCount} canceled`);
   return parts.join(" · ");
 };
 

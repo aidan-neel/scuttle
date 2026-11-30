@@ -85,6 +85,17 @@ describe("buildCrewLifecycleLines", () => {
     expect(canceled[0]?.verb).toBe("canceled");
   });
 
+  test("counts canceled members in a mixed line instead of calling them finished", () => {
+    const [line] = buildCrewLifecycleLines([
+      delegation("a", { status: "completed" }),
+      delegation("b", { status: "failed" }),
+      delegation("c", { status: "canceled" }),
+    ]);
+    expect(line === undefined ? "" : describeCrewLine(line)).toBe(
+      "finished · 1 failed · 1 canceled",
+    );
+  });
+
   test("returns nothing for an empty crew", () => {
     expect(buildCrewLifecycleLines([])).toEqual([]);
   });
