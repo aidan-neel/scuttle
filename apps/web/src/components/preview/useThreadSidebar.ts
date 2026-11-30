@@ -18,6 +18,8 @@ import {
 const SHORTCUT_BLOCKERS =
   '[role="application"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
 
+const TOOLTIP = "[data-tooltip-popup]";
+
 const shortcutsBlocked = (target: EventTarget | null) =>
   isEditableElement(target) ||
   (target instanceof Element && target.closest(SHORTCUT_BLOCKERS) !== null) ||
@@ -90,7 +92,15 @@ export function useSidebarShortcuts(
       if (action.kind === "close") onClose();
       else onShow(action.surface);
     };
+    // An open tooltip closes on Escape and stops the event before it reaches the window.
+    const onEscapeUnderTooltip = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && document.querySelector(TOOLTIP) !== null) onKeyDown(event);
+    };
+    window.addEventListener("keydown", onEscapeUnderTooltip, { capture: true });
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onEscapeUnderTooltip, { capture: true });
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 }

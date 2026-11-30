@@ -96,6 +96,27 @@ const doors: Scenario = {
     }
     await page.press("Escape");
     await expectPanel(ctx, "Escape closes the browser panel", "closed");
+    const toggleFocused = `document.activeElement === document.querySelector(${js(TOGGLE)})`;
+    check(
+      "Escape inside the panel moves focus to the toggle",
+      (await page.eval(toggleFocused)) === true,
+    );
+    await page.press("d");
+    await expectPanel(ctx, "D opens Changes from the toggle", "changes");
+    await page.focus(door("Changes"));
+    await Bun.sleep(700);
+    check(
+      "The focused door shows its tooltip",
+      await page.exists(`${door("Changes")}[data-popup-open]`),
+    );
+    await page.press("Escape");
+    await expectPanel(ctx, "One Escape closes the panel while a door's tooltip shows", "closed");
+    check(
+      "Escape outside the panel leaves focus on the door",
+      (await page.eval(
+        `document.activeElement === document.querySelector(${js(door("Changes"))})`,
+      )) === true,
+    );
     await page.press("d");
     await expectPanel(ctx, "D opens Changes while every panel is closed", "changes");
     check(
