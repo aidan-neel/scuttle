@@ -182,14 +182,14 @@ export function CreateIssueDialog({
         if (next) setState(initialState);
         onOpenChange(next);
       }}
-      className="top-[12vh] w-[min(43rem,calc(100vw-2rem))]"
+      className="top-[12vh] max-h-[calc(88dvh-0.75rem)] w-[min(43rem,calc(100vw-2rem))]"
     >
       <form
         onSubmit={handleSubmit}
         {...description.dropHandlers}
         className="relative flex min-h-0 flex-col"
       >
-        <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-3">
           <div className="flex min-w-0 items-center gap-2">
             {effectiveAgent ? (
               <Menu.Root>
@@ -260,7 +260,7 @@ export function CreateIssueDialog({
           </Dialog.Close>
         </header>
 
-        <div className="flex flex-col px-6 pt-2 pb-5">
+        <div className="flex min-h-0 flex-col overflow-y-auto px-6 pt-2 pb-5">
           <input
             ref={titleInputRef}
             type="text"

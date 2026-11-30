@@ -100,7 +100,7 @@ export function IssueDueDatePicker({ value, onChange, className }: IssueDueDateP
             }
             className={cn(
               POPOVER_CLASS,
-              "max-h-(--available-height) w-60 overflow-y-auto overscroll-contain p-0",
+              "max-h-(--available-height) w-max overflow-y-auto overscroll-contain p-0",
             )}
           >
             <div className="p-1">
@@ -118,7 +118,7 @@ export function IssueDueDatePicker({ value, onChange, className }: IssueDueDateP
                 <PresetRow label="No due date" icon={CalendarXIcon} onClick={() => pick(null)} />
               )}
             </div>
-            <div className="border-t border-line p-2">
+            <div className="w-60 border-t border-line p-2">
               <Calendar value={value} onSelect={pick} />
             </div>
           </Popover.Popup>
