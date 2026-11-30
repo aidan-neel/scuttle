@@ -15,11 +15,9 @@ import {
   allowsUnattendedAntigravity,
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
-import { buildAgentContextBlock } from "./agentContext.ts";
+import { truncate } from "./agentText.ts";
 import { formatDelegationMention } from "./agentWorkStore.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
-
-export { buildAgentContextBlock };
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -101,9 +99,6 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 7. **Worker Bounce-Back**:
    - Delegated workers may ask you mid-turn when they hit unexpected failures, weird test errors, missing context, or plan conflicts.
    - Their questions arrive on your primary thread; your reply is returned directly to the waiting worker so it can proceed.`;
-
-const truncate = (text: string, maxChars: number): string =>
-  text.length <= maxChars ? text : `${text.slice(0, maxChars - 3)}...`;
 
 export const buildDelegationBrief = (input: {
   readonly agent: Agent;

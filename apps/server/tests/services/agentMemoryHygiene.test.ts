@@ -14,7 +14,7 @@ import {
   insertMemory,
   listMemories,
   searchMemories,
-  toFtsMatchQuery,
+  searchTokens,
   updateMemoryRow,
 } from "../../src/services/agent/agentMemoryStore.ts";
 
@@ -29,21 +29,16 @@ describe("agent memory hygiene & FTS5", () => {
   });
 
   it("filters stopwords and <2 char tokens, deduplicates, and caps at 12 high-signal tokens", () => {
-    const q = toFtsMatchQuery(
+    const tokens = searchTokens(
       "the quick brown fox and the lazy dog with a x y z in sqlite fts5 sqlite cache token budget rollover epoch compaction delta header extra",
     );
-    expect(q).not.toBeNull();
-    const parts = q!.split(" OR ");
-    expect(parts.length).toBe(12);
-    expect(parts).not.toContain("the*");
-    expect(parts).not.toContain("and*");
-    expect(parts).not.toContain("a*");
-    expect(parts).not.toContain("x*");
-    expect(parts.filter((p) => p === "sqlite*")).toHaveLength(1);
-    expect(parts).toContain("epoch*");
+    expect(tokens).toHaveLength(12);
+    for (const skipped of ["the", "and", "a", "x"]) expect(tokens).not.toContain(skipped);
+    expect(tokens.filter((token) => token === "sqlite")).toHaveLength(1);
+    expect(tokens).toContain("epoch");
   });
 
-  it("deduplicates creates by normalized title, excludes superseded/pinned rows on demand, keeps FTS5 atomic, and tracks hits", async () => {
+  it("deduplicates creates by normalized title, excludes superseded rows, keeps FTS5 atomic, and tracks hits", async () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-mem-test-"));
     tempRoots.push(root);
     const repo = NodePath.join(root, "repo");
@@ -85,10 +80,10 @@ describe("agent memory hygiene & FTS5", () => {
           });
           expect(decisionMem.id).not.toBe(first.id);
 
-          const unpinnedMatches = searchMemories(db, agent.id, "port", 10, {
-            excludePinned: true,
-          });
-          expect(unpinnedMatches.map((m) => m.id)).toEqual([decisionMem.id]);
+          expect(searchMemories(db, agent.id, "port", 10).map((m) => m.id)).toEqual([
+            first.id,
+            decisionMem.id,
+          ]);
 
           const supersededAt = new Date().toISOString();
           updateMemoryRow(db, { ...decisionMem, supersededAt, updatedAt: supersededAt });
@@ -96,8 +91,7 @@ describe("agent memory hygiene & FTS5", () => {
           expect(searchMemories(db, agent.id, "ephemeral", 10)).toHaveLength(0);
 
           expect(first.hitCount).toBe(0);
-          const ctx = yield* agents.buildAgentContext(agent.id, "port");
-          expect(ctx).toContain("api port");
+          yield* agents.listMemories(agent.id, "port");
           const afterHit = (yield* agents.listMemories(agent.id)).find((m) => m.id === first.id)!;
           expect(afterHit.hitCount).toBe(1);
           expect(afterHit.lastAccessedAt).toBeDefined();

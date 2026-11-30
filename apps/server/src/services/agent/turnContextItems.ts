@@ -18,11 +18,11 @@ export const hashContext = (text: string): string =>
 export const toShownItems = (items: ReadonlyArray<ContextItem>): ReadonlyArray<ShownItem> =>
   items.map(({ key, text }) => ({ key, hash: hashContext(text) }));
 
-export const selectUnseenItems = (
+export const selectUnseenItems = <Item extends ContextItem>(
   db: Database,
   threadId: string,
-  items: ReadonlyArray<ContextItem>,
-): ReadonlyArray<ContextItem> => {
+  items: ReadonlyArray<Item>,
+): ReadonlyArray<Item> => {
   if (items.length === 0) return items;
   const seen = new Map(
     db

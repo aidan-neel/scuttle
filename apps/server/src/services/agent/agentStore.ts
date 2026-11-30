@@ -26,7 +26,6 @@ export {
   readMemoryById,
   recordMemoryAccess,
   searchMemories,
-  toFtsMatchQuery,
   updateMemoryRow,
 } from "./agentMemoryStore.ts";
 

@@ -24,7 +24,6 @@ import * as ProviderService from "./ProviderService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
-import { buildAgentContextBlock } from "./agent/agentContext.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
 import { makeCrewFindingOps } from "./agent/crewFindings.ts";
@@ -399,19 +398,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendTurn(agentId, { prompt }, { origin: "system" });
     });
 
-    const buildAgentContext = Effect.fn("AgentService.buildAgentContext")(function* (
-      agentId: AgentId,
-      query = "",
-    ) {
-      const agent = yield* requireAgent(agentId);
-      return buildAgentContextBlock({
-        db,
-        agent,
-        userPrompt: query,
-        apiBaseUrl: config.apiBaseUrlRef.url,
-      });
-    });
-
     return AgentService.of({
       list,
       getDetail,
@@ -420,7 +406,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       remove,
       sendTurn,
       startSetup,
-      buildAgentContext,
       listMemories: memoryOps.list,
       searchMemories: memoryOps.search,
       createMemory: memoryOps.create,

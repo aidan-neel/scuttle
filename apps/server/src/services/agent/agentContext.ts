@@ -9,6 +9,7 @@ import {
   type ProviderKind,
   type ResolvedModelTiers,
   type Thread,
+  type TurnOrigin,
 } from "@scuttle/contracts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
@@ -20,13 +21,9 @@ import {
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
-import {
-  listMemories,
-  readAgentByPrimaryThreadId,
-  recordMemoryAccess,
-  searchMemories,
-} from "./agentStore.ts";
+import { listMemories, readAgentByPrimaryThreadId } from "./agentStore.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "./agentOrchestration.ts";
+import { truncate } from "./agentText.ts";
 import { AGENT_VOICE_GUIDELINES, omitRetiredVoiceSection } from "./agentVoice.ts";
 import {
   formatDelegationMention,
@@ -41,6 +38,7 @@ import {
   type SeenResult,
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
+import { formatMemoryLine } from "./memoryMatching.ts";
 import { hashContext } from "./turnContextItems.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
@@ -58,9 +56,6 @@ const ROLES: ReadonlyArray<keyof AgentModelStack> = [
   "review",
   "fast",
 ];
-
-const truncate = (text: string, maxChars: number): string =>
-  text.length <= maxChars ? text : `${text.slice(0, maxChars - 3)}...`;
 
 const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): string => {
   const tierBlock = formatResolvedModelTiers(resolvedTiers);
@@ -101,16 +96,6 @@ const selectPinnedMemories = (db: Database, agentId: string): ReadonlyArray<Agen
     .filter((m) => m.pinned)
     .slice(0, 6);
 
-const formatMemoryLines = (memories: ReadonlyArray<AgentMemory>): string =>
-  memories.length > 0
-    ? memories
-        .map(
-          (m) =>
-            `- [${m.category}${m.pinned ? ", pinned" : ""}] (${m.id}) ${m.title}: ${truncate(m.content, 240)}`,
-        )
-        .join("\n")
-    : "(none yet)";
-
 const buildStableContextWithIds = (input: {
   readonly db: Database;
   readonly agent: Agent;
@@ -144,7 +129,7 @@ const buildStableContextWithIds = (input: {
     formatModelStack(agent, resolvedTiers),
     "",
     "Pinned Invariants:",
-    formatMemoryLines(pinnedMemories),
+    pinnedMemories.length > 0 ? pinnedMemories.map(formatMemoryLine).join("\n") : "(none yet)",
     ...(includeRestBridge
       ? [
           "",
@@ -177,7 +162,7 @@ const formatSettledDelegation = (d: AgentDelegation): string =>
 const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>
   surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
 
-const assembleAgentDelta = (input: {
+export const assembleAgentDelta = (input: {
   readonly db: Database;
   readonly agentId: string;
   readonly profileHash: string;
@@ -262,38 +247,6 @@ const formatChildDelegationContext = (
     "</scuttle_delegation_context>",
   ].join("\n");
 
-export const buildAgentDeltaHeader = (input: {
-  readonly db: Database;
-  readonly agentId: string;
-  readonly profileHash: string;
-}): string => assembleAgentDelta(input).header;
-
-export const buildAgentContextBlock = (input: {
-  readonly db: Database;
-  readonly agent: Agent;
-  readonly userPrompt: string;
-  readonly apiBaseUrl: string;
-}): string => {
-  const { db, agent, userPrompt, apiBaseUrl } = input;
-  const { text: stable, memoryIds: pinnedIds } = buildStableContextWithIds({
-    db,
-    agent,
-    apiBaseUrl,
-  });
-  const profileHash = hashContext(stable);
-  const matched =
-    userPrompt.trim().length > 0
-      ? searchMemories(db, agent.id, userPrompt, 4, { excludePinned: true })
-      : [];
-  const accessedIds = [...pinnedIds, ...matched.map((m) => m.id)];
-  if (accessedIds.length > 0) recordMemoryAccess(db, accessedIds, new Date().toISOString());
-  const parts = [stable];
-  if (matched.length > 0) parts.push(`Query-matched memories:\n${formatMemoryLines(matched)}`);
-  const deltaHeader = buildAgentDeltaHeader({ db, agentId: agent.id, profileHash });
-  if (deltaHeader.length > 0) parts.push(deltaHeader);
-  return parts.join("\n\n");
-};
-
 export const formatSessionHandoff = (activeSummary: string): string =>
   `<scuttle_session_handoff>\n${activeSummary}\n</scuttle_session_handoff>`;
 
@@ -341,8 +294,9 @@ export const wrapPromptForThread = (input: {
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
+  readonly origin?: TurnOrigin | undefined;
 }): WrappedThreadPrompt => {
-  const { db, thread, userPrompt, apiBaseUrl, skillsRoot } = input;
+  const { db, thread, userPrompt, apiBaseUrl, skillsRoot, origin = "user" } = input;
   const effectiveKind = input.providerKind ?? thread.modelSelection.providerKind;
   const useSystemAppend = effectiveKind === "antigravity";
   const agent = readAgentByPrimaryThreadId(db, thread.id);
@@ -358,21 +312,21 @@ export const wrapPromptForThread = (input: {
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
-  const notes = assembleTurnNotes(db, thread);
   // A resumed system prompt holds only what this turn appends; other providers keep it in history.
-  const currentNotes = isFreshProviderSession || useSystemAppend ? notes.fresh : notes.resumed;
+  const needsAllNotes = isFreshProviderSession || useSystemAppend;
 
   if (agent === null) {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
     const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id) ?? undefined;
     const threadDelta = assembleThreadDelta(db, thread.id);
+    const notes = assembleTurnNotes(db, thread, null);
     const childContext = activeDelegation
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const ctxSections = [
       ...(isFreshProviderSession && childContext.length > 0 ? [childContext] : []),
       ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : []),
-      ...currentNotes,
+      ...(needsAllNotes ? notes.fresh : notes.resumed),
       ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
     ];
     const freshCtxSections = [
@@ -409,11 +363,16 @@ export const wrapPromptForThread = (input: {
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
+  const notes = assembleTurnNotes(
+    db,
+    thread,
+    origin === "user" ? { agentId: agent.id, prompt: userPrompt, excludedIds: pinnedIds } : null,
+  );
   const ctxSections = [
     ...(needsFullContext || useSystemAppend
       ? [stable, ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : [])]
       : []),
-    ...currentNotes,
+    ...(needsAllNotes ? notes.fresh : notes.resumed),
     ...(delta.header.length > 0 ? [delta.header] : []),
   ];
   const freshCtxSections = [
@@ -434,7 +393,7 @@ export const wrapPromptForThread = (input: {
     pendingEffects: {
       ...(needsFullContext ? { contextHash: profileHash } : {}),
       results: seenResults(delta.surfacedDelegations),
-      memoryIds: needsFullContext ? pinnedIds : [],
+      memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
       shownItems: notes.shown,
     },
   };

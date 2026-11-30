@@ -79,10 +79,6 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input?: SetupAgentStartInput,
   ) => Effect.Effect<ThreadTurn, AgentServiceError>;
-  readonly buildAgentContext: (
-    agentId: AgentId,
-    query?: string,
-  ) => Effect.Effect<string, AgentServiceError>;
   readonly listMemories: (
     agentId: AgentId,
     query?: string,
