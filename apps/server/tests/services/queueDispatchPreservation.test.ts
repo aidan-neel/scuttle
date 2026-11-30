@@ -1,88 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 import type { Thread, ThreadStatus } from "@scuttle/contracts";
 import { ProviderId, type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
-import { handleApiRequest } from "../../src/httpRoutes.ts";
-import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeAppLayer } from "../../src/server.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
-import * as ProviderService from "../../src/services/ProviderService.ts";
-import * as ThreadService from "../../src/services/ThreadService.ts";
 import { drainNextQueuedTurn } from "../../src/services/threadQueueDispatch.ts";
 import {
   cancelQueuedTurnRow,
   editQueuedTurnRow,
   enqueueTurn,
-  listQueuedTurnsByThread,
 } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import type { ActiveRun } from "../../src/services/turnRunner.ts";
 import { until } from "../support/crewHarness.ts";
-
-const CLAUDE = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude" as const,
-  model: "claude-sonnet-5-5",
-};
-
-const setup = async () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-queue-"));
-  const runtime = ManagedRuntime.make(
-    makeAppLayer({ dbPath: ":memory:", dataDir: root, seedCwdProject: false }, undefined, {
-      enableCheckInScheduler: false,
-    }),
-  );
-  const run = runtime.runPromise;
-  const services = await run(
-    Effect.gen(function* () {
-      const projects = yield* ProjectService.ProjectService;
-      const { db } = yield* Sqlite.SqliteDatabase;
-      db.exec("UPDATE provider_configs SET enabled = 1 WHERE id = 'claude'");
-      const project = yield* projects.create({ path: root, name: "queue" });
-      const threads = yield* ThreadService.ThreadService;
-      const thread = yield* threads.createIdle({
-        projectId: project.id,
-        title: "Queue",
-        runtime: "local",
-        branch: "main",
-        modelSelection: CLAUDE,
-      });
-      return {
-        db,
-        threads,
-        thread,
-        eventBus: yield* EventBus.EventBus,
-        providers: yield* ProviderService.ProviderService,
-      };
-    }),
-  );
-  const { db, thread } = services;
-  return {
-    ...services,
-    run,
-    setProviderEnabled: (enabled: boolean) =>
-      db.query("UPDATE provider_configs SET enabled = ? WHERE id = 'claude'").run(enabled ? 1 : 0),
-    queued: () => listQueuedTurnsByThread(db, thread.id).map(({ id, prompt }) => ({ id, prompt })),
-    status: () => readThreadById(db, thread.id)?.status,
-    turns: async () => (await run(services.threads.getDetail(thread.id))).turns,
-    post: (path: string) => {
-      const url = `http://127.0.0.1${path}`;
-      return run(handleApiRequest(new Request(url, { method: "POST" }), new URL(url)));
-    },
-    dispose: async () => {
-      await runtime.dispose();
-      NodeFS.rmSync(root, { recursive: true, force: true });
-    },
-  };
-};
-
-type Setup = Awaited<ReturnType<typeof setup>>;
+import { CLAUDE, makeQueueHarness, type QueueHarness } from "../support/queueHarness.ts";
 
 const activeRun = (): ActiveRun => ({
   turnId: TurnId.make("another-turn"),
@@ -91,7 +21,7 @@ const activeRun = (): ActiveRun => ({
 });
 
 const drain = async (
-  input: Setup,
+  input: QueueHarness,
   options: {
     readonly duringLookup?: (activeRuns: Map<string, ActiveRun>) => void;
     readonly prepareThread?: (
@@ -126,8 +56,9 @@ const drain = async (
     threadId: thread.id,
     isClosed: options.isClosed ?? (() => false),
     ...(prepareThread ? { prepareThread: (next: Thread) => prepareThread(next, activeRuns) } : {}),
-    startTurn: (_existing, next) => {
+    startTurn: (_existing, next, _providerConfig, claim) => {
       options.startTurn?.(next.prompt);
+      claim();
       started.push(next.prompt);
       return threadTurn(thread.id, next.prompt);
     },
@@ -149,11 +80,11 @@ const threadTurn = (threadId: ThreadId, userMessage: string) => ({
 });
 
 describe("a queued message that cannot start", () => {
-  let env: Setup;
+  let env: QueueHarness;
   let first: string;
   let second: string;
   beforeEach(async () => {
-    env = await setup();
+    env = await makeQueueHarness();
     first = enqueueTurn(env.db, { threadId: env.thread.id, prompt: "first" }).id;
     second = enqueueTurn(env.db, { threadId: env.thread.id, prompt: "second" }).id;
   });
@@ -173,6 +104,20 @@ describe("a queued message that cannot start", () => {
       kind: "error",
       message: expect.stringContaining("is disabled. Enable it in Settings"),
     });
+  });
+
+  it("gives its place to the next message when it is canceled during the provider lookup", async () => {
+    const gone = enqueueTurn(env.db, {
+      threadId: env.thread.id,
+      prompt: "gone",
+      modelSelection: { ...CLAUDE, providerId: ProviderId.make("missing") },
+      front: true,
+    });
+    const started = await drain(env, {
+      duringLookup: () => cancelQueuedTurnRow(env.db, env.thread.id, gone.id),
+    });
+    expect(started).toEqual(["first"]);
+    expect(env.queued()).toEqual([{ id: second, prompt: "second" }]);
   });
 
   it("stays queued when its provider no longer exists", async () => {
@@ -265,11 +210,11 @@ describe("a queued message that cannot start", () => {
 });
 
 describe("sending a preserved queued message", () => {
-  let env: Setup;
+  let env: QueueHarness;
   let prompts: string[];
   let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
   beforeEach(async () => {
-    env = await setup();
+    env = await makeQueueHarness();
     prompts = [];
     spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => {
       prompts.push("run");

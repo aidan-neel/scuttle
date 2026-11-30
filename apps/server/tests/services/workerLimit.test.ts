@@ -3,6 +3,7 @@ import type { ModelSelection } from "@scuttle/contracts";
 import { ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { listAllThreads } from "../../src/services/threadStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+import { failStatusWrites } from "../support/statusWrites.ts";
 
 const seat = (model: string): ModelSelection => ({
   providerId: ProviderId.make("claude"),
@@ -78,6 +79,29 @@ describe("the limit on active workers", () => {
     await expect(onMain).rejects.toThrow();
     expect(crew.active()).toBe(0);
     expect((await crew.delegate("One")).status).toBe("running");
+  });
+
+  it("gives the place back when the worker's turn cannot start", async () => {
+    await start(1);
+    const allowStatusWrites = failStatusWrites(crew.db, "running");
+    await expect(crew.delegate("One")).rejects.toThrow("disk I/O error");
+    expect(crew.active()).toBe(0);
+    allowStatusWrites();
+    expect((await crew.delegate("Two")).status).toBe("running");
+  });
+
+  it("gives the place back when a follow-up turn cannot start", async () => {
+    await start(1);
+    const first = await crew.delegate("One");
+    crew.finish("One");
+    await until(async () => (await crew.wakeups()).some((turn) => turn.status === "completed"));
+    failStatusWrites(crew.db, "running");
+    const followUp = crew.run(crew.agents.messageDelegation(first.id, "Again"));
+    await expect(followUp).rejects.toThrow("disk I/O error");
+    expect(crew.workers().find((w) => w.id === first.id)).toMatchObject({
+      status: "completed",
+      resultSummary: "One report",
+    });
   });
 
   it("applies to a settled worker that a follow-up would reopen", async () => {

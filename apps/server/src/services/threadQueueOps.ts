@@ -13,7 +13,9 @@ import {
   editQueuedTurnOnThread,
   promoteQueuedTurnOnThread,
   type QueueDrainOutcome,
+  startingTurn,
   type StartSteeringTurn,
+  turnStartError,
 } from "./threadQueueDispatch.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
@@ -74,18 +76,23 @@ export const makeThreadQueueOps = (deps: {
     const providerConfig = activeRuns.has(threadId)
       ? yield* deps.requireEnabledProvider(thread.modelSelection.providerId)
       : null;
-    const promoted = promoteQueuedTurnOnThread({
-      db,
-      eventBus,
-      activeRuns,
-      pendingApprovals,
-      thread,
-      queuedId,
-      startSteeringTurn: providerConfig ? deps.steeringTurnStarter(thread, providerConfig) : null,
-    });
+    const promoted = yield* startingTurn(() =>
+      promoteQueuedTurnOnThread({
+        db,
+        eventBus,
+        activeRuns,
+        pendingApprovals,
+        thread,
+        queuedId,
+        startSteeringTurn: providerConfig ? deps.steeringTurnStarter(thread, providerConfig) : null,
+      }),
+    );
     if ("error" in promoted) return yield* new ThreadServiceError({ detail: promoted.error });
     if (promoted.kind === "steered" || activeRuns.has(threadId)) return promoted;
-    const drained = yield* Effect.promise(() => deps.drainQueue(threadId));
+    const drained = yield* Effect.tryPromise({
+      try: () => deps.drainQueue(threadId),
+      catch: turnStartError,
+    });
     switch (drained.kind) {
       case "started":
         return drained satisfies SendTurnResult;

@@ -17,7 +17,7 @@ import {
   readTurnById,
   readTurnsForThread,
 } from "../../src/services/threadStore.ts";
-import { dispatchThreadTurn } from "../../src/services/threadTurnDispatch.ts";
+import { startPreparedTurn } from "../../src/services/threadTurnDispatch.ts";
 import type { TurnRunnerDeps } from "../../src/services/turnRunner.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
@@ -274,33 +274,34 @@ describe("AttachmentService and HTTP routes", () => {
             binaryPath: "",
             launchArgs: "",
           };
-          const dispatched = dispatchThreadTurn({
+          const started = startPreparedTurn({
             db,
             eventBus,
             runnerDeps,
-            updateThreadStatus: () => threadRow,
-            thread: threadRow,
-            prompt: "Inspect [Image: bug.png]",
-            attachments: [
-              {
-                id: uploaded.id,
-                kind: "image",
-                name: uploaded.name,
-                mimeType: uploaded.mimeType,
-                sizeBytes: uploaded.sizeBytes,
-                path: "/etc/passwd",
-              },
-              {
-                name: "notes.txt",
-                content: "stack trace line 1",
-                mimeType: "text/plain",
-              },
-            ],
+            existing: threadRow,
+            turnInput: {
+              prompt: "Inspect [Image: bug.png]",
+              attachments: [
+                {
+                  id: uploaded.id,
+                  kind: "image",
+                  name: uploaded.name,
+                  mimeType: uploaded.mimeType,
+                  sizeBytes: uploaded.sizeBytes,
+                  path: "/etc/passwd",
+                },
+                {
+                  name: "notes.txt",
+                  content: "stack trace line 1",
+                  mimeType: "text/plain",
+                },
+              ],
+            },
             origin: "user",
             providerConfig,
             apiBaseUrl: "http://127.0.0.1:4310",
           });
-          return { turn: dispatched, thread: threadRow };
+          return { turn: started, thread: threadRow };
         }),
       );
 

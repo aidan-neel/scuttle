@@ -28,6 +28,7 @@ import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
   dispatchMidRunTurn,
+  startingTurn,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
@@ -170,19 +171,19 @@ const make = Effect.gen(function* () {
 
   const steeringTurnStarter =
     (existing: Thread, providerConfig: ProviderConfig): StartSteeringTurn =>
-    (turnInput, waitBeforeStart) =>
+    (turnInput, supersede, claim) =>
       startPreparedTurn({
         db,
         eventBus,
         runnerDeps,
-        updateThreadStatus,
         existing: readThreadById(db, existing.id) ?? existing,
         turnInput,
         origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
         skillsRoot: config.skillsRoot,
-        waitBeforeStart,
+        supersede,
+        claim,
       });
 
   const list = () => Effect.sync(() => listAllThreads(db));
@@ -217,7 +218,6 @@ const make = Effect.gen(function* () {
       worktrees,
       projects,
       runnerDeps,
-      updateThreadStatus,
       input,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
@@ -244,16 +244,18 @@ const make = Effect.gen(function* () {
     }
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     if (activeRuns.has(threadId)) {
-      const outcome = dispatchMidRunTurn({
-        db,
-        eventBus,
-        activeRuns,
-        pendingApprovals,
-        existing,
-        turnInput: input,
-        origin,
-        startSteeringTurn: steeringTurnStarter(existing, providerConfig),
-      });
+      const outcome = yield* startingTurn(() =>
+        dispatchMidRunTurn({
+          db,
+          eventBus,
+          activeRuns,
+          pendingApprovals,
+          existing,
+          turnInput: input,
+          origin,
+          startSteeringTurn: steeringTurnStarter(existing, providerConfig),
+        }),
+      );
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
           detail: outcome.error ?? "This thread already has a turn running.",
@@ -265,18 +267,19 @@ const make = Effect.gen(function* () {
       locationDeps,
       readThreadById(db, threadId) ?? existing,
     ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
-    const turn = startPreparedTurn({
-      db,
-      eventBus,
-      runnerDeps,
-      updateThreadStatus,
-      existing: prepared,
-      turnInput: input,
-      origin,
-      providerConfig,
-      apiBaseUrl: config.apiBaseUrlRef.url,
-      skillsRoot: config.skillsRoot,
-    });
+    const turn = yield* startingTurn(() =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps,
+        existing: prepared,
+        turnInput: input,
+        origin,
+        providerConfig,
+        apiBaseUrl: config.apiBaseUrlRef.url,
+        skillsRoot: config.skillsRoot,
+      }),
+    );
     return { kind: "started" as const, turn };
   });
 
