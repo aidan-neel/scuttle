@@ -1,0 +1,200 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { Agent, AgentDelegation, ThreadDetail } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
+import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
+import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
+import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.ts";
+import { until } from "../support/crewHarness.ts";
+
+const QUIET_MS = 500;
+
+const decodeAgents = Schema.decodeUnknownSync(Schema.Array(Agent));
+const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
+const decodeDetail = Schema.decodeUnknownSync(ThreadDetail);
+
+const makeHost = () => {
+  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-restart-"));
+  const dbPath = NodePath.join(root, "state.sqlite");
+  const prompts: string[] = [];
+  let hangAutomatedTurns = false;
+  const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+      prompts.push(input.prompt);
+      const isWorker = /^Task \(\w+\): /m.test(input.prompt);
+      const hangs = isWorker || (hangAutomatedTurns && input.prompt.includes("Scuttle woke you"));
+      if (!hangs) return Promise.resolve({ finalText: "Ok." });
+      return new Promise((resolve) =>
+        input.signal.addEventListener("abort", () => resolve({ interrupted: true }), {
+          once: true,
+        }),
+      );
+    },
+  );
+  let server: ScuttleServerHandle | null = null;
+  const start = async () => {
+    server = await startScuttleServer({
+      host: "127.0.0.1",
+      port: 0,
+      dbPath,
+      dataDir: root,
+      seedCwdProject: false,
+    });
+  };
+  const stop = async () => {
+    await server?.stop();
+    server = null;
+  };
+  const request = async (path: string, method = "GET", body?: unknown): Promise<unknown> => {
+    const response = await fetch(`${server!.url}${path}`, {
+      method,
+      ...(body !== undefined
+        ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+        : {}),
+    });
+    if (!response.ok) throw new Error(`${method} ${path}: ${await response.text()}`);
+    return response.status === 204 ? null : response.json();
+  };
+  const sql = <Row>(query: string, ...params: string[]): Row[] => {
+    const db = new Database(dbPath);
+    try {
+      return db.query<Row, string[]>(query).all(...params);
+    } finally {
+      db.close();
+    }
+  };
+  return {
+    root,
+    prompts,
+    start,
+    restart: async () => {
+      await stop();
+      await start();
+    },
+    request,
+    sql,
+    hangWakeups: (hang: boolean) => {
+      hangAutomatedTurns = hang;
+    },
+    captain: async () => {
+      await request("/api/projects", "POST", { path: root, name: "restart" });
+      const agent = decodeAgents(await request("/api/agents")).find((a) => a.projectPath === root);
+      if (!agent) throw new Error("No captain was seeded.");
+      return agent;
+    },
+    delegate: async (agent: Agent, title: string) =>
+      decodeDelegation(
+        await request(`/api/agents/${agent.id}/delegations`, "POST", {
+          role: "small",
+          kind: "task",
+          title,
+          brief: title,
+          runtime: "local",
+        }),
+      ),
+    wakeups: async (threadId: string) =>
+      decodeDetail(await request(`/api/threads/${threadId}`)).turns.filter((turn) =>
+        turn.userMessage.includes("Scuttle woke you"),
+      ),
+    dispose: async () => {
+      await stop();
+      spy.mockRestore();
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    },
+  };
+};
+
+describe("restarting the server while delegated workers run", () => {
+  let host: ReturnType<typeof makeHost>;
+  let captain: Agent;
+  beforeEach(async () => {
+    host = makeHost();
+    await host.start();
+    captain = await host.captain();
+  });
+  afterEach(() => host.dispose());
+
+  const settledWakeups = (count: number) =>
+    until(async () => {
+      const wakeups = await host.wakeups(captain.primaryThreadId);
+      return wakeups.length === count && wakeups.every((turn) => turn.status !== "running");
+    });
+
+  it("wakes the captain once, with every interrupted worker in the delta", async () => {
+    await host.delegate(captain, "Parser");
+    await host.delegate(captain, "Lexer");
+    await host.restart();
+
+    await settledWakeups(1);
+    const prompt = host.prompts.at(-1) ?? "";
+    expect(prompt).toContain("Newly settled delegations:");
+    expect(prompt).toContain("[canceled]");
+    expect(prompt).toContain("Parser");
+    expect(prompt).toContain("Lexer");
+    expect(prompt).toContain("server restart");
+    expect(
+      host.sql<{ parent_notified_at: string | null }>(
+        "SELECT parent_notified_at FROM agent_delegations WHERE parent_notified_at IS NULL",
+      ),
+    ).toEqual([]);
+
+    await host.restart();
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
+  });
+
+  it("wakes the captain again when a second restart interrupts the wakeup", async () => {
+    await host.delegate(captain, "Parser");
+    host.hangWakeups(true);
+    await host.restart();
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
+
+    host.hangWakeups(false);
+    await host.restart();
+    await until(async () =>
+      (await host.wakeups(captain.primaryThreadId)).some((turn) => turn.status === "completed"),
+    );
+    expect(host.prompts.at(-1)).toContain("Parser");
+  });
+
+  it("leaves a wakeup the user stopped alone after the next restart", async () => {
+    await host.delegate(captain, "Parser");
+    host.hangWakeups(true);
+    await host.restart();
+    await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
+    await host.request(`/api/threads/${captain.primaryThreadId}/interrupt`, "POST", {});
+    await settledWakeups(1);
+
+    await host.restart();
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
+  });
+
+  it("does not wake the captain for a worker the user canceled before the restart", async () => {
+    const worker = await host.delegate(captain, "Parser");
+    await host.request(`/api/delegations/${worker.id}/cancel`, "POST", {});
+    await host.restart();
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(0);
+  });
+
+  it("wakes the captain, not its interrupted worker, when that worker had its own crew", async () => {
+    const lead = await host.delegate(captain, "Lead");
+    await host.request(`/api/threads/${lead.childThreadId}/delegations`, "POST", {
+      role: "small",
+      kind: "task",
+      title: "Nested",
+      brief: "Nested",
+      runtime: "local",
+    });
+    await host.restart();
+
+    await settledWakeups(1);
+    expect(host.prompts.at(-1)).toContain("Lead");
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(lead.childThreadId)).toHaveLength(0);
+  });
+});
