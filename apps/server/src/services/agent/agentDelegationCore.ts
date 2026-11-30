@@ -66,6 +66,7 @@ export interface DelegationRequest {
   readonly helperModels?: ModelSelection["helperModels"];
   readonly maxBounces?: number;
   readonly callerProviderKind?: ProviderKind | null;
+  readonly batchId?: string;
 }
 
 // Routine work should not pay for an advisor model that costs more than the worker.
@@ -228,7 +229,7 @@ export const makeAgentDelegationCore = (deps: {
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
       createdAt: new Date().toISOString(),
     };
-    insertDelegation(db, delegation);
+    insertDelegation(db, delegation, input.batchId);
     slot.release();
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
     const retitled = renameThreadRow(db, childThread.id, key);

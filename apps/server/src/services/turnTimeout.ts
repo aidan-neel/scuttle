@@ -53,11 +53,11 @@ export const runWithTurnTimeout = <A>(input: {
   if (limitMs === null) return input.run();
   const sampleMs = Math.min(MAX_SAMPLE_MS, Math.max(MIN_SAMPLE_MS, limitMs / 20));
   return new Promise<A>((resolve, reject) => {
-    let clock: TurnClock = { workedMs: 0, sampledAt: Date.now() };
+    let clock: TurnClock = { workedMs: 0, sampledAt: performance.now() };
     let abandon: ReturnType<typeof setTimeout> | undefined;
     const sampler = setInterval(() => {
       clock = sampleTurnClock(clock, {
-        now: Date.now(),
+        now: performance.now(),
         waiting: input.isWaiting(),
         maxStepMs: sampleMs * 2,
       });

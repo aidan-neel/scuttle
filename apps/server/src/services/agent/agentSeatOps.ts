@@ -25,8 +25,9 @@ export type Seat = ModelSelection | undefined;
 const planSeats = (
   request: DelegationRequest & { readonly role: MultiSeatRole },
   seats: ReadonlyArray<Seat>,
-) =>
-  seats.map((selection, index) => {
+) => {
+  const batchId = crypto.randomUUID();
+  return seats.map((selection, index) => {
     const position = `${request.role} ${index + 1}/${seats.length}`;
     const label = selection ? `${position}: ${selection.model}` : position;
     const { headBranch, ...rest } = request;
@@ -36,6 +37,7 @@ const planSeats = (
       request: {
         ...rest,
         title: `${request.title} (${label})`,
+        batchId,
         ...(headBranch
           ? { headBranch: seats.length > 1 ? `${headBranch}-seat-${index + 1}` : headBranch }
           : {}),
@@ -43,6 +45,7 @@ const planSeats = (
       } satisfies DelegationRequest,
     };
   });
+};
 
 const attempt = <A>(effect: Effect.Effect<A, AgentServiceError>) =>
   effect.pipe(

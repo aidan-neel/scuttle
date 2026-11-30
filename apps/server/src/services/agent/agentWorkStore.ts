@@ -264,10 +264,11 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
   );
 };
 
-export const insertDelegation = (db: Database, d: AgentDelegation): void => {
+/** Workers that share a batch report to their parent together, once the last one settles. */
+export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: string): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     d.id,
     d.agentId ?? null,
@@ -287,6 +288,7 @@ export const insertDelegation = (db: Database, d: AgentDelegation): void => {
     d.resultSummary ?? null,
     d.createdAt,
     d.completedAt ?? null,
+    batchId ?? null,
   );
 };
 
@@ -308,13 +310,18 @@ export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {
 const AGENT_LEVEL =
   "agent_id = ? AND parent_thread_id NOT IN (SELECT w.child_thread_id FROM agent_delegations w WHERE w.agent_id = agent_delegations.agent_id)";
 
+// A result is due once its worker, and every worker in its batch, has left active.
+const DUE_RESULT = `status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM agent_delegations b
+  WHERE b.batch_id = agent_delegations.batch_id AND b.status IN ('running', 'waiting_parent'))`;
+
 export const listUnnotifiedSettledDelegations = (
   db: Database,
   agentId: string,
 ): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    `SELECT * FROM agent_delegations WHERE ${AGENT_LEVEL} AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
+    `SELECT * FROM agent_delegations WHERE ${AGENT_LEVEL} AND ${DUE_RESULT} ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
     agentId,
   );
 
@@ -325,7 +332,7 @@ export const listUnnotifiedSettledDelegationsByParentThread = (
   ensureDelegationSchema(db);
   return queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE parent_thread_id = ? AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10",
+    `SELECT * FROM agent_delegations WHERE parent_thread_id = ? AND ${DUE_RESULT} ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
     parentThreadId,
   );
 };
@@ -356,6 +363,7 @@ export const hasActiveDelegations = (db: Database, parentThreadId: string): bool
     parentThreadId,
   );
 
+/** True when a due result should wake its parent. A worker canceled on purpose reports quietly. */
 export const hasUnnotifiedResults = (
   db: Database,
   owner: { readonly agentId: string } | { readonly parentThreadId: string },
@@ -366,7 +374,7 @@ export const hasUnnotifiedResults = (
       : ["parent_thread_id = ?", owner.parentThreadId];
   return rowExists(
     db,
-    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND (status IN ('completed', 'failed') OR interrupted_at IS NOT NULL) AND parent_notified_at IS NULL LIMIT 1`,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT} AND (status != 'canceled' OR interrupted_at IS NOT NULL) LIMIT 1`,
     id,
   );
 };

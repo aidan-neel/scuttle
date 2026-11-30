@@ -53,7 +53,7 @@ export const modelStackSection = (input: {
     : "No role has its own model here, so every role runs on your own model.",
   ...(input.canDelegate
     ? [
-        `You can start your own workers with \`scuttle_delegate_task\`: a \`nano\` scout for lookups, or a \`small\` helper for a separable slice${input.isWorktree ? ' (`shareWorktreeWith: "self"` puts it in your worktree, on your branch)' : ""}. Then end your turn. Scuttle wakes you when they settle, and your task stays open until then.`,
+        `You can start your own workers with \`scuttle_delegate_task\`: a \`nano\` scout for lookups, or a \`small\` helper for a separable slice${input.isWorktree ? ' (`shareWorktreeWith: "self"` puts it in your worktree, on your branch)' : ""}. Then end your turn. Scuttle wakes you as they settle, and your task stays open until the last one has.`,
       ]
     : ["You are at the deepest delegation level, so do this work yourself."]),
   `\`scuttle_team_list\` shows your parent, peers, and workers. \`scuttle_peer_message\` messages a peer directly.${input.isWorktree ? " A peer with your `worktreePath` edits the same checkout, so agree on files first and commit only your own paths." : ""}`,

@@ -22,7 +22,17 @@ const makeParentWithResult = () => {
   return db;
 };
 
-const makeCoordinator = (db: Database, results: ReadonlyArray<"busy" | "blocked">) => {
+const addRunningWorker = (db: Database) =>
+  db.run(
+    `INSERT INTO agent_delegations (id, parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, status, created_at)
+     SELECT 'running', parent_thread_id, child_thread_id, role, kind, title, brief, model_selection_json, 'running', created_at FROM agent_delegations`,
+  );
+
+const makeCoordinator = (
+  db: Database,
+  results: ReadonlyArray<"busy" | "blocked">,
+  debounceMs = 5,
+) => {
   const sent: string[] = [];
   const unreached: string[] = [];
   const fail = Effect.suspend(() => {
@@ -43,7 +53,7 @@ const makeCoordinator = (db: Database, results: ReadonlyArray<"busy" | "blocked"
       return fail;
     },
     onNoWakeup: (threadId) => unreached.push(threadId),
-    debounceMs: 5,
+    debounceMs,
   });
   return { wakeup, sent, unreached };
 };
@@ -69,6 +79,41 @@ describe("delegation wakeup coordinator", () => {
     for (let i = 0; i < 200 && sent.length < 3; i += 1) await Bun.sleep(5);
     await Bun.sleep(40);
     expect(sent).toEqual(["parent", "parent", "parent"]);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it("brings a pending partial wakeup forward when the last worker settles", async () => {
+    const db = makeParentWithResult();
+    addRunningWorker(db);
+    const { wakeup, sent } = makeCoordinator(db, [], 100);
+    wakeup.delegationLeftActive(parent);
+    await Bun.sleep(150);
+    expect(sent).toEqual([]);
+
+    db.run("UPDATE agent_delegations SET status = 'completed' WHERE id = 'running'");
+    wakeup.delegationLeftActive(parent);
+    await Bun.sleep(400);
+    expect(sent).toEqual(["parent"]);
+    wakeup.dispose();
+    db.close();
+  });
+
+  it("reports an undelivered wakeup only once no other worker can wake the parent", async () => {
+    const db = makeParentWithResult();
+    addRunningWorker(db);
+    const { wakeup, sent, unreached } = makeCoordinator(db, ["blocked", "blocked"]);
+    wakeup.delegationLeftActive(parent);
+    for (let i = 0; i < 200 && sent.length < 1; i += 1) await Bun.sleep(5);
+    await Bun.sleep(20);
+    expect(sent).toEqual(["parent"]);
+    expect(unreached).toEqual([]);
+
+    db.run("UPDATE agent_delegations SET status = 'canceled' WHERE id = 'running'");
+    wakeup.delegationLeftActive(parent);
+    for (let i = 0; i < 200 && sent.length < 2; i += 1) await Bun.sleep(5);
+    await Bun.sleep(20);
+    expect(unreached).toEqual(["parent"]);
     wakeup.dispose();
     db.close();
   });

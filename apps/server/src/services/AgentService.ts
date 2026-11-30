@@ -256,6 +256,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "turn.upserted") {
             delegationOps.handleTurnSettled(event.turn);
           }
+          if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
         }),
       ),

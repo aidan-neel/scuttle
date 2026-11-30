@@ -4,6 +4,10 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 // A v0 database rebuilds this table, so these columns are added after the rebuild.
 export const ensureDelegationColumns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
+  ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_agent_delegations_batch ON agent_delegations(batch_id) WHERE batch_id IS NOT NULL",
+  );
 };
 
 export const ensurePlatformSchemas = (db: Database): void => {

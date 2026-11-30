@@ -382,6 +382,7 @@ export const makeAgentDelegationOps = (deps: {
   return {
     handleTurnSettled,
     handleThreadDeleted,
+    handleThreadUpserted: wakeup.threadStatusChanged,
     wakeInterruptedCoordinators: wakeup.wakeInterruptedCoordinators,
     delegateTask,
     delegateFromThread,
