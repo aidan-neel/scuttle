@@ -65,6 +65,8 @@ const checkPermissionPill = async (
   const status = `[...document.querySelectorAll('[role="status"]')].filter((el) => el.textContent.trim() === "Input needed").length`;
   check(`${surface}: one polite announcement`, (await page.eval(status)) === 1);
   await ctx.shot(`${surface}-input-needed`);
+  const composerTop = `document.querySelector(${js(COMPOSER)}).getBoundingClientRect().top`;
+  const composerBefore = Number(await page.eval(composerTop));
   const pill = await page.pick("button", { text: "Input needed", exact: true });
   if (pill !== null) await page.click(pill);
   await Bun.sleep(700);
@@ -82,7 +84,21 @@ const checkPermissionPill = async (
     focus.focused === true && focus.inView === true,
     focus,
   );
-  check(`${surface}: the pill no longer asks for input`, (await pillText(ctx)) !== "Input needed");
+  const composerAfter = Number(await page.eval(composerTop));
+  check(
+    `${surface}: the composer stays where it was`,
+    Math.abs(composerAfter - composerBefore) <= 1,
+    { composerBefore, composerAfter },
+  );
+  await page
+    .waitFor(
+      `![...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Input needed")`,
+      4_000,
+    )
+    .then(() => check(`${surface}: the pill no longer asks for input`, true))
+    .catch(async () =>
+      check(`${surface}: the pill no longer asks for input`, false, await pillText(ctx)),
+    );
   check(`${surface}: still announced only once`, (await page.eval(status)) === 1);
   await ctx.shot(`${surface}-card-focused`);
   await scrollTo(ctx, -6_000);

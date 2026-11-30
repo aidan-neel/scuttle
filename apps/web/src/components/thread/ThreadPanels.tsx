@@ -134,7 +134,7 @@ export function ThreadPanels({
 
   return (
     <ThreadPanelContext value={panel}>
-      <div ref={areaRef} className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div ref={areaRef} className="relative flex min-h-0 flex-1 overflow-clip">
         <WorkspaceHeaderActions>
           <PanelDoors
             doors={doors}
