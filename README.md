@@ -41,6 +41,24 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
+## Releasing (macOS)
+
+`apps/desktop/package.json` holds the app version. Bump it, commit, then push a matching tag:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+The `Release macOS` workflow builds the Apple Silicon app and publishes a GitHub Release with `macos-arm64-Scuttle.dmg` plus the update feed (`stable-macos-arm64-*`). Installed apps pick it up from **Settings → Updates**.
+
+First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
+
+```bash
+xattr -cr /Applications/Scuttle.app
+```
+
+Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
+
 ## Stack
 
 | Layer                            | Technologies                                                              |

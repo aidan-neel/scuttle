@@ -122,12 +122,14 @@ const buildDefaultWslDistro =
     ? buildConfig.runtime["scuttleDefaultWslDistro"]
     : null;
 
+const runtimeVersion = buildConfig.runtime?.["scuttleVersion"];
+const releaseVersion = typeof runtimeVersion === "string" ? runtimeVersion : "0.0.0";
 const appVersion =
   isDevServer || scuttleChannel === "dev"
-    ? "0.1.0-dev"
+    ? `${releaseVersion}-dev`
     : scuttleChannel === "canary"
-      ? "0.1.0-canary"
-      : "0.1.0";
+      ? `${releaseVersion}-canary`
+      : releaseVersion;
 
 let activeMainWindow: BrowserWindow | null = null;
 
