@@ -15,6 +15,7 @@ import type {
 } from "@scuttle/contracts";
 import { type AgentId, AgentIssueActivityId, AgentIssueId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { withUnreferencedAttachments } from "../attachmentReferences.ts";
 import { deleteUnreferencedAttachments } from "../AttachmentService.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
@@ -23,22 +24,19 @@ import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { readAgentById, updateAgentRow } from "./agentStore.ts";
 import {
   deleteIssueRow,
-  insertIssue,
   insertIssueActivity,
   listAllIssues,
   listIssueActivities,
   listIssues,
-  nextIssueKey,
   readIssueById,
-  readIssueByKey,
   updateIssueRow,
 } from "./agentWorkStore.ts";
 import {
   issueAttachmentFiles,
   issueAttachmentIds,
   issueTurnAttachments,
-  resolveIssueAttachments,
 } from "./agentIssueAttachments.ts";
+import { insertNewIssue } from "./agentIssueCreate.ts";
 import { describeStateMove, ISSUE_STATE_LABELS } from "./agentIssueTransitions.ts";
 import { buildIssueUpdatePrompt } from "./agentIssueUpdatePrompt.ts";
 import { formatIssueLink } from "./agentLinks.ts";
@@ -149,57 +147,31 @@ export const makeAgentIssueOps = (deps: {
     agentId: AgentId,
     input: CreateIssueInput,
   ) {
-    const agent = yield* requireAgent(agentId);
-    const key = input.key?.trim() || nextIssueKey(db, agent.projectId, agent.projectName);
-    if (readIssueByKey(db, agent.id, key) !== null) {
-      return yield* new AgentServiceError({
-        reason: "invalid",
-        detail: `Issue key "${key}" already exists for this agent.`,
-      });
-    }
-    const resolved = resolveIssueAttachments(db, input.attachmentIds ?? []);
-    if (resolved.kind === "invalid") {
-      return yield* new AgentServiceError({ reason: "invalid", detail: resolved.detail });
-    }
-    const actor: IssueActorKind = input.actor ?? "user";
-    const now = new Date().toISOString();
-    const id = AgentIssueId.make(crypto.randomUUID());
-    const issue: AgentIssue = {
-      id,
-      agentId: agent.id,
-      key,
-      link: formatIssueLink(key, id),
-      title: input.title.trim(),
-      description: input.description ?? "",
-      state: input.state ?? "todo",
-      priority: input.priority ?? "normal",
-      assignee: input.assignee ?? { kind: "unassigned" },
-      createdBy: input.createdBy ?? actor,
-      labels: [...(input.labels ?? [])],
-      ...(input.dueDate ? { dueDate: input.dueDate } : {}),
-      ...(resolved.attachments.length > 0 ? { attachments: resolved.attachments } : {}),
-      ...(input.relatedIssueId ? { relatedIssueId: input.relatedIssueId } : {}),
-      ...(input.externalUrl ? { externalUrl: input.externalUrl } : {}),
-      ...(input.prNumber !== undefined ? { prNumber: input.prNumber } : {}),
-      ...(input.prUrl ? { prUrl: input.prUrl } : {}),
-      createdAt: now,
-      updatedAt: now,
-    };
-    insertIssue(db, issue);
-    recordActivity({
-      issueId: issue.id,
-      agentId: agent.id,
-      actorKind: actor,
-      ...(actor === "agent" ? { actorAgentId: agent.id } : {}),
-      kind: "created",
-      body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
-      createdAt: now,
-    });
-    eventBus.publishSync({ kind: "agent.issue.upserted", issue });
+    yield* requireAgent(agentId);
+    const saved = yield* Effect.promise(() =>
+      withUnreferencedAttachments(db, input.attachmentIds ?? [], (unreferenced) => {
+        const result = insertNewIssue(db, agentId, input, unreferenced);
+        if (result.kind === "rejected") return result;
+        const { agent, issue, actor } = result;
+        recordActivity({
+          issueId: issue.id,
+          agentId: agent.id,
+          actorKind: actor,
+          ...(actor === "agent" ? { actorAgentId: agent.id } : {}),
+          kind: "created",
+          body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
+          createdAt: issue.createdAt,
+        });
+        eventBus.publishSync({ kind: "agent.issue.upserted", issue });
+        return result;
+      }),
+    );
+    if (saved.kind === "rejected") return yield* saved.error;
+    const { agent, issue, actor } = saved;
 
     if (actor === "agent") {
       if (issue.state === "needs_you" || issue.assignee.kind === "user") {
-        setAgentAttention(agent.id, `[${issue.key}] Needs you: ${issue.title}`, now);
+        setAgentAttention(agent.id, `[${issue.key}] Needs you: ${issue.title}`, issue.createdAt);
       }
     } else if (input.notifyAgent !== false && issue.assignee.kind === "agent") {
       yield* notifyAgent(issue.assignee.agentId, {
@@ -451,7 +423,7 @@ export const makeAgentIssueOps = (deps: {
     }
     deleteIssueRow(db, agentId, issueId);
     eventBus.publishSync({ kind: "agent.issue.deleted", agentId, issueId });
-    deleteUnreferencedAttachments(db, issueAttachmentIds([existing]));
+    yield* Effect.promise(() => deleteUnreferencedAttachments(db, issueAttachmentIds([existing])));
   });
 
   const listAttachmentFiles = Effect.fn("AgentService.listIssueAttachmentFiles")(function* (

@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import type { AgentIssue, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
-import { isAttachmentReferenced } from "../attachmentReferences.ts";
 import { findStoredAttachment } from "../AttachmentService.ts";
 
 export type ResolvedIssueAttachments =
@@ -10,6 +9,7 @@ export type ResolvedIssueAttachments =
 export const resolveIssueAttachments = (
   db: Database,
   ids: ReadonlyArray<string>,
+  unreferenced: ReadonlySet<string>,
 ): ResolvedIssueAttachments => {
   const attachments = new Map<string, UploadedAttachment>();
   for (const rawId of ids) {
@@ -21,7 +21,7 @@ export const resolveIssueAttachments = (
       };
     }
     const { attachment } = stored;
-    if (isAttachmentReferenced(db, attachment.id)) {
+    if (!unreferenced.has(attachment.id)) {
       return {
         kind: "invalid",
         detail: `Image "${attachment.name}" already belongs to another message or issue. Upload a new copy.`,
