@@ -43,13 +43,7 @@ bun run desktop:uninstall        # remove installed dev app & shortcuts
 
 ## Releasing (macOS)
 
-`apps/desktop/package.json` holds the app version. Bump it, commit, then push a matching tag:
-
-```bash
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-The `Release macOS` workflow builds the Apple Silicon app and publishes a GitHub Release with `macos-arm64-Scuttle.dmg` plus the update feed (`stable-macos-arm64-*`). Installed apps pick it up from **Settings → Updates**.
+`apps/desktop/package.json` holds the app version. Bump it in a PR; when the PR merges into `main` and that version has no `v<version>` tag yet, the `Release macOS` workflow builds the Apple Silicon app and publishes a GitHub Release with `macos-arm64-Scuttle.dmg` plus the update feed (`stable-macos-arm64-*`). Installed apps pick it up from **Settings → Updates**.
 
 First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 

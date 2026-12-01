@@ -2,29 +2,46 @@ name: Release macOS
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-macos
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: macos-26
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      release: ${{ steps.tag.outputs.release }}
     steps:
       - uses: actions/checkout@v6
 
-      - name: Check tag matches the app version
+      # A merge releases only when apps/desktop/package.json carries a version with no tag yet.
+      - name: Find unreleased version
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(jq -r .version apps/desktop/package.json)"
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match apps/desktop/package.json version ${version}"
-            exit 1
+          tag="v$(jq -r .version apps/desktop/package.json)"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --silent 2>/dev/null; then
+            echo "${tag} is already released."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
           fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -49,7 +66,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,12 +78,13 @@ jobs:
           merge-multiple: true
 
       # Installed apps poll releases/latest, so the release stays a draft until every
-      # asset is uploaded; publishing then switches the feed atomically.
+      # asset is uploaded. The tag is created on the merged commit when it is published.
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" release-artifacts/* \
-            --draft --verify-tag --generate-notes --title "Scuttle ${GITHUB_REF_NAME}"
-          gh release edit "${GITHUB_REF_NAME}" --draft=false --latest
+          gh release create "${TAG}" release-artifacts/* \
+            --draft --target "${GITHUB_SHA}" --generate-notes --title "Scuttle ${TAG}"
+          gh release edit "${TAG}" --draft=false --latest

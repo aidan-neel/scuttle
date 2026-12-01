@@ -1,3 +1,4 @@
+import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { isWslHost, readWindowsHostEnv, toHostFsPath, withWslEnv } from "./desktop-wsl.ts";
@@ -75,12 +76,15 @@ const syncWindowsDevStage = async (): Promise<{
   app: {
     name: "Scuttle Dev",
     identifier: "dev.scuttle.app.dev",
-    version: "0.1.0",
+    version: ${JSON.stringify(desktopPackage.version)},
   },
   build: {
     bun: {
       entrypoint: "src/bun/dev-shell.ts",
     }${winIconBlock}
+  },
+  runtime: {
+    scuttleVersion: ${JSON.stringify(desktopPackage.version)},
   },
 };
 `;
