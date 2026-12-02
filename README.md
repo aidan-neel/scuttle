@@ -67,7 +67,7 @@ To rebuild a release, run **Release** by hand with its tag. A rebuild changes th
 
 A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
 
-A stable release has these assets. In a prerelease, every asset name starts with `canary-` and the app name becomes `Scuttle-canary`.
+A stable release has these assets. In a prerelease, every asset name starts with `canary-` instead, as in `canary-win-x64-Scuttle-Setup-canary.zip`.
 
 | Platform    | Installer                   | Update feed                                                        |
 | :---------- | :-------------------------- | :----------------------------------------------------------------- |
