@@ -9,6 +9,7 @@ import type {
   ModelSelection,
   ProviderSnapshot,
 } from "@scuttle/contracts";
+import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import {
@@ -132,9 +133,11 @@ export const buildDelegationBrief = (input: {
     sections.push(
       "",
       `## Linked Issue (${input.issue.key})`,
-      `Title: ${input.issue.title}`,
+      `Title: ${promptIssueTitle(input.issue, 300)}`,
       ...(input.issue.description.trim().length > 0
-        ? [`Description: ${input.issue.description}`]
+        ? input.issue.github === undefined
+          ? [`Description: ${input.issue.description}`]
+          : ["Description:", ...promptIssueDescription(input.issue)]
         : []),
       ...(input.issue.externalUrl ? [`URL: ${input.issue.externalUrl}`] : []),
       ...(input.issueImages ?? []),

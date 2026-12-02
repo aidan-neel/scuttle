@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { CompactThreadResult, Thread, ThreadTurn } from "@scuttle/contracts";
+import { promptIssueTitle } from "./agent/agentIssuePromptText.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import {
   formatDelegationMention,
@@ -176,7 +177,7 @@ export const buildCompactionSummary = (input: {
       "Open Issues:",
       openIssues.map((issue) => {
         const pr = issue.prUrl ? ` (${issue.prUrl})` : "";
-        return `- [${issue.state}] ${issue.key}: ${issue.title}${pr}`;
+        return `- [${issue.state}] ${issue.key}: ${promptIssueTitle(issue, 160)}${pr}`;
       }),
       ISSUES_BUDGET,
     );

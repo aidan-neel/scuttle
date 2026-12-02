@@ -19,6 +19,7 @@ import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
+import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
@@ -338,8 +339,8 @@ export const makeAgentDelegationOps = (deps: {
         `when ${agent.name} took ownership`,
       );
       const prompt = [
-        `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
-        ...(issue.description ? ["", issue.description] : []),
+        `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
+        ...(issue.description ? ["", ...promptIssueDescription(issue)] : []),
         ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
@@ -353,8 +354,15 @@ export const makeAgentDelegationOps = (deps: {
     const delegation = yield* delegateTask(agentId, {
       role: input?.role ?? "workhorse",
       kind: "pr",
-      title: `${issue.key}: ${issue.title}`,
-      brief: input?.brief?.trim() || issue.description || issue.title,
+      title: `${issue.key}: ${issue.github === undefined ? issue.title : promptIssueTitle(issue, 200)}`,
+      brief:
+        input?.brief?.trim() ||
+        (issue.github === undefined
+          ? issue.description || issue.title
+          : [
+              `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
+              ...promptIssueDescription(issue),
+            ].join("\n")),
       runtime: input?.runtime ?? "worktree",
       issueId: issue.id,
       ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
