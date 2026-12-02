@@ -22,6 +22,7 @@ import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
 import { VOICE_SCENARIOS } from "./scenariosVoice.ts";
+import { VOICE_THREAD_SCENARIOS } from "./scenariosVoiceThreads.ts";
 import { WAITING_SCENARIOS } from "./scenariosWaiting.ts";
 import { WORKTREE_SCENARIOS } from "./scenariosWorktree.ts";
 
@@ -44,6 +45,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...COMPOSER_IMAGE_SCENARIOS,
   ...SWARM_SCENARIOS,
   ...VOICE_SCENARIOS,
+  ...VOICE_THREAD_SCENARIOS,
   ...BOUNCE_SCENARIOS,
   ...PANEL_SCENARIOS,
   ...PANEL_LAYOUT_SCENARIOS,

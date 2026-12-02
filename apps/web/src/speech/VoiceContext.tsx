@@ -11,6 +11,7 @@ import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { refreshMicrophones, selectedMicrophone, useMicrophoneInventory } from "./microphones.ts";
 import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.ts";
 import { createVoiceController, type VoiceController } from "./voiceController.ts";
+import { appendDictationToDraft } from "./voiceDraft.ts";
 import type { VoiceSnapshot } from "./voiceSnapshot.ts";
 import { primeVoiceAudio } from "./voiceSounds.ts";
 
@@ -31,6 +32,7 @@ const createAppVoiceController = () =>
       navigator.clipboard === undefined
         ? Promise.reject(new Error("Clipboard is unavailable."))
         : navigator.clipboard.writeText(text),
+    saveDraft: appendDictationToDraft,
     selectedMicrophone,
     refreshMicrophones,
   });

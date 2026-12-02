@@ -91,6 +91,22 @@ export function readInventory(
   };
 }
 
+export type MicrophoneNote =
+  | { readonly kind: "denied" }
+  | { readonly kind: "none" }
+  | { readonly kind: "missing"; readonly label: string }
+  | { readonly kind: "allow" };
+
+export function microphoneNote(
+  inventory: MicrophoneInventory,
+  selected: SelectedMicrophone,
+): MicrophoneNote | null {
+  if (inventory.access === "denied") return { kind: "denied" };
+  if (!inventory.connected && inventory.access !== "unsupported") return { kind: "none" };
+  if (selected.kind === "missing") return { kind: "missing", label: selected.label };
+  return inventory.access === "prompt" ? { kind: "allow" } : null;
+}
+
 export function selectMicrophone(input: {
   readonly choice: MicrophoneChoice | null;
   readonly legacyId: string;

@@ -19,6 +19,7 @@ import {
   listedIdOf,
   type MicrophoneInventory,
   microphoneName,
+  microphoneNote,
   type SelectedMicrophone,
   SYSTEM_DEFAULT,
 } from "@/speech/microphoneModel.ts";
@@ -49,25 +50,27 @@ function MicrophoneNotes({
   readonly inventory: MicrophoneInventory;
   readonly selected: SelectedMicrophone;
 }) {
-  if (inventory.access === "denied") {
-    return <MenuNote>Microphone access is blocked. Allow it in your browser settings.</MenuNote>;
+  const note = microphoneNote(inventory, selected);
+  switch (note?.kind) {
+    case undefined:
+      return null;
+    case "denied":
+      return <MenuNote>Microphone access is blocked. Allow it in your browser settings.</MenuNote>;
+    case "none":
+      return <MenuNote>No microphone connected.</MenuNote>;
+    case "missing":
+      return <MenuNote>{note.label} isn’t available. Using the system default.</MenuNote>;
+    case "allow":
+      return (
+        <Menu.Item
+          closeOnClick={false}
+          className={MENU_ITEM_CLASS}
+          onClick={() => void revealMicrophones()}
+        >
+          Allow access to list microphones
+        </Menu.Item>
+      );
   }
-  if (inventory.access === "granted" && !inventory.connected) {
-    return <MenuNote>No microphone connected.</MenuNote>;
-  }
-  if (selected.kind === "missing") {
-    return <MenuNote>{selected.label} isn’t available. Using the system default.</MenuNote>;
-  }
-  if (inventory.access !== "prompt") return null;
-  return (
-    <Menu.Item
-      closeOnClick={false}
-      className={MENU_ITEM_CLASS}
-      onClick={() => void revealMicrophones()}
-    >
-      Allow access to list microphones
-    </Menu.Item>
-  );
 }
 
 export function MicrophoneMenu({

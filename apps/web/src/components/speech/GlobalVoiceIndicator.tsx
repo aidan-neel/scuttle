@@ -1,13 +1,42 @@
 import { Microphone as MicrophoneIcon } from "@mynaui/icons-react";
+import { Link } from "@tanstack/react-router";
+import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useMicrophoneInventory } from "@/speech/microphones.ts";
 import { useVoice } from "@/speech/VoiceContext.tsx";
 import type { VoiceController } from "@/speech/voiceController.ts";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { voiceAnnouncement } from "@/speech/voiceAnnouncement.ts";
+import { draftPlace } from "@/speech/voiceDraft.ts";
 import { isActivePhase } from "@/speech/voiceModel.ts";
 import { VoiceInputPill } from "./VoiceInputPill.tsx";
 import { VoiceProblemNotice } from "./VoiceNotice.tsx";
+
+function DraftLink({ draftId }: { readonly draftId: string }) {
+  const place = draftPlace(draftId);
+  const className = buttonClass("ghost", "sm", "mr-1 shrink-0");
+  if (place === null) return null;
+  switch (place.kind) {
+    case "home":
+      return (
+        <Link to="/" className={className}>
+          Open draft
+        </Link>
+      );
+    case "thread":
+      return (
+        <Link to="/threads/$threadId" params={{ threadId: place.threadId }} className={className}>
+          Open draft
+        </Link>
+      );
+    case "agent":
+      return (
+        <Link to="/agents/$agentId" params={{ agentId: place.agentId }} className={className}>
+          Open draft
+        </Link>
+      );
+  }
+}
 
 function IndicatorBody({
   controller,
@@ -20,7 +49,7 @@ function IndicatorBody({
     return (
       <VoiceProblemNotice
         controller={controller}
-        problem={phase.problem}
+        problem={{ ...phase.problem, retry: false }}
         className="min-w-0 flex-1 py-1.5 pr-3"
       />
     );
@@ -35,9 +64,12 @@ function IndicatorBody({
           className="min-h-8 flex-1 pr-2 pl-2.5"
         />
       ) : (
-        <span className="min-h-8 flex-1 truncate py-2 pr-3 pl-2.5 text-label text-fg-secondary">
-          {notice}
-        </span>
+        <>
+          <span className="min-h-8 flex-1 truncate py-2 pr-3 pl-2.5 text-label text-fg-secondary">
+            {notice?.message}
+          </span>
+          {notice?.draftId != null && <DraftLink draftId={notice.draftId} />}
+        </>
       )}
     </>
   );
@@ -49,7 +81,9 @@ export function GlobalVoiceIndicator() {
   if (voice === null) return null;
   const { controller, snapshot } = voice;
   const { phase, notice } = snapshot;
-  const orphaned = phase.kind !== "idle" && !controller.hasTarget(phase.targetId);
+  const orphaned =
+    phase.kind !== "idle" &&
+    (phase.targetId === null || !snapshot.mounted.includes(phase.targetId));
 
   return (
     <>

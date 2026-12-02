@@ -66,25 +66,26 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
 
   let capture: PcmCapture | null = null;
   let ended = false;
-  let cancelled = false;
   let replacing = Promise.resolve();
 
   const replaceCapture = (microphoneId: string, lost: boolean): Promise<void> => {
     replacing = replacing.then(async () => {
       if (ended) return;
-      await capture?.stop();
+      const previous = capture;
+      capture = null;
+      await previous?.stop();
       try {
         const next = await openCapture(microphoneId).catch(() =>
           openCapture(DEFAULT_MICROPHONE_ID),
         );
-        if (cancelled) {
+        if (ended) {
           next.cancel();
           return;
         }
         capture = next;
         input.onMicrophone({ microphoneId: next.microphoneId, lost });
       } catch {
-        if (!cancelled) input.onMicrophoneGone();
+        if (!ended) input.onMicrophoneGone();
       }
     });
     return replacing;
@@ -109,7 +110,6 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
     switchMicrophone: (microphoneId) => replaceCapture(microphoneId, false),
     finish: async () => {
       ended = true;
-      await replacing;
       await capture?.stop();
       if (stream !== null && !streamFailed) {
         try {
@@ -122,7 +122,6 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
     },
     cancel: () => {
       ended = true;
-      cancelled = true;
       capture?.cancel();
       stream?.cancel();
     },

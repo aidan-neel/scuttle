@@ -25,10 +25,14 @@ const READY: SpeechStatus = {
 const A = "thread:a";
 const B = "thread:b";
 
-function rig(transcript: () => Promise<string> = async () => "hello") {
+function rig(
+  transcript: () => Promise<string> = async () => "hello",
+  switchMicrophone: () => Promise<void> = async () => undefined,
+) {
   const log: string[] = [];
   const drafts: Array<{ id: string; text: string }> = [];
   const copied: string[] = [];
+  let onMicrophone: (opened: { microphoneId: string; lost: boolean }) => void = () => undefined;
   const api: VoiceSpeechApi = {
     getStatus: async () => READY,
     getSettings: async () => ({ ...DEFAULT_SPEECH_SETTINGS, soundCuesEnabled: false }),
@@ -45,11 +49,14 @@ function rig(transcript: () => Promise<string> = async () => "hello") {
     selectedMicrophone: () => ({ kind: "default", id: "default", label: null }),
     refreshMicrophones: async () => undefined,
     speechApi: async () => api,
-    startSession: async (): Promise<VoiceSession> => ({
-      finish: transcript,
-      cancel: () => undefined,
-      switchMicrophone: async () => undefined,
-    }),
+    startSession: async (options): Promise<VoiceSession> => {
+      onMicrophone = options.onMicrophone;
+      return {
+        finish: transcript,
+        cancel: () => undefined,
+        switchMicrophone,
+      };
+    },
   });
   const mount = (id: string) =>
     controller.registerTarget({
@@ -58,8 +65,12 @@ function rig(transcript: () => Promise<string> = async () => "hello") {
       insert: (text) => void log.push(`insert ${id} ${text}`),
       submit: () => void log.push(`submit ${id}`),
     });
-  return { controller, mount, log, drafts, copied };
+  const opened = () => onMicrophone({ microphoneId: "yeti", lost: false });
+  return { controller, mount, log, drafts, copied, opened };
 }
+
+const rigWithSwitch = (switchMicrophone: () => Promise<void>) =>
+  rig(async () => "hello", switchMicrophone);
 
 describe("a dictation stays with the composer where it started", () => {
   test("sends only to the composer that dictated, never to the one on screen now", async () => {
@@ -169,5 +180,20 @@ describe("notices belong to the dictation's composer", () => {
 
   test("an idle phase is owned by none", () => {
     expect(ownsVoicePhase({ kind: "idle" }, A)).toBe(false);
+  });
+});
+
+describe("switching microphones", () => {
+  test("says so while the new microphone opens, and stops once it has", async () => {
+    const { controller, mount, opened } = rigWithSwitch(() => new Promise<void>(() => undefined));
+    mount(A);
+    await controller.start("inline", A);
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", switching: false });
+
+    controller.switchMicrophone();
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", switching: true });
+
+    opened();
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", switching: false });
   });
 });

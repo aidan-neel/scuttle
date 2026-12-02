@@ -20,6 +20,11 @@ export type GlobalShortcutState =
   | { readonly kind: "registered"; readonly accelerator: string }
   | { readonly kind: "failed"; readonly accelerator: string | null };
 
+export interface VoiceNotice {
+  readonly message: string;
+  readonly draftId: string | null;
+}
+
 export interface VoiceSnapshot {
   readonly phase: VoicePhase;
   readonly status: SpeechStatus | null;
@@ -27,7 +32,8 @@ export interface VoiceSnapshot {
   readonly projectId: string | null;
   readonly projectWords: SpeechCustomWords;
   readonly setupOpen: boolean;
-  readonly notice: string | null;
+  readonly notice: VoiceNotice | null;
+  readonly mounted: ReadonlyArray<string>;
   readonly fallback: MicrophoneFallback | null;
   readonly outcome: VoiceOutcome | null;
   readonly globalShortcut: GlobalShortcutState;

@@ -63,6 +63,7 @@ export type VoicePhase =
       readonly origin: VoiceOrigin;
       readonly targetId: string | null;
       readonly microphone: string | null;
+      readonly switching: boolean;
     }
   | {
       readonly kind: "transcribing";
@@ -81,6 +82,9 @@ export type ActiveVoicePhase = Extract<
 >;
 
 export const IDLE_PHASE: VoicePhase = { kind: "idle" };
+
+export const ownsVoicePhase = (phase: VoicePhase, targetId: string): boolean =>
+  phase.kind !== "idle" && phase.targetId === targetId;
 
 export const isActivePhase = (phase: VoicePhase): phase is ActiveVoicePhase =>
   phase.kind === "preparing" || phase.kind === "recording" || phase.kind === "transcribing";

@@ -24,6 +24,7 @@ function usePhaseText(phase: ActiveVoicePhase): string {
   const inventory = useMicrophoneInventory();
   if (phase.kind === "preparing") return preparingText(inventory);
   if (phase.kind === "transcribing") return "Transcribing…";
+  if (phase.switching) return "Switching microphone…";
   return phase.microphone ?? inventory.defaultLabel ?? "Listening…";
 }
 
@@ -43,6 +44,7 @@ export function VoiceInputPill({
   const live = useVoiceLive(controller.live);
   const text = usePhaseText(phase);
   const recording = phase.kind === "recording";
+  const listening = recording && !phase.switching;
   return (
     <div
       className={cn(inline ? INLINE : BLOCK, className)}
@@ -50,7 +52,7 @@ export function VoiceInputPill({
         if (event.currentTarget.contains(document.activeElement)) onFocusLeft?.();
       }}
     >
-      {recording ? (
+      {listening ? (
         <VoiceLevelBars
           levels={live.levels}
           bars={inline ? 8 : 12}
@@ -68,13 +70,13 @@ export function VoiceInputPill({
         className={cn(
           "min-w-0 truncate",
           inline ? "max-w-[14rem] @max-sm/composer:max-w-[5.5rem]" : "flex-1",
-          inline && recording && "@max-sm/composer:hidden",
+          inline && listening && "@max-sm/composer:hidden",
           live.preview ? "text-fg-secondary" : "text-fg-muted",
         )}
       >
         {live.preview || text}
       </span>
-      {recording && (
+      {listening && (
         <span className="shrink-0 font-mono text-meta text-fg-muted tabular-nums">
           {formatElapsed(live.elapsedMs)}
         </span>

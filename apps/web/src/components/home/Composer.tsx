@@ -272,7 +272,7 @@ function ComposerEditor({
     );
   };
 
-  const voice = useComposerVoice({ editorRef, submit: () => submit() });
+  const voice = useComposerVoice({ targetId: draftKey, editorRef, submit: () => submit() });
   const ready = !disabled && !submitting && uploadingCount === 0;
   const canSend = (draft !== null || voice.dictating) && ready;
 
