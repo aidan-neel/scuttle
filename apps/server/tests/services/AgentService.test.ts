@@ -23,6 +23,7 @@ import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/ty
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
+import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
 import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -174,16 +175,22 @@ describe("AgentService", () => {
           return Response.json([
             {
               number: 17,
+              node_id: "I_17",
               title: "Fix flaky sync",
               body: "Reproduce and stabilize sync.",
               html_url: "https://github.com/acme/widgets/issues/17",
+              state: "open",
+              updated_at: "2026-11-25T00:00:00Z",
               labels: [{ name: "bug" }],
             },
             {
               number: 18,
+              node_id: "PR_18",
               title: "PR disguised as issue",
               body: "Should be skipped",
               html_url: "https://github.com/acme/widgets/pull/18",
+              state: "open",
+              updated_at: "2026-11-25T00:00:00Z",
               labels: [],
               pull_request: { url: "https://api.github.com/repos/acme/widgets/pulls/18" },
             },
@@ -267,7 +274,10 @@ describe("AgentService", () => {
           expect(fallbackThread.thread.runtime).toBe("local");
 
           // Sync forge issues (skips PR #18, keeps issue #17).
-          const synced = yield* agents.syncIssues(primaryAgent.id);
+          const githubSync = yield* GithubIssueSyncService.GithubIssueSyncService;
+          const syncStatus = yield* githubSync.syncNow(proj.id);
+          expect(syncStatus.status.kind).toBe("synced");
+          const synced = yield* agents.listIssues(primaryAgent.id);
           expect(synced).toHaveLength(1);
           expect(synced[0]!.key).toBe("GH-17");
           expect(synced[0]!.labels).toEqual(["bug"]);

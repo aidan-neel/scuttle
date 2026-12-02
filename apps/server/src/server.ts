@@ -18,6 +18,7 @@ import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
+import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
@@ -59,6 +60,8 @@ export const makeAppLayer = (
   platformOptions?: {
     readonly browserEngine?: CdpBrowserEngine;
     readonly enablePrWatchPolling?: boolean;
+    readonly enableGithubIssueSync?: boolean;
+    readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
   },
@@ -161,6 +164,12 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(gitLayer),
   );
+  const githubIssueSyncLayer = GithubIssueSyncService.layer({
+    runner: forgeOptions.runner,
+    fetch: forgeOptions.fetch,
+    enablePolling: platformOptions?.enableGithubIssueSync ?? false,
+    ...platformOptions?.githubIssueSyncOptions,
+  }).pipe(Layer.provide(sqliteLayer), Layer.provide(eventBusLayer));
   const scheduleLayer = ScheduledTaskService.layer({
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
@@ -212,6 +221,7 @@ export const makeAppLayer = (
     agentLayer,
     previewLayer,
     prWatchLayer,
+    githubIssueSyncLayer,
     scheduleLayer,
     designLayer,
     externalMcpLayer,
@@ -333,6 +343,7 @@ export const startScuttleServer = async (
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
       browserEngine,
       enablePrWatchPolling: true,
+      enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       updateOptions: {
         onWebDistUpdated: (nextDir) => {

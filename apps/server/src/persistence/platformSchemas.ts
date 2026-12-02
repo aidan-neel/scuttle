@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { ensureGithubSyncSchemas } from "./githubSyncSchemas.ts";
 import { ensureColumn } from "./legacyDelegationMigration.ts";
 
 export const ensurePlatformSchemas = (db: Database): void => {
@@ -200,4 +201,5 @@ export const ensurePlatformSchemas = (db: Database): void => {
     FROM turns t
     WHERE NOT EXISTS (SELECT 1 FROM turns_fts f WHERE f.turn_id = t.id);
   `);
+  ensureGithubSyncSchemas(db);
 };

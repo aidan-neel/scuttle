@@ -13,6 +13,7 @@ import {
   TurnId,
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { GithubIssueLink } from "./githubIssues.ts";
 import { EffortLevel, ModelSelection } from "./provider.ts";
 import { ThreadDetail, ThreadRuntime, ThreadTurn, UploadedAttachment } from "./thread.ts";
 
@@ -196,6 +197,7 @@ export const AgentIssue = Schema.Struct({
   relatedIssueId: Schema.optionalKey(AgentIssueId),
   commentCount: Schema.optionalKey(Schema.Number),
   externalUrl: Schema.optionalKey(Schema.String),
+  github: Schema.optionalKey(GithubIssueLink),
   assignedThreadId: Schema.optionalKey(ThreadId),
   prNumber: Schema.optionalKey(Schema.Number),
   prUrl: Schema.optionalKey(Schema.String),

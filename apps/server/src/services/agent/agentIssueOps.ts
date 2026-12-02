@@ -43,6 +43,7 @@ import { describeStateMove, ISSUE_STATE_LABELS } from "./agentIssueTransitions.t
 import { buildIssueUpdatePrompt } from "./agentIssueUpdatePrompt.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError } from "./errors.ts";
+import { dismissLinkForIssue } from "../githubSync/linkStore.ts";
 import { syncForgeIssuesForAgent } from "./forgeIssues.ts";
 
 const assigneeEquals = (a: AgentIssueAssignee, b: AgentIssueAssignee): boolean => {
@@ -449,6 +450,7 @@ export const makeAgentIssueOps = (deps: {
         detail: `Issue "${issueId}" was not found.`,
       });
     }
+    dismissLinkForIssue(db, issueId, new Date().toISOString());
     deleteIssueRow(db, agentId, issueId);
     eventBus.publishSync({ kind: "agent.issue.deleted", agentId, issueId });
     deleteUnreferencedAttachments(db, issueAttachmentIds([existing]));

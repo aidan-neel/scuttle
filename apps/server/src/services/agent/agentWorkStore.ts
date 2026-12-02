@@ -13,6 +13,8 @@ import { ensureDelegationSchema } from "./delegationSchema.ts";
 
 export {
   deleteIssueRow,
+  isUntriagedGithubImport,
+  listAgentWorkIssues,
   insertIssue,
   insertIssueActivity,
   issueKeyPrefix,
@@ -24,6 +26,7 @@ export {
   nextIssueKey,
   nextWorkKey,
   readIssueById,
+  readIssueByIdOnly,
   readIssueByKey,
   updateIssueRow,
 } from "./agentIssueStore.ts";
