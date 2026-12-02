@@ -3,7 +3,7 @@ import { asRecord, getString } from "./json.ts";
 import { js, POPUP_OPEN, type Scenario, stubPrRead } from "./scenarioKit.ts";
 
 const PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
-const DRAWER = "aside";
+const DRAWER = "[data-issue-sheet]";
 const DESCRIPTION_EDITOR = 'textarea[placeholder^="Write a description"]';
 
 const drawerLinks: Scenario = {
@@ -39,7 +39,7 @@ const drawerLinks: Scenario = {
 
     await stubPrRead(page);
     await page.goto(ctx.url("/issues?issue=QA-20"));
-    await page.waitForSelector('[aria-label="Close detail"]', 10_000);
+    await page.waitForSelector('[aria-label="Close issue"]', 10_000);
     const issueLink = `${DRAWER} a[href="/issues?issue=QA-21"]`;
     await page
       .waitFor(`document.querySelectorAll(${js(issueLink)}).length >= 3`, 8_000)
@@ -81,7 +81,7 @@ const drawerLinks: Scenario = {
     await page.click(issueLink);
     const switched = await page
       .waitFor(
-        `new URLSearchParams(location.search).get("issue") === "QA-21" && [...document.querySelectorAll("aside")].some((el) => el.querySelector('[aria-label="Close detail"]') !== null && (el.textContent ?? "").includes("Drawer link target"))`,
+        `new URLSearchParams(location.search).get("issue") === "QA-21" && (document.querySelector("[data-issue-sheet]")?.textContent ?? "").includes("Drawer link target")`,
         5_000,
       )
       .then(() => true)

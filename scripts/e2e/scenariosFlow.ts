@@ -249,7 +249,7 @@ const inlineLinks: Scenario = {
       await page.eval("location.href"),
     );
     const drawer = await page
-      .waitForSelector('[aria-label="Close detail"]', 5_000)
+      .waitForSelector('[aria-label="Close issue"]', 5_000)
       .then(() => true)
       .catch(() => false);
     check("Issue detail drawer opens", drawer);

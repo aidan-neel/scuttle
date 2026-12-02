@@ -131,6 +131,10 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
         rows={6}
         autoFocus
         aria-label="Description"
+        onFocus={(e) => {
+          const end = e.currentTarget.value.length;
+          e.currentTarget.setSelectionRange(end, end);
+        }}
         value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })}
         onKeyDown={(e) => {
