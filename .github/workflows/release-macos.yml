@@ -1,7 +1,9 @@
 name: Release macOS
 
-# Builds the stable Apple Silicon app and uploads it, with the Electrobun update feed, to an
-# existing GitHub Release. Runs when a release is published, when Cut Release calls it for a
+# Builds the Apple Silicon app and uploads it, with the Electrobun update feed, to an existing
+# GitHub Release. Stable releases build the stable channel. Prereleases build the canary
+# channel, a separate app whose feed is never served from releases/latest, because Electrobun
+# offers any build with a different hash as an update, even an older one. Runs when a release is published, when Cut Release calls it for a
 # draft, or by hand to rebuild a release.
 on:
   release:
@@ -48,6 +50,7 @@ jobs:
     outputs:
       tag: ${{ steps.verify.outputs.tag }}
       ref: ${{ steps.release.outputs.ref }}
+      prerelease: ${{ steps.verify.outputs.prerelease }}
     steps:
       - name: Find the release
         id: release
@@ -102,13 +105,14 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Signing and notarization turn on only when these secrets exist; see README "Releasing".
-      - name: Build stable app
+      - name: Build app
         env:
+          CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
           ELECTROBUN_DEVELOPER_ID: ${{ secrets.ELECTROBUN_DEVELOPER_ID }}
           ELECTROBUN_APPLEID: ${{ secrets.ELECTROBUN_APPLEID }}
           ELECTROBUN_APPLEIDPASS: ${{ secrets.ELECTROBUN_APPLEIDPASS }}
           ELECTROBUN_TEAMID: ${{ secrets.ELECTROBUN_TEAMID }}
-        run: bun run build:desktop -- --env=stable
+        run: bun run build:desktop -- "--env=${CHANNEL}"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -136,6 +140,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.resolve.outputs.tag }}
+          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+          EVENT: ${{ github.event_name }}
         run: |
           ls -l release-artifacts
           gh release upload "${TAG}" release-artifacts/* --clobber
+          # A release published by hand becomes latest only once its update feed exists. Cut
+          # Release publishes its own draft, and a manual rebuild leaves latest alone.
+          if [ "${EVENT}" = "release" ] && [ "${PRERELEASE}" = "false" ]; then
+            gh release edit "${TAG}" --latest
+          fi

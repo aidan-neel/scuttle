@@ -53,19 +53,18 @@ const mainVersion = (): string => {
 const prepare = (target: string, preid: string, dryRun: boolean): void => {
   const current = mainVersion();
   const next = nextReleaseVersion(current, target, preid);
-  if (!dryRun && run(["git", "status", "--porcelain"]) !== "") {
+  if (!dryRun && run(["git", "status", "--porcelain", "--untracked-files=no"]) !== "") {
     throw new Error("The working tree has uncommitted changes. Commit or stash them first.");
   }
   const branch = `release/v${next}`;
-  const paths = workspaceManifestPaths();
-  console.log(`Release v${next} (main is ${current}).`);
-  console.log(`Branch ${branch} from origin/main sets the version in:`);
-  for (const path of paths) console.log(`  ${path}`);
+  console.log(`Release v${next} (main is ${current}) on branch ${branch} from origin/main.`);
   if (dryRun) {
     console.log("Dry run: nothing was changed. Run again without --dry-run to open the PR.");
     return;
   }
   run(["git", "switch", "--quiet", "--create", branch, "origin/main"]);
+  const paths = workspaceManifestPaths();
+  console.log(`Setting the version in ${paths.join(", ")}.`);
   for (const path of paths)
     writeManifestText(path, setManifestVersion(readManifestText(path), next));
   run(["bun", "install", "--lockfile-only"]);

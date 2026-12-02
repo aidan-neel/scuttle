@@ -35,21 +35,21 @@ export const nextReleaseVersion = (current: string, target: string, preid: strin
   if (Semver.valid(current) !== current) {
     throw new Error(`Current version "${current}" is not a valid semver version.`);
   }
-  if (isReleaseBump(target)) {
-    const next = Semver.inc(current, target, preid);
-    if (next === null) throw new Error(`Cannot apply a ${target} bump to ${current}.`);
-    return next;
-  }
-  const explicit = target.startsWith("v") ? target.slice(1) : target;
-  if (Semver.valid(explicit) !== explicit) {
+  const next = isReleaseBump(target)
+    ? Semver.inc(current, target, preid)
+    : target.startsWith("v")
+      ? target.slice(1)
+      : target;
+  if (next === null) throw new Error(`Cannot apply a ${target} bump to ${current}.`);
+  if (Semver.valid(next) !== next) {
     throw new Error(
       `"${target}" is not a version or a bump. Use ${RELEASE_BUMPS.join(", ")}, or a version like 1.2.3.`,
     );
   }
-  if (!Semver.gt(explicit, current)) {
-    throw new Error(`Version ${explicit} must be newer than the current version ${current}.`);
+  if (!Semver.gt(next, current)) {
+    throw new Error(`Version ${next} must be newer than the current version ${current}.`);
   }
-  return explicit;
+  return next;
 };
 
 const VERSION_FIELD = /^(\s*"version"\s*:\s*")[^"]*(")/mu;

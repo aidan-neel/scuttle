@@ -61,9 +61,11 @@ Merging into `main` never releases. A release starts when a GitHub Release is pu
 
    This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
 
-You can also publish a release for an existing `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Cut Release is the better path: the release stays a draft until every asset is uploaded, so installed apps never see a release without an update feed. To rebuild a release, run **Release macOS** by hand with its tag.
+You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once the update feed is uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
 
-A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases never become the latest release, so installed apps keep updating from the newest stable one.
+To rebuild a release, run **Release macOS** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+
+A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
 
 First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 

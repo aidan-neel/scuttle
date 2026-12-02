@@ -46,6 +46,10 @@ describe("nextReleaseVersion", () => {
     expect(() => nextReleaseVersion("0.2.0", "0.1.9", "rc")).toThrow("must be newer");
   });
 
+  it("rejects a prerelease bump whose preid sorts below the current one", () => {
+    expect(() => nextReleaseVersion("0.3.0-rc.1", "prerelease", "beta")).toThrow("must be newer");
+  });
+
   it("rejects a target that is neither a bump nor a version", () => {
     expect(() => nextReleaseVersion("0.2.0", "next", "rc")).toThrow("is not a version or a bump");
   });
