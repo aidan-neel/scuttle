@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
+import { withUnreferencedAttachments } from "../../src/services/attachmentReferences.ts";
 import { deleteUnreferencedAttachments } from "../../src/services/AttachmentService.ts";
 
 const SCANNED = [
@@ -165,6 +166,52 @@ describe("deleting unreferenced attachments", () => {
     insertText("design_comments", "body", link(images[7]!));
     await Promise.all(images.map((id) => deleteUnreferencedAttachments(db, [id])));
     expect(images.filter(exists)).toEqual([images[7]!]);
+  });
+
+  it("finds a link in a row past the first page of rows", async () => {
+    const [kept, unused] = [addImage(), addImage()];
+    for (let i = 0; i < 150; i++) insertText("turns", "assistant_message", `reply ${i}`);
+    insertText("turns", "assistant_message", link(kept));
+    for (let i = 0; i < 20; i++) insertText("turns", "assistant_message", `later ${i}`);
+    await deleteUnreferencedAttachments(db, [kept, unused]);
+    expect([exists(kept), exists(unused)]).toEqual([true, false]);
+  });
+
+  it("reports nothing unreferenced for ids that are not stored image ids", async () => {
+    const found = await withUnreferencedAttachments(db, ["abc", "", " ", "../x"], (ids) => [
+      ...ids,
+    ]);
+    expect(found).toEqual([]);
+  });
+
+  it("blocks writes from other connections while it deletes", async () => {
+    const unused = addImage();
+    const other = new Database(NodePath.join(root, "state.sqlite"));
+    try {
+      const blocked = await withUnreferencedAttachments(db, [unused], () => {
+        try {
+          insertText("agent_memories", "content", link(unused), other);
+          return "written";
+        } catch (cause) {
+          return cause instanceof Error ? cause.message : String(cause);
+        }
+      });
+      expect(blocked).toContain("locked");
+    } finally {
+      other.close();
+    }
+  });
+
+  it("still checks after another check left write hooks behind", async () => {
+    const [kept, unused] = [addImage(), addImage()];
+    db.run("CREATE TEMP TABLE attachment_scan_writes (source INTEGER, written INTEGER)");
+    db.run(
+      `CREATE TEMP TRIGGER attachment_scan_writes_turns_0
+       AFTER INSERT ON main.turns BEGIN SELECT 1; END`,
+    );
+    insertText("turns", "user_message", link(kept));
+    await deleteUnreferencedAttachments(db, [kept, unused]);
+    expect([exists(kept), exists(unused)]).toEqual([true, false]);
   });
 
   it("leaves no write hooks behind after a check", async () => {

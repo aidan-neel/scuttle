@@ -96,7 +96,8 @@ const watchWrites = (db: Database) => {
   );
   db.transaction(() => {
     db.run(`CREATE TEMP TABLE IF NOT EXISTS ${WRITES} (source INTEGER, written INTEGER)`);
-    for (const hook of hooks) db.run(`CREATE TEMP TRIGGER ${hook.name} ${hook.body}`);
+    db.run(`DELETE FROM temp.${WRITES}`);
+    for (const hook of hooks) db.run(`CREATE TEMP TRIGGER IF NOT EXISTS ${hook.name} ${hook.body}`);
   })();
   return {
     dropReferencedByWrites: (unreferenced: Set<string>) => {
@@ -133,9 +134,12 @@ const checkTogether = async (db: Database, checks: ReadonlyArray<ReferenceCheck>
     );
     await scanTables(db, unreferenced);
     for (const check of checks) {
-      writes.dropReferencedByWrites(unreferenced);
-      if (dataVersion(db) !== version) unreferenced.clear();
-      check.decide(new Set(check.ids.filter((id) => unreferenced.has(id))));
+      // The write lock keeps other connections from committing between this last look and `use`.
+      db.transaction(() => {
+        writes.dropReferencedByWrites(unreferenced);
+        if (dataVersion(db) !== version) unreferenced.clear();
+        check.decide(new Set(check.ids.filter((id) => unreferenced.has(id))));
+      }).immediate();
     }
   } finally {
     writes.stop();
