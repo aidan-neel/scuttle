@@ -1,3 +1,4 @@
+import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -69,7 +70,7 @@ export const bundleEmbeddedServer = async (
     JSON.stringify(
       {
         name: "@scuttle/server",
-        version: "0.1.0",
+        version: desktopPackage.version,
         type: "module",
         exports: { "./server": "./server.mjs" },
       },

@@ -6,14 +6,16 @@
       "name": "scuttle",
       "devDependencies": {
         "@types/bun": "^1.4.5",
+        "@types/semver": "^7.8.0",
         "oxfmt": "^0.80.0",
         "oxlint": "^1.95.0",
+        "semver": "^7.8.6",
         "typescript": "^7.0.2",
       },
     },
     "apps/desktop": {
       "name": "@scuttle/desktop",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@scuttle/contracts": "workspace:*",
         "@scuttle/server": "workspace:*",
@@ -24,7 +26,7 @@
     },
     "apps/server": {
       "name": "@scuttle/server",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@effect/platform-bun": "^4.1.5",
         "@scuttle/contracts": "workspace:*",
@@ -36,7 +38,7 @@
     },
     "apps/site": {
       "name": "@scuttle/site",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@fontsource-variable/inter": "^5.3.0",
         "@fontsource/geist-mono": "^5.3.0",
@@ -59,7 +61,7 @@
     },
     "apps/web": {
       "name": "@scuttle/web",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@base-ui/react": "^1.9.0",
         "@fontsource-variable/inter": "^5.3.0",
@@ -112,7 +114,7 @@
     },
     "packages/client-runtime": {
       "name": "@scuttle/client-runtime",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@scuttle/contracts": "workspace:*",
         "@scuttle/shared": "workspace:*",
@@ -121,7 +123,7 @@
     },
     "packages/contracts": {
       "name": "@scuttle/contracts",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@scuttle/shared": "workspace:*",
         "effect": "^4.1.5",
@@ -129,7 +131,7 @@
     },
     "packages/shared": {
       "name": "@scuttle/shared",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "effect": "^4.1.5",
@@ -591,6 +593,8 @@
 
     "@types/react-dom": ["@types/react-dom@19.3.0", "", { "peerDependencies": { "@types/react": "^19.3.0" } }, "sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q=="],
 
+    "@types/semver": ["@types/semver@7.8.0", "", {}, "sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ=="],
+
     "@types/trusted-types": ["@types/trusted-types@2.0.7", "", {}, "sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw=="],
 
     "@types/unist": ["@types/unist@3.0.3", "", {}, "sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q=="],
@@ -831,7 +835,7 @@
 
     "scheduler": ["scheduler@0.28.0", "", {}, "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="],
 
-    "semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
+    "semver": ["semver@7.8.6", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw=="],
 
     "seroval": ["seroval@1.8.2", "", {}, "sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ=="],
 
@@ -902,6 +906,10 @@
     "zod": ["zod@4.6.7", "", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
     "zwitch": ["zwitch@2.0.4", "", {}, "sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A=="],
+
+    "@babel/core/semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
+
+    "@babel/helper-compilation-targets/semver": ["semver@6.3.2", "", { "bin": { "semver": "bin/semver.js" } }, "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ=="],
 
     "@tailwindcss/oxide-wasm32-wasi/@emnapi/core": ["@emnapi/core@1.11.3", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.3", "tslib": "^2.4.0" }, "bundled": true }, "sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg=="],
 

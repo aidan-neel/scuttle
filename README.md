@@ -41,6 +41,40 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
+## Releasing (macOS)
+
+Merging into `main` never releases. A release starts when a GitHub Release is published.
+
+1. Open a version bump PR. This sets every workspace `package.json` and `bun.lock` to the next version:
+
+   ```bash
+   bun run release patch --dry-run   # show the plan
+   bun run release patch             # or minor, major, preminor, prerelease, 1.2.3
+   ```
+
+2. Merge that PR after CI passes.
+3. Cut the release from `main`:
+
+   ```bash
+   bun run release publish
+   ```
+
+   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+
+You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once the update feed is uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
+
+To rebuild a release, run **Release macOS** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+
+A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
+
+First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
+
+```bash
+xattr -cr /Applications/Scuttle.app
+```
+
+Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
+
 ## Stack
 
 | Layer                            | Technologies                                                              |
@@ -55,3 +89,5 @@ bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```bash
 bun run check
 ```
+
+Pull requests into `main` must pass the **CI** workflow (`Checks` and `Rust`). `main` accepts changes only through pull requests, and force pushes and deletion are blocked.

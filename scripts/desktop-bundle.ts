@@ -49,6 +49,7 @@ const renderStagedElectrobunConfig = (
   };
   const runtimeEntries: Record<string, string> = {
     scuttleChannel: meta.env,
+    scuttleVersion: meta.version,
     ...(options.defaultWslDistro ? { scuttleDefaultWslDistro: options.defaultWslDistro } : {}),
   };
   const winBlock =
