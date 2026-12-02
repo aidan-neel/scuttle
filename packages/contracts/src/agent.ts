@@ -459,6 +459,7 @@ export type DelegationLink = typeof DelegationLink.Type;
 
 export const AssignAgentIssueInput = Schema.Struct({
   mode: Schema.optionalKey(Schema.Literals(["pr", "agent"])),
+  agentId: Schema.optionalKey(AgentId),
   role: Schema.optionalKey(AgentModelRole),
   runtime: Schema.optionalKey(ThreadRuntime),
   brief: Schema.optionalKey(Schema.String),
