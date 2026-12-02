@@ -1,56 +1,107 @@
 name: Release macOS
 
+# Builds the stable Apple Silicon app and uploads it, with the Electrobun update feed, to an
+# existing GitHub Release. Runs when a release is published, when Cut Release calls it for a
+# draft, or by hand to rebuild a release.
 on:
-  push:
-    branches:
-      - main
+  release:
+    types:
+      - published
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag.
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to rebuild, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag; set it for a draft release, which has no tag yet.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-macos
+  group: release-macos-${{ inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
-  version:
+  resolve:
+    name: Check release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Draft releases are visible only with write access.
+    permissions:
+      contents: write
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      release: ${{ steps.tag.outputs.release }}
+      tag: ${{ steps.verify.outputs.tag }}
+      ref: ${{ steps.release.outputs.ref }}
     steps:
-      - uses: actions/checkout@v6
-
-      # A merge releases only when apps/desktop/package.json carries a version with no tag yet.
-      - name: Find unreleased version
-        id: tag
+      - name: Find the release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          REF: ${{ inputs.ref }}
         run: |
-          tag="v$(jq -r .version apps/desktop/package.json)"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --silent 2>/dev/null; then
-            echo "${tag} is already released."
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "release=true" >> "$GITHUB_OUTPUT"
+          if ! prerelease="$(gh release view "${TAG}" --json isPrerelease --jq .isPrerelease)"; then
+            echo "::error::No GitHub Release named ${TAG}. Create it first, or run the Cut Release workflow."
+            exit 1
           fi
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+          echo "ref=${REF:-refs/tags/${TAG}}" >> "$GITHUB_OUTPUT"
 
-  build:
-    needs: version
-    if: needs.version.outputs.release == 'true'
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Signing and notarization run only when these secrets exist; see README "Releasing".
+      - name: Check versions match the tag
+        id: verify
+        env:
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: bun scripts/release.ts verify --tag "${TAG}" --prerelease "${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build macOS arm64
+    needs: resolve
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Signing and notarization turn on only when these secrets exist; see README "Releasing".
       - name: Build stable app
         env:
           ELECTROBUN_DEVELOPER_ID: ${{ secrets.ELECTROBUN_DEVELOPER_ID }}
@@ -59,32 +110,32 @@ jobs:
           ELECTROBUN_TEAMID: ${{ secrets.ELECTROBUN_TEAMID }}
         run: bun run build:desktop -- --env=stable
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos-arm64
           path: apps/desktop/artifacts/*
           if-no-files-found: error
+          retention-days: 7
 
-  publish:
-    needs: [version, build]
+  upload:
+    name: Upload to release
+    needs: [resolve, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: release-artifacts
           merge-multiple: true
 
-      # Installed apps poll releases/latest, so the release stays a draft until every
-      # asset is uploaded. The tag is created on the merged commit when it is published.
-      - name: Publish GitHub Release
+      - name: Upload assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.version.outputs.tag }}
+          TAG: ${{ needs.resolve.outputs.tag }}
         run: |
-          gh release create "${TAG}" release-artifacts/* \
-            --draft --target "${GITHUB_SHA}" --generate-notes --title "Scuttle ${TAG}"
-          gh release edit "${TAG}" --draft=false --latest
+          ls -l release-artifacts
+          gh release upload "${TAG}" release-artifacts/* --clobber

@@ -43,7 +43,27 @@ bun run desktop:uninstall        # remove installed dev app & shortcuts
 
 ## Releasing (macOS)
 
-`apps/desktop/package.json` holds the app version. Bump it in a PR; when the PR merges into `main` and that version has no `v<version>` tag yet, the `Release macOS` workflow builds the Apple Silicon app and publishes a GitHub Release with `macos-arm64-Scuttle.dmg` plus the update feed (`stable-macos-arm64-*`). Installed apps pick it up from **Settings → Updates**.
+Merging into `main` never releases. A release starts when a GitHub Release is published.
+
+1. Open a version bump PR. This sets every workspace `package.json` and `bun.lock` to the next version:
+
+   ```bash
+   bun run release patch --dry-run   # show the plan
+   bun run release patch             # or minor, major, preminor, prerelease, 1.2.3
+   ```
+
+2. Merge that PR after CI passes.
+3. Cut the release from `main`:
+
+   ```bash
+   bun run release publish
+   ```
+
+   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+
+You can also publish a release for an existing `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Cut Release is the better path: the release stays a draft until every asset is uploaded, so installed apps never see a release without an update feed. To rebuild a release, run **Release macOS** by hand with its tag.
+
+A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases never become the latest release, so installed apps keep updating from the newest stable one.
 
 First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 
@@ -67,3 +87,5 @@ Later updates are downloaded by the app itself and need no extra step. To ship s
 ```bash
 bun run check
 ```
+
+Pull requests into `main` must pass the **CI** workflow (`Checks` and `Rust`). `main` accepts changes only through pull requests, and force pushes and deletion are blocked.

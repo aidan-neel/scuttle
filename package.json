@@ -21,6 +21,7 @@
     "build": "bun --filter @scuttle/web build && bun --filter @scuttle/server build",
     "build:site": "bun --filter @scuttle/site build",
     "build:desktop": "bun run scripts/compile-desktop.ts --no-install",
+    "release": "bun run scripts/release.ts",
     "typecheck": "bun run scripts/typecheck.ts",
     "lint": "oxlint --ignore-pattern 'vendor/**'",
     "fmt": "oxfmt --write .",
@@ -33,8 +34,10 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/semver": "^7.8.0",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
+    "semver": "^7.8.6",
     "typescript": "^7.0.2"
   }
 }
