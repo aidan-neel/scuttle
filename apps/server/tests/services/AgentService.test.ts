@@ -244,7 +244,6 @@ describe("AgentService", () => {
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          // Seed forge token via HTTP handler so syncIssues & checkIn PR count work offline.
           const tokenReq = new Request("http://127.0.0.1/api/git/forges/token", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -262,7 +261,6 @@ describe("AgentService", () => {
           const primaryAgent = allAgents.find((a) => a.projectId === proj.id)!;
           const emptyAgent = allAgents.find((a) => a.projectId === emptyProj.id)!;
 
-          // Verify worktree fallback to local on commitless repo.
           const localFallbackDelegation = yield* agents.delegateTask(emptyAgent.id, {
             role: "fast",
             kind: "task",
@@ -273,7 +271,6 @@ describe("AgentService", () => {
           const fallbackThread = yield* threads.getDetail(localFallbackDelegation.childThreadId);
           expect(fallbackThread.thread.runtime).toBe("local");
 
-          // Sync forge issues (skips PR #18, keeps issue #17).
           const githubSync = yield* GithubIssueSyncService.GithubIssueSyncService;
           const syncStatus = yield* githubSync.syncNow(proj.id);
           expect(syncStatus.status.kind).toBe("synced");
@@ -282,14 +279,12 @@ describe("AgentService", () => {
           expect(synced[0]!.key).toBe("GH-17");
           expect(synced[0]!.labels).toEqual(["bug"]);
 
-          // Create local issue with auto-generated key.
           const localIssue = yield* agents.createIssue(primaryAgent.id, {
             title: "Add telemetry check",
             description: "Verify check-in counters",
           });
           expect(localIssue.key).toBe("WIDG-1");
 
-          // Assign synced issue to E2E PR worker.
           const assigned = yield* agents.assignIssue(primaryAgent.id, synced[0]!.id, {
             mode: "pr",
             role: "workhorse",

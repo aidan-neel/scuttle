@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { cliRunnerFor } from "../support/fakeGithub.ts";
 import {
   type Harness,
   makeHarness,
@@ -11,7 +10,8 @@ import {
 
 const retryAtOf = async (h: Harness): Promise<number> => {
   const { status } = await h.status("p1");
-  if (status.kind !== "error" || status.retryAt === undefined) throw new Error(`no retry in ${status.kind}`);
+  if (status.kind !== "error" || status.retryAt === undefined)
+    throw new Error(`no retry in ${status.kind}`);
   return Date.parse(status.retryAt);
 };
 
@@ -78,7 +78,11 @@ describe("GitHub issue sync resilience", () => {
 
     it("distinguishes a refused account from a rate limit", async () => {
       seed();
-      h.gh.scripted.push({ match: /issues\?/, status: 403, body: { message: "Resource not accessible" } });
+      h.gh.scripted.push({
+        match: /issues\?/,
+        status: 403,
+        body: { message: "Resource not accessible" },
+      });
       expect((await syncNow(h, "p1")).status).toMatchObject({ kind: "error", code: "forbidden" });
     });
   });
@@ -104,7 +108,9 @@ describe("GitHub issue sync resilience", () => {
       await syncNow(h, "p1");
       h.advance(10_000);
       await syncNow(h, "p1");
-      expect(syncRows(h, "SELECT consecutive_failures AS n FROM github_issue_sync")[0]).toEqual({ n: 0 });
+      expect(syncRows(h, "SELECT consecutive_failures AS n FROM github_issue_sync")[0]).toEqual({
+        n: 0,
+      });
     });
 
     it("explains how to fix a missing repository and disabled issues", async () => {
@@ -115,13 +121,19 @@ describe("GitHub issue sync resilience", () => {
       expect(JSON.stringify(missing)).toContain("acme/widgets");
       h.advance(MINUTE);
       h.gh.scripted.push({ match: /issues\?/, status: 410 });
-      expect((await syncNow(h, "p1")).status).toMatchObject({ kind: "error", code: "issues-disabled" });
+      expect((await syncNow(h, "p1")).status).toMatchObject({
+        kind: "error",
+        code: "issues-disabled",
+      });
     });
 
     it("reports an unexpected response shape as an error and recovers", async () => {
       seed();
       h.gh.scripted.push({ match: /issues\?/, status: 200, body: { not: "a list" } });
-      expect((await syncNow(h, "p1")).status).toMatchObject({ kind: "error", code: "invalid-response" });
+      expect((await syncNow(h, "p1")).status).toMatchObject({
+        kind: "error",
+        code: "invalid-response",
+      });
       h.advance(MINUTE);
       expect((await syncNow(h, "p1")).status.kind).toBe("synced");
     });
@@ -159,12 +171,17 @@ describe("GitHub issue sync resilience", () => {
       h.agent("a-active", "active", new Date(START_MS).toISOString());
       h.project("idle", "/repo/idle");
       h.agent("a-idle", "idle", "2026-01-01T00:00:00Z");
-      h.db.prepare("UPDATE threads SET updated_at = ? WHERE project_id = 'idle'").run("2026-01-01T00:00:00Z");
+      h.db
+        .prepare("UPDATE threads SET updated_at = ? WHERE project_id = 'idle'")
+        .run("2026-01-01T00:00:00Z");
       await syncNow(h, "active");
       h.advance(10_000);
       await syncNow(h, "idle");
       const next = (id: string) =>
-        syncRows(h, `SELECT next_attempt_at AS at FROM github_issue_sync WHERE project_id = '${id}'`)[0]!.at as string;
+        syncRows(
+          h,
+          `SELECT next_attempt_at AS at FROM github_issue_sync WHERE project_id = '${id}'`,
+        )[0]!.at as string;
       expect(Date.parse(next("active")) - START_MS).toBe(MINUTE);
       expect(Date.parse(next("idle")) - h.clock.ms).toBe(5 * MINUTE);
     });
@@ -172,7 +189,9 @@ describe("GitHub issue sync resilience", () => {
     it("adds jitter to the schedule", async () => {
       seed({ service: { random: () => 0 } });
       await syncNow(h, "p1");
-      const low = Date.parse(syncRows(h, "SELECT next_attempt_at AS at FROM github_issue_sync")[0]!.at as string);
+      const low = Date.parse(
+        syncRows(h, "SELECT next_attempt_at AS at FROM github_issue_sync")[0]!.at as string,
+      );
       expect(low - START_MS).toBe(Math.round(5 * MINUTE * 0.85));
     });
 
@@ -193,10 +212,15 @@ describe("GitHub issue sync resilience", () => {
         h.agent(`a${n}`, `p${n}`, "2026-01-01T00:00:00Z");
       }
       await h.tick();
-      const done = syncRows(h, "SELECT project_id FROM github_issue_sync WHERE status_kind != 'pending'");
+      const done = syncRows(
+        h,
+        "SELECT project_id FROM github_issue_sync WHERE status_kind != 'pending'",
+      );
       expect(done.length).toBeLessThanOrEqual(4);
       await h.tick(4);
-      expect(syncRows(h, "SELECT project_id FROM github_issue_sync WHERE status_kind = 'pending'")).toHaveLength(0);
+      expect(
+        syncRows(h, "SELECT project_id FROM github_issue_sync WHERE status_kind = 'pending'"),
+      ).toHaveLength(0);
     });
 
     it("runs one sync per repo at a time", async () => {

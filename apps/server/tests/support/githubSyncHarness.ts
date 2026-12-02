@@ -211,6 +211,7 @@ export const makeIssueOps = (h: Harness) => {
             : Effect.succeed(agent),
         ),
       ),
-    sendAgentTurn: () => Effect.fail(new AgentServiceError({ reason: "rejected", detail: "no turns" })),
+    sendAgentTurn: () =>
+      Effect.fail(new AgentServiceError({ reason: "rejected", detail: "no turns" })),
   });
 };

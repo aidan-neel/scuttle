@@ -5,7 +5,14 @@ import {
   listIssuesAssignedToAgent,
   listRecentUserIssueActivities,
 } from "../../src/services/agent/agentWorkStore.ts";
-import { type Harness, makeHarness, MINUTE, setEnabled, syncNow, syncRows } from "../support/githubSyncHarness.ts";
+import {
+  type Harness,
+  makeHarness,
+  MINUTE,
+  setEnabled,
+  syncNow,
+  syncRows,
+} from "../support/githubSyncHarness.ts";
 
 const syncEvents = (events: ServerPushEvent[]) =>
   events.flatMap((event) => (event.kind === "github.sync.updated" ? [event.sync.status] : []));
@@ -118,7 +125,11 @@ describe("automatic GitHub issue import", () => {
 
   it("resumes an interrupted import from the saved page without duplicates", async () => {
     seed(5);
-    h.gh.scripted.push({ match: /state=open.*page=2/, status: 502, body: { message: "bad gateway" } });
+    h.gh.scripted.push({
+      match: /state=open.*page=2/,
+      status: 502,
+      body: { message: "bad gateway" },
+    });
     const failed = await syncNow(h, "p1");
     expect(failed.status.kind).toBe("error");
     expect(h.issues("a1")).toHaveLength(2);
@@ -131,7 +142,9 @@ describe("automatic GitHub issue import", () => {
     const before = h.gh.requests.length;
     const done = await syncNow(h, "p1");
     expect(done.status.kind).toBe("synced");
-    expect(h.gh.requests.slice(before).find((r) => /state=open/.test(r.path))?.path).toContain("page=2");
+    expect(h.gh.requests.slice(before).find((r) => /state=open/.test(r.path))?.path).toContain(
+      "page=2",
+    );
     expect(h.issues("a1")).toHaveLength(5);
     expect(syncRows(h, "SELECT id FROM github_issue_links")).toHaveLength(5);
   });

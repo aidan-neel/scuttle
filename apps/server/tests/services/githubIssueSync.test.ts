@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as Effect from "effect/Effect";
 import { AgentId } from "@scuttle/shared/ids";
 import { GithubIssueSyncService } from "../../src/services/GithubIssueSyncService.ts";
-import { type Harness, makeHarness, makeIssueOps, MINUTE, syncNow } from "../support/githubSyncHarness.ts";
+import {
+  type Harness,
+  makeHarness,
+  makeIssueOps,
+  MINUTE,
+  syncNow,
+} from "../support/githubSyncHarness.ts";
 
 const at = (h: Harness, plusMs = 0) => new Date(h.clock.ms + plusMs).toISOString();
 
@@ -79,7 +85,11 @@ describe("GitHub issue incremental sync", () => {
       await syncNow(h, "p1");
       h.gh.update(1, { title: "Renamed", body: "New body", labels: ["a"] }, at(h, MINUTE));
       await nextRun();
-      expect(byNumber(1)).toMatchObject({ title: "Renamed", description: "New body", labels: ["a"] });
+      expect(byNumber(1)).toMatchObject({
+        title: "Renamed",
+        description: "New body",
+        labels: ["a"],
+      });
       expect(byNumber(1).github?.remote).toBeUndefined();
     });
 
@@ -88,7 +98,9 @@ describe("GitHub issue incremental sync", () => {
       await syncNow(h, "p1");
       const ops = makeIssueOps(h);
       const id = byNumber(1).id;
-      await Effect.runPromise(ops.update(AgentId.make("a1"), id, { title: "My title", actor: "user" }));
+      await Effect.runPromise(
+        ops.update(AgentId.make("a1"), id, { title: "My title", actor: "user" }),
+      );
       expect(byNumber(1).github?.remote).toEqual({ title: "Bug 1" });
 
       h.gh.update(1, { title: "GitHub title", body: "GitHub body" }, at(h, MINUTE));
@@ -128,7 +140,11 @@ describe("GitHub issue incremental sync", () => {
       const ops = makeIssueOps(h);
       const id = byNumber(1).id;
       await Effect.runPromise(
-        ops.update(AgentId.make("a1"), id, { state: "in_progress", priority: "urgent", actor: "user" }),
+        ops.update(AgentId.make("a1"), id, {
+          state: "in_progress",
+          priority: "urgent",
+          actor: "user",
+        }),
       );
       h.gh.update(1, { title: "Changed upstream" }, at(h, MINUTE));
       await nextRun();
@@ -171,7 +187,9 @@ describe("GitHub issue incremental sync", () => {
       seed(1);
       await syncNow(h, "p1");
       const ops = makeIssueOps(h);
-      await Effect.runPromise(ops.update(AgentId.make("a1"), byNumber(1).id, { state: "done", actor: "user" }));
+      await Effect.runPromise(
+        ops.update(AgentId.make("a1"), byNumber(1).id, { state: "done", actor: "user" }),
+      );
       h.gh.update(1, { state: "closed", stateReason: "not_planned" }, at(h, MINUTE));
       await nextRun();
       expect(byNumber(1).state).toBe("done");
@@ -283,5 +301,4 @@ describe("GitHub issue incremental sync", () => {
       expect(h.issues("a2")).toHaveLength(1);
     });
   });
-
 });

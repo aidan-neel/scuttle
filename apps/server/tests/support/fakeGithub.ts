@@ -106,7 +106,9 @@ export class FakeGithub {
     const path = `${url.pathname}${url.search}`;
     this.requests.push({ method, path, ifNoneMatch: headers.get("If-None-Match") });
     if (this.delayMs > 0) await Bun.sleep(this.delayMs);
-    const scripted = this.scripted.find((entry) => entry.match.test(path) && (entry.times ?? 1) > 0);
+    const scripted = this.scripted.find(
+      (entry) => entry.match.test(path) && (entry.times ?? 1) > 0,
+    );
     if (scripted !== undefined) {
       scripted.times = (scripted.times ?? 1) - 1;
       return Response.json(scripted.body ?? { message: "scripted" }, {
@@ -116,7 +118,10 @@ export class FakeGithub {
     }
     const base = `/repos/${this.owner}/${this.repo}`;
     if (url.pathname === base) {
-      return Response.json({ open_issues_count: this.openIssuesCount }, { headers: this.headers() });
+      return Response.json(
+        { open_issues_count: this.openIssuesCount },
+        { headers: this.headers() },
+      );
     }
     const single = new RegExp(`^${base}/issues/(\\d+)$`).exec(url.pathname);
     if (single !== null) {
@@ -159,14 +164,17 @@ export class FakeGithub {
       return new Response(null, { status: 304, headers: this.headers({ etag }) });
     }
     const hasNext = page * perPage < rows.length;
-    return Response.json(slice.map((issue) => this.wire(issue)), {
-      headers: this.headers({
-        etag,
-        ...(hasNext
-          ? { link: `<https://api.github.com${base}/issues?page=${page + 1}>; rel="next"` }
-          : {}),
-      }),
-    });
+    return Response.json(
+      slice.map((issue) => this.wire(issue)),
+      {
+        headers: this.headers({
+          etag,
+          ...(hasNext
+            ? { link: `<https://api.github.com${base}/issues?page=${page + 1}>; rel="next"` }
+            : {}),
+        }),
+      },
+    );
   };
 }
 
@@ -192,7 +200,9 @@ export const cliRunnerFor = (gh: FakeGithub, calls: Array<ReadonlyArray<string>>
       const response = await gh.fetch(`https://api.github.com/${path}`, {
         method: "GET",
         headers:
-          etagIndex >= 0 ? { "If-None-Match": argv[etagIndex + 1]!.replace("If-None-Match: ", "") } : {},
+          etagIndex >= 0
+            ? { "If-None-Match": argv[etagIndex + 1]!.replace("If-None-Match: ", "") }
+            : {},
       });
       const headerLines: string[] = [];
       response.headers.forEach((value, key) => headerLines.push(`${key}: ${value}`));
