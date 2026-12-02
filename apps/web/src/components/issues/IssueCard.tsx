@@ -47,6 +47,8 @@ export const IssueCard = memo(function IssueCard({
   return (
     <button
       type="button"
+      data-issue-card={issue.id}
+      aria-current={selected ? "true" : undefined}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", issue.id);

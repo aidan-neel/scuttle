@@ -83,3 +83,51 @@ export const stepDirection = (event: {
   event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
     ? null
     : (ARROW_STEPS[event.key] ?? null);
+
+export const commentNotifyTarget = (issue: AgentIssue): AgentIssue["agentId"] | null => {
+  if (issue.assignee.kind === "agent") return issue.assignee.agentId;
+  return issue.state === "needs_you" || issue.createdBy === "agent" ? issue.agentId : null;
+};
+
+export interface CommentAttachment {
+  readonly id?: string;
+  readonly name: string;
+  readonly content?: string;
+  readonly mimeType?: string;
+}
+
+const escapeAlt = (name: string) => name.replace(/[[\]\\]/g, "\\$&");
+
+export const buildCommentBody = (
+  prompt: string,
+  attachments: ReadonlyArray<CommentAttachment>,
+): string => {
+  let body = prompt;
+  const images: string[] = [];
+  for (const attachment of attachments) {
+    if (attachment.content !== undefined) {
+      const fenced = `\n\`\`\`\n${attachment.content}\n\`\`\`\n`;
+      const marker = `[Snippet: ${attachment.name}]`;
+      body = body.includes(marker) ? body.replace(marker, fenced) : `${body}\n${fenced}`;
+    } else if (attachment.id !== undefined) {
+      images.push(`![${escapeAlt(attachment.name)}](/api/attachments/${attachment.id})`);
+    }
+  }
+  return [body.trim(), images.join("\n")].filter((part) => part.length > 0).join("\n\n");
+};
+
+interface Span {
+  readonly left: number;
+  readonly right: number;
+}
+
+const COLUMN_MARGIN = 8;
+
+export const revealColumn = (column: Span, board: Span, sheet: Span | null): number => {
+  const sheetDocked = sheet !== null && sheet.left > board.left + COLUMN_MARGIN;
+  const visibleRight = sheetDocked ? sheet.left - COLUMN_MARGIN : board.right;
+  if (column.right > visibleRight) {
+    return Math.min(column.right - visibleRight, column.left - board.left);
+  }
+  return column.left < board.left ? column.left - board.left : 0;
+};

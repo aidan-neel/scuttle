@@ -253,45 +253,6 @@ export function SettingsSidebarSkeleton() {
   );
 }
 
-export function DrawerSkeletonFallback({ label = "Loading details" }: { readonly label?: string }) {
-  return (
-    <aside className="relative z-20 flex h-full w-[min(36rem,calc(100vw-4rem))] shrink-0 flex-col border-l border-line bg-canvas shadow-dialog">
-      <Skeleton loading label={label} className="skullet-fill">
-        <SkulletSampleMarker />
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-          <span skullet-block="" className="size-4 rounded-[4px]" />
-          <span className="font-mono text-label text-fg-muted">ISS-42</span>
-          <span className="flex-1 truncate text-label text-fg">
-            Improve optimistic skeleton states across views
-          </span>
-        </div>
-        <div className="flex-1 space-y-5 p-5">
-          <div className="space-y-2">
-            <div className="text-[1.25rem] font-semibold text-fg">
-              Improve optimistic skeleton states across views
-            </div>
-            <div className="text-meta text-fg-muted">ISS-42 · 2h ago · Created by you</div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span skullet-block="" className="h-7 w-24 rounded-control" />
-            <span skullet-block="" className="h-7 w-24 rounded-control" />
-            <span skullet-block="" className="h-7 w-28 rounded-control" />
-          </div>
-          <div className="space-y-2 border-t border-line pt-4 text-body text-fg">
-            <p>
-              Render layout-matched skeletons immediately while background queries resolve so every
-              drawer and panel feels instant.
-            </p>
-            <p>
-              Keep transitions smooth with zero layout shift between placeholder and live content.
-            </p>
-          </div>
-        </div>
-      </Skeleton>
-    </aside>
-  );
-}
-
 const PLACEHOLDER = "bg-fg/[0.06]";
 const PLACEHOLDER_WIDTHS = [
   "w-[58%]",
