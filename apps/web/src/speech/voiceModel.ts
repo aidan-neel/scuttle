@@ -16,6 +16,7 @@ import {
   resolveSpeechVocabulary,
 } from "@scuttle/shared/speech";
 import type { VoiceCaptureError } from "./browserPcmCapture.ts";
+import type { VoiceNotice } from "./voiceSnapshot.ts";
 
 export type VoiceOrigin = "inline" | "background";
 
@@ -262,3 +263,10 @@ export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+export const plainNotice = (message: string): VoiceNotice => ({ message, draftId: null });
+
+export const draftSavedNotice = (draftId: string, sent: boolean): VoiceNotice => ({
+  message: sent ? "Dictation saved to a draft. Nothing was sent." : "Dictation saved to a draft.",
+  draftId,
+});
