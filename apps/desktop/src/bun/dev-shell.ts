@@ -1,4 +1,4 @@
-import { BrowserWindow } from "electrobun/bun";
+import { BrowserWindow, BuildConfig } from "electrobun/bun";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
@@ -10,9 +10,11 @@ initDesktopAppIdentity({
 
 const devUrl = process.env.SCUTTLE_WEB_DEV_URL?.trim() || "http://127.0.0.1:5173";
 
+const runtimeVersion = BuildConfig.getSync().runtime?.["scuttleVersion"];
+
 const preload = buildDesktopBridgePreload({
   platform: resolveDesktopPlatform(process.platform),
-  appVersion: "0.1.0-dev",
+  appVersion: `${typeof runtimeVersion === "string" ? runtimeVersion : "0.0.0"}-dev`,
   serverUrl: "",
 });
 
