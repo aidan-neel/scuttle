@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+
 export interface FakeIssue {
   number: number;
   nodeId: string;
@@ -42,7 +44,12 @@ export class FakeGithub {
   delayMs = 0;
   openIssuesCount: number | null = null;
 
-  constructor(readonly owner: string, readonly repo: string) {}
+  readonly transferred = new Map<number, string>();
+
+  constructor(
+    public owner: string,
+    public repo: string,
+  ) {}
 
   add(issue: Partial<FakeIssue> & { number: number }): FakeIssue {
     const full: FakeIssue = {
@@ -115,6 +122,10 @@ export class FakeGithub {
     if (single !== null) {
       const number = Number(single[1]);
       const issue = this.issues.get(number);
+      const movedTo = this.transferred.get(number);
+      if (movedTo !== undefined && issue !== undefined) {
+        return Response.json(this.wire({ ...issue, movedTo }), { headers: this.headers() });
+      }
       if (this.deleted.has(number) || issue === undefined) {
         return Response.json({ message: "Not Found" }, { status: 404, headers: this.headers() });
       }
@@ -132,6 +143,7 @@ export class FakeGithub {
     let rows = [...this.issues.values()].filter(
       (issue) =>
         !this.deleted.has(issue.number) &&
+        !this.transferred.has(issue.number) &&
         (state === "all" || issue.state === state) &&
         (since === null || Date.parse(issue.updatedAt) >= Date.parse(since)),
     );
@@ -157,3 +169,39 @@ export class FakeGithub {
     });
   };
 }
+
+const STATUS_TEXT: Record<number, string> = { 200: "OK", 304: "Not Modified", 404: "Not Found" };
+
+export const cliRunnerFor = (gh: FakeGithub, calls: Array<ReadonlyArray<string>> = []) => {
+  return (argv: ReadonlyArray<string>) =>
+    Effect.promise(async () => {
+      calls.push(argv);
+      if (argv[1] === "--version") {
+        return { exitCode: 0, stdout: "gh version 2.45.0", stderr: "", timedOut: false };
+      }
+      if (argv[1] === "auth") {
+        return {
+          exitCode: 0,
+          stdout: "github.com\n  ✓ Logged in to github.com account octo (keyring)\n",
+          stderr: "",
+          timedOut: false,
+        };
+      }
+      const etagIndex = argv.indexOf("-H");
+      const path = argv[argv.length - 1]!;
+      const response = await gh.fetch(`https://api.github.com/${path}`, {
+        method: "GET",
+        headers:
+          etagIndex >= 0 ? { "If-None-Match": argv[etagIndex + 1]!.replace("If-None-Match: ", "") } : {},
+      });
+      const headerLines: string[] = [];
+      response.headers.forEach((value, key) => headerLines.push(`${key}: ${value}`));
+      const body = await response.text();
+      return {
+        exitCode: response.status >= 400 ? 1 : 0,
+        stdout: `HTTP/2.0 ${response.status} ${STATUS_TEXT[response.status] ?? "X"}\r\n${headerLines.join("\r\n")}\r\n\r\n${body}`,
+        stderr: "",
+        timedOut: false,
+      };
+    });
+};

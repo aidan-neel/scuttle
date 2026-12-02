@@ -17,7 +17,7 @@ import { type CliDetection, detectCli } from "./gitForge/forgeCli.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 import { chooseTransport } from "./gitForge/repoOps.ts";
-import { type RepoKey } from "./githubSync/linkStore.ts";
+import { deleteOrphanLinks, type RepoKey } from "./githubSync/linkStore.ts";
 import { readGitRemotes, type ReadRemotes, resolveGithubRepo } from "./githubSync/remote.ts";
 import { toProjectSync } from "./githubSync/statusView.ts";
 import {
@@ -240,6 +240,7 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         });
         return;
       }
+      deleteOrphanLinks(db, projectId);
       const lockKey = repoKeyOf(repo);
       if (inFlight.has(lockKey)) return;
       inFlight.add(lockKey);

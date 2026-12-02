@@ -10,8 +10,11 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
 import { makeForgeAccountStore } from "../../src/services/gitForge/forgeAccounts.ts";
 import type { CommandRunner } from "../../src/services/gitForge/processRunner.ts";
+import { makeAgentIssueOps } from "../../src/services/agent/agentIssueOps.ts";
+import { readAgentById } from "../../src/services/agent/agentStore.ts";
 import { listIssues } from "../../src/services/agent/agentWorkStore.ts";
-import { FakeGithub } from "./fakeGithub.ts";
+import { AgentServiceError } from "../../src/services/agent/errors.ts";
+import { cliRunnerFor, FakeGithub } from "./fakeGithub.ts";
 
 export const START_MS = Date.parse("2026-06-01T12:00:00Z");
 export const MINUTE = 60_000;
@@ -44,6 +47,7 @@ export const makeHarness = (
     readonly owner?: string;
     readonly repo?: string;
     readonly withLogin?: boolean;
+    readonly cli?: boolean;
     readonly runner?: CommandRunner;
     readonly service?: GithubIssueSyncService.GithubIssueSyncOptions;
   } = {},
@@ -58,6 +62,7 @@ export const makeHarness = (
   const runnerCalls: Array<ReadonlyArray<string>> = [];
   const runner: CommandRunner =
     options.runner ??
+    (options.cli === true ? cliRunnerFor(gh, runnerCalls) : undefined) ??
     ((argv) => {
       runnerCalls.push(argv);
       return Effect.succeed({ exitCode: 1, stdout: "", stderr: "not installed", timedOut: false });
@@ -183,3 +188,29 @@ export const setEnabled = (h: Harness, projectId: string, enabled: boolean) =>
 
 export const syncRows = (h: Harness, sql: string): ReadonlyArray<Record<string, unknown>> =>
   h.db.query<Record<string, unknown>, []>(sql).all();
+
+export const makeIssueOps = (h: Harness) => {
+  const eventBus = {
+    publish: () => Effect.void,
+    publishSync: (event: ServerPushEvent) => {
+      h.events.push(event);
+    },
+    subscribe: () => () => {},
+  };
+  return makeAgentIssueOps({
+    db: h.db,
+    eventBus,
+    git: {} as never,
+    runner: h.runner,
+    fetch: h.gh.fetch,
+    requireAgent: (id) =>
+      Effect.sync(() => readAgentById(h.db, id)).pipe(
+        Effect.flatMap((agent) =>
+          agent === null
+            ? Effect.fail(new AgentServiceError({ reason: "not-found", detail: "missing" }))
+            : Effect.succeed(agent),
+        ),
+      ),
+    sendAgentTurn: () => Effect.fail(new AgentServiceError({ reason: "rejected", detail: "no turns" })),
+  });
+};
