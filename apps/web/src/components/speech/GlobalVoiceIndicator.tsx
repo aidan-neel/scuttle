@@ -65,7 +65,7 @@ function IndicatorBody({
         />
       ) : (
         <>
-          <span className="min-h-8 flex-1 truncate py-2 pr-3 pl-2.5 text-label text-fg-secondary">
+          <span className="min-h-8 min-w-0 flex-1 py-2 pr-3 pl-2.5 text-label text-pretty text-fg-secondary">
             {notice?.message}
           </span>
           {notice?.draftId != null && <DraftLink draftId={notice.draftId} />}
