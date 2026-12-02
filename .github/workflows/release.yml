@@ -1,10 +1,11 @@
-name: Release macOS
+name: Release
 
-# Builds the Apple Silicon app and uploads it, with the Electrobun update feed, to an existing
-# GitHub Release. Stable releases build the stable channel. Prereleases build the canary
-# channel, a separate app whose feed is never served from releases/latest, because Electrobun
-# offers any build with a different hash as an update, even an older one. Runs when a release is published, when Cut Release calls it for a
-# draft, or by hand to rebuild a release.
+# Builds the Apple Silicon and Windows x64 apps and uploads them, with their Electrobun update
+# feeds, to an existing GitHub Release. Stable releases build the stable channel. Prereleases
+# build the canary channel, a separate app whose feed is never served from releases/latest,
+# because Electrobun offers any build with a different hash as an update, even an older one.
+# Runs when a release is published, when Cut Release calls it for a draft, or by hand to
+# rebuild a release.
 on:
   release:
     types:
@@ -36,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-macos-${{ inputs.tag || github.event.release.tag_name }}
+  group: release-${{ inputs.tag || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
@@ -86,12 +87,30 @@ jobs:
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: bun scripts/release.ts verify --tag "${TAG}" --prerelease "${PRERELEASE}" >> "$GITHUB_OUTPUT"
 
+  # Electrobun builds only for the host OS and architecture, so each target needs its own runner.
+  # Windows arm64 is beta upstream; Windows 11 on Arm runs the x64 build under emulation.
   build:
-    name: Build macOS arm64
+    name: Build ${{ matrix.name }}
     needs: resolve
-    runs-on: macos-26
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - name: macOS arm64
+            target: macos-arm64
+            runner: macos-26
+          - name: Windows x64
+            target: win-x64
+            runner: windows-2025
+    defaults:
+      run:
+        shell: bash
     steps:
+      # Windows checkouts default to CRLF, which would change the bundled files and the build hash.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve.outputs.ref }}
@@ -104,23 +123,25 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Signing and notarization turn on only when these secrets exist; see README "Releasing".
+      # macOS signing and notarization turn on only when these secrets exist; see README "Releasing".
       - name: Build app
         env:
           CHANNEL: ${{ needs.resolve.outputs.prerelease == 'true' && 'canary' || 'stable' }}
-          ELECTROBUN_DEVELOPER_ID: ${{ secrets.ELECTROBUN_DEVELOPER_ID }}
-          ELECTROBUN_APPLEID: ${{ secrets.ELECTROBUN_APPLEID }}
-          ELECTROBUN_APPLEIDPASS: ${{ secrets.ELECTROBUN_APPLEIDPASS }}
-          ELECTROBUN_TEAMID: ${{ secrets.ELECTROBUN_TEAMID }}
+          ELECTROBUN_DEVELOPER_ID: ${{ runner.os == 'macOS' && secrets.ELECTROBUN_DEVELOPER_ID || '' }}
+          ELECTROBUN_APPLEID: ${{ runner.os == 'macOS' && secrets.ELECTROBUN_APPLEID || '' }}
+          ELECTROBUN_APPLEIDPASS: ${{ runner.os == 'macOS' && secrets.ELECTROBUN_APPLEIDPASS || '' }}
+          ELECTROBUN_TEAMID: ${{ runner.os == 'macOS' && secrets.ELECTROBUN_TEAMID || '' }}
         run: bun run build:desktop -- "--env=${CHANNEL}"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: release-macos-arm64
+          name: release-${{ matrix.target }}
           path: apps/desktop/artifacts/*
           if-no-files-found: error
           retention-days: 7
 
+  # Runs only when every target built: releases/latest serves all platforms, so a stable
+  # release must never become latest with one platform's update feed missing.
   upload:
     name: Upload to release
     needs: [resolve, build]
@@ -133,7 +154,17 @@ jobs:
         with:
           pattern: release-*
           path: release-artifacts
-          merge-multiple: true
+
+      # Every target uploads into one flat list of release assets, so a shared file name would
+      # silently replace another target's file.
+      - name: Check asset names are unique
+        run: |
+          find release-artifacts -type f | sort
+          duplicates="$(find release-artifacts -type f -printf '%f\n' | sort | uniq -d)"
+          if [ -n "${duplicates}" ]; then
+            echo "::error::Two targets produced the same asset name: ${duplicates//$'\n'/, }"
+            exit 1
+          fi
 
       - name: Upload assets
         env:
@@ -143,9 +174,9 @@ jobs:
           PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
           EVENT: ${{ github.event_name }}
         run: |
-          ls -l release-artifacts
-          gh release upload "${TAG}" release-artifacts/* --clobber
-          # A release published by hand becomes latest only once its update feed exists. Cut
+          mapfile -t assets < <(find release-artifacts -type f | sort)
+          gh release upload "${TAG}" "${assets[@]}" --clobber
+          # A release published by hand becomes latest only once its update feeds exist. Cut
           # Release publishes its own draft, and a manual rebuild leaves latest alone.
           if [ "${EVENT}" = "release" ] && [ "${PRERELEASE}" = "false" ]; then
             gh release edit "${TAG}" --latest

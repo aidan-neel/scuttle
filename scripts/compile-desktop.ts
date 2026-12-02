@@ -41,7 +41,6 @@ const compileAndInstallWindows = async (
   meta: DesktopChannelMeta,
   options: DesktopCompileOptions,
 ): Promise<void> => {
-  const paths = await resolveWindowsInstallPaths(meta, options.installDir);
   const { bundleDir: builtBundleDir, artifactsDir } = await buildDesktopBundle(meta);
   const copiedArtifacts = isWslHost() ? copyArtifactsToRepo(artifactsDir) : [];
 
@@ -55,6 +54,7 @@ const compileAndInstallWindows = async (
     return;
   }
 
+  const paths = await resolveWindowsInstallPaths(meta, options.installDir);
   await installWindowsBundle(meta, options, { paths, builtBundleDir, copiedArtifacts });
 };
 

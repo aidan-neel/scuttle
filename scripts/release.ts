@@ -20,7 +20,7 @@ const USAGE = `Usage:
       Open a pull request that sets every workspace package to the next version.
   bun run release publish [--dry-run]
       After that pull request merges, run the Cut Release workflow on main. It drafts the
-      GitHub Release, builds and uploads the macOS app, then publishes the release.
+      GitHub Release, builds and uploads the macOS and Windows apps, then publishes the release.
   bun run release verify [--tag v1.2.3] [--prerelease true|false]
       Check that the tag matches every workspace package version. Used by the release workflows.`;
 

@@ -41,7 +41,7 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
-## Releasing (macOS)
+## Releasing (macOS and Windows)
 
 Merging into `main` never releases. A release starts when a GitHub Release is published.
 
@@ -59,21 +59,42 @@ Merging into `main` never releases. A release starts when a GitHub Release is pu
    bun run release publish
    ```
 
-   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, and calls the **Release** workflow. That builds the stable apps for Apple Silicon (`macos-26`) and Windows x64 (`windows-2025`) and uploads the installers and the Electrobun update feeds. Cut Release then publishes the release. Installed apps pick it up from **Settings → Updates**.
 
-You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once the update feed is uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
+You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once both update feeds are uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
 
-To rebuild a release, run **Release macOS** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+To rebuild a release, run **Release** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
 
 A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
 
-First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
+A stable release has these assets. In a prerelease, every asset name starts with `canary-` and the app name becomes `Scuttle-canary`.
+
+| Platform    | Installer                   | Update feed                                                        |
+| :---------- | :-------------------------- | :----------------------------------------------------------------- |
+| macOS arm64 | `macos-arm64-Scuttle.dmg`   | `stable-macos-arm64-update.json`, `-checksum.json`, `.app.tar.zst` |
+| Windows x64 | `win-x64-Scuttle-Setup.zip` | `stable-win-x64-update.json`, `-checksum.json`, `.tar.zst`         |
+
+Every asset name includes its platform, so the two builds never overwrite each other. The Release workflow uploads nothing unless both builds pass, and fails if two assets share a name. A stable release never becomes latest with one platform's feed missing.
+
+Windows arm64 is not built. Electrobun marks it beta, and the pinned Hutch cannot cross-build it. Windows 11 on Arm can run the x64 build under emulation; this is untested.
+
+### First install on macOS
+
+Open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
 
 ```bash
 xattr -cr /Applications/Scuttle.app
 ```
 
-Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
+Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present. The Windows build never receives these secrets.
+
+### First install on Windows 11
+
+1. Download `win-x64-Scuttle-Setup.zip` and extract all of it. Keep the `.installer` folder next to `Scuttle-Setup.exe`; the setup reads the app from it.
+2. Run `Scuttle-Setup.exe`. The build is not code signed, so SmartScreen shows **Windows protected your PC**. Select **More info**, then **Run anyway**.
+3. Scuttle renders with the WebView2 runtime that ships with Windows 11, so nothing else needs installing.
+
+Later updates come from `stable-win-x64-update.json` on the latest release and need no extra step. Windows code signing is not set up: Electrobun 2.0.7 has no Windows signing option, so there are no Windows signing secrets to add.
 
 ## Stack
 
