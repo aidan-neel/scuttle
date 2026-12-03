@@ -50,6 +50,7 @@ export const insertNewIssue = (
   }
   const resolved = resolveIssueAttachments(db, input.attachmentIds ?? [], unreferenced);
   if (resolved.kind === "invalid") return rejected("invalid", resolved.detail);
+
   const actor: IssueActorKind = input.actor ?? "user";
   const now = new Date().toISOString();
   const id = AgentIssueId.make(crypto.randomUUID());
@@ -76,6 +77,7 @@ export const insertNewIssue = (
     createdAt: now,
     updatedAt: now,
   };
+
   const activity: AgentIssueActivity = {
     id: AgentIssueActivityId.make(crypto.randomUUID()),
     issueId: id,
@@ -86,6 +88,7 @@ export const insertNewIssue = (
     body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
     createdAt: now,
   };
+
   insertIssue(db, issue);
   insertIssueActivity(db, activity);
   return { kind: "inserted", agent, issue, actor, activity };

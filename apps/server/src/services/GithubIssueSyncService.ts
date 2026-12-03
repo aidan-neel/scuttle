@@ -156,6 +156,30 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
       setSync(record.projectId, successPatch(record, result, interval, { at, random }));
     };
 
+    const recordPassFailure = Effect.fn("GithubIssueSync.recordPassFailure")(function* (
+      latest: SyncRecord,
+      cause: Cause.Cause<unknown>,
+    ) {
+      const failure = cause.reasons
+        .map((reason) => (reason._tag === "Fail" ? reason.error : null))
+        .find((error) => error instanceof SyncFailure);
+      if (failure === undefined) {
+        yield* Effect.logWarning(
+          `GitHub issue sync failed for project ${latest.projectId}: ${Cause.pretty(cause)}`,
+        );
+      }
+
+      const reported =
+        failure ??
+        new SyncFailure({
+          code: "server",
+          detail: "GitHub sync hit an unexpected error. It retries by itself.",
+          loginExpired: false,
+          retryAtMs: null,
+        });
+      setSync(latest.projectId, failurePatch(latest, reported, { at: now(), random }));
+    });
+
     const runPass = Effect.fn("GithubIssueSync.runPass")(function* (
       projectId: string,
       projectPath: string,
@@ -181,6 +205,7 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
         });
         return;
       }
+
       const runContext: RunContext = {
         db,
         transport,
@@ -195,6 +220,7 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
       const exit = yield* Effect.exit(
         runSyncPass(runContext, readSync(db, projectId)!, { forceFull: manual }),
       );
+
       const latest = readSync(db, projectId);
       if (latest === null) return;
       if (!latest.enabled) {
@@ -206,23 +232,7 @@ const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
         return;
       }
       if (Cause.hasInterruptsOnly(exit.cause)) return;
-      const failure = exit.cause.reasons
-        .map((reason) => (reason._tag === "Fail" ? reason.error : null))
-        .find((error) => error instanceof SyncFailure);
-      if (failure === undefined) {
-        yield* Effect.logWarning(
-          `GitHub issue sync failed for project ${projectId}: ${Cause.pretty(exit.cause)}`,
-        );
-      }
-      const reported =
-        failure ??
-        new SyncFailure({
-          code: "server",
-          detail: "GitHub sync hit an unexpected error. It retries by itself.",
-          loginExpired: false,
-          retryAtMs: null,
-        });
-      setSync(projectId, failurePatch(latest, reported, { at: now(), random }));
+      yield* recordPassFailure(latest, exit.cause);
     });
 
     const syncProject = Effect.fn("GithubIssueSync.syncProject")(function* (

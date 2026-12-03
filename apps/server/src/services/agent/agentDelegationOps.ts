@@ -49,6 +49,14 @@ import {
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
 
+const defaultIssueBrief = (issue: AgentIssue): string =>
+  issue.github === undefined
+    ? issue.description || issue.title
+    : [
+        `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
+        ...promptIssueDescription(issue),
+      ].join("\n");
+
 export const makeAgentDelegationOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -323,60 +331,59 @@ export const makeAgentDelegationOps = (deps: {
     return yield* cancelExisting(existing);
   });
 
-  const assignIssue = Effect.fn("AgentService.assignIssue")(function* (
-    agentId: AgentId,
-    issueId: AgentIssueId,
-    input?: AssignAgentIssueInput,
+  const assignIssueToAgent = Effect.fn("AgentService.assignIssueToAgent")(function* (
+    agent: Agent,
+    issue: AgentIssue,
+    input: AssignAgentIssueInput | undefined,
   ) {
-    const agent = yield* requireAgent(agentId);
-    const issue = readIssueById(db, agent.id, issueId);
-    if (!issue) return yield* notFound("Issue", issueId);
-    if ((input?.mode ?? "pr") === "agent") {
-      const runner = input?.agentId ? yield* requireAgent(input.agentId) : agent;
-      if (runner.projectId !== agent.projectId)
-        return yield* new AgentServiceError({
-          reason: "invalid",
-          detail: `${runner.name} is in a different project than issue ${issue.key}. Pick an agent from the same project.`,
-        });
-      const updatedIssue: AgentIssue = {
-        ...issue,
-        assignedThreadId: runner.primaryThreadId,
-        assignee: { kind: "agent", agentId: runner.id },
-        state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
-        updatedAt: new Date().toISOString(),
-      };
-      saveAutomaticIssueUpdate(
-        db,
-        eventBus,
-        issue,
-        updatedIssue,
-        `when ${runner.name} took ownership`,
-      );
-      const prompt = [
-        `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
-        ...(issue.description ? ["", ...promptIssueDescription(issue)] : []),
-        ...describeIssueAttachments(db, issue),
-        ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
-      ].join("\n");
-      const turn = yield* sendAgentTurn(runner.id, {
-        prompt,
-        ...issueTurnAttachments(issue),
-        ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
+    const runner = input?.agentId ? yield* requireAgent(input.agentId) : agent;
+    if (runner.projectId !== agent.projectId) {
+      return yield* new AgentServiceError({
+        reason: "invalid",
+        detail: `${runner.name} is in a different project than issue ${issue.key}. Pick an agent from the same project.`,
       });
-      return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;
     }
-    const delegation = yield* delegateTask(agentId, {
+
+    const updatedIssue: AgentIssue = {
+      ...issue,
+      assignedThreadId: runner.primaryThreadId,
+      assignee: { kind: "agent", agentId: runner.id },
+      state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
+      updatedAt: new Date().toISOString(),
+    };
+    saveAutomaticIssueUpdate(
+      db,
+      eventBus,
+      issue,
+      updatedIssue,
+      `when ${runner.name} took ownership`,
+    );
+
+    const prompt = [
+      `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
+      ...(issue.description ? ["", ...promptIssueDescription(issue)] : []),
+      ...describeIssueAttachments(db, issue),
+      ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
+    ].join("\n");
+    const turn = yield* sendAgentTurn(runner.id, {
+      prompt,
+      ...issueTurnAttachments(issue),
+      ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
+    });
+    return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;
+  });
+
+  const assignIssueAsPr = Effect.fn("AgentService.assignIssueAsPr")(function* (
+    agent: Agent,
+    issue: AgentIssue,
+    input: AssignAgentIssueInput | undefined,
+  ) {
+    const isGithubIssue = issue.github !== undefined;
+    const delegation = yield* delegateTask(agent.id, {
       role: input?.role ?? "workhorse",
       kind: "pr",
-      title: `${issue.key}: ${issue.github === undefined ? issue.title : promptIssueTitle(issue, 200)}`,
-      brief:
-        input?.brief?.trim() ||
-        (issue.github === undefined
-          ? issue.description || issue.title
-          : [
-              `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
-              ...promptIssueDescription(issue),
-            ].join("\n")),
+      title: `${issue.key}: ${isGithubIssue ? promptIssueTitle(issue, 200) : issue.title}`,
+      brief: input?.brief?.trim() || defaultIssueBrief(issue),
       runtime: input?.runtime ?? "worktree",
       issueId: issue.id,
       ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
@@ -386,6 +393,19 @@ export const makeAgentDelegationOps = (deps: {
       issue: readIssueById(db, agent.id, issue.id) ?? issue,
       delegation,
     } satisfies AssignAgentIssueResult;
+  });
+
+  const assignIssue = Effect.fn("AgentService.assignIssue")(function* (
+    agentId: AgentId,
+    issueId: AgentIssueId,
+    input?: AssignAgentIssueInput,
+  ) {
+    const agent = yield* requireAgent(agentId);
+    const issue = readIssueById(db, agent.id, issueId);
+    if (!issue) return yield* notFound("Issue", issueId);
+    return (input?.mode ?? "pr") === "agent"
+      ? yield* assignIssueToAgent(agent, issue, input)
+      : yield* assignIssueAsPr(agent, issue, input);
   });
 
   const runCheckIn = makeAgentCheckInOp({

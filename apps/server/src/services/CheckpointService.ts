@@ -63,7 +63,7 @@ const runGit = (
   cwd: string,
   args: ReadonlyArray<string>,
   opts?: {
-    readonly env?: Record<string, string | undefined>;
+    readonly env?: Record<string, string | undefined> | undefined;
     readonly stdin?: string;
     readonly allowNonZero?: boolean;
   },
@@ -253,37 +253,46 @@ const filterExcludePathspecs = (cwd: string, excludePaths?: ReadonlyArray<string
     return pathspecs.filter((pathspec) => !ignored.has(pathspec.slice(EXCLUDE_PATHSPEC.length)));
   });
 
+const linkOrMove = (from: string, to: string) => {
+  try {
+    NodeFS.linkSync(from, to);
+  } catch (err) {
+    if (err instanceof Error && "code" in err && err.code === "EEXIST") return;
+    if (!NodeFS.existsSync(to)) NodeFS.renameSync(from, to);
+  }
+};
+
+const publishLooseObjects = (src: string, dst: string, names: ReadonlyArray<string>) => {
+  for (const name of names) {
+    if (/^(?:[0-9a-f]{38}|[0-9a-f]{62})$/.test(name)) {
+      linkOrMove(NodePath.join(src, name), NodePath.join(dst, name));
+    }
+  }
+};
+
+const publishPacks = (src: string, dst: string, names: ReadonlyArray<string>) => {
+  const present = new Set(names);
+  for (const name of names) {
+    const base = /^pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.pack$/.test(name) ? name.slice(0, -5) : null;
+    if (!base || !present.has(`${base}.idx`)) continue;
+    for (const ext of words(".keep .promisor .rev .idx .pack")) {
+      const file = `${base}${ext}`;
+      if (present.has(file)) linkOrMove(NodePath.join(src, file), NodePath.join(dst, file));
+    }
+  }
+};
+
 const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
   Effect.try({
     try: () => {
-      const linkOrMove = (from: string, to: string) => {
-        try {
-          NodeFS.linkSync(from, to);
-        } catch (err) {
-          if (err instanceof Error && "code" in err && err.code === "EEXIST") return;
-          if (!NodeFS.existsSync(to)) NodeFS.renameSync(from, to);
-        }
-      };
       for (const dir of NodeFS.readdirSync(privateDir)) {
         if (dir !== "pack" && !/^[0-9a-f]{2}$/.test(dir)) continue;
         const src = NodePath.join(privateDir, dir);
         const dst = NodePath.join(sharedDir, dir);
         NodeFS.mkdirSync(dst, { recursive: true });
         const names = NodeFS.readdirSync(src);
-        if (dir !== "pack") {
-          for (const n of names)
-            if (/^(?:[0-9a-f]{38}|[0-9a-f]{62})$/.test(n))
-              linkOrMove(NodePath.join(src, n), NodePath.join(dst, n));
-          continue;
-        }
-        const set = new Set(names);
-        for (const n of names) {
-          const base = /^pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.pack$/.test(n) ? n.slice(0, -5) : null;
-          if (!base || !set.has(`${base}.idx`)) continue;
-          for (const ext of words(".keep .promisor .rev .idx .pack"))
-            if (set.has(`${base}${ext}`))
-              linkOrMove(NodePath.join(src, `${base}${ext}`), NodePath.join(dst, `${base}${ext}`));
-        }
+        if (dir === "pack") publishPacks(src, dst, names);
+        else publishLooseObjects(src, dst, names);
       }
     },
     catch: (err) =>
@@ -291,6 +300,82 @@ const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
         operation: "publishObjects",
         detail: err instanceof Error ? err.message : String(err),
       }),
+  });
+
+interface GitWorktree {
+  readonly topLevel: string;
+  readonly gitCommonDir: string;
+  readonly headOid: string | null;
+}
+
+interface ScratchStore {
+  readonly index: string;
+  readonly sharedObjects: string;
+  readonly privateObjects: string;
+}
+
+const captureGit = (
+  cwd: string,
+  args: ReadonlyArray<string>,
+  env?: Record<string, string> | undefined,
+) => runGit("captureCheckpoint", cwd, args, { env });
+
+const gitStdout = (result: { readonly stdout: string }) => result.stdout.trim();
+
+const commitHeadTree = (cwd: string, headOid: string) =>
+  captureGit(
+    cwd,
+    ["commit-tree", `${headOid}^{tree}`, "-p", headOid, "-m", COMMIT_MSG],
+    IDENTITY_ENV,
+  ).pipe(Effect.map(gitStdout));
+
+const writeWorkingTreeCommit = (
+  repo: GitWorktree,
+  excludePathspecs: ReadonlyArray<string>,
+  scratch: ScratchStore,
+) =>
+  Effect.gen(function* () {
+    NodeFS.mkdirSync(scratch.privateObjects, { recursive: true });
+    const env: Record<string, string> = {
+      GIT_INDEX_FILE: scratch.index,
+      GIT_OBJECT_DIRECTORY: scratch.privateObjects,
+      GIT_QUARANTINE_PATH: scratch.privateObjects,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: `"${scratch.sharedObjects.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
+      ...IDENTITY_ENV,
+    };
+    const git = (args: ReadonlyArray<string>) => captureGit(repo.topLevel, args, env);
+
+    if (repo.headOid) yield* git([...INDEX_CFG, "read-tree", repo.headOid]);
+    yield* git([...INDEX_CFG, ...words("-c core.safecrlf=false add -A -- ."), ...excludePathspecs]);
+    const treeOid = gitStdout(yield* git([...INDEX_CFG, "write-tree"]));
+    const parentArgs = repo.headOid ? ["-p", repo.headOid] : [];
+    const commitOid = gitStdout(
+      yield* git(["commit-tree", treeOid, ...parentArgs, "-m", COMMIT_MSG]),
+    );
+
+    yield* publishPrivateObjects(scratch.privateObjects, scratch.sharedObjects);
+    return commitOid;
+  });
+
+const commitWorkingTree = (repo: GitWorktree, excludePaths: ReadonlyArray<string> | undefined) =>
+  Effect.gen(function* () {
+    const excludePathspecs = yield* filterExcludePathspecs(repo.topLevel, excludePaths);
+    const id = NodeCrypto.randomUUID();
+    const sharedObjects = NodePath.join(repo.gitCommonDir, "objects");
+    const scratch: ScratchStore = {
+      index: NodePath.join(repo.gitCommonDir, `scuttle-ckpt-idx-${id}`),
+      sharedObjects,
+      privateObjects: NodePath.join(sharedObjects, `tmp_scuttle_ckpt_${id}`),
+    };
+    const removeScratch = Effect.sync(() => {
+      NodeFS.rmSync(scratch.index, { force: true });
+      NodeFS.rmSync(`${scratch.index}.lock`, { force: true });
+      NodeFS.rmSync(scratch.privateObjects, { recursive: true, force: true });
+    });
+
+    return yield* writeWorkingTreeCommit(repo, excludePathspecs, scratch).pipe(
+      Effect.ensuring(removeScratch),
+    );
   });
 
 export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint")(
@@ -304,57 +389,15 @@ export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint"
     const repo = yield* inspectWorktree(input.cwd);
     if (!repo) return null;
 
-    const run = (args: ReadonlyArray<string>, env?: Record<string, string>) =>
-      runGit("captureCheckpoint", repo.topLevel, args, env ? { env } : undefined);
-    const parsed = parsePorcelainStatus(
-      (yield* run(STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" })).stdout,
-    );
+    const status = yield* captureGit(repo.topLevel, STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" });
+    const parsed = parsePorcelainStatus(status.stdout);
+    const headIsClean = parsed.isClean && parsed.headOid === repo.headOid;
+    const commitOid =
+      repo.headOid && headIsClean
+        ? yield* commitHeadTree(repo.topLevel, repo.headOid)
+        : yield* commitWorkingTree(repo, input.excludePaths);
 
-    let commitOid: string;
-    if (repo.headOid && parsed.isClean && parsed.headOid === repo.headOid) {
-      commitOid = (yield* run(
-        ["commit-tree", `${repo.headOid}^{tree}`, "-p", repo.headOid, "-m", COMMIT_MSG],
-        IDENTITY_ENV,
-      )).stdout.trim();
-    } else {
-      const excludePathspecs = yield* filterExcludePathspecs(repo.topLevel, input.excludePaths);
-      const id = NodeCrypto.randomUUID();
-      const scratchIndex = NodePath.join(repo.gitCommonDir, `scuttle-ckpt-idx-${id}`);
-      const sharedObjects = NodePath.join(repo.gitCommonDir, "objects");
-      const privateObjects = NodePath.join(sharedObjects, `tmp_scuttle_ckpt_${id}`);
-      commitOid = yield* Effect.gen(function* () {
-        NodeFS.mkdirSync(privateObjects, { recursive: true });
-        const env: Record<string, string> = {
-          GIT_INDEX_FILE: scratchIndex,
-          GIT_OBJECT_DIRECTORY: privateObjects,
-          GIT_QUARANTINE_PATH: privateObjects,
-          GIT_ALTERNATE_OBJECT_DIRECTORIES: `"${sharedObjects.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`,
-          ...IDENTITY_ENV,
-        };
-        if (repo.headOid) yield* run([...INDEX_CFG, "read-tree", repo.headOid], env);
-        yield* run(
-          [...INDEX_CFG, ...words("-c core.safecrlf=false add -A -- ."), ...excludePathspecs],
-          env,
-        );
-        const treeOid = (yield* run([...INDEX_CFG, "write-tree"], env)).stdout.trim();
-        const oid = (yield* run(
-          ["commit-tree", treeOid, ...(repo.headOid ? ["-p", repo.headOid] : []), "-m", COMMIT_MSG],
-          env,
-        )).stdout.trim();
-        yield* publishPrivateObjects(privateObjects, sharedObjects);
-        return oid;
-      }).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            NodeFS.rmSync(scratchIndex, { force: true });
-            NodeFS.rmSync(`${scratchIndex}.lock`, { force: true });
-            NodeFS.rmSync(privateObjects, { recursive: true, force: true });
-          }),
-        ),
-      );
-    }
-
-    yield* run(["update-ref", ref, commitOid]);
+    yield* captureGit(repo.topLevel, ["update-ref", ref, commitOid]);
     return { ref, commitOid, headOid: repo.headOid, capturedAt: new Date().toISOString() };
   },
 );

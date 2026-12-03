@@ -23,6 +23,7 @@ import {
   versionedBuiltInProviderStatus,
 } from "./providerUpdateStatus.ts";
 import {
+  type BuiltInProviderUpdatePlan,
   type CommandRunner,
   compareSemver,
   detectBuiltInUpdatePlan,
@@ -48,6 +49,31 @@ class UpdateServiceError extends Schema.TaggedError<UpdateServiceError>()("Updat
     return this.detail;
   }
 }
+
+const toUpdateServiceError = (error: { readonly message: string }) =>
+  new UpdateServiceError({ detail: error.message });
+
+const providerUpdateResult = (input: {
+  readonly provider: ProviderSnapshot;
+  readonly providerStatus: ProviderUpdateStatus;
+  readonly previousVersion: string | undefined;
+  readonly newVersion: string | undefined;
+  readonly unchangedMessage: string;
+}): ApplyUpdateResult => ({
+  ok: true,
+  target: "provider",
+  ...omitUndefined({
+    previousVersion: input.previousVersion || undefined,
+    newVersion: input.newVersion || undefined,
+  }),
+  reloadRequired: false,
+  message:
+    input.newVersion && input.newVersion !== input.previousVersion
+      ? `Updated ${input.provider.name} to v${input.newVersion}.`
+      : input.unchangedMessage,
+  provider: input.provider,
+  providerStatus: input.providerStatus,
+});
 
 export interface UpdateServiceOptions {
   readonly repo?: string;
@@ -189,6 +215,68 @@ const make = (options: UpdateServiceOptions = {}) =>
       return yield* Effect.promise(() => checkSingleProvider(snap, acpIndex, refresh, checkedAt));
     });
 
+    const upgradeAcpProvider = Effect.fn("UpdateService.upgradeAcpProvider")(function* (
+      current: ProviderSnapshot,
+    ) {
+      const upgraded = yield* providers
+        .upgradeAcpInstance(current.id)
+        .pipe(Effect.mapError(toUpdateServiceError));
+      const acpIndex = yield* loadAcpIndex(false);
+      const providerStatus = yield* Effect.promise(() =>
+        checkSingleProvider(upgraded, acpIndex, false, new Date().toISOString()),
+      );
+
+      return providerUpdateResult({
+        provider: upgraded,
+        providerStatus,
+        previousVersion: current.acpVersion ?? current.version,
+        newVersion: upgraded.acpVersion ?? upgraded.version,
+        unchangedMessage: `${upgraded.name} is up to date.`,
+      });
+    });
+
+    const selfUpdateBuiltInProvider = Effect.fn("UpdateService.selfUpdateBuiltInProvider")(
+      function* (
+        current: ProviderSnapshot,
+        plan: BuiltInProviderUpdatePlan,
+        snapshots: ReadonlyArray<ProviderSnapshot>,
+      ) {
+        const { command } = plan;
+        if (!plan.canSelfUpdate || !command) {
+          return yield* new UpdateServiceError({
+            detail: `${current.name} cannot self-update automatically (${plan.displayCommand}).`,
+          });
+        }
+
+        const result = yield* Effect.promise(() => runner(command, { timeoutMs: 180_000 }));
+        if (!result.ok) {
+          const output = result.stderr || result.stdout || `exit code ${result.exitCode}`;
+          return yield* new UpdateServiceError({
+            detail: `Failed to update ${current.name}: ${output.slice(-400)}`,
+          });
+        }
+
+        const refreshed = yield* providers
+          .refreshOne(current.id)
+          .pipe(Effect.mapError(toUpdateServiceError));
+        for (const sibling of snapshots) {
+          if (sibling.kind !== current.kind || sibling.id === current.id) continue;
+          yield* providers.refreshOne(sibling.id).pipe(Effect.catch(() => Effect.void));
+        }
+        const providerStatus = yield* Effect.promise(() =>
+          checkSingleProvider(refreshed, null, true, new Date().toISOString()),
+        );
+
+        return providerUpdateResult({
+          provider: refreshed,
+          providerStatus,
+          previousVersion: current.acpVersion ?? current.version,
+          newVersion: refreshed.version,
+          unchangedMessage: `${refreshed.name} update completed.`,
+        });
+      },
+    );
+
     const updateProvider = Effect.fn("UpdateService.updateProvider")(function* (id: ProviderId) {
       if (inFlightProviders.has(id)) {
         return yield* new UpdateServiceError({ detail: `Provider "${id}" is already updating.` });
@@ -198,84 +286,136 @@ const make = (options: UpdateServiceOptions = {}) =>
       if (!current) {
         return yield* new UpdateServiceError({ detail: `Provider "${id}" was not found.` });
       }
-      const previousVersion = current.acpVersion ?? current.version;
+
       inFlightProviders.add(id);
-
-      return yield* Effect.ensuring(
-        Effect.gen(function* () {
-          if (current.kind === "acp-registry") {
-            const upgraded = yield* providers
-              .upgradeAcpInstance(id)
-              .pipe(Effect.mapError((err) => new UpdateServiceError({ detail: err.message })));
-            const acpIndex = yield* loadAcpIndex(false);
-            const providerStatus = yield* Effect.promise(() =>
-              checkSingleProvider(upgraded, acpIndex, false, new Date().toISOString()),
+      const update =
+        current.kind === "acp-registry"
+          ? upgradeAcpProvider(current)
+          : selfUpdateBuiltInProvider(
+              current,
+              detectBuiltInUpdatePlan(current.kind, current.resolvedPath),
+              snapshots,
             );
-            const newVersion = upgraded.acpVersion ?? upgraded.version;
-            return {
-              ok: true,
-              target: "provider" as const,
-              ...omitUndefined({
-                previousVersion: previousVersion || undefined,
-                newVersion: newVersion || undefined,
-              }),
-              reloadRequired: false,
-              message:
-                newVersion && newVersion !== previousVersion
-                  ? `Updated ${upgraded.name} to v${newVersion}.`
-                  : `${upgraded.name} is up to date.`,
-              provider: upgraded,
-              providerStatus,
-            };
-          }
+      return yield* update.pipe(Effect.ensuring(Effect.sync(() => inFlightProviders.delete(id))));
+    });
 
-          const plan = detectBuiltInUpdatePlan(current.kind, current.resolvedPath);
-          if (!plan.canSelfUpdate || !plan.command) {
-            return yield* new UpdateServiceError({
-              detail: `${current.name} cannot self-update automatically (${plan.displayCommand}).`,
-            });
-          }
+    const publishWebStatus = Effect.fn("UpdateService.publishWebStatus")(function* () {
+      const overview = yield* getOverview({ refresh: false });
+      yield* eventBus.publish({ kind: "update.status", overview });
+      return overview.web;
+    });
 
-          const result = yield* Effect.promise(() => runner(plan.command!, { timeoutMs: 180_000 }));
-          if (!result.ok) {
-            const tail = (result.stderr || result.stdout || `exit code ${result.exitCode}`).slice(
-              -400,
-            );
-            return yield* new UpdateServiceError({
-              detail: `Failed to update ${current.name}: ${tail}`,
-            });
-          }
+    const installReleaseBundle = Effect.fn("UpdateService.installReleaseBundle")(function* (
+      release: GithubReleaseInfo,
+      assetUrl: string,
+    ) {
+      const installedDir = yield* Effect.tryPromise({
+        try: () =>
+          installWebBundleArchive({
+            assetUrl,
+            version: release.version,
+            dataDir: config.dataDir,
+            fetchFn,
+            runner,
+          }),
+        catch: (err) =>
+          new UpdateServiceError({ detail: err instanceof Error ? err.message : String(err) }),
+      });
+      activeWebDistDir = installedDir;
+      options.onWebDistUpdated?.(installedDir);
 
-          const refreshed = yield* providers
-            .refreshOne(id)
-            .pipe(Effect.mapError((err) => new UpdateServiceError({ detail: err.message })));
-          for (const sibling of snapshots.filter((s) => s.kind === current.kind && s.id !== id)) {
-            yield* providers.refreshOne(sibling.id).pipe(Effect.catch(() => Effect.void));
-          }
-          const providerStatus = yield* Effect.promise(() =>
-            checkSingleProvider(refreshed, null, true, new Date().toISOString()),
-          );
-          const newVersion = refreshed.version;
-          return {
-            ok: true,
-            target: "provider" as const,
-            ...omitUndefined({
-              previousVersion: previousVersion || undefined,
-              newVersion: newVersion || undefined,
-            }),
-            reloadRequired: false,
-            message:
-              newVersion && newVersion !== previousVersion
-                ? `Updated ${refreshed.name} to v${newVersion}.`
-                : `${refreshed.name} update completed.`,
-            provider: refreshed,
-            providerStatus,
-          };
-        }),
-        Effect.sync(() => {
-          inFlightProviders.delete(id);
+      const status = yield* publishWebStatus();
+      return {
+        ok: true,
+        target: "web" as const,
+        previousVersion: config.version,
+        newVersion: release.version,
+        reloadRequired: true,
+        message: `Web app updated to v${release.version}. Reload to use it.`,
+        status,
+      };
+    });
+
+    const pullAndRebuildWeb = Effect.fn("UpdateService.pullAndRebuildWeb")(function* () {
+      const pull = yield* Effect.promise(() =>
+        runner(["git", "pull", "--ff-only"], { cwd: repoRoot, timeoutMs: 60_000 }),
+      );
+      if (!pull.ok) {
+        return yield* new UpdateServiceError({
+          detail: `git pull failed: ${pull.stderr || pull.stdout}`,
+        });
+      }
+
+      const build = yield* Effect.promise(() =>
+        runner(["bun", "--filter", "@scuttle/web", "build"], { cwd: repoRoot, timeoutMs: 180_000 }),
+      );
+      if (!build.ok) {
+        return yield* new UpdateServiceError({
+          detail: `Web rebuild failed: ${build.stderr || build.stdout}`,
+        });
+      }
+
+      const builtDir = NodePath.join(repoRoot, "apps/web/dist");
+      if (NodeFS.existsSync(NodePath.join(builtDir, "index.html"))) {
+        activeWebDistDir = builtDir;
+        options.onWebDistUpdated?.(builtDir);
+      }
+
+      const status = yield* publishWebStatus();
+      return {
+        ok: true,
+        target: "web" as const,
+        previousVersion: config.version,
+        newVersion: config.version,
+        reloadRequired: true,
+        message: "Pulled latest changes and rebuilt the web app. Reload to apply.",
+        status,
+      };
+    });
+
+    const runWebUpdate = Effect.fn("UpdateService.runWebUpdate")(function* () {
+      const checkedAt = new Date().toISOString();
+      const release = yield* Effect.promise(() => getRelease(true));
+      const assetUrl = release?.webAssetUrl;
+      if (
+        release !== null &&
+        assetUrl !== undefined &&
+        (compareSemver(config.version, release.version) ?? 0) < 0
+      ) {
+        return yield* installReleaseBundle(release, assetUrl);
+      }
+
+      const git = yield* Effect.promise(() => inspectLocalGitCheckout(repoRoot, runner, true));
+      if (git.isGitRepo && git.behindCount > 0) {
+        if (!git.clean) {
+          return yield* new UpdateServiceError({
+            detail: "Cannot auto-update web app while the git working tree has local changes.",
+          });
+        }
+        return yield* pullAndRebuildWeb();
+      }
+
+      const status = yield* Effect.promise(() =>
+        buildWebUpdateStatus({
+          currentVersion: config.version,
+          activeWebDistDir,
+          repoRoot,
+          release,
+          clientBuildId: undefined,
+          refresh: false,
+          checkedAt,
+          runner,
         }),
       );
+      return {
+        ok: true,
+        target: "web" as const,
+        previousVersion: config.version,
+        newVersion: config.version,
+        reloadRequired: false,
+        message: status.message ?? "Web app is already up to date.",
+        status,
+      };
     });
 
     const applyWebUpdate = Effect.fn("UpdateService.applyWebUpdate")(function* () {
@@ -283,113 +423,12 @@ const make = (options: UpdateServiceOptions = {}) =>
         return yield* new UpdateServiceError({ detail: "Web app update is already in progress." });
       }
       webUpdateInFlight = true;
-      return yield* Effect.ensuring(
-        Effect.gen(function* () {
-          const checkedAt = new Date().toISOString();
-          const release = yield* Effect.promise(() => getRelease(true));
-          if (
-            release !== null &&
-            release.webAssetUrl !== undefined &&
-            (compareSemver(config.version, release.version) ?? 0) < 0
-          ) {
-            const installedDir = yield* Effect.tryPromise({
-              try: () =>
-                installWebBundleArchive({
-                  assetUrl: release.webAssetUrl!,
-                  version: release.version,
-                  dataDir: config.dataDir,
-                  fetchFn,
-                  runner,
-                }),
-              catch: (err) =>
-                new UpdateServiceError({
-                  detail: err instanceof Error ? err.message : String(err),
-                }),
-            });
-            activeWebDistDir = installedDir;
-            options.onWebDistUpdated?.(installedDir);
-            const overview = yield* getOverview({ refresh: false });
-            yield* eventBus.publish({ kind: "update.status", overview });
-            return {
-              ok: true,
-              target: "web" as const,
-              previousVersion: config.version,
-              newVersion: release.version,
-              reloadRequired: true,
-              message: `Web app updated to v${release.version}. Reload to use it.`,
-              status: overview.web,
-            };
-          }
-
-          const git = yield* Effect.promise(() => inspectLocalGitCheckout(repoRoot, runner, true));
-          if (git.isGitRepo && git.behindCount > 0) {
-            if (!git.clean) {
-              return yield* new UpdateServiceError({
-                detail: "Cannot auto-update web app while the git working tree has local changes.",
-              });
-            }
-            const pull = yield* Effect.promise(() =>
-              runner(["git", "pull", "--ff-only"], { cwd: repoRoot, timeoutMs: 60_000 }),
-            );
-            if (!pull.ok) {
-              return yield* new UpdateServiceError({
-                detail: `git pull failed: ${pull.stderr || pull.stdout}`,
-              });
-            }
-            const build = yield* Effect.promise(() =>
-              runner(["bun", "--filter", "@scuttle/web", "build"], {
-                cwd: repoRoot,
-                timeoutMs: 180_000,
-              }),
-            );
-            if (!build.ok) {
-              return yield* new UpdateServiceError({
-                detail: `Web rebuild failed: ${build.stderr || build.stdout}`,
-              });
-            }
-            const builtDir = NodePath.join(repoRoot, "apps/web/dist");
-            if (NodeFS.existsSync(NodePath.join(builtDir, "index.html"))) {
-              activeWebDistDir = builtDir;
-              options.onWebDistUpdated?.(builtDir);
-            }
-            const overview = yield* getOverview({ refresh: false });
-            yield* eventBus.publish({ kind: "update.status", overview });
-            return {
-              ok: true,
-              target: "web" as const,
-              previousVersion: config.version,
-              newVersion: config.version,
-              reloadRequired: true,
-              message: "Pulled latest changes and rebuilt the web app. Reload to apply.",
-              status: overview.web,
-            };
-          }
-
-          const status = yield* Effect.promise(() =>
-            buildWebUpdateStatus({
-              currentVersion: config.version,
-              activeWebDistDir,
-              repoRoot,
-              release,
-              clientBuildId: undefined,
-              refresh: false,
-              checkedAt,
-              runner,
-            }),
-          );
-          return {
-            ok: true,
-            target: "web" as const,
-            previousVersion: config.version,
-            newVersion: config.version,
-            reloadRequired: false,
-            message: status.message ?? "Web app is already up to date.",
-            status,
-          };
-        }),
-        Effect.sync(() => {
-          webUpdateInFlight = false;
-        }),
+      return yield* runWebUpdate().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            webUpdateInFlight = false;
+          }),
+        ),
       );
     });
 
