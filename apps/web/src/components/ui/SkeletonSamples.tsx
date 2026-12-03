@@ -199,7 +199,7 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
 
 const SETTINGS_NAV_SAMPLE = [
   { label: "Workspace", items: ["General", "Appearance", "Usage", "Shortcuts"] },
-  { label: "Bots", items: ["Providers", "MCP servers", "Model stack", "Skills"] },
+  { label: "Agents", items: ["Providers", "MCP servers", "Model stack", "Skills"] },
 ] as const;
 
 export function SettingsSidebarSkeleton() {

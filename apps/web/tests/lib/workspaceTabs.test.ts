@@ -34,6 +34,7 @@ describe("workspaceTabs", () => {
 
   it("parses bot and thread paths and ignores unrelated routes", () => {
     expect(tabFromPathname("/bots/ag-1")).toEqual({ kind: "agent", agentId: "ag-1" });
+    expect(tabFromPathname("/agents/ag-1")).toEqual({ kind: "agent", agentId: "ag-1" });
     expect(tabFromPathname("/threads/th-2")).toEqual({ kind: "thread", threadId: "th-2" });
     expect(tabFromPathname("/issues")).toBeNull();
     expect(tabFromPathname("/settings/general")).toBeNull();

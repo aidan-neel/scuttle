@@ -12,7 +12,7 @@ export const tabPath = (tab: WorkspaceTab): string =>
   tab.kind === "agent" ? `/bots/${tab.agentId}` : `/threads/${tab.threadId}`;
 
 export const tabFromPathname = (pathname: string): WorkspaceTab | null => {
-  const agentMatch = /^\/bots\/([^/]+)$/.exec(pathname);
+  const agentMatch = /^\/(?:bots|agents)\/([^/]+)$/.exec(pathname);
   if (agentMatch?.[1]) {
     return { kind: "agent", agentId: decodeURIComponent(agentMatch[1]) };
   }

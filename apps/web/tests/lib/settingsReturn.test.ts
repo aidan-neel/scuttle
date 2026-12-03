@@ -101,9 +101,12 @@ describe("settings return target", () => {
     expect(resolveSettingsReturn("/threads/gone", loaded)).toBe("/");
   });
 
-  it("falls back to home when the bot was removed", () => {
-    expect(resolveSettingsReturn("/bots/gone", loaded)).toBe("/");
-  });
+  it.each(["/bots/gone", "/agents/gone"])(
+    "falls back to home when the bot at %s was removed",
+    (href) => {
+      expect(resolveSettingsReturn(href, loaded)).toBe("/");
+    },
+  );
 
   it("returns to an agent's primary thread path, which redirects to the bot", () => {
     expect(

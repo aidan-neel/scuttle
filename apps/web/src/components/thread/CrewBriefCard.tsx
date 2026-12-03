@@ -19,7 +19,7 @@ import { MarkdownView } from "./MarkdownView.tsx";
 
 const STATUS_LABEL: Record<AgentDelegation["status"], string> = {
   running: "Running",
-  waiting_parent: "Waiting on bot",
+  waiting_parent: "Waiting on agent",
   completed: "Finished",
   failed: "Failed",
   canceled: "Canceled",

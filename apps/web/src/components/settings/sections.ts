@@ -181,7 +181,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
     ],
   },
   {
-    label: "Bots",
+    label: "Agents",
     sections: [
       {
         id: "providers",
