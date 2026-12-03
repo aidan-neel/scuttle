@@ -1,4 +1,4 @@
-export type PrForge = "github" | "gitlab";
+type PrForge = "github" | "gitlab";
 
 export interface PrRef {
   readonly kind: "pr";
@@ -9,12 +9,12 @@ export interface PrRef {
   readonly number: number;
 }
 
-export interface ThreadRef {
+interface ThreadRef {
   readonly kind: "thread";
   readonly threadId: string;
 }
 
-export interface IssueRef {
+interface IssueRef {
   readonly kind: "issue";
   readonly key: string | null;
   readonly issueId?: string;
@@ -22,7 +22,7 @@ export interface IssueRef {
 
 export type EntityRef = PrRef | ThreadRef | IssueRef;
 
-export type TextSegment =
+type TextSegment =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "entity"; readonly ref: EntityRef; readonly text: string };
 
@@ -141,7 +141,7 @@ const pushText = (segments: Array<TextSegment>, text: string) => {
   }
 };
 
-export type KeyResolver = (key: string) => IssueRef | ThreadRef | null;
+type KeyResolver = (key: string) => IssueRef | ThreadRef | null;
 
 interface KeyedIssue {
   readonly key: string;
@@ -153,7 +153,7 @@ interface KeyedWorker {
   readonly childThreadId: string;
 }
 
-export interface KeyScope {
+interface KeyScope {
   readonly issue: (issue: KeyedIssue) => boolean;
   readonly worker: (worker: KeyedWorker) => boolean;
 }

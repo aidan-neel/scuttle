@@ -32,6 +32,7 @@ import { spring } from "@/lib/motion.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { cn } from "@/lib/utils";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
+import { effortFor, selectionForEntry } from "./modelEntrySelection.ts";
 
 interface ModelPickerProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -182,11 +183,7 @@ export function ModelPicker({
     selection !== null &&
     currentProvider !== null &&
     (multiAccountKinds.has(selection.providerKind) || selection.providerKind === "acp-registry");
-  const activeEfforts = currentEntry?.model.efforts ?? [];
-  const activeEffort =
-    selection?.effort && activeEfforts.includes(selection.effort)
-      ? selection.effort
-      : (currentEntry?.model.defaultEffort ?? activeEfforts[0]);
+  const activeEffort = currentEntry ? effortFor(currentEntry, selection?.effort) : undefined;
 
   const detailEntry =
     (inspectedKey ? allEntries.find((entry) => entry.key === inspectedKey) : undefined) ??
@@ -227,17 +224,7 @@ export function ModelPicker({
     });
 
   const selectEntry = (entry: ModelEntry, effortOverride?: EffortLevel, closeAfter = false) => {
-    const nextEffort =
-      effortOverride ??
-      (selection?.effort && entry.model.efforts.includes(selection.effort)
-        ? selection.effort
-        : (entry.model.defaultEffort ?? entry.model.efforts[0]));
-    onChange({
-      providerId: entry.provider.id,
-      providerKind: entry.provider.kind,
-      model: entry.model.slug,
-      ...(nextEffort ? { effort: nextEffort } : {}),
-    });
+    onChange(selectionForEntry(entry, effortOverride ?? effortFor(entry, selection?.effort)));
     setInspectedKey(entry.key);
     if (closeAfter) setOpen(false);
   };

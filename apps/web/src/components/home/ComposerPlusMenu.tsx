@@ -15,7 +15,7 @@ import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
 
-export const ATTACH_SHORTCUT_LABEL = "Ctrl+/";
+const ATTACH_SHORTCUT_LABEL = "Ctrl+/";
 
 interface ComposerPlusMenuProps {
   readonly editorRef: RefObject<HTMLElement | null>;

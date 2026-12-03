@@ -20,7 +20,7 @@ interface Timed {
   readonly durationMs?: number;
 }
 
-export interface ElapsedToken {
+interface ElapsedToken {
   readonly key: string;
   readonly char: string;
   readonly isDigit: boolean;

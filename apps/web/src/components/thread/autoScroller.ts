@@ -1,4 +1,4 @@
-export const AUTO_SCROLL_FALLBACK_MS = 500;
+const AUTO_SCROLL_FALLBACK_MS = 500;
 export const AT_BOTTOM_PX = 32;
 
 export interface ScrollBox {
@@ -14,7 +14,7 @@ export const distanceFromBottom = (
   el: Pick<ScrollBox, "scrollTop" | "scrollHeight" | "clientHeight">,
 ): number => Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
 
-export interface AutoScroller {
+interface AutoScroller {
   readonly isActive: () => boolean;
   readonly start: (el: ScrollBox, smooth: boolean) => void;
   readonly follow: (el: ScrollBox) => void;

@@ -27,7 +27,7 @@ const isSameWindowState = (a: DesktopWindowState, b: DesktopWindowState): boolea
   a.insets.bottom === b.insets.bottom &&
   a.insets.left === b.insets.left;
 
-export interface DesktopChromeState {
+interface DesktopChromeState {
   readonly isDesktop: boolean;
   readonly platform: DesktopPlatform | null;
   readonly showWindowControls: boolean;

@@ -9,7 +9,7 @@ import type { ScreenedFiles } from "@/components/home/useComposerFileIngest.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { buildCommentBody, commentNotifyTarget } from "./issueSheetModel.ts";
 
-export const commentDraftKey = (issueId: string) => `issue-comment:${issueId}`;
+const commentDraftKey = (issueId: string) => `issue-comment:${issueId}`;
 
 const screenCommentFiles = (files: ReadonlyArray<File>): ScreenedFiles => {
   const accepted = files.filter(isImageFile);

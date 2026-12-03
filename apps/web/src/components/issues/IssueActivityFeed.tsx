@@ -26,7 +26,7 @@ const EMPTY_TEXT: Readonly<Record<ActivityFilter, string>> = {
   updates: "No updates yet.",
 };
 
-export const matchesActivityFilter = (item: AgentIssueActivity, filter: ActivityFilter) =>
+const matchesActivityFilter = (item: AgentIssueActivity, filter: ActivityFilter) =>
   filter === "all" || (filter === "comments") === (item.kind === "comment");
 
 function ActorMark({

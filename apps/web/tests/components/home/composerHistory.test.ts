@@ -5,7 +5,6 @@ import {
   COMPOSER_HISTORY_KEY,
   COMPOSER_HISTORY_LIMIT,
   type HistoryBrowse,
-  type HistoryStorage,
   IDLE_HISTORY,
   parseComposerHistory,
   readComposerHistory,
@@ -14,10 +13,11 @@ import {
   stepHistoryDown,
   stepHistoryUp,
 } from "../../../src/components/home/composerHistory.ts";
+import type { DraftStorage } from "../../../src/components/home/composerDrafts.ts";
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
   const data = new Map(Object.entries(initial));
-  const storage: HistoryStorage = {
+  const storage: DraftStorage = {
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => {
       data.set(key, value);
@@ -26,7 +26,7 @@ const memoryStorage = (initial: Record<string, string> = {}) => {
   return { storage, data };
 };
 
-const throwingStorage: HistoryStorage = {
+const throwingStorage: DraftStorage = {
   getItem: () => {
     throw new Error("SecurityError");
   },

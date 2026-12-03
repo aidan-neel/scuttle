@@ -17,7 +17,7 @@ export interface ScrollHold {
   readonly keepPlace: (prepend: () => void) => void;
 }
 
-export interface StickToBottom {
+interface StickToBottom {
   readonly isAtBottom: boolean;
   readonly scrollToBottom: () => void;
   readonly unpin: () => void;
@@ -38,7 +38,7 @@ export const isAnchorableTurn = (turn: Pick<ThreadTurn, "origin"> | undefined): 
 export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>): boolean =>
   turns.length > 1 && isAnchorableTurn(turns.at(-1));
 
-export interface PinTransitionInput {
+interface PinTransitionInput {
   readonly currentlyPinned: boolean;
   readonly prevScrollTop: number;
   readonly prevDistanceFromBottom: number;
@@ -72,7 +72,7 @@ export interface TurnTrack {
   readonly count: number;
 }
 
-export type TurnChange = "none" | "repin" | "follow";
+type TurnChange = "none" | "repin" | "follow";
 
 /**
  * A user or parent-agent prompt always brings the reader to the bottom, also when the server's

@@ -2,7 +2,7 @@ import type { TurnUsage } from "@scuttle/contracts";
 
 export type ContextSegmentKey = "system" | "tools" | "conversation";
 
-export interface ContextSegment {
+interface ContextSegment {
   readonly key: ContextSegmentKey;
   readonly label: string;
   readonly tokens: number;
@@ -33,15 +33,15 @@ interface EstimateContextUsageInput {
   readonly turns: ReadonlyArray<ContextTurn>;
   readonly systemChars?: number;
   readonly model: string;
-  readonly lastUsage?: TurnUsage;
-  readonly sessionEpoch?: number;
-  readonly activeSummary?: string;
+  readonly lastUsage?: TurnUsage | undefined;
+  readonly sessionEpoch?: number | undefined;
+  readonly activeSummary?: string | undefined;
 }
 
 const CHARS_PER_TOKEN = 4;
 const DEFAULT_SYSTEM_CHARS = 48_000;
 const DEFAULT_WINDOW_TOKENS = 200_000;
-export const COMPACT_BUDGET_RATIO = 0.8;
+const COMPACT_BUDGET_RATIO = 0.8;
 
 const CONTEXT_WINDOWS: ReadonlyArray<{ readonly pattern: RegExp; readonly tokens: number }> = [
   { pattern: /\[1m\]|[-_]1m\b|1m-context/i, tokens: 1_000_000 },

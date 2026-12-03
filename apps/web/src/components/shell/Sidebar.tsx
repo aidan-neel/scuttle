@@ -47,7 +47,7 @@ interface SidebarProps {
   readonly settingsSection: SectionId;
   readonly onCollapse: () => void;
   readonly onNewThread: () => void;
-  readonly searchToggleRef?: RefObject<(() => void) | null>;
+  readonly searchToggleRef: RefObject<(() => void) | null>;
 }
 
 export function Sidebar({
@@ -94,7 +94,6 @@ export function Sidebar({
   }, []);
 
   useEffect(() => {
-    if (searchToggleRef === undefined) return;
     searchToggleRef.current = () => {
       setSearchOpen((prev) => !prev);
     };
@@ -102,10 +101,6 @@ export function Sidebar({
       searchToggleRef.current = null;
     };
   }, [searchToggleRef]);
-
-  const openSearch = () => {
-    setSearchOpen(true);
-  };
 
   const openCreateAgent = () => {
     setCreateAgentMounted(true);
@@ -152,7 +147,12 @@ export function Sidebar({
               <ScuttleLogo className="text-fg" />
             </Link>
             <div className="flex-1" />
-            <Button variant="ghost" size="icon" aria-label="Search (Ctrl+K)" onClick={openSearch}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Search (Ctrl+K)"
+              onClick={() => setSearchOpen(true)}
+            >
               <Icon icon={SearchIcon} />
             </Button>
             <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>

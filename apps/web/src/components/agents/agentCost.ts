@@ -1,5 +1,6 @@
 import type { Agent, AgentDelegation, ProviderSnapshot, Thread } from "@scuttle/contracts";
 import { isAgentThread } from "@/lib/agentState.ts";
+import { formatLocation } from "./crewModel.ts";
 
 const PALETTE = [
   "#60a5fa",
@@ -16,13 +17,13 @@ const PALETTE = [
   "#a3e635",
 ] as const;
 
-export interface CostEntry {
+interface CostEntry {
   readonly id: string;
   readonly label: string;
   readonly subtitle?: string;
   readonly costUsd: number;
   readonly color: string;
-  readonly threadId?: Thread["id"];
+  readonly threadId?: Thread["id"] | undefined;
 }
 
 export interface AgentCost {
@@ -54,7 +55,7 @@ const modelEntries = (
     const key = `${t.modelSelection.providerKind}:${t.modelSelection.model}:${t.runtime}`;
     const bucket = buckets.get(key) ?? {
       label: modelLabel(providers, t.modelSelection.model),
-      subtitle: t.runtime === "worktree" ? "Worktree" : "Local",
+      subtitle: formatLocation(t.runtime),
       costUsd: 0,
     };
     buckets.set(key, { ...bucket, costUsd: bucket.costUsd + (t.costUsd ?? 0) });
@@ -99,7 +100,7 @@ export const summarizeAgentCost = (input: {
       label: t.id === primaryThread.id ? "This thread" : t.title,
       costUsd: t.costUsd ?? 0,
       color: colorAt(index),
-      ...(t.id !== primaryThread.id ? { threadId: t.id } : {}),
+      threadId: t.id === primaryThread.id ? undefined : t.id,
     })),
     byModel: modelEntries(related, providers),
   };

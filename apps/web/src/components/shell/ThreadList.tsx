@@ -9,14 +9,7 @@ import {
 import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  type MouseEvent,
-  type RefObject,
-  type TouchEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -30,6 +23,7 @@ import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { useListWindow } from "./useListWindow.ts";
+import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
 type ThreadSort = "recent" | "oldest";
 
@@ -67,11 +61,6 @@ export function collectDelegatedThreadIds(
   return ids;
 }
 
-const resolveThreadId = (target: EventTarget | null) =>
-  target instanceof Element
-    ? (target.closest("[data-thread-id]")?.getAttribute("data-thread-id") ?? null)
-    : null;
-
 interface ThreadListProps {
   readonly filterProjectId: ProjectId | null;
   readonly onFilterChange: (projectId: ProjectId | null) => void;
@@ -101,7 +90,7 @@ export function ThreadList({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
-  const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
+  const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -120,8 +109,6 @@ export function ThreadList({
     ),
     sort,
   );
-  const openById = new Map<string, Thread>();
-  for (const thread of open) openById.set(thread.id, thread);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -143,7 +130,7 @@ export function ThreadList({
     enabled: true,
   });
   const visibleThreads = open.slice(startIndex, endIndex);
-  const menuThread = menuThreadId ? (openById.get(menuThreadId) ?? null) : null;
+  const menuThread = open.find((t) => t.id === rowMenu.menuThreadId) ?? null;
 
   const openThreadById = (threadId: Thread["id"]) => {
     void navigate({ to: "/threads/$threadId", params: { threadId } });
@@ -156,30 +143,6 @@ export function ThreadList({
   const settleThreadRow = (thread: Thread) => {
     void settleThread(thread.id, true);
     onSettled({ id: thread.id, title: thread.title });
-  };
-
-  const handleContextMenu = (event: MouseEvent) => {
-    setMenuThreadId(resolveThreadId(event.target));
-  };
-
-  const handleTouchStart = (event: TouchEvent) => {
-    setMenuThreadId(resolveThreadId(event.target));
-  };
-
-  const handleMenuOpenChange = (
-    nextOpen: boolean,
-    details: ContextMenu.Root.ChangeEventDetails,
-  ) => {
-    if (!nextOpen) {
-      setMenuThreadId(null);
-      return;
-    }
-    const targetId = resolveThreadId(details.event.target);
-    if (targetId === null) {
-      details.cancel();
-      return;
-    }
-    setMenuThreadId(targetId);
   };
 
   const menu: ReadonlyArray<SectionMenuEntry> = [
@@ -233,12 +196,8 @@ export function ThreadList({
         {showSkeleton ? (
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
         ) : (
-          <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
-            <ContextMenu.Trigger
-              className="block"
-              onContextMenu={handleContextMenu}
-              onTouchStart={handleTouchStart}
-            >
+          <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
+            <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
               <ul
                 ref={listRef}
                 style={{ paddingTop, paddingBottom }}

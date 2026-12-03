@@ -31,8 +31,6 @@ export function SidebarChromeProvider({
   );
 }
 
-export const useSidebarChrome = () => use(SidebarChromeContext);
-
 interface ExpandSidebarButtonProps {
   readonly className?: string;
   readonly contentClassName?: string;
@@ -46,7 +44,7 @@ export function ExpandSidebarButton({
   buttonClassName,
   divider = false,
 }: ExpandSidebarButtonProps) {
-  const { collapsed, progress, onExpand } = useSidebarChrome();
+  const { collapsed, progress, onExpand } = use(SidebarChromeContext);
   const columns = useTransform(progress, (p) => `minmax(0, ${expandSlotFraction(p)}fr)`);
   const opacity = useTransform(progress, expandButtonOpacity);
   const visibility = useTransform(progress, (p) => (p > 0 ? "visible" : "hidden"));

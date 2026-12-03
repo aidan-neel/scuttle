@@ -2,14 +2,14 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
 const INITIAL_WINDOW = 24;
 
-export interface ListWindow {
+interface ListWindow {
   readonly startIndex: number;
   readonly endIndex: number;
   readonly paddingTop: number;
   readonly paddingBottom: number;
 }
 
-export interface UseListWindowOptions {
+interface UseListWindowOptions {
   readonly count: number;
   readonly rowStride?: number;
   readonly rowHeights?: ReadonlyArray<number>;

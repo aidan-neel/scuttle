@@ -28,6 +28,7 @@ import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/componen
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { IssueDescriptionEditor } from "./IssueDescriptionEditor.tsx";
 import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
 import { ISSUE_IMAGE_TYPES } from "./issueImages.ts";
@@ -39,8 +40,6 @@ import {
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
 import { useIssueDescription } from "./useIssueDescription.ts";
-
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 interface CreateIssueDialogProps {
   readonly open: boolean;

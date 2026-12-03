@@ -9,7 +9,7 @@ import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { type MouseEvent, type TouchEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -23,13 +23,9 @@ import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skele
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useListWindow } from "./useListWindow.ts";
+import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
 const SETTLED_ROW_HEIGHT_REM = 2;
-
-const resolveThreadId = (target: EventTarget | null) =>
-  target instanceof Element
-    ? (target.closest("[data-thread-id]")?.getAttribute("data-thread-id") ?? null)
-    : null;
 
 export function SettledSection({ projectId }: { readonly projectId: ProjectId | null }) {
   const threads = useWorkspaceSelector((s) => s.threads);
@@ -41,7 +37,7 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
+  const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -66,34 +62,10 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
     enabled: expanded && done.length > 0,
   });
   const visibleDone = done.slice(startIndex, endIndex);
-  const menuThread = menuThreadId ? (done.find((t) => t.id === menuThreadId) ?? null) : null;
+  const menuThread = done.find((t) => t.id === rowMenu.menuThreadId) ?? null;
 
   const openThreadById = (threadId: Thread["id"]) => {
     void navigate({ to: "/threads/$threadId", params: { threadId } });
-  };
-
-  const handleContextMenu = (event: MouseEvent) => {
-    setMenuThreadId(resolveThreadId(event.target));
-  };
-
-  const handleTouchStart = (event: TouchEvent) => {
-    setMenuThreadId(resolveThreadId(event.target));
-  };
-
-  const handleMenuOpenChange = (
-    nextOpen: boolean,
-    details: ContextMenu.Root.ChangeEventDetails,
-  ) => {
-    if (!nextOpen) {
-      setMenuThreadId(null);
-      return;
-    }
-    const targetId = resolveThreadId(details.event.target);
-    if (targetId === null) {
-      details.cancel();
-      return;
-    }
-    setMenuThreadId(targetId);
   };
 
   const showSettledSkeleton = loading && done.length === 0 && skeletonHints.hasSettled;
@@ -138,12 +110,8 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
                 transition={spring.snappy}
                 className="overflow-hidden"
               >
-                <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
-                  <ContextMenu.Trigger
-                    className="block"
-                    onContextMenu={handleContextMenu}
-                    onTouchStart={handleTouchStart}
-                  >
+                <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
+                  <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
                     <div
                       ref={scrollRef}
                       className="scrollbar-none max-h-[min(14rem,35dvh)] overflow-y-auto"

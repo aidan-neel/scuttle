@@ -30,7 +30,7 @@ export const attachableWorktrees = (
 ): ReadonlyArray<WorktreeInfo> =>
   worktrees.filter((entry) => !entry.isMain && !entry.isBare && entry.path !== currentPath);
 
-export type Removability =
+type Removability =
   | { readonly kind: "removable" }
   | {
       readonly kind: "blocked";
@@ -74,13 +74,7 @@ export const worktreeRemovability = (
   return { kind: "removable" };
 };
 
-export function SubViewHeader({
-  title,
-  onBack,
-}: {
-  readonly title: string;
-  readonly onBack: () => void;
-}) {
+function SubViewHeader({ title, onBack }: { readonly title: string; readonly onBack: () => void }) {
   return (
     <div className="flex items-center gap-1 px-1 pt-0.5 pb-1">
       <button

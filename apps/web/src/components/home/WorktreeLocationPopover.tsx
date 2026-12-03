@@ -29,7 +29,7 @@ const POPUP_CLASS =
 
 type View = "main" | "new" | "attach" | "manage";
 
-export const locationChipLabel = (control: Pick<ThreadLocationControl, "thread">): string =>
+const locationChipLabel = (control: Pick<ThreadLocationControl, "thread">): string =>
   control.thread.runtime === "worktree" ? `Worktree · ${control.thread.branch}` : "Local";
 
 function ActionRow({

@@ -37,7 +37,7 @@ import {
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
-import { VoiceProvider } from "@/speech/VoiceContext.tsx";
+import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { Sidebar } from "./Sidebar.tsx";
@@ -52,8 +52,6 @@ import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
 export const COMPOSER_ID = "composer-prompt";
-
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 type SkulletTheme = NonNullable<ComponentProps<typeof SkulletProvider>["theme"]>;
 
@@ -95,10 +93,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     "--desktop-controls-top-inset": desktopChrome.showWindowControls ? "2.75rem" : "0px",
     "--desktop-mac-top-inset": desktopChrome.isMacInset ? "32px" : "0px",
     "--desktop-mac-left-inset": desktopChrome.isMacInset ? "64px" : "0px",
-    ...(insets.top > 0 ? { paddingTop: `${insets.top}px` } : {}),
-    ...(insets.right > 0 ? { paddingRight: `${insets.right}px` } : {}),
-    ...(insets.bottom > 0 ? { paddingBottom: `${insets.bottom}px` } : {}),
-    ...(insets.left > 0 ? { paddingLeft: `${insets.left}px` } : {}),
+    paddingTop: insets.top > 0 ? `${insets.top}px` : undefined,
+    paddingRight: insets.right > 0 ? `${insets.right}px` : undefined,
+    paddingBottom: insets.bottom > 0 ? `${insets.bottom}px` : undefined,
+    paddingLeft: insets.left > 0 ? `${insets.left}px` : undefined,
   } as CSSProperties;
 
   const [width, setWidth] = useState(readSidebarWidth);

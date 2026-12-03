@@ -27,9 +27,9 @@ interface CompactAtDialogProps {
   readonly onSaved?: (() => void) | undefined;
 }
 
-export type CompactAtAction = "save" | "default" | "reset";
+type CompactAtAction = "save" | "default" | "reset";
 
-export const SAVED_CONFIRM_MS = 800;
+const SAVED_CONFIRM_MS = 800;
 
 const SAVED_LABEL: Record<CompactAtAction, string> = {
   save: "Saved",

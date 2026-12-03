@@ -15,8 +15,7 @@ import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 
-export interface IssueStateMeta {
-  readonly state: AgentIssueState;
+interface IssueStateMeta {
   readonly label: string;
   readonly icon: UiIcon;
   readonly iconClass: string;
@@ -37,7 +36,6 @@ export const ISSUE_STATE_ORDER: ReadonlyArray<AgentIssueState> = [
 
 export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>> = {
   needs_you: {
-    state: "needs_you",
     label: "Needs you",
     icon: DangerCircleIcon,
     iconClass: "text-danger",
@@ -45,7 +43,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: true,
   },
   in_review: {
-    state: "in_review",
     label: "In review",
     icon: CheckCircleIcon,
     iconClass: "text-success",
@@ -53,7 +50,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: true,
   },
   in_progress: {
-    state: "in_progress",
     label: "In progress",
     icon: SpinnerIcon,
     iconClass: "text-warning",
@@ -61,7 +57,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: true,
   },
   waiting: {
-    state: "waiting",
     label: "Waiting",
     icon: BellSnoozeIcon,
     iconClass: "text-input",
@@ -69,7 +64,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: true,
   },
   todo: {
-    state: "todo",
     label: "Todo",
     icon: CircleIcon,
     iconClass: "text-fg-secondary",
@@ -77,7 +71,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: true,
   },
   backlog: {
-    state: "backlog",
     label: "Backlog",
     icon: Clock4Icon,
     iconClass: "text-fg-muted",
@@ -85,7 +78,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: false,
   },
   done: {
-    state: "done",
     label: "Done",
     icon: CheckCircleIcon,
     iconClass: "text-primary",
@@ -93,7 +85,6 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
     primaryColumn: false,
   },
   canceled: {
-    state: "canceled",
     label: "Canceled",
     icon: XCircleIcon,
     iconClass: "text-fg-faint",
@@ -102,8 +93,7 @@ export const ISSUE_STATE_META: Readonly<Record<AgentIssueState, IssueStateMeta>>
   },
 };
 
-export interface IssuePriorityMeta {
-  readonly priority: AgentIssuePriority;
+interface IssuePriorityMeta {
   readonly label: string;
   readonly icon: UiIcon;
   readonly iconClass: string;
@@ -120,35 +110,30 @@ export const ISSUE_PRIORITY_ORDER: ReadonlyArray<AgentIssuePriority> = [
 
 export const ISSUE_PRIORITY_META: Readonly<Record<AgentIssuePriority, IssuePriorityMeta>> = {
   urgent: {
-    priority: "urgent",
     label: "Urgent",
     icon: DangerTriangleIcon,
     iconClass: "text-danger",
     rank: 0,
   },
   high: {
-    priority: "high",
     label: "High",
     icon: MobileSignalFiveIcon,
     iconClass: "text-warning",
     rank: 1,
   },
   normal: {
-    priority: "normal",
     label: "Normal",
     icon: MobileSignalThreeIcon,
     iconClass: "text-fg-secondary",
     rank: 2,
   },
   low: {
-    priority: "low",
     label: "Low",
     icon: MobileSignalOneIcon,
     iconClass: "text-fg-muted",
     rank: 3,
   },
   none: {
-    priority: "none",
     label: "No priority",
     icon: CircleIcon,
     iconClass: "text-fg-faint",
@@ -158,7 +143,7 @@ export const ISSUE_PRIORITY_META: Readonly<Record<AgentIssuePriority, IssuePrior
 
 export type IssuePresetFilter = "for_you" | "assigned_to_me" | "created_by_me" | "agents" | "all";
 
-export interface IssueFilterCriteria {
+interface IssueFilterCriteria {
   readonly preset: IssuePresetFilter;
   readonly query: string;
   readonly agentId: string | null;

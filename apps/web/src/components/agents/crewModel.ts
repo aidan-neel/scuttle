@@ -58,9 +58,9 @@ export const findDelegationForThread = (
   return undefined;
 };
 
-export type CrewLineVerb = "started" | "finished" | "failed" | "canceled";
+type CrewLineVerb = "started" | "finished" | "failed" | "canceled";
 
-export interface CrewLifecycleLine {
+interface CrewLifecycleLine {
   readonly id: string;
   readonly members: ReadonlyArray<{ readonly threadId: string; readonly label: string }>;
   readonly verb: CrewLineVerb;
@@ -170,7 +170,7 @@ export const memberSeparator = (index: number, total: number): string => {
   return index === total - 1 ? " and " : ", ";
 };
 
-export const BRIEF_COLLAPSE_LINES = 3;
+const BRIEF_COLLAPSE_LINES = 3;
 const BRIEF_COLLAPSE_CHARS = 280;
 
 export const briefNeedsCollapse = (brief: string): boolean =>

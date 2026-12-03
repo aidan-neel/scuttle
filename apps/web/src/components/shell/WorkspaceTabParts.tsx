@@ -7,7 +7,7 @@ import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 
-export type TabStatusCue =
+type TabStatusCue =
   | { readonly kind: "working" }
   | { readonly kind: "needs-input" }
   | { readonly kind: "error" }

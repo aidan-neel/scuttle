@@ -135,23 +135,20 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
   const navigate = useNavigate();
 
-  const prefetchAgent = (agent: Agent) => {
-    void loadAgentDetail(agent.id).catch(() => undefined);
-  };
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
   const [profileMounted, setProfileMounted] = useState(false);
   const [removing, setRemoving] = useState<Agent | null>(null);
 
+  const prefetchAgent = (agent: Agent) => {
+    void loadAgentDetail(agent.id).catch(() => undefined);
+  };
+
   const openProfile = (agent: Agent) => {
     prefetchAgent(agent);
     setProfileMounted(true);
     setProfileAgent(agent);
-  };
-
-  const requestRemove = (agent: Agent) => {
-    setRemoving(agent);
   };
 
   const threadsById = new Map<string, Thread>();
@@ -186,6 +183,13 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   const openAgent = (agent: Agent) =>
     void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } });
+
+  const menuHandlers = (agent: Agent, isFiltered: boolean) => ({
+    onOpenProfile: () => openProfile(agent),
+    onRequestRemove: () => setRemoving(agent),
+    isFiltered,
+    onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
+  });
 
   const sorted = sortAgents(agents, sort);
   const pinnedAgents = sorted.filter((agent) => agent.pinned);
@@ -275,13 +279,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                         </ContextMenu.Trigger>
                         <AgentContextMenuContent
                           agent={agent}
-                          handlers={{
-                            onOpenProfile: () => openProfile(agent),
-                            onRequestRemove: () => requestRemove(agent),
-                            isFiltered,
-                            onToggleFilter: () =>
-                              onFilterChange(isFiltered ? null : agent.projectId),
-                          }}
+                          handlers={menuHandlers(agent, isFiltered)}
                         />
                       </ContextMenu.Root>
                     </li>
@@ -347,12 +345,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       </ContextMenu.Trigger>
                       <AgentContextMenuContent
                         agent={agent}
-                        handlers={{
-                          onOpenProfile: () => openProfile(agent),
-                          onRequestRemove: () => requestRemove(agent),
-                          isFiltered,
-                          onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
-                        }}
+                        handlers={menuHandlers(agent, isFiltered)}
                       />
                     </ContextMenu.Root>
                   </li>
@@ -373,9 +366,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
           onOpenChange={(next) => !next && setProfileAgent(null)}
-          {...(liveProfileAgent !== null
-            ? { onRequestRemove: () => requestRemove(liveProfileAgent) }
-            : {})}
+          onRequestRemove={
+            liveProfileAgent === null ? undefined : () => setRemoving(liveProfileAgent)
+          }
         />
       )}
 

@@ -72,7 +72,7 @@ import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./com
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
 import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.ts";
 
-export interface ComposerDraftPayload {
+interface ComposerDraftPayload {
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
   readonly mode?: ActiveDispatchMode;
@@ -83,7 +83,7 @@ export interface ComposerHandle {
   readonly focus: () => void;
 }
 
-export interface ComposerSurfaceProps {
+interface ComposerSurfaceProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
@@ -97,8 +97,8 @@ export interface ComposerSurfaceProps {
     payload: ComposerDraftPayload,
   ) => Promise<ComposerSubmitOutcome | void> | ComposerSubmitOutcome | void;
   readonly onStop?: () => void;
-  readonly onInteractionModeChange?: (mode: InteractionMode) => void;
-  readonly interactionMode?: InteractionMode;
+  readonly onInteractionModeChange?: ((mode: InteractionMode) => void) | undefined;
+  readonly interactionMode?: InteractionMode | undefined;
   readonly filesRoot?: string | undefined;
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
   readonly compact?: boolean;
@@ -166,7 +166,7 @@ export function ComposerSurface({
     useComposerFileIngest({
       blobUrlsRef,
       insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
-      ...(screenFiles ? { screenFiles } : {}),
+      screenFiles,
     });
 
   useImperativeHandle(ref, () => ({

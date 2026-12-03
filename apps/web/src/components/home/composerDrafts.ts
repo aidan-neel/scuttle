@@ -12,11 +12,11 @@ export interface DraftStorage {
 }
 
 const DraftEntry = Schema.Struct({ key: Schema.String, text: Schema.String });
-export type DraftEntry = typeof DraftEntry.Type;
+type DraftEntry = typeof DraftEntry.Type;
 
 const decodeEntries = Schema.decodeUnknownOption(Schema.Array(DraftEntry));
 
-const defaultStorage = (): DraftStorage | null => {
+export const browserStorage = (): DraftStorage | null => {
   try {
     return typeof localStorage === "undefined" ? null : localStorage;
   } catch {
@@ -55,7 +55,7 @@ const readEntries = (storage: DraftStorage): ReadonlyArray<DraftEntry> => {
 
 export const readComposerDraft = (
   key: string,
-  storage: DraftStorage | null = defaultStorage(),
+  storage: DraftStorage | null = browserStorage(),
 ): string | null => {
   if (storage === null) return null;
   return readEntries(storage).find((entry) => entry.key === key)?.text ?? null;
@@ -64,7 +64,7 @@ export const readComposerDraft = (
 export const saveComposerDraft = (
   key: string,
   text: string,
-  storage: DraftStorage | null = defaultStorage(),
+  storage: DraftStorage | null = browserStorage(),
 ): boolean => {
   if (storage === null) return false;
   const entries = readEntries(storage);
@@ -80,14 +80,14 @@ export const saveComposerDraft = (
 
 export const deleteComposerDraft = (
   key: string,
-  storage: DraftStorage | null = defaultStorage(),
+  storage: DraftStorage | null = browserStorage(),
 ): void => {
   saveComposerDraft(key, "", storage);
 };
 
 export const createDraftAutosave = ({
   key,
-  storage = defaultStorage(),
+  storage = browserStorage(),
   page = typeof window === "undefined" ? null : window,
 }: {
   readonly key: string;

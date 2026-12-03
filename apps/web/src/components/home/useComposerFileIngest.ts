@@ -27,7 +27,7 @@ export function useComposerFileIngest({
 }: {
   readonly blobUrlsRef: RefObject<Set<string>>;
   readonly insertEmbeds: (embeds: ReadonlyArray<ComposerEmbed>) => void;
-  readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
+  readonly screenFiles?: ((files: ReadonlyArray<File>) => ScreenedFiles) | undefined;
   readonly uploadImage?: typeof uploadImageAttachment;
 }) {
   const [dragging, setDragging] = useState(false);

@@ -27,7 +27,7 @@ import {
 
 const ADVANCE_DELAY_MS = 140;
 
-export type QuestionKeyAction =
+type QuestionKeyAction =
   | { readonly kind: "pick"; readonly index: number }
   | { readonly kind: "step"; readonly delta: 1 | -1 }
   | { readonly kind: "advance" }
@@ -49,10 +49,13 @@ export const questionKeyAction = (input: QuestionKeyInput): QuestionKeyAction | 
 
 const OVERLAY = "[role=dialog],[role=alertdialog],[role=menu],[role=listbox]";
 
+const isTypingIn = (element: HTMLElement) =>
+  element.isContentEditable || element.closest("input,textarea,select") !== null;
+
 const shouldClaimFocus = (active: Element | null): boolean => {
   if (!(active instanceof HTMLElement) || active === document.body) return true;
   if (active.closest(OVERLAY) !== null) return false;
-  const typing = active.isContentEditable || active.closest("input,textarea,select") !== null;
+  const typing = isTypingIn(active);
   const text = active instanceof HTMLInputElement ? active.value : (active.textContent ?? "");
   return !typing || text.trim().length === 0;
 };
@@ -65,9 +68,7 @@ const describeKeyEvent = (event: KeyboardEvent, root: HTMLElement | null): Quest
     repeat: event.repeat,
     modified: event.ctrlKey || event.metaKey || event.altKey,
     composing: event.isComposing,
-    editable:
-      target !== null &&
-      (target.isContentEditable || target.closest("input,textarea,select") !== null),
+    editable: target !== null && isTypingIn(target),
     interactive: target?.closest("button,a,[role=button]") != null,
     foreign: overlay != null && !(root?.contains(overlay) ?? false),
   };

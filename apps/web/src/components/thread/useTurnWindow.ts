@@ -46,7 +46,7 @@ interface TurnWindowInput {
   readonly scrollHold: ScrollHold;
 }
 
-export interface TurnWindowView {
+interface TurnWindowView {
   readonly window: TurnWindow;
   /** Turns the reader can still ask for. Zero while the first window is filling. */
   readonly earlierCount: number;

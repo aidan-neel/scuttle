@@ -22,7 +22,7 @@ export const resolveIssueSelection = (
 export const issueSearchParam = (issue: AgentIssue, issues: ReadonlyArray<AgentIssue>): string =>
   issues.some((other) => other.key === issue.key && other.id !== issue.id) ? issue.id : issue.key;
 
-export interface ColumnPosition {
+interface ColumnPosition {
   readonly index: number;
   readonly total: number;
   readonly previous: AgentIssue | null;
@@ -43,7 +43,7 @@ export const columnPosition = (
   };
 };
 
-export interface RowScrollInput {
+interface RowScrollInput {
   readonly rowHeights: ReadonlyArray<number>;
   readonly gap: number;
   readonly index: number;
@@ -89,7 +89,7 @@ export const commentNotifyTarget = (issue: AgentIssue): AgentIssue["agentId"] | 
   return issue.state === "needs_you" || issue.createdBy === "agent" ? issue.agentId : null;
 };
 
-export interface CommentAttachment {
+interface CommentAttachment {
   readonly id?: string;
   readonly name: string;
   readonly content?: string;

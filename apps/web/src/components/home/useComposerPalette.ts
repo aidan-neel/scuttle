@@ -8,7 +8,7 @@ import { type ComposerTrigger, detectTrigger, type TriggerChar } from "./compose
 
 export type MentionCategory = "agents" | "threads" | "files";
 
-export interface PaletteTrigger extends ComposerTrigger {
+interface PaletteTrigger extends ComposerTrigger {
   readonly nodeKey: string;
 }
 
@@ -32,7 +32,7 @@ interface UseComposerPaletteOptions {
   readonly slash: SlashOptions | null;
 }
 
-export interface ComposerPaletteState {
+interface ComposerPaletteState {
   readonly listboxId: string;
   readonly content: PaletteContent | null;
   readonly activeIndex: number;

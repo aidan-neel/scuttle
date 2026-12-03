@@ -27,7 +27,7 @@ interface AgentProfileDialogProps {
   readonly agent: Agent | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onRequestRemove?: () => void;
+  readonly onRequestRemove?: (() => void) | undefined;
 }
 
 type SavePhase = "idle" | "saving" | "saved";

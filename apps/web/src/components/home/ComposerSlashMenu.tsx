@@ -7,7 +7,6 @@ import {
   EditOne as EditOneIcon,
 } from "@mynaui/icons-react";
 import type {
-  EffortLevel,
   InteractionMode,
   ModelSelection,
   ProviderSnapshot,
@@ -21,6 +20,7 @@ import { buildModelEntries, entryMatches, type ModelEntry } from "@/lib/modelGro
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { PaletteContent, PaletteItem, PaletteSection } from "./ComposerPalette.tsx";
 import { type ComposerEmbed, createPlanEmbed, createSkillEmbed } from "./composerEmbeds.ts";
+import { effortFor, selectionForEntry } from "./modelEntrySelection.ts";
 
 export type SlashView =
   | { readonly kind: "root" }
@@ -86,11 +86,6 @@ const sortSkills = (skills: ReadonlyArray<ScuttleSkill>): ReadonlyArray<ScuttleS
     return a.id.localeCompare(b.id);
   });
 
-const effortFor = (entry: ModelEntry, current: EffortLevel | undefined) =>
-  current && entry.model.efforts.includes(current)
-    ? current
-    : (entry.model.defaultEffort ?? entry.model.efforts[0]);
-
 const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText: "" };
 
 export function useSlashContent(options: SlashContentOptions | null): PaletteContent {
@@ -127,15 +122,8 @@ function buildSlashContent(
   const normalizedQuery = query.toLowerCase();
   const back = () => drill({ kind: "root" });
 
-  const selectModel = (entry: ModelEntry) => {
-    const effort = effortFor(entry, modelSelection.effort);
-    onModelSelectionChange({
-      providerId: entry.provider.id,
-      providerKind: entry.provider.kind,
-      model: entry.model.slug,
-      ...(effort ? { effort } : {}),
-    });
-  };
+  const selectModel = (entry: ModelEntry) =>
+    onModelSelectionChange(selectionForEntry(entry, effortFor(entry, modelSelection.effort)));
 
   switch (view.kind) {
     case "root": {
@@ -149,7 +137,7 @@ function buildSlashContent(
                 command: "/plan",
                 hint: "/plan",
                 icon: LampIcon,
-                ...(planOn ? { badge: "On" } : {}),
+                badge: planOn ? "On" : undefined,
                 onSelect: () =>
                   planOn ? run(() => onInteractionModeChange("default")) : embed(createPlanEmbed()),
               },
@@ -161,7 +149,7 @@ function buildSlashContent(
                 id: "model",
                 label: "Model",
                 icon: MicrochipIcon,
-                ...(currentEntry ? { hint: currentEntry.displayName } : {}),
+                hint: currentEntry?.displayName,
                 drill: true,
                 onSelect: () => drill({ kind: "model" }),
               },
@@ -173,7 +161,7 @@ function buildSlashContent(
                 id: "reasoning",
                 label: "Reasoning",
                 icon: SparklesIcon,
-                ...(currentEffort ? { hint: EFFORT_LABELS[currentEffort] } : {}),
+                hint: currentEffort ? EFFORT_LABELS[currentEffort] : undefined,
                 drill: true,
                 onSelect: () => drill({ kind: "reasoning" }),
               },
@@ -212,7 +200,7 @@ function buildSlashContent(
         id: `skill:${skill.id}`,
         label: skill.command,
         icon: CommandIcon,
-        ...(skill.description.length > 0 ? { description: skill.description } : {}),
+        description: skill.description || undefined,
         onSelect: () => embed(createSkillEmbed(skill)),
       }));
       const sections: PaletteSection[] = [];
@@ -244,7 +232,7 @@ function buildSlashContent(
                   <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
                 ),
                 hint: entry.provider.name,
-                ...(entry.key === currentKey ? { badge: "Current" } : {}),
+                badge: entry.key === currentKey ? "Current" : undefined,
                 onSelect: () => run(() => selectModel(entry)),
               })),
           },
@@ -264,7 +252,7 @@ function buildSlashContent(
                 id: `effort:${effort}`,
                 label: EFFORT_LABELS[effort],
                 icon: SparklesIcon,
-                ...(effort === currentEffort ? { badge: "Current" } : {}),
+                badge: effort === currentEffort ? "Current" : undefined,
                 onSelect: () => run(() => onModelSelectionChange({ ...modelSelection, effort })),
               })),
           },

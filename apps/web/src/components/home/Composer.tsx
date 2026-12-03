@@ -78,8 +78,8 @@ export function Composer({
         {...surface}
         running={running}
         disabled={disabled}
-        {...(interactionMode !== undefined ? { interactionMode } : {})}
-        {...(onInteractionModeChange !== undefined ? { onInteractionModeChange } : {})}
+        interactionMode={interactionMode}
+        onInteractionModeChange={onInteractionModeChange}
         slash={{
           providers,
           modelSelection,
