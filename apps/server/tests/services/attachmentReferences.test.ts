@@ -82,7 +82,7 @@ describe("deleting unreferenced attachments", () => {
   };
 
   const link = (id: string) => `![shot](/api/attachments/${id})`;
-  const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
   it.each(SCANNED)("keeps an image linked after a NUL byte in %s.%s", async (table, column) => {
     const [kept, unused] = [addImage(), addImage()];
