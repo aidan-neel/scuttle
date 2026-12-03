@@ -16,6 +16,7 @@ import {
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
+import type { AntigravityGuard } from "../../src/mcp/antigravityGuard.ts";
 import { dispatchScheduleMcpTool } from "../../src/mcp/scheduleMcpTools.ts";
 import type * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 
@@ -80,12 +81,17 @@ const makeFakeService = () => {
       calls.runNow.push(taskId);
       return Effect.succeed(runFixture);
     },
-    get: () => Effect.die("unused"),
+    get: () => Effect.succeed(taskFixture),
     listRuns: () => Effect.die("unused"),
     tick: () => Effect.die("unused"),
   };
+  const guard: AntigravityGuard = {
+    assertSelection: () => undefined,
+    assertThread: () => undefined,
+    assertDelegation: () => undefined,
+  };
   const dispatch = (name: string, args: Record<string, unknown>) =>
-    dispatchScheduleMcpTool(name, args, ctx, service);
+    dispatchScheduleMcpTool(name, args, ctx, service, guard);
   return { calls, dispatch };
 };
 
