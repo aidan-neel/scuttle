@@ -5,12 +5,18 @@ import { js, type Scenario } from "./scenarioKit.ts";
 const SHEET = "[data-issue-sheet]";
 const COMMENT = `${SHEET} [data-composer-input]`;
 const FAIL_KEY = "e2eFailActivities";
+const FAIL_COMMENT_KEY = "e2eFailComments";
+const HISTORY_KEY = "scuttle.composerHistory.v1";
 
-const failActivitiesWhileFlagged = `(() => {
+const failRequestsWhileFlagged = `(() => {
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     if (sessionStorage.getItem(${JSON.stringify(FAIL_KEY)}) === "1" && url.includes("/activities")) {
+      return Response.json({ error: "stubbed failure" }, { status: 500 });
+    }
+    if (sessionStorage.getItem(${JSON.stringify(FAIL_COMMENT_KEY)}) === "1" && url.endsWith("/comments")) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
       return Response.json({ error: "stubbed failure" }, { status: 500 });
     }
     return real(input, init);
@@ -24,6 +30,7 @@ const waitTrue = (promise: Promise<unknown>) =>
   );
 
 const sheetText = `document.querySelector(${js(SHEET)})?.textContent ?? ""`;
+const commentText = `document.querySelector(${js(COMMENT)})?.textContent ?? ""`;
 const activeInSheet = `document.querySelector(${js(SHEET)})?.contains(document.activeElement) === true`;
 
 const issueSheet: Scenario = {
@@ -54,7 +61,7 @@ const issueSheet: Scenario = {
     const firstId = getString(first, "id", "issue");
     const issuePath = `/api/agents/${harbor.agentId}/issues/${firstId}`;
 
-    await page.addInitScript(failActivitiesWhileFlagged);
+    await page.addInitScript(failRequestsWhileFlagged);
     await page.goto(ctx.url("/issues?issue=NOPE-99"));
     const missing = await page
       .waitFor(`(${sheetText}).includes("No issue named NOPE-99")`, 10_000)
@@ -94,6 +101,8 @@ const issueSheet: Scenario = {
     await page.waitFor(`(${sheetText}).includes("Second in review")`, 5_000);
     const sheetsDuringSwap = await page.count(SHEET);
     check("Switching issues keeps one sheet", sheetsDuringSwap === 1, { sheetsDuringSwap });
+    const cardFocus = await waitTrue(page.waitFor(activeInSheet, 3_000));
+    check("Clicking a card while the sheet is open moves focus into it", cardFocus);
     const backToFirst = await page.pick("[data-issue-card]", { text: "First in review" });
     if (backToFirst !== null) await page.click(backToFirst);
     const draftKept = await page
@@ -122,6 +131,38 @@ const issueSheet: Scenario = {
       return rect.top >= 0 && rect.bottom <= window.innerHeight;
     })()`);
     check("The new comment scrolls into view", commentVisible === true);
+
+    await page.focus(COMMENT);
+    await page.press("ArrowUp");
+    await Bun.sleep(200);
+    const recalled = String(await page.eval(commentText));
+    const history = String(await page.eval(`localStorage.getItem(${js(HISTORY_KEY)}) ?? ""`));
+    check(
+      "Comments stay out of the thread prompt history",
+      !recalled.includes("Draft for SH-1") && !history.includes("Draft for SH-1"),
+      { recalled },
+    );
+
+    await page.eval(`sessionStorage.setItem(${js(FAIL_COMMENT_KEY)}, "1")`);
+    await page.type("Unsent for SH-1");
+    await page.press("Enter");
+    const secondAgain = await page.pick("[data-issue-card]", { text: "Second in review" });
+    if (secondAgain !== null) await page.click(secondAgain);
+    await page.waitFor(`(${sheetText}).includes("Second in review")`, 5_000);
+    await Bun.sleep(1_200);
+    const leaked = String(await page.eval(commentText));
+    check(
+      "A comment that fails after switching stays out of the other issue's box",
+      !leaked.includes("Unsent for SH-1"),
+      { leaked },
+    );
+    await page.eval(`sessionStorage.removeItem(${js(FAIL_COMMENT_KEY)})`);
+    const firstAgain = await page.pick("[data-issue-card]", { text: "First in review" });
+    if (firstAgain !== null) await page.click(firstAgain);
+    const restored = await waitTrue(
+      page.waitFor(`(${commentText}).includes("Unsent for SH-1")`, 5_000),
+    );
+    check("The failed comment returns to its own issue's draft", restored);
 
     const edit = await page.pick(`${SHEET} [aria-label="Edit description"]`);
     if (edit !== null) await page.click(edit);
@@ -172,6 +213,19 @@ const issueSheet: Scenario = {
       .then(() => true)
       .catch(() => false);
     check("A shared key opens the issue that was clicked", rightDup);
+
+    const titleButton = await page.pick(`${SHEET} h2 button`);
+    if (titleButton !== null) await page.click(titleButton);
+    await page.waitForSelector(`${SHEET} textarea[aria-label="Title"]`, 3_000);
+    await page.press("Escape");
+    await Bun.sleep(200);
+    const leftEditor = await page.eval(
+      `${activeInSheet} && document.querySelector(${js(`${SHEET} textarea[aria-label="Title"]`)}) === null`,
+    );
+    check("Escape leaves the title editor and keeps focus in the sheet", leftEditor === true);
+    await page.press("Escape");
+    const closedByLadder = await waitTrue(page.waitForGone(SHEET, 4_000));
+    check("A second Escape closes the sheet", closedByLadder);
 
     await page.goto(ctx.url("/issues?issue=SH-3"));
     await page.waitFor(`(${sheetText}).includes("Owned by Harbor")`, 10_000);

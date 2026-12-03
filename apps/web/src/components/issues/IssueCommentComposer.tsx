@@ -57,6 +57,7 @@ export function IssueCommentComposer({
           sendLabel="Send comment"
           slash={null}
           compact
+          history={false}
           filesRoot={filesRoot}
           screenFiles={screenCommentFiles}
           onSubmit={async ({ prompt, attachments }) => {

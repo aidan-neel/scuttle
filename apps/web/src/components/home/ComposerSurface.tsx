@@ -43,6 +43,7 @@ import {
   $replaceEmbedWithText,
   $replaceRangeWithEmbed,
   $replaceRangeWithText,
+  $readDraftText,
   $readSnapshot,
   $setComposerPlainText,
   COMPOSER_HISTORY_TAG,
@@ -66,7 +67,7 @@ import {
   reconcileTrackedBlobUrls,
   serializeComposerSegments,
 } from "./composerEmbeds.ts";
-import { deleteComposerDraft } from "./composerDrafts.ts";
+import { deleteComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
 import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.ts";
@@ -101,6 +102,7 @@ export interface ComposerSurfaceProps {
   readonly filesRoot?: string | undefined;
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
   readonly compact?: boolean;
+  readonly history?: boolean;
   readonly footer?: ReactNode;
 }
 
@@ -124,6 +126,7 @@ export function ComposerSurface({
   filesRoot,
   screenFiles,
   compact = false,
+  history = true,
   footer,
 }: ComposerSurfaceProps) {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
@@ -139,6 +142,11 @@ export function ComposerSurface({
   const planNodeRef = useRef(false);
   const snippetCountRef = useRef(0);
   const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
+  const draftKeyRef = useRef(draftKey);
+
+  useEffect(() => {
+    draftKeyRef.current = draftKey;
+  }, [draftKey]);
 
   const revokeBlobUrls = () => {
     for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
@@ -242,15 +250,16 @@ export function ComposerSurface({
     const submittedState = editor.getEditorState();
     const submittedDraft = serializeComposerSegments(editor.read($readSnapshot).segments);
     if (submittedDraft === null) return;
-    recordHistoryPrompt(submittedDraft.prompt);
+    if (history) recordHistoryPrompt(submittedDraft.prompt);
     historyRef.current = IDLE_HISTORY;
+    const submittedKey = draftKey;
     const mode = resolveSendMode(running, activeTurnDispatch, flip);
     const shouldClearImmediately = running || mode === undefined;
     const clearSubmitted = () => {
       editor.update(() => $clearComposer(), { tag: SUBMIT_CLEAR_TAG });
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
       snippetCountRef.current = 0;
-      deleteComposerDraft(draftKey);
+      deleteComposerDraft(submittedKey);
     };
     if (shouldClearImmediately) clearSubmitted();
     setSubmitting(true);
@@ -261,6 +270,12 @@ export function ComposerSurface({
         ...(mode !== undefined ? { mode } : {}),
       });
       if (outcome?.kind === "failed") {
+        if (draftKeyRef.current !== submittedKey) {
+          if (shouldClearImmediately) {
+            saveComposerDraft(submittedKey, submittedState.read($readDraftText, { editor }));
+          }
+          return;
+        }
         if (
           shouldClearImmediately &&
           serializeComposerSegments(editor.read($readSnapshot).segments) === null
@@ -269,7 +284,10 @@ export function ComposerSurface({
         }
         return;
       }
-      if (!shouldClearImmediately) clearSubmitted();
+      if (!shouldClearImmediately) {
+        if (draftKeyRef.current === submittedKey) clearSubmitted();
+        else deleteComposerDraft(submittedKey);
+      }
       reconcileTrackedBlobUrls(blobUrlsRef.current, editor.read($readSnapshot).embeds);
     };
     void run().finally(() => setSubmitting(false));
@@ -280,7 +298,7 @@ export function ComposerSurface({
     if (palette.handleKeyDown(event)) return true;
     const editor = editorRef.current;
     const stepped =
-      editor && palette.content === null
+      editor && history && palette.content === null
         ? stepComposerHistory(editor, event, historyRef.current)
         : null;
     if (stepped !== null) {
