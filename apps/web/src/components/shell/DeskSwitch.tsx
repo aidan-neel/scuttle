@@ -99,9 +99,7 @@ export function ReviewDeskPanel() {
         tabIndex={0}
         className="rounded-row outline-none focus-visible:shadow-focus"
       >
-        <h2 className="flex h-8 items-center px-2 text-button font-medium text-fg-secondary">
-          Coming soon
-        </h2>
+        <h2 className="flex h-8 items-center px-2 text-button font-medium text-fg">Coming soon</h2>
         <p className="px-2 py-2 text-label text-pretty text-fg-muted">
           Pull requests, reviews, and guidelines will live here.
         </p>
