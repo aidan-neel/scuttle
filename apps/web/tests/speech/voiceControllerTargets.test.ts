@@ -132,7 +132,11 @@ describe("a dictation stays with the composer where it started", () => {
   });
 
   test("copies the transcript instead of claiming a draft when the draft could not be saved", async () => {
-    const { controller, mount, copied } = rig(async () => "hello", async () => undefined, false);
+    const { controller, mount, copied } = rig(
+      async () => "hello",
+      async () => undefined,
+      false,
+    );
     const unmountA = mount(A);
     await controller.start("inline", A);
     unmountA();

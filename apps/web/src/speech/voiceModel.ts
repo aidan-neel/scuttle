@@ -278,7 +278,9 @@ export type CopyReason =
 export const copiedNotice = (reason: CopyReason, copied: boolean): VoiceNotice => {
   if (reason.kind === "no-composer") {
     return plainNotice(
-      copied ? "No composer open. Transcript copied to clipboard." : "No composer open to insert into.",
+      copied
+        ? "No composer open. Transcript copied to clipboard."
+        : "No composer open to insert into.",
     );
   }
   const outcome = copied
