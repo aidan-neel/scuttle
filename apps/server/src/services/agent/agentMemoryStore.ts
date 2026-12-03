@@ -220,7 +220,7 @@ export const findMemoryCandidates = (
 ): ReadonlyArray<MemoryCandidate> => {
   if (tokens.length === 0) return [];
   const terms = tokens.map((token) => ({
-    isLong: token.length >= LONG_TOKEN_LENGTH,
+    token,
     match: token.length >= prefixLength ? `"${token}"*` : `"${token}"`,
   }));
   try {
@@ -230,12 +230,13 @@ export const findMemoryCandidates = (
     const matched = new Map<string, number>();
     const longTitleHits = new Set<string>();
     // One query per token, so that coverage is stemmed the same way the index is.
-    for (const { isLong, match } of terms) {
+    for (const { token, match } of terms) {
       for (const { id } of matchingIds.all(agentId, match)) {
         matched.set(id, (matched.get(id) ?? 0) + 1);
       }
-      if (!isLong) continue;
-      for (const { id } of matchingIds.all(agentId, `title : ${match}`)) longTitleHits.add(id);
+      if (token.length < LONG_TOKEN_LENGTH) continue;
+      // Whole words only: the stem of "passing" is a prefix of "password".
+      for (const { id } of matchingIds.all(agentId, `title : "${token}"`)) longTitleHits.add(id);
     }
     return db
       .query<MemoryRow & { readonly rank: number }, [string, string]>(

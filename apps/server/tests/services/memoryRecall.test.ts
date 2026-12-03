@@ -71,6 +71,14 @@ describe("memory recall", () => {
     expect(recall("Explain our kubernetes situation tomorrow")).toEqual([named.id]);
   });
 
+  it.each([
+    ["Password hashing", "I'm passing props down to the sidebar"],
+    ["Admin API port", "I'm adding a new settings page"],
+  ])("does not accept %s for a word whose stem only starts it", (title, message) => {
+    memories.add(title, "Keep it safe.");
+    expect(recall(message)).toEqual([]);
+  });
+
   it("never returns a superseded memory", () => {
     const old = memories.add("Release process", "Deploys use blue-green rollouts.");
     updateMemoryRow(memories.db, { ...old, supersededAt: new Date().toISOString() });
