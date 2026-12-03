@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import { type AgentDelegation, isMultiSeatRole } from "@scuttle/contracts";
@@ -141,19 +142,17 @@ export const makeDelegateTaskHandlers = (deps: {
     return {
       delegationId: delegation.id,
       childThreadId: delegation.childThreadId,
-      ...(delegation.key !== undefined ? { key: delegation.key } : {}),
+      ...omitUndefined({ key: delegation.key }),
       status: delegation.status,
       title: delegation.title,
       link: formatDelegationLink(delegation),
       providerId: delegation.modelSelection.providerId,
       model: delegation.modelSelection.model,
-      ...(delegation.modelSelection.effort ? { effort: delegation.modelSelection.effort } : {}),
+      ...omitUndefined({ effort: delegation.modelSelection.effort }),
       modelSource,
-      ...(delegation.modelSelection.helperModels
-        ? { helperModels: delegation.modelSelection.helperModels }
-        : {}),
+      ...omitUndefined({ helperModels: delegation.modelSelection.helperModels }),
       ...threadLocation(db, delegation.childThreadId),
-      ...(issue ? { issue } : {}),
+      ...omitUndefined({ issue }),
       ...(warnings.length > 0 ? { warnings } : {}),
     };
   };
@@ -166,11 +165,13 @@ export const makeDelegateTaskHandlers = (deps: {
         kind: input.kind ?? "task",
         title: input.title,
         brief: input.brief,
-        ...(input.runtime ? { runtime: input.runtime } : {}),
-        ...(input.branch ? { branch: input.branch } : {}),
-        ...(input.headBranch ? { headBranch: input.headBranch } : {}),
-        ...(input.shareWorktreeWith ? { shareWorktreeWith: input.shareWorktreeWith } : {}),
-        ...(input.helperModels ? { helperModels: input.helperModels } : {}),
+        ...omitUndefined({
+          runtime: input.runtime,
+          branch: input.branch || undefined,
+          headBranch: input.headBranch || undefined,
+          shareWorktreeWith: input.shareWorktreeWith || undefined,
+          helperModels: input.helperModels,
+        }),
         ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
       },
     } as const;
@@ -245,7 +246,7 @@ export const makeDelegateTaskHandlers = (deps: {
           ...task,
           role: input.role,
           seats: choice.seats,
-          ...(input.effort ? { effort: input.effort } : {}),
+          ...omitUndefined({ effort: input.effort }),
         },
         {
           callerProviderKind: readCallerProviderKind(db, ctx) ?? null,

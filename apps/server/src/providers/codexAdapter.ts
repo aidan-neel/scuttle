@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type { ProviderModel, ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
@@ -108,8 +109,7 @@ const requestCodexApproval = async (
         method === "item/commandExecution/requestApproval"
           ? "Approve command execution"
           : "Approve file changes",
-      ...(reason !== undefined ? { description: reason } : {}),
-      ...(command !== undefined ? { command } : {}),
+      ...omitUndefined({ description: reason, command }),
       options: [
         { id: "accept", label: "Approve once" },
         { id: "acceptForSession", label: "Approve for session" },
@@ -140,7 +140,7 @@ const requestCodexUserInput = async (
       requestId,
       approvalKind: "question",
       title: first?.header ?? "Codex needs your input",
-      ...(first?.question !== undefined ? { description: first.question } : {}),
+      ...omitUndefined({ description: first?.question }),
       options:
         first && first.options.length > 0 ? first.options : [{ id: "Continue", label: "Continue" }],
       ...(questions.length > 0 ? { questions } : {}),
@@ -347,7 +347,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       threadId: providerThreadId,
       input: buildCodexTurnInput(turnPrompt, input.resolvedAttachments),
       model: input.model,
-      ...(input.effort ? { effort: input.effort } : {}),
+      ...omitUndefined({ effort: input.effort }),
       cwd: input.cwd,
     });
     activeTurnId = turnIdOf(turnStarted) ?? activeTurnId;
@@ -385,10 +385,12 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     streamedAssistant.length === 0 && !input.signal.aborted ? latestCommentary : undefined;
   const finalText = finalAssistantText ?? commentaryReply;
   return {
-    ...(finalText ? { finalText } : {}),
-    ...(providerThreadId ? { providerSessionId: providerThreadId } : {}),
+    ...omitUndefined({
+      finalText: finalText || undefined,
+      providerSessionId: providerThreadId || undefined,
+    }),
     ...(input.signal.aborted ? { interrupted: true } : {}),
-    ...(latestUsage ? { usage: latestUsage } : {}),
+    ...omitUndefined({ usage: latestUsage }),
     ...firstToken.result(),
   };
 };

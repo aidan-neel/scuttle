@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
   EffortLevel,
@@ -114,7 +115,7 @@ const pushModels = (
         name: asString(e.name) ?? slug,
         ...(slug === currentModel ? { isDefault: true } : {}),
         efforts: [...efforts],
-        ...(defaultEffort ? { defaultEffort } : {}),
+        ...omitUndefined({ defaultEffort }),
       });
     }
   }
@@ -453,8 +454,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
         ...(input.signal.aborted ? { interrupted: true } : {}),
-        ...(costUsd !== undefined ? { costUsd } : {}),
-        ...(usage ? { usage } : {}),
+        ...omitUndefined({ costUsd, usage }),
         ...firstToken.result(),
       };
     } finally {

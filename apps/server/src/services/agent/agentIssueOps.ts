@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -97,7 +98,7 @@ export const makeAgentIssueOps = (deps: {
       issueId: input.issueId,
       agentId: input.agentId,
       actorKind: input.actorKind,
-      ...(input.actorAgentId !== undefined ? { actorAgentId: input.actorAgentId } : {}),
+      ...omitUndefined({ actorAgentId: input.actorAgentId }),
       kind: input.kind,
       body: input.body,
       createdAt: input.createdAt,
@@ -223,14 +224,16 @@ export const makeAgentIssueOps = (deps: {
       assignee: nextAssignee,
       createdBy: existing.createdBy,
       labels: input.labels ? [...input.labels] : existing.labels,
-      ...(nextDueDate !== undefined ? { dueDate: nextDueDate } : {}),
-      ...(existing.attachments !== undefined ? { attachments: existing.attachments } : {}),
-      ...(nextRelated !== undefined ? { relatedIssueId: nextRelated } : {}),
-      ...(existing.commentCount !== undefined ? { commentCount: existing.commentCount } : {}),
-      ...(nextExternal !== undefined ? { externalUrl: nextExternal } : {}),
-      ...(nextThread !== undefined ? { assignedThreadId: nextThread } : {}),
-      ...(nextPrNum !== undefined ? { prNumber: nextPrNum } : {}),
-      ...(nextPrUrl !== undefined ? { prUrl: nextPrUrl } : {}),
+      ...omitUndefined({
+        dueDate: nextDueDate,
+        attachments: existing.attachments,
+        relatedIssueId: nextRelated,
+        commentCount: existing.commentCount,
+        externalUrl: nextExternal,
+        assignedThreadId: nextThread,
+        prNumber: nextPrNum,
+        prUrl: nextPrUrl,
+      }),
       createdAt: existing.createdAt,
       updatedAt: now,
     };

@@ -88,7 +88,7 @@ export class AcpRegistryError extends Schema.TaggedError<AcpRegistryError>()("Ac
 
 type AcpRegistryPlatformTarget = `${"darwin" | "linux" | "windows"}-${"aarch64" | "x86_64"}`;
 type AcpRegistryDistributionKind = "binary" | "npx" | "uvx";
-type AcpRegistryDistributionPreference = "auto" | AcpRegistryDistributionKind;
+export type AcpRegistryDistributionPreference = "auto" | AcpRegistryDistributionKind;
 interface ResolvedDistribution {
   readonly kind: AcpRegistryDistributionKind;
   readonly args: ReadonlyArray<string>;

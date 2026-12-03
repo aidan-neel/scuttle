@@ -1,3 +1,5 @@
+import { omitUndefined } from "@scuttle/shared/object";
+
 interface StdioBridgeOptions {
   readonly endpoint: string;
   readonly authorization?: string;
@@ -61,8 +63,10 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
     ...options.extraHeaders,
     ...(options.authorization ? { authorization: options.authorization } : {}),
     ...(includeContentType ? { "content-type": "application/json" } : {}),
-    ...(sessionId !== null ? { "mcp-session-id": sessionId } : {}),
-    ...(protocolVersion !== null ? { "mcp-protocol-version": protocolVersion } : {}),
+    ...omitUndefined({
+      "mcp-session-id": sessionId ?? undefined,
+      "mcp-protocol-version": protocolVersion ?? undefined,
+    }),
   });
 
   const forwardLine = async (line: string, messageId: unknown): Promise<void> => {
@@ -169,8 +173,7 @@ if (import.meta.main) {
   }
   await runStdioBridge({
     endpoint,
-    ...(authorization ? { authorization } : {}),
-    ...(extraHeaders ? { extraHeaders } : {}),
+    ...omitUndefined({ authorization: authorization || undefined, extraHeaders }),
     input: process.stdin,
     output: process.stdout,
   });

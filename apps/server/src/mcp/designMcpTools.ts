@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { summarizeTree } from "../services/design/designHtmlOps.ts";
@@ -93,7 +94,7 @@ export const dispatchDesignMcpTool = async (
         tokens: detail.tokens,
         artboards: detail.artboards.map(({ html: _h, css: _c, ...meta }) => meta),
         openCommentCount,
-        ...(detail.selection ? { selection: detail.selection } : {}),
+        ...omitUndefined({ selection: detail.selection }),
       };
     }
     case "scuttle_design_create_page": {
@@ -168,8 +169,7 @@ export const dispatchDesignMcpTool = async (
         formatScreenshotMcpResult(
           await run(
             service.getScreenshot(artboardId, {
-              ...(nodeId ? { nodeId } : {}),
-              ...(scale !== undefined ? { scale } : {}),
+              ...omitUndefined({ nodeId: nodeId || undefined, scale }),
             }),
           ),
         ),
@@ -178,9 +178,7 @@ export const dispatchDesignMcpTool = async (
       return await owned(ExportArgs, ({ artboardId, nodeId, scale, saveDir }) =>
         run(
           service.exportArtboard(artboardId, {
-            ...(nodeId ? { nodeId } : {}),
-            ...(scale !== undefined ? { scale } : {}),
-            ...(saveDir ? { saveDir } : {}),
+            ...omitUndefined({ nodeId: nodeId || undefined, scale, saveDir: saveDir || undefined }),
           }),
         ),
       );
@@ -190,10 +188,12 @@ export const dispatchDesignMcpTool = async (
         ({ artboardId, nodeId, format, includeNodeIds, componentName }) =>
           run(
             service.getJsx(artboardId, {
-              ...(nodeId ? { nodeId } : {}),
-              ...(format ? { format } : {}),
-              ...(includeNodeIds !== undefined ? { includeNodeIds } : {}),
-              ...(componentName ? { componentName } : {}),
+              ...omitUndefined({
+                nodeId: nodeId || undefined,
+                format,
+                includeNodeIds,
+                componentName: componentName || undefined,
+              }),
             }),
           ),
       );

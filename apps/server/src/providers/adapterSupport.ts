@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ProviderConfig,
   ProviderKind,
@@ -31,10 +32,12 @@ export const buildProviderRuntime = (
     instanceId: config.id,
     kind,
     dataDir: dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir,
-    ...(config.homePath ? { homePath: config.homePath } : {}),
-    ...(config.shadowHomePath ? { shadowHomePath: config.shadowHomePath } : {}),
-    ...(config.env ? { env: config.env } : {}),
-    ...(config.authMethod ? { authMethod: config.authMethod } : {}),
+    ...omitUndefined({
+      homePath: config.homePath || undefined,
+      shadowHomePath: config.shadowHomePath || undefined,
+      env: config.env,
+      authMethod: config.authMethod,
+    }),
   });
 
 export const startProbe = (

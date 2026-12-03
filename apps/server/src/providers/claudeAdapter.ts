@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import {
@@ -369,8 +370,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     const exitCode = await proc.exited;
     if (input.signal.aborted) {
       return {
-        ...(providerSessionId ? { providerSessionId } : {}),
-        ...(turnTotals ? { turnTotals } : {}),
+        ...omitUndefined({ providerSessionId: providerSessionId || undefined, turnTotals }),
         interrupted: true,
       };
     }
@@ -382,12 +382,12 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     }
 
     return {
-      ...(finalResultText ? { finalText: finalResultText } : {}),
-      ...(providerSessionId ? { providerSessionId } : {}),
+      ...omitUndefined({
+        finalText: finalResultText || undefined,
+        providerSessionId: providerSessionId || undefined,
+      }),
       ...(sessionCostUsd !== undefined && sessionCostUsd > 0 ? { sessionCostUsd } : {}),
-      ...(turnUsage ? { usage: turnUsage } : {}),
-      ...(turnTotals ? { turnTotals } : {}),
-      ...(sessionModelCosts ? { sessionModelCosts } : {}),
+      ...omitUndefined({ usage: turnUsage, turnTotals, sessionModelCosts }),
       ...firstToken.result(),
     };
   } finally {

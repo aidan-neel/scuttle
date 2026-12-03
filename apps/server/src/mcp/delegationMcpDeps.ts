@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type * as C from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
@@ -146,8 +147,10 @@ export const makeDelegationMcpHandlers = (deps: {
       link: formatThreadLink(delegation?.key ?? title ?? "Subagent", childThreadId),
       model: selection?.model,
       providerId: selection?.providerId,
-      ...(selection?.effort ? { effort: selection.effort } : {}),
-      ...(selection?.helperModels ? { helperModels: selection.helperModels } : {}),
+      ...omitUndefined({
+        effort: selection?.effort || undefined,
+        helperModels: selection?.helperModels,
+      }),
       summary,
       ...(summary === null
         ? {
@@ -169,7 +172,7 @@ export const makeDelegationMcpHandlers = (deps: {
         : {}),
       ...(detail?.turns[0] ? { startedAt: detail.turns[0].startedAt } : {}),
       ...(turn ? { runStartedAt: turn.startedAt } : {}),
-      ...(issue ? { issue } : {}),
+      ...omitUndefined({ issue }),
       ...threadLocation(db, childThreadId),
       telemetry:
         workerRunning && turn

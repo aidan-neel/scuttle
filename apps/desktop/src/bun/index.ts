@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
@@ -80,8 +81,7 @@ const startEmbeddedServer = async (options: {
     dbPath: options.dbPath,
     seedCwdProject: false,
     astackModelsPath: defaultAstackModelsPath(),
-    ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
-    ...(options.skillsRoot !== undefined ? { skillsRoot: options.skillsRoot } : {}),
+    ...omitUndefined({ webDistDir: options.webDistDir, skillsRoot: options.skillsRoot }),
   };
   if (preferredPort === 0) {
     return startScuttleServer({ ...baseOverrides, port: 0 });
