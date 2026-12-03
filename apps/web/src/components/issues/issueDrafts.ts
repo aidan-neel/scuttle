@@ -51,7 +51,7 @@ export const createDraftStore = (limit = 50): DraftStore => {
 
 export const descriptionDrafts = createDraftStore();
 
-export const decideTitleCommit = (draft: string, current: string): string | null => {
+export const decideTitleCommit = (draft: string, base: string, current: string): string | null => {
   const trimmed = draft.trim();
-  return trimmed.length === 0 || trimmed === current ? null : trimmed;
+  return trimmed.length === 0 || trimmed === base || trimmed === current ? null : trimmed;
 };

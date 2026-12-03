@@ -63,12 +63,16 @@ describe("createDraftStore", () => {
 });
 
 describe("decideTitleCommit", () => {
-  it("commits the trimmed title when it differs from the latest title", () => {
-    expect(decideTitleCommit("  New title ", "Agent renamed it")).toBe("New title");
+  it("commits the trimmed title when the user changed it", () => {
+    expect(decideTitleCommit("  New title ", "Old title", "Agent renamed it")).toBe("New title");
   });
 
   it("skips an empty or unchanged title", () => {
-    expect(decideTitleCommit("   ", "Title")).toBeNull();
-    expect(decideTitleCommit("Agent renamed it", "Agent renamed it")).toBeNull();
+    expect(decideTitleCommit("   ", "Title", "Title")).toBeNull();
+    expect(decideTitleCommit("Agent renamed it", "Old title", "Agent renamed it")).toBeNull();
+  });
+
+  it("keeps an agent's rename when the user leaves the editor without typing", () => {
+    expect(decideTitleCommit("Old title", "Old title", "Agent renamed it")).toBeNull();
   });
 });

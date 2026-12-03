@@ -1,5 +1,6 @@
 import type { AgentIssue } from "@scuttle/contracts";
-import { type SyntheticEvent, useState } from "react";
+import { type SyntheticEvent, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -30,6 +31,7 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
   const [draftIssueId, setDraftIssueId] = useState(issue.id);
   const [reviewing, setReviewing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const viewRef = useRef<HTMLElement | null>(null);
 
   if (draftIssueId !== issue.id) {
     setDraftIssueId(issue.id);
@@ -41,6 +43,11 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
     setDraftState(next);
     if (next === undefined) descriptionDrafts.delete(issue.id);
     else descriptionDrafts.set(issue.id, next);
+  };
+
+  const cancel = () => {
+    flushSync(() => setDraft(undefined));
+    viewRef.current?.focus();
   };
 
   const save = async (next: TextDraft) => {
@@ -57,6 +64,9 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
     const empty = issue.description.trim().length === 0;
     return empty ? (
       <button
+        ref={(node) => {
+          viewRef.current = node;
+        }}
         type="button"
         onClick={() => setDraft(startDraft(issue.description))}
         className="block w-full cursor-text rounded-control px-0 py-1 text-left text-body text-fg-muted outline-none transition-colors hover:text-fg-secondary focus-visible:shadow-focus"
@@ -65,6 +75,9 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
       </button>
     ) : (
       <div
+        ref={(node) => {
+          viewRef.current = node;
+        }}
         role="button"
         tabIndex={0}
         aria-label="Edit description"
@@ -141,7 +154,7 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
           if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            setDraft(undefined);
+            cancel();
           }
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -152,7 +165,7 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
         className="block w-full resize-y rounded-control bg-panel px-3 py-2 text-body leading-[1.55] text-fg shadow-raised outline-none placeholder:text-fg-muted focus-visible:shadow-focus"
       />
       <div className="flex items-center justify-end gap-1.5">
-        <Button variant="ghost" size="md" onClick={() => setDraft(undefined)}>
+        <Button variant="ghost" size="md" onClick={cancel}>
           Cancel
         </Button>
         <Button

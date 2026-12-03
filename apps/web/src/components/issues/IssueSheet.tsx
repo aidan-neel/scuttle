@@ -86,9 +86,12 @@ export function IssueSheet({
   const position = issue ? columnPosition(issue, column) : null;
   const owner = issue ? agents.find((agent) => agent.id === issue.agentId) : undefined;
 
+  const issueId = issue?.id;
   useEffect(() => {
-    sheetRef.current?.focus({ preventScroll: true });
-  }, []);
+    const sheet = sheetRef.current;
+    if (sheet === null || sheet.contains(document.activeElement)) return;
+    sheet.focus({ preventScroll: true });
+  }, [issueId]);
 
   const step = (direction: "previous" | "next") => {
     const target = position?.[direction];
