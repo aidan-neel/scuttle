@@ -5,7 +5,7 @@ export interface ToolActivityPresentation {
   readonly activityKind: ActivityKind;
   readonly activeLabel: string;
   readonly label: string;
-  readonly detail?: string;
+  readonly detail?: string | undefined;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
@@ -63,6 +63,37 @@ const extractQuery = (input: Record<string, unknown> | undefined): string | unde
   );
 };
 
+const COMMAND_TOOLS = new Set([
+  "bash",
+  "shell",
+  "run_command",
+  "command_execution",
+  "execute",
+  "terminal",
+]);
+const READ_TOOLS = new Set(["read", "read_file", "view_file", "cat"]);
+const EDIT_TOOLS = new Set([
+  "edit",
+  "write",
+  "edit_file",
+  "write_file",
+  "multiedit",
+  "notebookedit",
+  "file_change",
+  "apply_patch",
+]);
+const SEARCH_TOOLS = new Set([
+  "grep",
+  "glob",
+  "search",
+  "websearch",
+  "web_search",
+  "search_web",
+  "find_by_name",
+  "grep_search",
+]);
+const FETCH_TOOLS = new Set(["webfetch", "fetch"]);
+
 export const presentToolActivity = (
   rawName: string,
   rawInput: unknown,
@@ -72,14 +103,7 @@ export const presentToolActivity = (
   const name = rawName.trim().toLowerCase();
   const description = asString(input?.description) ?? asString(input?.toolSummary);
 
-  if (
-    name === "bash" ||
-    name === "shell" ||
-    name === "run_command" ||
-    name === "command_execution" ||
-    name === "execute" ||
-    name === "terminal"
-  ) {
+  if (COMMAND_TOOLS.has(name)) {
     const command = extractCommand(input);
     const active = description ? truncate(description) : "Running a script";
     const done = description
@@ -89,31 +113,22 @@ export const presentToolActivity = (
       activityKind: "command",
       activeLabel: active,
       label: done,
-      ...(command ? { detail: command } : {}),
+      detail: command,
     };
   }
 
-  if (name === "read" || name === "read_file" || name === "view_file" || name === "cat") {
+  if (READ_TOOLS.has(name)) {
     const filePath = extractFilePath(input);
     const target = filePath ? shortPath(filePath) : "a file";
     return {
       activityKind: "file",
       activeLabel: `Reading ${target}`,
       label: `Read ${target}`,
-      ...(filePath ? { detail: filePath } : {}),
+      detail: filePath,
     };
   }
 
-  if (
-    name === "edit" ||
-    name === "write" ||
-    name === "edit_file" ||
-    name === "write_file" ||
-    name === "multiedit" ||
-    name === "notebookedit" ||
-    name === "file_change" ||
-    name === "apply_patch"
-  ) {
+  if (EDIT_TOOLS.has(name)) {
     const filePath = extractFilePath(input);
     const target = filePath ? shortPath(filePath) : "files";
     const verb = name.includes("write") ? ["Writing", "Wrote"] : ["Editing", "Edited"];
@@ -121,20 +136,11 @@ export const presentToolActivity = (
       activityKind: "file",
       activeLabel: `${verb[0]} ${target}`,
       label: `${verb[1]} ${target}`,
-      ...(filePath ? { detail: filePath } : {}),
+      detail: filePath,
     };
   }
 
-  if (
-    name === "grep" ||
-    name === "glob" ||
-    name === "search" ||
-    name === "websearch" ||
-    name === "web_search" ||
-    name === "search_web" ||
-    name === "find_by_name" ||
-    name === "grep_search"
-  ) {
+  if (SEARCH_TOOLS.has(name)) {
     const query = extractQuery(input);
     const isWeb = name.includes("web");
     const target = query ? `"${truncate(query, 44)}"` : isWeb ? "the web" : "the codebase";
@@ -142,18 +148,18 @@ export const presentToolActivity = (
       activityKind: "search",
       activeLabel: `Searching ${target}`,
       label: `Searched ${target}`,
-      ...(query ? { detail: query } : {}),
+      detail: query,
     };
   }
 
-  if (name === "webfetch" || name === "fetch") {
+  if (FETCH_TOOLS.has(name)) {
     const url = asString(input?.url);
     const host = url ? NodePath.basename(url.replace(/\/+$/, "")) : "page";
     return {
       activityKind: "search",
       activeLabel: `Fetching ${truncate(host, 40)}`,
       label: `Fetched ${truncate(host, 40)}`,
-      ...(url ? { detail: url } : {}),
+      detail: url,
     };
   }
 
@@ -163,7 +169,7 @@ export const presentToolActivity = (
       activityKind: "tool",
       activeLabel: clean,
       label: clean,
-      ...(description && description !== clean ? { detail: description } : {}),
+      detail: description !== clean ? description : undefined,
     };
   }
 
@@ -176,6 +182,6 @@ export const presentToolActivity = (
     activityKind: "tool",
     activeLabel: `Running ${display}`,
     label: `Ran ${display}`,
-    ...(description ? { detail: description } : {}),
+    detail: description,
   };
 };

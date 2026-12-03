@@ -61,11 +61,11 @@ interface MediaMcpServices {
 
 const sendImage = async (
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   services: MediaMcpServices,
 ) => {
   const input = Schema.decodeUnknownSync(SendImageArgs)(args);
-  const path = NodePath.resolve(services.threadCwd(ctx.threadId), input.path);
+  const path = NodePath.resolve(services.threadCwd(session.threadId), input.path);
   const caption = input.caption?.trim() ?? "";
   const uploaded = await Effect.runPromise(
     readLocalImage(path).pipe(
@@ -76,7 +76,7 @@ const sendImage = async (
   );
   const { id, name, mimeType, sizeBytes, url } = uploaded;
   const captionField = caption.length > 0 ? { caption } : {};
-  const attached = await services.attachToRunningTurn(ctx.threadId, {
+  const attached = await services.attachToRunningTurn(session.threadId, {
     id,
     name,
     mimeType,
@@ -100,12 +100,12 @@ const sendImage = async (
 export const dispatchMediaMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   services: MediaMcpServices,
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_send_image":
-      return await sendImage(args, ctx, services);
+      return await sendImage(args, session, services);
     default:
       throw new Error(`Unknown media MCP tool: ${name}`);
   }

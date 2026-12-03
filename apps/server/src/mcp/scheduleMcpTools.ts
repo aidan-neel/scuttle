@@ -1,11 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import {
-  EffortLevel,
-  ModelSelection,
-  ProviderKind,
-  type ScheduledTask,
-  ThreadRuntime,
-} from "@scuttle/contracts";
+import { EffortLevel, ModelSelection, ProviderKind, ThreadRuntime } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -184,7 +178,8 @@ export const SCHEDULE_MCP_TOOL_NAMES = SCHEDULE_MCP_TOOLS.map((tool) => tool.nam
 
 const assertTaskTarget = (
   guard: AntigravityGuard,
-  task: Pick<ScheduledTask, "threadId"> & {
+  task: {
+    readonly threadId?: ThreadId | undefined;
     readonly modelSelection?: ModelSelection | null | undefined;
   },
   actionLabel: string,
@@ -196,7 +191,7 @@ const assertTaskTarget = (
 export const dispatchScheduleMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: ScheduledTaskServiceShape,
   guard: AntigravityGuard,
 ): Promise<unknown> => {
@@ -206,17 +201,13 @@ export const dispatchScheduleMcpTool = async (
       const threadId = parsed.threadId
         ? ThreadId.make(parsed.threadId)
         : parsed.useCurrentThread
-          ? ThreadId.make(ctx.threadId)
+          ? ThreadId.make(session.threadId)
           : undefined;
       const modelSelection = parsed.modelSelection && toModelSelection(parsed.modelSelection);
-      assertTaskTarget(
-        guard,
-        { ...(threadId ? { threadId } : {}), modelSelection },
-        "scheduling a task",
-      );
+      assertTaskTarget(guard, { threadId, modelSelection }, "scheduling a task");
       return await Effect.runPromise(
         service.create({
-          projectId: ProjectId.make(parsed.projectId ?? ctx.projectId),
+          projectId: ProjectId.make(parsed.projectId ?? session.projectId),
           ...(threadId ? { threadId } : {}),
           name: parsed.name,
           prompt: parsed.prompt,
@@ -238,7 +229,7 @@ export const dispatchScheduleMcpTool = async (
       const parsed = Schema.decodeUnknownSync(ListScheduledTasksArgsSchema)(args);
       const projectId = parsed.allProjects
         ? undefined
-        : ProjectId.make(parsed.projectId ?? ctx.projectId);
+        : ProjectId.make(parsed.projectId ?? session.projectId);
       const tasks = await Effect.runPromise(service.list(projectId));
       return { projectId: projectId ?? null, tasks };
     }

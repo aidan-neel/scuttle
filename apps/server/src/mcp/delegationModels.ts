@@ -10,19 +10,19 @@ import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { Seat } from "../services/agent/agentSeatOps.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
 
-const resolveContext = (db: Database, ctx: McpSessionContext) => {
-  const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
+const resolveContext = (db: Database, session: McpSessionContext) => {
+  const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
   return {
     agent: agentId ? readAgentById(db, agentId) : null,
     tiers: C.resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
-      projectId: ctx.projectId,
+      projectId: session.projectId,
       ...(agentId ? { agentId } : {}),
     }),
   };
 };
 
-export const describeRoleModels = (db: Database, ctx: McpSessionContext) => {
-  const { agent, tiers } = resolveContext(db, ctx);
+export const describeRoleModels = (db: Database, session: McpSessionContext) => {
+  const { agent, tiers } = resolveContext(db, session);
   const single = C.AgentModelRole.literals.flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
     return found ? [[role, { ...found.model, source: found.source }] as const] : [];
@@ -50,28 +50,28 @@ const snapSel = (
 
 export const pickModel = (
   db: Database,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   input: DelegateTaskMcpInput,
-  snaps: ReadonlyArray<C.ProviderSnapshot>,
+  snapshots: ReadonlyArray<C.ProviderSnapshot>,
   callerProviderKind: C.ProviderKind | undefined,
 ): { readonly selection: C.ModelSelection | undefined; readonly source: ModelSource } => {
-  const on = antigravityLast(
-    snaps.filter((p) => p.enabled),
+  const enabled = antigravityLast(
+    snapshots.filter((provider) => provider.enabled),
     callerProviderKind,
   );
   if (input.providerId || input.model) {
-    const s = input.providerId
-      ? on.find((p) => p.id === input.providerId)
-      : (on.find((p) => p.models.some((m) => m.slug === input.model)) ??
-        on.find((p) => p.id === ctx.providerId) ??
-        on[0]);
-    if (!s)
+    const provider = input.providerId
+      ? enabled.find((candidate) => candidate.id === input.providerId)
+      : (enabled.find((candidate) => candidate.models.some((m) => m.slug === input.model)) ??
+        enabled.find((candidate) => candidate.id === session.providerId) ??
+        enabled[0]);
+    if (!provider)
       throw new Error(
         input.providerId ? `Provider "${input.providerId}" unavailable.` : "No enabled provider.",
       );
-    return { selection: snapSel(s, input.model, input.effort), source: "arguments" };
+    return { selection: snapSel(provider, input.model, input.effort), source: "arguments" };
   }
-  const { agent, tiers } = resolveContext(db, ctx);
+  const { agent, tiers } = resolveContext(db, session);
   // A delegation with no role runs as "medium", so that role's model is what gets used.
   const found = resolveRoleModel(tiers, agent, input.role ?? "medium");
   if (!found) return { selection: undefined, source: "agent-default" };
@@ -89,10 +89,10 @@ interface SeatChoice {
 
 export const pickSeats = (
   db: Database,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
 ): SeatChoice => {
-  const { agent, tiers } = resolveContext(db, ctx);
+  const { agent, tiers } = resolveContext(db, session);
   const withEffort = (seat: Seat): Seat =>
     seat && input.effort ? { ...seat, effort: input.effort } : seat;
   const configured = tiers[input.role].value ?? [];

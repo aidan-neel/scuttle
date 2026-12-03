@@ -100,6 +100,49 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
     };
   });
 
+const makeClaudeStdin = (sink: Bun.FileSink) => {
+  let closed = false;
+  let turnEnded = false;
+  const pendingApprovals = new Set<(decision: ApprovalDecision) => void>();
+
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    try {
+      void sink.end();
+    } catch {}
+  };
+
+  return {
+    pendingApprovals,
+    isOpen: () => !closed && !turnEnded,
+    write: (payload: unknown): boolean => {
+      if (closed || turnEnded) return false;
+      try {
+        sink.write(`${JSON.stringify(payload)}\n`);
+        void sink.flush();
+        return true;
+      } catch {
+        closed = true;
+        return false;
+      }
+    },
+    finishTurn: () => {
+      turnEnded = true;
+      close();
+    },
+    /** Ends the turn early and denies the approvals still waiting on the user. */
+    endTurn: (reason: string) => {
+      turnEnded = true;
+      for (const resolve of pendingApprovals) {
+        resolve({ optionId: "deny", customText: reason });
+      }
+      pendingApprovals.clear();
+      close();
+    },
+  };
+};
+
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
@@ -126,50 +169,20 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       windowsHide: true,
     });
 
-    let stdinClosed = false;
-    let turnEnded = false;
-    const writeStdin = (payload: unknown): boolean => {
-      if (stdinClosed || turnEnded) return false;
-      try {
-        proc.stdin.write(`${JSON.stringify(payload)}\n`);
-        void proc.stdin.flush();
-        return true;
-      } catch {
-        stdinClosed = true;
-        return false;
-      }
-    };
-    const closeStdin = () => {
-      if (stdinClosed) return;
-      stdinClosed = true;
-      try {
-        void proc.stdin.end();
-      } catch {}
-    };
-
-    const pendingApprovalResolvers = new Set<(decision: ApprovalDecision) => void>();
-    const endTurn = (reason: string) => {
-      turnEnded = true;
-      for (const resolve of pendingApprovalResolvers) {
-        resolve({ optionId: "deny", customText: reason });
-      }
-      pendingApprovalResolvers.clear();
-      closeStdin();
-    };
-
+    const stdin = makeClaudeStdin(proc.stdin);
     const onAbort = () => {
-      endTurn("Turn interrupted.");
+      stdin.endTurn("Turn interrupted.");
       terminateProcess(proc);
     };
     if (input.signal.aborted) {
       onAbort();
     } else {
       input.signal.addEventListener("abort", onAbort, { once: true });
-      writeStdin({ type: "user", message: { role: "user", content: initialContent } });
+      stdin.write({ type: "user", message: { role: "user", content: initialContent } });
       input.registerSteer?.(async (payload) => {
-        if (stdinClosed || turnEnded || input.signal.aborted) return false;
+        if (!stdin.isOpen() || input.signal.aborted) return false;
         try {
-          return writeStdin(buildClaudeSteerMessage(payload.prompt, payload.attachments));
+          return stdin.write(buildClaudeSteerMessage(payload.prompt, payload.attachments));
         } catch {
           return false;
         }
@@ -218,21 +231,25 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       });
     };
 
+    const onTextDelta = (delta: string) => {
+      let text = delta;
+      if (text.length > 0) {
+        firstToken.mark();
+        if (textBlockBreakPending) {
+          textBlockBreakPending = false;
+          text = paragraphSeparator(streamedAssistant, text) + text;
+        }
+      }
+      streamedAssistant += text;
+      input.emit({ kind: "assistant.delta", text });
+    };
+
     const onStreamEvent = (parsed: Record<string, unknown>, inner: Record<string, unknown>) => {
       const innerType = asString(inner.type);
       if (innerType === "content_block_delta" && isObject(inner.delta)) {
         const deltaType = asString(inner.delta.type);
         if (deltaType === "text_delta" && typeof inner.delta.text === "string") {
-          let text = inner.delta.text;
-          if (text.length > 0) {
-            firstToken.mark();
-            if (textBlockBreakPending) {
-              textBlockBreakPending = false;
-              text = paragraphSeparator(streamedAssistant, text) + text;
-            }
-          }
-          streamedAssistant += text;
-          input.emit({ kind: "assistant.delta", text });
+          onTextDelta(inner.delta.text);
         } else if (deltaType === "thinking_delta" && typeof inner.delta.thinking === "string") {
           if (inner.delta.thinking.length > 0) firstToken.mark();
           input.emit({ kind: "thinking.delta", text: inner.delta.thinking });
@@ -305,9 +322,8 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         }
       }
 
-      turnEnded = true;
+      stdin.finishTurn();
       compaction.turnEnded();
-      closeStdin();
     };
 
     const processEvent = (parsed: Record<string, unknown>) => {
@@ -323,9 +339,9 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
             parsed,
             input,
             writeStdin: (payload) => {
-              writeStdin(payload);
+              stdin.write(payload);
             },
-            pendingResolvers: pendingApprovalResolvers,
+            pendingResolvers: stdin.pendingApprovals,
           });
           return;
         case "system":
@@ -363,7 +379,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         }
       });
     } finally {
-      endTurn("Claude process exited.");
+      stdin.endTurn("Claude process exited.");
       input.signal.removeEventListener("abort", onAbort);
     }
 

@@ -137,15 +137,15 @@ export const openAcpSession = async (
   let sessionResult: unknown = null;
   let fellBackToFresh = false;
   if (sessionId) {
-    const p = {
+    const resumeParams = {
       sessionId,
       cwd: input.cwd,
       mcpServers,
       ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
     };
     sessionResult = await rpc
-      .request("session/resume", p, 20_000)
-      .catch(() => rpc.request("session/load", p, 20_000).catch(() => null));
+      .request("session/resume", resumeParams, 20_000)
+      .catch(() => rpc.request("session/load", resumeParams, 20_000).catch(() => null));
     if (sessionResult === null) {
       sessionId = undefined;
       fellBackToFresh = true;

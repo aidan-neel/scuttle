@@ -146,43 +146,45 @@ export const mapProviderKindLabel = (raw?: string): string | undefined => {
 };
 
 export interface DesignMcpDispatchOptions {
-  readonly resolveActorLabel?: (ctx: McpSessionContext) => string | undefined;
+  readonly resolveActorLabel?: (session: McpSessionContext) => string | undefined;
 }
 
 export const resolveActorLabel = (
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   options?: DesignMcpDispatchOptions,
 ): string => {
-  const custom = options?.resolveActorLabel?.(ctx)?.trim();
+  const custom = options?.resolveActorLabel?.(session)?.trim();
   if (custom) return custom;
-  return mapProviderKindLabel(ctx.providerId) ?? "Agent";
+  return mapProviderKindLabel(session.providerId) ?? "Agent";
 };
 
-const assertFileOwnership = (file: DesignFile, ctx: McpSessionContext): void => {
-  if (file.projectId !== undefined && file.projectId !== ctx.projectId) {
+const assertFileOwnership = (file: DesignFile, session: McpSessionContext): void => {
+  if (file.projectId !== undefined && file.projectId !== session.projectId) {
     throw new Error(
-      `Access denied: design file "${file.id}" belongs to project "${file.projectId}", not "${ctx.projectId}".`,
+      `Access denied: design file "${file.id}" belongs to project "${file.projectId}", not "${session.projectId}".`,
     );
   }
 };
 
 export const resolveOwnedFile = async (
   service: DesignServiceShape,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   requestedFileId?: DesignFileId,
 ): Promise<DesignFile> => {
   if (requestedFileId) {
     const file = await runDesignEffect(service.getFileById(requestedFileId));
-    assertFileOwnership(file, ctx);
+    assertFileOwnership(file, session);
     return file;
   }
-  const files = await runDesignEffect(service.listFiles({ threadId: ThreadId.make(ctx.threadId) }));
+  const files = await runDesignEffect(
+    service.listFiles({ threadId: ThreadId.make(session.threadId) }),
+  );
   const owned = files.filter(
-    (file) => file.projectId === undefined || file.projectId === ctx.projectId,
+    (file) => file.projectId === undefined || file.projectId === session.projectId,
   );
   if (owned.length === 0) {
     throw new Error(
-      `No design file found for thread "${ctx.threadId}". Call scuttle_design_create_file first.`,
+      `No design file found for thread "${session.threadId}". Call scuttle_design_create_file first.`,
     );
   }
   return owned[0]!;
@@ -190,25 +192,25 @@ export const resolveOwnedFile = async (
 
 export const requireOwnedArtboard = async (
   service: DesignServiceShape,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   artboardId: DesignArtboardId,
 ): Promise<DesignArtboard> => {
   const artboard = await runDesignEffect(service.getArtboard(artboardId));
   const file = await runDesignEffect(service.getFileById(artboard.fileId));
-  assertFileOwnership(file, ctx);
+  assertFileOwnership(file, session);
   return artboard;
 };
 
 export const emitDesignPresence = async (
   service: DesignServiceShape,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   label: string,
   artboard: DesignArtboard,
   nodeId?: string,
 ): Promise<void> => {
   await runDesignEffect(
     service.setPresence({
-      threadId: ThreadId.make(ctx.threadId),
+      threadId: ThreadId.make(session.threadId),
       fileId: artboard.fileId,
       artboardId: artboard.id,
       ...(nodeId ? { nodeId } : {}),
@@ -242,13 +244,13 @@ export const jsonTool = (
 });
 
 export const ownedArtboardRunner =
-  (args: Record<string, unknown>, ctx: McpSessionContext, service: DesignServiceShape) =>
+  (args: Record<string, unknown>, session: McpSessionContext, service: DesignServiceShape) =>
   async <A, R>(
     schema: Schema.Decoder<A & { readonly artboardId: DesignArtboardId }>,
     fn: (parsed: A & { readonly artboardId: DesignArtboardId }) => Promise<R>,
   ): Promise<R> => {
     const parsed = Schema.decodeUnknownSync(schema)(args);
-    await requireOwnedArtboard(service, ctx, parsed.artboardId);
+    await requireOwnedArtboard(service, session, parsed.artboardId);
     return await fn(parsed);
   };
 
@@ -287,13 +289,13 @@ export const DESIGN_COMMENT_TOOL_SET = new Set(DESIGN_COMMENT_MCP_TOOLS.map((t) 
 export const dispatchDesignCommentMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: DesignServiceShape,
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_design_list_comments": {
       const parsed = Schema.decodeUnknownSync(ListCommentsArgs)(args);
-      const file = await resolveOwnedFile(service, ctx, parsed.fileId);
+      const file = await resolveOwnedFile(service, session, parsed.fileId);
       return await runDesignEffect(
         service.listComments(file.id, { includeResolved: parsed.includeResolved ?? false }),
       );
@@ -302,7 +304,7 @@ export const dispatchDesignCommentMcpTool = async (
       const parsed = Schema.decodeUnknownSync(ResolveCommentArgs)(args);
       const existing = await runDesignEffect(service.getComment(parsed.commentId));
       const file = await runDesignEffect(service.getFileById(existing.fileId));
-      assertFileOwnership(file, ctx);
+      assertFileOwnership(file, session);
       return await runDesignEffect(
         service.updateComment(parsed.commentId, { resolved: parsed.resolved ?? true }),
       );

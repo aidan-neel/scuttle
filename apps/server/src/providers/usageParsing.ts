@@ -28,6 +28,9 @@ const toTurnUsage = (counts: {
     : {}),
 });
 
+const contextWindowOf = (record: Record<string, unknown>) =>
+  asPositiveNumber(record.contextWindow) ?? asPositiveNumber(record.context_window);
+
 const extractClaudeModelContextWindow = (
   modelUsage: unknown,
   preferredModel?: string,
@@ -40,14 +43,11 @@ const extractClaudeModelContextWindow = (
       ? entries.find(([key]) => key.includes(preferredModel) || preferredModel.includes(key))?.[1]
       : undefined;
   const target = isObject(exact) ? exact : isObject(fuzzy) ? fuzzy : undefined;
-  if (target) {
-    const win = asPositiveNumber(target.contextWindow) ?? asPositiveNumber(target.context_window);
-    if (win !== undefined) return win;
-  }
+  const targetWindow = target ? contextWindowOf(target) : undefined;
+  if (targetWindow !== undefined) return targetWindow;
   for (const [, value] of entries) {
-    if (!isObject(value)) continue;
-    const win = asPositiveNumber(value.contextWindow) ?? asPositiveNumber(value.context_window);
-    if (win !== undefined) return win;
+    const contextWindow = isObject(value) ? contextWindowOf(value) : undefined;
+    if (contextWindow !== undefined) return contextWindow;
   }
   return undefined;
 };

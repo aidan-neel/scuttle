@@ -156,6 +156,34 @@ const requestCodexUserInput = async (
 const turnIdOf = (response: unknown): string | undefined =>
   isObject(response) && isObject(response.turn) ? asString(response.turn.id) : undefined;
 
+const openCodexThread = async (
+  rpc: StdioJsonRpcProcess,
+  input: HarnessTurnInput,
+  storedThreadId: string | undefined,
+): Promise<{ readonly threadId: string; readonly prompt: string }> => {
+  const sessionParams = {
+    cwd: input.cwd,
+    model: input.model,
+    approvalPolicy: mapApprovalPolicy(input.runtimeMode),
+    sandbox: mapSandbox(input.runtimeMode),
+    ...buildCodexMcpConfig(input.mcpServer, input.externalMcpServers),
+  };
+  if (storedThreadId) {
+    const resumed = await rpc
+      .request("thread/resume", { threadId: storedThreadId, ...sessionParams })
+      .catch(() => null);
+    if (isObject(resumed)) return { threadId: storedThreadId, prompt: input.prompt };
+  }
+
+  const started = await rpc.request("thread/start", sessionParams);
+  const threadId =
+    isObject(started) && isObject(started.thread) ? asString(started.thread.id) : undefined;
+  if (!threadId) throw new Error("Codex app-server did not return a thread ID.");
+  input.emit({ kind: "session", providerSessionId: threadId });
+  const prompt = storedThreadId ? (input.freshSessionPrompt ?? input.prompt) : input.prompt;
+  return { threadId, prompt };
+};
+
 const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("codex");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
@@ -318,34 +346,12 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     await rpc.request("initialize", CODEX_INITIALIZE_PARAMS);
     rpc.notify("initialized");
 
-    let turnPrompt = input.prompt;
-    const sessionParams = {
-      cwd: input.cwd,
-      model: input.model,
-      approvalPolicy: mapApprovalPolicy(input.runtimeMode),
-      sandbox: mapSandbox(input.runtimeMode),
-      ...buildCodexMcpConfig(input.mcpServer, input.externalMcpServers),
-    };
-    if (providerThreadId) {
-      const resumed = await rpc
-        .request("thread/resume", { threadId: providerThreadId, ...sessionParams })
-        .catch(() => null);
-      if (!isObject(resumed)) {
-        providerThreadId = undefined;
-        turnPrompt = input.freshSessionPrompt ?? input.prompt;
-      }
-    }
-    if (!providerThreadId) {
-      const started = await rpc.request("thread/start", sessionParams);
-      providerThreadId =
-        isObject(started) && isObject(started.thread) ? asString(started.thread.id) : undefined;
-      if (providerThreadId) input.emit({ kind: "session", providerSessionId: providerThreadId });
-    }
-    if (!providerThreadId) throw new Error("Codex app-server did not return a thread ID.");
+    const thread = await openCodexThread(rpc, input, providerThreadId);
+    providerThreadId = thread.threadId;
 
     const turnStarted = await rpc.request("turn/start", {
       threadId: providerThreadId,
-      input: buildCodexTurnInput(turnPrompt, input.resolvedAttachments),
+      input: buildCodexTurnInput(thread.prompt, input.resolvedAttachments),
       model: input.model,
       ...omitUndefined({ effort: input.effort }),
       cwd: input.cwd,

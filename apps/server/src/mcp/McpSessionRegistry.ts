@@ -40,7 +40,7 @@ interface StoredSession {
 }
 
 export interface McpSessionRegistry {
-  readonly issueToken: (ctx: IssueMcpTokenInput) => IssuedMcpToken;
+  readonly issueToken: (input: IssueMcpTokenInput) => IssuedMcpToken;
   readonly verifyAuthorization: (authHeader: string | null | undefined) => McpSessionContext | null;
   readonly revokeThread: (threadId: string) => number;
   readonly cleanupExpired: () => number;
@@ -63,7 +63,7 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
   const isExpired = (entry: StoredSession, timestamp: number): boolean =>
     timestamp - entry.context.lastSeenAt > ttlMs;
 
-  const issueToken: McpSessionRegistry["issueToken"] = (ctx) => {
+  const issueToken: McpSessionRegistry["issueToken"] = (input) => {
     const token = Crypto.randomBytes(32).toString("base64url");
     const digest = sha256Digest(token);
     const key = digest.toString("hex");
@@ -71,12 +71,12 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
     sessions.set(key, {
       digest,
       context: {
-        threadId: ctx.threadId,
-        projectId: ctx.projectId,
+        threadId: input.threadId,
+        projectId: input.projectId,
         ...omitUndefined({
-          agentId: ctx.agentId,
-          delegationId: ctx.delegationId,
-          providerId: ctx.providerId,
+          agentId: input.agentId,
+          delegationId: input.delegationId,
+          providerId: input.providerId,
         }),
         createdAt,
         lastSeenAt: createdAt,

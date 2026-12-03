@@ -25,9 +25,9 @@ const throwIfBlocked = (detail: string | null) => {
 
 export const makeAntigravityGuard = (
   db: Database,
-  ctx: Pick<McpSessionContext, "threadId" | "providerId">,
+  session: Pick<McpSessionContext, "threadId" | "providerId">,
 ): AntigravityGuard => {
-  const callerProviderKind = readCallerProviderKind(db, ctx);
+  const callerProviderKind = readCallerProviderKind(db, session);
   return {
     assertSelection: (selection, actionLabel) =>
       throwIfBlocked(

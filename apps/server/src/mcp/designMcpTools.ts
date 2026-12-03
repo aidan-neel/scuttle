@@ -42,46 +42,46 @@ export const DESIGN_MCP_TOOL_NAMES = DESIGN_MCP_TOOLS.map((t) => t.name);
 export const dispatchDesignMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: DesignServiceShape,
   options?: DesignMcpDispatchOptions,
 ): Promise<unknown> => {
   if (DESIGN_COMMENT_TOOL_SET.has(name)) {
-    return await dispatchDesignCommentMcpTool(name, args, ctx, service);
+    return await dispatchDesignCommentMcpTool(name, args, session, service);
   }
-  const label = resolveActorLabel(ctx, options);
-  const owned = ownedArtboardRunner(args, ctx, service);
+  const label = resolveActorLabel(session, options);
+  const owned = ownedArtboardRunner(args, session, service);
 
   switch (name) {
     case "scuttle_design_get_guide":
       return await run(service.getGuide(Schema.decodeUnknownSync(GuideArgs)(args).topic));
     case "scuttle_design_list_files": {
       const parsed = Schema.decodeUnknownSync(ListFilesArgs)(args);
-      if (parsed.projectId && parsed.projectId !== ctx.projectId) {
+      if (parsed.projectId && parsed.projectId !== session.projectId) {
         throw new Error(
           `Access denied: cannot list design files for project "${parsed.projectId}".`,
         );
       }
       if (parsed.scope === "project" || parsed.projectId) {
-        return await run(service.listFiles({ projectId: ProjectId.make(ctx.projectId) }));
+        return await run(service.listFiles({ projectId: ProjectId.make(session.projectId) }));
       }
-      const files = await run(service.listFiles({ threadId: ThreadId.make(ctx.threadId) }));
-      return files.filter((f) => f.projectId === undefined || f.projectId === ctx.projectId);
+      const files = await run(service.listFiles({ threadId: ThreadId.make(session.threadId) }));
+      return files.filter((f) => f.projectId === undefined || f.projectId === session.projectId);
     }
     case "scuttle_design_create_file": {
       const parsed = Schema.decodeUnknownSync(CreateFileArgs)(args);
       return await run(
         service.createFile({
           name: parsed.name,
-          projectId: ProjectId.make(ctx.projectId),
-          threadId: ThreadId.make(ctx.threadId),
+          projectId: ProjectId.make(session.projectId),
+          threadId: ThreadId.make(session.threadId),
         }),
       );
     }
     case "scuttle_design_get_basic_info": {
       const file = await resolveOwnedFile(
         service,
-        ctx,
+        session,
         Schema.decodeUnknownSync(OptionalFileIdArgs)(args).fileId,
       );
       const detail = await run(service.getFileDetail(file.id));
@@ -99,27 +99,27 @@ export const dispatchDesignMcpTool = async (
     }
     case "scuttle_design_create_page": {
       const parsed = Schema.decodeUnknownSync(CreatePageArgs)(args);
-      const file = await resolveOwnedFile(service, ctx, parsed.fileId);
+      const file = await resolveOwnedFile(service, session, parsed.fileId);
       return await run(service.createPage(file.id, { name: parsed.name }));
     }
     case "scuttle_design_create_tokens": {
       const parsed = Schema.decodeUnknownSync(CreateTokensArgs)(args);
-      const file = await resolveOwnedFile(service, ctx, parsed.fileId);
+      const file = await resolveOwnedFile(service, session, parsed.fileId);
       return await run(service.upsertTokens(file.id, { tokens: parsed.tokens }));
     }
     case "scuttle_design_create_artboard": {
       const { fileId: requestedFileId, ...rest } =
         Schema.decodeUnknownSync(CreateArtboardArgs)(args);
-      const file = await resolveOwnedFile(service, ctx, requestedFileId);
+      const file = await resolveOwnedFile(service, session, requestedFileId);
       const artboard = await run(service.createArtboard(file.id, rest));
-      await emitDesignPresence(service, ctx, label, artboard);
+      await emitDesignPresence(service, session, label, artboard);
       const { html, css: _css, ...meta } = artboard;
       return html.trim() ? { ...meta, tree: summarizeTree(html) } : meta;
     }
     case "scuttle_design_update_artboard":
       return await owned(UpdateArtboardArgs, async ({ artboardId, ...rest }) => {
         const artboard = await run(service.updateArtboard(artboardId, { ...rest, working: true }));
-        await emitDesignPresence(service, ctx, label, artboard);
+        await emitDesignPresence(service, session, label, artboard);
         const { html: _html, css: _css, ...meta } = artboard;
         return meta;
       });
@@ -128,7 +128,7 @@ export const dispatchDesignMcpTool = async (
         const result = await run(service.writeHtml(artboardId, rest));
         await emitDesignPresence(
           service,
-          ctx,
+          session,
           label,
           result.artboard,
           result.assignedIds[0] ?? rest.targetNodeId,
@@ -143,13 +143,13 @@ export const dispatchDesignMcpTool = async (
     case "scuttle_design_update_styles":
       return await owned(UpdateStylesArgs, async ({ artboardId, nodeIds, styles }) => {
         const artboard = await run(service.updateStyles(artboardId, { nodeIds, styles }));
-        await emitDesignPresence(service, ctx, label, artboard, nodeIds[0]);
+        await emitDesignPresence(service, session, label, artboard, nodeIds[0]);
         return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
       });
     case "scuttle_design_set_text_content":
       return await owned(SetTextArgs, async ({ artboardId, nodeId, text }) => {
         const artboard = await run(service.setTextContent(artboardId, { nodeId, text }));
-        await emitDesignPresence(service, ctx, label, artboard, nodeId);
+        await emitDesignPresence(service, session, label, artboard, nodeId);
         return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
       });
     case "scuttle_design_get_tree_summary":
@@ -199,42 +199,43 @@ export const dispatchDesignMcpTool = async (
       );
     case "scuttle_design_delete_nodes":
       return await owned(NodeIdsArgs, async ({ artboardId, nodeIds }) => {
-        const res = await run(service.deleteNodes(artboardId, nodeIds));
-        await emitDesignPresence(service, ctx, label, res.artboard, nodeIds[0]);
-        return { artboardId: res.artboard.id, deletedCount: res.deletedCount };
+        const result = await run(service.deleteNodes(artboardId, nodeIds));
+        await emitDesignPresence(service, session, label, result.artboard, nodeIds[0]);
+        return { artboardId: result.artboard.id, deletedCount: result.deletedCount };
       });
     case "scuttle_design_duplicate_nodes":
       return await owned(NodeIdsArgs, async ({ artboardId, nodeIds }) => {
-        const res = await run(service.duplicateNodes(artboardId, nodeIds));
+        const result = await run(service.duplicateNodes(artboardId, nodeIds));
         await emitDesignPresence(
           service,
-          ctx,
+          session,
           label,
-          res.artboard,
-          res.duplicatedIds[0] ?? nodeIds[0],
+          result.artboard,
+          result.duplicatedIds[0] ?? nodeIds[0],
         );
-        return { artboardId: res.artboard.id, duplicatedIds: res.duplicatedIds };
+        return { artboardId: result.artboard.id, duplicatedIds: result.duplicatedIds };
       });
     case "scuttle_design_rename_nodes":
       return await owned(RenameNodesArgs, async ({ artboardId, updates }) => {
-        const res = await run(service.renameNodes(artboardId, updates));
-        await emitDesignPresence(service, ctx, label, res.artboard, updates[0]?.nodeId);
-        return { artboardId: res.artboard.id, updatedCount: res.updatedCount };
+        const result = await run(service.renameNodes(artboardId, updates));
+        await emitDesignPresence(service, session, label, result.artboard, updates[0]?.nodeId);
+        return { artboardId: result.artboard.id, updatedCount: result.updatedCount };
       });
     case "scuttle_design_get_selection": {
       const file = await resolveOwnedFile(
         service,
-        ctx,
+        session,
         Schema.decodeUnknownSync(OptionalFileIdArgs)(args).fileId,
       );
       return await run(service.getSelection(file.id));
     }
     case "scuttle_design_finish_working_on_nodes": {
-      const threadId = ThreadId.make(ctx.threadId);
+      const threadId = ThreadId.make(session.threadId);
       const artboardIds =
         Schema.decodeUnknownSync(FinishWorkingArgs)(args).artboardIds ??
         (await run(service.listWorkingArtboardIds(threadId)));
-      for (const artboardId of artboardIds) await requireOwnedArtboard(service, ctx, artboardId);
+      for (const artboardId of artboardIds)
+        await requireOwnedArtboard(service, session, artboardId);
       const updated =
         artboardIds.length > 0 ? await run(service.finishWorkingOnNodes(artboardIds)) : [];
       await run(service.clearPresence(threadId));

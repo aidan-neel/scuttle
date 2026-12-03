@@ -93,7 +93,7 @@ export const WORKTREE_MCP_TOOL_NAMES = WORKTREE_MCP_TOOLS.map((tool) => tool.nam
 export const dispatchWorktreeMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   services: {
     readonly guard: Pick<AntigravityGuard, "assertThread">;
     readonly worktrees: WorktreeService.WorktreeService["Service"];
@@ -109,7 +109,7 @@ export const dispatchWorktreeMcpTool = async (
   switch (name) {
     case "scuttle_worktree_status": {
       const parsed = Schema.decodeUnknownSync(StatusArgs)(args);
-      const threadId = ThreadId.make(parsed.threadId ?? ctx.threadId);
+      const threadId = ThreadId.make(parsed.threadId ?? session.threadId);
       return {
         threadId,
         ...services.describeThread(threadId),
@@ -119,7 +119,7 @@ export const dispatchWorktreeMcpTool = async (
     }
     case "scuttle_worktree_list": {
       const parsed = Schema.decodeUnknownSync(ListArgs)(args);
-      const projectId = ProjectId.make(parsed.projectId ?? ctx.projectId);
+      const projectId = ProjectId.make(parsed.projectId ?? session.projectId);
       const all = (await Effect.runPromise(services.worktrees.listProjectWorktrees(projectId))).map(
         // `threads` already names each user, so the UI-facing usedBy titles would be noise.
         ({ usedBy: _titles, ...wt }) => ({
@@ -149,8 +149,8 @@ export const dispatchWorktreeMcpTool = async (
     }
     case "scuttle_worktree_handoff": {
       const { threadId, ...input } = Schema.decodeUnknownSync(HandoffArgs)(args);
-      const target = ThreadId.make(threadId ?? ctx.threadId);
-      if (target !== ctx.threadId) {
+      const target = ThreadId.make(threadId ?? session.threadId);
+      if (target !== session.threadId) {
         services.guard.assertThread(target, "moving a thread to a worktree");
       }
       return await Effect.runPromise(services.threadWorktrees.handoff(target, input));

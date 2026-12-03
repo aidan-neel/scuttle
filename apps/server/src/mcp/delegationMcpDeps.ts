@@ -32,21 +32,27 @@ const latestParagraph = (text: string | undefined): string | undefined => {
   return paragraphs.filter((p) => p.length > 0).at(-1);
 };
 
-const parseModelSelection = (
-  raw?: string,
-): { model?: string; providerId?: string; effort?: string; helperModels?: "off" } => {
+interface StoredModelSelection {
+  readonly model?: string | undefined;
+  readonly providerId?: string | undefined;
+  readonly effort?: string | undefined;
+  readonly helperModels?: "off" | undefined;
+}
+
+const stringField = (value: object, key: string): string | undefined => {
+  const field: unknown = Reflect.get(value, key);
+  return typeof field === "string" ? field : undefined;
+};
+
+const parseModelSelection = (raw?: string): StoredModelSelection => {
   try {
-    const v: unknown = raw ? JSON.parse(raw) : null;
-    if (typeof v !== "object" || v === null) return {};
-    const m = Reflect.get(v, "model"),
-      p = Reflect.get(v, "providerId"),
-      e = Reflect.get(v, "effort"),
-      h = Reflect.get(v, "helperModels");
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (typeof parsed !== "object" || parsed === null) return {};
     return {
-      ...(typeof m === "string" ? { model: m } : {}),
-      ...(typeof p === "string" ? { providerId: p } : {}),
-      ...(typeof e === "string" ? { effort: e } : {}),
-      ...(h === "off" ? { helperModels: "off" as const } : {}),
+      model: stringField(parsed, "model"),
+      providerId: stringField(parsed, "providerId"),
+      effort: stringField(parsed, "effort"),
+      helperModels: Reflect.get(parsed, "helperModels") === "off" ? "off" : undefined,
     };
   } catch {
     return {};
@@ -77,11 +83,46 @@ export const makeDelegationMcpHandlers = (deps: {
     return roundUsd(costs.reduce((sum, cost) => sum + cost, 0));
   };
 
-  const getTaskStatus: ScuttleMcpDeps["getTaskStatus"] = async (_ctx, input) => {
+  const measuredRunTelemetry = async (
+    measuredRun: C.ModelPerfRun,
+    turns: ReadonlyArray<C.ThreadTurn> | undefined,
+    workerModel: string | undefined,
+    blockedFor: (runTurn: C.ThreadTurn) => number,
+  ) => {
+    const costDetail = measuredRun.turnId ? readTurnCostDetail(db, measuredRun.turnId) : undefined;
+    const helpers = helperModelCost(costDetail, workerModel);
+    const measuredTurn = turns?.find((t) => t.id === measuredRun.turnId);
+
+    return {
+      scope: "latestRun" as const,
+      turnId: measuredRun.turnId,
+      tokensPerSecond: measuredRun.tokensPerSecond,
+      durationMs: measuredRun.durationMs,
+      ...(measuredTurn
+        ? {
+            blockedOnParentMs: blockedFor(measuredTurn),
+            ...compactionTelemetry(measuredTurn.activities, Date.now()),
+          }
+        : {}),
+      costUsd: roundUsd(measuredRun.costUsd),
+      inputTokens: measuredRun.inputTokens,
+      outputTokens: measuredRun.outputTokens,
+      cacheReadTokens: measuredRun.cacheReadTokens,
+      firstTokenMs: measuredRun.firstTokenMs,
+      runCount: turns?.length ?? 1,
+      totalCostUsd: await totalCostUsd(turns ?? [], measuredRun.costUsd),
+      ...costDetail,
+      ...helpers,
+      ...helperCostWarning(helpers?.helperCostUsd, measuredRun.costUsd),
+    };
+  };
+
+  const getTaskStatus: ScuttleMcpDeps["getTaskStatus"] = async (_session, input) => {
     const delegation = findDel(db, input.delegationId, input.childThreadId);
     const childThreadId = delegation?.child_thread_id ?? input.childThreadId;
     if (!childThreadId) throw new Error("Delegation or child thread not found.");
     const delegationId = delegation?.id ?? input.delegationId ?? childThreadId;
+
     const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(childThreadId))).catch(
       () => null,
     );
@@ -100,7 +141,7 @@ export const makeDelegationMcpHandlers = (deps: {
     const selection = delegation
       ? parseModelSelection(delegation.model_selection_json)
       : detail?.thread.modelSelection;
-    const costDetail = measuredRun?.turnId ? readTurnCostDetail(db, measuredRun.turnId) : undefined;
+
     const questions = delegation ? listQuestionsByDelegationId(db, delegation.id) : [];
     // The worker's turn stays running while it blocks on a question, so the question wins.
     const question =
@@ -130,14 +171,20 @@ export const makeDelegationMcpHandlers = (deps: {
       : finalText
         ? finalReportTail(finalText, FULL_REPORT_LIMIT)
         : (delegation?.result_summary ?? (turn?.error?.trim() || undefined));
+
     const blockedFor = (runTurn: C.ThreadTurn) =>
       blockedOnParentMs(questions, {
         startedAt: runTurn.startedAt,
         endedAt: runTurn.completedAt ?? new Date().toISOString(),
       });
-    const measuredTurn = detail?.turns.find((t) => t.id === measuredRun?.turnId);
-    const helpers = helperModelCost(costDetail, selection?.model);
+    const telemetry =
+      workerRunning && turn
+        ? describeRunningRun(turn, blockedFor(turn), Date.now())
+        : measuredRun
+          ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
+          : undefined;
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
+
     return {
       delegationId,
       childThreadId,
@@ -174,33 +221,7 @@ export const makeDelegationMcpHandlers = (deps: {
       ...(turn ? { runStartedAt: turn.startedAt } : {}),
       ...omitUndefined({ issue }),
       ...threadLocation(db, childThreadId),
-      telemetry:
-        workerRunning && turn
-          ? describeRunningRun(turn, blockedFor(turn), Date.now())
-          : measuredRun
-            ? {
-                scope: "latestRun",
-                turnId: measuredRun.turnId,
-                tokensPerSecond: measuredRun.tokensPerSecond,
-                durationMs: measuredRun.durationMs,
-                ...(measuredTurn
-                  ? {
-                      blockedOnParentMs: blockedFor(measuredTurn),
-                      ...compactionTelemetry(measuredTurn.activities, Date.now()),
-                    }
-                  : {}),
-                costUsd: roundUsd(measuredRun.costUsd),
-                inputTokens: measuredRun.inputTokens,
-                outputTokens: measuredRun.outputTokens,
-                cacheReadTokens: measuredRun.cacheReadTokens,
-                firstTokenMs: measuredRun.firstTokenMs,
-                runCount: detail?.turns.length ?? 1,
-                totalCostUsd: await totalCostUsd(detail?.turns ?? [], measuredRun.costUsd),
-                ...costDetail,
-                ...helpers,
-                ...helperCostWarning(helpers?.helperCostUsd, measuredRun.costUsd),
-              }
-            : undefined,
+      telemetry,
     };
   };
 

@@ -95,12 +95,12 @@ export const fetchAcpRegistryIconSvg = async (opts: {
       });
       const agent = index.agents.find((entry) => entry.id === agentId);
       if (!agent?.icon) return null;
-      const res = await fetchFn(agent.icon, {
+      const response = await fetchFn(agent.icon, {
         signal: AbortSignal.timeout(ICON_FETCH_TIMEOUT_MS),
         headers: { Accept: "image/svg+xml" },
       });
-      if (!res.ok) return null;
-      const svg = await res.text();
+      if (!response.ok) return null;
+      const svg = await response.text();
       if (!isSafeIconSvg(svg)) return null;
       rememberIcon(memKey, svg);
       writeAtomic(diskPath, svg);

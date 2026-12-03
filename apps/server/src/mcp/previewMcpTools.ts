@@ -271,7 +271,7 @@ export const PREVIEW_MCP_TOOL_NAMES = PREVIEW_MCP_TOOLS.map((tool) => tool.name)
 export const dispatchPreviewMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: PreviewServiceShape,
 ): Promise<unknown> => {
   switch (name) {
@@ -280,7 +280,7 @@ export const dispatchPreviewMcpTool = async (
       return await Effect.runPromise(
         service.openTab({
           ...parsed,
-          threadId: ThreadId.make(ctx.threadId),
+          threadId: ThreadId.make(session.threadId),
         }),
       );
     }
@@ -290,9 +290,9 @@ export const dispatchPreviewMcpTool = async (
         return await Effect.runPromise(service.getTab(PreviewTabId.make(parsed.tabId)));
       }
       const tabs = await Effect.runPromise(
-        service.listTabs(parsed.allThreads ? undefined : ThreadId.make(ctx.threadId)),
+        service.listTabs(parsed.allThreads ? undefined : ThreadId.make(session.threadId)),
       );
-      return { threadId: ctx.threadId, tabs };
+      return { threadId: session.threadId, tabs };
     }
     case "scuttle_preview_navigate": {
       const { tabId, ...rest } = Schema.decodeUnknownSync(NavigateArgsSchema)(args);
@@ -309,8 +309,8 @@ export const dispatchPreviewMcpTool = async (
       );
     }
     case "scuttle_preview_snapshot": {
-      const { tabId, ...opts } = Schema.decodeUnknownSync(SnapshotArgsSchema)(args);
-      return await Effect.runPromise(service.snapshot(PreviewTabId.make(tabId), opts));
+      const { tabId, ...options } = Schema.decodeUnknownSync(SnapshotArgsSchema)(args);
+      return await Effect.runPromise(service.snapshot(PreviewTabId.make(tabId), options));
     }
     case "scuttle_preview_click": {
       const { tabId, ...rest } = Schema.decodeUnknownSync(ClickArgsSchema)(args);
