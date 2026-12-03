@@ -63,6 +63,7 @@ import {
   readDelegationByDelegationId,
 } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
+import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
 import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
 import { AgentServiceError } from "./agent/errors.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
@@ -142,12 +143,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         const modelSelection = input.modelSelection ?? pickDefaultModelSelection(snapshots);
         const requested = input.runtime ?? "local";
         const runtime = yield* supportedRuntime(git, input.project.path, requested);
+        const checkoutBranch =
+          runtime === "local" ? yield* git.currentBranch(input.project.path) : null;
         const primaryThread = yield* threads
           .createIdle({
             projectId: input.project.id,
             title: input.name,
             runtime,
-            branch: input.project.defaultBranch,
+            branch: checkoutBranch ?? input.project.defaultBranch,
             modelSelection,
             setupWorktree: runtime === "worktree",
           })
@@ -293,6 +296,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const getDetail = Effect.fn("AgentService.getDetail")(function* (agentId: AgentId) {
       yield* ensureSeeded();
       const agent = yield* requireAgent(agentId);
+      yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
+        Effect.mapError(toNotFoundError),
+      );
       const primaryThread = yield* threads
         .getDetail(agent.primaryThreadId)
         .pipe(Effect.mapError(toNotFoundError));

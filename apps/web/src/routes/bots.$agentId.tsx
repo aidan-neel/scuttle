@@ -67,7 +67,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     if (agent === undefined || work === undefined || detail === undefined) {
       setLoad({ kind: "loading" });
     }
-    void loadAgentDetail(agentId).then(
+    void loadAgentDetail(agentId, { force: true }).then(
       () => {
         if (active) setLoad((prev) => (prev.kind === "loaded" ? prev : { kind: "loaded" }));
       },

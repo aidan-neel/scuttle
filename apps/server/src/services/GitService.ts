@@ -48,6 +48,7 @@ export class GitService extends Context.Service<
   GitService,
   {
     readonly inspectRepo: (dirPath: string) => Effect.Effect<RepoInspection>;
+    readonly currentBranch: (cwd: string) => Effect.Effect<string | null>;
     readonly listBranches: (repoPath: string) => Effect.Effect<ReadonlyArray<GitBranchInfo>>;
     readonly status: (cwd: string, known: KnownForgeHosts) => Effect.Effect<GitStatus>;
     readonly commit: (cwd: string, input: GitCommitInput) => Effect.Effect<string, GitServiceError>;
@@ -61,6 +62,14 @@ export class GitService extends Context.Service<
 >()("scuttle/server/GitService") {}
 
 const make = Effect.sync(() => {
+  const currentBranch = Effect.fn("GitService.currentBranch")(function* (cwd: string) {
+    const result = yield* runGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+    const ref = result.stdout.trim();
+    const prefix = "refs/heads/";
+
+    return result.exitCode === 0 && ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
+  });
+
   const inspectRepo = Effect.fn("GitService.inspectRepo")(function* (dirPath: string) {
     const resolved = NodePath.resolve(dirPath);
     const rootRes = yield* runGit(resolved, ["rev-parse", "--show-toplevel"]);
@@ -73,15 +82,14 @@ const make = Effect.sync(() => {
       };
     }
     const rootPath = rootRes.stdout.trim() || resolved;
-    const headRes = yield* runGit(rootPath, ["symbolic-ref", "--short", "HEAD"]);
-    const currentBranch = headRes.exitCode === 0 ? headRes.stdout.trim() || "main" : "main";
+    const checkoutBranch = (yield* currentBranch(rootPath)) ?? "main";
 
     const originHead = yield* runGit(rootPath, [
       "symbolic-ref",
       "--short",
       "refs/remotes/origin/HEAD",
     ]);
-    let defaultBranch = currentBranch;
+    let defaultBranch = checkoutBranch;
     if (originHead.exitCode === 0) {
       const ref = originHead.stdout.trim();
       const slash = ref.indexOf("/");
@@ -102,7 +110,7 @@ const make = Effect.sync(() => {
       isGitRepo: true,
       rootPath,
       defaultBranch,
-      currentBranch,
+      currentBranch: checkoutBranch,
     };
   });
 
@@ -315,6 +323,7 @@ const make = Effect.sync(() => {
 
   return GitService.of({
     inspectRepo,
+    currentBranch,
     listBranches,
     status,
     commit,
