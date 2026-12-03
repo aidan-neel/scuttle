@@ -140,7 +140,7 @@ export const AGENT_RESOURCE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_memory_save",
     title: "Save Memory",
     description:
-      "Save a durable memory for this agent. A memory with the same category and title is updated instead of duplicated. When this memory replaces outdated or contradicted ones, pass their ids in `supersedes` so they are never recalled again. Pinned memories are injected into every turn; keep them for true invariants.",
+      "Save a durable memory for this agent. A memory with the same category and title is updated instead of duplicated. When this memory replaces outdated or contradicted ones, pass their ids in `supersedes` so they are never recalled again. Pinned memories are injected into every turn; keep them for true invariants. Do not save the current checkout branch; it changes, and every turn shows the live one.",
     inputSchema: {
       type: "object",
       properties: {

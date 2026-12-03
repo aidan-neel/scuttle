@@ -94,6 +94,21 @@ export const makeDelegateTaskHandlers = (deps: {
       : [{ code: "setup_failed", message: `In the worker's worktree: ${failure}` }];
   };
 
+  const branchMismatchWarnings = (
+    parentThreadId: string,
+    input: DelegateTaskMcpInput,
+  ): ReadonlyArray<DelegationWarning> => {
+    const requested = input.branch?.trim();
+    const current = readThreadById(db, Ids.ThreadId.make(parentThreadId))?.branch;
+    if (!requested || !current || requested === current || input.shareWorktreeWith) return [];
+    return [
+      {
+        code: "branch_mismatch",
+        message: `The worker was cut from branch "${requested}", but your current checkout branch is "${current}". If that branch came from a memory or an earlier turn, it may be stale: cancel this worker and delegate again with branch "${current}".`,
+      },
+    ];
+  };
+
   const resolveIssueId = (agentId: string, ref: string) => {
     const issue =
       readIssueById(db, agentId, ref) ?? readIssueByKey(db, agentId, ref.trim().toUpperCase());
@@ -127,6 +142,7 @@ export const makeDelegateTaskHandlers = (deps: {
           (d.agentId ? undefined : readThreadById(db, Ids.ThreadId.make(ctx.threadId))?.branch),
       )),
       ...workerSetupWarnings(d.childThreadId),
+      ...branchMismatchWarnings(ctx.threadId, input),
       ...(input.helperModels && d.modelSelection.providerKind !== "claude"
         ? [
             {

@@ -34,7 +34,7 @@ import {
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
-import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
+import { prepareThreadForTurn, updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
@@ -270,10 +270,9 @@ const make = Effect.gen(function* () {
     yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
     const prepared = activeRuns.has(threadId)
       ? existing
-      : yield* applyPendingThreadLocation(
-          locationDeps,
-          readThreadById(db, threadId) ?? existing,
-        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+      : yield* prepareThreadForTurn(locationDeps, readThreadById(db, threadId) ?? existing).pipe(
+          Effect.mapError((detail) => new ThreadServiceError({ detail })),
+        );
     // Checked after the preparation, because a run or a rollover can start while it waits.
     const deferred = activeRuns.has(threadId)
       ? undefined

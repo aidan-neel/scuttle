@@ -10,6 +10,7 @@ import type {
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
+import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -296,3 +297,19 @@ export const applyPendingThreadLocation = (
       }),
     );
   });
+
+/** Applies a pending switch, then reads a Bot's live checkout branch so its turn context names it. */
+export const prepareThreadForTurn = (
+  deps: PendingLocationDeps,
+  thread: Thread,
+): Effect.Effect<Thread, string> =>
+  applyPendingThreadLocation(deps, thread).pipe(
+    Effect.flatMap((prepared) =>
+      readAgentByPrimaryThreadId(deps.db, prepared.id) === null
+        ? Effect.succeed(prepared)
+        : refreshLocalThreadBranch(deps, prepared.id).pipe(
+            Effect.mapError((err) => err.message),
+            Effect.map(() => readThreadById(deps.db, prepared.id) ?? prepared),
+          ),
+    ),
+  );

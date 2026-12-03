@@ -37,7 +37,7 @@ import {
   turnStartError,
 } from "./threadQueueDispatch.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
-import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
+import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 import {
@@ -373,7 +373,7 @@ export const buildTurnRunnerDeps = (deps: {
           threadId,
           queuedId,
           isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
-          prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
+          prepareThread: (thread) => Effect.runPromise(prepareThreadForTurn(deps, thread)),
           startTurn: (existing, turnInput, providerConfig, claim) =>
             startPreparedTurn({
               db: deps.db,
