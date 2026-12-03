@@ -92,19 +92,6 @@ export const buildClaudeUserContent = (
   ];
 };
 
-export const buildClaudeSteerMessage = (
-  prompt: string,
-  resolvedAttachments: ReadonlyArray<ResolvedAttachment> | undefined,
-) => ({
-  type: "user" as const,
-  uuid: crypto.randomUUID(),
-  priority: "next" as const,
-  message: {
-    role: "user" as const,
-    content: buildClaudeUserContent(prompt, resolvedAttachments),
-  },
-});
-
 export const runClaudeProbeWithEnv = async (
   command: string,
   args: ReadonlyArray<string>,

@@ -52,9 +52,7 @@ export const makeCrewHarness = async (
   );
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>();
   const prompts: string[] = [];
-  const steered: string[] = [];
   const emitters = new Map<string, HarnessTurnInput["emit"]>();
-  let acceptSteer = true;
   let captainTurn: Promise<void> = Promise.resolve();
   let disposing = false;
   const gate = (key: string) => {
@@ -67,10 +65,6 @@ export const makeCrewHarness = async (
     const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
     if (task === undefined && !disposing) await captainTurn;
     if (task === undefined || disposing) return { finalText: "Ok." };
-    input.registerSteer?.(async ({ prompt }) => {
-      if (acceptSteer) steered.push(prompt);
-      return acceptSteer;
-    });
     const aborted = new Promise<{ interrupted: true }>((resolve) =>
       input.signal.addEventListener("abort", () => resolve({ interrupted: true }), { once: true }),
     );
@@ -139,11 +133,6 @@ export const makeCrewHarness = async (
 
   return {
     prompts,
-    steered,
-    /** Makes the provider refuse mid-turn messages, the way one without stdin steering does. */
-    refuseSteer: () => {
-      acceptSteer = false;
-    },
     /** Keeps every turn that is not a worker's first one running until the returned release. */
     holdTurns: () => {
       const hold = Promise.withResolvers<void>();

@@ -163,7 +163,7 @@ export const makeCrewControl = (deps: {
     const overBudget = admitRun(delegation);
     if (overBudget !== null)
       return yield* rejected(`Worker ${label} cannot take more work because ${overBudget}.`);
-    const result = yield* threads
+    const turn = yield* threads
       .steerRun(delegation.childThreadId, {
         prompt: `${STEER_PREFIX}\n\n${message}`,
         origin: "agent",
@@ -171,8 +171,7 @@ export const makeCrewControl = (deps: {
       .pipe(Effect.mapError((err) => rejected(err.message)));
     return {
       delegation: readDelegationByDelegationId(db, delegationId) ?? delegation,
-      delivery: result.kind,
-      turnId: result.kind === "injected" ? result.turnId : result.turn.id,
+      turnId: turn.id,
     };
   });
 

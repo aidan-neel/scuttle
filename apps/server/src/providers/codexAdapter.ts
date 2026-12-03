@@ -161,7 +161,6 @@ export const codexAdapter: HarnessAdapter & {
     let streamedThinking = false;
     let latestUsage: TurnUsage | undefined;
     let firstTokenMs: number | undefined;
-    let turnEnded = false;
 
     const emitThinking = (text: string) => {
       streamedThinking = true;
@@ -294,7 +293,6 @@ export const codexAdapter: HarnessAdapter & {
         }
 
         if (method === "turn/completed") {
-          turnEnded = true;
           const turn = isObject(params.turn) ? params.turn : undefined;
           const status = asString(turn?.status);
           if (status === "failed") {
@@ -371,7 +369,6 @@ export const codexAdapter: HarnessAdapter & {
     });
 
     const onAbort = () => {
-      turnEnded = true;
       if (providerThreadId && activeTurnId) {
         void rpc
           .request("turn/interrupt", { threadId: providerThreadId, turnId: activeTurnId }, 3_000)
@@ -430,20 +427,6 @@ export const codexAdapter: HarnessAdapter & {
           ? asString(turnStartRes.turn.id)
           : undefined) ?? activeTurnId;
 
-      input.registerSteer?.(async (payload) => {
-        if (turnEnded || input.signal.aborted || !providerThreadId || !activeTurnId) return false;
-        try {
-          await rpc.request("turn/steer", {
-            threadId: providerThreadId,
-            expectedTurnId: activeTurnId,
-            input: buildCodexTurnInput(payload.prompt, payload.attachments),
-          });
-          return true;
-        } catch {
-          return false;
-        }
-      });
-
       await Promise.race([
         turnDone,
         rpc.exited.then((code) => {
@@ -453,7 +436,6 @@ export const codexAdapter: HarnessAdapter & {
         }),
       ]);
     } finally {
-      turnEnded = true;
       input.signal.removeEventListener("abort", onAbort);
       rpc.kill();
     }

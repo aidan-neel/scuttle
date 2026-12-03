@@ -115,29 +115,27 @@ describe("worker budgets", () => {
 });
 
 describe("steering a worker", () => {
-  it("delivers the message into the running turn when the provider takes it", async () => {
+  it("stops the running turn and starts one with the message, kept in the worker's transcript", async () => {
     crew = await makeCrewHarness();
     const worker = await crew.delegate("Steady");
     await running(worker);
+    const [first] = await crew.turns(worker.childThreadId);
+    const release = crew.holdTurns();
 
     const result = await crew.run(crew.agents.steerDelegation(worker.id, "Skip the cache."));
 
-    expect(result.delivery).toBe("injected");
-    expect(crew.steered).toEqual([`${STEER_PREFIX}\n\nSkip the cache.`]);
+    const steer = `${STEER_PREFIX}\n\nSkip the cache.`;
+    await until(() => crew.prompts.some((prompt) => prompt.includes(steer)));
+    const turns = await crew.turns(worker.childThreadId);
+    expect(turns.map((turn) => [turn.id, turn.status])).toEqual([
+      [first!.id, "interrupted"],
+      [result.turnId, "running"],
+    ]);
+    expect(turns[1]).toMatchObject({ origin: "agent", userMessage: steer });
     expect(statusOf(worker)).toBe("running");
-  });
+    expect(await crew.wakeups()).toHaveLength(0);
 
-  it("restarts the run with the message when the provider cannot take it mid-turn", async () => {
-    crew = await makeCrewHarness();
-    crew.refuseSteer();
-    const worker = await crew.delegate("Steady");
-    await running(worker);
-
-    const result = await crew.run(crew.agents.steerDelegation(worker.id, "Skip the cache."));
-
-    expect(result.delivery).toBe("restarted");
-    expect(crew.steered).toEqual([]);
-    await until(() => crew.prompts.some((prompt) => prompt.includes("Skip the cache.")));
+    release();
     await until(() => statusOf(worker) === "completed");
   });
 
@@ -147,6 +145,9 @@ describe("steering a worker", () => {
     await running(worker);
     const setStatus = (status: string) =>
       crew.db.query("UPDATE agent_delegations SET status = ? WHERE id = ?").run(status, worker.id);
+
+    const turnCount = async () => (await crew.turns(worker.childThreadId)).length;
+    expect(await turnCount()).toBe(1);
 
     setStatus("waiting_parent");
     expect(await rejection(crew.agents.steerDelegation(worker.id, "x"))).toContain(
@@ -162,6 +163,18 @@ describe("steering a worker", () => {
     expect(await rejection(crew.agents.steerDelegation(worker.id, "x"))).toContain(
       "scuttle_task_message",
     );
+    expect(await turnCount()).toBe(1);
+  });
+
+  it("refuses to steer a thread with no running turn", async () => {
+    crew = await makeCrewHarness();
+
+    expect(
+      await rejection(
+        crew.threads.steerRun(crew.agent.primaryThreadId, { prompt: "x", origin: "agent" }),
+      ),
+    ).toBe("This thread has no running turn to steer.");
+    expect(await crew.turns()).toEqual([]);
   });
 });
 
