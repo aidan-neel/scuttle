@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
 import type { CompactThreadResult, Thread, ThreadTurn } from "@scuttle/contracts";
+import { promptIssueTitle } from "./agent/agentIssuePromptText.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
-import { formatDelegationMention, listDelegations, listIssues } from "./agent/agentWorkStore.ts";
+import {
+  formatDelegationMention,
+  listAgentWorkIssues,
+  listDelegations,
+} from "./agent/agentWorkStore.ts";
 import { readThreadById, readTurnsForThread } from "./threadStore.ts";
 
 const MAX_SUMMARY_CHARS = 8_000;
@@ -165,14 +170,14 @@ export const buildCompactionSummary = (input: {
       DELEGATIONS_BUDGET,
     );
 
-    const openIssues = listIssues(db, agent.id)
+    const openIssues = listAgentWorkIssues(db, agent.id)
       .filter((i) => i.state !== "done" && i.state !== "canceled")
       .slice(0, 10);
     issuesSection = formatSectionWithBudget(
       "Open Issues:",
       openIssues.map((issue) => {
         const pr = issue.prUrl ? ` (${issue.prUrl})` : "";
-        return `- [${issue.state}] ${issue.key}: ${issue.title}${pr}`;
+        return `- [${issue.state}] ${issue.key}: ${promptIssueTitle(issue, 160)}${pr}`;
       }),
       ISSUES_BUDGET,
     );

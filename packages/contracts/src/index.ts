@@ -3,6 +3,7 @@ export * from "./astack.ts";
 export * from "./design.ts";
 export * from "./desktop.ts";
 export * from "./git.ts";
+export * from "./githubIssues.ts";
 export * from "./mcpServer.ts";
 export * from "./performance.ts";
 export * from "./preview.ts";

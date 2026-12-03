@@ -16,6 +16,7 @@ import { ApprovalId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
@@ -38,6 +39,7 @@ import type * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
 import { removeProjectCascade } from "./services/projectRemoval.ts";
 import * as ProviderService from "./services/ProviderService.ts";
+import type * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import type * as PrWatchService from "./services/PrWatchService.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
@@ -61,6 +63,7 @@ export type ApiServices =
   | DesignCanvasService.DesignCanvasService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
+  | GithubIssueSyncService.GithubIssueSyncService
   | HealthService.HealthService
   | IdenticonCacheService.IdenticonCacheService
   | ModelPerformanceService.ModelPerformanceService
@@ -134,6 +137,9 @@ export const handleApiRequest = (
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
+
+    const githubIssueResponse = yield* handleGithubIssueApiRequest(request, url);
+    if (githubIssueResponse !== null) return githubIssueResponse;
 
     const agentResponse = yield* handleAgentApiRequest(request, url);
     if (agentResponse !== null) return agentResponse;

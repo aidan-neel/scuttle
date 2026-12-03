@@ -15,7 +15,7 @@ import type * as GitForgeService from "../GitForgeService.ts";
 import type * as GitService from "../GitService.ts";
 import { buildCheckInPrompt, formatCheckInSummary } from "./agentPrompts.ts";
 import { insertCheckIn, readAgentById, updateAgentCheckInMeta } from "./agentStore.ts";
-import { listDelegations, listIssues } from "./agentWorkStore.ts";
+import { listAgentWorkIssues, listDelegations } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export const makeAgentCheckInOp = (deps: {
@@ -58,7 +58,7 @@ export const makeAgentCheckInOp = (deps: {
       const activeDelegations = listDelegations(db, agent.id, 50).filter(
         (d) => d.status === "running" || d.status === "waiting_parent",
       ).length;
-      const openIssues = listIssues(db, agent.id).filter(
+      const openIssues = listAgentWorkIssues(db, agent.id).filter(
         (i) => i.state !== "done" && i.state !== "canceled",
       ).length;
       const repoStatus = yield* git.status(agent.projectPath, { github: [], gitlab: [] });

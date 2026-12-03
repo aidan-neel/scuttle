@@ -41,6 +41,10 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
+## GitHub issues
+
+A project whose `origin` remote (or first remote) is on GitHub imports its open issues by itself once there is a login: `gh auth login`, or an account in **Settings → Git**. The server then keeps them updated. Sync only reads from GitHub. Turn it off per project, or for the whole server with `SCUTTLE_GITHUB_ISSUE_SYNC=off`.
+
 ## Releasing (macOS)
 
 Merging into `main` never releases. A release starts when a GitHub Release is published.

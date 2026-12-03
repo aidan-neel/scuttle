@@ -58,7 +58,7 @@ export const forgeErrorMessage = (payload: unknown): string | null => {
   return parts.length > 0 ? parts.join(": ") : null;
 };
 
-const authHeaders = (forge: ForgeKind, token: string): Record<string, string> =>
+export const authHeaders = (forge: ForgeKind, token: string): Record<string, string> =>
   forge === "github"
     ? {
         Authorization: `Bearer ${token}`,

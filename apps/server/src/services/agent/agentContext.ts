@@ -1,3 +1,4 @@
+import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import { createHash } from "node:crypto";
 import type { Database } from "bun:sqlite";
 import {
@@ -211,13 +212,13 @@ const assembleAgentDelta = (input: {
     lines.push("Issues assigned to you:");
     for (const issue of assignedToMe.slice(0, 6))
       lines.push(
-        `- ${issue.key} [${issue.state}, ${issue.priority}] (${issue.id}): ${truncate(issue.title, 120)}`,
+        `- ${issue.key} [${issue.state}, ${issue.priority}] (${issue.id}): ${promptIssueTitle(issue)}`,
       );
   }
   if (needsYouIssues.length > 0) {
     lines.push("Issues waiting on user (needs_you):");
     for (const issue of needsYouIssues.slice(0, 4))
-      lines.push(`- ${issue.key} (${issue.id}): ${truncate(issue.title, 120)}`);
+      lines.push(`- ${issue.key} (${issue.id}): ${promptIssueTitle(issue)}`);
   }
   if (recentUserUpdates.length > 0) {
     lines.push("Recent user issue updates:");
