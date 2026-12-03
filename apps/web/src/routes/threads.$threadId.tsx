@@ -36,13 +36,7 @@ import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.t
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
-import {
-  computeInitialVisibleStart,
-  expandVisibleStart,
-  INITIAL_VISIBLE_TURNS,
-  LOAD_EARLIER_BATCH,
-  ThreadTurnList,
-} from "@/components/thread/ThreadTurnList.tsx";
+import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -150,32 +144,7 @@ function ThreadView({
 
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
-  const [visibleWindow, setVisibleWindow] = useState<{
-    readonly threadId: string;
-    readonly start: number;
-  }>(() => ({
-    threadId: thread.id,
-    start: computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS),
-  }));
-  const visibleStart =
-    visibleWindow.threadId === thread.id
-      ? Math.min(visibleWindow.start, turns.length)
-      : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-
-  const handleLoadEarlier = () => {
-    setVisibleWindow((prev) => {
-      const base =
-        prev.threadId === thread.id
-          ? Math.min(prev.start, turns.length)
-          : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-      return {
-        threadId: thread.id,
-        start: expandVisibleStart(base, LOAD_EARLIER_BATCH),
-      };
-    });
-  };
-
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
@@ -278,10 +247,9 @@ function ThreadView({
                   allTurns={detail.turns}
                   threadId={thread.id}
                   scrollRef={scrollRef}
-                  visibleStart={visibleStart}
+                  scrollHold={scrollHold}
                   anchoredTurnId={anchoredTurnId}
                   anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                  onLoadEarlier={handleLoadEarlier}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}
