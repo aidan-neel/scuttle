@@ -45,6 +45,8 @@ export const makeCrewHarness = async (
   options: {
     readonly crewLimits?: Partial<CrewLimits>;
     readonly completionProbe?: CompletionProbe;
+    /** How long a worker takes to exit once its run is stopped, like a provider process does. */
+    readonly stopDelayMs?: number;
   } = {},
 ) => {
   const root = NodeFS.realpathSync(
@@ -67,9 +69,13 @@ export const makeCrewHarness = async (
     const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
     if (task === undefined && !disposing) await captainTurn;
     if (task === undefined || disposing) return { finalText: "Ok." };
-    const aborted = new Promise<{ interrupted: true }>((resolve) =>
-      input.signal.addEventListener("abort", () => resolve({ interrupted: true }), { once: true }),
-    );
+    const aborted = new Promise<{ interrupted: true }>((resolve) => {
+      const stop = () => resolve({ interrupted: true });
+      const delay = options.stopDelayMs;
+      input.signal.addEventListener("abort", () => (delay ? setTimeout(stop, delay) : stop()), {
+        once: true,
+      });
+    });
     const key = /\((?:panel|council) \d+\/\d+: (.+)\)$/.exec(task)?.[1] ?? task;
     emitters.set(key, input.emit);
     return await Promise.race([gate(key).promise.then((finalText) => ({ finalText })), aborted]);

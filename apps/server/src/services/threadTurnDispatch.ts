@@ -14,6 +14,7 @@ import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
 import type { HarnessTurnInput } from "../providers/types.ts";
+import type { CrewLimits } from "../serverLimits.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
@@ -148,6 +149,7 @@ const stageThreadTurn = (input: {
     thread,
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
     apiBaseUrl,
+    crewLimits: runnerDeps.crewLimits,
     skillsRoot,
     providerKind: providerConfig.kind,
     userMessage: origin === "user" ? prompt : undefined,
@@ -326,6 +328,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
   readonly maxTurnMs: number | null;
+  readonly crewLimits: CrewLimits;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
   readonly rollovers?: Pick<SessionRollovers, "afterTurnSettled" | "inProgress">;
@@ -394,6 +397,7 @@ export const buildTurnRunnerDeps = (deps: {
       }
     },
     maxTurnMs: deps.maxTurnMs,
+    crewLimits: deps.crewLimits,
     isDisposed: deps.isDisposed,
   };
 

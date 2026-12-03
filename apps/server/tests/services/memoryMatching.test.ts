@@ -4,6 +4,7 @@ import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { listMemories } from "../../src/services/agent/agentMemoryStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 describe("memories matched to a user's message", () => {
   let crew: CrewHarness;
@@ -74,6 +75,7 @@ describe("memories matched to a user's message", () => {
       userPrompt: "Change the web router",
       userMessage: "Change the web router",
       apiBaseUrl: "http://scuttle.test",
+      crewLimits: DEFAULT_CREW_LIMITS,
     });
     expect(wrapped.prompt).not.toContain("Use TanStack Router");
     expect(wrapped.freshSessionPrompt).toContain("Use TanStack Router");
@@ -88,6 +90,7 @@ describe("memories matched to a user's message", () => {
       userPrompt: "Change the web router",
       userMessage: "Change the web router",
       apiBaseUrl: "http://scuttle.test",
+      crewLimits: DEFAULT_CREW_LIMITS,
       providerKind: "antigravity",
     });
     expect(wrapped.systemPromptAppend).toContain("Use TanStack Router");

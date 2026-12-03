@@ -117,11 +117,16 @@ export const makeThreadQueueOps = (deps: {
     if (!activeRuns.has(threadId))
       return yield* new ThreadServiceError({ detail: "This thread has no running turn to steer." });
     const providerConfig = yield* deps.requireEnabledProvider(thread.modelSelection.providerId);
-    return yield* startingTurn(() =>
-      deps.steeringTurnStarter(thread, providerConfig)(input, () =>
-        supersedeActiveRun(activeRuns, pendingApprovals, threadId),
-      ),
+    let stopped = Promise.resolve();
+    const turn = yield* startingTurn(() =>
+      deps.steeringTurnStarter(thread, providerConfig)(input, () => {
+        stopped = supersedeActiveRun(activeRuns, pendingApprovals, threadId);
+        return stopped;
+      }),
     );
+    // The stopped run records its cost as it settles, so a status read after the steer counts it.
+    yield* Effect.promise(() => stopped);
+    return turn;
   });
 
   return { listQueuedTurns, editQueuedTurn, cancelQueuedTurn, promoteQueuedTurn, steerRun };

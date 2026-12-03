@@ -67,7 +67,7 @@ describe("delegation MCP tools", () => {
     expect(result).toEqual(statusOf("a", "running"));
   });
 
-  it("steers a running worker and returns the task status", async () => {
+  it("steers a running worker and returns the task status with its delivery", async () => {
     const steered: Array<[string, string]> = [];
     const result = await dispatchDelegationMcpTool(
       "scuttle_task_steer",
@@ -82,7 +82,7 @@ describe("delegation MCP tools", () => {
       },
     );
     expect(steered).toEqual([["a", "Drop the cache change."]]);
-    expect(result).toEqual(statusOf("a", "running"));
+    expect(result).toEqual({ ...statusOf("a", "running"), delivery: "new_turn" });
   });
 
   it("sends nothing to a worker the caller may not control", async () => {

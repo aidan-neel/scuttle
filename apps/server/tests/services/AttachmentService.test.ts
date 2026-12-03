@@ -21,6 +21,7 @@ import { startPreparedTurn } from "../../src/services/threadTurnDispatch.ts";
 import type { TurnRunnerDeps } from "../../src/services/turnRunner.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
+import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const PNG_BYTES = new Uint8Array([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -265,6 +266,7 @@ describe("AttachmentService and HTTP routes", () => {
             updateThreadStatus: () => threadRow,
             onProjectActivity: () => {},
             maxTurnMs: null,
+            crewLimits: DEFAULT_CREW_LIMITS,
           };
           const providerConfig: ProviderConfig = {
             id: ProviderId.make("claude"),

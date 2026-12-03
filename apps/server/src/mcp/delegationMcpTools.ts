@@ -69,7 +69,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_steer",
     title: "Steer A Running Worker",
     description:
-      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), blocked on a question (use scuttle_task_answer), or out of budget.",
+      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status with `delivery` set to `new_turn`, taken after the stopped turn settles so its spend is counted. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), blocked on a question (use scuttle_task_answer), or out of budget.",
     inputSchema: {
       type: "object",
       properties: {
@@ -120,7 +120,7 @@ export const dispatchDelegationMcpTool = async (
       const input = Schema.decodeUnknownSync(MessageArgs)(args);
       deps.guard.assertDelegation(input.delegationId, "steering a worker");
       await deps.steer(input.delegationId, input.message);
-      return await deps.status(input.delegationId);
+      return { ...(await deps.status(input.delegationId)), delivery: "new_turn" };
     }
     default:
       throw new Error(`Unknown delegation MCP tool: ${name}`);

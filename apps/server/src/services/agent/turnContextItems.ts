@@ -18,13 +18,9 @@ export const hashContext = (text: string): string =>
 export const toShownItems = (items: ReadonlyArray<ContextItem>): ReadonlyArray<ShownItem> =>
   items.map(({ key, text }) => ({ key, hash: hashContext(text) }));
 
-export const selectUnseenItems = <Item extends ContextItem>(
-  db: Database,
-  threadId: string,
-  items: ReadonlyArray<Item>,
-): ReadonlyArray<Item> => {
-  if (items.length === 0) return items;
-  const seen = new Map(
+/** Content hashes of the items the thread's current provider session has seen, by key. */
+export const readShownHashes = (db: Database, threadId: string): ReadonlyMap<string, string> =>
+  new Map(
     db
       .query<{ readonly item_key: string; readonly content_hash: string }, [string]>(
         `SELECT i.item_key, i.content_hash FROM thread_context_items i
@@ -34,6 +30,14 @@ export const selectUnseenItems = <Item extends ContextItem>(
       .all(threadId)
       .map((row) => [row.item_key, row.content_hash]),
   );
+
+export const selectUnseenItems = <Item extends ContextItem>(
+  db: Database,
+  threadId: string,
+  items: ReadonlyArray<Item>,
+): ReadonlyArray<Item> => {
+  if (items.length === 0) return items;
+  const seen = readShownHashes(db, threadId);
   return items.filter(({ key, text }) => seen.get(key) !== hashContext(text));
 };
 
