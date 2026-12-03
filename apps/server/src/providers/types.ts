@@ -27,15 +27,6 @@ export interface ResolvedAttachment {
   readonly bytes: Uint8Array;
 }
 
-export type ResolvedImageAttachment = ResolvedAttachment;
-
-export interface SteerPayload {
-  readonly prompt: string;
-  readonly attachments?: ReadonlyArray<ResolvedImageAttachment>;
-}
-
-export type SteerHandler = (payload: SteerPayload) => Promise<boolean>;
-
 export const MAX_IMAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 export const SUPPORTED_IMAGE_MIME_TYPES = new Set([
@@ -131,7 +122,6 @@ export interface HarnessTurnInput {
   readonly attachments?: ReadonlyArray<ThreadAttachment>;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment>;
   readonly extraEnv?: Readonly<Record<string, string>>;
-  readonly registerSteer?: (handler: SteerHandler) => void;
   readonly mcpServer?: {
     readonly url: string;
     readonly authorizationHeader: string;

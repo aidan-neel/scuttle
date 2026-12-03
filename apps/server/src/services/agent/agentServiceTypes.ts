@@ -213,7 +213,6 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
   ) => Effect.Effect<
     {
       readonly delegation: AgentDelegation;
-      readonly delivery: "injected" | "restarted";
       readonly turnId: TurnId;
     },
     AgentServiceError

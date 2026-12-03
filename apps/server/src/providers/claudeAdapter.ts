@@ -9,7 +9,6 @@ import {
   tokenizeLaunchArgs,
 } from "./catalog.ts";
 import {
-  buildClaudeSteerMessage,
   buildClaudeUserContent,
   hasClaudeAuthHints,
   runClaudeProbeWithEnv,
@@ -219,14 +218,6 @@ export const claudeAdapter: HarnessAdapter & {
         writeStdin({
           type: "user",
           message: { role: "user", content: initialContent },
-        });
-        input.registerSteer?.(async (payload) => {
-          if (stdinClosed || turnEnded || input.signal.aborted) return false;
-          try {
-            return writeStdin(buildClaudeSteerMessage(payload.prompt, payload.attachments));
-          } catch {
-            return false;
-          }
         });
       }
 

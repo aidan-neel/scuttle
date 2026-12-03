@@ -69,7 +69,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_task_steer",
     title: "Steer A Running Worker",
     description:
-      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Claude workers get the message inside their current turn (`delivery: injected`); other providers stop the current turn and start a new one with it (`delivery: restarted`). Returns `delivery` and the task's scuttle_task_status. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), blocked on a question (use scuttle_task_answer), or out of budget.",
+      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), blocked on a question (use scuttle_task_answer), or out of budget.",
     inputSchema: {
       type: "object",
       properties: {
@@ -91,10 +91,7 @@ export interface DelegationToolDeps {
   readonly guard: Pick<AntigravityGuard, "assertDelegation">;
   readonly status: (delegationId: string) => Promise<TaskStatusMcpResult>;
   readonly message: (delegationId: string, message: string) => Promise<unknown>;
-  readonly steer: (
-    delegationId: string,
-    message: string,
-  ) => Promise<{ readonly delivery: "injected" | "restarted" }>;
+  readonly steer: (delegationId: string, message: string) => Promise<unknown>;
   readonly answer: (delegationId: string, answer: string) => Promise<unknown>;
   readonly ask: (input: AskDelegationParentInput) => Promise<unknown>;
 }
@@ -122,8 +119,8 @@ export const dispatchDelegationMcpTool = async (
     case "scuttle_task_steer": {
       const input = Schema.decodeUnknownSync(MessageArgs)(args);
       deps.guard.assertDelegation(input.delegationId, "steering a worker");
-      const { delivery } = await deps.steer(input.delegationId, input.message);
-      return { delivery, ...(await deps.status(input.delegationId)) };
+      await deps.steer(input.delegationId, input.message);
+      return await deps.status(input.delegationId);
     }
     default:
       throw new Error(`Unknown delegation MCP tool: ${name}`);
