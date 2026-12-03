@@ -10,9 +10,10 @@ export const buildIssueUpdatePrompt = (
     readonly issue: AgentIssue;
     readonly summary: string;
     readonly detail?: string;
+    readonly comment?: string;
   },
 ): string => {
-  const { issue, summary, detail } = input;
+  const { issue, summary, detail, comment } = input;
   return [
     `Issue update on **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
     `Status: ${ISSUE_STATE_LABELS[issue.state]} · Priority: ${issue.priority}.`,
@@ -25,6 +26,7 @@ export const buildIssueUpdatePrompt = (
             : promptIssueDescription({ ...issue, description: detail })),
         ]
       : []),
+    ...(comment && comment.trim().length > 0 ? ["", comment.trim()] : []),
     ...describeIssueAttachments(db, issue),
     "",
     `Update via REST with \`"actor":"agent"\`: PATCH \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}\` or comment via POST \`$SCUTTLE_API_URL/api/agents/${issue.agentId}/issues/${issue.id}/comments\`. Set \`"state":"needs_you"\` (and optionally \`"assignee":{"kind":"user"}\`) if you need user input.`,

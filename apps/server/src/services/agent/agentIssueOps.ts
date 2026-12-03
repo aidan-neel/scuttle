@@ -429,7 +429,7 @@ export const makeAgentIssueOps = (deps: {
           prompt: buildIssueUpdatePrompt(db, {
             issue: refreshed,
             summary: "New user comment on this issue:",
-            detail: body,
+            comment: body,
           }),
         });
       }

@@ -189,7 +189,7 @@ export const setEnabled = (h: Harness, projectId: string, enabled: boolean) =>
 export const syncRows = (h: Harness, sql: string): ReadonlyArray<Record<string, unknown>> =>
   h.db.query<Record<string, unknown>, []>(sql).all();
 
-export const makeIssueOps = (h: Harness) => {
+export const makeIssueOps = (h: Harness, sentPrompts?: string[]) => {
   const eventBus = {
     publish: () => Effect.void,
     publishSync: (event: ServerPushEvent) => {
@@ -211,7 +211,9 @@ export const makeIssueOps = (h: Harness) => {
             : Effect.succeed(agent),
         ),
       ),
-    sendAgentTurn: () =>
-      Effect.fail(new AgentServiceError({ reason: "rejected", detail: "no turns" })),
+    sendAgentTurn: (_agentId, input) => {
+      sentPrompts?.push(input.prompt);
+      return Effect.fail(new AgentServiceError({ reason: "rejected", detail: "no turns" }));
+    },
   });
 };
