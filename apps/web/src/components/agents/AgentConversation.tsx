@@ -231,7 +231,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     />
                   );
                 }}
-                endContent={waiting !== null && <WaitingLine waiting={waiting} />}
+                endContent={
+                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStop} />
+                }
                 onRespondApproval={respondApproval}
               />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />

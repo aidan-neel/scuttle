@@ -37,7 +37,13 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
   ));
 }
 
-export function WaitingLine({ waiting }: { readonly waiting: WaitingOn }) {
+export function WaitingLine({
+  waiting,
+  onStop,
+}: {
+  readonly waiting: WaitingOn;
+  readonly onStop: () => void;
+}) {
   return (
     <div
       role="group"
@@ -58,6 +64,15 @@ export function WaitingLine({ waiting }: { readonly waiting: WaitingOn }) {
           <WorkerLinks workers={waiting.asking} /> {askingText(waiting.asking.length)}
         </>
       )}
+      {" · "}
+      <button
+        type="button"
+        aria-label="Stop all workers"
+        onClick={onStop}
+        className="cursor-pointer rounded-chip font-medium text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus"
+      >
+        Stop all
+      </button>
     </div>
   );
 }

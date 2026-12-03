@@ -47,6 +47,8 @@ describe("stopping a thread", () => {
     expect(statusOf(nested)).toBe("canceled");
     await Bun.sleep(100);
     expect(await crew.wakeups()).toHaveLength(0);
+    expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
+    expect(statusOf(lead)).toBe("canceled");
   });
 });
 

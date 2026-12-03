@@ -256,7 +256,9 @@ function ThreadView({
                   onRewind={isRunning ? undefined : rewind.requestRewind}
                   hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                   agentPromptAuthor={crewParent?.name}
-                  endContent={waiting !== null && <WaitingLine waiting={waiting} />}
+                  endContent={
+                    waiting !== null && <WaitingLine waiting={waiting} onStop={handleStop} />
+                  }
                   onRespondApproval={respondApproval}
                 />
                 <WaitingAnnouncement key={thread.id} waiting={waiting} />

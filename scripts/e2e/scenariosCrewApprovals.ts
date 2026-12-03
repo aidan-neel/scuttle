@@ -1,7 +1,12 @@
 import { waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import { js, type Scenario } from "./scenarioKit.ts";
-import { settleCrew, startCaptainCrew } from "./scenariosCrew.ts";
+import {
+  delegateFromCaptain,
+  settleCrew,
+  startCaptainCrew,
+  WAITING_LINE,
+} from "./scenariosCrew.ts";
 
 const CREW_APPROVALS = 'section[aria-label="Subagents waiting on you"]';
 
@@ -15,7 +20,7 @@ const delegationStatus = async (
 
 const crewApprovals: Scenario = {
   id: 55,
-  name: "A worker's permission request shows in its bot's thread and is answered there",
+  name: "A bot's thread answers its workers' permission requests and stops them all",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     const seed = await startCaptainCrew(ctx, "Captain Approvals", "Approval worker", "Prepare");
@@ -23,16 +28,18 @@ const crewApprovals: Scenario = {
     await h.apiOk("PATCH", `/api/threads/${seed.childThreadId}`, {
       runtimeMode: "approval-required",
     });
+    await page.goto(ctx.url(`/bots/${seed.agentId}`));
+    await page.waitForSelector(`a[href=${js(`/threads/${seed.childThreadId}`)}]`, 20_000);
+    check("No request shows before a worker asks", !(await page.exists(CREW_APPROVALS)));
     await h.apiOk("POST", `/api/delegations/${seed.delegationId}/messages`, {
       message: "Run the tests [permission]",
     });
 
-    await page.goto(ctx.url(`/bots/${seed.agentId}`));
     const shown = await page
       .waitForSelector(CREW_APPROVALS, 20_000)
       .then(() => true)
       .catch(() => false);
-    check("The bot's thread shows the worker's pending approval", shown);
+    check("The worker's request shows in the open bot thread without a reload", shown);
     if (!shown) return;
     await Bun.sleep(300);
     const panel = asRecord(
@@ -73,6 +80,23 @@ const crewApprovals: Scenario = {
     const status = await delegationStatus(ctx, seed.delegationId);
     check("The worker continues and completes", status === "completed", status);
     await ctx.shot("crew-approval-answered");
+
+    const slow = await delegateFromCaptain(ctx, seed, "Slow worker", "Grind [slow:30]");
+    const stopAll = `${WAITING_LINE} button[aria-label="Stop all workers"]`;
+    const offered = await page
+      .waitForSelector(stopAll, 20_000)
+      .then(() => true)
+      .catch(() => false);
+    check("The waiting line offers Stop all while a worker runs", offered);
+    if (!offered) return;
+    await page.click(stopAll);
+    const stopped = await page
+      .waitForGone(WAITING_LINE, 15_000)
+      .then(() => true)
+      .catch(() => false);
+    check("Stop all clears the waiting line", stopped);
+    const slowStatus = await delegationStatus(ctx, slow.delegationId);
+    check("Stop all cancels the running worker", slowStatus === "canceled", slowStatus);
   },
 };
 
