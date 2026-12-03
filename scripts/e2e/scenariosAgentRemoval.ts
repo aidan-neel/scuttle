@@ -67,13 +67,13 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
   await removeAgentFromProfile(page, name);
   const { status } = await h.api("GET", `/api/agents/${agentId}`);
   const body = String(await page.eval("document.body.innerText"));
-  check("Remove agent works from the sidebar's profile dialog", status === 404, status);
+  check("Remove bot works from the sidebar's profile dialog", status === 404, status);
   check("The sidebar drops the removed agent", !body.includes(name));
 };
 
 const purge: Scenario = {
   id: 25,
-  name: "Profile dialog crew count + Remove agent purges everything quietly",
+  name: "Profile dialog crew count + Remove bot purges everything quietly",
   run: async (ctx) => {
     const { h, fx, page, check, shot, url } = ctx;
     const worktreesBefore = gitWorktrees(fx.repoDir);
@@ -101,23 +101,19 @@ const purge: Scenario = {
       await bodyIncludes(workerTab, "Purge worker", 20_000);
       await page.goto(url(`/threads/${childThreadId}`));
       await bodyIncludes(page, "Purge worker", 20_000);
-      await navigateClient(page, `/agents/${agentId}`);
+      await navigateClient(page, `/bots/${agentId}`);
       await openSidebarProfileDialog(page, NAME);
       const fromSidebar = await readProfileDialog(page);
       check(
-        "The sidebar's profile dialog matches: crew count and Remove agent",
-        fromSidebar.crew === "1 thread" && fromSidebar.buttons.includes("Remove agent"),
+        "The sidebar's profile dialog matches: crew count and Remove bot",
+        fromSidebar.crew === "1 thread" && fromSidebar.buttons.includes("Remove bot"),
         fromSidebar,
       );
       await closeDialog(page);
       await openProfileDialog(page, NAME);
       const profile = await readProfileDialog(page);
       check("Crew row counts the one worker thread", profile.crew === "1 thread", profile);
-      check(
-        "Profile footer offers Remove agent",
-        profile.buttons.includes("Remove agent"),
-        profile,
-      );
+      check("Profile footer offers Remove bot", profile.buttons.includes("Remove bot"), profile);
       await shot("profile");
       const tabsBefore = await openTabLabels(page);
       check("The agent and its worker are open as tabs", tabsBefore.length >= 2, tabsBefore);

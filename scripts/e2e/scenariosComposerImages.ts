@@ -188,7 +188,7 @@ const composerImages: Scenario = {
     await checkSent(ctx, "Thread, resent", await waitForIdle(h, threadId), "keep me on failure");
 
     const { agentId, primaryThreadId } = await createAgent(h, fx, "Image Captain");
-    await page.goto(ctx.url(`/agents/${agentId}`));
+    await page.goto(ctx.url(`/bots/${agentId}`));
     await page.waitForSelector(COMPOSER, 30_000);
     await Bun.sleep(400);
     await pasteImage(ctx);

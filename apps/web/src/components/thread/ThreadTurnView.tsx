@@ -102,7 +102,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
           {turn.origin === "agent" && (
             <p className="text-meta text-fg-muted">
-              From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
+              From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent bot"}
             </p>
           )}
           {imageAttachments.length > 0 && (

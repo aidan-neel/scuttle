@@ -95,7 +95,7 @@ function ThreadPage() {
   const crew = useCrewDelegation(threadId);
 
   if (owningAgentId !== undefined) {
-    return <Navigate to="/agents/$agentId" params={{ agentId: owningAgentId }} replace />;
+    return <Navigate to="/bots/$agentId" params={{ agentId: owningAgentId }} replace />;
   }
 
   const unavailable = removed ? "This thread was removed." : loadError;

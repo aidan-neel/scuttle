@@ -41,10 +41,10 @@ export function ConversationPageSkeleton({
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
               <span skullet-block="" className="size-16 rounded-dialog" />
               <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                Workspace agent
+                Workspace bot
               </h2>
               <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                <span className="font-medium text-input">View Agent</span>
+                <span className="font-medium text-input">View Bot</span>
               </div>
             </header>
           ) : (
@@ -60,7 +60,7 @@ export function ConversationPageSkeleton({
                   {header.name}
                 </h2>
                 <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                  <span className="font-medium text-input">View Agent</span>
+                  <span className="font-medium text-input">View Bot</span>
                 </div>
               </header>
             )
@@ -199,7 +199,7 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
 
 const SETTINGS_NAV_SAMPLE = [
   { label: "Workspace", items: ["General", "Appearance", "Usage", "Shortcuts"] },
-  { label: "Agents", items: ["Providers", "MCP servers", "Model stack", "Skills"] },
+  { label: "Bots", items: ["Providers", "MCP servers", "Model stack", "Skills"] },
 ] as const;
 
 export function SettingsSidebarSkeleton() {

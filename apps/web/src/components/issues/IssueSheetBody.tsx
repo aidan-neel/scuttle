@@ -118,7 +118,7 @@ export function IssueSheetBody({
     setError(null);
     try {
       await assignIssue(issue.agentId, issue.id, { mode: "agent", agentId: runner.id });
-      void navigate({ to: "/agents/$agentId", params: { agentId: runner.id } });
+      void navigate({ to: "/bots/$agentId", params: { agentId: runner.id } });
     } catch (err) {
       fail(err, `${runner.name} could not start this issue.`);
     } finally {

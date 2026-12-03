@@ -38,7 +38,7 @@ const inheritedBadge = (
   if (source === "global") return "Global";
   if (source === "astack") return "models.md";
   if (source === "project") return projectName ?? "Project";
-  return "Agent";
+  return "Bot";
 };
 
 function SeatGroupRow({

@@ -233,7 +233,7 @@ const issueSheet: Scenario = {
     check("Run with agent targets the assignee", run !== null);
     if (run !== null) await page.click(run);
     const ran = await page
-      .waitFor(`location.pathname === ${js(`/agents/${quill.agentId}`)}`, 8_000)
+      .waitFor(`location.pathname === ${js(`/bots/${quill.agentId}`)}`, 8_000)
       .then(() => true)
       .catch(() => false);
     check("Running another agent's assigned issue opens that agent", ran);

@@ -103,7 +103,7 @@ const nonGitProject: Scenario = {
       }
 
       const agent = await createAgent(h, { ...fx, projectId }, "Plain Folder Agent");
-      await page.goto(ctx.url(`/agents/${agent.agentId}`));
+      await page.goto(ctx.url(`/bots/${agent.agentId}`));
       await page.waitForSelector(COMPOSER, 20_000);
       await Bun.sleep(1_500);
       const agentChip = await page.eval(

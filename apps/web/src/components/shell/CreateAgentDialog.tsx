@@ -59,7 +59,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     if (createdAgentId === null) return;
     const timer = setTimeout(() => {
       onOpenChange(false);
-      void navigate({ to: "/agents/$agentId", params: { agentId: createdAgentId } });
+      void navigate({ to: "/bots/$agentId", params: { agentId: createdAgentId } });
     }, CREATED_HOLD_MS);
     return () => clearTimeout(timer);
   }, [createdAgentId]);
@@ -70,7 +70,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     projects[0] ??
     null;
   const modelSelection = modelChoice ?? defaultModelSelection;
-  const fallbackName = project === null ? "Agent" : formatAgentName(project.name);
+  const fallbackName = project === null ? "Bot" : formatAgentName(project.name);
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
 
   const reset = () => {
@@ -103,7 +103,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
       });
       setPhase({ kind: "created", agentId: agent.id });
     } catch (cause) {
-      setError(describeApiError(cause, "Could not create the agent."));
+      setError(describeApiError(cause, "Could not create the bot."));
       setPhase({ kind: "idle" });
     }
   };
@@ -122,7 +122,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
           void create();
         }}
       >
-        <Dialog.Title className="sr-only">New agent</Dialog.Title>
+        <Dialog.Title className="sr-only">New bot</Dialog.Title>
         <DialogCloseButton />
 
         <div className="flex flex-col items-center px-8 pt-11 pb-7">
@@ -137,7 +137,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder={fallbackName}
-            aria-label="Agent name"
+            aria-label="Bot name"
             spellCheck={false}
             className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
           />
@@ -229,7 +229,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             ) : (
               <>
                 {phase.kind === "creating" && <DotSpinner variant="working" label="Creating" />}
-                Create Agent
+                Create Bot
               </>
             )}
           </Button>

@@ -83,7 +83,7 @@ export const captureDogfoodScreens = async (
     `/threads/${id}`,
   ]);
   const pages: ReadonlyArray<readonly [string, string]> = [
-    ["agent", `/agents/${input.agentId}`],
+    ["agent", `/bots/${input.agentId}`],
     ...threadPages,
     ["issues", "/issues"],
     ...issues

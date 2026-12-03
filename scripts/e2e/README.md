@@ -65,7 +65,7 @@ The server binds to port 0 (`SCUTTLE_PORT=0`), and Vite binds to a free port. In
 3. ScrollRuler is gone from the DOM and from the source tree.
 4. The header doors read Changes, Pull request, Browser in that order, and the side-panel toggle is the rightmost header control. Each door's height is within 1px of the toggle's and centred with it. The toggle doesn't move when the panel opens.
 5. The tab bar doesn't move vertically while the conversation scrolls or the composer grows. Tabs share one baseline after horizontal scrolling. The active-tab indicator doesn't jump. Cumulative layout shift stays under 0.05. Viz cards use MorphHeight (checked statically).
-6. Compact-At save shows a checkmark and the value persists. Create Agent shows a checkmark and "Created".
+6. Compact-At save shows a checkmark and the value persists. Create Bot shows a checkmark and "Created".
 7. Starting voice input doesn't shift the composer or change its height. The voice pill sits on the toolbar row. VoiceQuickSetupDialog's height morphs without jumps.
 8. Deleting an agent leaves zero rows in any `agent_*` table, the FTS index, `model_tier_configs`, threads or turns, and `PRAGMA foreign_key_check` is clean.
 9. Delegated worker threads don't appear in the sidebar or tabs until you click into them.
@@ -85,7 +85,7 @@ The server binds to port 0 (`SCUTTLE_PORT=0`), and Vite binds to a free port. In
 22. Composer history: Up and Down walk several prompts and return to the unsent draft, multi-line drafts keep caret movement, and a reload while browsing keeps the draft.
 23. Draft durability: a draft typed just before a reload survives, thread and agent drafts stay separate across switches, and a sent draft stays cleared.
 24. Overflowing tabs: a newly opened or selected tab scrolls into view, a vertical wheel scrolls the bar, and middle-click and the context menu close tabs without autoscroll or navigation.
-25. Agent removal: the profile dialog (header menu and sidebar) shows the crew count and Remove agent; removing (from either) purges REST, SQLite, worktrees, never-committed branches and checkpoint refs, closes tabs, and a second tab on the removed worker says the thread was removed without console or network errors.
+25. Agent removal: the profile dialog (header menu and sidebar) shows the crew count and Remove bot; removing (from either) purges REST, SQLite, worktrees, never-committed branches and checkpoint refs, closes tabs, and a second tab on the removed worker says the thread was removed without console or network errors.
 26. Light theme at 900px: a custom thread code keys issues and workers, `?issue=` opens the drawer without page overflow, a bare worker key links, unknown thread and issue links say they were not found, worker turns never render ahead of the brief card, cold loads raise no skeleton warnings, and a sidebar with more agents and threads than there are placeholder samples reloads without jumping.
 27. Worktree removal guards: the API refuses the main checkout (400), a worktree another thread uses (409, even with `force`) and a dirty worktree (409), and Manage worktrees shows Main checkout, In use (naming the thread) and an Uncommitted badge instead of Remove buttons.
 28. Failing setup script: a handoff whose `worktreeSetupScript` exits non-zero still moves the thread, the API returns `setup.exitCode` and the combined output, and the thread view shows a dismissable warning with the exit code and an output excerpt.
@@ -144,7 +144,7 @@ Rasterization is always software, and the desktop app renders in the system WebV
 
 ## Steer
 
-`--steer` clones this repo into `<screenshots-dir>/steer/clone` with pushing disabled, creates an agent on that clone with `--model` and `--effort`, and drives `/agents/:id` in Chromium. It steers while the agent is inside a long command, then checks that the steer bubble appears at once and never blinks, the superseded turn reads Stopped and its child process ends, the steered turn completes with paragraphs separated as the provider wrote them, the work duration matches after a reload, and there are no console errors, failed requests, or server stderr. It writes `steer-report.json`.
+`--steer` clones this repo into `<screenshots-dir>/steer/clone` with pushing disabled, creates an agent on that clone with `--model` and `--effort`, and drives `/bots/:id` in Chromium. It steers while the agent is inside a long command, then checks that the steer bubble appears at once and never blinks, the superseded turn reads Stopped and its child process ends, the steered turn completes with paragraphs separated as the provider wrote them, the work duration matches after a reload, and there are no console errors, failed requests, or server stderr. It writes `steer-report.json`.
 
 ## Dogfood
 

@@ -181,7 +181,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
     ],
   },
   {
-    label: "Agents",
+    label: "Bots",
     sections: [
       {
         id: "providers",
@@ -224,7 +224,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         id: "stack",
         label: "Model stack",
         description:
-          "Map nano, small, medium, large, xlarge, max, design, panel, and council models globally, per project, or per agent.",
+          "Map nano, small, medium, large, xlarge, max, design, panel, and council models globally, per project, or per bot.",
         icon: MicrochipIcon,
         keywords: [
           "astack",

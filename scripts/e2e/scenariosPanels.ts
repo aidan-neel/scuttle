@@ -193,7 +193,7 @@ const narrowDoors: Scenario = {
 
     for (const [path, doorCount] of [
       [`/threads/${id}`, 5],
-      [`/agents/${agentId}`, 6],
+      [`/bots/${agentId}`, 6],
     ] as const) {
       await page.resize(1440, 900);
       await page.goto(ctx.url(path));

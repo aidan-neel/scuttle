@@ -33,7 +33,7 @@ describe("settings return target", () => {
   it.each([
     "/",
     "/threads/worker",
-    "/agents/ag-1",
+    "/bots/ag-1",
     "/issues?issue=QA-7",
     "/issues?issue=QA-7#activity",
   ])("returns to %s with its search and hash", (href) => {
@@ -101,11 +101,11 @@ describe("settings return target", () => {
     expect(resolveSettingsReturn("/threads/gone", loaded)).toBe("/");
   });
 
-  it("falls back to home when the agent was removed", () => {
-    expect(resolveSettingsReturn("/agents/gone", loaded)).toBe("/");
+  it("falls back to home when the bot was removed", () => {
+    expect(resolveSettingsReturn("/bots/gone", loaded)).toBe("/");
   });
 
-  it("returns to an agent's primary thread path, which redirects to the agent", () => {
+  it("returns to an agent's primary thread path, which redirects to the bot", () => {
     expect(
       resolveSettingsReturn("/threads/captain", { ...loaded, threads: [{ id: "worker" }] }),
     ).toBe("/threads/captain");
