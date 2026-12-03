@@ -38,8 +38,8 @@ export const resolvePendingApproval = (input: {
   const answersJson = response.answers ? JSON.stringify(response.answers) : null;
   const dismissedFlag = response.dismissed ? 1 : 0;
   db.query(
-    "UPDATE approvals SET status = 'resolved', selected_option_id = ?, answers_json = ?, dismissed = ? WHERE id = ?",
-  ).run(selectedOptionId, answersJson, dismissedFlag, approvalId);
+    "UPDATE approvals SET status = 'resolved', selected_option_id = ?, answers_json = ?, dismissed = ?, resolved_at = ? WHERE id = ?",
+  ).run(selectedOptionId, answersJson, dismissedFlag, new Date().toISOString(), approvalId);
   const approval = readApprovalById(db, approvalId);
   if (approval) eventBus.publishSync({ kind: "approval.updated", approval });
   const startedAt = readTurnStartedAt(db, resolver.turnId);
