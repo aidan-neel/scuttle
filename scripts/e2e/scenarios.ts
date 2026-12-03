@@ -24,6 +24,7 @@ import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
+import { VIEW_BOT_SCENARIOS } from "./scenariosViewBot.ts";
 import { VOICE_SCENARIOS } from "./scenariosVoice.ts";
 import { VOICE_THREAD_SCENARIOS } from "./scenariosVoiceThreads.ts";
 import { WAITING_SCENARIOS } from "./scenariosWaiting.ts";
@@ -58,6 +59,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...SETTINGS_RETURN_SCENARIOS,
   ...WAITING_SCENARIOS,
   ...KEY_SCENARIOS,
+  ...VIEW_BOT_SCENARIOS,
   ...TURN_FILL_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 

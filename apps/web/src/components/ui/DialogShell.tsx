@@ -116,6 +116,10 @@ export function DialogCloseButton({ label = "Close" }: { readonly label?: string
   );
 }
 
+export function DialogBody({ children }: { readonly children: ReactNode }) {
+  return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>;
+}
+
 export function DialogSettings({
   className,
   children,

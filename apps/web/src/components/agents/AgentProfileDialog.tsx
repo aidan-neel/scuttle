@@ -11,6 +11,7 @@ import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
+  DialogBody,
   DialogCloseButton,
   DialogFooter,
   DialogSettingRow,
@@ -122,6 +123,7 @@ function ProfileForm({
 
   return (
     <form
+      className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -130,96 +132,98 @@ function ProfileForm({
       <Dialog.Title className="sr-only">Bot profile</Dialog.Title>
       <DialogCloseButton />
 
-      <div className="flex flex-col items-center px-8 pt-11 pb-7">
-        <Identicon
-          name={previewName}
-          style={identiconStyle}
-          size="xl"
-          className="size-16 rounded-dialog"
-        />
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder={agent.name}
-          aria-label="Bot name"
-          spellCheck={false}
-          className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
-        />
-        {purpose.length > 0 && (
-          <p
-            title={purpose}
-            className="line-clamp-3 max-w-[21.25rem] pt-1 text-center text-label text-fg-muted"
-          >
-            {purpose}
-          </p>
-        )}
-      </div>
+      <DialogBody>
+        <div className="flex flex-col items-center px-8 pt-11 pb-7">
+          <Identicon
+            name={previewName}
+            style={identiconStyle}
+            size="xl"
+            className="size-16 rounded-dialog"
+          />
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={agent.name}
+            aria-label="Bot name"
+            spellCheck={false}
+            className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+          />
+          {purpose.length > 0 && (
+            <p
+              title={purpose}
+              className="line-clamp-3 max-w-[21.25rem] pt-1 text-center text-label text-fg-muted"
+            >
+              {purpose}
+            </p>
+          )}
+        </div>
 
-      <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
-        <DialogSettingRow label="Avatar" dirty={styleChanged}>
-          <Picker
-            label="Avatar style"
-            value={identiconStyle}
-            options={identiconStyleOptions(previewName)}
-            onValueChange={setIdenticonStyle}
-            variant="field"
-          />
-        </DialogSettingRow>
-        <DialogSettingRow label="Project">
-          <span
-            className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
-            title={agent.projectPath}
-          >
-            <Identicon name={agent.projectName} size="sm" className="size-3.5" />
-            <span className="truncate">{agent.projectName}</span>
-          </span>
-        </DialogSettingRow>
-        <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
-          <Picker
-            label="Runtime"
-            value={runtime}
-            options={RUNTIMES}
-            onValueChange={setRuntime}
-            variant="field"
-          />
-        </DialogSettingRow>
-        <DialogSettingRow label="Model" dirty={modelChanged}>
-          <ModelPicker
-            providers={providers}
-            selection={modelSelection}
-            onChange={setModelSelection}
-            align="end"
-            variant="field"
-          />
-        </DialogSettingRow>
-        <DialogSettingRow label="Model stack">
-          <button
-            type="button"
-            className={pillTriggerClass(undefined, "field")}
-            onClick={() => {
-              onClose();
-              void navigate({
-                to: "/settings/$section",
-                params: { section: "stack" },
-                search: { scope: "agent", agentId: agent.id },
-              });
-            }}
-          >
-            <PillLabel>
-              {agentOverrideCount > 0
-                ? `${agentOverrideCount} override${agentOverrideCount === 1 ? "" : "s"}`
-                : `Inherits ${agent.projectName}`}
-            </PillLabel>
-            <Icon icon={ChevronRightIcon} className="size-[0.6875rem] text-fg-faint" />
-          </button>
-        </DialogSettingRow>
-        <DialogSettingRow label="Crew">
-          <span className="flex h-7 items-center px-2 text-label text-fg tabular-nums">
-            {crewThreadLabel(crewCount)}
-          </span>
-        </DialogSettingRow>
-        <AgentMemoriesSection agentId={agent.id} />
-      </DialogSettings>
+        <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
+          <DialogSettingRow label="Avatar" dirty={styleChanged}>
+            <Picker
+              label="Avatar style"
+              value={identiconStyle}
+              options={identiconStyleOptions(previewName)}
+              onValueChange={setIdenticonStyle}
+              variant="field"
+            />
+          </DialogSettingRow>
+          <DialogSettingRow label="Project">
+            <span
+              className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
+              title={agent.projectPath}
+            >
+              <Identicon name={agent.projectName} size="sm" className="size-3.5" />
+              <span className="truncate">{agent.projectName}</span>
+            </span>
+          </DialogSettingRow>
+          <DialogSettingRow label="Runtime" dirty={runtimeChanged}>
+            <Picker
+              label="Runtime"
+              value={runtime}
+              options={RUNTIMES}
+              onValueChange={setRuntime}
+              variant="field"
+            />
+          </DialogSettingRow>
+          <DialogSettingRow label="Model" dirty={modelChanged}>
+            <ModelPicker
+              providers={providers}
+              selection={modelSelection}
+              onChange={setModelSelection}
+              align="end"
+              variant="field"
+            />
+          </DialogSettingRow>
+          <DialogSettingRow label="Model stack">
+            <button
+              type="button"
+              className={pillTriggerClass(undefined, "field")}
+              onClick={() => {
+                onClose();
+                void navigate({
+                  to: "/settings/$section",
+                  params: { section: "stack" },
+                  search: { scope: "agent", agentId: agent.id },
+                });
+              }}
+            >
+              <PillLabel>
+                {agentOverrideCount > 0
+                  ? `${agentOverrideCount} override${agentOverrideCount === 1 ? "" : "s"}`
+                  : `Inherits ${agent.projectName}`}
+              </PillLabel>
+              <Icon icon={ChevronRightIcon} className="size-[0.6875rem] text-fg-faint" />
+            </button>
+          </DialogSettingRow>
+          <DialogSettingRow label="Crew">
+            <span className="flex h-7 items-center px-2 text-label text-fg tabular-nums">
+              {crewThreadLabel(crewCount)}
+            </span>
+          </DialogSettingRow>
+          <AgentMemoriesSection agentId={agent.id} />
+        </DialogSettings>
+      </DialogBody>
 
       <AnimatePresence initial={false}>
         {showFooter && (
@@ -227,7 +231,7 @@ function ProfileForm({
             key="footer"
             {...heightReveal}
             transition={still ? { duration: 0 } : spring.snappy}
-            className="overflow-hidden"
+            className="shrink-0 overflow-hidden"
           >
             <DialogFooter>
               {onRequestRemove !== undefined && (
@@ -303,7 +307,7 @@ export function AgentProfileDialog({
     <DialogShell
       open={open && agent !== null}
       onOpenChange={onOpenChange}
-      className="top-[15vh] w-[min(28.25rem,calc(100vw-2rem))]"
+      className="top-[15vh] max-h-[calc(85vh-1.5rem)] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       {agent !== null && (
         <ProfileForm
