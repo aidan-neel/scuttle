@@ -18,11 +18,14 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
+import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { buildAgentStableContext } from "../../src/services/agent/agentContext.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
+import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
 import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -143,7 +146,8 @@ describe("AgentService", () => {
           const remaining = yield* agents.listMemories(agent!.id);
           expect(remaining.map((m) => m.id)).not.toContain(m2.id);
 
-          const ctx = yield* agents.buildAgentContext(agent!.id, "SQLite");
+          const { db } = yield* Sqlite.SqliteDatabase;
+          const ctx = buildAgentStableContext({ db, agent: updated, apiBaseUrl: "http://x.test" });
           expect(ctx).toContain("<scuttle_agent_context>");
           expect(ctx).toContain("Always run bun test.");
           expect(ctx).toContain("workhorse: claude/claude-sonnet-5-5");
@@ -174,16 +178,22 @@ describe("AgentService", () => {
           return Response.json([
             {
               number: 17,
+              node_id: "I_17",
               title: "Fix flaky sync",
               body: "Reproduce and stabilize sync.",
               html_url: "https://github.com/acme/widgets/issues/17",
+              state: "open",
+              updated_at: "2026-11-25T00:00:00Z",
               labels: [{ name: "bug" }],
             },
             {
               number: 18,
+              node_id: "PR_18",
               title: "PR disguised as issue",
               body: "Should be skipped",
               html_url: "https://github.com/acme/widgets/pull/18",
+              state: "open",
+              updated_at: "2026-11-25T00:00:00Z",
               labels: [],
               pull_request: { url: "https://api.github.com/repos/acme/widgets/pulls/18" },
             },
@@ -237,7 +247,6 @@ describe("AgentService", () => {
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          // Seed forge token via HTTP handler so syncIssues & checkIn PR count work offline.
           const tokenReq = new Request("http://127.0.0.1/api/git/forges/token", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -255,7 +264,6 @@ describe("AgentService", () => {
           const primaryAgent = allAgents.find((a) => a.projectId === proj.id)!;
           const emptyAgent = allAgents.find((a) => a.projectId === emptyProj.id)!;
 
-          // Verify worktree fallback to local on commitless repo.
           const localFallbackDelegation = yield* agents.delegateTask(emptyAgent.id, {
             role: "fast",
             kind: "task",
@@ -266,20 +274,20 @@ describe("AgentService", () => {
           const fallbackThread = yield* threads.getDetail(localFallbackDelegation.childThreadId);
           expect(fallbackThread.thread.runtime).toBe("local");
 
-          // Sync forge issues (skips PR #18, keeps issue #17).
-          const synced = yield* agents.syncIssues(primaryAgent.id);
+          const githubSync = yield* GithubIssueSyncService.GithubIssueSyncService;
+          const syncStatus = yield* githubSync.syncNow(proj.id);
+          expect(syncStatus.status.kind).toBe("synced");
+          const synced = yield* agents.listIssues(primaryAgent.id);
           expect(synced).toHaveLength(1);
           expect(synced[0]!.key).toBe("GH-17");
           expect(synced[0]!.labels).toEqual(["bug"]);
 
-          // Create local issue with auto-generated key.
           const localIssue = yield* agents.createIssue(primaryAgent.id, {
             title: "Add telemetry check",
             description: "Verify check-in counters",
           });
           expect(localIssue.key).toBe("WIDG-1");
 
-          // Assign synced issue to E2E PR worker.
           const assigned = yield* agents.assignIssue(primaryAgent.id, synced[0]!.id, {
             mode: "pr",
             role: "workhorse",
@@ -290,7 +298,6 @@ describe("AgentService", () => {
           expect(assigned.issue.assignedThreadId).toBe(assigned.delegation.childThreadId);
           expect(assigned.delegation.status).toBe("running");
 
-          // Wait for turnRunner + EventBus completion hook to settle the delegation.
           yield* Effect.promise(() =>
             waitUntil(() =>
               events.some(

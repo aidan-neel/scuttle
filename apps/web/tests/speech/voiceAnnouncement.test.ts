@@ -7,7 +7,13 @@ const GRANTED = { ...NO_MICROPHONES, access: "granted", defaultLabel: "Yeti Nano
 const quiet = { phase: IDLE_PHASE, fallback: null, notice: null, outcome: null } as const;
 const recording = {
   ...quiet,
-  phase: { kind: "recording", origin: "inline", targetId: null, microphone: null },
+  phase: {
+    kind: "recording",
+    origin: "inline",
+    targetId: null,
+    microphone: null,
+    switching: false,
+  },
 } as const;
 
 describe("voiceAnnouncement", () => {

@@ -1,18 +1,18 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import type { AgentDelegationId } from "@scuttle/shared/ids";
+import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
-import { isAutomatedOrigin } from "../turnQueries.ts";
 import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
 import {
   readDelegationByChildThreadId,
   readDelegationByDelegationId,
   updateDelegationRow,
 } from "./agentWorkStore.ts";
+import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
 const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
@@ -42,15 +42,16 @@ export const makeDelegationFollowUpOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
+  readonly slots: Pick<WorkerSlots, "requireFree">;
+  readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
-  const { db, eventBus, threads } = deps;
+  const { db, eventBus, threads, slots, delegationLeftActive } = deps;
 
-  const resettleFollowUpTurn = (turn: ThreadTurn): AgentDelegation | null => {
+  const resettleFollowUpTurn = (turn: ThreadTurn): void => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
-    if (delegation === null || !isFollowUpTurn(delegation, turn)) return null;
+    if (delegation === null || !isFollowUpTurn(delegation, turn)) return;
     const reopened = reopenDelegationRow(db, delegation);
-    settleChildDelegationOutcome(db, eventBus, turn, reopened);
-    return reopened;
+    settleChildDelegationOutcome(db, eventBus, turn, reopened, delegationLeftActive);
   };
 
   const messageDelegation = Effect.fn("AgentService.messageDelegation")(function* (
@@ -82,9 +83,8 @@ export const makeDelegationFollowUpOps = (deps: {
         reason: "rejected",
         detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
       });
-    const reopened = REOPENABLE.has(delegation.status)
-      ? reopenDelegationRow(db, delegation)
-      : delegation;
+    if (isReopenable(delegation)) yield* slots.requireFree();
+    const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
     const turn = yield* threads
       .sendTurn(delegation.childThreadId, { prompt: message }, { origin: "agent" })
@@ -105,7 +105,7 @@ export const makeDelegationFollowUpOps = (deps: {
 
   // A queued peer message or a wakeup starts a turn on a worker that already settled.
   const reopenForAutomaticTurn = (turn: ThreadTurn): void => {
-    if (turn.origin !== "agent" && !isAutomatedOrigin(turn.origin)) return;
+    if (turn.origin !== "agent" && turn.origin !== "system") return;
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
     if (delegation === null || !isReopenable(delegation)) return;
     const reopened = reopenDelegationRow(db, delegation);

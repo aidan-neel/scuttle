@@ -18,6 +18,9 @@ import { getSpeechApi } from "./speechClient.ts";
 import {
   buildTranscriptionOptions,
   captureProblem,
+  copiedNotice,
+  type CopyReason,
+  draftSavedNotice,
   EMPTY_LIVE,
   hudState,
   IDLE_PHASE,
@@ -35,12 +38,8 @@ import {
 } from "./voiceModel.ts";
 import { createVoiceLiveStore, type VoiceLiveStore } from "./voiceLiveStore.ts";
 import { type MicrophoneOpened, startVoiceSession, type VoiceSession } from "./voiceSession.ts";
-import type {
-  GlobalShortcutState,
-  VoiceSnapshot,
-  VoiceTarget,
-  VoiceWorkspace,
-} from "./voiceSnapshot.ts";
+import { createVoiceTargets } from "./voiceTargets.ts";
+import type { GlobalShortcutState, VoiceSnapshot, VoiceWorkspace } from "./voiceSnapshot.ts";
 import { playVoiceCue, type VoiceCue } from "./voiceSounds.ts";
 
 export type VoiceSpeechApi = Pick<
@@ -57,6 +56,7 @@ export interface VoiceControllerDeps {
   readonly hasFocus: () => boolean;
   readonly setHud: (state: VoiceHudState) => void;
   readonly copyText: (text: string) => Promise<void>;
+  readonly saveDraft: (targetId: string, text: string) => boolean;
   readonly selectedMicrophone: (legacyId: string) => SelectedMicrophone;
   readonly refreshMicrophones: () => Promise<void>;
   readonly speechApi?: () => Promise<VoiceSpeechApi>;
@@ -70,6 +70,7 @@ const HUD_THROTTLE_MS = 100;
 const HUD_INSERTED_MS = 900;
 const ERROR_CLEAR_MS = 8_000;
 const NOTICE_CLEAR_MS = 3_000;
+const DRAFT_NOTICE_CLEAR_MS = 10_000;
 
 export type VoiceController = ReturnType<typeof createVoiceController>;
 
@@ -78,8 +79,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const startSession = deps.startSession ?? startVoiceSession;
   const live: VoiceLiveStore = createVoiceLiveStore();
   const listeners = new Set<() => void>();
-  const targets: VoiceTarget[] = [];
-  let lastFocusedTargetId: string | null = null;
+  const targets = createVoiceTargets((mounted) => emit({ mounted }));
   let session: VoiceSession | null = null;
   let generation = 0;
   let submitAfterStop = false;
@@ -90,6 +90,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   let hudSentAt = 0;
   let workspace: VoiceWorkspace = { skills: [], projectName: null };
   let clearTimer: ReturnType<typeof setTimeout> | null = null;
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
   let snapshot: VoiceSnapshot = {
     phase: IDLE_PHASE,
     status: null,
@@ -98,6 +99,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     projectWords: [],
     setupOpen: false,
     notice: null,
+    mounted: [],
     fallback: null,
     outcome: null,
     globalShortcut: { kind: "unsupported" },
@@ -127,11 +129,18 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   };
 
   const scheduleClear = (field: "phase" | "notice", ms: number) => {
+    if (field === "notice") {
+      if (noticeTimer !== null) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        noticeTimer = null;
+        emit({ notice: null });
+      }, ms);
+      return;
+    }
     if (clearTimer !== null) clearTimeout(clearTimer);
     clearTimer = setTimeout(() => {
       clearTimer = null;
-      if (field === "notice") emit({ notice: null });
-      else if (snapshot.phase.kind === "error") {
+      if (snapshot.phase.kind === "error") {
         emit({ phase: IDLE_PHASE });
         pushHud({ phase: "idle" });
       }
@@ -192,7 +201,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     const { phase } = snapshot;
     if (phase.kind !== "recording") return;
     emit({
-      phase: { ...phase, microphone: openedName(wanted, opened) },
+      phase: { ...phase, microphone: openedName(wanted, opened), switching: false },
       fallback: fallbackFor(wanted, opened),
     });
   };
@@ -200,6 +209,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const switchMicrophone = () => {
     if (snapshot.phase.kind !== "recording" || session === null) return;
     wanted = deps.selectedMicrophone(snapshot.settings.microphoneId);
+    emit({ phase: { ...snapshot.phase, switching: true } });
     void session.switchMicrophone(captureIdOf(wanted));
   };
 
@@ -213,12 +223,6 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     if (snapshot.phase.kind !== "error") return;
     emit({ phase: IDLE_PHASE });
     pushHud({ phase: "idle" });
-  };
-
-  const resolveTarget = (preferred: string | null): VoiceTarget | null => {
-    const byId = (id: string | null) => targets.find((target) => target.id === id) ?? null;
-    const focused = targets.find((target) => target.root()?.contains(document.activeElement));
-    return byId(preferred) ?? focused ?? byId(lastFocusedTargetId) ?? targets.at(-1) ?? null;
   };
 
   const refresh = async () => {
@@ -236,6 +240,14 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       emit({ projectWords: dictionary.words });
   };
 
+  const copyTranscript = (text: string, reason: CopyReason) => {
+    void deps.copyText(text).then(
+      () => emit({ notice: copiedNotice(reason, true) }),
+      () => emit({ notice: copiedNotice(reason, false) }),
+    );
+    scheduleClear("notice", NOTICE_CLEAR_MS);
+  };
+
   const deliver = (text: string, origin: VoiceOrigin, targetId: string | null) => {
     const promoted = promoteSpokenSkill(
       text,
@@ -249,15 +261,17 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       microphoneGone,
     });
     submitAfterStop = false;
-    const target = resolveTarget(targetId);
+    const target = targets.mounted(targetId);
+    if (targetId !== null && target === null) {
+      if (promoted.text.length === 0 && promoted.skill === null) return;
+      if (deps.saveDraft(targetId, text.trim())) {
+        emit({ notice: draftSavedNotice(targetId, submit) });
+        scheduleClear("notice", DRAFT_NOTICE_CLEAR_MS);
+      } else copyTranscript(text, { kind: "draft-unsaved", sent: submit });
+      return;
+    }
     if (target === null) {
-      if (promoted.text.length > 0) {
-        void deps.copyText(text).then(
-          () => emit({ notice: "No composer open. Transcript copied to clipboard." }),
-          () => emit({ notice: "No composer open to insert into." }),
-        );
-        scheduleClear("notice", NOTICE_CLEAR_MS);
-      }
+      if (promoted.text.length > 0) copyTranscript(text, { kind: "no-composer" });
       return;
     }
     if (promoted.text.length > 0 || promoted.skill !== null) {
@@ -275,7 +289,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
   const start = async (origin: VoiceOrigin, targetId: string | null = null) => {
     if (isActivePhase(snapshot.phase)) return;
     const runId = ++generation;
-    const preferred = targetId ?? resolveTarget(null)?.id ?? null;
+    const preferred = targetId ?? targets.choose(null);
     hudActive = origin === "background";
     emit({
       phase: { kind: "preparing", origin, targetId: preferred },
@@ -354,7 +368,15 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       }
       session = next;
       cue("start");
-      emit({ phase: { kind: "recording", origin, targetId: preferred, microphone: null } });
+      emit({
+        phase: {
+          kind: "recording",
+          origin,
+          targetId: preferred,
+          microphone: null,
+          switching: false,
+        },
+      });
       if (opened !== null) noteMicrophone(opened);
       void deps.refreshMicrophones();
       if (submitAfterStop || stopAfterStart) void stop();
@@ -434,9 +456,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       snapshot.phase.kind === "recording" ? stop() : start(origin, targetId),
     requestSubmit: (targetId: string): boolean => {
       const phase = snapshot.phase;
-      if (!isActivePhase(phase) || (phase.targetId !== null && phase.targetId !== targetId)) {
-        return false;
-      }
+      if (!isActivePhase(phase) || phase.targetId !== targetId) return false;
       submitAfterStop = true;
       if (phase.kind === "recording") void stop();
       return true;
@@ -473,18 +493,8 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     holdError,
     switchMicrophone,
     retry: () => start("inline", targetOf(snapshot.phase)),
-    registerTarget: (target: VoiceTarget) => {
-      targets.push(target);
-      return () => {
-        const index = targets.indexOf(target);
-        if (index >= 0) targets.splice(index, 1);
-        if (lastFocusedTargetId === target.id) lastFocusedTargetId = null;
-      };
-    },
-    hasTarget: (targetId: string | null) => targets.some((target) => target.id === targetId),
-    noteFocus: (targetId: string) => {
-      lastFocusedTargetId = targetId;
-    },
+    registerTarget: targets.register,
+    noteFocus: targets.noteFocus,
     originNow: (): VoiceOrigin => (deps.hasFocus() ? "inline" : "background"),
   };
 }

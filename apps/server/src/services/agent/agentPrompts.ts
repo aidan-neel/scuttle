@@ -9,17 +9,16 @@ import type {
   ModelSelection,
   ProviderSnapshot,
 } from "@scuttle/contracts";
+import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
 import {
   allowsUnattendedAntigravity,
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
-import { buildAgentContextBlock } from "./agentContext.ts";
+import { truncate } from "./agentText.ts";
 import { formatDelegationMention } from "./agentWorkStore.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
-
-export { buildAgentContextBlock };
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -82,7 +81,7 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 ## Responsibilities
 1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
 2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started. Pin critical invariants.
-3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you when every worker has finished. Then review the results and start the next stage, or give the user a concise final update.
+3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you as workers finish. Act on what the new results allow, then end your turn while others run. Once the last one finishes, start the next stage or give the user a concise final update.
 4. **Orchestrate With the Model Stack**: Pass a \`role\` instead of running one big worker.
    - \`nano\`: Read-only exploration, lookups, tooling checks
    - \`small\`: Routine edits, verification, targeted fixes, swarm slices
@@ -101,9 +100,6 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 7. **Worker Bounce-Back**:
    - Delegated workers may ask you mid-turn when they hit unexpected failures, weird test errors, missing context, or plan conflicts.
    - Their questions arrive on your primary thread; your reply is returned directly to the waiting worker so it can proceed.`;
-
-const truncate = (text: string, maxChars: number): string =>
-  text.length <= maxChars ? text : `${text.slice(0, maxChars - 3)}...`;
 
 export const buildDelegationBrief = (input: {
   readonly agent: Agent;
@@ -132,9 +128,11 @@ export const buildDelegationBrief = (input: {
     sections.push(
       "",
       `## Linked Issue (${input.issue.key})`,
-      `Title: ${input.issue.title}`,
+      `Title: ${promptIssueTitle(input.issue, 300)}`,
       ...(input.issue.description.trim().length > 0
-        ? [`Description: ${input.issue.description}`]
+        ? input.issue.github === undefined
+          ? [`Description: ${input.issue.description}`]
+          : ["Description:", ...promptIssueDescription(input.issue)]
         : []),
       ...(input.issue.externalUrl ? [`URL: ${input.issue.externalUrl}`] : []),
       ...(input.issueImages ?? []),

@@ -80,6 +80,7 @@ interface ComposerActionRowProps {
   readonly canSend: boolean;
   readonly hasDraft: boolean;
   readonly onStop: (() => void) | undefined;
+  readonly sendLabel?: string;
   readonly voice?: ReactNode;
   readonly voicePill?: ReactNode;
 }
@@ -95,6 +96,7 @@ export function ComposerActionRow({
   canSend,
   hasDraft,
   onStop,
+  sendLabel = "Send message",
   voice,
   voicePill,
 }: ComposerActionRowProps) {
@@ -143,7 +145,7 @@ export function ComposerActionRow({
             type="submit"
             variant={hasDraft ? "primary" : "secondary"}
             size="icon"
-            aria-label="Send message"
+            aria-label={sendLabel}
             disabled={!canSend}
             className="disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
           >

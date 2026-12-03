@@ -198,7 +198,7 @@ const make = Effect.gen(function* () {
       db.prepare("DELETE FROM projects WHERE id = ?").run(existing.id);
     })();
     yield* eventBus.publish({ kind: "project.deleted", projectId: existing.id });
-    deleteUnreferencedAttachments(db, issueImageIds);
+    yield* Effect.promise(() => deleteUnreferencedAttachments(db, issueImageIds));
   });
 
   const listBranches = Effect.fn("ProjectService.listBranches")(function* (id: ProjectId) {

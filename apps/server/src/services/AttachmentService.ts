@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { isAttachmentReferenced } from "./attachmentReferences.ts";
+import { withUnreferencedAttachments } from "./attachmentReferences.ts";
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
@@ -245,16 +245,23 @@ export const findStoredAttachment = (db: Database, rawId: string): StoredAttachm
   };
 };
 
-export const deleteUnreferencedAttachments = (db: Database, ids: ReadonlyArray<string>): void => {
+/** Resolves with the ids it deleted. Referenced images are kept. */
+export const deleteUnreferencedAttachments = async (
+  db: Database,
+  ids: ReadonlyArray<string>,
+): Promise<ReadonlySet<string>> => {
   const attachmentsDir = resolveAttachmentDirForDb(db);
-  if (!attachmentsDir) return;
-  for (const rawId of ids) {
-    const id = parseSafeUuid(rawId);
-    if (!id || isAttachmentReferenced(db, id)) continue;
-    const found = findAttachmentPathOnDisk(attachmentsDir, id, readAttachmentRow(db, id)?.ext);
-    if (found) NodeFS.rmSync(found.path, { force: true });
-    db.query("DELETE FROM attachments WHERE id = ?").run(id);
-  }
+  if (!attachmentsDir) return new Set();
+  const safeIds = ids.flatMap((rawId) => parseSafeUuid(rawId) ?? []);
+  const files = await withUnreferencedAttachments(db, safeIds, (unreferenced) =>
+    [...unreferenced].map((id) => {
+      const found = findAttachmentPathOnDisk(attachmentsDir, id, readAttachmentRow(db, id)?.ext);
+      db.query("DELETE FROM attachments WHERE id = ?").run(id);
+      return { id, path: found?.path };
+    }),
+  );
+  for (const file of files) if (file.path) NodeFS.rmSync(file.path, { force: true });
+  return new Set(files.map((file) => file.id));
 };
 
 export const tryReadStoredAttachment = (
@@ -429,13 +436,7 @@ const make = Effect.gen(function* () {
 
   const deleteUnused = Effect.fn("AttachmentService.deleteUnused")(function* (rawId: string) {
     yield* resolveStoredPathSync(rawId);
-    if (isAttachmentReferenced(db, rawId.trim().toLowerCase())) {
-      return yield* new AttachmentServiceError({
-        reason: "in_use",
-        detail: "This image belongs to a sent message or an issue, so it can't be discarded.",
-      });
-    }
-    yield* Effect.try({
+    const deleted = yield* Effect.tryPromise({
       try: () => deleteUnreferencedAttachments(db, [rawId]),
       catch: (cause) =>
         new AttachmentServiceError({
@@ -443,6 +444,12 @@ const make = Effect.gen(function* () {
           detail: cause instanceof Error ? cause.message : "Failed to delete attachment.",
         }),
     });
+    if (deleted.size === 0) {
+      return yield* new AttachmentServiceError({
+        reason: "in_use",
+        detail: "This image belongs to a sent message or an issue, so it can't be discarded.",
+      });
+    }
   });
 
   return AttachmentService.of({

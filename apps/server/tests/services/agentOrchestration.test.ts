@@ -4,7 +4,7 @@ import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
 import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { AGENT_ORCHESTRATION_GUIDELINES } from "../../src/services/agent/agentOrchestration.ts";
 import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
-import { type CrewHarness, makeCrewHarness } from "../support/crewHarness.ts";
+import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 const STACK_ROLES = [...MODEL_TIER_SIZES, "panel", "council"];
 const instructions = defaultInstructionsMd("Demo", "demo", "/tmp/demo");
@@ -40,7 +40,9 @@ describe("model stack orchestration", () => {
       crew.db
         .query("UPDATE agents SET instructions_md = 'Old rules.' WHERE id = ?")
         .run(crew.agent.id);
-      const context = await crew.run(crew.agents.buildAgentContext(crew.agent.id));
+      await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "Hello" }));
+      await until(() => crew.prompts.length > 0);
+      const context = crew.prompts[0]!;
       expect(context).toContain(AGENT_ORCHESTRATION_GUIDELINES);
       expect(context.indexOf(AGENT_ORCHESTRATION_GUIDELINES)).toBeLessThan(
         context.indexOf("Old rules."),

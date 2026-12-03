@@ -18,6 +18,7 @@ import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import {
   type ActiveTurnDispatch,
   type EnterBehavior,
+  readPreferences,
   usePreferences,
   writePreference,
 } from "./preferences.ts";
@@ -244,7 +245,7 @@ export function AppearanceSection() {
   const { theme, ditherBackground } = usePreferences();
   const reducedMotion = usePrefersReducedMotion();
 
-  useEffect(() => () => applyTheme(theme), [theme]);
+  useEffect(() => () => applyTheme(readPreferences().theme), []);
 
   return (
     <>

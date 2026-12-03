@@ -149,7 +149,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
           {turn.assistantMessage.trim().length > 0 && (
-            <div>
+            <div className="response-prose">
               <MarkdownView content={turn.assistantMessage} streaming={streaming} />
             </div>
           )}

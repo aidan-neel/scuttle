@@ -1,4 +1,8 @@
-import { openSpeechStream, type SpeechStreamHandle } from "@scuttle/client-runtime";
+import {
+  openSpeechStream,
+  type ScuttleSpeechApi,
+  type SpeechStreamHandle,
+} from "@scuttle/client-runtime";
 import {
   SPEECH_SAMPLE_RATE,
   SPEECH_STREAM_MAX_QUEUED_BYTES,
@@ -34,7 +38,17 @@ export interface VoiceSession {
   readonly cancel: () => void;
 }
 
-export async function startVoiceSession(input: VoiceSessionInput): Promise<VoiceSession> {
+export interface VoiceSessionDeps {
+  readonly startCapture: typeof startPcmCapture;
+  readonly speechApi: () => Promise<Pick<ScuttleSpeechApi, "transcribe">>;
+}
+
+const BROWSER_DEPS: VoiceSessionDeps = { startCapture: startPcmCapture, speechApi: getSpeechApi };
+
+export async function startVoiceSession(
+  input: VoiceSessionInput,
+  deps: VoiceSessionDeps = BROWSER_DEPS,
+): Promise<VoiceSession> {
   const chunks: Float32Array<ArrayBuffer>[] = [];
   let stream: SpeechStreamHandle | null = null;
   let streamFailed = false;
@@ -51,7 +65,7 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
   let startedAt: number | null = null;
   const openCapture = (microphoneId: string) => {
     const offsetMs = startedAt === null ? 0 : performance.now() - startedAt;
-    return startPcmCapture({
+    return deps.startCapture({
       microphoneId,
       maxDurationMs: MAX_DICTATION_MS - offsetMs,
       onChunk: (pcm) => {
@@ -66,25 +80,28 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
 
   let capture: PcmCapture | null = null;
   let ended = false;
-  let cancelled = false;
   let replacing = Promise.resolve();
+  let retiring = Promise.resolve();
 
   const replaceCapture = (microphoneId: string, lost: boolean): Promise<void> => {
     replacing = replacing.then(async () => {
       if (ended) return;
-      await capture?.stop();
+      const previous = capture;
+      capture = null;
+      retiring = previous?.stop() ?? Promise.resolve();
+      await retiring;
       try {
         const next = await openCapture(microphoneId).catch(() =>
           openCapture(DEFAULT_MICROPHONE_ID),
         );
-        if (cancelled) {
+        if (ended) {
           next.cancel();
           return;
         }
         capture = next;
         input.onMicrophone({ microphoneId: next.microphoneId, lost });
       } catch {
-        if (!cancelled) input.onMicrophoneGone();
+        if (!ended) input.onMicrophoneGone();
       }
     });
     return replacing;
@@ -93,7 +110,7 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
   const transcribeBuffered = async () => {
     const pcm = concatPcm(chunks).subarray(0, MAX_SPEECH_SAMPLES);
     if (pcm.length < MIN_SPEECH_SAMPLES) return "";
-    const api = await getSpeechApi();
+    const api = await deps.speechApi();
     return (await api.transcribe(pcm, input.options)).text;
   };
 
@@ -109,7 +126,7 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
     switchMicrophone: (microphoneId) => replaceCapture(microphoneId, false),
     finish: async () => {
       ended = true;
-      await replacing;
+      await retiring;
       await capture?.stop();
       if (stream !== null && !streamFailed) {
         try {
@@ -122,7 +139,6 @@ export async function startVoiceSession(input: VoiceSessionInput): Promise<Voice
     },
     cancel: () => {
       ended = true;
-      cancelled = true;
       capture?.cancel();
       stream?.cancel();
     },

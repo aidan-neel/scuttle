@@ -12,9 +12,15 @@ import {
 import { AgentId, AgentIssueActivityId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { lookupEnum, parseStringArray, safeJsonParse } from "../rowDecoders.ts";
+import {
+  GITHUB_LINK_COLUMNS,
+  GITHUB_LINK_JOIN,
+  type GithubLinkColumns,
+  githubLinkFromRow,
+} from "./agentIssueGithub.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 
-interface IssueRow {
+interface IssueRow extends Partial<GithubLinkColumns> {
   readonly id: string;
   readonly agent_id: string;
   readonly key: string;
@@ -93,13 +99,17 @@ const decodeAssignee = (kind: string, agentId: string | null): AgentIssueAssigne
 const ISSUE_SELECT_SINGLE = `
   SELECT i.*,
          (SELECT COUNT(*) FROM agent_issue_activities act
-          WHERE act.issue_id = i.id AND act.kind = 'comment') AS comment_count
+          WHERE act.issue_id = i.id AND act.kind = 'comment') AS comment_count,
+         ${GITHUB_LINK_COLUMNS}
   FROM agent_issues i
+  ${GITHUB_LINK_JOIN}
 `;
 
 const ISSUE_LIST_SELECT = `
-  SELECT i.*, COALESCE(cc.comment_count, 0) AS comment_count
+  SELECT i.*, COALESCE(cc.comment_count, 0) AS comment_count,
+         ${GITHUB_LINK_COLUMNS}
   FROM agent_issues i
+  ${GITHUB_LINK_JOIN}
   LEFT JOIN (
     SELECT issue_id, COUNT(*) AS comment_count
     FROM agent_issue_activities
@@ -116,7 +126,32 @@ const parseAttachments = (raw: string | null): Pick<AgentIssue, "attachments"> =
   return decoded._tag === "Some" && decoded.value.length > 0 ? { attachments: decoded.value } : {};
 };
 
-const rowToIssue = (row: IssueRow): AgentIssue => ({
+const githubOf = (row: IssueRow): Pick<AgentIssue, "github"> => {
+  const github = githubLinkFromRow({
+    title: row.title,
+    description: row.description,
+    labels_json: row.labels_json,
+    gl_host: row.gl_host ?? null,
+    gl_owner: row.gl_owner ?? null,
+    gl_repo: row.gl_repo ?? null,
+    gl_number: row.gl_number ?? null,
+    gl_node_id: row.gl_node_id ?? null,
+    gl_remote_state: row.gl_remote_state ?? null,
+    gl_reason: row.gl_reason ?? null,
+    gl_remote_title: row.gl_remote_title ?? null,
+    gl_remote_body: row.gl_remote_body ?? null,
+    gl_remote_labels: row.gl_remote_labels ?? null,
+    gl_base_title: row.gl_base_title ?? null,
+    gl_base_body: row.gl_base_body ?? null,
+    gl_base_labels: row.gl_base_labels ?? null,
+    gl_last_seen: row.gl_last_seen ?? null,
+    gl_gone_at: row.gl_gone_at ?? null,
+    gl_gone_reason: row.gl_gone_reason ?? null,
+  });
+  return github === undefined ? {} : { github };
+};
+
+export const rowToIssue = (row: IssueRow): AgentIssue => ({
   id: AgentIssueId.make(row.id),
   agentId: AgentId.make(row.agent_id),
   key: row.key,
@@ -137,6 +172,7 @@ const rowToIssue = (row: IssueRow): AgentIssue => ({
     ? { commentCount: row.comment_count }
     : {}),
   ...(row.external_url !== null ? { externalUrl: row.external_url } : {}),
+  ...githubOf(row),
   ...(row.assigned_thread_id !== null
     ? { assignedThreadId: ThreadId.make(row.assigned_thread_id) }
     : {}),
@@ -203,6 +239,12 @@ export const listIssues = (db: Database, agentId: string): ReadonlyArray<AgentIs
     .all(agentId)
     .map(rowToIssue);
 
+export const isUntriagedGithubImport = (issue: AgentIssue): boolean =>
+  issue.github !== undefined && issue.assignee.kind === "unassigned";
+
+export const listAgentWorkIssues = (db: Database, agentId: string): ReadonlyArray<AgentIssue> =>
+  listIssues(db, agentId).filter((issue) => !isUntriagedGithubImport(issue));
+
 export const listIssuesAssignedToAgent = (
   db: Database,
   agentId: string,
@@ -210,7 +252,8 @@ export const listIssuesAssignedToAgent = (
   db
     .query<IssueRow, [string, string]>(
       `${ISSUE_SELECT_SINGLE}
-       WHERE i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?)
+       WHERE (i.agent_id = ? OR (i.assignee_kind = 'agent' AND i.assignee_agent_id = ?))
+         AND NOT (gl.id IS NOT NULL AND i.assignee_kind = 'unassigned')
        ORDER BY i.updated_at DESC`,
     )
     .all(agentId, agentId)
@@ -224,6 +267,11 @@ export const readIssueById = (
   const row = db
     .query<IssueRow, [string, string]>(`${ISSUE_SELECT_SINGLE} WHERE i.id = ? AND i.agent_id = ?`)
     .get(issueId, agentId);
+  return row ? rowToIssue(row) : null;
+};
+
+export const readIssueByIdOnly = (db: Database, issueId: string): AgentIssue | null => {
+  const row = db.query<IssueRow, [string]>(`${ISSUE_SELECT_SINGLE} WHERE i.id = ?`).get(issueId);
   return row ? rowToIssue(row) : null;
 };
 

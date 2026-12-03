@@ -88,7 +88,7 @@ const lightNarrowDeepLink: Scenario = {
       await page.resize(900, 760);
       page.clearDiagnostics();
       await page.goto(ctx.url(`/issues?issue=${key}`));
-      await page.waitForSelector('[aria-label="Close detail"]', 10_000);
+      await page.waitForSelector('[aria-label="Close issue"]', 10_000);
       const workerLink = `aside a[href=${js(`/threads/${worker}`)}]`;
       await page.waitForSelector(workerLink, 8_000).catch(() => undefined);
       check("A bare worker key in a comment links to the worker", await page.exists(workerLink));

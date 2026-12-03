@@ -65,22 +65,25 @@ export const saveComposerDraft = (
   key: string,
   text: string,
   storage: DraftStorage | null = defaultStorage(),
-): void => {
-  if (storage === null) return;
+): boolean => {
+  if (storage === null) return false;
   const entries = readEntries(storage);
   const next = upsertDraftEntry(entries, key, text);
-  if (next === entries) return;
+  if (next === entries) return true;
   try {
     storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(next));
+    return true;
   } catch {
-    return;
+    return false;
   }
 };
 
 export const deleteComposerDraft = (
   key: string,
   storage: DraftStorage | null = defaultStorage(),
-): void => saveComposerDraft(key, "", storage);
+): void => {
+  saveComposerDraft(key, "", storage);
+};
 
 export const createDraftAutosave = ({
   key,

@@ -10,6 +10,7 @@ import {
   listDelegationsByParentThread,
   readDelegationByChildThreadId,
 } from "../services/agent/agentWorkStore.ts";
+import { LISTED_FINDINGS, MAX_FINDING_CHARS } from "../services/agent/crewFindings.ts";
 import type * as AgentService from "../services/AgentService.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import { readThreadById } from "../services/threadStore.ts";
@@ -26,6 +27,8 @@ const PeerMessageArgs = Schema.Struct({
   target: Schema.String.check(Schema.isPattern(/\S/)),
   message: Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(MESSAGE_LIMIT)),
 });
+
+const FindingsArgs = Schema.Struct({ share: Schema.optionalKey(Schema.String) });
 
 export const PEER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
@@ -50,6 +53,22 @@ export const PEER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         message: { type: "string", minLength: 1, maxLength: MESSAGE_LIMIT },
       },
       required: ["target", "message"],
+    },
+  },
+  {
+    name: "scuttle_findings",
+    title: "Crew Findings",
+    description: `Share what you learned with your whole crew while it works, and read its newest ${LISTED_FINDINGS} findings. Share a fact or decision that changes how others should work: a root cause, a settled interface, a trap to avoid. Not status, questions, or instructions. Pass \`share\` to add one, or nothing to only read. Crewmates get new findings at the start of their next turn, so read here mid-turn before work that depends on theirs.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        share: {
+          type: "string",
+          maxLength: MAX_FINDING_CHARS,
+          description: "The finding, in one or two sentences. Never a secret.",
+        },
+      },
+      required: [],
     },
   },
 ];
@@ -129,11 +148,18 @@ export const dispatchPeerMcpTool = async (
   ctx: McpSessionContext,
   services: {
     readonly db: Database;
-    readonly agents: Pick<AgentService.AgentService["Service"], "messagePeer">;
+    readonly agents: Pick<AgentService.AgentService["Service"], "messagePeer" | "crewFindings">;
   },
 ): Promise<unknown> => {
   const { db, agents } = services;
   if (name === "scuttle_team_list") return listTeam(db, ctx.threadId);
+  if (name === "scuttle_findings") {
+    const { share = "" } = Schema.decodeUnknownSync(FindingsArgs)(args);
+    const findings = await Effect.runPromise(
+      agents.crewFindings(ThreadId.make(ctx.threadId), share, readCallerProviderKind(db, ctx)),
+    );
+    return { findings };
+  }
   const input = Schema.decodeUnknownSync(PeerMessageArgs)(args);
   const { delivery, delegation } = await Effect.runPromise(
     agents.messagePeer(

@@ -128,7 +128,16 @@ describe("live state helpers", () => {
   test("maps phases to HUD states with level, preview, and error detail", () => {
     const live = { ...EMPTY_LIVE, level: 0.4, elapsedMs: 1_200, preview: "hello" };
     expect(
-      hudState({ kind: "recording", origin: "background", targetId: null, microphone: null }, live),
+      hudState(
+        {
+          kind: "recording",
+          origin: "background",
+          targetId: null,
+          microphone: null,
+          switching: false,
+        },
+        live,
+      ),
     ).toEqual({
       phase: "recording",
       level: 0.4,

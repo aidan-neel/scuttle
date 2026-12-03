@@ -10,7 +10,7 @@ import type {
 import { AgentId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { buildAgentDeltaHeader } from "../../src/services/agent/agentContext.ts";
+import { assembleAgentDelta } from "../../src/services/agent/agentContext.ts";
 import { makeAgentIssueOps } from "../../src/services/agent/agentIssueOps.ts";
 import { insertAgent, readAgentById } from "../../src/services/agent/agentStore.ts";
 import { AgentServiceError } from "../../src/services/agent/errors.ts";
@@ -174,7 +174,7 @@ describe("AgentIssueOps bidirectional loop", () => {
           expect(sentTurns.length).toBe(2);
           expect(sentTurns[1]?.prompt).toContain("Go ahead and drop the legacy migration.");
 
-          const delta = buildAgentDeltaHeader({ db, agentId: agent.id, profileHash: "abc" });
+          const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash: "abc" }).header;
           expect(delta).toContain("Issues waiting on user (needs_you):");
           expect(delta).toContain("Recent user issue updates:");
           expect(delta).toContain(created.key);

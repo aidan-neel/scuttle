@@ -24,6 +24,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
+import { type Desk, DeskSwitch, deskPanelId, deskTabId, ReviewDeskPanel } from "./DeskSwitch.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
@@ -76,6 +77,7 @@ export function Sidebar({
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [desk, setDesk] = useState<Desk>("build");
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
 
@@ -162,6 +164,8 @@ export function Sidebar({
           </div>
         )}
 
+        {!isSettings && <DeskSwitch value={desk} onChange={setDesk} className="mt-1.5 shrink-0" />}
+
         {isSettings ? (
           <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
             <SkeletonSuspense
@@ -174,11 +178,17 @@ export function Sidebar({
             </SkeletonSuspense>
           </div>
         ) : (
-          <div className="relative mt-5 flex min-h-0 flex-1 flex-col">
+          <div
+            role="tabpanel"
+            id={deskPanelId("build")}
+            aria-labelledby={deskTabId("build")}
+            hidden={desk !== "build"}
+            className="relative mt-3 flex min-h-0 flex-1 flex-col"
+          >
             <nav
               ref={navRef}
               aria-label="Workspace"
-              className="scrollbar-none scroll-fade-y flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pt-2 pb-6"
+              className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-2 pb-6"
             >
               <AgentList
                 filterProjectId={filterProjectId}
@@ -196,7 +206,9 @@ export function Sidebar({
           </div>
         )}
 
-        {!isSettings && <SettledSection projectId={filterProjectId} />}
+        {!isSettings && desk === "review" && <ReviewDeskPanel />}
+
+        {!isSettings && desk === "build" && <SettledSection projectId={filterProjectId} />}
 
         <div className="relative">
           <SettleToast

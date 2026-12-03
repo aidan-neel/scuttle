@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
   ProviderConfig,
-  QueuedTurn,
   SendTurnInput,
   Thread,
   ThreadAttachment,
@@ -29,7 +28,14 @@ import type * as ProjectService from "./ProjectService.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import { maybeRolloverThreadSession } from "./threadCompaction.ts";
-import { drainNextQueuedTurn } from "./threadQueueDispatch.ts";
+import {
+  type ClaimQueuedTurn,
+  drainNextQueuedTurn,
+  type QueueDrainOutcome,
+  startingTurn,
+  type SupersedeRun,
+  turnStartError,
+} from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
@@ -60,26 +66,29 @@ export const registerMcpSessionRegistry = (
   mcpRegistryByApiRef.set(apiBaseUrlRef, registry);
 };
 
-export const dispatchThreadTurn = (input: {
+/** Writes what the turn's start needs. `launch` runs it, once the caller has committed those writes. */
+const stageThreadTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly runnerDeps: TurnRunnerDeps;
-  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly thread: Thread;
+  readonly startedAt: string;
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment> | undefined;
   readonly origin: TurnOrigin;
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
-  readonly mcpRegistry?: McpSessionRegistry | undefined;
-  readonly waitBeforeStart?: Promise<void> | undefined;
-}): ThreadTurn => {
+}): {
+  readonly turn: ThreadTurn;
+  readonly launch: (supersede: SupersedeRun | undefined) => void;
+} => {
   const {
     db,
     eventBus,
     runnerDeps,
     thread,
+    startedAt,
     prompt,
     origin,
     providerConfig,
@@ -93,9 +102,6 @@ export const dispatchThreadTurn = (input: {
         "SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM turns WHERE thread_id = ?",
       )
       .get(thread.id)?.next_seq ?? 1;
-  const turnId = TurnId.make(crypto.randomUUID());
-  const startedAt = new Date().toISOString();
-  const sessionEpoch = thread.sessionEpoch ?? 0;
 
   const resolvedAttachments: ResolvedAttachment[] = [];
   const resolvedIds = new Set<string>();
@@ -123,10 +129,10 @@ export const dispatchThreadTurn = (input: {
   }
 
   const turn: ThreadTurn = {
-    id: turnId,
+    id: TurnId.make(crypto.randomUUID()),
     threadId: thread.id,
     ...(origin === "user" ? {} : { origin }),
-    sessionEpoch,
+    sessionEpoch: thread.sessionEpoch ?? 0,
     userMessage: prompt,
     assistantMessage: "",
     thinkingText: "",
@@ -139,17 +145,15 @@ export const dispatchThreadTurn = (input: {
   };
 
   insertTurnRow(db, seq, turn);
-  input.updateThreadStatus(thread.id, { kind: "running", startedAt, phase: "thinking" });
-  eventBus.publishSync({ kind: "turn.upserted", turn });
 
-  const refreshed = readThreadById(db, thread.id) ?? thread;
   const wrapped = wrapPromptForThread({
     db,
-    thread: refreshed,
+    thread,
     userPrompt: prompt.trim().length > 0 ? prompt : ATTACHMENT_ONLY_PROMPT,
     apiBaseUrl,
     skillsRoot,
     providerKind: providerConfig.kind,
+    ...(origin === "user" ? { userMessage: prompt } : {}),
   });
   const textAttachments = persistedAttachments.filter(
     (att) => !(att.id !== undefined && resolvedIds.has(att.id)),
@@ -166,50 +170,56 @@ export const dispatchThreadTurn = (input: {
     // Read from the delegation so every later turn of the worker keeps the setting.
     ...helperModelEnv(readDelegationByChildThreadId(db, thread.id)?.modelSelection),
   };
-  const mcpRegistry = input.mcpRegistry ?? mcpRegistryByRunner.get(runnerDeps);
-  const mcpServer = mcpRegistry
-    ? {
-        url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
-        authorizationHeader: mcpRegistry.issueToken({
-          threadId: refreshed.id,
-          projectId: refreshed.projectId,
-          ...(wrapped.agentId ? { agentId: wrapped.agentId } : {}),
-          ...(wrapped.delegationId ? { delegationId: wrapped.delegationId } : {}),
-          providerId: providerConfig.id,
-        }).authorizationHeader,
-        threadId: refreshed.id,
-      }
-    : undefined;
-  const externalMcpServers = listEnabledExternalMcpServers(db, refreshed.projectId);
-  launchTurnExecution(runnerDeps, refreshed, turn, fullPrompt, providerConfig, extraEnv, {
-    ...(freshSessionPrompt !== undefined ? { freshSessionPrompt } : {}),
-    ...(wrapped.systemPromptAppend !== undefined
-      ? { systemPromptAppend: wrapped.systemPromptAppend }
-      : {}),
-    ...(wrapped.freshSystemPromptAppend !== undefined
-      ? { freshSystemPromptAppend: wrapped.freshSystemPromptAppend }
-      : {}),
-    ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
-    ...(resolvedAttachments.length > 0 ? { resolvedAttachments } : {}),
-    ...(mcpServer !== undefined ? { mcpServer } : {}),
-    ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
-    ...(wrapped.agentId !== undefined ? { agentId: wrapped.agentId } : {}),
-    ...(wrapped.pendingContextHash !== undefined
-      ? { pendingContextHash: wrapped.pendingContextHash }
-      : {}),
-    // The user never sees a bounce turn, so results it carries stay due for a visible one.
-    pendingNotifiedDelegationIds: origin === "bounce" ? [] : wrapped.pendingNotifiedDelegationIds,
-    pendingAccessedMemoryIds: wrapped.pendingAccessedMemoryIds,
-    ...(input.waitBeforeStart !== undefined ? { waitBeforeStart: input.waitBeforeStart } : {}),
-  });
-  return turn;
+  const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
+
+  const launch = (supersede: SupersedeRun | undefined) => {
+    eventBus.publishSync({ kind: "thread.upserted", thread });
+    eventBus.publishSync({ kind: "turn.upserted", turn });
+    const waitBeforeStart = supersede?.();
+    const mcpRegistry = mcpRegistryByRunner.get(runnerDeps);
+    const mcpServer = mcpRegistry
+      ? {
+          url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
+          authorizationHeader: mcpRegistry.issueToken({
+            threadId: thread.id,
+            projectId: thread.projectId,
+            ...(wrapped.agentId ? { agentId: wrapped.agentId } : {}),
+            ...(wrapped.delegationId ? { delegationId: wrapped.delegationId } : {}),
+            providerId: providerConfig.id,
+          }).authorizationHeader,
+          threadId: thread.id,
+        }
+      : undefined;
+    launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
+      ...(freshSessionPrompt !== undefined ? { freshSessionPrompt } : {}),
+      ...(wrapped.systemPromptAppend !== undefined
+        ? { systemPromptAppend: wrapped.systemPromptAppend }
+        : {}),
+      ...(wrapped.freshSystemPromptAppend !== undefined
+        ? { freshSystemPromptAppend: wrapped.freshSystemPromptAppend }
+        : {}),
+      ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
+      ...(resolvedAttachments.length > 0 ? { resolvedAttachments } : {}),
+      ...(mcpServer !== undefined ? { mcpServer } : {}),
+      ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
+      ...(wrapped.agentId !== undefined ? { agentId: wrapped.agentId } : {}),
+      // The user never sees a bounce turn, so results it carries stay due for a visible one.
+      pendingEffects:
+        origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
+      ...(waitBeforeStart !== undefined ? { waitBeforeStart } : {}),
+    });
+  };
+  return { turn, launch };
 };
 
+/**
+ * Starts a turn, or throws and leaves the thread, its queue, and its running turn as they were.
+ * `claim` takes the message off the queue, and `supersede` stops the run this turn replaces.
+ */
 export const startPreparedTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly runnerDeps: TurnRunnerDeps;
-  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly existing: Thread;
   readonly turnInput: Pick<
     SendTurnInput,
@@ -219,9 +229,10 @@ export const startPreparedTurn = (input: {
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
   readonly skillsRoot?: string | undefined;
-  readonly waitBeforeStart?: Promise<void> | undefined;
+  readonly claim?: ClaimQueuedTurn | undefined;
+  readonly supersede?: SupersedeRun | undefined;
 }): ThreadTurn => {
-  const { db, eventBus, existing, turnInput } = input;
+  const { db, existing, turnInput } = input;
   const nextSelection = turnInput.modelSelection ?? existing.modelSelection;
   const sessionSelection = readSessionModelSelection(db, existing) ?? existing.modelSelection;
   const selectionChanged =
@@ -231,43 +242,48 @@ export const startPreparedTurn = (input: {
   if (selectionChanged && supersededTurnId !== undefined) {
     input.runnerDeps.liveTurnBuffer?.flush(supersededTurnId);
   }
-  const { thread: rolledThread, rolledOver } = maybeRolloverThreadSession({
-    db,
-    thread: existing,
-    shouldRollover: selectionChanged,
-  });
-  db.query(
-    `UPDATE threads
-     SET provider_id = ?, provider_kind = ?, model = ?, effort = ?, runtime_mode = ?, interaction_mode = ?,
-         provider_session_id = ?, settled_at = NULL, updated_at = ?
-     WHERE id = ?`,
-  ).run(
-    nextSelection.providerId,
-    nextSelection.providerKind,
-    nextSelection.model,
-    nextSelection.effort ?? null,
-    turnInput.runtimeMode ?? rolledThread.runtimeMode,
-    turnInput.interactionMode ?? rolledThread.interactionMode,
-    rolledOver || selectionChanged ? null : (rolledThread.providerSessionId ?? null),
-    new Date().toISOString(),
-    existing.id,
-  );
-  const thread = readThreadById(db, existing.id) ?? rolledThread;
-  eventBus.publishSync({ kind: "thread.upserted", thread });
-  return dispatchThreadTurn({
-    db,
-    eventBus,
-    runnerDeps: input.runnerDeps,
-    updateThreadStatus: input.updateThreadStatus,
-    thread,
-    prompt: turnInput.prompt,
-    attachments: turnInput.attachments,
-    origin: input.origin,
-    providerConfig: input.providerConfig,
-    apiBaseUrl: input.apiBaseUrl,
-    skillsRoot: input.skillsRoot,
-    waitBeforeStart: input.waitBeforeStart,
-  });
+  const startedAt = new Date().toISOString();
+  const status: ThreadStatus = { kind: "running", startedAt, phase: "thinking" };
+  const staged = db.transaction(() => {
+    input.claim?.();
+    const { thread: rolledThread, rolledOver } = maybeRolloverThreadSession({
+      db,
+      thread: existing,
+      shouldRollover: selectionChanged,
+    });
+    db.query(
+      `UPDATE threads
+       SET provider_id = ?, provider_kind = ?, model = ?, effort = ?, runtime_mode = ?, interaction_mode = ?,
+           provider_session_id = ?, status_json = ?, settled_at = NULL, updated_at = ?
+       WHERE id = ?`,
+    ).run(
+      nextSelection.providerId,
+      nextSelection.providerKind,
+      nextSelection.model,
+      nextSelection.effort ?? null,
+      turnInput.runtimeMode ?? rolledThread.runtimeMode,
+      turnInput.interactionMode ?? rolledThread.interactionMode,
+      rolledOver || selectionChanged ? null : (rolledThread.providerSessionId ?? null),
+      JSON.stringify(status),
+      startedAt,
+      existing.id,
+    );
+    return stageThreadTurn({
+      db,
+      eventBus: input.eventBus,
+      runnerDeps: input.runnerDeps,
+      thread: readThreadById(db, existing.id) ?? rolledThread,
+      startedAt,
+      prompt: turnInput.prompt,
+      attachments: turnInput.attachments,
+      origin: input.origin,
+      providerConfig: input.providerConfig,
+      apiBaseUrl: input.apiBaseUrl,
+      skillsRoot: input.skillsRoot,
+    });
+  })();
+  staged.launch(input.supersede);
+  return staged.turn;
 };
 
 export const insertThreadWithProject = (deps: {
@@ -319,9 +335,42 @@ export const buildTurnRunnerDeps = (deps: {
   readonly deletingThreads: ReadonlySet<string>;
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
+  readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
-}): TurnRunnerDeps => {
+}): {
+  readonly runnerDeps: TurnRunnerDeps;
+  readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
+  readonly isDrainingQueue: (threadId: ThreadId) => boolean;
+} => {
+  const draining = new Set<ThreadId>();
+  const drainQueue = (threadId: ThreadId, queuedId?: string) => {
+    draining.add(threadId);
+    return drainNextQueuedTurn({
+      db: deps.db,
+      eventBus: deps.eventBus,
+      activeRuns: deps.activeRuns,
+      updateThreadStatus: deps.updateThreadStatus,
+      providers: deps.providers,
+      threadId,
+      queuedId,
+      isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
+      prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
+      startTurn: (existing, turnInput, providerConfig, claim) =>
+        startPreparedTurn({
+          db: deps.db,
+          eventBus: deps.eventBus,
+          runnerDeps,
+          existing,
+          turnInput,
+          claim,
+          origin: turnInput.origin ?? "user",
+          providerConfig,
+          apiBaseUrl: deps.apiBaseUrlRef.url,
+          skillsRoot: deps.skillsRoot,
+        }),
+    }).finally(() => draining.delete(threadId));
+  };
   const runnerDeps: TurnRunnerDeps = {
     db: deps.db,
     eventBus: deps.eventBus,
@@ -335,61 +384,26 @@ export const buildTurnRunnerDeps = (deps: {
         : Promise.resolve(null),
     ingestImages: (input) =>
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
-    onTurnSettled: (threadId) => {
-      if (deps.isDisposed() || deps.deletingThreads.has(threadId)) return;
-      void drainNextQueuedTurn({
-        db: deps.db,
-        eventBus: deps.eventBus,
-        runnerDeps,
-        updateThreadStatus: deps.updateThreadStatus,
-        providers: deps.providers,
-        threadId,
-        isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
-        prepareThread: (thread) =>
-          Effect.runPromise(
-            applyPendingThreadLocation(
-              {
-                db: deps.db,
-                eventBus: deps.eventBus,
-                git: deps.git,
-                worktrees: deps.worktrees,
-                projects: deps.projects,
-              },
-              thread,
-            ),
+    onTurnSettled: (threadId) =>
+      void drainQueue(threadId).catch((error: unknown) =>
+        Effect.runFork(
+          Effect.logWarning(
+            `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
           ),
-        startTurn: (existing, next: QueuedTurn, providerConfig) =>
-          startPreparedTurn({
-            db: deps.db,
-            eventBus: deps.eventBus,
-            runnerDeps,
-            updateThreadStatus: deps.updateThreadStatus,
-            existing,
-            turnInput: {
-              prompt: next.prompt,
-              ...(next.attachments ? { attachments: next.attachments } : {}),
-              ...(next.modelSelection ? { modelSelection: next.modelSelection } : {}),
-              ...(next.runtimeMode ? { runtimeMode: next.runtimeMode } : {}),
-              ...(next.interactionMode ? { interactionMode: next.interactionMode } : {}),
-            },
-            origin: next.origin ?? "user",
-            providerConfig,
-            apiBaseUrl: deps.apiBaseUrlRef.url,
-            skillsRoot: deps.skillsRoot,
-          }),
-      }).catch(() => undefined);
-    },
+        ),
+      ),
     updateThreadStatus: deps.updateThreadStatus,
     onProjectActivity: (thread, summary) => {
       if (!deps.isDisposed()) {
         void Effect.runPromise(deps.projects.touchActivity(thread.projectId, summary));
       }
     },
+    maxTurnMs: deps.maxTurnMs,
     isDisposed: deps.isDisposed,
   };
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
   if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
-  return runnerDeps;
+  return { runnerDeps, drainQueue, isDrainingQueue: (threadId) => draining.has(threadId) };
 };
 
 export const createThreadAndStartTurn = (deps: {
@@ -398,7 +412,6 @@ export const createThreadAndStartTurn = (deps: {
   readonly worktrees: WorktreeService.WorktreeService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly runnerDeps: TurnRunnerDeps;
-  readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly input: CreateThreadInput;
   readonly providerConfig: ProviderConfig;
   readonly apiBaseUrl: string;
@@ -423,28 +436,38 @@ export const createThreadAndStartTurn = (deps: {
       initialStatus: { kind: "running", startedAt: new Date().toISOString(), phase: "thinking" },
     },
   }).pipe(
-    Effect.map((thread) => {
-      const turn = startPreparedTurn({
-        db: deps.db,
-        eventBus: deps.eventBus,
-        runnerDeps: deps.runnerDeps,
-        updateThreadStatus: deps.updateThreadStatus,
-        existing: thread,
-        turnInput: {
-          prompt: deps.input.prompt,
-          ...(deps.input.attachments !== undefined ? { attachments: deps.input.attachments } : {}),
-        },
-        origin: "user",
-        providerConfig: deps.providerConfig,
-        apiBaseUrl: deps.apiBaseUrl,
-        skillsRoot: deps.skillsRoot,
-      });
-      return {
-        thread: readThreadById(deps.db, thread.id) ?? thread,
-        turns: [turn],
-        checkpoints: listCheckpointsByThread(deps.db, thread.id),
-        queuedTurns: [],
-        visualizations: [],
-      };
-    }),
+    Effect.flatMap((thread) =>
+      startingTurn(() =>
+        startPreparedTurn({
+          db: deps.db,
+          eventBus: deps.eventBus,
+          runnerDeps: deps.runnerDeps,
+          existing: thread,
+          turnInput: {
+            prompt: deps.input.prompt,
+            ...(deps.input.attachments !== undefined
+              ? { attachments: deps.input.attachments }
+              : {}),
+          },
+          origin: "user",
+          providerConfig: deps.providerConfig,
+          apiBaseUrl: deps.apiBaseUrl,
+          skillsRoot: deps.skillsRoot,
+        }),
+      ).pipe(
+        Effect.mapError((error) => error.detail),
+        Effect.tapError((message) =>
+          Effect.sync(() =>
+            deps.runnerDeps.updateThreadStatus(thread.id, { kind: "error", message }),
+          ),
+        ),
+        Effect.map((turn) => ({
+          thread: readThreadById(deps.db, thread.id) ?? thread,
+          turns: [turn],
+          checkpoints: listCheckpointsByThread(deps.db, thread.id),
+          queuedTurns: [],
+          visualizations: [],
+        })),
+      ),
+    ),
   );

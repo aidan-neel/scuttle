@@ -318,6 +318,13 @@ export const readRecentCompletedTitleTurns = (
   }));
 };
 
+export const readLatestTurnPrompt = (db: Database, threadId: string): string | null =>
+  db
+    .query<{ readonly user_message: string }, [string]>(
+      "SELECT user_message FROM turns WHERE thread_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .get(threadId)?.user_message ?? null;
+
 export const hasCompletedTurnInEpoch = (
   db: Database,
   threadId: string,

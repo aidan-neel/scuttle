@@ -31,6 +31,7 @@ import {
   DesignPresence,
   DesignSelection,
 } from "./design.ts";
+import { GithubSyncUpdatedEvent } from "./githubIssues.ts";
 import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
 import { PreviewTab } from "./preview.ts";
@@ -363,6 +364,7 @@ export const ServerPushEvent = Schema.Union([
   PerfSettingsUpdatedEvent,
   PreviewTabUpdatedEvent,
   PreviewTabClosedEvent,
+  GithubSyncUpdatedEvent,
   PrWatchUpdatedEvent,
   PrWatchDeletedEvent,
   ScheduleUpdatedEvent,
@@ -415,6 +417,7 @@ export const ServerWsMessage = Schema.Union([
   PerfSettingsUpdatedEvent,
   PreviewTabUpdatedEvent,
   PreviewTabClosedEvent,
+  GithubSyncUpdatedEvent,
   PrWatchUpdatedEvent,
   PrWatchDeletedEvent,
   ScheduleUpdatedEvent,

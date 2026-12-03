@@ -9,6 +9,7 @@ import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
 import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
 import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
 import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
+import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
@@ -22,6 +23,7 @@ import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
 import { VOICE_SCENARIOS } from "./scenariosVoice.ts";
+import { VOICE_THREAD_SCENARIOS } from "./scenariosVoiceThreads.ts";
 import { WAITING_SCENARIOS } from "./scenariosWaiting.ts";
 import { WORKTREE_SCENARIOS } from "./scenariosWorktree.ts";
 
@@ -32,6 +34,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...CREW_IDENTITY_SCENARIOS,
   ...WORKTREE_SCENARIOS,
   ...ISSUE_SCENARIOS,
+  ...ISSUE_SHEET_SCENARIOS,
   ...PR_WATCH_SCENARIOS,
   ...COMPOSER_SCENARIOS,
   ...TAB_SCENARIOS,
@@ -44,6 +47,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...COMPOSER_IMAGE_SCENARIOS,
   ...SWARM_SCENARIOS,
   ...VOICE_SCENARIOS,
+  ...VOICE_THREAD_SCENARIOS,
   ...BOUNCE_SCENARIOS,
   ...PANEL_SCENARIOS,
   ...PANEL_LAYOUT_SCENARIOS,

@@ -6,6 +6,7 @@ import {
   fallbackFor,
   type MediaInput,
   microphoneName,
+  microphoneNote,
   NO_MICROPHONES,
   openedName,
   readInventory,
@@ -197,6 +198,33 @@ describe("a saved microphone is used by its id, or by a name the browser gave to
       expect(now.kind === "device" ? now.id : now.kind).toBe(used ?? "missing");
     });
   }
+});
+
+describe("microphoneNote", () => {
+  const chosen = { kind: "default", id: "default", label: null } as const;
+  const inventory = (access: "granted" | "prompt" | "denied", connected: boolean) => ({
+    access,
+    connected,
+    devices: [],
+    defaultLabel: null,
+  });
+
+  test("does not offer to allow access when no microphone is connected to allow", () => {
+    expect(microphoneNote(inventory("prompt", false), chosen)).toEqual({ kind: "none" });
+    expect(microphoneNote(inventory("granted", false), chosen)).toEqual({ kind: "none" });
+  });
+
+  test("offers to allow access when a microphone exists but its name is withheld", () => {
+    expect(microphoneNote(inventory("prompt", true), chosen)).toEqual({ kind: "allow" });
+  });
+
+  test("says blocked access before anything else", () => {
+    expect(microphoneNote(inventory("denied", false), chosen)).toEqual({ kind: "denied" });
+  });
+
+  test("says nothing before the inventory is known", () => {
+    expect(microphoneNote(NO_MICROPHONES, chosen)).toBeNull();
+  });
 });
 
 describe("choiceFor", () => {

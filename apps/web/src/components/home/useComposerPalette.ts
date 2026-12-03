@@ -29,7 +29,7 @@ interface UseComposerPaletteOptions {
   readonly ops: PaletteEditorOps;
   readonly filesRoot: string | undefined;
   readonly focused: boolean;
-  readonly slash: SlashOptions;
+  readonly slash: SlashOptions | null;
 }
 
 export interface ComposerPaletteState {
@@ -50,10 +50,11 @@ const PENDING_KEY = "pending";
 const viewId = (view: MentionView | SlashView) =>
   view.kind === "files" ? `files:${view.dir}` : view.kind;
 
-const readTrigger = (caret: EditorCaret | null): PaletteTrigger | null => {
+const readTrigger = (caret: EditorCaret | null, slashOn: boolean): PaletteTrigger | null => {
   if (caret === null) return null;
   const trigger = detectTrigger(caret.text, caret.offset);
-  return trigger ? { ...trigger, nodeKey: caret.nodeKey } : null;
+  if (trigger === null || (trigger.kind === "slash" && !slashOn)) return null;
+  return { ...trigger, nodeKey: caret.nodeKey };
 };
 
 export function useComposerPalette({
@@ -64,7 +65,7 @@ export function useComposerPalette({
   slash,
 }: UseComposerPaletteOptions): ComposerPaletteState {
   const listboxId = useId();
-  const trigger = readTrigger(caret);
+  const trigger = readTrigger(caret, slash !== null);
   const key = trigger ? `${trigger.nodeKey}:${trigger.kind}:${trigger.start}` : "";
   const [nav, setNav] = useState<NavState>(INITIAL_NAV);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -101,22 +102,26 @@ export function useComposerPalette({
     },
   });
 
-  const slashContent = useSlashContent({
-    ...slash,
-    view: current.slash,
-    query,
-    drill: (slashView) => {
-      setNav({ ...current, slash: slashView });
-      clearQuery();
-    },
-    run: (action) => {
-      if (trigger) ops.replaceWithText(trigger, trigger.start, "");
-      action();
-    },
-    embed: (embed) => {
-      if (trigger?.kind === "slash") ops.replaceWithEmbed(trigger, embed);
-    },
-  });
+  const slashContent = useSlashContent(
+    slash === null
+      ? null
+      : {
+          ...slash,
+          view: current.slash,
+          query,
+          drill: (slashView) => {
+            setNav({ ...current, slash: slashView });
+            clearQuery();
+          },
+          run: (action) => {
+            if (trigger) ops.replaceWithText(trigger, trigger.start, "");
+            action();
+          },
+          embed: (embed) => {
+            if (trigger?.kind === "slash") ops.replaceWithEmbed(trigger, embed);
+          },
+        },
+  );
 
   const activeView = trigger?.kind === "slash" ? current.slash : current.mention;
   const content = trigger?.kind === "slash" ? slashContent : mentionContent;

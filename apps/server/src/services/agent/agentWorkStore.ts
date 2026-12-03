@@ -13,6 +13,8 @@ import { ensureDelegationSchema } from "./delegationSchema.ts";
 
 export {
   deleteIssueRow,
+  isUntriagedGithubImport,
+  listAgentWorkIssues,
   insertIssue,
   insertIssueActivity,
   issueKeyPrefix,
@@ -24,6 +26,7 @@ export {
   nextIssueKey,
   nextWorkKey,
   readIssueById,
+  readIssueByIdOnly,
   readIssueByKey,
   updateIssueRow,
 } from "./agentIssueStore.ts";
@@ -206,6 +209,13 @@ export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegati
     "SELECT * FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
   );
 
+export const countActiveDelegations = (db: Database): number =>
+  db
+    .query<{ readonly total: number }, []>(
+      "SELECT COUNT(*) AS total FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
+    )
+    .get()?.total ?? 0;
+
 export const listDelegationsByKey = (db: Database, key: string): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
@@ -257,10 +267,11 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
   );
 };
 
-export const insertDelegation = (db: Database, d: AgentDelegation): void => {
+/** Workers that share a batch report to their parent together, once the last one settles. */
+export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: string): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     d.id,
     d.agentId ?? null,
@@ -280,6 +291,7 @@ export const insertDelegation = (db: Database, d: AgentDelegation): void => {
     d.resultSummary ?? null,
     d.createdAt,
     d.completedAt ?? null,
+    batchId ?? null,
   );
 };
 
@@ -301,41 +313,56 @@ export const updateDelegationRow = (db: Database, d: AgentDelegation): void => {
 const AGENT_LEVEL =
   "agent_id = ? AND parent_thread_id NOT IN (SELECT w.child_thread_id FROM agent_delegations w WHERE w.agent_id = agent_delegations.agent_id)";
 
+const PARENT_LEVEL = "parent_thread_id = ?";
+
+// A result is due once its worker, and every worker in its batch, has left active.
+const DUE_RESULT = `status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM agent_delegations b
+  WHERE b.batch_id = agent_delegations.batch_id AND b.status IN ('running', 'waiting_parent'))`;
+
+// A batch reports as a whole, so the limit counts it by its first result and then takes the rest.
+const listDueResults = (db: Database, scope: string, id: string): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(
+    db,
+    `WITH due AS (SELECT * FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT}),
+          first AS (SELECT id, batch_id FROM due ORDER BY completed_at ASC, created_at ASC LIMIT 10)
+     SELECT * FROM due
+     WHERE id IN (SELECT id FROM first) OR batch_id IN (SELECT batch_id FROM first)
+     ORDER BY completed_at ASC, created_at ASC`,
+    id,
+  );
+
 export const listUnnotifiedSettledDelegations = (
   db: Database,
   agentId: string,
-): ReadonlyArray<AgentDelegation> =>
-  queryDelegations(
-    db,
-    `SELECT * FROM agent_delegations WHERE ${AGENT_LEVEL} AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10`,
-    agentId,
-  );
+): ReadonlyArray<AgentDelegation> => listDueResults(db, AGENT_LEVEL, agentId);
 
 export const listUnnotifiedSettledDelegationsByParentThread = (
   db: Database,
   parentThreadId: string,
 ): ReadonlyArray<AgentDelegation> => {
   ensureDelegationSchema(db);
-  return queryDelegations(
-    db,
-    "SELECT * FROM agent_delegations WHERE parent_thread_id = ? AND status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL ORDER BY completed_at ASC, created_at ASC LIMIT 10",
-    parentThreadId,
-  );
+  return listDueResults(db, PARENT_LEVEL, parentThreadId);
 };
 
+export interface SeenResult {
+  readonly delegationId: string;
+  readonly completedAt: string | null;
+}
+
+/** Marks the results a turn showed. One that a follow-up replaced during the turn stays due. */
 export const markDelegationsParentNotified = (
   db: Database,
-  delegationIds: ReadonlyArray<string>,
+  results: ReadonlyArray<SeenResult>,
   notifiedAt: string,
-  turnStartedAt: string,
 ): void => {
-  if (delegationIds.length === 0) return;
-  // A follow-up sent during the turn replaces the result this turn saw, so it stays unnotified.
+  if (results.length === 0) return;
   db.transaction(() => {
     const stmt = db.prepare(
-      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL AND completed_at <= ?",
+      "UPDATE agent_delegations SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL AND completed_at IS ?",
     );
-    for (const id of delegationIds) stmt.run(notifiedAt, id, turnStartedAt);
+    for (const { delegationId, completedAt } of results)
+      stmt.run(notifiedAt, delegationId, completedAt);
   })();
 };
 
@@ -349,17 +376,21 @@ export const hasActiveDelegations = (db: Database, parentThreadId: string): bool
     parentThreadId,
   );
 
-export const hasUnnotifiedResults = (
-  db: Database,
-  owner: { readonly agentId: string } | { readonly parentThreadId: string },
-): boolean => {
+export type ResultOwner = { readonly agentId: string } | { readonly parentThreadId: string };
+
+const hasDueResult = (db: Database, owner: ResultOwner, condition: string): boolean => {
   const [scope, id] =
-    "agentId" in owner
-      ? [AGENT_LEVEL, owner.agentId]
-      : ["parent_thread_id = ?", owner.parentThreadId];
+    "agentId" in owner ? [AGENT_LEVEL, owner.agentId] : [PARENT_LEVEL, owner.parentThreadId];
   return rowExists(
     db,
-    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND status IN ('completed', 'failed') AND parent_notified_at IS NULL LIMIT 1`,
+    `SELECT 1 AS present FROM agent_delegations WHERE ${scope} AND ${DUE_RESULT} AND ${condition} LIMIT 1`,
     id,
   );
 };
+
+/** True when a due result should wake its parent. A worker canceled on purpose reports quietly. */
+export const hasUnnotifiedResults = (db: Database, owner: ResultOwner): boolean =>
+  hasDueResult(db, owner, "(status != 'canceled' OR interrupted_at IS NOT NULL)");
+
+export const hasUnnotifiedCancel = (db: Database, owner: ResultOwner): boolean =>
+  hasDueResult(db, owner, "status = 'canceled'");

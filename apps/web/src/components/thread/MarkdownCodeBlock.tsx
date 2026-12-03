@@ -25,7 +25,7 @@ export function CodeBlock({
   };
 
   return (
-    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90">
+    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90 font-sans">
       <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
         <span className="font-mono text-meta text-fg-muted">{lang || "text"}</span>
         <button

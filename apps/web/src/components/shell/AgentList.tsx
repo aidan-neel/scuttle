@@ -28,6 +28,7 @@ import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skele
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { sidebarRowSurface } from "./sidebarRow.ts";
 
 type AgentSort = "recent" | "name";
 
@@ -247,7 +248,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                               onMouseEnter={() => prefetchAgent(agent)}
                               onFocus={() => prefetchAgent(agent)}
                               className={cn(
-                                "flex w-21 flex-col items-center gap-1.5 rounded-card p-2 text-center outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
+                                "flex w-21 flex-col items-center gap-1.5 rounded-card p-2 text-center outline-none transition-colors duration-100 ease-out focus-visible:shadow-(--shadow-focus)",
                                 isSelected
                                   ? isActive
                                     ? "bg-fg/9 ring-1 ring-input/35"
@@ -292,7 +293,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
             <ul className="mt-0.5 flex flex-col gap-px">
               {unpinnedAgents.map((agent) => {
                 const isFiltered = filterProjectId === agent.projectId;
-                const isSelected = pathname === `/agents/${agent.id}` || isFiltered;
+                const isCurrent = pathname === `/agents/${agent.id}`;
+                const isSelected = isCurrent || isFiltered;
                 const status = statusForAgent(agent);
                 return (
                   <li key={agent.id}>
@@ -306,8 +308,10 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                             onMouseEnter={() => prefetchAgent(agent)}
                             onFocus={() => prefetchAgent(agent)}
                             className={cn(
-                              "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
-                              isSelected ? "bg-fg/7" : "hover:bg-fg/4",
+                              "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
+                              isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
+                              isCurrent &&
+                                "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
                             )}
                           />
                         }

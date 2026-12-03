@@ -1,6 +1,7 @@
 import type { Subprocess } from "bun";
 
 export const FORCE_KILL_GRACE_MS = 1_500;
+export const ABORTED_RUN_WAIT_MS = FORCE_KILL_GRACE_MS + 1_000;
 
 type TerminableProcess = Pick<Subprocess, "kill" | "exited">;
 

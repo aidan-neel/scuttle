@@ -88,7 +88,7 @@ function ImageFallback({ image }: { readonly image: GalleryImage }) {
     <span
       data-image-fallback=""
       title="This image could not be shown"
-      className="inline-flex max-w-full items-center gap-1.5 rounded-chip border border-edge/60 bg-panel px-2.5 py-1.5 align-middle text-meta text-fg-secondary"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-chip border border-edge/60 bg-panel px-2.5 py-1.5 align-middle font-sans text-meta text-fg-secondary"
     >
       <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <span className="truncate">{image.name}</span>
@@ -151,7 +151,7 @@ function ImageCard({
         <span
           data-image-caption=""
           className={cn(
-            "block border-t border-edge/60 text-meta text-fg-muted",
+            "block border-t border-edge/60 font-sans text-meta text-fg-muted",
             tile ? "truncate px-2.5 py-1.5" : "w-0 min-w-full px-3 py-1.5",
           )}
         >

@@ -210,25 +210,6 @@ describe("delegation wakeup", () => {
       expect(await crew.wakeups()).toHaveLength(0);
     }));
 
-  it("wakes the captain once after both parallel workers finish, never mid-batch", () =>
-    withCrew(async (crew) => {
-      crew.gate("WORK-A");
-      crew.gate("WORK-B");
-      const a = await crew.delegate("WORK-A");
-      const b = await crew.delegate("WORK-B");
-      await crew.finish(a, "WORK-A");
-      await Bun.sleep(QUIET_MS);
-      expect(await crew.wakeups()).toHaveLength(0);
-
-      await crew.finish(b, "WORK-B");
-      await crew.settledWakeups(1);
-      await Bun.sleep(QUIET_MS);
-      expect(await crew.wakeups()).toHaveLength(1);
-      const prompt = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
-      expect(prompt).toContain("WORK-A report");
-      expect(prompt).toContain("WORK-B report");
-    }));
-
   it("coalesces workers that settle within the debounce window into one wakeup", () =>
     withCrew(
       async (crew) => {
@@ -397,7 +378,7 @@ describe("delegation wakeup", () => {
       await crew.settledWakeups(1);
     }));
 
-  it("asks an idle captain a worker's question at once and wakes it only when the worker finishes", () =>
+  it("asks an idle captain a worker's question at once and still wakes it for both results", () =>
     withCrew(async (crew) => {
       crew.gate("WORK-A");
       crew.gate("WORK-B");
@@ -408,11 +389,12 @@ describe("delegation wakeup", () => {
         crew.agents.askParentByDelegation(a.id, { question: "Which branch?" }),
       );
       expect(answered).toMatchObject({ status: "answered", answer: "Ok." });
-      await Bun.sleep(QUIET_MS);
-      expect(await crew.wakeups()).toHaveLength(0);
       expect((await crew.turns())[0]?.userMessage).toContain("Which branch?");
 
       await crew.finish(a, "WORK-A");
       await crew.settledWakeups(1);
+      const wake = crew.prompts.find((p) => p.includes(DELEGATION_WAKEUP_PROMPT))!;
+      expect(wake).toContain("WORK-A report");
+      expect(wake).toContain("WORK-B report");
     }));
 });

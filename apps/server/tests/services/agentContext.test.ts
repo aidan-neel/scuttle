@@ -203,7 +203,7 @@ describe("agentContext & check-in scheduler", () => {
           });
           expect(deltaOnlyWrapped.prompt).not.toContain("<scuttle_agent_context>");
           expect(deltaOnlyWrapped.prompt).toContain("<scuttle_agent_delta");
-          expect(deltaOnlyWrapped.pendingAccessedMemoryIds).toEqual([]);
+          expect(deltaOnlyWrapped.pendingEffects.memoryIds).toEqual([]);
 
           yield* agents.sendTurn(agent.id, { prompt: "Fourth turn after delegation" });
           yield* Effect.promise(() =>
