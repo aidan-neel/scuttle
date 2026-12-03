@@ -44,7 +44,6 @@ describe("delegation keys", () => {
     await runApp(() =>
       Effect.gen(function* () {
         const { db } = yield* Sqlite.SqliteDatabase;
-        const agents = yield* AgentService.AgentService;
         const threads = yield* ThreadService.ThreadService;
         const { project: proj, agent } = yield* createProjectAgent(repo, "scuttle");
         expect(agent.name).toBe("Scuttle");

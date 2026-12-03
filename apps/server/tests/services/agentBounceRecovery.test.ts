@@ -89,7 +89,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
   afterEach(() => mock.restore());
 
   it("handles timeout interrupt, cancelDelegation, parent turn failure, and compaction", async () => {
-    const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
     let mode: "block-parent" | "fail-parent" = "block-parent";
     let blockedParentStarted = Promise.withResolvers<void>();
@@ -185,7 +185,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
   });
 
   it("cancels pending question and interrupts parent turn when child settles while waiting_parent", async () => {
-    const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
     const childGate = Promise.withResolvers<void>();
     const parentStarted = Promise.withResolvers<void>();
@@ -222,7 +222,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
   });
 
   it("interrupts only the canceled worker parent turn and unblocks queued worker B immediately", async () => {
-    const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
     const parentAStarted = Promise.withResolvers<void>();
     const childAGate = Promise.withResolvers<void>();
@@ -307,7 +307,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
   });
 
   it("immediately unblocks awaiting /ask with canceled status when agent is deleted", async () => {
-    const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
     const parentStarted = Promise.withResolvers<void>();
     const childGate = Promise.withResolvers<void>();

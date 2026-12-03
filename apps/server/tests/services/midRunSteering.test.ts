@@ -178,7 +178,6 @@ describe("mid-run steering and assistant paragraph spacing", () => {
 
     await runApp((events) =>
       Effect.gen(function* () {
-        const threads = yield* ThreadService.ThreadService;
         yield* startThread(repo, "spacing", "Spacing");
         yield* awaitTurn(events, { userMessage: "Spacing" });
         const expected =

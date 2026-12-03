@@ -39,7 +39,6 @@ describe("check-in concurrency, profile preservation, and scheduler resilience",
         Effect.gen(function* () {
           const eventBus = yield* EventBus.EventBus;
           const unsub = eventBus.subscribe((e) => events.push(e));
-          const agents = yield* AgentService.AgentService;
           const git = yield* GitService.GitService;
           const gitForge = yield* GitForgeService.GitForgeService;
 

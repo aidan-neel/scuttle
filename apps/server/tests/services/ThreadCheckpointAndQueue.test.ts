@@ -294,7 +294,6 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
       Effect.gen(function* () {
         const bus = yield* EventBus.EventBus;
         const { db } = yield* Sqlite.SqliteDatabase;
-        const threads = yield* ThreadService.ThreadService;
         const perf = yield* ModelPerformanceService.ModelPerformanceService;
 
         const created = yield* startThread(repo, "viz", "Fail");

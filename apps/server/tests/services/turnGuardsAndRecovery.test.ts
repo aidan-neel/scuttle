@@ -255,7 +255,7 @@ describe("turn guards and deferred commit", () => {
     const { repo } = temp.gitRepo("scuttle-guard-test-");
 
     await runApp(
-      (events) =>
+      () =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
           const agents = yield* AgentService.AgentService;
