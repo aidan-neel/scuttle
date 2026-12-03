@@ -7,6 +7,7 @@ import {
 import type { ProviderUpdateStatus } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Skeleton } from "skullet/react";
+import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { ProviderMarkLogo } from "@/components/ui/AcpAgentLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { SettingsGroup } from "./primitives.tsx";
 import { ProviderUpdatesSkeleton } from "./SettingsSkeletons.tsx";
 
-export type UpdateBadgeTone = "ok" | "accent" | "warn" | "danger" | "muted";
+type UpdateBadgeTone = "ok" | "accent" | "warn" | "danger" | "muted";
 
 export function UpdateStatusBadge({
   tone,
@@ -120,13 +121,11 @@ function ProviderUpdateAction({
   busy,
   updating,
   onUpdate,
-  onOpenExternal,
 }: {
   readonly entry: ProviderUpdateStatus;
   readonly busy: boolean;
   readonly updating: boolean;
   readonly onUpdate: () => void;
-  readonly onOpenExternal: (url: string) => void;
 }) {
   const available = entry.status === "available";
   const selfUpdate =
@@ -163,7 +162,7 @@ function ProviderUpdateAction({
         </Button>
       )}
       {website !== null && (
-        <Button variant="ghost" size="sm" onClick={() => onOpenExternal(website)}>
+        <Button variant="ghost" size="sm" onClick={() => openExternalUrl(website)}>
           Website
           <Icon icon={ExternalLinkIcon} />
         </Button>
@@ -180,7 +179,6 @@ export function ProviderUpdatesGroup({
   messages,
   onCheckProvider,
   onUpdateProvider,
-  onOpenExternal,
 }: {
   readonly providers: ReadonlyArray<ProviderUpdateStatus> | null;
   readonly loading: boolean;
@@ -189,7 +187,6 @@ export function ProviderUpdatesGroup({
   readonly messages: Readonly<Record<string, ProviderUpdateFeedback>>;
   readonly onCheckProvider: (providerId: string) => void;
   readonly onUpdateProvider: (providerId: string) => void;
-  readonly onOpenExternal: (url: string) => void;
 }) {
   return (
     <SettingsGroup title="Providers">
@@ -215,7 +212,7 @@ export function ProviderUpdatesGroup({
                   <div className="flex size-7 shrink-0 items-center justify-center rounded-chip bg-fg/[0.06] shadow-[inset_0_0_0_1px_var(--color-edge)]">
                     <ProviderMarkLogo
                       kind={entry.providerKind}
-                      {...(entry.acpAgentId ? { acpAgentId: entry.acpAgentId } : {})}
+                      acpAgentId={entry.acpAgentId}
                       name={entry.providerName}
                       className="size-[1.1875rem]"
                     />
@@ -253,7 +250,6 @@ export function ProviderUpdatesGroup({
                       busy={isChecking || isUpdating}
                       updating={isUpdating}
                       onUpdate={() => onUpdateProvider(entry.providerId)}
-                      onOpenExternal={onOpenExternal}
                     />
                     <Button
                       variant="ghost"

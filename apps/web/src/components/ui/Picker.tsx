@@ -13,13 +13,13 @@ export interface PickerOption<Value extends string> {
   readonly fontFamily?: string;
 }
 
-export interface PickerAction {
+interface PickerAction {
   readonly label: string;
   readonly icon: UiIcon;
   readonly onSelect: () => void;
 }
 
-export type PickerVariant = "ghost" | "pill" | "field";
+type PickerVariant = "ghost" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(

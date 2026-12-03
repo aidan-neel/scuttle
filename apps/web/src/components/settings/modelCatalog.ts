@@ -2,7 +2,7 @@ import type { ProviderModel } from "@scuttle/contracts";
 import { displayModelName, upstreamOf as parseUpstream } from "@/lib/modelGrouping.ts";
 
 export const ALL_UPSTREAMS = "all";
-export const UNPREFIXED_UPSTREAM = "";
+const UNPREFIXED_UPSTREAM = "";
 
 export interface UpstreamGroup {
   readonly id: string;
@@ -36,7 +36,7 @@ export const upstreamGroups = (
     });
 };
 
-export interface ModelFilter {
+interface ModelFilter {
   readonly query: string;
   readonly upstream: string;
 }

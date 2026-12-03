@@ -3,9 +3,8 @@ import type { UpdateWorktreeSettingsInput, WorktreeSettings } from "@scuttle/con
 import { useEffect, useState } from "react";
 import { FeedbackLine } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { SettingsGroup, SettingsRow, TextField } from "./primitives.tsx";
+import { SettingsGroup, SettingsRow, SwitchRow, TextField } from "./primitives.tsx";
 
 const BRANCH_PREFIX_PATTERN = /^[A-Za-z0-9._/-]{0,40}$/;
 
@@ -113,17 +112,12 @@ export function WorktreeSettingsGroup() {
           />
         }
       />
-      <SettingsRow
+      <SwitchRow
         title="Start new worktrees from origin"
         description="Fetch the base branch and branch from the remote copy, not your local one."
-        control={
-          <Switch
-            aria-label="Start new worktrees from origin"
-            checked={saved?.startFromOrigin ?? false}
-            disabled={saved === null || saving}
-            onCheckedChange={(startFromOrigin) => void save({ startFromOrigin })}
-          />
-        }
+        checked={saved?.startFromOrigin ?? false}
+        disabled={saved === null || saving}
+        onCheckedChange={(startFromOrigin) => void save({ startFromOrigin })}
       />
       {error !== null && (
         <div className="px-4 py-2">

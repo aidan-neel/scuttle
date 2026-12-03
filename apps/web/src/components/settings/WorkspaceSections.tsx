@@ -22,7 +22,7 @@ import {
   usePreferences,
   writePreference,
 } from "./preferences.ts";
-import { Kbd, SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { Kbd, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 const MOD = IS_MAC ? "⌘" : "Ctrl";
@@ -91,15 +91,10 @@ function NotificationsGroup() {
           </div>
         }
       />
-      <SettingsRow
+      <SwitchRow
         title="Only when away"
-        control={
-          <Switch
-            checked={notifyOnlyWhenUnfocused}
-            aria-label="Only when away"
-            onCheckedChange={(checked) => writePreference("notifyOnlyWhenUnfocused", checked)}
-          />
-        }
+        checked={notifyOnlyWhenUnfocused}
+        onCheckedChange={(checked) => writePreference("notifyOnlyWhenUnfocused", checked)}
       />
     </SettingsGroup>
   );
@@ -274,15 +269,10 @@ export function AppearanceSection() {
       </SettingsGroup>
       <FontSettingsGroup />
       <SettingsGroup title="Background">
-        <SettingsRow
+        <SwitchRow
           title="Horizon dither"
-          control={
-            <Switch
-              checked={ditherBackground}
-              aria-label="Horizon dither"
-              onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
-            />
-          }
+          checked={ditherBackground}
+          onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
       </SettingsGroup>
       <SettingsGroup title="Motion">

@@ -22,7 +22,7 @@ export const normalizeThreadCode = (value: string): string =>
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 8);
 
-export type ThreadCodeCheck =
+type ThreadCodeCheck =
   | { readonly kind: "clear" }
   | { readonly kind: "valid"; readonly code: string }
   | { readonly kind: "invalid"; readonly message: string };

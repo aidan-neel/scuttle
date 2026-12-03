@@ -4,12 +4,12 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { repeatSamples } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
 
-export interface ConversationSkeletonHeader {
+interface ConversationSkeletonHeader {
   readonly name: string;
   readonly identiconStyle?: IdenticonStyle | undefined;
 }
 
-export interface ConversationSkeletonFooter {
+interface ConversationSkeletonFooter {
   readonly runtime?: ThreadRuntime | undefined;
   readonly branch?: string | undefined;
   readonly modelLabel?: string | undefined;

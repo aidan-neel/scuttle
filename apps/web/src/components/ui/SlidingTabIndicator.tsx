@@ -25,7 +25,7 @@ export interface SlideNode {
   readonly offsetParent: unknown;
 }
 
-export interface SlideBox {
+interface SlideBox {
   readonly offset: number;
   readonly size: number;
   readonly crossOffset: number;

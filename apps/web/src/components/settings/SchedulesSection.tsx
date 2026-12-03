@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { upsertById } from "@/lib/collections.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -27,7 +28,6 @@ import {
   formatRunDuration,
   formatScheduleSummary,
   isScheduleFinished,
-  upsertById,
 } from "./schedulesModel.ts";
 
 let cachedSchedules: ReadonlyArray<ScheduledTask> | null = null;
@@ -59,6 +59,17 @@ const nextRunLabel = (task: ScheduledTask, now: number): string => {
   if (task.lastStatus === "running") return "Running now";
   if (isScheduleFinished(task)) return "Finished";
   return formatNextRun(task.nextRunAt, { enabled: task.enabled, now });
+};
+
+const withMember = (
+  ids: ReadonlySet<string>,
+  id: string,
+  present: boolean,
+): ReadonlySet<string> => {
+  const next = new Set(ids);
+  if (present) next.add(id);
+  else next.delete(id);
+  return next;
 };
 
 const RUN_HISTORY_LIMIT = 8;
@@ -298,21 +309,18 @@ export function SchedulesSection() {
     };
   }, [reloadKey]);
 
-  const upsertTask = (task: ScheduledTask) =>
+  const updateTasks = (
+    transform: (tasks: ReadonlyArray<ScheduledTask>) => ReadonlyArray<ScheduledTask>,
+  ) =>
     setList((current) => {
       if (current.kind !== "ready") return current;
-      const tasks = upsertById(current.tasks, task);
+      const tasks = transform(current.tasks);
       cachedSchedules = tasks;
       return { kind: "ready", tasks };
     });
-
+  const upsertTask = (task: ScheduledTask) => updateTasks((tasks) => upsertById(tasks, task));
   const removeTask = (taskId: string) =>
-    setList((current) => {
-      if (current.kind !== "ready") return current;
-      const tasks = current.tasks.filter((task) => task.id !== taskId);
-      cachedSchedules = tasks;
-      return { kind: "ready", tasks };
-    });
+    updateTasks((tasks) => tasks.filter((task) => task.id !== taskId));
 
   const upsertRun = (run: ScheduledTaskRun) =>
     setRuns((current) => {
@@ -330,12 +338,7 @@ export function SchedulesSection() {
   });
 
   const setFlag = (taskId: string, on: boolean) =>
-    setBusy((current) => {
-      const next = new Set(current);
-      if (on) next.add(taskId);
-      else next.delete(taskId);
-      return next;
-    });
+    setBusy((current) => withMember(current, taskId, on));
   const setError = (taskId: string, message: string | undefined) =>
     setErrors((current) => {
       const { [taskId]: _previous, ...rest } = current;
@@ -364,12 +367,7 @@ export function SchedulesSection() {
   };
   const toggleHistory = (taskId: string) => {
     const opening = !expanded.has(taskId);
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (opening) next.add(taskId);
-      else next.delete(taskId);
-      return next;
-    });
+    setExpanded((current) => withMember(current, taskId, opening));
     if (opening) loadRuns(taskId);
   };
   const mutate = async (task: ScheduledTask, action: () => Promise<void>, fallback: string) => {

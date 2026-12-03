@@ -2,6 +2,7 @@ import { Search as SearchIcon } from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
 
 export function SettingsHeader({ title }: { readonly title: string }) {
@@ -66,6 +67,35 @@ export function SettingsRow({
       </div>
       {control !== undefined && <div className="shrink-0">{control}</div>}
     </div>
+  );
+}
+
+export function SwitchRow({
+  title,
+  description,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly checked: boolean;
+  readonly disabled?: boolean | undefined;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      control={
+        <Switch
+          checked={checked}
+          disabled={disabled}
+          aria-label={title}
+          onCheckedChange={onCheckedChange}
+        />
+      }
+    />
   );
 }
 

@@ -42,7 +42,7 @@ const StoredPreferences = Schema.Struct({
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
 });
 
-export interface Preferences {
+interface Preferences {
   readonly enterBehavior: EnterBehavior;
   readonly activeTurnDispatch: ActiveTurnDispatch;
   readonly microphone: MicrophoneChoice | null;
@@ -164,7 +164,7 @@ export const writeCompactAtOverride = (windowTokens: number, tokens: number | nu
   writePreference("compactAtByWindow", current);
 };
 
-export interface SubmitKeyEvent {
+interface SubmitKeyEvent {
   readonly key: string;
   readonly shiftKey: boolean;
   readonly metaKey: boolean;

@@ -3,8 +3,8 @@ import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "re
 import { cn } from "@/lib/utils";
 import { Tooltip, type TooltipAlign, type TooltipSide } from "./Tooltip.tsx";
 
-export type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "quiet" | "destructive";
-export type ButtonSize = "sm" | "md" | "dialog" | "lg" | "icon" | "icon-sm";
+type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "quiet" | "destructive";
+type ButtonSize = "sm" | "md" | "dialog" | "lg" | "icon" | "icon-sm";
 
 const BASE = [
   "relative inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap select-none outline-none",

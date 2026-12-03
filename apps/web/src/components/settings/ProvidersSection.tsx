@@ -25,9 +25,8 @@ import { AcpRegistryBrowser } from "./AcpRegistryBrowser.tsx";
 import {
   ANTIGRAVITY_AUTH_OPTIONS,
   AddProviderInstanceDialog,
-  formatEnvLines,
-  parseEnvLines,
 } from "./AddProviderInstanceDialog.tsx";
+import { formatKeyValueLines, parseKeyValueLines } from "./mcpServersModel.ts";
 import { ModelList } from "./ModelList.tsx";
 import {
   providerSummary,
@@ -45,7 +44,7 @@ function ProviderBrandIcon({ provider }: { readonly provider: ProviderSnapshot }
   return (
     <ProviderMarkLogo
       kind={provider.kind}
-      {...(provider.acpAgentId ? { acpAgentId: provider.acpAgentId } : {})}
+      acpAgentId={provider.acpAgentId}
       name={provider.name}
       className="size-[1.1875rem] shrink-0"
     />
@@ -120,6 +119,31 @@ function ProviderRow({
   );
 }
 
+interface RuntimeDraft {
+  readonly binaryPath: string;
+  readonly launchArgs: string;
+  readonly homePath: string;
+  readonly shadowHomePath: string;
+  readonly authMethod: AntigravityAuthMethod;
+  readonly envText: string;
+}
+
+const runtimeDraft = (provider: ProviderSnapshot): RuntimeDraft => ({
+  binaryPath: provider.binaryPath,
+  launchArgs: provider.launchArgs,
+  homePath: provider.homePath ?? "",
+  shadowHomePath: provider.shadowHomePath ?? "",
+  authMethod: provider.authMethod ?? "oauth-personal",
+  envText: formatKeyValueLines(provider.env ?? {}, "="),
+});
+
+const RUNTIME_TEXT_FIELDS = [
+  { key: "binaryPath", title: "Binary override", placeholder: "Auto-detected" },
+  { key: "launchArgs", title: "Launch arguments", placeholder: "None" },
+  { key: "homePath", title: "Home path", placeholder: "Default" },
+  { key: "shadowHomePath", title: "Shadow home", placeholder: "Default" },
+] as const;
+
 function ProviderRuntime({
   provider,
   onDeleted,
@@ -128,14 +152,7 @@ function ProviderRuntime({
   readonly onDeleted: () => Promise<void>;
 }) {
   const { updateProvider, refreshWorkspace } = useWorkspace();
-  const [binaryPath, setBinaryPath] = useState(provider.binaryPath);
-  const [launchArgs, setLaunchArgs] = useState(provider.launchArgs);
-  const [homePath, setHomePath] = useState(provider.homePath ?? "");
-  const [shadowHomePath, setShadowHomePath] = useState(provider.shadowHomePath ?? "");
-  const [authMethod, setAuthMethod] = useState<AntigravityAuthMethod>(
-    provider.authMethod ?? "oauth-personal",
-  );
-  const [envText, setEnvText] = useState(() => formatEnvLines(provider.env));
+  const [draft, setDraft] = useState(() => runtimeDraft(provider));
   const [busy, setBusy] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [updateNote, setUpdateNote] = useState<{
@@ -144,15 +161,15 @@ function ProviderRuntime({
   } | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const initialEnvText = formatEnvLines(provider.env);
-  const initialAuthMethod: AntigravityAuthMethod = provider.authMethod ?? "oauth-personal";
+  const initial = runtimeDraft(provider);
   const dirty =
-    binaryPath !== provider.binaryPath ||
-    launchArgs !== provider.launchArgs ||
-    homePath !== (provider.homePath ?? "") ||
-    shadowHomePath !== (provider.shadowHomePath ?? "") ||
-    (provider.kind === "antigravity" && authMethod !== initialAuthMethod) ||
-    envText !== initialEnvText;
+    draft.binaryPath !== initial.binaryPath ||
+    draft.launchArgs !== initial.launchArgs ||
+    draft.homePath !== initial.homePath ||
+    draft.shadowHomePath !== initial.shadowHomePath ||
+    (provider.kind === "antigravity" && draft.authMethod !== initial.authMethod) ||
+    draft.envText !== initial.envText;
+  const edit = (patch: Partial<RuntimeDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
   const run = (patch: Parameters<typeof updateProvider>[1]) => {
     setBusy(true);
@@ -165,8 +182,8 @@ function ProviderRuntime({
     setUpdating(true);
     setUpdateNote(null);
     try {
-      const res = await updateApi.applyProviderUpdate(provider.id);
-      setUpdateNote({ tone: "ok", text: res.message });
+      const result = await updateApi.applyProviderUpdate(provider.id);
+      setUpdateNote({ tone: "ok", text: result.message });
       await refreshWorkspace();
     } catch (err) {
       setUpdateNote({
@@ -258,65 +275,35 @@ function ProviderRuntime({
             control={
               <Picker
                 label={`${provider.name} auth method`}
-                value={authMethod}
+                value={draft.authMethod}
                 options={ANTIGRAVITY_AUTH_OPTIONS}
-                onValueChange={setAuthMethod}
+                onValueChange={(authMethod) => edit({ authMethod })}
                 variant="field"
               />
             }
           />
         )}
-        <SettingsRow
-          title="Binary override"
-          control={
-            <TextField
-              label={`${provider.name} binary override`}
-              value={binaryPath}
-              onChange={setBinaryPath}
-              placeholder="Auto-detected"
-            />
-          }
-        />
-        <SettingsRow
-          title="Launch arguments"
-          control={
-            <TextField
-              label={`${provider.name} launch arguments`}
-              value={launchArgs}
-              onChange={setLaunchArgs}
-              placeholder="None"
-            />
-          }
-        />
-        <SettingsRow
-          title="Home path"
-          control={
-            <TextField
-              label={`${provider.name} home path`}
-              value={homePath}
-              onChange={setHomePath}
-              placeholder="Default"
-            />
-          }
-        />
-        <SettingsRow
-          title="Shadow home"
-          control={
-            <TextField
-              label={`${provider.name} shadow home`}
-              value={shadowHomePath}
-              onChange={setShadowHomePath}
-              placeholder="Default"
-            />
-          }
-        />
+        {RUNTIME_TEXT_FIELDS.map((field) => (
+          <SettingsRow
+            key={field.key}
+            title={field.title}
+            control={
+              <TextField
+                label={`${provider.name} ${field.title.toLowerCase()}`}
+                value={draft[field.key]}
+                onChange={(value) => edit({ [field.key]: value })}
+                placeholder={field.placeholder}
+              />
+            }
+          />
+        ))}
         <div className="space-y-1.5 px-4 py-3">
           <div className="text-body text-fg">Environment variables</div>
           <textarea
             rows={2}
             aria-label={`${provider.name} environment variables`}
-            value={envText}
-            onChange={(e) => setEnvText(e.target.value)}
+            value={draft.envText}
+            onChange={(event) => edit({ envText: event.target.value })}
             placeholder="KEY=VALUE, one per line"
             spellCheck={false}
             className="w-full resize-none rounded-control bg-chrome p-2.5 font-mono text-meta text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
@@ -324,18 +311,7 @@ function ProviderRuntime({
         </div>
         {dirty && (
           <div className="flex items-center justify-end gap-2 bg-fg/[0.02] px-4 py-2.5">
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={() => {
-                setBinaryPath(provider.binaryPath);
-                setLaunchArgs(provider.launchArgs);
-                setHomePath(provider.homePath ?? "");
-                setShadowHomePath(provider.shadowHomePath ?? "");
-                setAuthMethod(initialAuthMethod);
-                setEnvText(initialEnvText);
-              }}
-            >
+            <Button variant="ghost" size="md" onClick={() => setDraft(initial)}>
               Discard
             </Button>
             <Button
@@ -343,13 +319,13 @@ function ProviderRuntime({
               size="md"
               disabled={busy}
               onClick={() => {
-                const parsedEnv = parseEnvLines(envText);
+                const parsedEnv = parseKeyValueLines(draft.envText, "=");
                 void run({
-                  binaryPath,
-                  launchArgs,
-                  homePath: homePath.trim() || null,
-                  shadowHomePath: shadowHomePath.trim() || null,
-                  ...(provider.kind === "antigravity" ? { authMethod } : {}),
+                  binaryPath: draft.binaryPath,
+                  launchArgs: draft.launchArgs,
+                  homePath: draft.homePath.trim() || null,
+                  shadowHomePath: draft.shadowHomePath.trim() || null,
+                  ...(provider.kind === "antigravity" ? { authMethod: draft.authMethod } : {}),
                   env: Object.keys(parsedEnv).length > 0 ? parsedEnv : null,
                 });
               }}

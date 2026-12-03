@@ -32,7 +32,7 @@ export function TooltipProvider({
   );
 }
 
-export interface TooltipProps {
+interface TooltipProps {
   readonly content: ReactNode;
   readonly side?: TooltipSide;
   readonly align?: TooltipAlign;

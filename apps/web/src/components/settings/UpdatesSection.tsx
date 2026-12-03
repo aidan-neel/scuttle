@@ -4,9 +4,10 @@ import {
   Refresh as RefreshIcon,
 } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
-import type { DesktopUpdateState, UpdateOverview } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import type { DesktopUpdateState, ProviderUpdateStatus, UpdateOverview } from "@scuttle/contracts";
+import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -23,15 +24,6 @@ import {
 
 const updateApi = createScuttleUpdateApi();
 let cachedUpdateOverview: UpdateOverview | null = null;
-
-const openExternalUrl = (url: string) => {
-  const bridge = getDesktopBridge();
-  if (bridge !== null) {
-    void bridge.openExternal(url);
-  } else {
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-};
 
 export function UpdatesSection() {
   const { refreshWorkspace } = useWorkspace();
@@ -93,31 +85,30 @@ export function UpdatesSection() {
     };
   }, [desktopBridge]);
 
-  const checkDesktop = async () => {
-    if (!desktopBridge?.checkForDesktopUpdate) {
-      await loadOverview(true);
-      return;
-    }
+  const runDesktopAction = async (action: () => Promise<DesktopUpdateState>, fallback: string) => {
     setDesktopBusy(true);
     try {
-      setDesktopState(await desktopBridge.checkForDesktopUpdate());
+      setDesktopState(await action());
     } catch (err) {
-      setError(describeApiError(err, "Failed to check desktop updates."));
+      setError(describeApiError(err, fallback));
     } finally {
       setDesktopBusy(false);
     }
   };
 
-  const downloadDesktop = async () => {
-    if (!desktopBridge?.downloadDesktopUpdate) return;
-    setDesktopBusy(true);
-    try {
-      setDesktopState(await desktopBridge.downloadDesktopUpdate());
-    } catch (err) {
-      setError(describeApiError(err, "Failed to download desktop update."));
-    } finally {
-      setDesktopBusy(false);
+  const checkDesktop = async () => {
+    const check = desktopBridge?.checkForDesktopUpdate;
+    if (!check) {
+      await loadOverview(true);
+      return;
     }
+    await runDesktopAction(check, "Failed to check desktop updates.");
+  };
+
+  const downloadDesktop = async () => {
+    const download = desktopBridge?.downloadDesktopUpdate;
+    if (!download) return;
+    await runDesktopAction(download, "Failed to download desktop update.");
   };
 
   const applyDesktop = async () => {
@@ -155,10 +146,10 @@ export function UpdatesSection() {
     setWebNotice(null);
     setError(null);
     try {
-      const res = await updateApi.applyWebUpdate();
-      setWebNotice(res.message);
+      const result = await updateApi.applyWebUpdate();
+      setWebNotice(result.message);
       await loadOverview(false);
-      if (res.reloadRequired) {
+      if (result.reloadRequired) {
         setOverview((prev) =>
           prev
             ? {
@@ -167,7 +158,7 @@ export function UpdatesSection() {
                   ...prev.web,
                   status: "reload-required",
                   canSelfUpdate: true,
-                  message: res.message,
+                  message: result.message,
                 },
               }
             : prev,
@@ -180,32 +171,35 @@ export function UpdatesSection() {
     }
   };
 
-  const checkSingleProvider = async (providerId: string) => {
-    setCheckingProviderIds((prev) => new Set(prev).add(providerId));
-    setProviderMessages((prev) => {
-      const copy = { ...prev };
-      delete copy[providerId];
-      return copy;
-    });
+  const replaceProvider = (providerId: string, status: ProviderUpdateStatus) =>
+    setOverview((prev) =>
+      prev
+        ? {
+            ...prev,
+            providers: prev.providers.map((item) =>
+              item.providerId === providerId ? status : item,
+            ),
+          }
+        : prev,
+    );
+
+  const setProviderMessage = (providerId: string, feedback: ProviderUpdateFeedback) =>
+    setProviderMessages((prev) => ({ ...prev, [providerId]: feedback }));
+
+  const runProviderAction = async (
+    providerId: string,
+    setPendingIds: Dispatch<SetStateAction<ReadonlySet<string>>>,
+    action: () => Promise<void>,
+    fallback: string,
+  ) => {
+    setPendingIds((prev) => new Set(prev).add(providerId));
+    setProviderMessages(({ [providerId]: _cleared, ...rest }) => rest);
     try {
-      const status = await updateApi.checkProvider(providerId);
-      setOverview((prev) =>
-        prev
-          ? {
-              ...prev,
-              providers: prev.providers.map((item) =>
-                item.providerId === providerId ? status : item,
-              ),
-            }
-          : prev,
-      );
+      await action();
     } catch (err) {
-      setProviderMessages((prev) => ({
-        ...prev,
-        [providerId]: { tone: "error", text: describeApiError(err, "Update check failed.") },
-      }));
+      setProviderMessage(providerId, { tone: "error", text: describeApiError(err, fallback) });
     } finally {
-      setCheckingProviderIds((prev) => {
+      setPendingIds((prev) => {
         const next = new Set(prev);
         next.delete(providerId);
         return next;
@@ -213,45 +207,26 @@ export function UpdatesSection() {
     }
   };
 
-  const updateSingleProvider = async (providerId: string) => {
-    setUpdatingProviderIds((prev) => new Set(prev).add(providerId));
-    setProviderMessages((prev) => {
-      const copy = { ...prev };
-      delete copy[providerId];
-      return copy;
-    });
-    try {
-      const res = await updateApi.applyProviderUpdate(providerId);
-      setProviderMessages((prev) => ({
-        ...prev,
-        [providerId]: { tone: "ok", text: res.message },
-      }));
-      if (res.providerStatus) {
-        setOverview((prev) =>
-          prev
-            ? {
-                ...prev,
-                providers: prev.providers.map((item) =>
-                  item.providerId === providerId ? res.providerStatus! : item,
-                ),
-              }
-            : prev,
-        );
-      }
-      await refreshWorkspace();
-    } catch (err) {
-      setProviderMessages((prev) => ({
-        ...prev,
-        [providerId]: { tone: "error", text: describeApiError(err, "Provider update failed.") },
-      }));
-    } finally {
-      setUpdatingProviderIds((prev) => {
-        const next = new Set(prev);
-        next.delete(providerId);
-        return next;
-      });
-    }
-  };
+  const checkSingleProvider = (providerId: string) =>
+    runProviderAction(
+      providerId,
+      setCheckingProviderIds,
+      async () => replaceProvider(providerId, await updateApi.checkProvider(providerId)),
+      "Update check failed.",
+    );
+
+  const updateSingleProvider = (providerId: string) =>
+    runProviderAction(
+      providerId,
+      setUpdatingProviderIds,
+      async () => {
+        const result = await updateApi.applyProviderUpdate(providerId);
+        setProviderMessage(providerId, { tone: "ok", text: result.message });
+        if (result.providerStatus) replaceProvider(providerId, result.providerStatus);
+        await refreshWorkspace();
+      },
+      "Provider update failed.",
+    );
 
   const desktopVersion =
     desktopState?.currentVersion ??
@@ -478,7 +453,6 @@ export function UpdatesSection() {
         messages={providerMessages}
         onCheckProvider={(id) => void checkSingleProvider(id)}
         onUpdateProvider={(id) => void updateSingleProvider(id)}
-        onOpenExternal={openExternalUrl}
       />
     </>
   );

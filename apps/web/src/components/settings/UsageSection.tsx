@@ -290,10 +290,9 @@ function UsageReportContent({
   const cacheDenominator = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
   const cacheHitPct = cacheDenominator > 0 ? (totals.cacheReadTokens / cacheDenominator) * 100 : 0;
 
-  const providerTotals = new Map<ProviderKind, number>();
-  for (const p of report.providers) {
-    providerTotals.set(p.providerKind, p.processedTokens);
-  }
+  const providerTotals = new Map(
+    report.providers.map((entry) => [entry.providerKind, entry.processedTokens]),
+  );
 
   return (
     <div className={cn("space-y-6 transition-opacity duration-150", isStaleSwitch && "opacity-65")}>
@@ -380,30 +379,19 @@ function UsageReportContent({
         )}
 
         <div className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 py-3 sm:grid-cols-4">
-          <div>
-            <div className="text-meta text-fg-muted">Cached input</div>
-            <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
-              {formatTokens(totals.cacheReadTokens)}
+          {[
+            { label: "Cached input", value: formatTokens(totals.cacheReadTokens) },
+            { label: "Uncached input", value: formatTokens(totals.inputTokens) },
+            { label: "Output", value: formatTokens(totals.outputTokens) },
+            { label: "Cache savings", value: formatUsd(totals.cacheSavingsUsd) },
+          ].map((stat) => (
+            <div key={stat.label}>
+              <div className="text-meta text-fg-muted">{stat.label}</div>
+              <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
+                {stat.value}
+              </div>
             </div>
-          </div>
-          <div>
-            <div className="text-meta text-fg-muted">Uncached input</div>
-            <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
-              {formatTokens(totals.inputTokens)}
-            </div>
-          </div>
-          <div>
-            <div className="text-meta text-fg-muted">Output</div>
-            <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
-              {formatTokens(totals.outputTokens)}
-            </div>
-          </div>
-          <div>
-            <div className="text-meta text-fg-muted">Cache savings</div>
-            <div className="mt-0.5 text-[0.9375rem] font-semibold text-fg tabular-nums">
-              {formatUsd(totals.cacheSavingsUsd)}
-            </div>
-          </div>
+          ))}
         </div>
 
         <div className="space-y-2 px-4 py-3">

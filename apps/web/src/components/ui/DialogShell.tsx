@@ -79,6 +79,22 @@ export function DialogShell({
   );
 }
 
+export function DialogTitle({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Dialog.Title
+      className={cn("font-display text-title font-medium tracking-[-0.01em] text-fg", className)}
+    >
+      {children}
+    </Dialog.Title>
+  );
+}
+
 export function DialogCloseButton({ label = "Close" }: { readonly label?: string }) {
   return (
     <Dialog.Close

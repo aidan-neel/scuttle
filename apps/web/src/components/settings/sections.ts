@@ -37,7 +37,7 @@ export const SECTION_IDS = [
 
 export type SectionId = (typeof SECTION_IDS)[number];
 
-export interface SectionEntry {
+interface SectionEntry {
   readonly id: SectionId;
   readonly label: string;
   readonly description: string;
@@ -45,7 +45,7 @@ export interface SectionEntry {
   readonly keywords: ReadonlyArray<string>;
 }
 
-export interface SectionGroup {
+interface SectionGroup {
   readonly label: string;
   readonly sections: ReadonlyArray<SectionEntry>;
 }

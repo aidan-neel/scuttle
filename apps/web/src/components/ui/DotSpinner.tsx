@@ -1,7 +1,7 @@
 import { isSoftwareRenderer } from "@/lib/renderMode";
 import { cn } from "@/lib/utils";
 
-export type DotSpinnerVariant = "working" | "thinking" | "loading";
+type DotSpinnerVariant = "working" | "thinking" | "loading";
 
 const DURATION_MS: Record<DotSpinnerVariant, number> = {
   working: 750,

@@ -35,7 +35,7 @@ function Badge({
   );
 }
 
-export interface ModelRowActions {
+interface ModelRowActions {
   readonly download: (modelId: string) => void;
   readonly cancel: (modelId: string) => void;
   readonly select: (modelId: string) => void;

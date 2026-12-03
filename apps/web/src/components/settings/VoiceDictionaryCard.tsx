@@ -1,7 +1,6 @@
 import { Pencil as PencilIcon, Plus as PlusIcon, Trash as TrashIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { SpeechCustomWords } from "@scuttle/contracts";
-import { Dialog } from "@base-ui/react/dialog";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -9,6 +8,7 @@ import {
   DialogCloseButton,
   DialogFooter,
   DialogShell,
+  DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
@@ -66,9 +66,7 @@ function TermDialog({
           onSave();
         }}
       >
-        <Dialog.Title className="px-5 pt-5 font-display text-title font-medium tracking-[-0.01em] text-fg">
-          {adding ? "Add term" : "Edit term"}
-        </Dialog.Title>
+        <DialogTitle className="px-5 pt-5">{adding ? "Add term" : "Edit term"}</DialogTitle>
         <DialogCloseButton />
         <div className="flex flex-col gap-3 px-5 pt-4 pb-5">
           <label className="flex flex-col gap-1.5">

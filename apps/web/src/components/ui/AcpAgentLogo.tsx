@@ -135,7 +135,7 @@ function useRemoteIconAvailable(url: string | null): boolean {
   return status !== "error";
 }
 
-function GeminiBrandMark({ className }: { readonly className?: string }) {
+function GeminiBrandMark({ className }: { readonly className?: string | undefined }) {
   const rawId = useId().replace(/[^\w-]/g, "");
   const gradId = `gemini-brand-${rawId}`;
   return (
@@ -163,10 +163,10 @@ export function AcpAgentLogo({
   hasRemoteIcon = true,
   className,
 }: {
-  readonly agentId?: string;
+  readonly agentId?: string | undefined;
   readonly name: string;
   readonly hasRemoteIcon?: boolean;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const id = agentId?.trim();
   const proxyUrl = id && hasRemoteIcon ? `/api/acp-registry/icons/${encodeURIComponent(id)}` : null;
@@ -178,11 +178,11 @@ export function AcpAgentLogo({
   const proxyOk = useRemoteIconAvailable(needsProxy ? proxyUrl : null);
 
   if (builtInBrand !== undefined) {
-    return <BrandLogo brand={builtInBrand} {...(className ? { className } : {})} />;
+    return <BrandLogo brand={builtInBrand} className={className} />;
   }
 
   if (isGemini) {
-    return <GeminiBrandMark {...(className ? { className } : {})} />;
+    return <GeminiBrandMark className={className} />;
   }
 
   if (simpleIcon !== undefined) {
@@ -234,18 +234,12 @@ export function ProviderMarkLogo({
   className,
 }: {
   readonly kind: ProviderKind;
-  readonly acpAgentId?: string;
+  readonly acpAgentId?: string | undefined;
   readonly name?: string;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   if (kind === "acp-registry") {
-    return (
-      <AcpAgentLogo
-        {...(acpAgentId ? { agentId: acpAgentId } : {})}
-        name={name ?? "ACP agent"}
-        {...(className ? { className } : {})}
-      />
-    );
+    return <AcpAgentLogo agentId={acpAgentId} name={name ?? "ACP agent"} className={className} />;
   }
-  return <BrandLogo brand={kind} {...(className ? { className } : {})} />;
+  return <BrandLogo brand={kind} className={className} />;
 }

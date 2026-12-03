@@ -1,4 +1,3 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { X as XIcon } from "@mynaui/icons-react";
 import { describeApiError, type ScuttlePlatformApi } from "@scuttle/client-runtime";
 import type { ScheduledTask, ThreadRuntime } from "@scuttle/contracts";
@@ -13,6 +12,7 @@ import {
   DialogSettingRow,
   DialogSettings,
   DialogShell,
+  DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -231,9 +231,7 @@ function ScheduleForm({
       }}
     >
       <div className="px-5 pt-5 pb-3">
-        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
-          {editing ? "Edit schedule" : "New schedule"}
-        </Dialog.Title>
+        <DialogTitle>{editing ? "Edit schedule" : "New schedule"}</DialogTitle>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

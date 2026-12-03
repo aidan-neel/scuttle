@@ -6,7 +6,6 @@ import { VoiceLevelBars } from "@/components/speech/VoiceLevelBars.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
 import { type MicMonitor, startMicMonitor, VoiceCaptureError } from "@/speech/browserPcmCapture.ts";
 import { languageName } from "@/speech/modelFormat.ts";
 import {
@@ -21,7 +20,7 @@ import {
 import { refreshMicrophones, saveMicrophone, useSelectedMicrophone } from "@/speech/microphones.ts";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { captureProblem, LEVEL_HISTORY, problem, type VoiceProblem } from "@/speech/voiceModel.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
 const MISSING = "missing";
 
@@ -193,48 +192,28 @@ export function VoiceMicrophoneGroup({
         />
       )}
       {supported?.supportsTranslation && (
-        <SettingsRow
+        <SwitchRow
           title="Translate to English"
-          control={
-            <Switch
-              checked={settings.translateToEnglish}
-              aria-label="Translate to English"
-              onCheckedChange={(translateToEnglish) => patch({ translateToEnglish })}
-            />
-          }
+          checked={settings.translateToEnglish}
+          onCheckedChange={(translateToEnglish) => patch({ translateToEnglish })}
         />
       )}
-      <SettingsRow
+      <SwitchRow
         title="Silence filtering"
-        control={
-          <Switch
-            checked={settings.silenceFiltering}
-            aria-label="Silence filtering"
-            onCheckedChange={(silenceFiltering) => patch({ silenceFiltering })}
-          />
-        }
+        checked={settings.silenceFiltering}
+        onCheckedChange={(silenceFiltering) => patch({ silenceFiltering })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Remove filler words"
-        control={
-          <Switch
-            checked={settings.removeFillerWords}
-            aria-label="Remove filler words"
-            onCheckedChange={(removeFillerWords) => patch({ removeFillerWords })}
-          />
-        }
+        checked={settings.removeFillerWords}
+        onCheckedChange={(removeFillerWords) => patch({ removeFillerWords })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Live preview"
         description={streamingAvailable ? undefined : "Unavailable for this model."}
-        control={
-          <Switch
-            checked={streamingAvailable && settings.streamingEnabled}
-            disabled={!streamingAvailable}
-            aria-label="Live preview"
-            onCheckedChange={(streamingEnabled) => patch({ streamingEnabled })}
-          />
-        }
+        checked={streamingAvailable && settings.streamingEnabled}
+        disabled={!streamingAvailable}
+        onCheckedChange={(streamingEnabled) => patch({ streamingEnabled })}
       />
     </SettingsGroup>
   );

@@ -1,8 +1,7 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ExternalMcpServer, ExternalMcpTransport } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -11,6 +10,7 @@ import {
   DialogSettingRow,
   DialogSettings,
   DialogShell,
+  DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
@@ -35,15 +35,119 @@ const BLOCK =
 
 const GLOBAL_SCOPE = "__global__";
 
-const TRANSPORT_OPTIONS: ReadonlyArray<{
-  readonly value: ExternalMcpTransport;
+interface SegmentOption<T extends string> {
+  readonly value: T;
   readonly label: string;
-}> = [
+}
+
+const TRANSPORT_OPTIONS: ReadonlyArray<SegmentOption<ExternalMcpTransport>> = [
   { value: "stdio", label: "Stdio command" },
   { value: "http", label: "HTTP / SSE" },
 ];
 
 type Mode = "form" | "json";
+
+const MODE_OPTIONS: ReadonlyArray<SegmentOption<Mode>> = [
+  { value: "form", label: "Form" },
+  { value: "json", label: "Paste JSON" },
+];
+
+function SegmentedRadio<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  readonly label: string;
+  readonly value: T;
+  readonly options: ReadonlyArray<SegmentOption<T>>;
+  readonly onChange: (value: T) => void;
+  readonly className?: string;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn(
+        "inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5",
+        className,
+      )}
+    >
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          onClick={() => onChange(option.value)}
+          className={cn(
+            "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover)",
+            value === option.value
+              ? "bg-raised text-fg shadow-raised"
+              : "text-fg-muted hover:text-fg",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface TextFieldProps {
+  readonly label: string;
+  readonly value: string;
+  readonly placeholder: string;
+  readonly onChange: (value: string) => void;
+}
+
+function MonoInputRow({
+  label,
+  type = "text",
+  value,
+  placeholder,
+  onChange,
+}: TextFieldProps & { readonly type?: "text" | "url" }) {
+  return (
+    <DialogSettingRow label={label}>
+      <input
+        type={type}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        aria-label={label}
+        autoComplete="off"
+        spellCheck={false}
+        className={cn(FIELD, "w-60 font-mono")}
+      />
+    </DialogSettingRow>
+  );
+}
+
+function TextBlock({
+  caption,
+  label,
+  rows,
+  value,
+  placeholder,
+  onChange,
+}: TextFieldProps & { readonly caption: string; readonly rows: number }) {
+  return (
+    <div className={BLOCK}>
+      <span className="text-label text-fg-muted">{caption}</span>
+      <textarea
+        rows={rows}
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label={label}
+        placeholder={placeholder}
+        className={TEXTAREA}
+      />
+    </div>
+  );
+}
 
 function McpForm({
   server,
@@ -63,7 +167,6 @@ function McpForm({
   const [jsonText, setJsonText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const nameRef = useRef<HTMLInputElement>(null);
 
   const patch = (next: Partial<McpServerDraft>) => {
     setDraft((prev) => ({ ...prev, ...next }));
@@ -75,6 +178,11 @@ function McpForm({
     ...projects.map((p) => ({ value: p.id, label: p.name })),
   ];
 
+  const fail = (message: string) => {
+    setError(message);
+    setSaving(false);
+  };
+
   const submit = async () => {
     if (saving) return;
     setError(null);
@@ -83,36 +191,23 @@ function McpForm({
       const api = await getPlatformApi();
       if (!editing && mode === "json") {
         const parsed = parseMcpServersJson(jsonText, draft.projectId);
-        if (!parsed.ok) {
-          setError(parsed.message);
-          setSaving(false);
-          return;
-        }
+        if (!parsed.ok) return fail(parsed.message);
         for (const item of parsed.value) {
           await api.createMcpServer(item);
         }
       } else if (editing) {
         const built = buildMcpUpdateInput(draft);
-        if (!built.ok) {
-          setError(built.message);
-          setSaving(false);
-          return;
-        }
+        if (!built.ok) return fail(built.message);
         await api.updateMcpServer(server.id, built.value);
       } else {
         const built = buildMcpCreateInput(draft);
-        if (!built.ok) {
-          setError(built.message);
-          setSaving(false);
-          return;
-        }
+        if (!built.ok) return fail(built.message);
         await api.createMcpServer(built.value);
       }
       onSaved();
       onOpenChange(false);
     } catch (cause) {
-      setError(describeApiError(cause, "Could not save MCP server."));
-      setSaving(false);
+      fail(describeApiError(cause, "Could not save MCP server."));
     }
   };
 
@@ -125,41 +220,18 @@ function McpForm({
       }}
     >
       <div className="px-5 pt-5 pb-3">
-        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
-          {editing ? `Edit ${server.name}` : "Add MCP server"}
-        </Dialog.Title>
+        <DialogTitle>{editing ? `Edit ${server.name}` : "Add MCP server"}</DialogTitle>
         {!editing && (
-          <div
-            role="radiogroup"
-            aria-label="Input mode"
-            className="mt-3 inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5"
-          >
-            {(
-              [
-                ["form", "Form"],
-                ["json", "Paste JSON"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => {
-                  setMode(value);
-                  setError(null);
-                }}
-                className={cn(
-                  "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover)",
-                  mode === value
-                    ? "bg-raised text-fg shadow-raised"
-                    : "text-fg-muted hover:text-fg",
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedRadio
+            label="Input mode"
+            value={mode}
+            options={MODE_OPTIONS}
+            onChange={(next) => {
+              setMode(next);
+              setError(null);
+            }}
+            className="mt-3"
+          />
         )}
       </div>
 
@@ -178,131 +250,74 @@ function McpForm({
           </DialogSettingRow>
 
           {!editing && mode === "json" ? (
-            <div className={BLOCK}>
-              <span className="text-label text-fg-muted">mcpServers JSON</span>
-              <textarea
-                rows={9}
-                spellCheck={false}
-                value={jsonText}
-                onChange={(event) => {
-                  setJsonText(event.target.value);
-                  setError(null);
-                }}
-                aria-label="MCP servers JSON"
-                placeholder={`{\n  "mcpServers": {\n    "linear": {\n      "url": "https://mcp.linear.app/mcp"\n    }\n  }\n}`}
-                className={TEXTAREA}
-              />
-            </div>
+            <TextBlock
+              caption="mcpServers JSON"
+              label="MCP servers JSON"
+              rows={9}
+              value={jsonText}
+              onChange={(value) => {
+                setJsonText(value);
+                setError(null);
+              }}
+              placeholder={`{\n  "mcpServers": {\n    "linear": {\n      "url": "https://mcp.linear.app/mcp"\n    }\n  }\n}`}
+            />
           ) : (
             <>
-              <DialogSettingRow label="Name">
-                <input
-                  ref={nameRef}
-                  type="text"
-                  value={draft.name}
-                  onChange={(event) => patch({ name: event.target.value })}
-                  placeholder="linear"
-                  aria-label="Name"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className={cn(FIELD, "w-60 font-mono")}
-                />
-              </DialogSettingRow>
+              <MonoInputRow
+                label="Name"
+                value={draft.name}
+                onChange={(name) => patch({ name })}
+                placeholder="linear"
+              />
               <DialogSettingRow label="Transport">
-                <div
-                  role="radiogroup"
-                  aria-label="Transport"
-                  className="inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5"
-                >
-                  {TRANSPORT_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={draft.transport === option.value}
-                      onClick={() => patch({ transport: option.value })}
-                      className={cn(
-                        "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover)",
-                        draft.transport === option.value
-                          ? "bg-raised text-fg shadow-raised"
-                          : "text-fg-muted hover:text-fg",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedRadio
+                  label="Transport"
+                  value={draft.transport}
+                  options={TRANSPORT_OPTIONS}
+                  onChange={(transport) => patch({ transport })}
+                />
               </DialogSettingRow>
 
               {draft.transport === "stdio" ? (
                 <>
-                  <DialogSettingRow label="Command">
-                    <input
-                      type="text"
-                      value={draft.command}
-                      onChange={(event) => patch({ command: event.target.value })}
-                      placeholder="npx"
-                      aria-label="Command"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className={cn(FIELD, "w-60 font-mono")}
-                    />
-                  </DialogSettingRow>
-                  <DialogSettingRow label="Arguments">
-                    <input
-                      type="text"
-                      value={draft.argsText}
-                      onChange={(event) => patch({ argsText: event.target.value })}
-                      placeholder="-y @modelcontextprotocol/server-github"
-                      aria-label="Arguments"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className={cn(FIELD, "w-60 font-mono")}
-                    />
-                  </DialogSettingRow>
-                  <div className={BLOCK}>
-                    <span className="text-label text-fg-muted">
-                      Environment variables (KEY=value per line)
-                    </span>
-                    <textarea
-                      rows={3}
-                      spellCheck={false}
-                      value={draft.envText}
-                      onChange={(event) => patch({ envText: event.target.value })}
-                      aria-label="Environment variables"
-                      placeholder="GITHUB_PERSONAL_ACCESS_TOKEN=ghp_..."
-                      className={TEXTAREA}
-                    />
-                  </div>
+                  <MonoInputRow
+                    label="Command"
+                    value={draft.command}
+                    onChange={(command) => patch({ command })}
+                    placeholder="npx"
+                  />
+                  <MonoInputRow
+                    label="Arguments"
+                    value={draft.argsText}
+                    onChange={(argsText) => patch({ argsText })}
+                    placeholder="-y @modelcontextprotocol/server-github"
+                  />
+                  <TextBlock
+                    caption="Environment variables (KEY=value per line)"
+                    label="Environment variables"
+                    rows={3}
+                    value={draft.envText}
+                    onChange={(envText) => patch({ envText })}
+                    placeholder="GITHUB_PERSONAL_ACCESS_TOKEN=ghp_..."
+                  />
                 </>
               ) : (
                 <>
-                  <DialogSettingRow label="URL">
-                    <input
-                      type="url"
-                      value={draft.url}
-                      onChange={(event) => patch({ url: event.target.value })}
-                      placeholder="https://mcp.example.com/mcp"
-                      aria-label="URL"
-                      autoComplete="off"
-                      spellCheck={false}
-                      className={cn(FIELD, "w-60 font-mono")}
-                    />
-                  </DialogSettingRow>
-                  <div className={BLOCK}>
-                    <span className="text-label text-fg-muted">
-                      HTTP headers (Header: value per line)
-                    </span>
-                    <textarea
-                      rows={3}
-                      spellCheck={false}
-                      value={draft.headersText}
-                      onChange={(event) => patch({ headersText: event.target.value })}
-                      aria-label="HTTP headers"
-                      placeholder="Authorization: Bearer ..."
-                      className={TEXTAREA}
-                    />
-                  </div>
+                  <MonoInputRow
+                    label="URL"
+                    type="url"
+                    value={draft.url}
+                    onChange={(url) => patch({ url })}
+                    placeholder="https://mcp.example.com/mcp"
+                  />
+                  <TextBlock
+                    caption="HTTP headers (Header: value per line)"
+                    label="HTTP headers"
+                    rows={3}
+                    value={draft.headersText}
+                    onChange={(headersText) => patch({ headersText })}
+                    placeholder="Authorization: Bearer ..."
+                  />
                 </>
               )}
             </>

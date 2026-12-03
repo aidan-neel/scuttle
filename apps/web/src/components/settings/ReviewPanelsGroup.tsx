@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 
-export type PanelScopeKind = "global" | "project" | "agent";
+type PanelScopeKind = "global" | "project" | "agent";
 
 const pickNextSeat = (
   providers: ReadonlyArray<ProviderSnapshot>,
