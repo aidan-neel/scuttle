@@ -14,6 +14,7 @@ import { type ApprovalId, ThreadId, type TurnId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
@@ -28,15 +29,16 @@ import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
   dispatchMidRunTurn,
+  queueTurn,
   startingTurn,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
 import { makeThreadQueueOps } from "./threadQueueOps.ts";
+import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
-  compactThreadState,
   interruptThreadRun,
   removeThreadResources,
   runThreadRewind,
@@ -62,6 +64,7 @@ import {
   buildTurnRunnerDeps,
   createThreadAndStartTurn,
   insertThreadWithProject,
+  scuttleMcpServerFor,
   startPreparedTurn,
 } from "./threadTurnDispatch.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
@@ -124,6 +127,20 @@ const make = Effect.gen(function* () {
     return updated;
   };
 
+  const rollovers = makeSessionRollovers({
+    db,
+    eventBus,
+    getProviderConfig: (id) =>
+      Effect.runPromise(
+        providers.getConfig(id).pipe(Effect.option, Effect.map(Option.getOrUndefined)),
+      ),
+    mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
+    apiBaseUrl: () => config.apiBaseUrlRef.url,
+    skillsRoot: config.skillsRoot,
+    isDisposed: () => disposed,
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
+
   const runState = { db, activeRuns, pendingApprovals };
   const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
 
@@ -146,6 +163,7 @@ const make = Effect.gen(function* () {
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
+    rollovers,
   });
 
   const requireThread = Effect.fn("ThreadService.requireThread")(function* (threadId: ThreadId) {
@@ -235,6 +253,11 @@ const make = Effect.gen(function* () {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
+    const rolling = rollovers.inProgress(threadId);
+    if (rolling && !isAutomatedOrigin(origin)) {
+      return queueTurn({ db, eventBus, threadId, turnInput: input, origin });
+    }
+    if (rolling) yield* Effect.promise(() => rolling);
     if (isAutomatedOrigin(origin)) {
       const blocked = antigravityAutomationBlockReason(
         providerConfig,
@@ -321,7 +344,13 @@ const make = Effect.gen(function* () {
       });
     }
     const existing = yield* requireThread(threadId);
-    return compactThreadState(db, eventBus, existing, input);
+    const result = yield* Effect.tryPromise({
+      try: () => rollovers.compact(existing, input),
+      catch: (error) =>
+        new ThreadServiceError({ detail: error instanceof Error ? error.message : String(error) }),
+    });
+    void drainQueue(threadId).catch(() => undefined);
+    return result;
   });
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (

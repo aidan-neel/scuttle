@@ -1,0 +1,273 @@
+import type { Database } from "bun:sqlite";
+import type {
+  Agent,
+  CompactThreadInput,
+  CompactThreadResult,
+  ModelSelection,
+  ProviderConfig,
+  Thread,
+  TurnStatus,
+} from "@scuttle/contracts";
+import type { ProviderId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
+import { runOneShotTurn } from "../providers/oneShotTurn.ts";
+import { getHarnessAdapter } from "../providers/registry.ts";
+import type { HarnessAdapter, HarnessTurnInput } from "../providers/types.ts";
+import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
+import { truncate } from "./agent/agentText.ts";
+import {
+  buildEpochTranscript,
+  buildSummarizerPrompt,
+  parseSemanticHandoff,
+  resolveSummarizerModel,
+} from "./agent/handoffSummarizer.ts";
+import { consolidateDuplicateMemories } from "./agent/memoryConsolidation.ts";
+import { buildMemoryFlushPrompt } from "./agent/memoryFlush.ts";
+import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compactionSections.ts";
+import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
+import type * as EventBus from "./EventBus.ts";
+import { decideAutoRollover } from "./sessionRolloverPolicy.ts";
+import { rolloverThreadSession } from "./threadCompaction.ts";
+import { hasCompletedTurnInEpoch, readThreadById, readTurnsForThread } from "./threadStore.ts";
+
+export const FLUSH_TIMEOUT_MS = 90_000;
+export const SUMMARY_TIMEOUT_MS = 45_000;
+
+type RolloverReason = "manual" | "budget";
+
+export interface SessionRolloverDeps {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly getProviderConfig: (id: ProviderId) => Promise<ProviderConfig | undefined>;
+  readonly mcpServerFor: (claims: {
+    readonly threadId: string;
+    readonly projectId: string;
+    readonly agentId: string;
+    readonly providerId: string;
+  }) => HarnessTurnInput["mcpServer"];
+  readonly apiBaseUrl: () => string;
+  readonly skillsRoot?: string | undefined;
+  readonly isDisposed: () => boolean;
+  readonly adapterFor?: (kind: ProviderConfig["kind"]) => HarnessAdapter;
+}
+
+export type SessionRollovers = ReturnType<typeof makeSessionRollovers>;
+
+/**
+ * Resets a Bot's session in three steps: a silent turn that lets the Bot save what it knows, a
+ * handoff written by its fast model, then the epoch rollover. Each step falls back on failure.
+ */
+export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
+  const { db, eventBus } = deps;
+  const adapterFor = deps.adapterFor ?? getHarnessAdapter;
+  const running = new Map<string, { readonly done: Promise<unknown>; readonly stop: () => void }>();
+
+  const log = (message: string) => Effect.runFork(Effect.logInfo(message));
+
+  const unattendedProvider = async (selection: ModelSelection) => {
+    const config = await deps.getProviderConfig(selection.providerId);
+    if (!config?.enabled) return undefined;
+    return antigravityAutomationBlockReason(config, "context maintenance") === null
+      ? config
+      : undefined;
+  };
+
+  const flushMemories = async (
+    thread: Thread,
+    agent: Agent,
+    reason: RolloverReason,
+    signal: AbortSignal,
+  ) => {
+    const sessionId = thread.providerSessionId;
+    if (!sessionId || !hasCompletedTurnInEpoch(db, thread.id, thread.sessionEpoch ?? 0)) return;
+    const config = await unattendedProvider(thread.modelSelection);
+    if (!config) return;
+    const mcpServer = deps.mcpServerFor({
+      threadId: thread.id,
+      projectId: thread.projectId,
+      agentId: agent.id,
+      providerId: config.id,
+    });
+    const outcome = await runOneShotTurn({
+      adapter: adapterFor(config.kind),
+      turn: {
+        config,
+        cwd: thread.cwd,
+        prompt: buildMemoryFlushPrompt(reason),
+        model: thread.modelSelection.model,
+        ...(thread.modelSelection.effort ? { effort: thread.modelSelection.effort } : {}),
+        runtimeMode: thread.runtimeMode,
+        interactionMode: "default",
+        providerSessionId: sessionId,
+        extraEnv: {
+          SCUTTLE_API_URL: deps.apiBaseUrl(),
+          SCUTTLE_AGENT_ID: agent.id,
+          ...(deps.skillsRoot ? { SCUTTLE_SKILLS_DIR: deps.skillsRoot } : {}),
+        },
+        ...(mcpServer ? { mcpServer } : {}),
+      },
+      timeoutMs: FLUSH_TIMEOUT_MS,
+      signal,
+    });
+    if (outcome.kind === "failed")
+      log(`Skipped the memory flush on ${thread.id}: ${outcome.reason}`);
+  };
+
+  const semanticSummary = async (
+    thread: Thread,
+    agent: Agent,
+    focus: string | undefined,
+    signal: AbortSignal,
+  ): Promise<string | undefined> => {
+    const epoch = thread.sessionEpoch ?? 0;
+    const allTurns = readTurnsForThread(db, thread);
+    const turns = allTurns.filter((t) => (t.sessionEpoch ?? 0) === epoch && t.origin !== "bounce");
+    const selection = turns.length > 0 ? resolveSummarizerModel(db, agent) : undefined;
+    const config = selection ? await unattendedProvider(selection) : undefined;
+    if (!selection || !config) return undefined;
+    const draft = buildCompactionSummary({
+      db,
+      thread,
+      turns: allTurns,
+      ...(focus ? { focus } : {}),
+    });
+    const outcome = await runOneShotTurn({
+      adapter: adapterFor(config.kind),
+      turn: {
+        config,
+        cwd: thread.cwd,
+        prompt: buildSummarizerPrompt({
+          thread,
+          draft,
+          transcript: buildEpochTranscript(turns),
+          ...(focus ? { focus } : {}),
+        }),
+        model: selection.model,
+        ...(selection.effort ? { effort: selection.effort } : {}),
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+      },
+      timeoutMs: SUMMARY_TIMEOUT_MS,
+      signal,
+    });
+    const body = outcome.kind === "replied" ? parseSemanticHandoff(outcome.text) : undefined;
+    if (!body) {
+      log(
+        `Used the built-in handoff on ${thread.id}: ${outcome.kind === "failed" ? outcome.reason : "the summary missed required sections"}`,
+      );
+      return undefined;
+    }
+    const focusLine = focus && focus.trim().length > 0 ? [`Focus: ${singleLine(focus, 400)}`] : [];
+    return truncate(
+      [formatHandoffHeader(thread), ...focusLine, body, ...buildLiveStateSections(db, thread)].join(
+        "\n\n",
+      ),
+      MAX_SUMMARY_CHARS,
+    );
+  };
+
+  const runPipeline = async (
+    threadId: string,
+    options: { readonly reason: RolloverReason; readonly focus?: string },
+    signal: AbortSignal,
+  ): Promise<CompactThreadResult | undefined> => {
+    const stopped = () => signal.aborted || deps.isDisposed();
+    const initial = readThreadById(db, threadId);
+    const agent = initial ? readAgentByPrimaryThreadId(db, threadId) : null;
+    if (!initial) return undefined;
+    if (agent) {
+      await flushMemories(initial, agent, options.reason, signal);
+      if (stopped()) return undefined;
+      for (const memory of consolidateDuplicateMemories(db, agent.id, new Date().toISOString())) {
+        eventBus.publishSync({
+          kind: "agent.memory.deleted",
+          agentId: agent.id,
+          memoryId: memory.id,
+        });
+      }
+    }
+    const thread = readThreadById(db, threadId) ?? initial;
+    const summary = agent
+      ? await semanticSummary(thread, agent, options.focus, signal).catch(() => undefined)
+      : undefined;
+    if (stopped()) return undefined;
+    const result = rolloverThreadSession({
+      db,
+      thread: readThreadById(db, threadId) ?? thread,
+      ...(options.focus !== undefined ? { focus: options.focus } : {}),
+      forceSummary: options.reason === "manual",
+      ...(summary !== undefined ? { summary } : {}),
+    });
+    eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
+    return result;
+  };
+
+  const hold = <A>(threadId: string, work: (signal: AbortSignal) => Promise<A>): Promise<A> => {
+    const controller = new AbortController();
+    const done = work(controller.signal).finally(() => running.delete(threadId));
+    running.set(threadId, { done, stop: () => controller.abort() });
+    return done;
+  };
+
+  /** Settles once the thread's rollover ends, or undefined when none runs. */
+  const inProgress = (threadId: string): Promise<void> | undefined => {
+    const active = running.get(threadId);
+    return active
+      ? active.done.then(
+          () => undefined,
+          () => undefined,
+        )
+      : undefined;
+  };
+
+  const compact = async (
+    thread: Thread,
+    input?: CompactThreadInput,
+  ): Promise<CompactThreadResult> => {
+    if (running.has(thread.id)) {
+      throw new Error("This thread is already compacting. Wait for it to finish, then try again.");
+    }
+    const focus = input?.focus;
+    const result = await hold(thread.id, (signal) =>
+      runPipeline(
+        thread.id,
+        { reason: "manual", ...(focus !== undefined ? { focus } : {}) },
+        signal,
+      ),
+    );
+    if (result) return result;
+    const fallback = rolloverThreadSession({
+      db,
+      thread: readThreadById(db, thread.id) ?? thread,
+      ...(focus !== undefined ? { focus } : {}),
+      forceSummary: true,
+    });
+    eventBus.publishSync({ kind: "thread.upserted", thread: fallback.thread });
+    return fallback;
+  };
+
+  /** Starts a rollover when a Bot's completed turn filled its context past the budget. */
+  const afterTurnSettled = (threadId: string, status: TurnStatus): Promise<void> | undefined => {
+    if (status !== "completed" || running.has(threadId) || deps.isDisposed()) return undefined;
+    const thread = readThreadById(db, threadId);
+    if (!thread || !readAgentByPrimaryThreadId(db, threadId)) return undefined;
+    const decision = decideAutoRollover(thread, readTurnsForThread(db, thread));
+    if (decision.kind !== "rollover") return undefined;
+    log(
+      `Resetting the Bot session on ${threadId}: ${decision.usedTokens} of ${decision.budgetTokens} budget tokens used.`,
+    );
+    return hold(threadId, (signal) => runPipeline(threadId, { reason: "budget" }, signal)).then(
+      () => undefined,
+      (error: unknown) => {
+        log(`The automatic session reset on ${threadId} failed: ${String(error)}`);
+      },
+    );
+  };
+
+  const dispose = () => {
+    for (const active of running.values()) active.stop();
+  };
+
+  return { compact, afterTurnSettled, inProgress, dispose };
+};
