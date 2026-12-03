@@ -163,6 +163,7 @@ export const makeDelegateTaskHandlers = (deps: {
         title: input.title,
         brief: input.brief,
         ...(input.runtime ? { runtime: input.runtime } : {}),
+        ...(input.runtimeMode ? { runtimeMode: input.runtimeMode } : {}),
         ...(input.branch ? { branch: input.branch } : {}),
         ...(input.headBranch ? { headBranch: input.headBranch } : {}),
         ...(input.shareWorktreeWith ? { shareWorktreeWith: input.shareWorktreeWith } : {}),

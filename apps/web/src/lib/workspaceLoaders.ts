@@ -211,6 +211,7 @@ export const updateThreadOptimistic = async (params: {
       ...(input.runtime !== undefined ? { runtime: input.runtime } : {}),
       ...(input.branch !== undefined ? { branch: input.branch } : {}),
       ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
+      ...(input.runtimeMode !== undefined ? { runtimeMode: input.runtimeMode } : {}),
       ...(input.interactionMode !== undefined ? { interactionMode: input.interactionMode } : {}),
       ...(nextCompact !== undefined ? { compactAtTokens: nextCompact } : {}),
     });

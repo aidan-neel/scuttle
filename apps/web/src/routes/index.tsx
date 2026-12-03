@@ -1,4 +1,4 @@
-import type { GitBranchInfo, InteractionMode } from "@scuttle/contracts";
+import type { GitBranchInfo, InteractionMode, RuntimeMode } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -36,6 +36,7 @@ function HomePage() {
 
   const ditherBackground = useDitherBackground();
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
+  const [runtimeMode, setRuntimeMode] = useState<RuntimeMode>("auto");
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [addProjectMounted, setAddProjectMounted] = useState(false);
@@ -104,7 +105,7 @@ function HomePage() {
         prompt: payload.prompt,
         ...checkout.fields(effectiveBranch),
         modelSelection: payload.modelSelection,
-        runtimeMode: "auto",
+        runtimeMode,
         interactionMode,
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
       });
@@ -160,6 +161,8 @@ function HomePage() {
           onSubmit={handleSubmit}
           interactionMode={interactionMode}
           onInteractionModeChange={setInteractionMode}
+          runtimeMode={runtimeMode}
+          onRuntimeModeChange={setRuntimeMode}
           project={{
             projects,
             activeProject,

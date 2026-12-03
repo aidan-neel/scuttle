@@ -9,6 +9,8 @@ import type {
   ModelSelection,
   Project,
   ProviderKind,
+  RuntimeMode,
+  WorkerRuntimeMode,
 } from "@scuttle/contracts";
 import { AgentDelegationId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -17,7 +19,7 @@ import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { renameThreadRow } from "../threadStore.ts";
+import { readThreadById, renameThreadRow } from "../threadStore.ts";
 import {
   buildThreadDelegationBrief,
   resolveDelegationModelSelection,
@@ -57,6 +59,7 @@ export interface DelegationRequest {
   readonly title: string;
   readonly brief: string;
   readonly runtime?: CreateThreadDelegationInput["runtime"];
+  readonly runtimeMode?: WorkerRuntimeMode;
   readonly branch?: string;
   readonly headBranch?: string;
   readonly shareWorktreeWith?: string;
@@ -89,6 +92,12 @@ const withHelperDefault = (input: DelegationRequest, resolved: ModelSelection): 
     (ROUTINE_ROLES.has(input.role) ? ("off" as const) : undefined);
   return helperModels === undefined ? resolved : { ...resolved, helperModels };
 };
+
+/** A worker never asks for approval less often than the thread that delegated it. */
+const workerRuntimeMode = (
+  requested: WorkerRuntimeMode | undefined,
+  parent: RuntimeMode | undefined,
+): WorkerRuntimeMode => (parent === "approval-required" ? parent : (requested ?? "auto"));
 
 const rejected = (error: { readonly message: string }) =>
   new AgentServiceError({ reason: "rejected", detail: error.message });
@@ -177,6 +186,10 @@ export const makeAgentDelegationCore = (deps: {
         runtime,
         branch: shared?.branch ?? (input.branch?.trim() || input.project.defaultBranch),
         modelSelection: resolved,
+        runtimeMode: workerRuntimeMode(
+          input.runtimeMode,
+          readThreadById(db, input.parentThreadId)?.runtimeMode,
+        ),
         setupWorktree: runtime === "worktree" && shared === null,
         headBranch: input.headBranch,
         worktreePath: shared?.worktreePath,

@@ -3,6 +3,7 @@ import type {
   InteractionMode,
   ModelSelection,
   ProviderSnapshot,
+  RuntimeMode,
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -44,6 +45,8 @@ interface ComposerProps {
   readonly onStop?: () => void;
   readonly interactionMode?: InteractionMode;
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
+  readonly runtimeMode?: RuntimeMode;
+  readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
   readonly onCompact?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
@@ -61,6 +64,8 @@ export function Composer({
   onSubmit,
   interactionMode,
   onInteractionModeChange,
+  runtimeMode,
+  onRuntimeModeChange,
   onCompact,
   project,
   status,
@@ -101,6 +106,8 @@ export function Composer({
             providers={providers}
             modelSelection={modelSelection}
             onModelSelectionChange={onModelSelectionChange}
+            runtimeMode={runtimeMode}
+            onRuntimeModeChange={onRuntimeModeChange}
           />
         }
       />

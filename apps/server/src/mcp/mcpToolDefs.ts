@@ -1,4 +1,4 @@
-import { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
+import { AgentDelegationKind, AgentModelRole, WorkerRuntimeMode } from "@scuttle/contracts";
 import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
 import { PEER_MCP_TOOLS } from "./peerMcpTools.ts";
@@ -327,6 +327,12 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
             "Self-contained assignment: goal, owned files, verification bar, report format.",
         },
         runtime: { type: "string", enum: ["local", "worktree"], default: "worktree" },
+        runtimeMode: {
+          type: "string",
+          enum: [...WorkerRuntimeMode.literals],
+          description:
+            "approval-required makes the worker pause for the user to approve tool calls (shown in its thread and inline in yours). Omitted, it matches yours: approval-required when this thread is, otherwise auto. A worker of an approval-required thread is always approval-required.",
+        },
         providerId: { ...s, description: "Provider instance ID from scuttle_capabilities." },
         model: { ...s, description: "Target model slug." },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
