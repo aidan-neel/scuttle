@@ -191,4 +191,38 @@ describe("linkifyText", () => {
       { kind: "text", text: "." },
     ]);
   });
+
+  test("shows only the label of a link cut off before its closing parenthesis", () => {
+    const resolve = keyResolver([], [{ key: "SIVI-16", childThreadId: "t_16" }]);
+    expect(linkifyText("Finished [SIVI-16](scuttle-thread://t_1", resolve)).toEqual([
+      { kind: "text", text: "Finished " },
+      { kind: "entity", ref: { kind: "thread", threadId: "t_16" }, text: "SIVI-16" },
+    ]);
+  });
+
+  test("drops a cut-off link target mid-sentence without making a chip of it", () => {
+    expect(linkifyText("See [the worker](scuttle-thread://t_1 for details", known([]))).toEqual([
+      { kind: "text", text: "See the worker for details" },
+    ]);
+  });
+
+  test("keeps brackets that are not a cut-off link", () => {
+    expect(linkifyText("AID-30: call cb[0](", known(["AID-30"]))).toEqual([
+      { kind: "entity", ref: { kind: "issue", key: "AID-30" }, text: "AID-30" },
+      { kind: "text", text: ": call cb[0](" },
+    ]);
+  });
+
+  test("makes no chip of a cut-off target whose label was split off by formatting", () => {
+    expect(linkifyText("](scuttle-thread://t_1", known([]))).toEqual([
+      { kind: "text", text: "](scuttle-thread://t_1" },
+    ]);
+  });
+
+  test("leaves a cut-off link in a person's own message as they typed it", () => {
+    const typed = "See [notes](https://example.com/x";
+    expect(linkifyText(typed, known([]), { userPlainText: true })).toEqual([
+      { kind: "text", text: typed },
+    ]);
+  });
 });

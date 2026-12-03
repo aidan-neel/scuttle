@@ -57,7 +57,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
     sendTurn,
-    sendAgentTurn,
     startAgentSetup,
     updateAgent,
     updateThread,
@@ -117,11 +116,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
       if (payload.mode !== "queue") scrollToBottom();
-      if (payload.mode === undefined) {
-        await sendAgentTurn(agent.id, input);
-        return { kind: "started" };
-      }
-      const result = await sendTurn(thread.id, { ...input, mode: payload.mode });
+      const result = await sendTurn(thread.id, {
+        ...input,
+        ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
+      });
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));

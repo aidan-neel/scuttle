@@ -5,6 +5,7 @@ import type {
   ProviderConfig,
   QueuedTurn,
   SendTurnInput,
+  SendTurnMode,
   SendTurnResult,
   Thread,
   ThreadStatus,
@@ -70,6 +71,17 @@ export const supersedeActiveRun = (
   });
 };
 
+// A bot's wakeup report finishes before a person's message runs, so steering it would cut the report off.
+const midRunMode = (
+  activeRuns: ReadonlyMap<string, ActiveRun>,
+  threadId: ThreadId,
+  turnInput: SendTurnInput,
+): SendTurnMode => {
+  const active = activeRuns.get(threadId);
+  const reporting = active?.origin === "system" && active.settling !== true;
+  return reporting ? "queue" : (turnInput.mode ?? "steer");
+};
+
 export const stopRunForPendingLocation = (
   run: {
     readonly db: Database;
@@ -81,7 +93,7 @@ export const stopRunForPendingLocation = (
   origin: TurnOrigin,
 ): Promise<void> =>
   !isAutomatedOrigin(origin) &&
-  (turnInput.mode ?? "steer") !== "queue" &&
+  midRunMode(run.activeRuns, threadId, turnInput) !== "queue" &&
   run.activeRuns.has(threadId) &&
   hasPendingThreadLocation(run.db, threadId)
     ? supersedeActiveRun(run.activeRuns, run.pendingApprovals, threadId)
@@ -143,7 +155,7 @@ export const dispatchMidRunTurn = (input: {
       error: "This thread already has a turn running. Stop it before sending another message.",
     };
   }
-  const mode = turnInput.mode ?? "steer";
+  const mode = midRunMode(input.activeRuns, existing.id, turnInput);
   if (mode !== "queue" && hasPendingThreadLocation(db, existing.id)) {
     return {
       error:

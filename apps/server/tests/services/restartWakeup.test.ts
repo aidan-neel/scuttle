@@ -227,13 +227,18 @@ describe("restarting the server while delegated workers run", () => {
     expect(host.prompts.at(-1)).toContain("Parser");
   });
 
-  it("wakes the captain when a restart interrupts the message that steered the wakeup", async () => {
+  it("wakes the captain when a restart interrupts a message sent now over the wakeup", async () => {
     await host.delegate(captain, "Parser");
     host.hangWakeups(true);
     await host.restart();
     await until(async () => (await host.wakeups(captain.primaryThreadId)).length === 1);
-    const steer = { prompt: "Hang on, which worker was that?" };
-    await host.request(`/api/threads/${captain.primaryThreadId}/turns`, "POST", steer);
+    const thread = `/api/threads/${captain.primaryThreadId}`;
+    await host.request(`${thread}/turns`, "POST", { prompt: "Hang on, which worker was that?" });
+    const [queued] = host.sql<{ id: string }>(
+      "SELECT id FROM queued_turns WHERE thread_id = ?",
+      captain.primaryThreadId,
+    );
+    await host.request(`${thread}/queue/${queued!.id}/promote`, "POST");
     await settledWakeups(1);
 
     host.hangWakeups(false);

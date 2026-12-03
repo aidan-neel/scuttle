@@ -47,6 +47,19 @@ const serverTurn = (id: string, userMessage: string): ThreadTurn => ({
   approvals: [],
 });
 
+const queuedResult = (prompt: string): SendTurnResult => ({
+  kind: "queued",
+  queuedTurn: {
+    id: "q-1",
+    threadId: runningThread.id,
+    prompt,
+    position: 0,
+    status: "queued",
+    createdAt: "2026-11-28T00:00:02.000Z",
+    updatedAt: "2026-11-28T00:00:02.000Z",
+  },
+});
+
 const setup = () => {
   const store = createWorkspaceStore({ ...createInitialWorkspaceState(), loading: false });
   store.dispatch({
@@ -92,19 +105,17 @@ describe("sendTurnWithOptimism while a turn is running", () => {
     const { send, turns, resolve } = setup();
     const pending = send({ prompt: "later", mode: "queue" });
     expect(turns()).toHaveLength(1);
-    resolve({
-      kind: "queued",
-      queuedTurn: {
-        id: "q-1",
-        threadId: runningThread.id,
-        prompt: "later",
-        position: 0,
-        status: "queued",
-        createdAt: "2026-11-28T00:00:02.000Z",
-        updatedAt: "2026-11-28T00:00:02.000Z",
-      },
-    });
+    resolve(queuedResult("later"));
     await pending;
     expect(turns()).toHaveLength(1);
+  });
+
+  test("removes the optimistic turn when the server queues a steering message", async () => {
+    const { send, turns, resolve } = setup();
+    const pending = send({ prompt: "thanks", mode: "steer" });
+    expect(turns()).toHaveLength(2);
+    resolve(queuedResult("thanks"));
+    await pending;
+    expect(turns().map((t) => t.id)).toEqual([TurnId.make("turn-active")]);
   });
 });
