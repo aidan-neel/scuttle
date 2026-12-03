@@ -9,6 +9,7 @@ import {
   type UserInputAnswers,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
+import { errorMessage, isObject } from "../providers/guards.ts";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
 import { preloadCoreTools } from "./captainTools.ts";
 import {
@@ -183,18 +184,12 @@ const UpdateVizArgsSchema = Schema.Struct({
   spec: Schema.optionalKey(Schema.Unknown),
 });
 
-const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const formatErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 const decodeVizSpecWithHint = (raw: unknown): ScuttleVizSpec => {
   try {
     return Schema.decodeUnknownSync(ScuttleVizSpec)(raw);
   } catch (error) {
     throw new Error(
-      `Invalid ScuttleVizSpec: ${formatErrorMessage(error)}. Use mode: "structured" with title and blocks/tabs (using semantic tones: neutral, primary, success, warning, danger), or mode: "sandbox" with title and html.`,
+      `Invalid ScuttleVizSpec: ${errorMessage(error)}. Use mode: "structured" with title and blocks/tabs (using semantic tones: neutral, primary, success, warning, danger), or mode: "sandbox" with title and html.`,
     );
   }
 };
@@ -219,7 +214,7 @@ const jsonRpcError = (
   );
 
 const toToolResult = (payload: unknown, isError = false): Record<string, unknown> => {
-  if (!isError && isPlainRecord(payload)) {
+  if (!isError && isObject(payload)) {
     const imgBase64 =
       typeof payload.base64 === "string"
         ? payload.base64
@@ -243,7 +238,7 @@ const toToolResult = (payload: unknown, isError = false): Record<string, unknown
     }
   }
   const structured =
-    typeof payload === "string" ? { error: payload } : isPlainRecord(payload) ? payload : null;
+    typeof payload === "string" ? { error: payload } : isObject(payload) ? payload : null;
   return {
     content: [
       { type: "text", text: typeof payload === "string" ? payload : JSON.stringify(payload) },
@@ -382,14 +377,14 @@ export const createScuttleMcpHandler = (
       rpcRequest = Schema.decodeUnknownSync(JsonRpcRequestSchema)(rawBody);
     } catch (error) {
       const rawId =
-        isPlainRecord(rawBody) &&
+        isObject(rawBody) &&
         (typeof rawBody.id === "string" || typeof rawBody.id === "number" || rawBody.id === null)
           ? rawBody.id
           : null;
       return jsonRpcError(
         rawId,
         -32600,
-        `Invalid Request: ${formatErrorMessage(error)}`,
+        `Invalid Request: ${errorMessage(error)}`,
         400,
         responseHeaders,
       );
@@ -432,7 +427,7 @@ export const createScuttleMcpHandler = (
           return jsonRpcError(
             requestId,
             -32602,
-            `Invalid tools/call params: ${formatErrorMessage(error)}`,
+            `Invalid tools/call params: ${errorMessage(error)}`,
             200,
             responseHeaders,
           );
@@ -451,7 +446,7 @@ export const createScuttleMcpHandler = (
           }
           return jsonRpcSuccess(
             requestId,
-            toToolResult(formatErrorMessage(error), true),
+            toToolResult(errorMessage(error), true),
             responseHeaders,
           );
         }

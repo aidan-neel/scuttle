@@ -1,5 +1,4 @@
 import type {
-  ApprovalOption,
   EffortLevel,
   ExternalMcpServer,
   ProviderModel,
@@ -7,7 +6,7 @@ import type {
   UserInputQuestion,
 } from "@scuttle/contracts";
 import { ALL_EFFORT_LEVELS, tokenizeLaunchArgs } from "./catalog.ts";
-import { asString, isObject } from "./guards.ts";
+import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import {
@@ -142,20 +141,11 @@ export const parseCodexUserInputQuestions = (raw: unknown): ReadonlyArray<UserIn
     const id = asString(entry.id) ?? `q${i + 1}`;
     const header = asString(entry.header);
     const question = asString(entry.question) ?? header ?? id;
-    const options: ApprovalOption[] = (Array.isArray(entry.options) ? entry.options : []).flatMap(
-      (opt) => {
-        if (!isObject(opt)) return [];
-        const label = asString(opt.label);
-        if (!label) return [];
-        const description = asString(opt.description);
-        return [{ id: label, label, ...(description !== undefined ? { description } : {}) }];
-      },
-    );
     questions.push({
       id,
       ...(header !== undefined ? { header } : {}),
       question,
-      options,
+      options: parseQuestionOptions(entry.options),
       multiSelect: Boolean(entry.multiSelect || entry.isMultiSelect),
       allowCustom: entry.isOther !== false,
     });

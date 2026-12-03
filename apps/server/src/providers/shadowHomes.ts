@@ -6,6 +6,7 @@ import type { AntigravityAuthMethod } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { antigravityAuthStripKeys } from "./antigravityPolicy.ts";
+import { errorMessage } from "./guards.ts";
 
 type ProviderIsolationKind =
   | "claude"
@@ -127,7 +128,7 @@ const inspectPath = (targetPath: string): "missing" | "symlink" | "dir" | "file"
     if (code === "ENOENT") return "missing";
     return failShadow(
       "filesystem_error",
-      `Failed to inspect '${targetPath}': ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Failed to inspect '${targetPath}': ${errorMessage(cause)}`,
       targetPath,
     );
   }
@@ -432,7 +433,7 @@ export const resolveProviderRuntime = Effect.fn("ShadowHomes.resolveProviderRunt
         ? cause
         : new ShadowHomeError({
             reason: "filesystem_error",
-            detail: cause instanceof Error ? cause.message : String(cause),
+            detail: errorMessage(cause),
           }),
   });
 });

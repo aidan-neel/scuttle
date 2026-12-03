@@ -1,6 +1,5 @@
-import { omitUndefined } from "@scuttle/shared/object";
-import type { ApprovalOption, UserInputQuestion } from "@scuttle/contracts";
-import { asString, isObject } from "./guards.ts";
+import type { UserInputQuestion } from "@scuttle/contracts";
+import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
@@ -11,20 +10,11 @@ const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> =>
     const question = asString(entry.question);
     if (!question) continue;
     const header = asString(entry.header);
-    const options: ApprovalOption[] = (Array.isArray(entry.options) ? entry.options : []).flatMap(
-      (opt) => {
-        if (!isObject(opt)) return [];
-        const label = asString(opt.label);
-        if (!label) return [];
-        const desc = asString(opt.description);
-        return [{ id: label, label, ...omitUndefined({ description: desc }) }];
-      },
-    );
     questions.push({
       id: question,
-      ...omitUndefined({ header }),
+      ...(header !== undefined ? { header } : {}),
       question,
-      options,
+      options: parseQuestionOptions(entry.options),
       ...(typeof entry.multiSelect === "boolean" ? { multiSelect: entry.multiSelect } : {}),
       allowCustom: true,
     });
@@ -164,7 +154,7 @@ export const handleClaudeControlRequest = async (deps: {
         requestId,
         approvalKind: "question",
         title: firstQuestion?.header ?? "Claude has a question",
-        ...omitUndefined({ description: questionDesc }),
+        ...(questionDesc !== undefined ? { description: questionDesc } : {}),
         options: firstQuestion?.options ?? [],
         questions,
         resolve: settle,
@@ -176,7 +166,8 @@ export const handleClaudeControlRequest = async (deps: {
       requestId,
       approvalKind: "permission",
       title: toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`,
-      ...omitUndefined({ description: description || undefined, command: command || undefined }),
+      ...(description ? { description } : {}),
+      ...(command ? { command } : {}),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },
