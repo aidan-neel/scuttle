@@ -28,7 +28,7 @@ export function IssueConversation({
   onSaveDescription,
 }: IssueConversationProps) {
   const images = (issue.attachments ?? []).filter(isImageAttachment);
-  const opener = issue.createdBy === "agent" ? (owner?.name ?? "An agent") : "You";
+  const opener = issue.createdBy === "agent" ? (owner?.name ?? "A bot") : "You";
 
   return (
     <div className="min-w-0">
@@ -38,7 +38,7 @@ export function IssueConversation({
       </p>
       <IssueDescription
         issue={issue}
-        ownerName={owner?.name ?? "An agent"}
+        ownerName={owner?.name ?? "A bot"}
         onSave={onSaveDescription}
       />
       {images.length > 0 && (

@@ -56,7 +56,7 @@ const waitingLineListsRunning = (ctx: ScenarioContext, seed: CrewSeed) =>
   );
 
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
-  await ctx.page.goto(ctx.url(`/agents/${seed.agentId}`));
+  await ctx.page.goto(ctx.url(`/bots/${seed.agentId}`));
   await ctx.page.waitForSelector(WAITING_LINE, 20_000);
   await Bun.sleep(400);
 };

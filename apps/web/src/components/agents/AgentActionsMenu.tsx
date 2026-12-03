@@ -89,7 +89,7 @@ const buildAgentMenuEntries = (
   {
     kind: "item",
     id: "remove",
-    label: "Remove agent",
+    label: "Remove bot",
     icon: TrashTwoIcon,
     danger: true,
     onSelect: handlers.onRequestRemove,

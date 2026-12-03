@@ -131,7 +131,7 @@ export function WorkspaceTabBar({
     });
   }, [loading, agents, threads, activeKey]);
 
-  const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/agents/");
+  const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/bots/");
   const visible = isEligibleRoute && activeTab !== null;
 
   const applyTabClose = (result: TabCloseResult) => {
@@ -217,7 +217,7 @@ export function WorkspaceTabBar({
                 <TabSkeleton
                   key={key}
                   active={isActive}
-                  label={tab.label ?? "Workspace agent"}
+                  label={tab.label ?? "Workspace bot"}
                   labelClassName="max-w-[10.5rem]"
                 />
               );
@@ -237,7 +237,7 @@ export function WorkspaceTabBar({
                 active={isActive}
                 menu={tabMenu(key, index)}
                 onSelect={() =>
-                  void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } })
+                  void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >

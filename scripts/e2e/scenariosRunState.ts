@@ -130,7 +130,7 @@ const permissionPill: Scenario = {
 
     for (const [surface, id, path] of [
       ["thread", thread, `/threads/${thread}`],
-      ["agent", captain.primaryThreadId, `/agents/${captain.agentId}`],
+      ["agent", captain.primaryThreadId, `/bots/${captain.agentId}`],
     ] as const) {
       await page.goto(ctx.url(path));
       await page.waitForSelector(COMPOSER, 20_000);

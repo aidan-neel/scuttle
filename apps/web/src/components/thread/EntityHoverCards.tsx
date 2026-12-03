@@ -253,7 +253,7 @@ export function IssueInlineLink({
     issue.assignee.kind === "user"
       ? "You"
       : issue.assignee.kind === "agent"
-        ? (agentName ?? "Agent")
+        ? (agentName ?? "Bot")
         : "Unassigned";
 
   return (

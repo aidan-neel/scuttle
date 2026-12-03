@@ -84,7 +84,7 @@ export const settleCrew = async (ctx: ScenarioContext, seed: CrewSeed) => {
 };
 
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
-  await ctx.page.goto(ctx.url(`/agents/${seed.agentId}`));
+  await ctx.page.goto(ctx.url(`/bots/${seed.agentId}`));
   await ctx.page.waitForSelector(
     `:is(${CREW_LIST}, ${WAITING_LINE}) a[href=${js(`/threads/${seed.childThreadId}`)}]`,
     20_000,

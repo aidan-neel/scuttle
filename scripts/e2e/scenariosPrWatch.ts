@@ -30,7 +30,7 @@ const agentPrWatch: Scenario = {
         until: "merged",
       });
 
-      await page.goto(ctx.url(`/agents/${agentId}`));
+      await page.goto(ctx.url(`/bots/${agentId}`));
       const hasDoor = await page
         .waitForSelector(REQUEST_DOOR, 10_000)
         .then(() => true)

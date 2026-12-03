@@ -148,11 +148,11 @@ const draftDurability: Scenario = {
     check("A sent draft does not come back after reload", sent === "", sent);
 
     const { agentId } = await createAgent(h, fx, "Draft Keeper");
-    await page.goto(ctx.url(`/agents/${agentId}`));
+    await page.goto(ctx.url(`/bots/${agentId}`));
     await page.waitForSelector(COMPOSER, 20_000);
     await Bun.sleep(400);
     await typeInComposer(page, "agent draft");
-    const agentDraft = await reload(ctx, `/agents/${agentId}`);
+    const agentDraft = await reload(ctx, `/bots/${agentId}`);
     check("Agent composer draft survives a reload", agentDraft === "agent draft", agentDraft);
     const untouched = await reload(ctx, `/threads/${first}`);
     check("Agent draft does not leak into a thread", untouched === "draft A", untouched);

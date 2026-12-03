@@ -7,7 +7,7 @@ import { NEW_THREAD_TITLE, PROJECT, SEED_THREADS } from "@/lib/demo/content";
 import type { DemoState } from "@/lib/demo/story";
 import { Collapse } from "@/lib/stageshow/motion/Collapse";
 
-const AgentRow = () => (
+const BotRow = () => (
   <div className="flex w-full items-center gap-2.5 rounded-row p-2">
     <span className="relative inline-flex shrink-0">
       <ProjectIdenticon name="Scuttle" size="lg" />
@@ -37,9 +37,9 @@ export const AppSidebar = ({ state }: { readonly state: DemoState }) => (
     <SidebarHeader />
     <nav className="demo-nav-fade mt-5 flex min-h-0 flex-1 flex-col gap-6 overflow-hidden pt-2">
       <section>
-        <SectionHeader>Agents</SectionHeader>
+        <SectionHeader>Bots</SectionHeader>
         <div className="mt-1">
-          <AgentRow />
+          <BotRow />
         </div>
       </section>
       <section>

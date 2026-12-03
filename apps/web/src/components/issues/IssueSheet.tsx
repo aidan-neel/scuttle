@@ -192,7 +192,7 @@ export function IssueSheet({
                   <Menu.Item
                     className={MENU_ITEM_CLASS}
                     onClick={() =>
-                      void navigate({ to: "/agents/$agentId", params: { agentId: owner.id } })
+                      void navigate({ to: "/bots/$agentId", params: { agentId: owner.id } })
                     }
                   >
                     <Icon icon={ExternalLinkIcon} />

@@ -32,7 +32,8 @@ describe("workspaceTabs", () => {
     ).toEqual([{ kind: "agent", agentId: "ag-1" }]);
   });
 
-  it("parses agent and thread paths and ignores unrelated routes", () => {
+  it("parses bot and thread paths and ignores unrelated routes", () => {
+    expect(tabFromPathname("/bots/ag-1")).toEqual({ kind: "agent", agentId: "ag-1" });
     expect(tabFromPathname("/agents/ag-1")).toEqual({ kind: "agent", agentId: "ag-1" });
     expect(tabFromPathname("/threads/th-2")).toEqual({ kind: "thread", threadId: "th-2" });
     expect(tabFromPathname("/issues")).toBeNull();
@@ -47,7 +48,7 @@ describe("workspaceTabs", () => {
     const second = upsertOpenTab(first, b);
     const dedup = upsertOpenTab(second, a);
     expect(dedup).toBe(second);
-    expect(dedup.map(tabPath)).toEqual(["/agents/ag-1", "/threads/th-1"]);
+    expect(dedup.map(tabPath)).toEqual(["/bots/ag-1", "/threads/th-1"]);
   });
 
   it("closes active tab and picks adjacent neighbor", () => {

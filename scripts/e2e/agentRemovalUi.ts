@@ -16,7 +16,7 @@ export const openProfileDialog = async (page: Page, agentName: string) => {
   const item = await page.pick('[role="menuitem"]', { text: "Profile", exact: true });
   if (item === null) throw new Error("The agent menu has no Profile item");
   await page.click(item);
-  await page.waitFor(`${dialogWith("Agent profile")} !== undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Bot profile")} !== undefined`, 5_000);
   await Bun.sleep(500);
 };
 
@@ -30,7 +30,7 @@ export const openSidebarProfileDialog = async (page: Page, agentName: string) =>
   const item = await page.pick('[role="menuitem"]', { text: "Profile", exact: true });
   if (item === null) throw new Error("The sidebar menu has no Profile item");
   await page.click(item);
-  await page.waitFor(`${dialogWith("Agent profile")} !== undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Bot profile")} !== undefined`, 5_000);
   await Bun.sleep(500);
 };
 
@@ -42,7 +42,7 @@ export const closeDialog = async (page: Page) => {
 export const readProfileDialog = async (page: Page) => {
   const value = asRecord(
     await page.eval(`(() => {
-      const dialog = ${dialogWith("Agent profile")};
+      const dialog = ${dialogWith("Bot profile")};
       const buttons = [...dialog.querySelectorAll("button")].map((b) => (b.textContent ?? "").trim());
       const label = [...dialog.querySelectorAll("*")].find(
         (el) => el.children.length === 0 && (el.textContent ?? "").trim() === "Crew",
@@ -74,14 +74,14 @@ const clickInDialog = async (page: Page, dialogText: string, button: string) => 
   await page.click('[data-e2e-dialog-button="1"]');
 };
 
-/** Clicks the profile footer's Remove agent, then confirms it, and waits for the home route. */
+/** Clicks the profile footer's Remove bot, then confirms it, and waits for the home route. */
 export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   const title = `Remove ${agentName}?`;
-  await clickInDialog(page, "Agent profile", "Remove agent");
+  await clickInDialog(page, "Bot profile", "Remove bot");
   await page.waitFor(`${dialogWith(title)} !== undefined`, 5_000);
-  await page.waitFor(`${dialogWith("Agent profile")} === undefined`, 5_000);
+  await page.waitFor(`${dialogWith("Bot profile")} === undefined`, 5_000);
   await Bun.sleep(300);
-  await clickInDialog(page, title, "Remove agent");
+  await clickInDialog(page, title, "Remove bot");
   await page.waitFor(`location.pathname === "/"`, 60_000);
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
 };

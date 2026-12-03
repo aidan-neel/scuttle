@@ -148,12 +148,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       onValueChange: (value) => setSort(value === "name" ? "name" : "recent"),
     },
     { kind: "separator" },
-    { kind: "action", label: "New agent", onSelect: onCreateAgent },
+    { kind: "action", label: "New bot", onSelect: onCreateAgent },
     ...(filterProjectId === null ? [] : [clearFilter]),
   ];
 
   const openAgent = (agent: Agent) =>
-    void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } });
+    void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } });
 
   const orderedAgents = orderAgents(agents, sort);
   const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
@@ -180,20 +180,20 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     <section aria-labelledby="agents-heading">
       <SectionHeader
         id="agents-heading"
-        title="Agents"
-        addLabel="New agent"
+        title="Bots"
+        addLabel="New bot"
         onAdd={onCreateAgent}
         menu={menu}
       />
 
-      <Skeleton loading={showSkeleton} label="Loading agents">
+      <Skeleton loading={showSkeleton} label="Loading bots">
         {showSkeleton ? (
           <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
           <ul className="mt-0.5 flex flex-col gap-px">
             {orderedAgents.map((agent) => {
               const isFiltered = filterProjectId === agent.projectId;
-              const isCurrent = pathname === `/agents/${agent.id}`;
+              const isCurrent = pathname === `/bots/${agent.id}`;
               const isSelected = isCurrent || isFiltered;
               const status = statusForAgent(agent);
               return (
@@ -269,7 +269,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
             })}
             {agents.length === 0 && !loading && (
               <li className="px-2 py-2 text-label text-fg-muted">
-                No agents yet. Press + to create one.
+                No bots yet. Press + to create one.
               </li>
             )}
           </ul>
@@ -290,14 +290,14 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
-        title={`Remove ${removing?.name ?? "agent"}?`}
+        title={`Remove ${removing?.name ?? "bot"}?`}
         description={REMOVE_AGENT_DESCRIPTION}
-        confirmLabel="Remove agent"
+        confirmLabel="Remove bot"
         onConfirm={async () => {
           if (removing === null) return;
           await deleteAgent(removing.id);
           if (filterProjectId === removing.projectId) onFilterChange(null);
-          if (pathname === `/agents/${removing.id}`) void navigate({ to: "/" });
+          if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
         }}
       />
     </section>

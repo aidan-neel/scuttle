@@ -33,7 +33,7 @@ export function AgentCostPopover({ cost, anchor, open, onOpenChange }: AgentCost
           className="z-50 outline-none"
         >
           <Popover.Popup
-            aria-label="Agent cost breakdown"
+            aria-label="Bot cost breakdown"
             finalFocus={anchor}
             className={POPUP_CLASS}
           >
