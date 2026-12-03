@@ -5,13 +5,12 @@ import {
   $isRangeSelection,
   $isTextNode,
   type LexicalEditor,
-  SKIP_DOM_SELECTION_TAG,
-  SKIP_SELECTION_FOCUS_TAG,
 } from "lexical";
 import { type RefObject, useEffect, useEffectEvent } from "react";
 import {
   $insertEmbedsAtSelection,
   $removeEmbeds,
+  keepFocusTags,
 } from "@/components/home/ComposerLexicalPlugins.tsx";
 import { createSkillEmbed } from "@/components/home/composerEmbeds.ts";
 import { useVoice } from "./VoiceContext.tsx";
@@ -39,11 +38,9 @@ export function insertDictation(
   text: string,
   skill: ScuttleSkill | null,
 ): void {
-  const root = editor.getRootElement();
-  const focused = root !== null && root.contains(document.activeElement);
   editor.update(() => $insertDictation(text, skill), {
     discrete: true,
-    ...(focused ? {} : { tag: [SKIP_SELECTION_FOCUS_TAG, SKIP_DOM_SELECTION_TAG] }),
+    tag: keepFocusTags(editor),
   });
 }
 
