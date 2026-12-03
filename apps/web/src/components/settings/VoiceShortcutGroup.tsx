@@ -6,14 +6,14 @@ import {
 } from "@scuttle/contracts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { playVoiceCue } from "@/speech/voiceSounds.ts";
-import { SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 import { ShortcutRecorder } from "./ShortcutRecorder.tsx";
 
 const MODE_OPTIONS: ReadonlyArray<PickerOption<SpeechShortcutMode>> = [
@@ -68,17 +68,12 @@ export function VoiceShortcutGroup({
           />
         }
       />
-      <SettingsRow
+      <PickerRow
         title="Shortcut mode"
         description={MODE_HINT[settings.shortcutMode]}
-        control={
-          <Picker
-            label="Shortcut mode"
-            value={settings.shortcutMode}
-            options={MODE_OPTIONS}
-            onValueChange={(shortcutMode) => patch({ shortcutMode })}
-          />
-        }
+        value={settings.shortcutMode}
+        options={MODE_OPTIONS}
+        onValueChange={(shortcutMode) => patch({ shortcutMode })}
       />
       <SwitchRow
         title="Background shortcut"

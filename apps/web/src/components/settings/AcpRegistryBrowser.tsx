@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { SearchField } from "./primitives.tsx";
+import { SearchField, SettingsGroupHeading } from "./primitives.tsx";
 import { AcpRegistrySkeleton } from "./SettingsSkeletons.tsx";
 
 const apiClient = createScuttleApiClient();
@@ -70,7 +70,7 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
     }
   };
 
-  const installedCount = agents.filter((a) => a.installed).length;
+  const installedCount = agents.filter((agent) => agent.installed).length;
   const effectiveFilter = installedCount > 0 ? filterMode : "all";
   const normalized = query.trim().toLowerCase();
   const visible = agents.filter((agent) => {
@@ -85,18 +85,20 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
 
   return (
     <section className="space-y-2">
-      <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
-        <h2 className="text-label font-medium text-fg-secondary">ACP Registry</h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={refreshing || loading}
-          onClick={() => void loadRegistry(true)}
-        >
-          <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
-          Refresh registry
-        </Button>
-      </div>
+      <SettingsGroupHeading
+        title="ACP Registry"
+        action={
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={refreshing || loading}
+            onClick={() => void loadRegistry(true)}
+          >
+            <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
+            Refresh registry
+          </Button>
+        }
+      />
 
       <div className="overflow-hidden rounded-card bg-panel shadow-raised">
         <div className="space-y-2 border-b border-line px-3 py-2.5">

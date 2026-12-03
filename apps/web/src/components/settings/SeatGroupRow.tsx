@@ -3,9 +3,7 @@ import type { ModelSelection, ModelTierSource, ProviderSnapshot } from "@scuttle
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { SettingsGroup } from "./primitives.tsx";
-
-type PanelScopeKind = "global" | "project" | "agent";
+import type { StackScopeKind } from "./ModelStackSection.tsx";
 
 const pickNextSeat = (
   providers: ReadonlyArray<ProviderSnapshot>,
@@ -29,9 +27,9 @@ const pickNextSeat = (
   };
 };
 
-const inheritedBadge = (
+export const inheritedSourceLabel = (
   source: ModelTierSource,
-  scopeKind: PanelScopeKind,
+  scopeKind: StackScopeKind,
   projectName?: string,
 ): string | null => {
   if (source === scopeKind || source === "inherit") return null;
@@ -41,7 +39,7 @@ const inheritedBadge = (
   return "Agent";
 };
 
-function SeatGroupRow({
+export function SeatGroupRow({
   title,
   description,
   seats,
@@ -58,7 +56,7 @@ function SeatGroupRow({
   readonly description: string;
   readonly seats: ReadonlyArray<ModelSelection>;
   readonly source: ModelTierSource;
-  readonly scopeKind: PanelScopeKind;
+  readonly scopeKind: StackScopeKind;
   readonly projectName: string | undefined;
   readonly overridden: boolean;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
@@ -66,7 +64,7 @@ function SeatGroupRow({
   readonly onChange: (next: ReadonlyArray<ModelSelection>) => void;
   readonly onReset: () => void;
 }) {
-  const badge = inheritedBadge(source, scopeKind, projectName);
+  const badge = inheritedSourceLabel(source, scopeKind, projectName);
   const distinctProviders = new Set(seats.map((seat) => seat.providerKind)).size;
   const hasDuplicateVendor = seats.length > 1 && distinctProviders < seats.length;
 
@@ -134,70 +132,5 @@ function SeatGroupRow({
         </div>
       )}
     </div>
-  );
-}
-
-interface ReviewPanelsGroupProps {
-  readonly scopeKind: PanelScopeKind;
-  readonly projectName: string | undefined;
-  readonly providers: ReadonlyArray<ProviderSnapshot>;
-  readonly fallbackSelection: ModelSelection;
-  readonly panelSeats: ReadonlyArray<ModelSelection>;
-  readonly panelSource: ModelTierSource;
-  readonly panelOverridden: boolean;
-  readonly onPanelChange: (next: ReadonlyArray<ModelSelection>) => void;
-  readonly onPanelReset: () => void;
-  readonly councilSeats: ReadonlyArray<ModelSelection>;
-  readonly councilSource: ModelTierSource;
-  readonly councilOverridden: boolean;
-  readonly onCouncilChange: (next: ReadonlyArray<ModelSelection>) => void;
-  readonly onCouncilReset: () => void;
-}
-
-export function ReviewPanelsGroup({
-  scopeKind,
-  projectName,
-  providers,
-  fallbackSelection,
-  panelSeats,
-  panelSource,
-  panelOverridden,
-  onPanelChange,
-  onPanelReset,
-  councilSeats,
-  councilSource,
-  councilOverridden,
-  onCouncilChange,
-  onCouncilReset,
-}: ReviewPanelsGroupProps) {
-  return (
-    <SettingsGroup title="Review panels">
-      <SeatGroupRow
-        title="Panel"
-        description="2+ providers"
-        seats={panelSeats}
-        source={panelSource}
-        scopeKind={scopeKind}
-        projectName={projectName}
-        overridden={panelOverridden}
-        providers={providers}
-        fallbackSelection={fallbackSelection}
-        onChange={onPanelChange}
-        onReset={onPanelReset}
-      />
-      <SeatGroupRow
-        title="Council"
-        description="3 providers · /scuttle:council"
-        seats={councilSeats}
-        source={councilSource}
-        scopeKind={scopeKind}
-        projectName={projectName}
-        overridden={councilOverridden}
-        providers={providers}
-        fallbackSelection={fallbackSelection}
-        onChange={onCouncilChange}
-        onReset={onCouncilReset}
-      />
-    </SettingsGroup>
   );
 }

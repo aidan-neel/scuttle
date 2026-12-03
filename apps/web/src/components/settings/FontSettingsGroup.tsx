@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import {
   DEFAULT_DISPLAY_FONT,
   DEFAULT_MONO_FONT,
@@ -14,7 +14,7 @@ import {
 } from "@/lib/fonts.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { usePreferences, writePreference } from "./preferences.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup } from "./primitives.tsx";
 
 const SANS_OPTIONS: ReadonlyArray<PickerOption<SansFontId>> = SANS_FONTS.map((f) => ({
   value: f.id,
@@ -74,46 +74,31 @@ export function FontSettingsGroup() {
         </div>
       </div>
 
-      <SettingsRow
+      <PickerRow
         title="UI font"
-        control={
-          <Picker
-            label="UI font"
-            value={sansFont}
-            options={SANS_OPTIONS}
-            variant="field"
-            popupClassName="max-h-72 overflow-y-auto"
-            onValueChange={(value) => writePreference("sansFont", value)}
-          />
-        }
+        value={sansFont}
+        options={SANS_OPTIONS}
+        variant="field"
+        popupClassName="max-h-72 overflow-y-auto"
+        onValueChange={(value) => writePreference("sansFont", value)}
       />
 
-      <SettingsRow
+      <PickerRow
         title="Display font"
-        control={
-          <Picker
-            label="Display font"
-            value={displayFont}
-            options={DISPLAY_OPTIONS}
-            variant="field"
-            popupClassName="max-h-72 overflow-y-auto"
-            onValueChange={(value) => writePreference("displayFont", value)}
-          />
-        }
+        value={displayFont}
+        options={DISPLAY_OPTIONS}
+        variant="field"
+        popupClassName="max-h-72 overflow-y-auto"
+        onValueChange={(value) => writePreference("displayFont", value)}
       />
 
-      <SettingsRow
+      <PickerRow
         title="Monospace font"
-        control={
-          <Picker
-            label="Monospace font"
-            value={monoFont}
-            options={MONO_OPTIONS}
-            variant="field"
-            popupClassName="max-h-72 overflow-y-auto"
-            onValueChange={(value) => writePreference("monoFont", value)}
-          />
-        }
+        value={monoFont}
+        options={MONO_OPTIONS}
+        variant="field"
+        popupClassName="max-h-72 overflow-y-auto"
+        onValueChange={(value) => writePreference("monoFont", value)}
       />
     </SettingsGroup>
   );

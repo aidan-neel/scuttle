@@ -5,10 +5,10 @@ import type {
   SpeechSettingsPatch,
 } from "@scuttle/contracts";
 import { useState } from "react";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { useVoice } from "@/speech/VoiceContext.tsx";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { VoiceDictionaryCard } from "./VoiceDictionaryCard.tsx";
 import { VoiceMicrophoneGroup } from "./VoiceMicrophoneGroup.tsx";
 import { VoiceModelsCard } from "./VoiceModelsCard.tsx";
@@ -40,27 +40,17 @@ function AdvancedGroup({
   ];
   return (
     <SettingsGroup title="Advanced">
-      <SettingsRow
+      <PickerRow
         title="Hardware acceleration"
-        control={
-          <Picker
-            label="Hardware acceleration"
-            value={settings.acceleration}
-            options={accelerationOptions}
-            onValueChange={(acceleration) => patch({ acceleration })}
-          />
-        }
+        value={settings.acceleration}
+        options={accelerationOptions}
+        onValueChange={(acceleration) => patch({ acceleration })}
       />
-      <SettingsRow
+      <PickerRow
         title="Unload model when idle"
-        control={
-          <Picker
-            label="Unload model when idle"
-            value={settings.modelUnloadTimeout}
-            options={UNLOAD_OPTIONS}
-            onValueChange={(modelUnloadTimeout) => patch({ modelUnloadTimeout })}
-          />
-        }
+        value={settings.modelUnloadTimeout}
+        options={UNLOAD_OPTIONS}
+        onValueChange={(modelUnloadTimeout) => patch({ modelUnloadTimeout })}
       />
     </SettingsGroup>
   );

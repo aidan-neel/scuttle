@@ -74,7 +74,7 @@ export function PillChevron() {
   );
 }
 
-interface PickerProps<Value extends string> {
+export interface PickerProps<Value extends string> {
   label: string;
   value: Value;
   options: ReadonlyArray<PickerOption<Value>>;

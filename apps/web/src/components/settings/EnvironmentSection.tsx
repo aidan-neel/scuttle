@@ -10,7 +10,7 @@ import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ServerStatusSkeleton } from "./SettingsSkeletons.tsx";
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -213,17 +213,12 @@ function WindowsBackendGroup({ runtime }: { readonly runtime: DesktopRuntimeStat
         }
       />
       {runtime.wslAvailable && runtime.mode === "wsl" && distroOptions.length > 0 && (
-        <SettingsRow
+        <PickerRow
           title="WSL distribution"
-          control={
-            <Picker
-              label="WSL distribution"
-              value={activeDistro}
-              options={distroOptions}
-              disabled={switching}
-              onValueChange={(wslDistro) => void apply({ mode: "wsl", wslDistro })}
-            />
-          }
+          value={activeDistro}
+          options={distroOptions}
+          disabled={switching}
+          onValueChange={(wslDistro) => void apply({ mode: "wsl", wslDistro })}
         />
       )}
       {displayError !== null && (

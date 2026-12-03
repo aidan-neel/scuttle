@@ -41,7 +41,7 @@ export const formatTokens = (count: number): string => {
   }
   if (count >= 1_000) {
     const val = count / 1_000;
-    return `${val >= 100 ? Math.round(val) : val >= 10 ? val.toFixed(1).replace(/\.0$/, "") : val.toFixed(1).replace(/\.0$/, "")}K`;
+    return `${val >= 100 ? Math.round(val) : val.toFixed(1).replace(/\.0$/, "")}K`;
   }
   return Math.round(count).toLocaleString();
 };
@@ -76,7 +76,7 @@ export const formatShare = (share: number): string => {
   if (!Number.isFinite(share) || share <= 0) return "0%";
   const pct = share * 100;
   if (pct < 0.1) return "<0.1%";
-  return `${pct >= 10 ? pct.toFixed(1) : pct.toFixed(1)}%`;
+  return `${pct.toFixed(1)}%`;
 };
 
 export const formatSessions = (count: number): string =>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { usePrefersReducedMotion } from "@/lib/dither";
 import { applyTheme, THEMES, type ThemeDefinition } from "@/lib/themes.ts";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/turnNotifications.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
 import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import {
@@ -22,9 +23,8 @@ import {
   usePreferences,
   writePreference,
 } from "./preferences.ts";
-import { Kbd, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
+import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 const MOD = IS_MAC ? "⌘" : "Ctrl";
 
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
@@ -105,31 +105,21 @@ export function GeneralSection() {
   return (
     <>
       <SettingsGroup title="Composer">
-        <SettingsRow
+        <PickerRow
           title="Enter behavior"
           description={
             enterBehavior === "enter" ? "Shift+Enter for new line." : "Enter for new line."
           }
-          control={
-            <Picker
-              label="Enter behavior"
-              value={enterBehavior}
-              options={ENTER_OPTIONS}
-              onValueChange={(value) => writePreference("enterBehavior", value)}
-            />
-          }
+          value={enterBehavior}
+          options={ENTER_OPTIONS}
+          onValueChange={(value) => writePreference("enterBehavior", value)}
         />
-        <SettingsRow
+        <PickerRow
           title="While a turn is running"
           description={activeTurnDispatch === "steer" ? "Alt+Enter queues." : "Alt+Enter steers."}
-          control={
-            <Picker
-              label="While a turn is running"
-              value={activeTurnDispatch}
-              options={ACTIVE_DISPATCH_OPTIONS}
-              onValueChange={(value) => writePreference("activeTurnDispatch", value)}
-            />
-          }
+          value={activeTurnDispatch}
+          options={ACTIVE_DISPATCH_OPTIONS}
+          onValueChange={(value) => writePreference("activeTurnDispatch", value)}
         />
       </SettingsGroup>
       <NotificationsGroup />

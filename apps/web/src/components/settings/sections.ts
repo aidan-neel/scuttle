@@ -313,7 +313,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
   },
 ];
 
-const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections);
+export const ALL_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections);
 
 export const DEFAULT_SECTION: SectionId = "general";
 

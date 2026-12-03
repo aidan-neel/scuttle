@@ -90,7 +90,7 @@ export function WorktreeSettingsGroup() {
             value={root}
             onChange={setRoot}
             placeholder="~/.scuttle/worktrees"
-            {...(patch !== null ? { onEnter: () => void save(patch) } : {})}
+            onEnter={patch === null ? undefined : () => void save(patch)}
           />
         }
       />
@@ -99,7 +99,7 @@ export function WorktreeSettingsGroup() {
         description={
           prefixInvalid
             ? "Letters, digits, and . _ / - only."
-            : `New branches look like ${prefix.trim() || ""}add-composer-history.`
+            : `New branches look like ${prefix.trim()}add-composer-history.`
         }
         control={
           <TextField
@@ -108,7 +108,7 @@ export function WorktreeSettingsGroup() {
             onChange={setPrefix}
             placeholder="scuttle/"
             className="sm:w-40"
-            {...(patch !== null ? { onEnter: () => void save(patch) } : {})}
+            onEnter={patch === null ? undefined : () => void save(patch)}
           />
         }
       />

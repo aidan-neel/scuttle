@@ -5,7 +5,7 @@ import { SettingsVoiceNotice } from "@/components/speech/VoiceNotice.tsx";
 import { VoiceLevelBars } from "@/components/speech/VoiceLevelBars.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { type MicMonitor, startMicMonitor, VoiceCaptureError } from "@/speech/browserPcmCapture.ts";
 import { languageName } from "@/speech/modelFormat.ts";
 import {
@@ -20,7 +20,7 @@ import {
 import { refreshMicrophones, saveMicrophone, useSelectedMicrophone } from "@/speech/microphones.ts";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { captureProblem, LEVEL_HISTORY, problem, type VoiceProblem } from "@/speech/voiceModel.ts";
-import { SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
 const MISSING = "missing";
 
@@ -157,38 +157,28 @@ export function VoiceMicrophoneGroup({
 
   return (
     <SettingsGroup title="Microphone and recognition">
-      <SettingsRow
+      <PickerRow
         title="Microphone"
         description={microphoneHint(inventory, selected)}
-        control={
-          <Picker
-            label="Microphone"
-            value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
-            options={micOptions}
-            onValueChange={(next) => {
-              const choice = choiceFor(next, inventory);
-              if (choice !== null) saveMicrophone(choice);
-            }}
-            className="max-w-full"
-          />
-        }
+        value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
+        options={micOptions}
+        onValueChange={(next) => {
+          const choice = choiceFor(next, inventory);
+          if (choice !== null) saveMicrophone(choice);
+        }}
+        className="max-w-full"
       />
       <MicrophoneTest microphoneId={captureIdOf(selected)} />
       {languageOptions.length > 0 && (
-        <SettingsRow
+        <PickerRow
           title="Language"
-          control={
-            <Picker
-              label="Language"
-              value={
-                languageOptions.some((option) => option.value === settings.language)
-                  ? settings.language
-                  : languageOptions[0]!.value
-              }
-              options={languageOptions}
-              onValueChange={(language) => patch({ language })}
-            />
+          value={
+            languageOptions.some((option) => option.value === settings.language)
+              ? settings.language
+              : languageOptions[0]!.value
           }
+          options={languageOptions}
+          onValueChange={(language) => patch({ language })}
         />
       )}
       {supported?.supportsTranslation && (
