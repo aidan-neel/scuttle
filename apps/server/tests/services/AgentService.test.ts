@@ -20,7 +20,7 @@ import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
-import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 
 const waitUntil = async (
   predicate: () => boolean | Promise<boolean>,
@@ -58,6 +58,70 @@ describe("AgentService", () => {
 
   afterAll(() => {
     NodeFS.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("records the local checkout branch when creating a bot and refreshes it when reopened", async () => {
+    const repo = makeTempGitRepo(tempDir, "branch-checkout");
+    const featureBranch = "dogfood/scuttle-test-loop1";
+    gitSync(repo, "switch", "-c", featureBranch);
+
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig()));
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+          const project = yield* projects.create({ path: repo });
+          expect(project.defaultBranch).toBe("main");
+
+          const bot = yield* agents.create({ projectId: project.id, name: "Branch Bot" });
+          const created = yield* threads.getDetail(bot.primaryThreadId);
+          expect(created.thread.runtime).toBe("local");
+          expect(created.thread.branch).toBe(featureBranch);
+
+          gitSync(repo, "switch", "-c", "dogfood/follow-up");
+          const reopened = yield* agents.getDetail(bot.id);
+          expect(reopened.primaryThread.thread.branch).toBe("dogfood/follow-up");
+
+          const saved = yield* threads.getDetail(bot.primaryThreadId);
+          expect(saved.thread.branch).toBe("dogfood/follow-up");
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  it("uses the saved project default branch when Git cannot resolve a checkout branch", async () => {
+    const repo = makeTempGitRepo(tempDir, "detached-checkout");
+    gitSync(repo, "branch", "-m", "trunk");
+    const plainDir = NodeFS.mkdtempSync(NodePath.join(tempDir, "plain-folder-"));
+
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig()));
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+          const project = yield* projects.create({ path: repo });
+          expect(project.defaultBranch).toBe("trunk");
+          gitSync(repo, "switch", "--detach");
+
+          const detached = yield* agents.create({ projectId: project.id, name: "Detached Bot" });
+          const detachedThread = yield* threads.getDetail(detached.primaryThreadId);
+          expect(detachedThread.thread.branch).toBe("trunk");
+
+          const plainProject = yield* projects.create({ path: plainDir });
+          const plain = yield* agents.create({ projectId: plainProject.id, name: "Folder Bot" });
+          const plainThread = yield* threads.getDetail(plain.primaryThreadId);
+          expect(plainThread.thread.branch).toBe(plainProject.defaultBranch);
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
   });
 
   it("auto-seeds a named Agent per project with empty purpose, updates modelStack/instructions, and searches memories with FTS5", async () => {
