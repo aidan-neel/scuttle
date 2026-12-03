@@ -132,32 +132,32 @@ function ProfileForm({
       <Dialog.Title className="sr-only">Bot profile</Dialog.Title>
       <DialogCloseButton />
 
-      <DialogBody>
-        <div className="flex flex-col items-center px-8 pt-11 pb-7">
-          <Identicon
-            name={previewName}
-            style={identiconStyle}
-            size="xl"
-            className="size-16 rounded-dialog"
-          />
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={agent.name}
-            aria-label="Bot name"
-            spellCheck={false}
-            className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
-          />
-          {purpose.length > 0 && (
-            <p
-              title={purpose}
-              className="line-clamp-3 max-w-[21.25rem] pt-1 text-center text-label text-fg-muted"
-            >
-              {purpose}
-            </p>
-          )}
-        </div>
+      <div className="flex shrink-0 flex-col items-center px-8 pt-11 pb-7">
+        <Identicon
+          name={previewName}
+          style={identiconStyle}
+          size="xl"
+          className="size-16 rounded-dialog"
+        />
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={agent.name}
+          aria-label="Bot name"
+          spellCheck={false}
+          className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+        />
+        {purpose.length > 0 && (
+          <p
+            title={purpose}
+            className="line-clamp-3 max-w-[21.25rem] pt-1 text-center text-label text-fg-muted"
+          >
+            {purpose}
+          </p>
+        )}
+      </div>
 
+      <DialogBody>
         <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
           <DialogSettingRow label="Avatar" dirty={styleChanged}>
             <Picker
