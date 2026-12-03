@@ -298,7 +298,6 @@ describe("AgentService", () => {
           expect(assigned.issue.assignedThreadId).toBe(assigned.delegation.childThreadId);
           expect(assigned.delegation.status).toBe("running");
 
-          // Wait for turnRunner + EventBus completion hook to settle the delegation.
           yield* Effect.promise(() =>
             waitUntil(() =>
               events.some(
