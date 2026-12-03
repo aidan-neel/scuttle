@@ -15,7 +15,7 @@ import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
-import type { HarnessTurnInput } from "../../src/providers/types.ts";
+import type { HarnessEvent, HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { type CrewLimits, DEFAULT_CREW_LIMITS, type ServerLimits } from "../../src/serverLimits.ts";
 import {
@@ -161,6 +161,7 @@ export const makeCrewHarness = async (
           activeLabel: "Running a tool",
         });
     },
+    emit: (key: string, event: HarnessEvent) => emitters.get(key)?.(event),
     fail: (key: string) => {
       const { promise, reject } = gate(key);
       promise.catch(() => undefined);

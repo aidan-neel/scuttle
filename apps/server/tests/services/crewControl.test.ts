@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
+import { exhaustedCrewBudget, readWorkerUsage } from "../../src/services/agent/agentBudget.ts";
 import { STEER_PREFIX } from "../../src/services/agent/agentCrewControl.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
+import { estimateCostUsd } from "../../src/services/usage/pricing.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 let crew: CrewHarness;
@@ -49,6 +51,49 @@ describe("stopping a thread", () => {
     expect(await crew.wakeups()).toHaveLength(0);
     expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
     expect(statusOf(lead)).toBe("canceled");
+  });
+});
+
+describe("stopping a worker mid-turn", () => {
+  it("counts the tokens its interrupted turn used toward the worker and crew budgets", async () => {
+    crew = await makeCrewHarness();
+    const worker = await crew.delegate("Spender");
+    await running(worker);
+    const firstCall = { inputTokens: 2_000, outputTokens: 500, cacheReadTokens: 100_000 };
+    const lastCall = { inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 124_000 };
+    crew.emit("Spender", { kind: "session", providerSessionId: "s1" });
+    crew.emit("Spender", { kind: "usage", usage: firstCall, turnTotals: firstCall });
+    crew.emit("Spender", {
+      kind: "usage",
+      usage: lastCall,
+      turnTotals: { inputTokens: 3_000, outputTokens: 2_500, cacheReadTokens: 224_000 },
+    });
+
+    await crew.run(crew.agents.stopThread(crew.agent.primaryThreadId));
+    await until(async () =>
+      (await crew.turns(worker.childThreadId)).some((turn) => turn.status === "interrupted"),
+    );
+
+    const [turn] = await crew.turns(worker.childThreadId);
+    const expected = estimateCostUsd(turn!.modelSelection.model, {
+      inputTokens: 3_000,
+      outputTokens: 2_500,
+      cacheReadTokens: 224_000,
+      cacheWriteTokens: 0,
+    });
+    expect(expected).toBeGreaterThan(0);
+    expect(turn?.costUsd).toBeCloseTo(expected, 6);
+    expect(readWorkerUsage(crew.db, worker.childThreadId).costUsd).toBeCloseTo(expected, 6);
+    expect(
+      exhaustedCrewBudget(crew.db, crew.agent.primaryThreadId, { crewMaxCostUsd: expected }),
+    ).toContain("crew cap");
+    expect(
+      crew.db
+        .query<{ readonly cost_session_usd: number }, [string]>(
+          "SELECT cost_session_usd FROM threads WHERE id = ?",
+        )
+        .get(worker.childThreadId)?.cost_session_usd,
+    ).toBeCloseTo(expected, 6);
   });
 });
 
