@@ -25,7 +25,12 @@ import {
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
-import { recordEstimatedCost, recordHarnessResult, recordTurnPerformance } from "./turnCost.ts";
+import {
+  interruptedTurnUsage,
+  recordEstimatedCost,
+  recordHarnessResult,
+  recordTurnPerformance,
+} from "./turnCost.ts";
 import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
@@ -155,16 +160,21 @@ export const launchTurnExecution = (
     );
     if (isClosed()) return;
 
-    const { thinkingText, turnTotals, firstTokenMs } = recorder.output();
-    const billedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
+    const { assistantText, thinkingText, turnTotals, firstTokenMs } = recorder.output();
+    const reportedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
+    const interrupted = outcome.status === "interrupted";
+    const billedUsage = interrupted
+      ? interruptedTurnUsage(reportedUsage, assistantText.length)
+      : reportedUsage;
     const { model, providerId, effort } = turn.modelSelection;
     const { settledTurn, performance } = db.transaction(() => {
-      const reportedCost = result
-        ? recordHarnessResult(db, thread.id, turn.id, {
-            ...result,
-            ...omitUndefined({ finalText: report }),
-          })
-        : undefined;
+      const reportedCost = recordHarnessResult(db, thread.id, turn.id, {
+        ...result,
+        ...omitUndefined({
+          finalText: report,
+          turnTotals: interrupted ? billedUsage : result?.turnTotals,
+        }),
+      });
       const costUsd =
         reportedCost ??
         (outcome.status === "completed"
@@ -176,6 +186,7 @@ export const launchTurnExecution = (
             }));
       const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
         ...outcome,
+        finalizedUsage: interrupted ? billedUsage : outcome.usage,
         costUsd,
         finalMessage,
         thinkingText,

@@ -188,7 +188,9 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     let sessionModelCosts: HarnessTurnResult["sessionModelCosts"];
     let turnUsage: TurnUsage | undefined;
     let turnTotals: TurnUsage | undefined;
-    let finishedCallTotals: TurnUsage | undefined;
+    let currentCall:
+      | { priorTotals: TurnUsage | undefined; usage: TurnUsage | undefined }
+      | undefined;
     let lastCallUsage: TurnUsage | undefined;
     const seenToolIds = new Set<string>();
     const compaction = makeClaudeCompactionTracker(input.emit);
@@ -259,19 +261,22 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       // A call's input is billed from its start, so a turn stopped before the call ends still has a price.
       if (innerType === "message_start" && isObject(inner.message)) {
         const call = parseClaudeStreamedCall(inner.message);
+        currentCall = { priorTotals: turnTotals, usage: call };
         if (call) {
-          turnTotals = addTurnUsage(finishedCallTotals, call);
+          turnTotals = addTurnUsage(currentCall.priorTotals, call);
           input.emit({ kind: "usage", usage: call, turnTotals });
         }
-      }
-      if (innerType === "message_delta") {
-        const call = parseClaudeStreamedCall(inner);
+      } else if (innerType === "message_delta") {
+        const call = parseClaudeStreamedCall(inner, currentCall?.usage);
         if (call) {
+          const priorTotals = currentCall ? currentCall.priorTotals : turnTotals;
+          if (currentCall) currentCall.usage = call;
           lastCallUsage = call;
-          finishedCallTotals = addTurnUsage(finishedCallTotals, call);
-          turnTotals = finishedCallTotals;
+          turnTotals = addTurnUsage(priorTotals, call);
           input.emit({ kind: "usage", usage: call, turnTotals });
         }
+      } else if (innerType === "message_stop") {
+        currentCall = undefined;
       }
     };
 

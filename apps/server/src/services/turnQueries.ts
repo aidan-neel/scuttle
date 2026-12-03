@@ -373,6 +373,7 @@ export const updateTurnOutcomeRow = (
   threadId: string,
   turnEpoch: number,
   next: ThreadTurn,
+  { lastUsage }: { readonly lastUsage: ThreadTurn["usage"] } = { lastUsage: next.usage },
 ): void => {
   db.query(
     `UPDATE turns
@@ -389,11 +390,11 @@ export const updateTurnOutcomeRow = (
     next.usage ? JSON.stringify(next.usage) : null,
     next.id,
   );
-  if (next.usage) {
+  if (lastUsage) {
     db.query(
       "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
     ).run(
-      JSON.stringify(next.usage),
+      JSON.stringify(lastUsage),
       next.completedAt ?? new Date().toISOString(),
       threadId,
       turnEpoch,
