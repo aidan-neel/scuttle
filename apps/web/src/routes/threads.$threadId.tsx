@@ -7,7 +7,6 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
@@ -37,13 +36,7 @@ import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.t
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
-import {
-  computeInitialVisibleStart,
-  expandVisibleStart,
-  INITIAL_VISIBLE_TURNS,
-  LOAD_EARLIER_BATCH,
-  ThreadTurnList,
-} from "@/components/thread/ThreadTurnList.tsx";
+import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -58,8 +51,6 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
-import { easeOut } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -110,26 +101,26 @@ function ThreadPage() {
   const unavailable = removed ? "This thread was removed." : loadError;
   if (unavailable !== null) return <UnavailablePage message={unavailable} />;
 
-  const ready = detail !== undefined && !crew.pending;
+  // Skullet re-measures everything inside a loaded <Skeleton> after each change, which costs more
+  // than rendering a long conversation, so only the placeholder goes in one.
+  if (detail !== undefined && !crew.pending) {
+    return <ThreadView detail={detail} crewDelegation={crew.delegation} />;
+  }
 
   return (
-    <Skeleton loading={!ready} label="Loading thread" className="skullet-fill">
-      {ready && detail ? (
-        <ThreadView detail={detail} crewDelegation={crew.delegation} />
-      ) : (
-        <ConversationPageSkeleton
-          showBreadcrumb
-          footer={
-            threadSummary !== undefined
-              ? {
-                  runtime: threadSummary.runtime,
-                  branch: threadSummary.branch,
-                  modelLabel: threadSummary.modelSelection.model,
-                }
-              : undefined
-          }
-        />
-      )}
+    <Skeleton loading label="Loading thread" className="skullet-fill">
+      <ConversationPageSkeleton
+        showBreadcrumb
+        footer={
+          threadSummary !== undefined
+            ? {
+                runtime: threadSummary.runtime,
+                branch: threadSummary.branch,
+                modelLabel: threadSummary.modelSelection.model,
+              }
+            : undefined
+        }
+      />
     </Skeleton>
   );
 }
@@ -153,32 +144,7 @@ function ThreadView({
 
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
-  const [visibleWindow, setVisibleWindow] = useState<{
-    readonly threadId: string;
-    readonly start: number;
-  }>(() => ({
-    threadId: thread.id,
-    start: computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS),
-  }));
-  const visibleStart =
-    visibleWindow.threadId === thread.id
-      ? Math.min(visibleWindow.start, turns.length)
-      : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-
-  const handleLoadEarlier = () => {
-    setVisibleWindow((prev) => {
-      const base =
-        prev.threadId === thread.id
-          ? Math.min(prev.start, turns.length)
-          : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-      return {
-        threadId: thread.id,
-        start: expandVisibleStart(base, LOAD_EARLIER_BATCH),
-      };
-    });
-  };
-
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
@@ -256,8 +222,6 @@ function ThreadView({
     void updateThread(thread.id, { interactionMode });
   };
 
-  const software = isSoftwareRenderer();
-
   return (
     <>
       <ThreadPanels
@@ -267,13 +231,7 @@ function ThreadView({
           await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
         }}
       >
-        <motion.div
-          key={thread.id}
-          initial={software ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={software ? { duration: 0 } : { duration: 0.11, ease: easeOut }}
-          className="relative flex min-h-0 flex-1 flex-col"
-        >
+        <div key={thread.id} className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -289,10 +247,9 @@ function ThreadView({
                   allTurns={detail.turns}
                   threadId={thread.id}
                   scrollRef={scrollRef}
-                  visibleStart={visibleStart}
+                  scrollHold={scrollHold}
                   anchoredTurnId={anchoredTurnId}
                   anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                  onLoadEarlier={handleLoadEarlier}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}
@@ -312,7 +269,7 @@ function ThreadView({
             turns={detail.turns}
             unpin={unpin}
           />
-        </motion.div>
+        </div>
 
         <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
           <div className="mx-auto w-full max-w-composer space-y-2">

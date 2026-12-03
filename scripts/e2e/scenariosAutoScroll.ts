@@ -22,12 +22,12 @@ const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
 const MIN_ANCHOR_PX = 400;
 
-const SCROLLER = `document.querySelector("article[data-turn-id]").closest(".overflow-y-auto")`;
+export const SCROLLER = `document.querySelector("article[data-turn-id]").closest(".overflow-y-auto")`;
 
-const tallPrompt = (label: string, lines = 60) =>
+export const tallPrompt = (label: string, lines = 60) =>
   Array.from({ length: lines }, (_, i) => `${label} line ${i + 1}`).join("\n");
 
-const scrollState = async (ctx: ScenarioContext) =>
+export const scrollState = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => {
       const el = ${SCROLLER};

@@ -6,12 +6,24 @@ export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 
+/**
+ * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
+ * scroll offset has to follow the added height by hand.
+ */
+export interface ScrollHold {
+  /** A resize above the reader is only corrected later while the view follows the bottom. */
+  readonly isPinned: () => boolean;
+  /** Runs `prepend`, which must commit before it returns, and keeps the reader on the same content. */
+  readonly keepPlace: (prepend: () => void) => void;
+}
+
 export interface StickToBottom {
   readonly isAtBottom: boolean;
   readonly scrollToBottom: () => void;
   readonly unpin: () => void;
   readonly anchoredTurnId: string | null;
   readonly anchoredTurnMinHeightPx: number;
+  readonly scrollHold: ScrollHold;
 }
 
 export const computeAnchoredTurnMinHeight = (
@@ -115,6 +127,24 @@ export function useStickToBottom(
       setIsAtBottom(prevDistanceRef.current <= AT_BOTTOM_PX);
     }),
   );
+
+  const [scrollHold] = useState<ScrollHold>(() => ({
+    isPinned: () => pinnedRef.current,
+    keepPlace: (prepend) => {
+      const el = scrollRef.current;
+      if (!el) {
+        prepend();
+        return;
+      }
+      const before = { height: el.scrollHeight, top: el.scrollTop };
+      prepend();
+      const delta = el.scrollHeight - before.height;
+      if (delta > 0) el.scrollTop = before.top + delta;
+      // Without this the correction reads as the reader scrolling down, which pins them again.
+      prevScrollTopRef.current = el.scrollTop;
+      prevDistanceRef.current = distanceFromBottom(el);
+    },
+  }));
 
   const anchoredTurnId =
     anchor.key === resetKey ? anchor.turnId : lastTurnRunning ? lastTurnId : null;
@@ -263,5 +293,12 @@ export function useStickToBottom(
     scroller.start(el, prefersSmooth());
   };
 
-  return { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx };
+  return {
+    isAtBottom,
+    scrollToBottom,
+    unpin,
+    anchoredTurnId,
+    anchoredTurnMinHeightPx,
+    scrollHold,
+  };
 }

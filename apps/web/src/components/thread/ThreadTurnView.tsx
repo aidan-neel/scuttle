@@ -23,6 +23,8 @@ interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
   readonly timestamp?: string | undefined;
   readonly anchored?: boolean;
+  /** Lay the turn out in full even off screen, so its real height can be measured at once. */
+  readonly eager?: boolean;
   readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
@@ -60,6 +62,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
   anchored = false,
+  eager = false,
   checkpoint,
   visualizations = [],
   onRewind,
@@ -81,7 +84,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     <article
       data-turn-id={turn.id}
       className={
-        streaming || anchored
+        streaming || anchored || eager
           ? "scroll-mt-6"
           : "scroll-mt-6 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       }

@@ -62,6 +62,7 @@ const IMAGE_DIRECTIVE = /\[(image|send|send-inline):([^\]|]+)\|([^\]]*)\]/g;
 
 const MCP_DIRECTIVE = /\[mcp:(scuttle_\w+)\|([A-Za-z0-9+/=]+)\]/g;
 
+const PASTE_DIRECTIVE = /\[paste:([^\]]+)\]/;
 const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
 const STREAM_PAUSE = "⏸";
 
@@ -168,6 +169,8 @@ const runAgent = () => {
     if (threadRef?.[1] !== undefined) {
       chunk(sessionId, `Subagent: scuttle-thread://${threadRef[1]}\n`);
     }
+    const pasted = PASTE_DIRECTIVE.exec(text);
+    if (pasted?.[1] !== undefined) chunk(sessionId, await Bun.file(pasted[1]).text());
     const streamed = STREAM_DIRECTIVE.exec(text);
     if (streamed?.[1] !== undefined) await streamFile(sessionId, streamed[1], current);
     const slow = /\[slow:(\d+)\]/.exec(text);
