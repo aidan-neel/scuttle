@@ -22,6 +22,7 @@ import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx"
 import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentMemoriesSection } from "./AgentMemoriesSection.tsx";
 
 interface AgentProfileDialogProps {
   readonly agent: Agent | null;
@@ -217,6 +218,7 @@ function ProfileForm({
             {crewThreadLabel(crewCount)}
           </span>
         </DialogSettingRow>
+        <AgentMemoriesSection agentId={agent.id} />
       </DialogSettings>
 
       <AnimatePresence initial={false}>

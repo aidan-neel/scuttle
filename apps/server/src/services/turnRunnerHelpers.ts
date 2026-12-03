@@ -4,9 +4,7 @@ import * as NodeOS from "node:os";
 import type {
   ActivityItem,
   AssistantAttachment,
-  ModelPerfRun,
   PendingApproval,
-  RecordMeasuredRunInput,
   Thread,
   ThreadTurn,
   TurnStatus,
@@ -25,7 +23,6 @@ import {
   readCompletedTurnCount,
   readRecentCompletedTitleTurns,
   readTurnChildren,
-  readTurnFinalReport,
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
 import type { TurnRunnerDeps } from "./turnRunner.ts";
@@ -137,9 +134,10 @@ export const ingestReplyImages = async (
   thread: Thread,
   turnId: TurnId,
   finalMessage: string,
-): Promise<string> => {
+  report: string | undefined,
+): Promise<{ finalMessage: string; report: string | undefined }> => {
   const { db, ingestImages } = deps;
-  if (ingestImages === undefined || !finalMessage.includes("![")) return finalMessage;
+  if (ingestImages === undefined || !finalMessage.includes("![")) return { finalMessage, report };
   try {
     const projectPath = db
       .query<{ readonly path: string }, [string]>("SELECT path FROM projects WHERE id = ?")
@@ -150,16 +148,12 @@ export const ingestReplyImages = async (
       roots: [thread.cwd, ...(projectPath ? [projectPath] : []), NodeOS.tmpdir()],
       findStored: (image) => findStoredCopy(db, readAssistantAttachments(db, turnId), image),
     });
-    const report = readTurnFinalReport(db, turnId);
-    if (report !== undefined && replacements.size > 0) {
-      db.query("UPDATE turns SET final_report = ? WHERE id = ?").run(
-        rewriteImageTargets(report, replacements),
-        turnId,
-      );
-    }
-    return markdown;
+    return {
+      finalMessage: markdown,
+      report: report === undefined ? undefined : rewriteImageTargets(report, replacements),
+    };
   } catch {
-    return finalMessage;
+    return { finalMessage, report };
   }
 };
 
@@ -193,47 +187,4 @@ export const persistSettledTurn = (
   };
   updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled);
   return settled;
-};
-
-// Stores the provider's final message (without mid-turn narration) and returns the per-turn cost.
-export const emitMeasuredTurnPerformance = async (input: {
-  readonly recordPerformance:
-    | ((payload: RecordMeasuredRunInput) => Promise<ModelPerfRun | null>)
-    | undefined;
-  readonly eventBus: EventBus.EventBus["Service"];
-  readonly isClosed: () => boolean;
-  readonly thread: Thread;
-  readonly turnId: TurnId;
-  readonly durationMs: number;
-  readonly metrics: {
-    readonly costUsd?: number | undefined;
-    readonly usage?: TurnUsage | undefined;
-    readonly perfUsage?: TurnUsage | undefined;
-    readonly firstTokenMs?: number | undefined;
-  };
-  readonly fallbackFirstTokenMs: number | undefined;
-}): Promise<void> => {
-  if (!input.recordPerformance || input.isClosed()) return;
-  const usage = input.metrics.perfUsage ?? input.metrics.usage;
-  const firstTokenMs = input.metrics.firstTokenMs ?? input.fallbackFirstTokenMs;
-  const costUsd = input.metrics.costUsd;
-  try {
-    const run = await input.recordPerformance({
-      providerId: input.thread.modelSelection.providerId,
-      model: input.thread.modelSelection.model,
-      ...omitUndefined({ effort: input.thread.modelSelection.effort }),
-      threadId: input.thread.id,
-      turnId: input.turnId,
-      durationMs: input.durationMs,
-      ...omitUndefined({ firstTokenMs }),
-      ...(usage !== undefined
-        ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
-        : {}),
-      ...omitUndefined({ cacheReadTokens: usage?.cacheReadTokens }),
-      ...(costUsd !== undefined && costUsd > 0 ? { costUsd } : {}),
-    });
-    if (run && !input.isClosed()) input.eventBus.publishSync({ kind: "perf.recorded", run });
-  } catch {
-    // Never block turn settlement on telemetry persistence.
-  }
 };

@@ -5,11 +5,12 @@ import {
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
 import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
+import { ensurePerformanceSchema } from "./performanceSchema.ts";
 import { ensureDelegationColumns, ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 3;
+const CURRENT_SCHEMA_VERSION = 4;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -353,13 +354,17 @@ export const applyScuttleMigrations = (db: Database): void => {
     return;
   }
 
-  if (version === 1 || version === 2) {
+  if (version >= 1) {
     db.transaction(() => {
-      db.run(
-        `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
-      );
-      ensureV3Columns(db);
+      if (version < 3) {
+        db.run(
+          `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
+        );
+        ensureV3Columns(db);
+      }
+      ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
+      ensureDelegationColumns(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     return;
@@ -386,6 +391,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     db.transaction(() => {
       db.run(SCHEMA_TABLES_SQL);
       ensureThreadFeatureSchemas(db);
+      ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);

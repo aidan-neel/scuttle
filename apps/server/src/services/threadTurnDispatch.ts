@@ -25,7 +25,6 @@ import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
-import type * as ModelPerformanceService from "./ModelPerformanceService.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import type * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
@@ -322,7 +321,6 @@ export const buildTurnRunnerDeps = (deps: {
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer: LiveTurnBuffer;
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
-  readonly perfService: ModelPerformanceService.ModelPerformanceService["Service"];
   readonly attachments: AttachmentService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
   readonly providers: ProviderService.ProviderService["Service"];
@@ -380,10 +378,6 @@ export const buildTurnRunnerDeps = (deps: {
     pendingApprovals: deps.pendingApprovals,
     liveTurnBuffer: deps.liveTurnBuffer,
     checkpointService: deps.checkpointService,
-    recordPerformance: (input) =>
-      deps.perfService.isTrackingEnabledSync()
-        ? Effect.runPromise(deps.perfService.recordMeasuredRun(input)).catch(() => null)
-        : Promise.resolve(null),
     ingestImages: (input) =>
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
     onTurnSettled: (threadId, status) => {

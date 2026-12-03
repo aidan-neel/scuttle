@@ -13,6 +13,7 @@ import {
   type Thread,
 } from "@scuttle/contracts";
 import type { CrewLimits } from "../../serverLimits.ts";
+import { formatResolvedApprovals, listResolvedPermissionApprovals } from "../approvalOutcomes.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
@@ -160,8 +161,12 @@ export const buildAgentStableContext = (input: {
   readonly apiBaseUrl: string;
 }): string => buildStableContextWithIds(input).text;
 
-const formatSettledDelegation = (d: AgentDelegation): string =>
-  `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
+const formatSettledDelegation = (db: Database, d: AgentDelegation): string => {
+  const entry = `- [${d.status}] ${formatDelegationMention(d)} (delegation ${d.id})${d.prUrl ? ` PR ${formatPrLink(d.prUrl)}` : ""}${d.resultSummary ? `: ${truncate(d.resultSummary, 240)}` : ""}`;
+  const approvals = formatResolvedApprovals(listResolvedPermissionApprovals(db, d.childThreadId));
+
+  return approvals ? `${entry}\n${approvals}` : entry;
+};
 
 const seenResults = (surfaced: ReadonlyArray<AgentDelegation>): ReadonlyArray<SeenResult> =>
   surfaced.map((d) => ({ delegationId: d.id, completedAt: d.completedAt ?? null }));
@@ -189,7 +194,7 @@ export const assembleAgentDelta = (input: {
   const lines: string[] = [`<scuttle_agent_delta profileHash="${profileHash}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled delegations:");
-    for (const d of unnotified) lines.push(formatSettledDelegation(d));
+    for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
   lines.push(`Running delegations: ${runningCount}`, `Open issues: ${openIssues.length}`);
   if (assignedToMe.length > 0) {
@@ -227,7 +232,7 @@ const assembleThreadDelta = (
   const lines: string[] = [`<scuttle_thread_delta threadId="${threadId}">`];
   if (unnotified.length > 0) {
     lines.push("Newly settled child delegations:");
-    for (const d of unnotified) lines.push(formatSettledDelegation(d));
+    for (const d of unnotified) lines.push(formatSettledDelegation(db, d));
   }
   lines.push(`Active child delegations: ${runningCount}`, "</scuttle_thread_delta>");
   return { header: lines.join("\n"), surfacedDelegations: unnotified };

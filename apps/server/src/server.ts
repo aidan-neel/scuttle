@@ -123,7 +123,6 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
     Layer.provide(checkpointLayer),
     Layer.provide(attachmentLayer),
-    Layer.provide(modelPerformanceLayer),
   );
   const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(
     Layer.provide(sqliteLayer),
