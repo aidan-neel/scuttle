@@ -169,7 +169,7 @@ interface IdenticonProps {
   name: string;
   size: IdenticonSize;
   style?: IdenticonStyle | undefined;
-  className?: string;
+  className?: string | undefined;
 }
 
 function FallbackIdenticon({ name, size, className }: IdenticonProps) {
@@ -212,24 +212,12 @@ export const Identicon = memo(function Identicon({
   }, [baseUrl]);
 
   if (baseUrl === undefined) {
-    return (
-      <FallbackIdenticon
-        name={name}
-        size={size}
-        {...(className !== undefined ? { className } : {})}
-      />
-    );
+    return <FallbackIdenticon name={name} size={size} className={className} />;
   }
 
   const url = `${baseUrl}${localIdenticonPath(name, style)}`;
   if (disabledUntil > 0 || failedUrls.has(url)) {
-    return (
-      <FallbackIdenticon
-        name={name}
-        size={size}
-        {...(className !== undefined ? { className } : {})}
-      />
-    );
+    return <FallbackIdenticon name={name} size={size} className={className} />;
   }
 
   return (

@@ -198,7 +198,7 @@ export function Button({
     <BaseButton
       data-variant={variant}
       className={buttonClass(variant, size, className)}
-      {...(resolvedTooltip === null && title !== undefined ? { title } : {})}
+      title={resolvedTooltip === null ? title : undefined}
       {...props}
     >
       {morph ? (
@@ -223,9 +223,9 @@ export function Button({
     <Tooltip
       content={resolvedTooltip}
       disabled={suppressTooltip}
-      {...(tooltipSide !== undefined ? { side: tooltipSide } : {})}
-      {...(tooltipAlign !== undefined ? { align: tooltipAlign } : {})}
-      {...(tooltipDelay !== undefined ? { delay: tooltipDelay } : {})}
+      side={tooltipSide}
+      align={tooltipAlign}
+      delay={tooltipDelay}
     >
       {button}
     </Tooltip>

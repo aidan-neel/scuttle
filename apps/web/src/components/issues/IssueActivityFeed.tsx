@@ -42,7 +42,7 @@ function ActorMark({
         name={agent.name}
         style={agent.identiconStyle}
         size="sm"
-        {...(small ? { className: "size-3.5" } : {})}
+        className={small ? "size-3.5" : undefined}
       />
     );
   }

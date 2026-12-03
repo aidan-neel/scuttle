@@ -75,7 +75,7 @@ import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.
 interface ComposerDraftPayload {
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
-  readonly mode?: ActiveDispatchMode;
+  readonly mode?: ActiveDispatchMode | undefined;
 }
 
 export interface ComposerHandle {
@@ -265,7 +265,7 @@ export function ComposerSurface({
       const outcome = await onSubmit({
         prompt: submittedDraft.prompt,
         attachments: submittedDraft.attachments,
-        ...(mode !== undefined ? { mode } : {}),
+        mode,
       });
       if (outcome?.kind === "failed") {
         if (draftKeyRef.current !== submittedKey) {

@@ -1,49 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  Agent,
-  AgentDelegation,
-  AgentIssue,
-  ModelSelection,
-  ThreadDetail,
-} from "@scuttle/contracts";
-import {
-  AgentDelegationId,
-  AgentId,
-  AgentIssueId,
-  ProjectId,
-  ProviderId,
-  ThreadId,
-} from "@scuttle/shared/ids";
+import type { AgentIssue } from "@scuttle/contracts";
+import { AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
   type WorkspaceState,
 } from "../../src/lib/workspaceReducer.ts";
-
-const MODEL: ModelSelection = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude",
-  model: "claude-opus-5-5",
-  effort: "high",
-};
-
-const makeAgent = (id: string, primaryThreadId: string): Agent => ({
-  id: AgentId.make(id),
-  projectId: ProjectId.make("proj-1"),
-  projectName: "Scuttle",
-  projectPath: "/tmp/scuttle",
-  name: `Agent ${id}`,
-  purpose: "Testing",
-  primaryThreadId: ThreadId.make(primaryThreadId),
-  runtime: "local",
-  modelSelection: MODEL,
-  modelStack: {},
-  instructionsMd: "",
-  pinned: false,
-  needsAttention: false,
-  createdAt: "2026-11-26T00:00:00.000Z",
-  updatedAt: "2026-11-26T00:00:00.000Z",
-});
+import { makeAgent, makeDelegation, makeDetail, TEST_TIME } from "../support/workspaceFixtures.ts";
 
 const makeIssue = (id: string, agentId: string, state: AgentIssue["state"]): AgentIssue => ({
   id: AgentIssueId.make(id),
@@ -56,27 +19,8 @@ const makeIssue = (id: string, agentId: string, state: AgentIssue["state"]): Age
   assignee: { kind: "unassigned" },
   createdBy: "user",
   labels: [],
-  createdAt: "2026-11-26T00:00:00.000Z",
-  updatedAt: "2026-11-26T00:00:00.000Z",
-});
-
-const makePrimaryThread = (threadId: string): ThreadDetail => ({
-  thread: {
-    id: ThreadId.make(threadId),
-    projectId: ProjectId.make("proj-1"),
-    projectName: "Scuttle",
-    title: "Agent",
-    runtime: "local",
-    branch: "main",
-    cwd: "/tmp/scuttle",
-    modelSelection: MODEL,
-    runtimeMode: "auto",
-    interactionMode: "default",
-    status: { kind: "idle" },
-    createdAt: "2026-11-26T00:00:00.000Z",
-    updatedAt: "2026-11-26T00:00:00.000Z",
-  },
-  turns: [],
+  createdAt: TEST_TIME,
+  updatedAt: TEST_TIME,
 });
 
 describe("needsYouIssueCount", () => {
@@ -111,7 +55,7 @@ describe("needsYouIssueCount", () => {
       kind: "agentDetailLoaded",
       detail: {
         agent: a1,
-        primaryThread: makePrimaryThread("t-a1"),
+        primaryThread: makeDetail("t-a1", [], { title: "Agent" }),
         memories: [],
         issues: [makeIssue("i1", "a1", "done"), makeIssue("i2", "a1", "needs_you")],
         delegations: [],
@@ -134,22 +78,15 @@ describe("needsYouIssueCount", () => {
   });
 });
 
-const DELEGATION: AgentDelegation = {
-  id: AgentDelegationId.make("d1"),
+const DELEGATION = makeDelegation("d1", {
   agentId: AgentId.make("captain-agent"),
   parentThreadId: ThreadId.make("captain"),
   childThreadId: ThreadId.make("child"),
   key: "SCUT-1",
-  role: "medium",
-  kind: "task",
   title: "Task",
   brief: "Brief",
-  modelSelection: MODEL,
-  status: "running",
-  bounceCount: 0,
-  maxBounces: 3,
   createdAt: "2026-11-29T10:00:00.000Z",
-};
+});
 
 const pushDelegation = (state: WorkspaceState) =>
   reduceWorkspaceState(state, {
@@ -168,7 +105,7 @@ describe("delegation links", () => {
       kind: "agentDetailLoaded",
       detail: {
         agent: makeAgent("captain-agent", "captain"),
-        primaryThread: makePrimaryThread("captain"),
+        primaryThread: makeDetail("captain", [], { title: "Agent" }),
         memories: [],
         issues: [],
         delegations: [DELEGATION],

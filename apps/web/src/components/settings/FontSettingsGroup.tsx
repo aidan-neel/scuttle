@@ -25,7 +25,7 @@ const SANS_OPTIONS: ReadonlyArray<PickerOption<SansFontId>> = SANS_FONTS.map((f)
 const DISPLAY_OPTIONS: ReadonlyArray<PickerOption<DisplayFontId>> = DISPLAY_FONTS.map((f) => ({
   value: f.id,
   label: f.label,
-  ...(f.id !== "same" ? { fontFamily: f.stack } : {}),
+  fontFamily: f.id !== "same" ? f.stack : undefined,
 }));
 
 const MONO_OPTIONS: ReadonlyArray<PickerOption<MonoFontId>> = MONO_FONTS.map((f) => ({

@@ -10,7 +10,7 @@ export interface PickerOption<Value extends string> {
   readonly value: Value;
   readonly label: string;
   readonly icon?: ReactNode;
-  readonly fontFamily?: string;
+  readonly fontFamily?: string | undefined;
 }
 
 interface PickerAction {

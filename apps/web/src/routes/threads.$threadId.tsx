@@ -162,11 +162,9 @@ function ThreadView({
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
-    ...omitUndefined({
-      lastUsage: thread.lastUsage,
-      sessionEpoch: thread.sessionEpoch,
-      activeSummary: thread.activeSummary || undefined,
-    }),
+    lastUsage: thread.lastUsage,
+    sessionEpoch: thread.sessionEpoch,
+    activeSummary: thread.activeSummary,
   });
 
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateThread(thread.id, { runtime });

@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
 import { DEFAULT_MICROPHONE_ID } from "./microphoneModel.ts";
 import { concatPcm, createPcmResampler, rmsLevel } from "./pcmResampler.ts";
@@ -23,8 +22,8 @@ export class VoiceCaptureError extends Error {
 export interface PcmCaptureOptions {
   readonly microphoneId: string;
   readonly onChunk: (pcm: Float32Array<ArrayBuffer>) => void;
-  readonly onLevel?: (level: number, elapsedMs: number) => void;
-  readonly onLimit?: () => void;
+  readonly onLevel?: ((level: number, elapsedMs: number) => void) | undefined;
+  readonly onLimit?: (() => void) | undefined;
   readonly onDisconnect?: () => void;
   readonly maxDurationMs?: number;
 }
@@ -238,7 +237,8 @@ export async function recordPcmClip(input: {
     microphoneId: input.microphoneId,
     maxDurationMs: input.maxDurationMs,
     onChunk: (pcm) => chunks.push(pcm),
-    ...omitUndefined({ onLevel: input.onLevel, onLimit: input.onLimit }),
+    onLevel: input.onLevel,
+    onLimit: input.onLimit,
   });
   return {
     stop: async () => {

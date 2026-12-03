@@ -4,7 +4,7 @@ export type UiIcon = MynaIcon;
 
 interface IconProps {
   readonly icon: UiIcon;
-  readonly className?: string;
+  readonly className?: string | undefined;
   readonly label?: string;
   readonly strokeWidth?: number;
 }
@@ -18,17 +18,8 @@ export function Icon({
   strokeWidth = DEFAULT_STROKE_WIDTH,
 }: IconProps) {
   return label === undefined ? (
-    <IconComponent
-      strokeWidth={strokeWidth}
-      {...(className !== undefined ? { className } : {})}
-      aria-hidden
-    />
+    <IconComponent strokeWidth={strokeWidth} className={className} aria-hidden />
   ) : (
-    <IconComponent
-      strokeWidth={strokeWidth}
-      {...(className !== undefined ? { className } : {})}
-      role="img"
-      aria-label={label}
-    />
+    <IconComponent strokeWidth={strokeWidth} className={className} role="img" aria-label={label} />
   );
 }

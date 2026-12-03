@@ -25,7 +25,7 @@ export interface ComposerSubmitPayload {
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
-  readonly mode?: ActiveDispatchMode;
+  readonly mode?: ActiveDispatchMode | undefined;
 }
 
 interface ComposerProps {

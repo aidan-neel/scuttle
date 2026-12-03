@@ -251,7 +251,7 @@ export function ModelPicker({
       >
         <ProviderMarkLogo
           kind={entry.provider.kind}
-          {...(entry.provider.acpAgentId ? { acpAgentId: entry.provider.acpAgentId } : {})}
+          acpAgentId={entry.provider.acpAgentId}
           name={entry.provider.name}
           className="size-[0.9375rem] shrink-0"
         />
@@ -323,7 +323,7 @@ export function ModelPicker({
           <>
             <ProviderMarkLogo
               kind={selection.providerKind}
-              {...(currentProvider?.acpAgentId ? { acpAgentId: currentProvider.acpAgentId } : {})}
+              acpAgentId={currentProvider?.acpAgentId}
               {...(currentProvider?.name ? { name: currentProvider.name } : {})}
               className={cn(
                 "shrink-0",
