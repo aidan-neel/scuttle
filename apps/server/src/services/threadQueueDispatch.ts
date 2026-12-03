@@ -94,6 +94,39 @@ const publishQueue = (db: Database, eventBus: EventBus.EventBus["Service"], thre
     queuedTurns: listQueuedTurnsByThread(db, threadId),
   });
 
+/** Holds a message on the thread's queue until the thread is free to run it. */
+export const queueTurn = (input: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly threadId: ThreadId;
+  readonly turnInput: SendTurnInput;
+  readonly origin: TurnOrigin;
+}): SendTurnResult => {
+  const { db, turnInput, origin } = input;
+  const queuedTurn = enqueueTurn(db, {
+    threadId: input.threadId,
+    prompt: turnInput.prompt,
+    ...(turnInput.attachments ? { attachments: turnInput.attachments } : {}),
+    ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
+    ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
+    ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
+    ...(origin === "user" ? {} : { origin }),
+  });
+  publishQueue(db, input.eventBus, input.threadId);
+  return { kind: "queued", queuedTurn };
+};
+
+/** Queues a person's turn while a session rollover runs, or waits it out for an automated one. */
+export const deferDuringRollover = async (
+  rolling: Promise<void> | undefined,
+  input: Parameters<typeof queueTurn>[0],
+): Promise<SendTurnResult | undefined> => {
+  if (!rolling) return undefined;
+  if (!isAutomatedOrigin(input.origin)) return queueTurn(input);
+  await rolling;
+  return undefined;
+};
+
 export const dispatchMidRunTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -119,17 +152,7 @@ export const dispatchMidRunTurn = (input: {
   }
 
   if (mode === "queue") {
-    const queuedTurn = enqueueTurn(db, {
-      threadId: existing.id,
-      prompt: turnInput.prompt,
-      ...(turnInput.attachments ? { attachments: turnInput.attachments } : {}),
-      ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
-      ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
-      ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
-      ...(origin === "user" ? {} : { origin }),
-    });
-    publishQueue(db, eventBus, existing.id);
-    return { result: { kind: "queued", queuedTurn } };
+    return { result: queueTurn({ db, eventBus, threadId: existing.id, turnInput, origin }) };
   }
 
   const turn = input.startSteeringTurn(turnInput, () =>

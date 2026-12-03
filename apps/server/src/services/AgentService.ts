@@ -30,6 +30,7 @@ import { makeCrewFindingOps } from "./agent/crewFindings.ts";
 import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
+import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import {
   buildSetupStartPrompt,
   defaultInstructionsMd,
@@ -214,6 +215,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
 
     const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
+    const scratchpadOps = makeAgentScratchpadOps({ db, requireAgent });
     const issueOps = makeAgentIssueOps({
       db,
       eventBus,
@@ -413,6 +415,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       createMemory: memoryOps.create,
       updateMemory: memoryOps.update,
       deleteMemory: memoryOps.remove,
+      readScratchpad: scratchpadOps.read,
+      writeScratchpad: scratchpadOps.write,
       listAllIssues: issueOps.listAll,
       listIssues: issueOps.list,
       listIssueAttachmentFiles: issueOps.listAttachmentFiles,

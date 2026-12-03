@@ -4,6 +4,7 @@ import {
   ensureColumn,
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
+import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
 import { ensureDelegationColumns, ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
@@ -182,12 +183,7 @@ const SCHEMA_TABLES_SQL = `
     updated_at TEXT NOT NULL
   );
 
-  CREATE VIRTUAL TABLE IF NOT EXISTS agent_memories_fts USING fts5(
-    id UNINDEXED,
-    agent_id UNINDEXED,
-    title,
-    content
-  );
+  ${MEMORY_FTS_SQL};
 
   CREATE TABLE IF NOT EXISTS agent_issues (
     id TEXT PRIMARY KEY NOT NULL,

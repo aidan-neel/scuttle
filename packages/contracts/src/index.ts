@@ -17,3 +17,5 @@ export * from "./usage.ts";
 export * from "./viz.ts";
 export * from "./workspace.ts";
 export * from "./worktree.ts";
+export * from "./contextBudget.ts";
+export * from "./agentScratchpad.ts";

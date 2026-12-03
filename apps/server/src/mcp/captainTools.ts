@@ -8,6 +8,7 @@ export const CAPTAIN_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_task_message",
   "scuttle_memory_list",
   "scuttle_memory_save",
+  "scuttle_scratchpad_write",
   "scuttle_issue_list",
   "scuttle_issue_create",
   "scuttle_issue_update",

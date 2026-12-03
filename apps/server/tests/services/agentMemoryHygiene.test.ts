@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { AgentMemory, type ServerPushEvent } from "@scuttle/contracts";
 import { AgentMemoryId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Schema from "effect/Schema";
+import { dispatchAgentResourceMcpTool } from "../../src/mcp/agentResourceMcpTools.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import {
   deleteMemoryRow,
@@ -120,6 +124,131 @@ describe("agent memory hygiene & FTS5", () => {
           expect(searchMemories(db, agent.id, "UniqueTokenBeta")).toHaveLength(0);
         }),
       );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  const withTwoBots = async () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-mem-test-"));
+    tempRoots.push(root);
+    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const services = await runtime.runPromise(
+      Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const agents = yield* AgentService.AgentService;
+        const bots = [];
+        for (const name of ["one", "two"]) {
+          const path = NodePath.join(root, name);
+          NodeFS.mkdirSync(path);
+          const project = yield* projects.create({ path, name });
+          bots.push((yield* agents.list()).find((a) => a.projectId === project.id)!);
+        }
+        const { db } = yield* Sqlite.SqliteDatabase;
+        return { agents, db, eventBus: yield* EventBus.EventBus, bot: bots[0]!, other: bots[1]! };
+      }),
+    );
+    const events: ServerPushEvent[] = [];
+    services.eventBus.subscribe((event) => {
+      if (event.kind.startsWith("agent.memory.")) events.push(event);
+    });
+    const save = (title: string, supersedes: ReadonlyArray<string> = [], agent = services.bot) =>
+      runtime.runPromise(
+        services.agents.createMemory(agent.id, {
+          category: "decision",
+          title,
+          content: `${title} content`,
+          supersedes: supersedes.map((id) => AgentMemoryId.make(id)),
+        }),
+      );
+    const activeIds = () => listMemories(services.db, services.bot.id).map((m) => m.id);
+    return { ...services, runtime, events, save, activeIds };
+  };
+
+  it("replaces the memories a save supersedes and announces their removal", async () => {
+    const { runtime, agents, db, bot, events, activeIds, save } = await withTwoBots();
+    try {
+      const first = await save("Rolling deploys");
+      const second = await save("Manual deploys");
+      await runtime.runPromise(agents.updateMemory(bot.id, second.id, { pinned: true }));
+      events.length = 0;
+
+      const result = await dispatchAgentResourceMcpTool(
+        "scuttle_memory_save",
+        {
+          category: "decision",
+          title: "Blue-green deploys",
+          content: "Deploys are blue-green.",
+          supersedes: [first.id, second.id, first.id],
+        },
+        bot.id,
+        agents,
+      );
+      const saved = Schema.decodeUnknownSync(AgentMemory)(result);
+
+      const [memory] = listMemories(db, bot.id);
+      expect(activeIds()).toEqual([saved.id]);
+      expect(memory).toMatchObject({ supersedesId: first.id, pinned: true });
+      expect(searchMemories(db, bot.id, "deploys").map((m) => m.id)).toEqual([memory!.id]);
+      expect(events).toEqual([
+        { kind: "agent.memory.deleted", agentId: bot.id, memoryId: first.id },
+        { kind: "agent.memory.deleted", agentId: bot.id, memoryId: second.id },
+        { kind: "agent.memory.upserted", memory: memory! },
+      ]);
+
+      events.length = 0;
+      const retried = await save("Blue-green deploys", [first.id]);
+      expect(retried.id).toBe(memory!.id);
+      expect(retried.supersedesId).toBe(first.id);
+      expect(events.map((event) => event.kind)).toEqual(["agent.memory.upserted"]);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  it("leaves one memory when a save supersedes the one with its own title", async () => {
+    const { runtime, activeIds, save } = await withTwoBots();
+    try {
+      const old = await save("Deploy rule");
+      const saved = await save("Deploy rule", [old.id]);
+      expect(saved.id).not.toBe(old.id);
+      expect(saved.supersedesId).toBe(old.id);
+      expect(activeIds()).toEqual([saved.id]);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  it("saves nothing when a superseded id is unknown or belongs to another Bot", async () => {
+    const { runtime, other, events, activeIds, save } = await withTwoBots();
+    try {
+      const mine = await save("Deploy rule");
+      const theirs = await save("Their rule", [], other);
+      events.length = 0;
+      for (const id of ["mem-missing", theirs.id]) {
+        await expect(save("New rule", [mine.id, id])).rejects.toThrow(
+          new RegExp(`"${id}".*scuttle_memory_list`),
+        );
+      }
+      expect(activeIds()).toEqual([mine.id]);
+      expect(events).toEqual([]);
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  it("keeps the superseded memories when writing the new one fails", async () => {
+    const { runtime, db, bot, events, activeIds, save } = await withTwoBots();
+    try {
+      const old = await save("Deploy rule");
+      db.run(
+        "CREATE TRIGGER reject_memory BEFORE INSERT ON agent_memories BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+      );
+      events.length = 0;
+      await expect(save("New rule", [old.id])).rejects.toThrow("disk full");
+      expect(activeIds()).toEqual([old.id]);
+      expect(searchMemories(db, bot.id, "deploy").map((m) => m.id)).toEqual([old.id]);
+      expect(events).toEqual([]);
     } finally {
       await runtime.dispose();
     }
