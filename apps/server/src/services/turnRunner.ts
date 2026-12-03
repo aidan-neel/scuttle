@@ -1,8 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type {
-  ModelPerfRun,
   ProviderConfig,
-  RecordMeasuredRunInput,
   Thread,
   ThreadStatus,
   ThreadTurn,
@@ -11,6 +9,7 @@ import type {
   TurnUsage,
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
@@ -25,11 +24,10 @@ import {
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
-import { recordEstimatedCost, recordHarnessResult } from "./turnCost.ts";
+import { recordEstimatedCost, recordHarnessResult, recordTurnPerformance } from "./turnCost.ts";
 import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
-  emitMeasuredTurnPerformance,
   ingestReplyImages,
   persistSettledTurn,
   refreshThreadTitleOnSettle,
@@ -58,7 +56,6 @@ export interface TurnRunnerDeps {
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer?: LiveTurnBuffer;
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
-  readonly recordPerformance?: (input: RecordMeasuredRunInput) => Promise<ModelPerfRun | null>;
   readonly ingestImages?: IngestAssistantImages;
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
@@ -136,10 +133,8 @@ export const launchTurnExecution = (
   const settleTurn = async (outcome: {
     readonly status: TurnStatus;
     readonly finalMessage: string;
-    readonly costUsd?: number | undefined;
     readonly usage?: TurnUsage | undefined;
-    readonly perfUsage?: TurnUsage | undefined;
-    readonly firstTokenMs?: number | undefined;
+    readonly result?: HarnessTurnResult;
     readonly errorMessage?: string | undefined;
     readonly commitEffects: boolean;
   }) => {
@@ -148,25 +143,64 @@ export const launchTurnExecution = (
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
-    const finalMessage = await ingestReplyImages(deps, thread, turn.id, outcome.finalMessage);
+    const { result } = outcome;
+    const { finalMessage, report } = await ingestReplyImages(
+      deps,
+      thread,
+      turn.id,
+      outcome.finalMessage,
+      result?.finalText,
+    );
     if (isClosed()) return;
-    const costUsd =
-      outcome.costUsd ??
-      (outcome.status === "completed"
-        ? undefined
-        : recordEstimatedCost(db, thread.id, {
-            model: turn.modelSelection.model,
-            usage: outcome.perfUsage ?? recorder.output().turnTotals ?? outcome.usage,
-            providerSessionId: readThreadById(db, thread.id)?.providerSessionId,
-          }));
-    const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
-      ...outcome,
-      ...(costUsd !== undefined ? { costUsd } : {}),
-      finalMessage,
-      thinkingText: recorder.output().thinkingText,
-      completedAt,
-      durationMs,
-    });
+
+    const { thinkingText, turnTotals, firstTokenMs } = recorder.output();
+    const billedUsage = result?.turnTotals ?? turnTotals ?? outcome.usage;
+    const { model, providerId, effort } = turn.modelSelection;
+    const { settledTurn, performance } = db.transaction(() => {
+      const reportedCost = result
+        ? recordHarnessResult(db, thread.id, turn.id, {
+            ...result,
+            ...omitUndefined({ finalText: report }),
+          })
+        : undefined;
+      const costUsd =
+        reportedCost ??
+        (outcome.status === "completed"
+          ? undefined
+          : recordEstimatedCost(db, thread.id, {
+              model,
+              usage: billedUsage,
+              providerSessionId: readThreadById(db, thread.id)?.providerSessionId,
+            }));
+      const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
+        ...outcome,
+        costUsd,
+        finalMessage,
+        thinkingText,
+        completedAt,
+        durationMs,
+      });
+
+      const performance = recordTurnPerformance(
+        db,
+        {
+          providerId,
+          model,
+          threadId: thread.id,
+          turnId: turn.id,
+          durationMs,
+          ...omitUndefined({
+            effort,
+            firstTokenMs: result?.firstTokenMs ?? firstTokenMs,
+            costUsd: outcome.status === "completed" ? costUsd : (settledTurn.costUsd ?? 0),
+          }),
+        },
+        billedUsage,
+        completedAt,
+      );
+
+      return { settledTurn, performance };
+    })();
     liveTurnBuffer.delete(turn.id);
 
     if (outcome.commitEffects) {
@@ -192,16 +226,8 @@ export const launchTurnExecution = (
       }
     }
 
-    await emitMeasuredTurnPerformance({
-      recordPerformance: deps.recordPerformance,
-      eventBus,
-      isClosed,
-      thread,
-      turnId: turn.id,
-      durationMs,
-      metrics: outcome,
-      fallbackFirstTokenMs: recorder.output().firstTokenMs,
-    });
+    if (performance && !isClosed())
+      eventBus.publishSync({ kind: "perf.recorded", run: performance });
 
     const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     releaseRun();
@@ -271,17 +297,14 @@ export const launchTurnExecution = (
       const isInterrupted = Boolean(result.interrupted || controller.signal.aborted);
       const { assistantText, latestUsage } = recorder.output();
       const settledUsage = result.usage ?? latestUsage;
-      const costUsd = recordHarnessResult(db, thread.id, turn.id, result);
       const completedStatus = isInterrupted ? "interrupted" : "completed";
       return settleTurn({
         status: timeout ? "failed" : completedStatus,
         errorMessage: timeout?.message,
         finalMessage:
           assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
-        costUsd,
+        result,
         usage: settledUsage,
-        perfUsage: result.turnTotals,
-        firstTokenMs: result.firstTokenMs,
         commitEffects: !isInterrupted,
       });
     })

@@ -153,15 +153,33 @@ describe("startup recovery", () => {
     db.close();
   });
 
-  it("prices each interrupted turn once across repeated restarts", () => {
+  it("records one performance row with the turn's finalized cost across repeated restarts", () => {
     const db = makeDb();
-    insertRunningTurn(db, { turnTotals: usage });
+    const turnTotals = { ...usage, cacheCreationTokens: 40_000 };
+    insertRunningTurn(db, { turnTotals, usageJson: { inputTokens: 10, outputTokens: 20 } });
 
     recoverInterruptedThreads(db);
     recoverInterruptedThreads(db);
 
-    expect(turnRow(db)?.cost_usd).toBeCloseTo(USAGE_USD, 6);
-    expect(baseline(db)?.cost_session_usd).toBeCloseTo(USAGE_USD, 6);
+    const turn = turnRow(db);
+    expect(turn?.status).toBe("interrupted");
+    expect(turn?.cost_usd).toBeCloseTo(0.355, 6);
+    expect(baseline(db)?.cost_session_usd).toBe(turn?.cost_usd);
+    const performance = db
+      .query(
+        `SELECT cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+         FROM model_performance_runs WHERE turn_id = ?`,
+      )
+      .all(turnId);
+    expect(performance).toEqual([
+      {
+        cost_usd: turn?.cost_usd,
+        input_tokens: turnTotals.inputTokens,
+        output_tokens: turnTotals.outputTokens,
+        cache_read_tokens: turnTotals.cacheReadTokens,
+        cache_write_tokens: turnTotals.cacheCreationTokens,
+      },
+    ]);
     db.close();
   });
 });

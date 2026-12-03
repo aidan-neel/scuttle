@@ -23,10 +23,12 @@ import {
   RecordMeasuredRunInput,
 } from "../../../../packages/contracts/src/performance.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { ensurePerformanceSchema } from "../persistence/performanceSchema.ts";
 import * as EventBus from "./EventBus.ts";
 import { estimateCostUsd } from "./usage/pricing.ts";
 
 export { computeTokensPerSecond, formatModelCategoryLine, formatPerformanceSummaryLines };
+export { ensurePerformanceSchema };
 export type { RunLookup };
 
 const PERF_TRACKING_META_KEY = "performance.tracking_enabled";
@@ -50,17 +52,18 @@ type ReqPerfKeys =
   | "inputTokens"
   | "outputTokens"
   | "cacheReadTokens"
+  | "cacheWriteTokens"
   | "tokensPerSecond"
   | "costUsd"
   | "createdAt";
-type DbPerfRow = Pick<ModelPerfRun, ReqPerfKeys> & {
+type DbPerfRow = Required<Pick<ModelPerfRun, ReqPerfKeys>> & {
   readonly [K in Exclude<keyof ModelPerfRun, ReqPerfKeys | "outcome" | "rework">]-?: NonNullable<
     ModelPerfRun[K]
   > | null;
 } & { readonly outcome: string | null; readonly rework: string | null };
 
 const SELECT_COLS =
-  "id, provider_id AS providerId, model, effort, thread_id AS threadId, turn_id AS turnId, delegation_id AS delegationId, duration_ms AS durationMs, first_token_ms AS firstTokenMs, input_tokens AS inputTokens, output_tokens AS outputTokens, cache_read_tokens AS cacheReadTokens, tokens_per_second AS tokensPerSecond, cost_usd AS costUsd, category, score, outcome, rework, notes, rated_at AS ratedAt, created_at AS createdAt";
+  "id, provider_id AS providerId, model, effort, thread_id AS threadId, turn_id AS turnId, delegation_id AS delegationId, duration_ms AS durationMs, first_token_ms AS firstTokenMs, input_tokens AS inputTokens, output_tokens AS outputTokens, cache_read_tokens AS cacheReadTokens, cache_write_tokens AS cacheWriteTokens, tokens_per_second AS tokensPerSecond, cost_usd AS costUsd, category, score, outcome, rework, notes, rated_at AS ratedAt, created_at AS createdAt";
 const VALID_OUTCOMES = new Set<PerfOutcome>(["pass", "partial", "fail"]);
 const VALID_REWORKS = new Set<PerfRework>(["none", "minor", "major"]);
 const decodeInput = <A, I>(schema: Schema.Decoder<A, I>, raw: unknown) =>
@@ -69,26 +72,6 @@ const decodeInput = <A, I>(schema: Schema.Decoder<A, I>, raw: unknown) =>
       (cause) => new ModelPerformanceServiceError({ reason: "invalid", detail: String(cause) }),
     ),
   );
-
-export const ensurePerformanceSchema = (db: Database): void => {
-  db.run(`CREATE TABLE IF NOT EXISTS scuttle_meta (
-    key TEXT PRIMARY KEY NOT NULL,
-    value TEXT NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS model_performance_runs (
-    id TEXT PRIMARY KEY NOT NULL, provider_id TEXT NOT NULL, model TEXT NOT NULL,
-    effort TEXT, thread_id TEXT, turn_id TEXT, delegation_id TEXT,
-    duration_ms REAL NOT NULL DEFAULT 0, first_token_ms REAL,
-    input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
-    cache_read_tokens INTEGER NOT NULL DEFAULT 0, tokens_per_second REAL NOT NULL DEFAULT 0,
-    cost_usd REAL NOT NULL DEFAULT 0, category TEXT, score REAL, outcome TEXT,
-    rework TEXT, notes TEXT, rated_at TEXT, created_at TEXT NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS idx_model_perf_model_category_created ON model_performance_runs(model, category, created_at);
-  CREATE INDEX IF NOT EXISTS idx_model_perf_turn_id ON model_performance_runs(turn_id);
-  CREATE INDEX IF NOT EXISTS idx_model_perf_delegation_id ON model_performance_runs(delegation_id);
-  CREATE INDEX IF NOT EXISTS idx_model_perf_thread_id ON model_performance_runs(thread_id);`);
-};
 
 export const readPerformanceTrackingEnabled = (db: Database): boolean => {
   try {
@@ -123,6 +106,7 @@ const rowToRun = (row: DbPerfRow): ModelPerfRun => {
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     cacheReadTokens: row.cacheReadTokens,
+    cacheWriteTokens: row.cacheWriteTokens,
     tokensPerSecond: computeTokensPerSecond(row.outputTokens, row.durationMs),
     costUsd: row.costUsd,
     createdAt: row.createdAt,
@@ -232,22 +216,23 @@ const findTargetRow = (
   );
 };
 
-const upsertMeasuredRunSync = (
+export const upsertMeasuredRunSync = (
   db: Database,
   input: RecordMeasuredRunInput,
   nowIso: string,
 ): ModelPerfRun => {
-  const inTok = Math.round(input.inputTokens ?? 0),
-    outTok = Math.round(input.outputTokens ?? 0),
-    cacheTok = Math.round(input.cacheReadTokens ?? 0);
+  const inTok = Math.round(input.inputTokens ?? 0);
+  const outTok = Math.round(input.outputTokens ?? 0);
+  const cacheRead = Math.round(input.cacheReadTokens ?? 0);
+  const cacheWrite = Math.round(input.cacheWriteTokens ?? 0);
   const tps = computeTokensPerSecond(outTok, input.durationMs);
   const costUsd =
     input.costUsd ??
     estimateCostUsd(input.model, {
       inputTokens: inTok,
       outputTokens: outTok,
-      cacheReadTokens: cacheTok,
-      cacheWriteTokens: 0,
+      cacheReadTokens: cacheRead,
+      cacheWriteTokens: cacheWrite,
     });
   return db.transaction(() => {
     const existing = input.turnId ? findTargetRow(db, { turnId: input.turnId }, false) : null;
@@ -261,19 +246,27 @@ const upsertMeasuredRunSync = (
       $ft: input.firstTokenMs ?? null,
       $it: inTok,
       $ot: outTok,
-      $cr: cacheTok,
+      $cr: cacheRead,
+      $cw: cacheWrite,
       $tps: tps,
       $cost: costUsd,
     };
     if (existing) {
       db.query(
-        "UPDATE model_performance_runs SET provider_id=$p, model=$m, effort=$e, thread_id=$th, delegation_id=$del, duration_ms=$dur, first_token_ms=$ft, input_tokens=$it, output_tokens=$ot, cache_read_tokens=$cr, tokens_per_second=$tps, cost_usd=$cost WHERE id=$id",
+        `UPDATE model_performance_runs SET provider_id=$p, model=$m, effort=$e, thread_id=$th,
+         delegation_id=$del, duration_ms=$dur, first_token_ms=$ft, input_tokens=$it,
+         output_tokens=$ot, cache_read_tokens=$cr, cache_write_tokens=$cw, tokens_per_second=$tps,
+         cost_usd=$cost WHERE id=$id`,
       ).run({ ...shared, $id: existing.id });
       return requireRow(db, existing.id);
     }
     const id = Crypto.randomUUID();
     db.query(
-      "INSERT INTO model_performance_runs (id, provider_id, model, effort, thread_id, turn_id, delegation_id, duration_ms, first_token_ms, input_tokens, output_tokens, cache_read_tokens, tokens_per_second, cost_usd, created_at) VALUES ($id, $p, $m, $e, $th, $tu, $del, $dur, $ft, $it, $ot, $cr, $tps, $cost, $at)",
+      `INSERT INTO model_performance_runs (
+         id, provider_id, model, effort, thread_id, turn_id, delegation_id, duration_ms,
+         first_token_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+         tokens_per_second, cost_usd, created_at
+       ) VALUES ($id, $p, $m, $e, $th, $tu, $del, $dur, $ft, $it, $ot, $cr, $cw, $tps, $cost, $at)`,
     ).run({ ...shared, $id: id, $tu: input.turnId ?? null, $at: nowIso });
     return requireRow(db, id);
   })();

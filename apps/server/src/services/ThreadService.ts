@@ -23,7 +23,6 @@ import * as CheckpointService from "./CheckpointService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
-import * as ModelPerformanceService from "./ModelPerformanceService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
@@ -93,7 +92,6 @@ const make = Effect.gen(function* () {
   const providers = yield* ProviderService.ProviderService;
   const checkpointService = yield* CheckpointService.CheckpointService;
   const attachments = yield* AttachmentService;
-  const perfService = yield* ModelPerformanceService.ModelPerformanceService;
   const worktrees = yield* WorktreeService.WorktreeService;
 
   recoverInterruptedThreads(db);
@@ -153,7 +151,6 @@ const make = Effect.gen(function* () {
     pendingApprovals,
     liveTurnBuffer,
     checkpointService,
-    perfService,
     attachments,
     projects,
     providers,
