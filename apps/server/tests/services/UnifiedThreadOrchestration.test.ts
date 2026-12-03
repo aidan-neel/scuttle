@@ -30,7 +30,9 @@ import {
   readDelegationByChildThreadId,
 } from "../../src/services/agent/agentWorkStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const jsonReq = (method: string, body?: unknown): RequestInit => ({
   method,

@@ -15,8 +15,10 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as ThreadWorktreeService from "../../src/services/ThreadWorktreeService.ts";
 import { readThreadActiveRuntime, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const MODEL = SONNET_4_5;
 

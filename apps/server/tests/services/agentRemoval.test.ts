@@ -15,8 +15,10 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { purgeOrphanedAgentRows } from "../../src/services/agent/agentMaintenanceStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { createProjectAgent } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const APP_FILES = { "app.txt": "v0\n" };
 

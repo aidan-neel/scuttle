@@ -15,8 +15,10 @@ import { isCheckInDue, runDueCheckIns } from "../../src/services/agent/agentChec
 import { listMemories } from "../../src/services/agent/agentStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { awaitDelegation, createProjectAgent } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(2_000);
 
 describe("agentContext & check-in scheduler", () => {
   const temp = useTempDirs();

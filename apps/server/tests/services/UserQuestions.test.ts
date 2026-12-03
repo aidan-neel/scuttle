@@ -9,7 +9,9 @@ import type { HarnessEvent } from "../../src/providers/types.ts";
 import { startScuttleServer } from "../../src/server.ts";
 import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(6_000, 20);
 
 const temp = useTempDirs();
 
@@ -237,6 +239,7 @@ rl.on("line", (line) => {
 
 const fakeMcpCallerScript = (argsJson: string, onPayload: string, withSigterm = false) => `
 import * as NodeFS from "node:fs";
+
 let pendingFetch = null;
 ${withSigterm ? `process.on("SIGTERM", async () => { if (pendingFetch) await pendingFetch.catch(() => {}); process.exit(0); });` : ""}
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });

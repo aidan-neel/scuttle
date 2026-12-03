@@ -18,7 +18,9 @@ import * as ProviderService from "../../src/services/ProviderService.ts";
 import { listDelegations } from "../../src/services/agent/agentWorkStore.ts";
 import { awaitDelegation, createProjectAgent, runApp } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const jsonPost = (body: unknown): RequestInit => ({
   method: "POST",

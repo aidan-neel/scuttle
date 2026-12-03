@@ -16,8 +16,10 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { SONNET_4_5 } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(2_000);
 
 describe("provider usage parsing and turnRunner persistence", () => {
   const temp = useTempDirs();

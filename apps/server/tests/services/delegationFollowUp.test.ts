@@ -13,8 +13,10 @@ import * as AgentService from "../../src/services/AgentService.ts";
 import { summarizeTurnOutput } from "../../src/services/agent/agentBounceDispatcher.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { createProjectAgent } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const turnWith = (assistantMessage: string): ThreadTurn =>
   ({ assistantMessage, status: "completed" }) as unknown as ThreadTurn;

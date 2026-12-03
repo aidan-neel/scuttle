@@ -22,7 +22,9 @@ import { buildCompactionSummary } from "../../src/services/threadCompaction.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { createProjectAgent, runApp } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const abortableWait = (signal: AbortSignal): Promise<HarnessTurnResult> =>
   new Promise((resolve) => {
@@ -416,6 +418,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(readDelegationById(db, agentId, delId)?.status).toBe("canceled");
           const questions = listQuestionsByDelegationId(db, delId);
           expect(questions).toHaveLength(1);
+          expect(questions[0]?.agentId).toBe(agentId);
           expect(questions[0]?.status).toBe("canceled");
         }),
       makeBounceLayer(5_000, dbPath),

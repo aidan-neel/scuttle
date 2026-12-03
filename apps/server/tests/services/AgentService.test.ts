@@ -32,7 +32,9 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { awaitDelegation } from "../support/appRun.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(2_000);
 
 const offlineWorktrees = Effect.flatMap(WorktreeService.WorktreeService, (worktrees) =>
   worktrees.updateSettings({ startFromOrigin: false }),

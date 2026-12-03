@@ -15,7 +15,9 @@ import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegati
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(4_000, 5);
 
 const DEBOUNCE_MS = 15;
 const QUIET_MS = 120;

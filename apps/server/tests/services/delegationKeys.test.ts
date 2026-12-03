@@ -12,7 +12,9 @@ import { readThreadById } from "../../src/services/threadStore.ts";
 import { apiRequest, createProjectAgent, runApp } from "../support/appRun.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+
+const waitUntil = makeWaitUntil(4_000);
 
 const decodeDelegation = Schema.decodeUnknownSync(AgentDelegation);
 const decodeDelegations = Schema.decodeUnknownSync(Schema.Array(AgentDelegation));

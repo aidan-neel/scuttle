@@ -13,8 +13,10 @@ import {
   runDueCheckIns,
 } from "../../src/services/agent/agentCheckInScheduler.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 import { createProjectAgent } from "../support/appRun.ts";
+
+const waitUntil = makeWaitUntil(2_000);
 
 describe("check-in concurrency, profile preservation, and scheduler resilience", () => {
   const temp = useTempDirs();
