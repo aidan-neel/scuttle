@@ -15,15 +15,14 @@ type RespondToWorker = (
 ) => Promise<void>;
 
 export const crewApprovalsHeading = (approvals: ReadonlyArray<CrewApproval>): string => {
+  const workers = new Set(approvals.map((item) => item.childThreadId)).size;
   const questions = approvals.filter((item) => isQuestionApproval(item.approval)).length;
-  const count = approvals.length;
-  if (questions === 0) {
-    return count === 1 ? "A subagent needs your approval" : `${count} subagents need your approval`;
-  }
-  if (questions === count) {
-    return count === 1 ? "A subagent has a question" : `${count} subagents have questions`;
-  }
-  return `${count} subagent requests are waiting on you`;
+  const one = workers === 1;
+  if (questions === 0)
+    return one ? "A subagent needs your approval" : `${workers} subagents need your approval`;
+  if (questions === approvals.length)
+    return one ? "A subagent has a question" : `${workers} subagents have questions`;
+  return one ? "A subagent is waiting on you" : `${workers} subagents are waiting on you`;
 };
 
 function CrewApprovalRow({

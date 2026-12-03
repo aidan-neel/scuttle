@@ -78,6 +78,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
 
@@ -184,11 +185,25 @@ describe("CrewApprovalList", () => {
 });
 
 describe("crewApprovalsHeading", () => {
-  test("names approvals, questions, and a mix of both by what they ask for", () => {
-    expect(crewApprovalsHeading([permission, permission])).toBe("2 subagents need your approval");
-    expect(crewApprovalsHeading([question, question])).toBe("2 subagents have questions");
-    expect(crewApprovalsHeading([permission, question])).toBe(
-      "2 subagent requests are waiting on you",
+  const fromOtherWorker = (item: CrewApproval): CrewApproval => ({
+    ...item,
+    childThreadId: ThreadId.make("other-worker-thread"),
+  });
+
+  test("counts workers, not requests, when one worker asks twice", () => {
+    expect(crewApprovalsHeading([question, question])).toBe("A subagent has a question");
+    expect(crewApprovalsHeading([permission, question])).toBe("A subagent is waiting on you");
+  });
+
+  test("names approvals, questions, and a mix of both across workers", () => {
+    expect(crewApprovalsHeading([permission, fromOtherWorker(permission)])).toBe(
+      "2 subagents need your approval",
+    );
+    expect(crewApprovalsHeading([question, fromOtherWorker(question)])).toBe(
+      "2 subagents have questions",
+    );
+    expect(crewApprovalsHeading([permission, fromOtherWorker(question)])).toBe(
+      "2 subagents are waiting on you",
     );
   });
 });
