@@ -8,6 +8,7 @@ import {
   type PreviewResizeInput,
   type PreviewViewportPreset,
 } from "@scuttle/contracts";
+import { isRecord } from "../rowDecoders.ts";
 import type { CdpPageHandle } from "./CdpBrowserEngine.ts";
 import type { CdpClient } from "./cdpClient.ts";
 
@@ -33,9 +34,6 @@ export interface WaitCheckPayload {
   readonly matched: boolean;
   readonly url: string;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 const pushBounded = <T>(buf: Array<T>, item: T, limit: number): void => {
   buf.push(item);

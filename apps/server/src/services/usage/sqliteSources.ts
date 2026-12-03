@@ -1,21 +1,19 @@
 import { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { ScannedBucket, ScannedFileUsage } from "./jsonlFallback.ts";
+import { isRecord } from "../rowDecoders.ts";
+import {
+  addToBucket,
+  asNonNegFloat,
+  asNonNegInt,
+  type BucketMap,
+  type ScannedFileUsage,
+} from "./jsonlFallback.ts";
 
 export interface CachedSourceMeta {
   readonly mtimeMs: number;
   readonly sizeBytes: number;
 }
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const asNonNegInt = (v: unknown): number =>
-  typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
-
-const asNonNegFloat = (v: unknown): number =>
-  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 
 const toUtcBucketHour = (ms: number): string | null => {
   if (!Number.isFinite(ms) || ms <= 0) return null;
@@ -100,18 +98,7 @@ export const scanOpenCodeDatabase = (
 
     for (const session of changedSessionIds) {
       const rows = msgStmt.all(session.id);
-      const agg = new Map<
-        string,
-        {
-          model: string;
-          bucketHour: string;
-          inputTokens: number;
-          outputTokens: number;
-          cacheReadTokens: number;
-          cacheWriteTokens: number;
-          costUsd: number;
-        }
-      >();
+      const buckets: BucketMap = new Map();
 
       for (const row of rows) {
         let parsed: unknown;
@@ -133,29 +120,18 @@ export const scanOpenCodeDatabase = (
           typeof parsed.modelID === "string" && parsed.modelID.length > 0
             ? parsed.modelID
             : "opencode";
-        const hour = toUtcBucketHour(row.time_created);
-        if (!hour) continue;
+        const bucketHour = toUtcBucketHour(row.time_created);
+        if (!bucketHour) continue;
 
-        const key = `${model}\0${hour}`;
-        const existing = agg.get(key);
-        const cost = asNonNegFloat(parsed.cost);
-        if (existing) {
-          existing.inputTokens += input;
-          existing.outputTokens += output;
-          existing.cacheReadTokens += cacheRead;
-          existing.cacheWriteTokens += cacheWrite;
-          existing.costUsd += cost;
-        } else {
-          agg.set(key, {
-            model,
-            bucketHour: hour,
-            inputTokens: input,
-            outputTokens: output,
-            cacheReadTokens: cacheRead,
-            cacheWriteTokens: cacheWrite,
-            costUsd: cost,
-          });
-        }
+        addToBucket(buckets, {
+          model,
+          bucketHour,
+          inputTokens: input,
+          outputTokens: output,
+          cacheReadTokens: cacheRead,
+          cacheWriteTokens: cacheWrite,
+          costUsd: asNonNegFloat(parsed.cost),
+        });
       }
 
       updated.push({
@@ -164,7 +140,7 @@ export const scanOpenCodeDatabase = (
         sessionId: session.id,
         mtimeMs: session.timeUpdated,
         sizeBytes: rows.length,
-        buckets: Array.from(agg.values()),
+        buckets: Array.from(buckets.values()),
       });
     }
   } catch {
@@ -324,19 +300,7 @@ export const scanAntigravityDir = (
     activeKeys.add(fullPath);
     const prev = cached.get(fullPath);
     if (prev && prev.mtimeMs === mtimeMs && prev.sizeBytes === stat.size) continue;
-    const agg = new Map<
-      string,
-      {
-        model: string;
-        bucketHour: string;
-        inputTokens: number;
-        outputTokens: number;
-        cacheReadTokens: number;
-        cacheWriteTokens: number;
-        costUsd: number;
-      }
-    >();
-
+    const buckets: BucketMap = new Map();
     let db: Database | null = null;
     try {
       db = new Database(fullPath, { readonly: true });
@@ -362,8 +326,8 @@ export const scanAntigravityDir = (
           const tsSec = tsBlob
             ? (readProtoFields(tsBlob).find((f) => f.field === 1 && f.wire === 0)?.varint ?? 0)
             : 0;
-          const hour = toUtcBucketHour(tsSec > 0 ? tsSec * 1000 : mtimeMs);
-          if (!hour) continue;
+          const bucketHour = toUtcBucketHour(tsSec > 0 ? tsSec * 1000 : mtimeMs);
+          if (!bucketHour) continue;
 
           const modelEnum = usageFields.find((f) => f.field === 1 && f.wire === 0)?.varint ?? 0;
           const model =
@@ -371,23 +335,15 @@ export const scanAntigravityDir = (
             ANTIGRAVITY_MODEL_ENUMS[modelEnum] ??
             (modelEnum > 0 ? `antigravity-${modelEnum}` : "antigravity");
 
-          const key = `${model}\0${hour}`;
-          const existing = agg.get(key);
-          if (existing) {
-            existing.inputTokens += input;
-            existing.outputTokens += output;
-            existing.cacheReadTokens += cacheRead;
-          } else {
-            agg.set(key, {
-              model,
-              bucketHour: hour,
-              inputTokens: input,
-              outputTokens: output,
-              cacheReadTokens: cacheRead,
-              cacheWriteTokens: 0,
-              costUsd: 0,
-            });
-          }
+          addToBucket(buckets, {
+            model,
+            bucketHour,
+            inputTokens: input,
+            outputTokens: output,
+            cacheReadTokens: cacheRead,
+            cacheWriteTokens: 0,
+            costUsd: 0,
+          });
         }
       }
     } catch {
@@ -396,14 +352,13 @@ export const scanAntigravityDir = (
       db?.close();
     }
 
-    const buckets: ScannedBucket[] = Array.from(agg.values());
     updated.push({
       sourceKey: fullPath,
       providerKind: "antigravity",
       sessionId,
       mtimeMs,
       sizeBytes: stat.size,
-      buckets,
+      buckets: Array.from(buckets.values()),
     });
   }
 

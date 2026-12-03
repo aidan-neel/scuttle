@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import type { ProviderKind } from "@scuttle/contracts";
+import { isRecord } from "../rowDecoders.ts";
 
 export interface ScannedBucket {
   readonly model: string;
@@ -29,13 +30,29 @@ export interface JsonlScanJob {
   readonly sizeBytes: number;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+type MutableBucket = { -readonly [K in keyof ScannedBucket]: ScannedBucket[K] };
 
-const asNonNegInt = (v: unknown): number =>
+export type BucketMap = Map<string, MutableBucket>;
+
+/** Sums usage into one bucket per model and UTC hour. */
+export const addToBucket = (buckets: BucketMap, entry: ScannedBucket): void => {
+  const key = `${entry.model}\0${entry.bucketHour}`;
+  const existing = buckets.get(key);
+  if (!existing) {
+    buckets.set(key, { ...entry });
+    return;
+  }
+  existing.inputTokens += entry.inputTokens;
+  existing.outputTokens += entry.outputTokens;
+  existing.cacheReadTokens += entry.cacheReadTokens;
+  existing.cacheWriteTokens += entry.cacheWriteTokens;
+  existing.costUsd += entry.costUsd;
+};
+
+export const asNonNegInt = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
-const asNonNegFloat = (v: unknown): number =>
+export const asNonNegFloat = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
 
 const bucketHourFromIso = (raw: unknown): string | null => {
@@ -50,29 +67,32 @@ const fallbackSessionId = (filePath: string): string => {
   return dot > 0 ? base.slice(0, dot) : base;
 };
 
+const readLines = (path: string) =>
+  NodeReadline.createInterface({
+    input: NodeFS.createReadStream(path, { encoding: "utf8", highWaterMark: 256 * 1024 }),
+    crlfDelay: Number.POSITIVE_INFINITY,
+  });
+
+const fileUsage = (
+  job: JsonlScanJob,
+  sessionId: string,
+  buckets: ReadonlyArray<ScannedBucket>,
+): ScannedFileUsage => ({
+  sourceKey: job.path,
+  providerKind: job.providerKind,
+  sessionId,
+  mtimeMs: job.mtimeMs,
+  sizeBytes: job.sizeBytes,
+  buckets,
+});
+
 const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
   let sessionId = fallbackSessionId(job.path);
   let fallbackSeq = 0;
-  const deduped = new Map<
-    string,
-    {
-      model: string;
-      hour: string;
-      input: number;
-      output: number;
-      cacheRead: number;
-      cacheWrite: number;
-      costUsd: number;
-    }
-  >();
+  const deduped = new Map<string, ScannedBucket>();
 
   try {
-    const stream = NodeFS.createReadStream(job.path, {
-      encoding: "utf8",
-      highWaterMark: 256 * 1024,
-    });
-    const rl = NodeReadline.createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
-    for await (const line of rl) {
+    for await (const line of readLines(job.path)) {
       if (!line.includes('"usage"')) continue;
       let parsed: unknown;
       try {
@@ -86,31 +106,37 @@ const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUs
       if (!msg || !usage) continue;
       const model = typeof msg.model === "string" ? msg.model : "";
       if (model.length === 0 || model === "<synthetic>") continue;
-      const hour = bucketHourFromIso(parsed.timestamp);
-      if (!hour) continue;
+      const bucketHour = bucketHourFromIso(parsed.timestamp);
+      if (!bucketHour) continue;
       if (typeof parsed.sessionId === "string" && parsed.sessionId.length > 0) {
         sessionId = parsed.sessionId;
       }
 
-      const input = asNonNegInt(usage.input_tokens);
-      const output = asNonNegInt(usage.output_tokens);
-      const cacheRead = asNonNegInt(usage.cache_read_input_tokens);
-      const cacheWrite = asNonNegInt(usage.cache_creation_input_tokens);
-      if (input === 0 && output === 0 && cacheRead === 0 && cacheWrite === 0) continue;
+      const inputTokens = asNonNegInt(usage.input_tokens);
+      const outputTokens = asNonNegInt(usage.output_tokens);
+      const cacheReadTokens = asNonNegInt(usage.cache_read_input_tokens);
+      const cacheWriteTokens = asNonNegInt(usage.cache_creation_input_tokens);
+      if (
+        inputTokens === 0 &&
+        outputTokens === 0 &&
+        cacheReadTokens === 0 &&
+        cacheWriteTokens === 0
+      ) {
+        continue;
+      }
 
       const msgId = typeof msg.id === "string" && msg.id.length > 0 ? msg.id : null;
       const reqId =
         typeof parsed.requestId === "string" && parsed.requestId.length > 0
           ? parsed.requestId
           : null;
-      const key = msgId ?? reqId ?? `seq:${++fallbackSeq}`;
-      deduped.set(key, {
+      deduped.set(msgId ?? reqId ?? `seq:${++fallbackSeq}`, {
         model,
-        hour,
-        input,
-        output,
-        cacheRead,
-        cacheWrite,
+        bucketHour,
+        inputTokens,
+        outputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
         costUsd: asNonNegFloat(parsed.costUSD),
       });
     }
@@ -118,48 +144,9 @@ const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUs
     // Ignore unreadable files.
   }
 
-  const agg = new Map<
-    string,
-    {
-      model: string;
-      bucketHour: string;
-      inputTokens: number;
-      outputTokens: number;
-      cacheReadTokens: number;
-      cacheWriteTokens: number;
-      costUsd: number;
-    }
-  >();
-  for (const entry of deduped.values()) {
-    const k = `${entry.model}\0${entry.hour}`;
-    const existing = agg.get(k);
-    if (existing) {
-      existing.inputTokens += entry.input;
-      existing.outputTokens += entry.output;
-      existing.cacheReadTokens += entry.cacheRead;
-      existing.cacheWriteTokens += entry.cacheWrite;
-      existing.costUsd += entry.costUsd;
-    } else {
-      agg.set(k, {
-        model: entry.model,
-        bucketHour: entry.hour,
-        inputTokens: entry.input,
-        outputTokens: entry.output,
-        cacheReadTokens: entry.cacheRead,
-        cacheWriteTokens: entry.cacheWrite,
-        costUsd: entry.costUsd,
-      });
-    }
-  }
-
-  return {
-    sourceKey: job.path,
-    providerKind: "claude",
-    sessionId,
-    mtimeMs: job.mtimeMs,
-    sizeBytes: job.sizeBytes,
-    buckets: Array.from(agg.values()),
-  };
+  const buckets: BucketMap = new Map();
+  for (const entry of deduped.values()) addToBucket(buckets, entry);
+  return fileUsage(job, sessionId, Array.from(buckets.values()));
 };
 
 const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
@@ -169,26 +156,10 @@ const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsa
   let prevCached = 0;
   let prevCw = 0;
   let prevOut = 0;
-  const agg = new Map<
-    string,
-    {
-      model: string;
-      bucketHour: string;
-      inputTokens: number;
-      outputTokens: number;
-      cacheReadTokens: number;
-      cacheWriteTokens: number;
-      costUsd: number;
-    }
-  >();
+  const buckets: BucketMap = new Map();
 
   try {
-    const stream = NodeFS.createReadStream(job.path, {
-      encoding: "utf8",
-      highWaterMark: 256 * 1024,
-    });
-    const rl = NodeReadline.createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
-    for await (const line of rl) {
+    for await (const line of readLines(job.path)) {
       const isMeta = line.includes('"session_meta"');
       const isTurn = line.includes('"turn_context"');
       const isCount = line.includes('"token_count"');
@@ -213,8 +184,9 @@ const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsa
       if (!isCount || !isRecord(payload.info) || !isRecord(payload.info.total_token_usage)) {
         continue;
       }
-      const hour = bucketHourFromIso(parsed.timestamp);
-      if (!hour) continue;
+      const bucketHour = bucketHourFromIso(parsed.timestamp);
+      if (!bucketHour) continue;
+
       const total = payload.info.total_token_usage;
       const totIn = asNonNegInt(total.input_tokens);
       const totCached = asNonNegInt(total.cached_input_tokens);
@@ -232,38 +204,21 @@ const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsa
       prevCw = totCw;
       prevOut = totOut;
 
-      const deltaUncachedIn = Math.max(0, deltaRawIn - deltaCached);
-      const k = `${currentModel}\0${hour}`;
-      const existing = agg.get(k);
-      if (existing) {
-        existing.inputTokens += deltaUncachedIn;
-        existing.outputTokens += deltaOut;
-        existing.cacheReadTokens += deltaCached;
-        existing.cacheWriteTokens += deltaCw;
-      } else {
-        agg.set(k, {
-          model: currentModel,
-          bucketHour: hour,
-          inputTokens: deltaUncachedIn,
-          outputTokens: deltaOut,
-          cacheReadTokens: deltaCached,
-          cacheWriteTokens: deltaCw,
-          costUsd: 0,
-        });
-      }
+      addToBucket(buckets, {
+        model: currentModel,
+        bucketHour,
+        inputTokens: Math.max(0, deltaRawIn - deltaCached),
+        outputTokens: deltaOut,
+        cacheReadTokens: deltaCached,
+        cacheWriteTokens: deltaCw,
+        costUsd: 0,
+      });
     }
   } catch {
     // Ignore unreadable files.
   }
 
-  return {
-    sourceKey: job.path,
-    providerKind: "codex",
-    sessionId,
-    mtimeMs: job.mtimeMs,
-    sizeBytes: job.sizeBytes,
-    buckets: Array.from(agg.values()),
-  };
+  return fileUsage(job, sessionId, Array.from(buckets.values()));
 };
 
 const resolveNativeScannerBinary = (): string | null => {
@@ -326,14 +281,7 @@ const parseNativeOutput = (
         });
       }
     }
-    results.push({
-      sourceKey: job.path,
-      providerKind: job.providerKind,
-      sessionId,
-      mtimeMs: job.mtimeMs,
-      sizeBytes: job.sizeBytes,
-      buckets,
-    });
+    results.push(fileUsage(job, sessionId, buckets));
   }
   return results;
 };

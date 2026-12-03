@@ -232,6 +232,14 @@ export const makeAppLayer = (
   );
 };
 
+/** These requests can outlast Bun's idle timeout, so their timeout is lifted. */
+const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
+  method.toUpperCase() === "POST" &&
+  (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
+    /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(pathname) ||
+    pathname === "/api/speech/models/download" ||
+    pathname === "/api/speech/transcribe");
+
 export const startScuttleServer = async (
   overrides?: Partial<ServerConfig.ServerConfigValues>,
 ): Promise<ScuttleServerHandle> => {
@@ -339,16 +347,7 @@ export const startScuttleServer = async (
       }
 
       if (url.pathname.startsWith("/api/")) {
-        const upperMethod = request.method.toUpperCase();
-        if (
-          upperMethod === "POST" &&
-          (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(url.pathname) ||
-            /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(url.pathname) ||
-            url.pathname === "/api/speech/models/download" ||
-            url.pathname === "/api/speech/transcribe")
-        ) {
-          bunServer.timeout(request, 0);
-        }
+        if (isLongRunningApiRequest(request.method, url.pathname)) bunServer.timeout(request, 0);
         const apiResponse = await runtime.runPromise(handleApiRequest(request, url));
         if (apiResponse !== null) {
           const compressed = await maybeCompressJsonResponse(request, url, apiResponse);

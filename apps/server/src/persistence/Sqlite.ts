@@ -8,13 +8,10 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import { applyScuttleMigrations } from "./migrations.ts";
 
-class SqliteDatabaseError extends Schema.TaggedError<SqliteDatabaseError>()(
-  "SqliteDatabaseError",
-  {
-    operation: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {
+class SqliteDatabaseError extends Schema.TaggedError<SqliteDatabaseError>()("SqliteDatabaseError", {
+  operation: Schema.String,
+  cause: Schema.Defect(),
+}) {
   override get message(): string {
     return `SQLite operation "${this.operation}" failed.`;
   }
