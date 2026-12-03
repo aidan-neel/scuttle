@@ -207,7 +207,7 @@ describe("PreviewService integration", () => {
         }
       }).pipe(Effect.provide(previewLayer)),
     );
-  }, 30_000);
+  }, 60_000);
 
   it("handles HTTP preview routes and MCP preview tools", async () => {
     expect(PREVIEW_MCP_TOOLS.length).toBe(11);
@@ -310,5 +310,5 @@ describe("PreviewService integration", () => {
         expect(PreviewTabId.make(httpTab.id)).toBe(httpTab.id);
       }).pipe(Effect.provide(previewLayer)),
     );
-  }, 30_000);
+  }, 60_000);
 });

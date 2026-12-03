@@ -417,6 +417,6 @@ describe("DesignCanvasService, HTTP routes, and MCP tools", () => {
         ]).toEqual([2, "28px", "rgb(37, 99, 235)", "flex", 800]);
       });
     },
-    30_000,
+    60_000,
   );
 });

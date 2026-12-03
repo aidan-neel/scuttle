@@ -73,9 +73,12 @@ interface RunningBrowser {
   readonly userDataDir: string;
 }
 
+// A first launch on a cold machine builds font and disk caches and can take over 15s.
+const CHROMIUM_LAUNCH_TIMEOUT_MS = 30_000;
+
 const waitForDevToolsPort = async (
   stderr: ReadableStream<Uint8Array>,
-  timeoutMs = 15_000,
+  timeoutMs = CHROMIUM_LAUNCH_TIMEOUT_MS,
 ): Promise<string> => {
   const reader = stderr.getReader();
   const decoder = new TextDecoder();

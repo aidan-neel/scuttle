@@ -194,7 +194,7 @@ describe("design MCP rendering", () => {
         });
       });
     },
-    30_000,
+    60_000,
   );
 
   itWithChromium(
@@ -215,6 +215,6 @@ describe("design MCP rendering", () => {
         expect(await shoot(svc, { artboardId: id })).toMatchObject({ width: 320, height: 1200 });
       });
     },
-    30_000,
+    60_000,
   );
 });
