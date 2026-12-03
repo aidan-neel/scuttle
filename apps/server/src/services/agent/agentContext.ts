@@ -240,17 +240,17 @@ const formatChildDelegationContext = (
           `Bounce-back to parent thread (budget ${delegation.maxBounces}): POST $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask (poll GET $SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions).`,
         ]
       : []),
-    perfTrackingEnabled
-      ? "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, scuttle_perf_query, scuttle_viz_render, scuttle_send_image."
-      : "Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, scuttle_viz_render, scuttle_send_image.",
+    `Scuttle MCP tools (when available): scuttle_delegate_task, scuttle_task_status, scuttle_team_list, scuttle_peer_message, scuttle_findings, scuttle_issue_update, scuttle_memory_save, ${perfTrackingEnabled ? "scuttle_perf_query, " : ""}scuttle_viz_render, scuttle_send_image.`,
     SEND_IMAGE_HINT,
     "</scuttle_delegation_context>",
   ].join("\n");
 
-export const formatSessionHandoff = (activeSummary: string): string =>
+const ifPresent = (section: string): ReadonlyArray<string> => (section.length > 0 ? [section] : []);
+
+const formatSessionHandoff = (activeSummary: string): string =>
   `<scuttle_session_handoff>\n${activeSummary}\n</scuttle_session_handoff>`;
 
-export interface WrappedThreadPrompt {
+interface WrappedThreadPrompt {
   readonly prompt: string;
   readonly freshSessionPrompt?: string;
   readonly systemPromptAppend?: string;
@@ -317,23 +317,23 @@ export const wrapPromptForThread = (input: {
 
   if (agent === null) {
     const activeDelegation = readActiveDelegationByChildThread(db, thread.id);
-    const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id) ?? undefined;
+    const agentId = activeDelegation?.agentId ?? readAgentIdForThread(db, thread.id);
     const threadDelta = assembleThreadDelta(db, thread.id);
     const notes = assembleTurnNotes(db, thread, []);
     const childContext = activeDelegation
       ? formatChildDelegationContext(activeDelegation, readPerformanceTrackingEnabled(db))
       : "";
     const ctxSections = [
-      ...(isFreshProviderSession && childContext.length > 0 ? [childContext] : []),
-      ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : []),
+      ...(isFreshProviderSession ? ifPresent(childContext) : []),
+      ...(isFreshProviderSession ? ifPresent(handoff) : []),
       ...(needsAllNotes ? notes.fresh : notes.resumed),
-      ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
+      ...ifPresent(threadDelta.header),
     ];
     const freshCtxSections = [
-      ...(childContext.length > 0 ? [childContext] : []),
-      ...(handoff.length > 0 ? [handoff] : []),
+      ...ifPresent(childContext),
+      ...ifPresent(handoff),
       ...notes.fresh,
-      ...(threadDelta.header.length > 0 ? [threadDelta.header] : []),
+      ...ifPresent(threadDelta.header),
     ];
     return {
       ...packSections(
@@ -370,16 +370,16 @@ export const wrapPromptForThread = (input: {
   );
   const ctxSections = [
     ...(needsFullContext || useSystemAppend
-      ? [stable, ...(isFreshProviderSession && handoff.length > 0 ? [handoff] : [])]
+      ? [stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
       : []),
     ...(needsAllNotes ? notes.fresh : notes.resumed),
-    ...(delta.header.length > 0 ? [delta.header] : []),
+    ...ifPresent(delta.header),
   ];
   const freshCtxSections = [
     stable,
-    ...(handoff.length > 0 ? [handoff] : []),
+    ...ifPresent(handoff),
     ...notes.fresh,
-    ...(delta.header.length > 0 ? [delta.header] : []),
+    ...ifPresent(delta.header),
   ];
   return {
     ...packSections(

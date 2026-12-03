@@ -52,9 +52,7 @@ export interface ActiveParentTurn {
   readonly questionId: AgentDelegationQuestionId;
 }
 
-export const extractPrFromText = (
-  text: string,
-): { readonly url?: string; readonly number?: number } => {
+const extractPrFromText = (text: string): { readonly url?: string; readonly number?: number } => {
   const match = /https:\/\/[^\s)>]+?\/(?:pull|merge_requests)\/(\d+)/.exec(text);
   if (match === null) return {};
   const num = Number.parseInt(match[1]!, 10);

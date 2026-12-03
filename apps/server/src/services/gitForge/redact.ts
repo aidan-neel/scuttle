@@ -2,7 +2,7 @@ const TOKEN_PATTERN =
   /\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|glpat-[A-Za-z0-9_-]{16,}|gloas-[A-Za-z0-9_-]{16,})/g;
 const HTTP_USERINFO = /\b(https?:\/\/)[^\s/@]+@/gi;
 
-export const REDACTED = "[redacted]";
+const REDACTED = "[redacted]";
 
 export const redactUrlCredentials = (url: string): string => url.replace(HTTP_USERINFO, "$1");
 

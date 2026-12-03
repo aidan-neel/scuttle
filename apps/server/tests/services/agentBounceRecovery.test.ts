@@ -12,16 +12,14 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import {
-  insertQuestion,
-  listQuestionsForDelegation,
-  readPendingQuestionForDelegation,
-} from "../../src/services/agent/agentQuestionStore.ts";
 import { readAgentById } from "../../src/services/agent/agentStore.ts";
 import {
   insertDelegation,
+  insertThreadQuestion,
+  listQuestionsByDelegationId,
   listUnnotifiedSettledDelegations,
   readDelegationById,
+  readPendingThreadQuestionForDelegation,
 } from "../../src/services/agent/agentWorkStore.ts";
 import { buildCompactionSummary } from "../../src/services/threadCompaction.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
@@ -341,7 +339,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           );
           yield* Effect.promise(() => parentAStarted.promise);
           yield* Effect.promise(() =>
-            waitUntil(() => readPendingQuestionForDelegation(db, dB.id) !== null),
+            waitUntil(() => readPendingThreadQuestionForDelegation(db, dB.id) !== null),
           );
 
           const canceledA = yield* agents.cancelDelegation(agent.id, dA.id);
@@ -462,7 +460,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             maxBounces: 3,
             createdAt: now,
           });
-          insertQuestion(db, {
+          insertThreadQuestion(db, {
             id: qId,
             delegationId: delId,
             agentId: agent.id,
@@ -487,7 +485,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           const { db } = yield* Sqlite.SqliteDatabase;
           yield* AgentService.AgentService;
           expect(readDelegationById(db, agentId, delId)?.status).toBe("canceled");
-          const questions = listQuestionsForDelegation(db, agentId, delId);
+          const questions = listQuestionsByDelegationId(db, delId);
           expect(questions).toHaveLength(1);
           expect(questions[0]?.status).toBe("canceled");
         }),

@@ -26,7 +26,7 @@ const asErrorCode = (raw: string | null): ErrorCode =>
 const asNotGithubReason = (raw: string | null) =>
   NOT_GITHUB_REASONS.find((reason) => reason === raw) ?? "no-remote";
 
-export const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => {
+const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => {
   if (rec.statusKind === "not-github") {
     return { kind: "not-github", reason: asNotGithubReason(rec.statusCode) };
   }

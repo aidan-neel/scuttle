@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ForgeKind,
   PrCheckItem,
@@ -13,7 +12,7 @@ import * as Schema from "effect/Schema";
 import { commandFailure, type CommandRunner } from "../gitForge/processRunner.ts";
 import { cleanCommentBody } from "./prCommentBody.ts";
 
-export type PrPollingErrorReason = "invalid" | "not-found" | "command-failed";
+type PrPollingErrorReason = "invalid" | "not-found" | "command-failed";
 
 export class PrPollingError extends Schema.TaggedError<PrPollingError>()("PrPollingError", {
   reason: Schema.Literals(["invalid", "not-found", "command-failed"]),
@@ -24,7 +23,7 @@ export class PrPollingError extends Schema.TaggedError<PrPollingError>()("PrPoll
   }
 }
 
-export interface ParsedPrTarget {
+interface ParsedPrTarget {
   readonly forge: ForgeKind;
   readonly host: string;
   readonly repo: string;
@@ -32,7 +31,7 @@ export interface ParsedPrTarget {
   readonly url: string;
 }
 
-export interface PrTarget {
+interface PrTarget {
   readonly forge: ForgeKind;
   readonly repo: string;
   readonly number: number;
@@ -46,7 +45,7 @@ export interface PrCiRerunResult {
   readonly message: string;
 }
 
-export interface PrSnapshotDiff {
+interface PrSnapshotDiff {
   readonly wakeReasons: ReadonlyArray<string>;
   readonly shouldSettle: boolean;
 }
@@ -139,33 +138,35 @@ const GH_FIELDS =
 const FAIL_TOKENS = new Set(
   "CANCELLED,FAILURE,FAILED,TIMED_OUT,STARTUP_FAILURE,ACTION_REQUIRED,ERROR,STALE".split(","),
 );
+const NOT_FOUND_OUTPUT = /not found|no pull requests found|no merge requests found|HTTP 404/i;
 const fail = (reason: PrPollingErrorReason, detail: string) =>
   Effect.fail(new PrPollingError({ reason, detail }));
 const runCli = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<string>) =>
   runner(argv, { ...(target.cwd ? { cwd: target.cwd } : {}), timeoutMs: 30_000 });
 
 export const parsePrUrl = (rawUrl: string): ParsedPrTarget | null => {
-  let u: URL;
+  let url: URL;
   try {
-    u = new URL(rawUrl.trim());
+    url = new URL(rawUrl.trim());
   } catch {
     return null;
   }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-  const path = decodeURIComponent(u.pathname).replace(/\/+$/, "");
-  const mk = (forge: ForgeKind, repo: string, n: number, suffix: string): ParsedPrTarget => ({
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const path = decodeURIComponent(url.pathname).replace(/\/+$/, "");
+  const toTarget = (forge: ForgeKind, repo: string, n: number, suffix: string): ParsedPrTarget => ({
     forge,
-    host: u.host.toLowerCase(),
+    host: url.host.toLowerCase(),
     repo,
     number: n,
-    url: `${u.protocol}//${u.host}/${repo}${suffix}`,
+    url: `${url.protocol}//${url.host}/${repo}${suffix}`,
   });
   const gh = /^\/([^/]+\/[^/]+)\/pull\/(\d+)(?:\/.*)?$/.exec(path);
-  if (gh && Number(gh[2]) > 0) return mk("github", gh[1]!, Number(gh[2]), `/pull/${Number(gh[2])}`);
+  if (gh && Number(gh[2]) > 0)
+    return toTarget("github", gh[1]!, Number(gh[2]), `/pull/${Number(gh[2])}`);
   const gl = /^\/(.+?)\/-\/merge_requests\/(\d+)(?:\/.*)?$/.exec(path);
   const repo = gl?.[1]?.replace(/^\/+|\/+$/g, "") ?? "";
   return gl && Number(gl[2]) > 0 && repo.split("/").filter(Boolean).length >= 2
-    ? mk("gitlab", repo, Number(gl[2]), `/-/merge_requests/${Number(gl[2])}`)
+    ? toTarget("gitlab", repo, Number(gl[2]), `/-/merge_requests/${Number(gl[2])}`)
     : null;
 };
 
@@ -203,20 +204,22 @@ const tailText = (raw: string, lines: number): string =>
 
 const toComment = (
   prefix: string,
-  n: typeof RawNote.Type,
+  note: typeof RawNote.Type,
   idx: number,
   fallbackBody = "",
 ): PrCommentItem => {
-  const actor = n.author ?? n.user;
-  const line = n.line ?? n.original_line ?? undefined;
-  const url = n.url ?? n.html_url ?? undefined;
+  const actor = note.author ?? note.user;
+  const line = note.line ?? note.original_line ?? undefined;
+  const url = note.url ?? note.html_url ?? undefined;
   return {
-    id: `${prefix}:${n.id ?? idx}`,
+    id: `${prefix}:${note.id ?? idx}`,
     author: actor?.login?.trim() || actor?.username?.trim() || actor?.name?.trim() || "unknown",
-    body: cleanCommentBody(n.body ?? "") || fallbackBody,
-    createdAt: n.createdAt ?? n.submittedAt ?? n.created_at ?? "",
-    ...omitUndefined({ path: n.path || undefined, line, url: url || undefined }),
-    ...(typeof n.resolved === "boolean" ? { resolved: n.resolved } : {}),
+    body: cleanCommentBody(note.body ?? "") || fallbackBody,
+    createdAt: note.createdAt ?? note.submittedAt ?? note.created_at ?? "",
+    ...(note.path ? { path: note.path } : {}),
+    ...(line !== undefined ? { line } : {}),
+    ...(url ? { url } : {}),
+    ...(typeof note.resolved === "boolean" ? { resolved: note.resolved } : {}),
   };
 };
 
@@ -234,15 +237,12 @@ const runCliJson = <A>(
   label: string,
 ): Effect.Effect<A, PrPollingError> =>
   runCli(runner, target, argv).pipe(
-    Effect.flatMap((res) => {
-      if (res.exitCode !== 0) {
-        const d = commandFailure(res, `${label} failed`);
-        const reason = /not found|no pull requests found|no merge requests found|HTTP 404/i.test(d)
-          ? "not-found"
-          : "command-failed";
-        return fail(reason, d);
+    Effect.flatMap((result) => {
+      if (result.exitCode !== 0) {
+        const detail = commandFailure(result, `${label} failed`);
+        return fail(NOT_FOUND_OUTPUT.test(detail) ? "not-found" : "command-failed", detail);
       }
-      return Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(res.stdout).pipe(
+      return Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(result.stdout).pipe(
         Effect.catch((e) => fail("command-failed", `Invalid ${label}: ${String(e)}`)),
       );
     }),
@@ -276,11 +276,9 @@ const fetchGithubSnapshot = (
       return {
         name: item.name?.trim() || item.context?.trim() || "check",
         status: toCheckStatus(tok, item.status?.trim().toUpperCase() === "COMPLETED"),
-        ...omitUndefined({
-          conclusion: tok || undefined,
-          detailsUrl: detailsUrl || undefined,
-          runId: runId || undefined,
-        }),
+        ...(tok ? { conclusion: tok } : {}),
+        ...(detailsUrl ? { detailsUrl } : {}),
+        ...(runId ? { runId } : {}),
       };
     });
     const comments = [
@@ -385,25 +383,25 @@ export const fetchCiLogs = (
     const cache = new Map<string, string>();
     let fallback: string | null = null;
     const checksOut: Array<PrCiLogsResult["checks"][number]> = [];
-    const gl = target.forge === "gitlab";
+    const isGitlab = target.forge === "gitlab";
     for (const item of selected) {
       let log = item.runId ? cache.get(item.runId) : undefined;
       if (log === undefined && item.runId) {
-        const argv = gl
+        const argv = isGitlab
           ? ["glab", "ci", "trace", item.runId, "-R", target.repo]
           : ["gh", "run", "view", item.runId, "-R", target.repo, "--log-failed"];
-        const res = yield* runCli(runner, target, argv);
-        if (res.exitCode === 0 && res.stdout.trim())
-          cache.set(item.runId, (log = tailText(res.stdout, tail)));
+        const result = yield* runCli(runner, target, argv);
+        if (result.exitCode === 0 && result.stdout.trim())
+          cache.set(item.runId, (log = tailText(result.stdout, tail)));
       }
       if (log === undefined) {
         if (fallback === null) {
-          const argv = gl
+          const argv = isGitlab
             ? ["glab", "ci", "status", "-R", target.repo]
             : ["gh", "pr", "checks", String(target.number), "-R", target.repo];
-          const res = yield* runCli(runner, target, argv);
+          const result = yield* runCli(runner, target, argv);
           fallback = tailText(
-            res.stdout.trim() || res.stderr.trim() || "No CI log output available.",
+            result.stdout.trim() || result.stderr.trim() || "No CI log output available.",
             tail,
           );
         }
@@ -435,8 +433,10 @@ export const rerunFailedChecks = (
     if (selected.length === 0) return out([], "No failed checks found to rerun.");
     const runOrFail = (argv: ReadonlyArray<string>, label: string) =>
       runCli(runner, target, argv).pipe(
-        Effect.flatMap((res) =>
-          res.exitCode === 0 ? Effect.void : fail("command-failed", commandFailure(res, label)),
+        Effect.flatMap((result) =>
+          result.exitCode === 0
+            ? Effect.void
+            : fail("command-failed", commandFailure(result, label)),
         ),
       );
     if (target.forge === "gitlab") {

@@ -67,5 +67,3 @@ export const makeForgeAccountStore = (db: Database) => ({
     db.query("DELETE FROM git_forge_accounts WHERE forge = ?").run(forge);
   },
 });
-
-export type ForgeAccountStore = ReturnType<typeof makeForgeAccountStore>;

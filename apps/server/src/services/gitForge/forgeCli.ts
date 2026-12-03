@@ -2,7 +2,7 @@ import type { ForgeKind } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import type { CommandRunner } from "./processRunner.ts";
 
-export interface CliLogin {
+interface CliLogin {
   readonly host: string;
   readonly username: string | null;
 }

@@ -41,7 +41,7 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
   return canceled;
 };
 
-export interface AgentOwnedWork {
+interface AgentOwnedWork {
   readonly childThreadIds: ReadonlyArray<ThreadId>;
   readonly delegationIds: ReadonlyArray<AgentDelegationId>;
   readonly scheduledTaskIds: ReadonlyArray<ScheduledTaskId>;

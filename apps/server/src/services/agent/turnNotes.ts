@@ -10,7 +10,7 @@ import {
   toShownItems,
 } from "./turnContextItems.ts";
 
-export interface TurnNotes {
+interface TurnNotes {
   /** For a session that resumes with its history: only what it has not seen. */
   readonly resumed: ReadonlyArray<string>;
   /** For a session that has no history. */

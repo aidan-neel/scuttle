@@ -39,7 +39,7 @@ import {
   updateDelegationRow,
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 
 export const DEFAULT_ASK_PARENT_TIMEOUT_MS = 300_000;
 
@@ -153,14 +153,10 @@ export const makeAgentBounceOps = (deps: {
       waiter?.question.parentThreadId ??
       options.fallbackParentThreadId;
     if (parentThreadId) removeFromQueue(parentThreadId, questionId);
-    if (!persisted) {
-      if (!waiter) return null;
-      const fallback = applyQuestionPatch(waiter.question, patch);
-      resolveWaiter(questionId, fallback);
-      return fallback;
-    }
-    resolveWaiter(questionId, persisted);
-    return persisted;
+
+    const settled = persisted ?? (waiter ? applyQuestionPatch(waiter.question, patch) : null);
+    if (settled) resolveWaiter(questionId, settled);
+    return settled;
   };
 
   const settleParentTurnQuestion = (
@@ -248,10 +244,7 @@ export const makeAgentBounceOps = (deps: {
       ? readDelegationById(db, agentId, delegationId)
       : readDelegationByDelegationId(db, delegationId);
     if (!delegation) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
-      });
+      return yield* notFound("Delegation", delegationId);
     }
     return delegation;
   });

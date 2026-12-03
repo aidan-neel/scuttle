@@ -1,20 +1,18 @@
-export class CronParseError extends Error {
+class CronParseError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "CronParseError";
   }
 }
 
-export interface CronField {
+interface CronField {
   readonly values: ReadonlyArray<number>;
   readonly valueSet: ReadonlySet<number>;
   readonly isWildcard: boolean;
-  readonly raw: string;
 }
 
-export interface ParsedCronExpression {
+interface ParsedCronExpression {
   readonly source: string;
-  readonly preset?: string;
   readonly minute: CronField;
   readonly hour: CronField;
   readonly dayOfMonth: CronField;
@@ -22,7 +20,7 @@ export interface ParsedCronExpression {
   readonly dayOfWeek: CronField;
 }
 
-export interface ComputeNextCronRunOptions {
+interface ComputeNextCronRunOptions {
   readonly exactTiming?: boolean;
   readonly seedKey?: string;
   readonly timezone?: string;
@@ -49,16 +47,6 @@ const FIELD_SPECS: readonly [FieldSpec, FieldSpec, FieldSpec, FieldSpec, FieldSp
   { name: "month", min: 1, max: 12 },
   { name: "day-of-week", min: 0, max: 7, normalize: (v) => (v === 7 ? 0 : v) },
 ];
-
-const WEEKDAY_NAMES = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-] as const;
 
 const parseStrictInt = (raw: string): number | null => {
   if (!/^\d+$/.test(raw)) return null;
@@ -151,7 +139,6 @@ const parseField = (raw: string, spec: FieldSpec): CronField => {
     values: sorted,
     valueSet: new Set(sorted),
     isWildcard: raw === "*",
-    raw,
   };
 };
 
@@ -162,7 +149,6 @@ export const parseCronExpression = (expr: string): ParsedCronExpression => {
   }
 
   let expanded = trimmed;
-  let preset: string | undefined;
   if (trimmed.startsWith("@")) {
     const lower = trimmed.toLowerCase();
     const mapped = PRESETS[lower];
@@ -172,7 +158,6 @@ export const parseCronExpression = (expr: string): ParsedCronExpression => {
       );
     }
     expanded = mapped;
-    preset = lower;
   }
 
   const fields = expanded.split(/\s+/);
@@ -184,7 +169,6 @@ export const parseCronExpression = (expr: string): ParsedCronExpression => {
 
   return {
     source: trimmed,
-    ...(preset ? { preset } : {}),
     minute: parseField(fields[0]!, FIELD_SPECS[0]),
     hour: parseField(fields[1]!, FIELD_SPECS[1]),
     dayOfMonth: parseField(fields[2]!, FIELD_SPECS[2]),
@@ -400,68 +384,4 @@ export const computeNextCronRun = (
       : computeNextZoned(parsed, startMs, maxMs, timezone);
 
   return new Date(matchMs + computeJitterMs(expr, opts));
-};
-
-const pad2 = (n: number): string => String(n).padStart(2, "0");
-
-const formatWeekdays = (values: ReadonlyArray<number>): string =>
-  values.map((d) => WEEKDAY_NAMES[d] ?? String(d)).join(", ");
-
-export const describeCronExpression = (expr: string): string => {
-  const parsed = parseCronExpression(expr);
-  const minRaw = parsed.minute.raw;
-  const hourRaw = parsed.hour.raw;
-  const domRaw = parsed.dayOfMonth.raw;
-  const monRaw = parsed.month.raw;
-  const dowRaw = parsed.dayOfWeek.raw;
-
-  if (minRaw === "*" && hourRaw === "*" && domRaw === "*" && monRaw === "*" && dowRaw === "*") {
-    return "Every minute";
-  }
-  if (
-    /^\*\/\d+$/.test(minRaw) &&
-    hourRaw === "*" &&
-    domRaw === "*" &&
-    monRaw === "*" &&
-    dowRaw === "*"
-  ) {
-    const step = minRaw.slice(2);
-    return step === "1" ? "Every minute" : `Every ${step} minutes`;
-  }
-  if (
-    minRaw === "0" &&
-    /^\*\/\d+$/.test(hourRaw) &&
-    domRaw === "*" &&
-    monRaw === "*" &&
-    dowRaw === "*"
-  ) {
-    const step = hourRaw.slice(2);
-    return step === "1" ? "Every hour" : `Every ${step} hours`;
-  }
-  if (minRaw === "0" && hourRaw === "*" && domRaw === "*" && monRaw === "*" && dowRaw === "*") {
-    return "Every hour";
-  }
-
-  if (parsed.minute.values.length === 1 && parsed.hour.values.length === 1) {
-    const time = `${pad2(parsed.hour.values[0]!)}:${pad2(parsed.minute.values[0]!)}`;
-    if (domRaw === "*" && monRaw === "*" && dowRaw === "*") {
-      return `Every day at ${time}`;
-    }
-    if (domRaw === "*" && monRaw === "*" && !parsed.dayOfWeek.isWildcard) {
-      return `Every ${formatWeekdays(parsed.dayOfWeek.values)} at ${time}`;
-    }
-    if (!parsed.dayOfMonth.isWildcard && monRaw === "*" && dowRaw === "*") {
-      return `Monthly on day ${parsed.dayOfMonth.values.join(", ")} at ${time}`;
-    }
-  }
-
-  const parts = [
-    `minute ${minRaw}`,
-    `hour ${hourRaw}`,
-    domRaw === "*" ? null : `day ${domRaw}`,
-    monRaw === "*" ? null : `month ${monRaw}`,
-    dowRaw === "*" ? null : `weekday ${formatWeekdays(parsed.dayOfWeek.values)}`,
-  ].filter((part): part is string => part !== null);
-
-  return `Cron (${parts.join(", ")})`;
 };

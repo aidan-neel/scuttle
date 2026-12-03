@@ -13,7 +13,7 @@ import {
   updateDelegationRow,
 } from "./agentWorkStore.ts";
 import type { WorkerSlots } from "./agentWorkerSlots.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 
 const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
 
@@ -33,7 +33,7 @@ export const reopenDelegationRow = (db: Database, delegation: AgentDelegation): 
   return { ...rest, status: "running" };
 };
 
-export const isFollowUpTurn = (delegation: AgentDelegation, turn: ThreadTurn): boolean =>
+const isFollowUpTurn = (delegation: AgentDelegation, turn: ThreadTurn): boolean =>
   REOPENABLE.has(delegation.status) &&
   delegation.completedAt !== undefined &&
   turn.startedAt > delegation.completedAt;
@@ -59,11 +59,7 @@ export const makeDelegationFollowUpOps = (deps: {
     message: string,
   ) {
     const delegation = readDelegationByDelegationId(db, delegationId);
-    if (!delegation)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
-      });
+    if (!delegation) return yield* notFound("Delegation", delegationId);
     if (delegation.status === "canceled")
       return yield* new AgentServiceError({
         reason: "rejected",

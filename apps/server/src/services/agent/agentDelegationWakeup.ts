@@ -23,7 +23,7 @@ import {
   oweWakeup,
 } from "./owedWakeupStore.ts";
 
-export const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
+const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
 // While other workers run, a longer wait lets results that land close together share one wakeup.
 const PARTIAL_DEBOUNCE_FACTOR = 12;
 

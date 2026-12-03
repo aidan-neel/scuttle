@@ -7,7 +7,7 @@ export interface CommandResult {
   readonly timedOut: boolean;
 }
 
-export interface CommandOptions {
+interface CommandOptions {
   readonly cwd?: string;
   readonly timeoutMs?: number;
 }

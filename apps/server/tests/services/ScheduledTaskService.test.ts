@@ -22,11 +22,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import {
-  computeNextCronRun,
-  describeCronExpression,
-  parseCronExpression,
-} from "../../src/services/schedule/cronParser.ts";
+import { computeNextCronRun, parseCronExpression } from "../../src/services/schedule/cronParser.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
 
 const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
@@ -270,18 +266,6 @@ describe("cronParser", () => {
       timezone: "America/New_York",
     });
     expect(ny.toISOString()).toBe("2026-06-01T13:00:00.000Z");
-  });
-
-  it("produces clean human descriptions", () => {
-    const cases: ReadonlyArray<readonly [string, string]> = [
-      ["@hourly", "Every hour"],
-      ["@daily", "Every day at 00:00"],
-      ["@weekly", "Every Sunday at 00:00"],
-      ["@monthly", "Monthly on day 1 at 00:00"],
-      ["*/10 * * * *", "Every 10 minutes"],
-      ["30 14 * * 1-5", "Every Monday, Tuesday, Wednesday, Thursday, Friday at 14:30"],
-    ];
-    for (const [expr, expected] of cases) expect(describeCronExpression(expr)).toBe(expected);
   });
 });
 

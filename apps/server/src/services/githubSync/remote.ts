@@ -3,7 +3,7 @@ import { describeRemote, type KnownForgeHosts } from "../gitForge/gitParse.ts";
 import { type CommandRunner, runCommand } from "../gitForge/processRunner.ts";
 import type { RepoKey } from "./linkStore.ts";
 
-export type RemoteResolution =
+type RemoteResolution =
   | { readonly kind: "github"; readonly repo: RepoKey }
   | { readonly kind: "not-github"; readonly reason: "not-a-repo" | "no-remote" | "other-forge" };
 

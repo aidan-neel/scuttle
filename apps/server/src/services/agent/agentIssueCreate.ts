@@ -20,7 +20,7 @@ import {
 } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
-export type NewIssue =
+type NewIssue =
   | { readonly kind: "rejected"; readonly error: AgentServiceError }
   | {
       readonly kind: "inserted";

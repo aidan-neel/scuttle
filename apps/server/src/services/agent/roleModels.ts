@@ -10,9 +10,9 @@ import {
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import type { RoleModelLine } from "./workerBrief.ts";
 
-export type RoleModelSource = Exclude<ModelTierSource, "inherit"> | "agent-profile";
+type RoleModelSource = Exclude<ModelTierSource, "inherit"> | "agent-profile";
 
-export interface RoleModel {
+interface RoleModel {
   readonly model: ModelSelection;
   readonly source: RoleModelSource;
 }

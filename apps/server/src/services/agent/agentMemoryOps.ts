@@ -13,7 +13,7 @@ import {
   updateMemoryRow,
 } from "./agentStore.ts";
 import { recordMemoryAccess } from "./agentMemoryStore.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 
 export const makeAgentMemoryOps = (deps: {
   readonly db: Database;
@@ -90,10 +90,7 @@ export const makeAgentMemoryOps = (deps: {
     yield* requireAgent(agentId);
     const existing = readMemoryById(db, agentId, memoryId);
     if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Memory "${memoryId}" was not found.`,
-      });
+      return yield* notFound("Memory", memoryId);
     }
     const updated: AgentMemory = {
       ...existing,
@@ -115,10 +112,7 @@ export const makeAgentMemoryOps = (deps: {
     yield* requireAgent(agentId);
     const existing = readMemoryById(db, agentId, memoryId);
     if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Memory "${memoryId}" was not found.`,
-      });
+      return yield* notFound("Memory", memoryId);
     }
     deleteMemoryRow(db, agentId, memoryId);
     eventBus.publishSync({ kind: "agent.memory.deleted", agentId, memoryId });

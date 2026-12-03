@@ -9,7 +9,7 @@ import { detectCli } from "../gitForge/forgeCli.ts";
 import type { FetchFn } from "../gitForge/forgeHttp.ts";
 import type { KnownForgeHosts } from "../gitForge/gitParse.ts";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
-import { forgeCall } from "../gitForge/pullRequests.ts";
+import { forgeCall, forgeRepoPath } from "../gitForge/pullRequests.ts";
 import { chooseTransport } from "../gitForge/repoOps.ts";
 import { insertIssue, listIssues, readIssueByKey, updateIssueRow } from "./agentWorkStore.ts";
 import { formatIssueLink } from "./agentLinks.ts";
@@ -30,9 +30,6 @@ interface ParsedRemoteIssue {
   readonly labels: ReadonlyArray<string>;
   readonly externalUrl: string;
 }
-
-const repoPath = (owner: string, repo: string): string =>
-  `projects/${encodeURIComponent(`${owner}/${repo}`)}`;
 
 export const syncForgeIssuesForAgent = Effect.fn("AgentService.syncForgeIssues")(function* (deps: {
   readonly db: Database;
@@ -95,7 +92,7 @@ export const syncForgeIssuesForAgent = Effect.fn("AgentService.syncForgeIssues")
     });
   }
 
-  const base = repoPath(remote.owner, remote.repo);
+  const base = forgeRepoPath("gitlab", remote.owner, remote.repo);
   const items: ParsedRemoteIssue[] = [];
 
   const payload = yield* forgeCall(

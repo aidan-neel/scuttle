@@ -9,7 +9,7 @@ import type {
 import type * as ProviderService from "../ProviderService.ts";
 import { AgentServiceError } from "./errors.ts";
 
-export interface SeatFailure {
+interface SeatFailure {
   readonly seat: string;
   readonly message: string;
 }

@@ -1,15 +1,13 @@
 import type { AgentIssue } from "@scuttle/contracts";
+import { sameLabels } from "../agent/agentIssueGithub.ts";
 import type { LinkRecord } from "./linkStore.ts";
 import type { RemoteIssue } from "./githubApi.ts";
 
-export interface MergeResult {
+interface MergeResult {
   readonly issue: AgentIssue;
   readonly link: LinkRecord;
   readonly visibleChange: boolean;
 }
-
-const sameLabels = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  a.length === b.length && a.every((label, index) => label === b[index]);
 
 const closedStateFor = (reason: string | null): "done" | "canceled" =>
   reason === "not_planned" || reason === "duplicate" ? "canceled" : "done";

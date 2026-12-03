@@ -1,9 +1,7 @@
 import type {
   Agent,
   AgentCheckIn,
-  AgentDelegation,
   AgentDelegationKind,
-  AgentDelegationQuestion,
   AgentIssue,
   AgentMemory,
   ModelSelection,
@@ -17,7 +15,6 @@ import {
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
-import { formatDelegationMention } from "./agentWorkStore.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 
 const FALLBACK_SELECTION: ModelSelection = {
@@ -176,35 +173,6 @@ export const buildDelegationBrief = (input: {
   }
 
   return sections.join("\n");
-};
-
-export const buildParentQuestionPrompt = (input: {
-  readonly agent: Agent;
-  readonly delegation: AgentDelegation | null;
-  readonly question: AgentDelegationQuestion;
-}): string => {
-  const { delegation, question } = input;
-  const header = delegation
-    ? `Worker question from ${formatDelegationMention(delegation)} (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
-    : `Worker question (delegation \`${question.delegationId}\`, bounce ${question.bounceNumber}):`;
-  const lines = [
-    header,
-    `Kind: \`${question.kind}\` (question \`${question.id}\`)`,
-    "",
-    "Question:",
-    question.question,
-  ];
-  if (question.attempted) {
-    lines.push("", "What the worker already attempted:", question.attempted);
-  }
-  if (question.context) {
-    lines.push("", "Additional context:", question.context);
-  }
-  lines.push(
-    "",
-    "Reply directly in this message with the concrete answer, decision, or fix guidance, or tell the worker to stop cleanly. Do not call `POST .../cancel` from inside this reply turn; your response goes straight back to the waiting worker so it can resume.",
-  );
-  return lines.join("\n");
 };
 
 export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string): string => {

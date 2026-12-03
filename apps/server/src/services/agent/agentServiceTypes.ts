@@ -61,7 +61,7 @@ export interface DelegateSeatsInput extends Omit<
   readonly seats: ReadonlyArray<Seat>;
 }
 
-export interface AgentServiceShape {
+interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
   readonly getDetail: (agentId: AgentId) => Effect.Effect<AgentDetail, AgentServiceError>;
   readonly create: (input: CreateAgentInput) => Effect.Effect<Agent, AgentServiceError>;

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { AgentDelegationQuestionId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { makeAgentBounceDispatcher } from "../../src/services/agent/agentBounceDispatcher.ts";
-import { insertQuestion } from "../../src/services/agent/agentQuestionStore.ts";
+import { insertThreadQuestion } from "../../src/services/agent/agentWorkStore.ts";
 import { AgentServiceError } from "../../src/services/agent/errors.ts";
 import { type CrewHarness, makeCrewHarness } from "../support/crewHarness.ts";
 
@@ -25,7 +25,7 @@ describe("a worker's question that finds its parent busy", () => {
   const makeBusyPump = async () => {
     const worker = await crew.delegate("One");
     const id = AgentDelegationQuestionId.make("question");
-    insertQuestion(crew.db, {
+    insertThreadQuestion(crew.db, {
       id,
       delegationId: worker.id,
       agentId: crew.agent.id,

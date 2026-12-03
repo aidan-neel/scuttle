@@ -26,7 +26,7 @@ const countHits = (tokens: ReadonlyArray<string>, memory: AgentMemory): number =
   ).length;
 };
 
-export interface MemoryQuery {
+interface MemoryQuery {
   readonly agentId: string;
   readonly message: string;
   readonly excludedIds: ReadonlyArray<string>;

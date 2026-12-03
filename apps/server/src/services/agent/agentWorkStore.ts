@@ -379,7 +379,7 @@ export const hasActiveDelegations = (db: Database, parentThreadId: string): bool
     parentThreadId,
   );
 
-export type ResultOwner = { readonly agentId: string } | { readonly parentThreadId: string };
+type ResultOwner = { readonly agentId: string } | { readonly parentThreadId: string };
 
 const hasDueResult = (db: Database, owner: ResultOwner, condition: string): boolean => {
   const [scope, id] =

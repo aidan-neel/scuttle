@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { AgentIssue, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
 import { findStoredAttachment } from "../AttachmentService.ts";
 
-export type ResolvedIssueAttachments =
+type ResolvedIssueAttachments =
   | { readonly kind: "ok"; readonly attachments: ReadonlyArray<UploadedAttachment> }
   | { readonly kind: "invalid"; readonly detail: string };
 

@@ -57,7 +57,7 @@ export const saveAutomaticIssueUpdate = (
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
-export interface SettledPr {
+interface SettledPr {
   readonly url?: string | undefined;
   readonly number?: number | undefined;
 }

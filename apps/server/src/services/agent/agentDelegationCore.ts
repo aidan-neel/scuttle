@@ -42,7 +42,7 @@ import {
   readIssueById,
 } from "./agentWorkStore.ts";
 import type { WorkerSlot, WorkerSlots } from "./agentWorkerSlots.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 import { listRoleModels } from "./roleModels.ts";
 import { modelStackSection } from "./workerBrief.ts";
 
@@ -120,11 +120,7 @@ export const makeAgentDelegationCore = (deps: {
     let linkedIssue: AgentIssue | null = null;
     if (input.issueId && input.agent) {
       linkedIssue = readIssueById(db, input.agent.id, input.issueId);
-      if (!linkedIssue)
-        return yield* new AgentServiceError({
-          reason: "not-found",
-          detail: `Issue "${input.issueId}" was not found.`,
-        });
+      if (!linkedIssue) return yield* notFound("Issue", input.issueId);
     }
     const policy = makeDelegationPolicy(db, input);
     const snapshots = input.modelSelection ? [] : policy.rank(yield* providers.listSnapshots());
@@ -143,10 +139,7 @@ export const makeAgentDelegationCore = (deps: {
       }),
     });
     if ("missingProviderId" in resolved) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Provider "${resolved.missingProviderId}" was not found.`,
-      });
+      return yield* notFound("Provider", resolved.missingProviderId);
     }
     const agyBlocked = policy.check(resolved);
     if (agyBlocked !== null)

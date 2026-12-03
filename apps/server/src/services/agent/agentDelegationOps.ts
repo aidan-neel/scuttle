@@ -47,7 +47,7 @@ import {
   updateDelegationRow,
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 
 export const makeAgentDelegationOps = (deps: {
   readonly db: Database;
@@ -206,11 +206,7 @@ export const makeAgentDelegationOps = (deps: {
     caller?: DelegationCaller,
   ) {
     const parentThread = readThreadById(db, parentThreadId);
-    if (!parentThread)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Thread "${parentThreadId}" was not found.`,
-      });
+    if (!parentThread) return yield* notFound("Thread", parentThreadId);
     const project = yield* getProject(parentThread.projectId);
     return {
       ...input,
@@ -313,11 +309,7 @@ export const makeAgentDelegationOps = (deps: {
     reason?: string,
   ) {
     const existing = readDelegationByDelegationId(db, delegationId);
-    if (!existing)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
-      });
+    if (!existing) return yield* notFound("Delegation", delegationId);
     return yield* cancelExisting(existing, reason);
   });
 
@@ -327,11 +319,7 @@ export const makeAgentDelegationOps = (deps: {
   ) {
     yield* requireAgent(agentId);
     const existing = readDelegationById(db, agentId, delegationId);
-    if (!existing)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
-      });
+    if (!existing) return yield* notFound("Delegation", delegationId);
     return yield* cancelExisting(existing);
   });
 
@@ -342,11 +330,7 @@ export const makeAgentDelegationOps = (deps: {
   ) {
     const agent = yield* requireAgent(agentId);
     const issue = readIssueById(db, agent.id, issueId);
-    if (!issue)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Issue "${issueId}" was not found.`,
-      });
+    if (!issue) return yield* notFound("Issue", issueId);
     if ((input?.mode ?? "pr") === "agent") {
       const runner = input?.agentId ? yield* requireAgent(input.agentId) : agent;
       if (runner.projectId !== agent.projectId)
