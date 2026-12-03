@@ -24,6 +24,7 @@ const workDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bench
 
 const seedDir = NodePath.join(workDir, "seed");
 seedDataDir(seedDir, turns);
+console.error(`seeded ${turns} turns`);
 const dbBytes = NodeFS.statSync(NodePath.join(seedDir, "state.sqlite")).size;
 
 const startServer = async (side: (typeof sides)[number]) => {
@@ -179,7 +180,11 @@ const round = async (server: Server, index: number) => {
 const loads = new Map<string, number[]>();
 const servers: Server[] = [];
 try {
-  for (const side of sides) servers.push(await startServer(side));
+  for (const side of sides) {
+    const start = performance.now();
+    servers.push(await startServer(side));
+    console.error(`${side.name} ready after ${((performance.now() - start) / 1000).toFixed(1)} s`);
+  }
   for (let index = 0; index < rounds; index++) {
     for (const server of servers) {
       const startLoad = NodeOS.loadavg()[0]!;

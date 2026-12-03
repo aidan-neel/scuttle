@@ -39,6 +39,9 @@ export const seedDataDir = (dataDir: string, turns: number): void => {
     `INSERT INTO turns (id, thread_id, seq, user_message, assistant_message, status, started_at,
        model_selection_json) VALUES (?, 'filler', ?, ?, ?, 'completed', ?, '{}')`,
   );
+  // The server indexes turns for search at startup with a probe per turn that scans the index,
+  // so a seeded index makes startup quadratic. An empty one is filled in a single pass.
+  db.run("DROP TRIGGER trg_turns_fts_ai");
   db.transaction(() => {
     for (let i = 0; i < turns; i++) {
       const stray = random(20) ? "" : ` see ${crypto.randomUUID()} `;
