@@ -110,26 +110,26 @@ function ThreadPage() {
   const unavailable = removed ? "This thread was removed." : loadError;
   if (unavailable !== null) return <UnavailablePage message={unavailable} />;
 
-  const ready = detail !== undefined && !crew.pending;
+  // Skullet re-measures everything inside a loaded <Skeleton> after each change, which costs more
+  // than rendering a long conversation, so only the placeholder goes in one.
+  if (detail !== undefined && !crew.pending) {
+    return <ThreadView detail={detail} crewDelegation={crew.delegation} />;
+  }
 
   return (
-    <Skeleton loading={!ready} label="Loading thread" className="skullet-fill">
-      {ready && detail ? (
-        <ThreadView detail={detail} crewDelegation={crew.delegation} />
-      ) : (
-        <ConversationPageSkeleton
-          showBreadcrumb
-          footer={
-            threadSummary !== undefined
-              ? {
-                  runtime: threadSummary.runtime,
-                  branch: threadSummary.branch,
-                  modelLabel: threadSummary.modelSelection.model,
-                }
-              : undefined
-          }
-        />
-      )}
+    <Skeleton loading label="Loading thread" className="skullet-fill">
+      <ConversationPageSkeleton
+        showBreadcrumb
+        footer={
+          threadSummary !== undefined
+            ? {
+                runtime: threadSummary.runtime,
+                branch: threadSummary.branch,
+                modelLabel: threadSummary.modelSelection.model,
+              }
+            : undefined
+        }
+      />
     </Skeleton>
   );
 }

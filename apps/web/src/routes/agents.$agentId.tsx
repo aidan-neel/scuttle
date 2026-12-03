@@ -103,10 +103,10 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     );
   }
 
-  const isLoading = agent === undefined || work === undefined || detail === undefined;
-  return (
-    <Skeleton loading={isLoading} label="Loading agent" className="skullet-fill">
-      {isLoading ? (
+  // Only the placeholder goes in a <Skeleton>: see ThreadPage for why.
+  if (agent === undefined || work === undefined || detail === undefined) {
+    return (
+      <Skeleton loading label="Loading agent" className="skullet-fill">
         <ConversationPageSkeleton
           showBreadcrumb={false}
           header={
@@ -120,54 +120,52 @@ function AgentView({ agentId }: { readonly agentId: string }) {
               : undefined
           }
         />
-      ) : (
-        <>
-          <ThreadPanels
-            thread={detail.thread}
-            turns={detail.turns}
-            headerMenu={
-              <AgentHeaderMenu
-                agent={agent}
-                primaryThread={detail.thread}
-                delegations={work.delegations}
-                handlers={{
-                  onOpenProfile: () => setProfileOpen(true),
-                  onRequestRemove: () => setConfirmRemove(true),
-                }}
-              />
-            }
-            onSendToThread={async (prompt) => {
-              await sendAgentTurn(agent.id, {
-                prompt,
-                modelSelection: detail.thread.modelSelection,
-              });
-            }}
-          >
-            <AgentConversation
-              agent={agent}
-              detail={detail}
-              onViewAgent={() => setProfileOpen(true)}
-            />
-          </ThreadPanels>
-          <AgentProfileDialog
+      </Skeleton>
+    );
+  }
+
+  return (
+    <>
+      <ThreadPanels
+        thread={detail.thread}
+        turns={detail.turns}
+        headerMenu={
+          <AgentHeaderMenu
             agent={agent}
-            open={profileOpen}
-            onOpenChange={setProfileOpen}
-            onRequestRemove={() => setConfirmRemove(true)}
-          />
-          <ConfirmDialog
-            open={confirmRemove}
-            onOpenChange={setConfirmRemove}
-            title={`Remove ${agent.name}?`}
-            description={REMOVE_AGENT_DESCRIPTION}
-            confirmLabel="Remove agent"
-            onConfirm={async () => {
-              await deleteAgent(agent.id);
-              void navigate({ to: "/" });
+            primaryThread={detail.thread}
+            delegations={work.delegations}
+            handlers={{
+              onOpenProfile: () => setProfileOpen(true),
+              onRequestRemove: () => setConfirmRemove(true),
             }}
           />
-        </>
-      )}
-    </Skeleton>
+        }
+        onSendToThread={async (prompt) => {
+          await sendAgentTurn(agent.id, {
+            prompt,
+            modelSelection: detail.thread.modelSelection,
+          });
+        }}
+      >
+        <AgentConversation agent={agent} detail={detail} onViewAgent={() => setProfileOpen(true)} />
+      </ThreadPanels>
+      <AgentProfileDialog
+        agent={agent}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        onRequestRemove={() => setConfirmRemove(true)}
+      />
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title={`Remove ${agent.name}?`}
+        description={REMOVE_AGENT_DESCRIPTION}
+        confirmLabel="Remove agent"
+        onConfirm={async () => {
+          await deleteAgent(agent.id);
+          void navigate({ to: "/" });
+        }}
+      />
+    </>
   );
 }
