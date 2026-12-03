@@ -11,6 +11,7 @@ import {
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
 } from "@/lib/turnNotifications.ts";
+import { formatShortcut, shortcutKeys } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -25,11 +26,9 @@ import {
 } from "./preferences.ts";
 import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
-const MOD = IS_MAC ? "⌘" : "Ctrl";
-
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
   { value: "enter", label: "Enter sends" },
-  { value: "mod-enter", label: `${MOD}+Enter sends` },
+  { value: "mod-enter", label: `${formatShortcut(IS_MAC, ["mod"], "Enter")} sends` },
 ];
 
 const ACTIVE_DISPATCH_OPTIONS: ReadonlyArray<PickerOption<ActiveTurnDispatch>> = [
@@ -108,7 +107,9 @@ export function GeneralSection() {
         <PickerRow
           title="Enter behavior"
           description={
-            enterBehavior === "enter" ? "Shift+Enter for new line." : "Enter for new line."
+            enterBehavior === "enter"
+              ? `${formatShortcut(IS_MAC, ["shift"], "Enter")} for new line.`
+              : "Enter for new line."
           }
           value={enterBehavior}
           options={ENTER_OPTIONS}
@@ -116,7 +117,7 @@ export function GeneralSection() {
         />
         <PickerRow
           title="While a turn is running"
-          description={activeTurnDispatch === "steer" ? "Alt+Enter queues." : "Alt+Enter steers."}
+          description={`${formatShortcut(IS_MAC, ["alt"], "Enter")} ${activeTurnDispatch === "steer" ? "queues" : "steers"}.`}
           value={activeTurnDispatch}
           options={ACTIVE_DISPATCH_OPTIONS}
           onValueChange={(value) => writePreference("activeTurnDispatch", value)}
@@ -309,22 +310,22 @@ function ShortcutGroup({
 
 export function ShortcutsSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
-  const send = enterBehavior === "enter" ? ["Enter"] : [MOD, "Enter"];
-  const newline = enterBehavior === "enter" ? ["Shift", "Enter"] : ["Enter"];
+  const send = shortcutKeys(IS_MAC, enterBehavior === "enter" ? [] : ["mod"], "Enter");
+  const newline = shortcutKeys(IS_MAC, enterBehavior === "enter" ? ["shift"] : [], "Enter");
   return (
     <>
       <ShortcutGroup
         title="Anywhere"
         shortcuts={[
           { action: "Focus composer", keys: ["/"] },
-          { action: "Search threads and projects", keys: [MOD, "K"] },
-          { action: "Toggle sidebar", keys: [MOD, "B"] },
-          { action: "New thread", keys: [MOD, "Shift", "N"] },
-          { action: "Open or close settings", keys: [MOD, ","] },
-          { action: "Next open tab", keys: ["Ctrl", "Tab"] },
-          { action: "Previous open tab", keys: ["Ctrl", "Shift", "Tab"] },
-          { action: "Cycle tabs", keys: ["Alt", "[", "]"] },
-          { action: "Close active tab", keys: ["Alt", "W"] },
+          { action: "Search threads and projects", keys: shortcutKeys(IS_MAC, ["mod"], "K") },
+          { action: "Toggle sidebar", keys: shortcutKeys(IS_MAC, ["mod"], "B") },
+          { action: "New thread", keys: shortcutKeys(IS_MAC, ["mod", "shift"], "N") },
+          { action: "Open or close settings", keys: shortcutKeys(IS_MAC, ["mod"], ",") },
+          { action: "Next open tab", keys: shortcutKeys(IS_MAC, ["ctrl"], "Tab") },
+          { action: "Previous open tab", keys: shortcutKeys(IS_MAC, ["ctrl", "shift"], "Tab") },
+          { action: "Cycle tabs", keys: shortcutKeys(IS_MAC, ["alt"], "[", "]") },
+          { action: "Close active tab", keys: shortcutKeys(IS_MAC, ["alt"], "W") },
         ]}
       />
       <ShortcutGroup
@@ -337,7 +338,7 @@ export function ShortcutsSection() {
               activeTurnDispatch === "steer"
                 ? "Queue message while running"
                 : "Steer turn while running",
-            keys: ["Alt", "Enter"],
+            keys: shortcutKeys(IS_MAC, ["alt"], "Enter"),
           },
           { action: "Stop the running agent", keys: ["Esc"] },
         ]}

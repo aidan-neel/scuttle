@@ -109,6 +109,13 @@ interface ComposerSurfaceProps {
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
 const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 
+// macOS WebView autocorrect rewrites code identifiers and names (e.g. "Sivir" -> "Savior").
+export const COMPOSER_TYPING_PROPS = {
+  spellCheck: true,
+  autoCorrect: "off",
+  autoCapitalize: "off",
+} as const;
+
 export function ComposerSurface({
   ref,
   id = COMPOSER_ID,
@@ -386,6 +393,7 @@ export function ComposerSurface({
                   aria-expanded={palette.content !== null}
                   aria-controls={palette.content ? palette.listboxId : undefined}
                   aria-activedescendant={activeOptionId}
+                  {...COMPOSER_TYPING_PROPS}
                   onFocus={() => setFocused(true)}
                   onBlur={() => setFocused(false)}
                   className={cn(

@@ -1,22 +1,18 @@
-import { X as XIcon } from "@mynaui/icons-react";
 import {
-  MODEL_TIER_SIZES,
   type ModelTierConfig,
   type ModelTierScope,
-  type ModelTierSize,
   resolveEffectiveModelTiers,
 } from "@scuttle/contracts";
 import { useState } from "react";
-import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
+import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
-import { inheritedSourceLabel, SeatGroupRow } from "./SeatGroupRow.tsx";
+import { SeatGroupRow } from "./SeatGroupRow.tsx";
 
 export type StackScopeKind = "global" | "project" | "agent";
 
@@ -25,16 +21,6 @@ interface ModelStackSectionProps {
   readonly initialProjectId?: string | undefined;
   readonly initialAgentId?: string | undefined;
 }
-
-const SIZE_INFO: Record<ModelTierSize, { readonly label: string; readonly description: string }> = {
-  nano: { label: "Nano", description: "Fast lookups and quick checks" },
-  small: { label: "Small", description: "Routine edits and test runs" },
-  medium: { label: "Medium", description: "Everyday coding tasks" },
-  large: { label: "Large", description: "Multi-file work and debugging" },
-  xlarge: { label: "Extra Large", description: "Hard architecture and deep fixes" },
-  max: { label: "Max", description: "Heaviest reasoning" },
-  design: { label: "Design", description: "UI and visual design" },
-};
 
 const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly label: string }> = [
   { kind: "global", label: "Global" },
@@ -208,58 +194,15 @@ export function ModelStackSection({
         </div>
       ) : (
         <>
-          <SettingsGroup title="Model sizes">
-            {MODEL_TIER_SIZES.map((size) => {
-              const info = SIZE_INFO[size];
-              const slot = resolved.sizes[size];
-              const isExplicit = currentLayer[size] !== undefined;
-              const inheritedTag = inheritedSourceLabel(
-                slot.source,
-                scopeKind,
-                effectiveProjectName,
-              );
-              return (
-                <div
-                  key={size}
-                  className="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-2.5"
-                >
-                  <div className="min-w-0 flex-1 basis-40">
-                    <div className="flex items-center gap-2">
-                      <span className="text-body text-fg">{info.label}</span>
-                      {inheritedTag !== null && slot.value !== undefined && (
-                        <span className="rounded-chip bg-fg/6 px-1.5 py-0.5 text-meta text-fg-muted">
-                          {inheritedTag}
-                        </span>
-                      )}
-                    </div>
-                    <div className="truncate text-label text-fg-muted">{info.description}</div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <ModelPicker
-                      providers={providers}
-                      selection={slot.value ?? null}
-                      placeholder={scopeKind === "global" ? "Thread model" : "Inherit"}
-                      align="end"
-                      onChange={(next) => patchLayer(size, next)}
-                    />
-                    {isExplicit && (
-                      <button
-                        type="button"
-                        aria-label={`Reset ${size}`}
-                        title={
-                          scopeKind === "global" ? `Clear ${size}` : `Reset ${size} to inherited`
-                        }
-                        onClick={() => patchLayer(size, undefined)}
-                        className="flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
-                      >
-                        <Icon icon={XIcon} className="size-[0.8125rem]" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </SettingsGroup>
+          <ModelSizesGroup
+            providers={providers}
+            layer={currentLayer}
+            resolved={resolved}
+            scopeKind={scopeKind}
+            projectName={effectiveProjectName}
+            onSizeChange={patchLayer}
+            onSetAll={(next) => persist(withAllModelSizes(currentLayer, next))}
+          />
 
           <SettingsGroup
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
