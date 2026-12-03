@@ -19,9 +19,9 @@ import {
   type AcpRegistryAgent,
   type AcpRegistryDistributionPreference,
   fetchRegistry,
-  installRegistryAgent,
   resolveDistribution,
 } from "../providers/acpRegistry.ts";
+import { installRegistryAgent } from "../providers/acpRegistryInstall.ts";
 import { fetchAcpRegistryIconSvg } from "../providers/acpRegistryIcons.ts";
 import { defaultProviderConfigs, getBuiltInProviderSpec } from "../providers/catalog.ts";
 import { probeHarnessAdapter } from "../providers/registry.ts";

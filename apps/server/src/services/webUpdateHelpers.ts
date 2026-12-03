@@ -2,7 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
-import { validateArchiveEntries } from "../providers/acpRegistry.ts";
+import { validateArchiveEntries } from "../providers/acpRegistryInstall.ts";
 import {
   type CommandRunner,
   compareSemver,

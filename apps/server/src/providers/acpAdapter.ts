@@ -1,7 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
-  EffortLevel,
   ProviderConfig,
   ProviderKind,
   ProviderModel,
@@ -16,6 +15,7 @@ import {
   openAcpSession,
   runAcpSessionProbe,
 } from "./acpMcp.ts";
+import { currentAcpModel, extractAcpModels, findThinkingOption } from "./acpModels.ts";
 import {
   extractQuirkToolTitle,
   filterPermissionOptions,
@@ -30,7 +30,6 @@ import {
   startProbe,
 } from "./adapterSupport.ts";
 import {
-  ALL_EFFORT_LEVELS,
   getBuiltInProviderSpec,
   parseVersionNumber,
   resolveExecutable,
@@ -45,13 +44,9 @@ import {
   buildAcpPromptBlocks,
   filterImageAttachments,
   type HarnessTurnInput,
+  type SteerHandler,
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
-
-const toEffort = (value: unknown) =>
-  typeof value === "string"
-    ? ALL_EFFORT_LEVELS.find((level) => level === value.toLowerCase())
-    : undefined;
 
 type AcpProviderKind = Extract<
   ProviderKind,
@@ -64,6 +59,9 @@ const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
   "acp-registry": [],
 };
 
+const ACP_PROMPT_TIMEOUT_MS = 30 * 60 * 1000;
+const STEER_ACCEPT_WINDOW_MS = 150;
+
 const resolveAcpSpec = (kind: AcpProviderKind, config: ProviderConfig) =>
   kind === "acp-registry"
     ? {
@@ -75,83 +73,6 @@ const resolveAcpSpec = (kind: AcpProviderKind, config: ProviderConfig) =>
         ] satisfies ReadonlyArray<ProviderModel>,
       }
     : getBuiltInProviderSpec(kind);
-
-const THINKING_IDS = new Set(["thought_level", "thinking", "reasoning_effort", "effort"]);
-const findConfigOption = (sessionResult: unknown, match: (o: Record<string, unknown>) => boolean) =>
-  isObject(sessionResult) && Array.isArray(sessionResult.configOptions)
-    ? sessionResult.configOptions.find((o): o is Record<string, unknown> => isObject(o) && match(o))
-    : undefined;
-const findThinkingOption = (sessionResult: unknown) =>
-  findConfigOption(
-    sessionResult,
-    (o) => THINKING_IDS.has(asString(o.id) ?? "") || o.category === "thought_level",
-  );
-const findModelOption = (sessionResult: unknown) =>
-  findConfigOption(sessionResult, (o) => o.id === "model" || o.category === "model");
-const currentAcpModel = (sessionResult: unknown) =>
-  asString(findModelOption(sessionResult)?.currentValue) ??
-  (isObject(sessionResult) && isObject(sessionResult.models)
-    ? asString(sessionResult.models.currentModelId)
-    : undefined);
-
-const pushModels = (
-  items: ReadonlyArray<unknown>,
-  currentModel: string | undefined,
-  efforts: ReadonlyArray<EffortLevel>,
-  defaultEffort: EffortLevel | undefined,
-  flat = false,
-): ProviderModel[] => {
-  const models: ProviderModel[] = [];
-  const seen = new Set<string>();
-  for (const item of items) {
-    if (!isObject(item)) continue;
-    for (const e of !flat && Array.isArray(item.options) ? item.options : [item]) {
-      if (!isObject(e)) continue;
-      const slug = asString(flat ? e.modelId : e.value) ?? asString(e.id);
-      if (!slug || seen.has(slug)) continue;
-      seen.add(slug);
-      models.push({
-        slug,
-        name: asString(e.name) ?? slug,
-        ...(slug === currentModel ? { isDefault: true } : {}),
-        efforts: [...efforts],
-        ...omitUndefined({ defaultEffort }),
-      });
-    }
-  }
-  return models;
-};
-
-const extractAcpModels = (
-  sessionResult: unknown,
-  fallback: ReadonlyArray<ProviderModel>,
-): ReadonlyArray<ProviderModel> => {
-  if (!isObject(sessionResult)) return fallback;
-  const effortCfg = findThinkingOption(sessionResult);
-  const effortSet = new Set<EffortLevel>();
-  if (Array.isArray(effortCfg?.options)) {
-    for (const e of effortCfg.options) {
-      const f = isObject(e) ? toEffort(e.value ?? e.id) : undefined;
-      if (f) effortSet.add(f);
-    }
-  }
-  const efforts = Array.from(effortSet);
-  const defaultEffortLevel = effortCfg ? toEffort(effortCfg.currentValue) : undefined;
-  const modelCfg = findModelOption(sessionResult);
-  const models =
-    modelCfg && Array.isArray(modelCfg.options)
-      ? pushModels(modelCfg.options, asString(modelCfg.currentValue), efforts, defaultEffortLevel)
-      : isObject(sessionResult.models) && Array.isArray(sessionResult.models.availableModels)
-        ? pushModels(
-            sessionResult.models.availableModels,
-            asString(sessionResult.models.currentModelId),
-            efforts,
-            defaultEffortLevel,
-            true,
-          )
-        : [];
-  return models.length > 0 ? models : fallback;
-};
 
 const resolveAcpBinary = (kind: AcpProviderKind, config: ProviderConfig, defaultBinary: string) =>
   kind === "acp-registry" && !config.binaryPath.trim()
@@ -169,74 +90,90 @@ const DEFAULT_PERM_OPTIONS = [
   { id: "reject_once", label: "Reject" },
 ];
 
-const handleAcpNotification = (
+const acpToolStatus = (status: string | undefined) =>
+  status === "completed"
+    ? "completed"
+    : status === "failed" || status === "cancelled"
+      ? "failed"
+      : "running";
+
+const makeAcpNotificationHandler = (
   agentId: string,
-  seenToolIds: Set<string>,
   input: HarnessTurnInput,
-  method: string,
-  params: unknown,
   onUsage: (usage: TurnUsage) => void,
   onFirstToken: () => void,
 ) => {
-  if (method !== "session/update" || !isObject(params) || !isObject(params.update)) return;
-  const update = params.update;
-  const tag = asString(update.sessionUpdate);
-  if (tag === "agent_message_chunk" || tag === "agent_thought_chunk") {
-    const content = update.content;
-    const text =
-      isObject(content) && content.type === "text" && typeof content.text === "string"
-        ? content.text
-        : "";
-    if (text) {
-      onFirstToken();
-      input.emit({
-        kind: tag === "agent_message_chunk" ? "assistant.delta" : "thinking.delta",
-        text,
-      });
+  const seenToolIds = new Set<string>();
+
+  return (method: string, params: unknown) => {
+    if (method !== "session/update" || !isObject(params) || !isObject(params.update)) return;
+    const update = params.update;
+    const tag = asString(update.sessionUpdate);
+
+    if (tag === "agent_message_chunk" || tag === "agent_thought_chunk") {
+      const content = update.content;
+      const text =
+        isObject(content) && content.type === "text" && typeof content.text === "string"
+          ? content.text
+          : "";
+      if (text) {
+        onFirstToken();
+        input.emit({
+          kind: tag === "agent_message_chunk" ? "assistant.delta" : "thinking.delta",
+          text,
+        });
+      }
+      return;
     }
-    return;
-  }
-  if (tag === "usage_update") {
-    const usage = parseAcpUsage(update);
-    if (usage) {
-      onUsage(usage);
-      input.emit({ kind: "usage", usage });
+
+    if (tag === "usage_update") {
+      const usage = parseAcpUsage(update);
+      if (usage) {
+        onUsage(usage);
+        input.emit({ kind: "usage", usage });
+      }
+      return;
     }
-    return;
-  }
-  if (tag !== "tool_call" && tag !== "tool_call_update") return;
-  const key = asString(update.toolCallId);
-  if (!key) return;
-  const quirkTitle = extractQuirkToolTitle(agentId, update);
-  const presentation = presentToolActivity(
-    quirkTitle ?? asString(update.kind) ?? "tool",
-    update.rawInput,
-    asString(update.title) ?? quirkTitle,
-  );
-  if (!seenToolIds.has(key)) {
-    seenToolIds.add(key);
-    input.emit(activityStarted(key, presentation));
-  } else {
-    const raw = asString(update.status);
-    const status =
-      raw === "completed"
-        ? "completed"
-        : raw === "failed" || raw === "cancelled"
-          ? "failed"
-          : "running";
+
+    if (tag !== "tool_call" && tag !== "tool_call_update") return;
+    const key = asString(update.toolCallId);
+    if (!key) return;
+    const quirkTitle = extractQuirkToolTitle(agentId, update);
+    const presentation = presentToolActivity(
+      quirkTitle ?? asString(update.kind) ?? "tool",
+      update.rawInput,
+      asString(update.title) ?? quirkTitle,
+    );
+    if (!seenToolIds.has(key)) {
+      seenToolIds.add(key);
+      input.emit(activityStarted(key, presentation));
+      return;
+    }
     input.emit({
       kind: "activity.updated",
       key,
-      status,
+      status: acpToolStatus(asString(update.status)),
       ...(asString(update.title) || quirkTitle
         ? { label: presentation.label, activeLabel: presentation.activeLabel }
         : {}),
       ...(presentation.detail ? { detail: presentation.detail } : {}),
     });
-  }
+  };
 };
 
 const selectedOutcome = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });
+
+const parseAcpPermissionOptions = (agentId: string, rawOptions: unknown) => {
+  const parsed = (Array.isArray(rawOptions) ? rawOptions : []).flatMap((option) => {
+    if (!isObject(option)) return [];
+    const optionId = asString(option.optionId) ?? asString(option.id);
+    const label = asString(option.name) ?? asString(option.label) ?? optionId;
+    return optionId && label
+      ? [{ id: optionId, optionId, label, kind: asString(option.kind) }]
+      : [];
+  });
+  return filterPermissionOptions(agentId, parsed);
+};
 
 const handleAcpPermission = async (
   agentId: string,
@@ -245,31 +182,29 @@ const handleAcpPermission = async (
   params: unknown,
 ): Promise<unknown> => {
   if (!isObject(params)) return {};
-  const raw = Array.isArray(params.options) ? params.options : [];
-  const parsed = raw.flatMap((o) => {
-    if (!isObject(o)) return [];
-    const optionId = asString(o.optionId) ?? asString(o.id);
-    const label = asString(o.name) ?? asString(o.label) ?? optionId;
-    return optionId && label ? [{ id: optionId, optionId, label, kind: asString(o.kind) }] : [];
-  });
-  const options = filterPermissionOptions(agentId, parsed);
+  const options = parseAcpPermissionOptions(agentId, params.options);
+
   if (input.runtimeMode === "full-access" || input.runtimeMode === "auto") {
     const allow =
-      options.find((o) => o.kind === "allow_once" || o.kind === "allow_always") ?? options[0];
+      options.find((option) => option.kind === "allow_once" || option.kind === "allow_always") ??
+      options[0];
     if (allow) return selectedOutcome(allow.id);
   }
+
   const title =
     (isObject(params.toolCall) ? asString(params.toolCall.title) : undefined) ??
     "Approve tool action";
-  const promptOpts =
-    options.length > 0 ? options.map((o) => ({ id: o.id, label: o.label })) : DEFAULT_PERM_OPTIONS;
+  const promptOptions =
+    options.length > 0
+      ? options.map((option) => ({ id: option.id, label: option.label }))
+      : DEFAULT_PERM_OPTIONS;
   const decision = await new Promise<ApprovalDecision>((resolve) => {
     input.emit({
       kind: "approval.requested",
       requestId: String(id),
       approvalKind: "permission",
       title,
-      options: promptOpts,
+      options: promptOptions,
       resolve,
     });
   });
@@ -278,6 +213,82 @@ const handleAcpPermission = async (
 
 const setOption = (rpc: StdioJsonRpcProcess, sessionId: string, configId: string, value: string) =>
   rpc.request("session/set_config_option", { sessionId, configId, value });
+
+const applyAcpModelAndEffort = async (
+  rpc: StdioJsonRpcProcess,
+  agentId: string,
+  input: HarnessTurnInput,
+  sessionId: string,
+  sessionResult: unknown,
+) => {
+  const wantsModel =
+    input.model.trim() &&
+    input.model !== "default" &&
+    (shouldAlwaysSetModel(agentId) || currentAcpModel(sessionResult) !== input.model);
+  if (wantsModel) {
+    await setOption(rpc, sessionId, "model", input.model).catch(() =>
+      rpc.request("session/set_model", { sessionId, modelId: input.model }).catch(() => null),
+    );
+  }
+
+  const thinkingId = input.effort ? asString(findThinkingOption(sessionResult)?.id) : undefined;
+  if (input.effort && thinkingId) {
+    await setOption(rpc, sessionId, thinkingId, input.effort).catch(() => null);
+  }
+};
+
+/** Each steer is its own session/prompt call; the turn waits for all of them to settle. */
+const makeAcpSteerQueue = (
+  rpc: StdioJsonRpcProcess,
+  sessionId: string,
+  supportsImages: boolean,
+) => {
+  const pending = new Set<Promise<unknown>>();
+
+  const send: SteerHandler = async (payload) => {
+    const attachments = filterImageAttachments(payload.attachments);
+    const request = rpc.request(
+      "session/prompt",
+      { sessionId, prompt: buildAcpPromptBlocks(payload.prompt, attachments, supportsImages) },
+      ACP_PROMPT_TIMEOUT_MS,
+    );
+    const tracked = request
+      .catch(() => undefined)
+      .finally(() => {
+        pending.delete(tracked);
+      });
+    pending.add(tracked);
+
+    const early = await Promise.race([
+      request.then(() => "ok" as const).catch(() => "err" as const),
+      new Promise<"pending">((resolve) =>
+        setTimeout(() => resolve("pending"), STEER_ACCEPT_WINDOW_MS),
+      ),
+    ]);
+    return early !== "err";
+  };
+
+  const drain = async (promptResult: unknown, aborted: () => boolean) => {
+    let latest = promptResult;
+    while (pending.size > 0 && !aborted()) {
+      const settled = await Promise.allSettled(Array.from(pending));
+      for (const item of settled) {
+        if (item.status === "fulfilled" && item.value !== undefined) latest = item.value;
+      }
+    }
+    return latest;
+  };
+
+  return { send, drain };
+};
+
+/** The prompt result's usage wins, but only session updates carry the context window. */
+const finalAcpUsage = (promptUsage: TurnUsage | undefined, streamedUsage: TurnUsage | undefined) =>
+  promptUsage?.contextWindowTokens === undefined &&
+  promptUsage &&
+  streamedUsage?.contextWindowTokens !== undefined
+    ? { ...promptUsage, contextWindowTokens: streamedUsage.contextWindowTokens }
+    : (promptUsage ?? streamedUsage);
 
 export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
   kind,
@@ -288,8 +299,8 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       const { base, unavailable, buildRuntime } = startProbe(kind, config, spec, options);
       if (!config.enabled) return { ...base, status: "disabled" };
 
-      const bin = resolveAcpBinary(kind, config, spec.defaultBinary);
-      if (!bin) {
+      const binary = resolveAcpBinary(kind, config, spec.defaultBinary);
+      if (!binary) {
         return unavailable(
           kind === "acp-registry"
             ? `${spec.name} binary path is not configured or missing.`
@@ -298,19 +309,19 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       }
 
       const built = buildRuntime();
-      if (!built.ok) return unavailable(built.message, bin);
+      if (!built.ok) return unavailable(built.message, binary);
       const { runtime } = built;
 
-      const versionProbe = await runCliProbe(bin, ["--version"], runtime.env);
+      const versionProbe = await runCliProbe(binary, ["--version"], runtime.env);
       if (!versionProbe.ok && kind !== "acp-registry") {
-        return unavailable(versionProbe.stderr || `Failed to execute ${spec.name} CLI.`, bin);
+        return unavailable(versionProbe.stderr || `Failed to execute ${spec.name} CLI.`, binary);
       }
 
       const version = versionProbe.ok
         ? parseVersionNumber(versionProbe.stdout || versionProbe.stderr)
         : config.acpVersion;
       const rpc = new StdioJsonRpcProcess({
-        command: bin,
+        command: binary,
         args: buildAcpArgs(kind, runtime, config.launchArgs),
         cwd: NodeOS.homedir(),
         env: runtime.env,
@@ -318,7 +329,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       });
       return {
         ...base,
-        resolvedPath: bin,
+        resolvedPath: binary,
         ...(version ? { version } : {}),
         ...(await runAcpSessionProbe(
           rpc,
@@ -339,11 +350,19 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       throw new Error(`${spec.name} CLI binary not found. Configure it in Settings.`);
     const runtime = buildProviderRuntime(kind, input.config);
     const agentId = input.config.acpAgentId ?? kind;
+
     const firstToken = startFirstTokenClock();
     let activeSessionId = input.providerSessionId;
     let latestUsage: TurnUsage | undefined;
     let turnEnded = false;
-    const seenToolIds = new Set<string>();
+    const onNotification = makeAcpNotificationHandler(
+      agentId,
+      input,
+      (usage) => {
+        latestUsage = usage;
+      },
+      firstToken.mark,
+    );
 
     const rpc = new StdioJsonRpcProcess({
       command: executable,
@@ -351,18 +370,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       cwd: input.cwd,
       env: { ...runtime.env, ...input.extraEnv },
       replaceEnv: true,
-      onNotification: ({ method, params }) =>
-        handleAcpNotification(
-          agentId,
-          seenToolIds,
-          input,
-          method,
-          params,
-          (usage) => {
-            latestUsage = usage;
-          },
-          firstToken.mark,
-        ),
+      onNotification: ({ method, params }) => onNotification(method, params),
       onRequest: ({ id, method, params }) =>
         method === "session/request_permission"
           ? handleAcpPermission(agentId, input, id, params)
@@ -378,79 +386,45 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     else input.signal.addEventListener("abort", onAbort, { once: true });
 
     try {
-      const initRes = await rpc.request("initialize", acpInitParams(agentId));
+      const initResult = await rpc.request("initialize", acpInitParams(agentId));
       await authenticateAcpIfNeeded(rpc, input.config);
-      const ac = isObject(initRes) ? initRes.agentCapabilities : null;
+      const capabilities = isObject(initResult) ? initResult.agentCapabilities : null;
       const supportsImages =
-        isObject(ac) && isObject(ac.promptCapabilities) && ac.promptCapabilities.image === true;
-      const mcpServers = buildAcpMcpServers(ac, input.mcpServer, input.externalMcpServers);
+        isObject(capabilities) &&
+        isObject(capabilities.promptCapabilities) &&
+        capabilities.promptCapabilities.image === true;
+      const mcpServers = buildAcpMcpServers(
+        capabilities,
+        input.mcpServer,
+        input.externalMcpServers,
+      );
+
       const { sessionId, sessionResult, turnPrompt } = await openAcpSession(rpc, input, mcpServers);
       activeSessionId = sessionId;
+      await applyAcpModelAndEffort(rpc, agentId, input, sessionId, sessionResult);
 
-      if (
-        input.model.trim() &&
-        input.model !== "default" &&
-        (shouldAlwaysSetModel(agentId) || currentAcpModel(sessionResult) !== input.model)
-      ) {
-        await setOption(rpc, sessionId, "model", input.model).catch(() =>
-          rpc.request("session/set_model", { sessionId, modelId: input.model }).catch(() => null),
-        );
-      }
-      const thinkId = input.effort ? asString(findThinkingOption(sessionResult)?.id) : undefined;
-      if (input.effort && thinkId) {
-        await setOption(rpc, sessionId, thinkId, input.effort).catch(() => null);
-      }
-
-      const pendingSteers = new Set<Promise<unknown>>();
+      const steers = makeAcpSteerQueue(rpc, sessionId, supportsImages);
       input.registerSteer?.(async (payload) => {
-        if (turnEnded || input.signal.aborted || !activeSessionId) return false;
-        const steerAttachments = filterImageAttachments(payload.attachments);
-        const steerReq = rpc.request(
-          "session/prompt",
-          {
-            sessionId: activeSessionId,
-            prompt: buildAcpPromptBlocks(payload.prompt, steerAttachments, supportsImages),
-          },
-          30 * 60 * 1000,
-        );
-        const tracked = steerReq
-          .catch(() => undefined)
-          .finally(() => {
-            pendingSteers.delete(tracked);
-          });
-        pendingSteers.add(tracked);
-        const early = await Promise.race([
-          steerReq.then(() => "ok" as const).catch(() => "err" as const),
-          new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), 150)),
-        ]);
-        return early !== "err";
+        if (turnEnded || input.signal.aborted || !sessionId) return false;
+        return await steers.send(payload);
       });
 
       const attachments = filterImageAttachments(input.resolvedAttachments);
-      let promptRes: unknown = await rpc.request(
-        "session/prompt",
-        { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
-        30 * 60 * 1000,
+      const promptResult = await steers.drain(
+        await rpc.request(
+          "session/prompt",
+          { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
+          ACP_PROMPT_TIMEOUT_MS,
+        ),
+        () => input.signal.aborted,
       );
-      while (pendingSteers.size > 0 && !input.signal.aborted) {
-        const batch = Array.from(pendingSteers);
-        const settled = await Promise.allSettled(batch);
-        for (const item of settled) {
-          if (item.status === "fulfilled" && item.value !== undefined) {
-            promptRes = item.value;
-          }
-        }
-      }
       turnEnded = true;
-      const costUsd = parseAcpCostUsd(promptRes);
-      const pu = isObject(promptRes) ? parseAcpUsage(promptRes) : undefined;
-      const usage =
-        pu?.contextWindowTokens === undefined &&
-        pu &&
-        latestUsage?.contextWindowTokens !== undefined
-          ? { ...pu, contextWindowTokens: latestUsage.contextWindowTokens }
-          : (pu ?? latestUsage);
-      if (pu && usage) input.emit({ kind: "usage", usage });
+
+      const costUsd = parseAcpCostUsd(promptResult);
+      const promptUsage = isObject(promptResult) ? parseAcpUsage(promptResult) : undefined;
+      const usage = finalAcpUsage(promptUsage, latestUsage);
+      if (promptUsage && usage) input.emit({ kind: "usage", usage });
+
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
         ...(input.signal.aborted ? { interrupted: true } : {}),
