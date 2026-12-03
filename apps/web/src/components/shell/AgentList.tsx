@@ -1,6 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   DangerCircle as DangerCircleIcon,
+  Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
@@ -30,56 +31,23 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
-type AgentSort = "recent" | "name";
+export type AgentSort = "recent" | "name";
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recent" },
   { value: "name", label: "Name" },
 ] as const satisfies ReadonlyArray<{ value: AgentSort; label: string }>;
 
-const sortAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort) =>
-  sort === "name"
-    ? agents.toSorted((a, b) => a.name.localeCompare(b.name))
-    : agents.toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
+export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): ReadonlyArray<Agent> =>
+  agents.toSorted((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return sort === "name"
+      ? a.name.localeCompare(b.name)
+      : compareIsoDesc(a.updatedAt, b.updatedAt);
+  });
 
 const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
-
-function PinnedStatusBadge({ status }: { readonly status: AgentActivityStatus }) {
-  switch (status.kind) {
-    case "working": {
-      const label = formatAgentWorkingLabel(status.activeDelegations);
-      return (
-        <span
-          title={label}
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-input/40 bg-panel ring-2 ring-chrome"
-        >
-          <DotSpinner variant="working" label={label} className="size-[0.8125rem] text-input" />
-        </span>
-      );
-    }
-    case "needs-input":
-      return (
-        <span
-          title="Input needed"
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-input/40 bg-panel ring-2 ring-chrome"
-        >
-          <Icon icon={QuestionCircleIcon} className="size-[0.8125rem] text-input" />
-        </span>
-      );
-    case "error":
-      return (
-        <span
-          title="Error"
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-danger/40 bg-panel ring-2 ring-chrome"
-        >
-          <Icon icon={DangerCircleIcon} className="size-[0.8125rem] text-danger" />
-        </span>
-      );
-    case "idle":
-      return null;
-  }
-}
 
 function AgentRowStatus({
   status,
@@ -187,21 +155,21 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const openAgent = (agent: Agent) =>
     void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } });
 
-  const sorted = sortAgents(agents, sort);
-  const pinnedAgents = sorted.filter((agent) => agent.pinned);
-  const unpinnedAgents = sorted.filter((agent) => !agent.pinned);
+  const orderedAgents = orderAgents(agents, sort);
+  const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
+  const unpinnedCount = orderedAgents.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
 
   useEffect(() => {
     if (loading) return;
     patchSidebarSkeletonHints({
-      pinnedAgents: pinnedAgents.length,
-      unpinnedAgents: unpinnedAgents.length,
+      pinnedAgents: pinnedCount,
+      unpinnedAgents: unpinnedCount,
     });
-  }, [loading, pinnedAgents.length, unpinnedAgents.length]);
+  }, [loading, pinnedCount, unpinnedCount]);
 
-  const showSkeleton =
-    loading && agents.length === 0 && skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents > 0;
+  const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
+  const showSkeleton = loading && agents.length === 0 && skeletonCount > 0;
 
   const liveProfileAgent =
     profileAgent === null
@@ -220,151 +188,91 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
       <Skeleton loading={showSkeleton} label="Loading agents">
         {showSkeleton ? (
-          <SidebarAgentListSkeleton
-            pinnedCount={skeletonHints.pinnedAgents}
-            unpinnedCount={skeletonHints.unpinnedAgents}
-          />
+          <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
-          <>
-            {pinnedAgents.length > 0 && (
-              <ul
-                aria-label="Pinned agents"
-                className="mt-1.5 mb-2 flex flex-wrap justify-center gap-2"
-              >
-                {pinnedAgents.map((agent) => {
-                  const isFiltered = filterProjectId === agent.projectId;
-                  const isSelected = pathname === `/agents/${agent.id}` || isFiltered;
-                  const status = statusForAgent(agent);
-                  const isActive = status.kind === "working" || status.kind === "needs-input";
-                  return (
-                    <li key={agent.id}>
-                      <ContextMenu.Root>
-                        <ContextMenu.Trigger
-                          render={
-                            <button
-                              type="button"
-                              aria-current={isSelected ? "page" : undefined}
-                              onClick={() => openAgent(agent)}
-                              onMouseEnter={() => prefetchAgent(agent)}
-                              onFocus={() => prefetchAgent(agent)}
-                              className={cn(
-                                "flex w-21 flex-col items-center gap-1.5 rounded-card p-2 text-center outline-none transition-colors duration-100 ease-out focus-visible:shadow-(--shadow-focus)",
-                                isSelected
-                                  ? isActive
-                                    ? "bg-fg/9 ring-1 ring-input/35"
-                                    : "bg-fg/9"
-                                  : isActive
-                                    ? "bg-input/[0.06] ring-1 ring-input/25 hover:bg-input/[0.09]"
-                                    : "bg-fg/4 hover:bg-fg/7",
-                              )}
-                            />
-                          }
-                        >
-                          <span className="relative inline-flex shrink-0">
-                            <Identicon
-                              name={agent.name}
-                              style={agent.identiconStyle}
-                              size="xl"
-                              className="size-14 rounded-canvas"
-                            />
-                            <PinnedStatusBadge status={status} />
-                          </span>
-                          <span className="w-full truncate text-label font-semibold text-fg">
-                            {agent.name}
-                          </span>
-                        </ContextMenu.Trigger>
-                        <AgentContextMenuContent
-                          agent={agent}
-                          handlers={{
-                            onOpenProfile: () => openProfile(agent),
-                            onRequestRemove: () => requestRemove(agent),
-                            isFiltered,
-                            onToggleFilter: () =>
-                              onFilterChange(isFiltered ? null : agent.projectId),
-                          }}
+          <ul className="mt-0.5 flex flex-col gap-px">
+            {orderedAgents.map((agent) => {
+              const isFiltered = filterProjectId === agent.projectId;
+              const isCurrent = pathname === `/agents/${agent.id}`;
+              const isSelected = isCurrent || isFiltered;
+              const status = statusForAgent(agent);
+              return (
+                <li key={agent.id}>
+                  <ContextMenu.Root>
+                    <ContextMenu.Trigger
+                      render={
+                        <button
+                          type="button"
+                          aria-current={isSelected ? "page" : undefined}
+                          onClick={() => openAgent(agent)}
+                          onMouseEnter={() => prefetchAgent(agent)}
+                          onFocus={() => prefetchAgent(agent)}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
+                            isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
+                            isCurrent &&
+                              "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+                          )}
                         />
-                      </ContextMenu.Root>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <ul className="mt-0.5 flex flex-col gap-px">
-              {unpinnedAgents.map((agent) => {
-                const isFiltered = filterProjectId === agent.projectId;
-                const isCurrent = pathname === `/agents/${agent.id}`;
-                const isSelected = isCurrent || isFiltered;
-                const status = statusForAgent(agent);
-                return (
-                  <li key={agent.id}>
-                    <ContextMenu.Root>
-                      <ContextMenu.Trigger
-                        render={
-                          <button
-                            type="button"
-                            aria-current={isSelected ? "page" : undefined}
-                            onClick={() => openAgent(agent)}
-                            onMouseEnter={() => prefetchAgent(agent)}
-                            onFocus={() => prefetchAgent(agent)}
+                      }
+                    >
+                      <span className="relative inline-flex shrink-0">
+                        <Identicon name={agent.name} style={agent.identiconStyle} size="lg" />
+                        {status.kind !== "idle" && (
+                          <span
+                            aria-hidden
                             className={cn(
-                              "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
-                              isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
-                              isCurrent &&
-                                "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+                              "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-chrome",
+                              status.kind === "error" ? "bg-danger" : "bg-input",
                             )}
                           />
-                        }
-                      >
-                        <span className="relative inline-flex shrink-0">
-                          <Identicon name={agent.name} style={agent.identiconStyle} size="lg" />
-                          {status.kind !== "idle" && (
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-chrome",
-                                status.kind === "error" ? "bg-danger" : "bg-input",
-                              )}
-                            />
-                          )}
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="flex items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
-                              {agent.name}
-                            </span>
-                            <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
+                            {agent.name}
                           </span>
+                          <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
+                        </span>
+                        <span className="flex items-center gap-1.5 text-label">
                           <span
                             className={cn(
-                              "truncate text-label",
+                              "min-w-0 flex-1 truncate",
                               agent.needsAttention ? "text-input" : "text-fg-muted",
                             )}
                           >
                             {agentSubtitle(agent)}
                           </span>
+                          {agent.pinned && (
+                            <Icon
+                              icon={PinIcon}
+                              label="Pinned"
+                              className="size-[0.8125rem] shrink-0 text-fg-muted"
+                            />
+                          )}
                         </span>
-                      </ContextMenu.Trigger>
-                      <AgentContextMenuContent
-                        agent={agent}
-                        handlers={{
-                          onOpenProfile: () => openProfile(agent),
-                          onRequestRemove: () => requestRemove(agent),
-                          isFiltered,
-                          onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
-                        }}
-                      />
-                    </ContextMenu.Root>
-                  </li>
-                );
-              })}
-              {agents.length === 0 && !loading && (
-                <li className="px-2 py-2 text-label text-fg-muted">
-                  No agents yet. Press + to create one.
+                      </span>
+                    </ContextMenu.Trigger>
+                    <AgentContextMenuContent
+                      agent={agent}
+                      handlers={{
+                        onOpenProfile: () => openProfile(agent),
+                        onRequestRemove: () => requestRemove(agent),
+                        isFiltered,
+                        onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
+                      }}
+                    />
+                  </ContextMenu.Root>
                 </li>
-              )}
-            </ul>
-          </>
+              );
+            })}
+            {agents.length === 0 && !loading && (
+              <li className="px-2 py-2 text-label text-fg-muted">
+                No agents yet. Press + to create one.
+              </li>
+            )}
+          </ul>
         )}
       </Skeleton>
 
