@@ -4,7 +4,7 @@ import * as NodePath from "node:path";
 import type { EffortLevel, ProviderConfig, ProviderKind, ProviderModel } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 
-export interface BuiltInProviderSpec {
+interface BuiltInProviderSpec {
   readonly id: ProviderId;
   readonly kind: ProviderKind;
   readonly name: string;
@@ -14,10 +14,16 @@ export interface BuiltInProviderSpec {
 }
 
 const STANDARD_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high"];
-const EXTENDED_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high", "xhigh", "max"];
+export const ALL_EFFORT_LEVELS: ReadonlyArray<EffortLevel> = [
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
 const CODEX_EFFORTS: ReadonlyArray<EffortLevel> = ["low", "medium", "high", "xhigh"];
 
-export const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
+const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
   {
     id: ProviderId.make("claude"),
     kind: "claude",
@@ -29,13 +35,13 @@ export const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
         slug: "claude-opus-5-5",
         name: "Claude Opus 5.5",
         isDefault: true,
-        efforts: [...EXTENDED_EFFORTS],
+        efforts: [...ALL_EFFORT_LEVELS],
         defaultEffort: "high",
       },
       {
         slug: "claude-sonnet-5-5",
         name: "Claude Sonnet 5.5",
-        efforts: [...EXTENDED_EFFORTS],
+        efforts: [...ALL_EFFORT_LEVELS],
         defaultEffort: "high",
       },
       {
@@ -47,7 +53,7 @@ export const BUILT_IN_PROVIDERS: ReadonlyArray<BuiltInProviderSpec> = [
       {
         slug: "claude-fable-5-2",
         name: "Claude Fable 5.2",
-        efforts: [...EXTENDED_EFFORTS],
+        efforts: [...ALL_EFFORT_LEVELS],
         defaultEffort: "high",
       },
     ],
@@ -229,41 +235,6 @@ export const tokenizeLaunchArgs = (raw: string): ReadonlyArray<string> => {
   }
   if (current.length > 0) args.push(current);
   return args;
-};
-
-export const runCliProbe = async (
-  command: string,
-  args: ReadonlyArray<string>,
-  timeoutMs = 5_000,
-): Promise<{ readonly ok: boolean; readonly stdout: string; readonly stderr: string }> => {
-  try {
-    const proc = Bun.spawn([command, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      env: process.env,
-      windowsHide: true,
-    });
-    const timer = setTimeout(() => {
-      try {
-        proc.kill("SIGKILL");
-      } catch {
-        // Ignore.
-      }
-    }, timeoutMs);
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    clearTimeout(timer);
-    return { ok: exitCode === 0, stdout: stdout.trim(), stderr: stderr.trim() };
-  } catch (error) {
-    return {
-      ok: false,
-      stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
-    };
-  }
 };
 
 export const parseVersionNumber = (text: string): string | undefined => {

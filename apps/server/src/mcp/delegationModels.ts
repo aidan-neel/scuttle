@@ -81,7 +81,7 @@ export const pickModel = (
   };
 };
 
-export interface SeatChoice {
+interface SeatChoice {
   readonly seats: ReadonlyArray<Seat>;
   readonly source: ModelSource;
   readonly configured: number;

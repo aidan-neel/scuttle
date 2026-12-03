@@ -20,7 +20,7 @@ const STRIP_ALL = new Set<string>([...BASE_STRIP_KEYS, ...API_KEY_VARS, ...GCP_V
 const STRIP_FOR_API_KEY = new Set<string>([...BASE_STRIP_KEYS, ...GCP_VARS]);
 const STRIP_FOR_AGENT_PLATFORM = new Set<string>([...BASE_STRIP_KEYS, ...API_KEY_VARS]);
 
-export const effectiveAntigravityAuthMethod = (
+const effectiveAntigravityAuthMethod = (
   config: Pick<ProviderConfig, "authMethod">,
 ): AntigravityAuthMethod => config.authMethod ?? "oauth-personal";
 

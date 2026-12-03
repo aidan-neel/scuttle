@@ -1,12 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { ApprovalOption, UserInputQuestion } from "@scuttle/contracts";
+import { asString, isObject } from "./guards.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asString = (value: unknown): string | undefined =>
-  typeof value === "string" && value.length > 0 ? value : undefined;
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
   if (!Array.isArray(raw)) return [];

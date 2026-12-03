@@ -17,6 +17,11 @@ import {
   type DelegateTaskMcpInput,
   wantsSeats,
 } from "./delegateTaskArgs.ts";
+import type {
+  DelegateSeatsMcpResult,
+  DelegateTaskMcpResult,
+  TaskStatusMcpResult,
+} from "./delegationMcpTypes.ts";
 import { SCUTTLE_MCP_TOOLS } from "./mcpToolDefs.ts";
 
 type MaybePromise<T> = Promise<T> | T;
@@ -70,44 +75,34 @@ const AskUserArgsSchema = Schema.Struct({
   ),
 });
 
-export interface RenderVizResult {
+interface RenderVizResult {
   readonly vizId: string;
   readonly title: string;
   readonly mode: ScuttleVizSpec["mode"];
   readonly threadId: string;
   readonly createdAt?: string | undefined;
 }
-export interface UpdateVizInput {
+interface UpdateVizInput {
   readonly vizId: string;
   readonly title?: string | undefined;
   readonly spec?: ScuttleVizSpec | undefined;
 }
-export interface UpdateVizResult {
+interface UpdateVizResult {
   readonly vizId: string;
   readonly title: string;
   readonly updatedAt?: string | undefined;
 }
-export interface CapabilitiesResult {
+interface CapabilitiesResult {
   readonly providers: ReadonlyArray<unknown>;
   readonly unavailableProviders?: ReadonlyArray<unknown> | undefined;
   readonly performanceHighlights?: ReadonlyArray<string> | undefined;
 }
-import type {
-  DelegateSeatsMcpResult,
-  DelegateTaskMcpResult,
-  TaskStatusMcpResult,
-} from "./delegationMcpTypes.ts";
-export type {
-  DelegateTaskMcpResult,
-  TaskStatusMcpResult,
-  TaskTelemetry,
-} from "./delegationMcpTypes.ts";
-export type TaskStatusQueryInput = typeof TaskStatusArgsSchema.Type;
-export type CancelTaskMcpInput = typeof TaskCancelArgsSchema.Type;
-export type ListThreadsMcpInput = typeof ThreadListArgsSchema.Type;
-export type ReadThreadMcpInput = typeof ThreadReadArgsSchema.Type;
-export type AskUserMcpInput = typeof AskUserArgsSchema.Type;
-export interface AskUserMcpResult {
+type TaskStatusQueryInput = typeof TaskStatusArgsSchema.Type;
+type CancelTaskMcpInput = typeof TaskCancelArgsSchema.Type;
+type ListThreadsMcpInput = typeof ThreadListArgsSchema.Type;
+type ReadThreadMcpInput = typeof ThreadReadArgsSchema.Type;
+type AskUserMcpInput = typeof AskUserArgsSchema.Type;
+interface AskUserMcpResult {
   readonly answered: boolean;
   readonly dismissed: boolean;
   readonly answers: UserInputAnswers;
@@ -167,7 +162,7 @@ export interface ScuttleMcpDeps {
   ) => Promise<{ readonly handled: true; readonly result: unknown } | { readonly handled: false }>;
 }
 
-export interface ScuttleMcpServerOptions {
+interface ScuttleMcpServerOptions {
   readonly registry: McpSessionRegistry;
   readonly deps: ScuttleMcpDeps;
 }

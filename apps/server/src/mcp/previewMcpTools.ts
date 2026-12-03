@@ -6,7 +6,7 @@ import type * as PreviewService from "../services/PreviewService.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
-export type PreviewServiceShape = PreviewService.PreviewService["Service"];
+type PreviewServiceShape = PreviewService.PreviewService["Service"];
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const PosNumber = Schema.Number.check(Schema.isGreaterThanOrEqualTo(1));
@@ -295,13 +295,11 @@ export const dispatchPreviewMcpTool = async (
       return { threadId: ctx.threadId, tabs };
     }
     case "scuttle_preview_navigate": {
-      const parsed = Schema.decodeUnknownSync(NavigateArgsSchema)(args);
-      const { tabId, ...rest } = parsed;
+      const { tabId, ...rest } = Schema.decodeUnknownSync(NavigateArgsSchema)(args);
       return await Effect.runPromise(service.navigate(PreviewTabId.make(tabId), rest));
     }
     case "scuttle_preview_resize": {
-      const parsed = Schema.decodeUnknownSync(ResizeArgsSchema)(args);
-      const { tabId, ...rest } = parsed;
+      const { tabId, ...rest } = Schema.decodeUnknownSync(ResizeArgsSchema)(args);
       return await Effect.runPromise(service.resize(PreviewTabId.make(tabId), rest));
     }
     case "scuttle_preview_set_appearance": {
@@ -311,20 +309,17 @@ export const dispatchPreviewMcpTool = async (
       );
     }
     case "scuttle_preview_snapshot": {
-      const parsed = Schema.decodeUnknownSync(SnapshotArgsSchema)(args);
-      const { tabId, ...opts } = parsed;
+      const { tabId, ...opts } = Schema.decodeUnknownSync(SnapshotArgsSchema)(args);
       return await Effect.runPromise(service.snapshot(PreviewTabId.make(tabId), opts));
     }
     case "scuttle_preview_click": {
-      const parsed = Schema.decodeUnknownSync(ClickArgsSchema)(args);
-      const { tabId, ...rest } = parsed;
+      const { tabId, ...rest } = Schema.decodeUnknownSync(ClickArgsSchema)(args);
       return await Effect.runPromise(
         service.performAction(PreviewTabId.make(tabId), { kind: "click", ...rest }),
       );
     }
     case "scuttle_preview_fill": {
-      const parsed = Schema.decodeUnknownSync(FillArgsSchema)(args);
-      const { tabId, ...rest } = parsed;
+      const { tabId, ...rest } = Schema.decodeUnknownSync(FillArgsSchema)(args);
       return await Effect.runPromise(
         service.performAction(PreviewTabId.make(tabId), { kind: "fill", ...rest }),
       );
@@ -336,8 +331,7 @@ export const dispatchPreviewMcpTool = async (
       );
     }
     case "scuttle_preview_wait_for": {
-      const parsed = Schema.decodeUnknownSync(WaitForArgsSchema)(args);
-      const { tabId, ...rest } = parsed;
+      const { tabId, ...rest } = Schema.decodeUnknownSync(WaitForArgsSchema)(args);
       return await Effect.runPromise(service.waitFor(PreviewTabId.make(tabId), rest));
     }
     case "scuttle_preview_close": {

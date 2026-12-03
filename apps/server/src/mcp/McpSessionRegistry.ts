@@ -3,7 +3,7 @@ import * as Crypto from "node:crypto";
 
 export const DEFAULT_MCP_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-export interface IssueMcpTokenInput {
+interface IssueMcpTokenInput {
   readonly threadId: string;
   readonly projectId: string;
   readonly agentId?: string | undefined;
@@ -16,12 +16,12 @@ export interface McpSessionContext extends IssueMcpTokenInput {
   readonly lastSeenAt: number;
 }
 
-export interface IssuedMcpToken {
+interface IssuedMcpToken {
   readonly token: string;
   readonly authorizationHeader: string;
 }
 
-export interface McpSessionRegistryOptions {
+interface McpSessionRegistryOptions {
   readonly ttlMs?: number | undefined;
   readonly now?: (() => number) | undefined;
 }

@@ -27,23 +27,16 @@ export interface ResolvedAttachment {
   readonly bytes: Uint8Array;
 }
 
-export type ResolvedImageAttachment = ResolvedAttachment;
-
-export interface SteerPayload {
+interface SteerPayload {
   readonly prompt: string;
-  readonly attachments?: ReadonlyArray<ResolvedImageAttachment>;
+  readonly attachments?: ReadonlyArray<ResolvedAttachment>;
 }
 
 export type SteerHandler = (payload: SteerPayload) => Promise<boolean>;
 
 export const MAX_IMAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-export const SUPPORTED_IMAGE_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-]);
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 export const filterImageAttachments = (
   resolved: ReadonlyArray<ResolvedAttachment> | undefined,

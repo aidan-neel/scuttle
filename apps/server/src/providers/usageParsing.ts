@@ -1,14 +1,32 @@
 import type { TurnUsage } from "@scuttle/contracts";
+import { isObject } from "./guards.ts";
 import type { ModelCost } from "./types.ts";
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const asNonNegNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
 const asPositiveNumber = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+const toTurnUsage = (counts: {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number | undefined;
+  readonly cacheCreationTokens: number | undefined;
+  readonly contextWindowTokens: number | undefined;
+}): TurnUsage => ({
+  inputTokens: counts.inputTokens,
+  outputTokens: counts.outputTokens,
+  ...(counts.cacheReadTokens !== undefined && counts.cacheReadTokens > 0
+    ? { cacheReadTokens: counts.cacheReadTokens }
+    : {}),
+  ...(counts.cacheCreationTokens !== undefined && counts.cacheCreationTokens > 0
+    ? { cacheCreationTokens: counts.cacheCreationTokens }
+    : {}),
+  ...(counts.contextWindowTokens !== undefined
+    ? { contextWindowTokens: counts.contextWindowTokens }
+    : {}),
+});
 
 const extractClaudeModelContextWindow = (
   modelUsage: unknown,
@@ -46,15 +64,13 @@ const parseClaudeUsageRecord = (
   const cacheCreationTokens =
     asNonNegNumber(record.cache_creation_input_tokens) ??
     asNonNegNumber(record.cacheCreationTokens);
-  return {
+  return toTurnUsage({
     inputTokens: inputTokens ?? 0,
     outputTokens: outputTokens ?? 0,
-    ...(cacheReadTokens !== undefined && cacheReadTokens > 0 ? { cacheReadTokens } : {}),
-    ...(cacheCreationTokens !== undefined && cacheCreationTokens > 0
-      ? { cacheCreationTokens }
-      : {}),
-    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
-  };
+    cacheReadTokens,
+    cacheCreationTokens,
+    contextWindowTokens,
+  });
 };
 
 export const parseClaudeUsage = (
@@ -97,14 +113,13 @@ export const parseClaudeStreamedCall = (event: Record<string, unknown>): TurnUsa
     : undefined;
 
 export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): TurnUsage => {
-  const cacheRead = (total?.cacheReadTokens ?? 0) + (call.cacheReadTokens ?? 0);
-  const cacheCreation = (total?.cacheCreationTokens ?? 0) + (call.cacheCreationTokens ?? 0);
-  return {
+  return toTurnUsage({
     inputTokens: (total?.inputTokens ?? 0) + call.inputTokens,
     outputTokens: (total?.outputTokens ?? 0) + call.outputTokens,
-    ...(cacheRead > 0 ? { cacheReadTokens: cacheRead } : {}),
-    ...(cacheCreation > 0 ? { cacheCreationTokens: cacheCreation } : {}),
-  };
+    cacheReadTokens: (total?.cacheReadTokens ?? 0) + (call.cacheReadTokens ?? 0),
+    cacheCreationTokens: (total?.cacheCreationTokens ?? 0) + (call.cacheCreationTokens ?? 0),
+    contextWindowTokens: undefined,
+  });
 };
 
 export const parseClaudeTurnTotals = (parsed: Record<string, unknown>): TurnUsage | undefined =>
@@ -174,15 +189,13 @@ export const parseCodexTokenUsage = (params: Record<string, unknown>): TurnUsage
         ? rawInput
         : Math.max(0, rawInput - (cacheReadTokens ?? 0));
 
-  return {
+  return toTurnUsage({
     inputTokens,
     outputTokens: outputTokens ?? 0,
-    ...(cacheReadTokens !== undefined && cacheReadTokens > 0 ? { cacheReadTokens } : {}),
-    ...(cacheCreationTokens !== undefined && cacheCreationTokens > 0
-      ? { cacheCreationTokens }
-      : {}),
-    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
-  };
+    cacheReadTokens,
+    cacheCreationTokens,
+    contextWindowTokens,
+  });
 };
 
 export const parseAcpUsage = (promptRes: Record<string, unknown>): TurnUsage | undefined => {
@@ -211,15 +224,13 @@ export const parseAcpUsage = (promptRes: Record<string, unknown>): TurnUsage | u
           : cacheReadTokens !== undefined && rawInput >= cacheReadTokens
             ? rawInput - cacheReadTokens
             : rawInput;
-      return {
+      return toTurnUsage({
         inputTokens: normalizedInput,
         outputTokens: outputTokens ?? 0,
-        ...(cacheReadTokens !== undefined && cacheReadTokens > 0 ? { cacheReadTokens } : {}),
-        ...(cacheCreationTokens !== undefined && cacheCreationTokens > 0
-          ? { cacheCreationTokens }
-          : {}),
-        ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
-      };
+        cacheReadTokens,
+        cacheCreationTokens,
+        contextWindowTokens,
+      });
     }
   }
 
@@ -238,9 +249,9 @@ export const parseAcpCostUsd = (promptRes: unknown): number | undefined => {
   if (!isObject(promptRes)) return undefined;
   const costObj = isObject(promptRes.cost) ? promptRes.cost : undefined;
   const usageObj = isObject(promptRes.usage) ? promptRes.usage : undefined;
-  const candidate =
+  return (
     asPositiveNumber(costObj?.totalUsd) ??
     asPositiveNumber(usageObj?.costUsd) ??
-    asPositiveNumber(promptRes.total_cost_usd);
-  return candidate;
+    asPositiveNumber(promptRes.total_cost_usd)
+  );
 };

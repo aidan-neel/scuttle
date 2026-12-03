@@ -172,7 +172,7 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   },
 ];
 
-export type PrWatchServiceInstance = PrWatchService.PrWatchService["Service"];
+type PrWatchServiceInstance = PrWatchService.PrWatchService["Service"];
 
 const withSessionTarget = (
   args: {

@@ -27,7 +27,7 @@ export interface DelegateSeatsMcpResult {
   readonly links: ReadonlyArray<string>;
   readonly warnings?: ReadonlyArray<DelegationWarning> | undefined;
 }
-export interface LinkedIssueRef {
+interface LinkedIssueRef {
   readonly key: string;
   readonly state: string;
   readonly assignee: "self" | "agent" | "user" | "unassigned";
@@ -44,7 +44,7 @@ export interface DelegationWarning {
     | "seat_failed";
   readonly message: string;
 }
-export interface TaskTelemetry extends Partial<CompactionTelemetry> {
+interface TaskTelemetry extends Partial<CompactionTelemetry> {
   readonly scope: "latestRun";
   readonly turnId?: string | undefined;
   readonly tokensPerSecond: number;

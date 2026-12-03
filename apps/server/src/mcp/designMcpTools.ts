@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { summarizeTree } from "../services/design/designHtmlOps.ts";
@@ -21,12 +20,12 @@ import {
   NodeIdsArgs,
   NodeInfoArgs,
   OptionalFileIdArgs,
+  ownedArtboardRunner,
   RenameNodesArgs,
   requireOwnedArtboard,
   resolveActorLabel,
   resolveOwnedFile,
   runDesignEffect as run,
-  runOwnedArtboard,
   ScreenshotArgs,
   SetTextArgs,
   TreeSummaryArgs,
@@ -50,6 +49,7 @@ export const dispatchDesignMcpTool = async (
     return await dispatchDesignCommentMcpTool(name, args, ctx, service);
   }
   const label = resolveActorLabel(ctx, options);
+  const owned = ownedArtboardRunner(args, ctx, service);
 
   switch (name) {
     case "scuttle_design_get_guide":
@@ -93,7 +93,7 @@ export const dispatchDesignMcpTool = async (
         tokens: detail.tokens,
         artboards: detail.artboards.map(({ html: _h, css: _c, ...meta }) => meta),
         openCommentCount,
-        ...omitUndefined({ selection: detail.selection }),
+        ...(detail.selection ? { selection: detail.selection } : {}),
       };
     }
     case "scuttle_design_create_page": {
@@ -116,175 +116,111 @@ export const dispatchDesignMcpTool = async (
       return html.trim() ? { ...meta, tree: summarizeTree(html) } : meta;
     }
     case "scuttle_design_update_artboard":
-      return await runOwnedArtboard(
-        args,
-        UpdateArtboardArgs,
-        ctx,
-        service,
-        async ({ artboardId, ...rest }) => {
-          const artboard = await run(
-            service.updateArtboard(artboardId, { ...rest, working: true }),
-          );
-          await emitDesignPresence(service, ctx, label, artboard);
-          const { html: _html, css: _css, ...meta } = artboard;
-          return meta;
-        },
-      );
+      return await owned(UpdateArtboardArgs, async ({ artboardId, ...rest }) => {
+        const artboard = await run(service.updateArtboard(artboardId, { ...rest, working: true }));
+        await emitDesignPresence(service, ctx, label, artboard);
+        const { html: _html, css: _css, ...meta } = artboard;
+        return meta;
+      });
     case "scuttle_design_write_html":
-      return await runOwnedArtboard(
-        args,
-        WriteHtmlArgs,
-        ctx,
-        service,
-        async ({ artboardId, ...rest }) => {
-          const result = await run(service.writeHtml(artboardId, rest));
-          await emitDesignPresence(
-            service,
-            ctx,
-            label,
-            result.artboard,
-            result.assignedIds[0] ?? rest.targetNodeId,
-          );
-          return {
-            artboardId: result.artboard.id,
-            assignedIds: result.assignedIds,
-            tree: result.tree,
-            working: result.artboard.working,
-          };
-        },
-      );
+      return await owned(WriteHtmlArgs, async ({ artboardId, ...rest }) => {
+        const result = await run(service.writeHtml(artboardId, rest));
+        await emitDesignPresence(
+          service,
+          ctx,
+          label,
+          result.artboard,
+          result.assignedIds[0] ?? rest.targetNodeId,
+        );
+        return {
+          artboardId: result.artboard.id,
+          assignedIds: result.assignedIds,
+          tree: result.tree,
+          working: result.artboard.working,
+        };
+      });
     case "scuttle_design_update_styles":
-      return await runOwnedArtboard(
-        args,
-        UpdateStylesArgs,
-        ctx,
-        service,
-        async ({ artboardId, nodeIds, styles }) => {
-          const artboard = await run(service.updateStyles(artboardId, { nodeIds, styles }));
-          await emitDesignPresence(service, ctx, label, artboard, nodeIds[0]);
-          return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
-        },
-      );
+      return await owned(UpdateStylesArgs, async ({ artboardId, nodeIds, styles }) => {
+        const artboard = await run(service.updateStyles(artboardId, { nodeIds, styles }));
+        await emitDesignPresence(service, ctx, label, artboard, nodeIds[0]);
+        return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
+      });
     case "scuttle_design_set_text_content":
-      return await runOwnedArtboard(
-        args,
-        SetTextArgs,
-        ctx,
-        service,
-        async ({ artboardId, nodeId, text }) => {
-          const artboard = await run(service.setTextContent(artboardId, { nodeId, text }));
-          await emitDesignPresence(service, ctx, label, artboard, nodeId);
-          return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
-        },
-      );
+      return await owned(SetTextArgs, async ({ artboardId, nodeId, text }) => {
+        const artboard = await run(service.setTextContent(artboardId, { nodeId, text }));
+        await emitDesignPresence(service, ctx, label, artboard, nodeId);
+        return { artboardId: artboard.id, updatedAt: artboard.updatedAt };
+      });
     case "scuttle_design_get_tree_summary":
-      return await runOwnedArtboard(
-        args,
-        TreeSummaryArgs,
-        ctx,
-        service,
-        ({ artboardId, maxDepth }) => run(service.getTreeSummary(artboardId, maxDepth)),
+      return await owned(TreeSummaryArgs, ({ artboardId, maxDepth }) =>
+        run(service.getTreeSummary(artboardId, maxDepth)),
       );
     case "scuttle_design_get_node_info":
-      return await runOwnedArtboard(args, NodeInfoArgs, ctx, service, ({ artboardId, nodeId }) =>
+      return await owned(NodeInfoArgs, ({ artboardId, nodeId }) =>
         run(service.getNodeInfo(artboardId, nodeId)),
       );
     case "scuttle_design_get_computed_styles":
-      return await runOwnedArtboard(args, NodeIdsArgs, ctx, service, ({ artboardId, nodeIds }) =>
+      return await owned(NodeIdsArgs, ({ artboardId, nodeIds }) =>
         run(service.getComputedStyles(artboardId, nodeIds)),
       );
     case "scuttle_design_get_screenshot":
-      return await runOwnedArtboard(
-        args,
-        ScreenshotArgs,
-        ctx,
-        service,
-        async ({ artboardId, nodeId, scale }) =>
-          formatScreenshotMcpResult(
-            await run(
-              service.getScreenshot(artboardId, {
-                ...omitUndefined({ nodeId: nodeId || undefined, scale }),
-              }),
-            ),
-          ),
-      );
-    case "scuttle_design_export":
-      return await runOwnedArtboard(
-        args,
-        ExportArgs,
-        ctx,
-        service,
-        ({ artboardId, nodeId, scale, saveDir }) =>
-          run(
-            service.exportArtboard(artboardId, {
-              ...omitUndefined({
-                nodeId: nodeId || undefined,
-                scale,
-                saveDir: saveDir || undefined,
-              }),
+      return await owned(ScreenshotArgs, async ({ artboardId, nodeId, scale }) =>
+        formatScreenshotMcpResult(
+          await run(
+            service.getScreenshot(artboardId, {
+              ...(nodeId ? { nodeId } : {}),
+              ...(scale !== undefined ? { scale } : {}),
             }),
           ),
+        ),
+      );
+    case "scuttle_design_export":
+      return await owned(ExportArgs, ({ artboardId, nodeId, scale, saveDir }) =>
+        run(
+          service.exportArtboard(artboardId, {
+            ...(nodeId ? { nodeId } : {}),
+            ...(scale !== undefined ? { scale } : {}),
+            ...(saveDir ? { saveDir } : {}),
+          }),
+        ),
       );
     case "scuttle_design_get_jsx":
-      return await runOwnedArtboard(
-        args,
+      return await owned(
         GetJsxArgs,
-        ctx,
-        service,
         ({ artboardId, nodeId, format, includeNodeIds, componentName }) =>
           run(
             service.getJsx(artboardId, {
-              ...omitUndefined({
-                nodeId: nodeId || undefined,
-                format,
-                includeNodeIds,
-                componentName: componentName || undefined,
-              }),
+              ...(nodeId ? { nodeId } : {}),
+              ...(format ? { format } : {}),
+              ...(includeNodeIds !== undefined ? { includeNodeIds } : {}),
+              ...(componentName ? { componentName } : {}),
             }),
           ),
       );
     case "scuttle_design_delete_nodes":
-      return await runOwnedArtboard(
-        args,
-        NodeIdsArgs,
-        ctx,
-        service,
-        async ({ artboardId, nodeIds }) => {
-          const res = await run(service.deleteNodes(artboardId, nodeIds));
-          await emitDesignPresence(service, ctx, label, res.artboard, nodeIds[0]);
-          return { artboardId: res.artboard.id, deletedCount: res.deletedCount };
-        },
-      );
+      return await owned(NodeIdsArgs, async ({ artboardId, nodeIds }) => {
+        const res = await run(service.deleteNodes(artboardId, nodeIds));
+        await emitDesignPresence(service, ctx, label, res.artboard, nodeIds[0]);
+        return { artboardId: res.artboard.id, deletedCount: res.deletedCount };
+      });
     case "scuttle_design_duplicate_nodes":
-      return await runOwnedArtboard(
-        args,
-        NodeIdsArgs,
-        ctx,
-        service,
-        async ({ artboardId, nodeIds }) => {
-          const res = await run(service.duplicateNodes(artboardId, nodeIds));
-          await emitDesignPresence(
-            service,
-            ctx,
-            label,
-            res.artboard,
-            res.duplicatedIds[0] ?? nodeIds[0],
-          );
-          return { artboardId: res.artboard.id, duplicatedIds: res.duplicatedIds };
-        },
-      );
+      return await owned(NodeIdsArgs, async ({ artboardId, nodeIds }) => {
+        const res = await run(service.duplicateNodes(artboardId, nodeIds));
+        await emitDesignPresence(
+          service,
+          ctx,
+          label,
+          res.artboard,
+          res.duplicatedIds[0] ?? nodeIds[0],
+        );
+        return { artboardId: res.artboard.id, duplicatedIds: res.duplicatedIds };
+      });
     case "scuttle_design_rename_nodes":
-      return await runOwnedArtboard(
-        args,
-        RenameNodesArgs,
-        ctx,
-        service,
-        async ({ artboardId, updates }) => {
-          const res = await run(service.renameNodes(artboardId, updates));
-          await emitDesignPresence(service, ctx, label, res.artboard, updates[0]?.nodeId);
-          return { artboardId: res.artboard.id, updatedCount: res.updatedCount };
-        },
-      );
+      return await owned(RenameNodesArgs, async ({ artboardId, updates }) => {
+        const res = await run(service.renameNodes(artboardId, updates));
+        await emitDesignPresence(service, ctx, label, res.artboard, updates[0]?.nodeId);
+        return { artboardId: res.artboard.id, updatedCount: res.updatedCount };
+      });
     case "scuttle_design_get_selection": {
       const file = await resolveOwnedFile(
         service,

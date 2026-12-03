@@ -158,7 +158,7 @@ export const resolveActorLabel = (
   return mapProviderKindLabel(ctx.providerId) ?? "Agent";
 };
 
-export const assertFileOwnership = (file: DesignFile, ctx: McpSessionContext): void => {
+const assertFileOwnership = (file: DesignFile, ctx: McpSessionContext): void => {
   if (file.projectId !== undefined && file.projectId !== ctx.projectId) {
     throw new Error(
       `Access denied: design file "${file.id}" belongs to project "${file.projectId}", not "${ctx.projectId}".`,
@@ -241,17 +241,16 @@ export const jsonTool = (
   inputSchema: jsonObj(properties, required),
 });
 
-export const runOwnedArtboard = async <A, R>(
-  args: Record<string, unknown>,
-  schema: Schema.Decoder<A & { readonly artboardId: DesignArtboardId }>,
-  ctx: McpSessionContext,
-  service: DesignServiceShape,
-  fn: (parsed: A & { readonly artboardId: DesignArtboardId }) => Promise<R>,
-): Promise<R> => {
-  const parsed = Schema.decodeUnknownSync(schema)(args);
-  await requireOwnedArtboard(service, ctx, parsed.artboardId);
-  return await fn(parsed);
-};
+export const ownedArtboardRunner =
+  (args: Record<string, unknown>, ctx: McpSessionContext, service: DesignServiceShape) =>
+  async <A, R>(
+    schema: Schema.Decoder<A & { readonly artboardId: DesignArtboardId }>,
+    fn: (parsed: A & { readonly artboardId: DesignArtboardId }) => Promise<R>,
+  ): Promise<R> => {
+    const parsed = Schema.decodeUnknownSync(schema)(args);
+    await requireOwnedArtboard(service, ctx, parsed.artboardId);
+    return await fn(parsed);
+  };
 
 export const DESIGN_COMMENT_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {

@@ -3,12 +3,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as Schema from "effect/Schema";
 
-export const ACP_REGISTRY_URL =
-  "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
-export const MAX_REGISTRY_BYTES = 1024 * 1024;
-export const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
-export const REGISTRY_TIMEOUT_MS = 30_000;
-export const REGISTRY_CACHE_TTL_MS = 5 * 60 * 1_000;
+const ACP_REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+const MAX_REGISTRY_BYTES = 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
+const REGISTRY_TIMEOUT_MS = 30_000;
+const REGISTRY_CACHE_TTL_MS = 5 * 60 * 1_000;
 
 const SEMVER = "v?[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?";
 const NPX_RE = new RegExp(`^(?:@[^/@\\s]+/[^@\\s]+|[a-z0-9][a-z0-9._-]*)@${SEMVER}$`, "iu");
@@ -38,14 +37,14 @@ const OptEnv = Schema.optionalKey(
 const distPkg = (re: RegExp) =>
   Schema.optionalKey(Schema.Struct({ package: pin(re), args: OptArgs, env: OptEnv }));
 
-export const AcpRegistryBinaryTarget = Schema.Struct({
+const AcpRegistryBinaryTarget = Schema.Struct({
   archive: HttpsUrl,
   cmd: BText,
   sha256: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/iu))),
   args: OptArgs,
   env: OptEnv,
 });
-export type AcpRegistryBinaryTarget = typeof AcpRegistryBinaryTarget.Type;
+type AcpRegistryBinaryTarget = typeof AcpRegistryBinaryTarget.Type;
 
 export const AcpRegistryAgent = Schema.Struct({
   id: Schema.String.check(Schema.isMaxLength(128), Schema.isPattern(/^[a-z0-9][a-z0-9._-]*$/u)),
@@ -62,7 +61,7 @@ export const AcpRegistryAgent = Schema.Struct({
   }),
 });
 export type AcpRegistryAgent = typeof AcpRegistryAgent.Type;
-export interface AcpRegistryIndex {
+interface AcpRegistryIndex {
   readonly version: string;
   readonly agents: ReadonlyArray<AcpRegistryAgent>;
 }
@@ -87,10 +86,10 @@ export class AcpRegistryError extends Schema.TaggedError<AcpRegistryError>()("Ac
   }
 }
 
-export type AcpRegistryPlatformTarget = `${"darwin" | "linux" | "windows"}-${"aarch64" | "x86_64"}`;
-export type AcpRegistryDistributionKind = "binary" | "npx" | "uvx";
-export type AcpRegistryDistributionPreference = "auto" | AcpRegistryDistributionKind;
-export interface ResolvedDistribution {
+type AcpRegistryPlatformTarget = `${"darwin" | "linux" | "windows"}-${"aarch64" | "x86_64"}`;
+type AcpRegistryDistributionKind = "binary" | "npx" | "uvx";
+type AcpRegistryDistributionPreference = "auto" | AcpRegistryDistributionKind;
+interface ResolvedDistribution {
   readonly kind: AcpRegistryDistributionKind;
   readonly args: ReadonlyArray<string>;
   readonly env: Readonly<Record<string, string>>;
@@ -98,7 +97,7 @@ export interface ResolvedDistribution {
   readonly platformTarget?: AcpRegistryPlatformTarget;
   readonly packageName?: string;
 }
-export interface InstalledRegistryAgent {
+interface InstalledRegistryAgent {
   readonly command: string;
   readonly args: string[];
   readonly env: Record<string, string>;

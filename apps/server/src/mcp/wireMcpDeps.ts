@@ -56,15 +56,11 @@ import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import { buildThreadReadTurns } from "./threadReadView.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
 
-const MEDIA_TOOL_SET = new Set<string>(MEDIA_MCP_TOOL_NAMES);
-const PEER_TOOL_SET = new Set(PEER_MCP_TOOL_NAMES);
-const PREVIEW_TOOL_SET = new Set<string>(PREVIEW_MCP_TOOL_NAMES);
-const PR_WATCH_TOOL_SET = new Set<string>(PR_WATCH_MCP_TOOLS.map((t) => t.name));
-const SCHEDULE_TOOL_SET = new Set<string>(SCHEDULE_MCP_TOOL_NAMES);
-const DESIGN_TOOL_SET = new Set<string>(DESIGN_MCP_TOOL_NAMES);
-const WORKTREE_TOOL_SET = new Set<string>(WORKTREE_MCP_TOOL_NAMES);
-const DELEGATION_TOOL_SET = new Set<string>(DELEGATION_MCP_TOOL_NAMES);
-const AGENT_RESOURCE_TOOL_SET = new Set<string>(AGENT_RESOURCE_MCP_TOOL_NAMES);
+type ExtensionDispatch = (
+  name: string,
+  args: Record<string, unknown>,
+  ctx: McpSessionContext,
+) => Promise<unknown>;
 
 const resolveDesignActorLabel = (db: Database, ctx: McpSessionContext): string | undefined => {
   const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
@@ -167,6 +163,103 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     agentSvc,
     worktrees,
   });
+
+  const extensions: ReadonlyArray<readonly [ReadonlyArray<string>, ExtensionDispatch]> = [
+    [
+      MEDIA_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchMediaMcpTool(name, args, ctx, {
+          threadCwd: (threadId) => {
+            const thread = readThreadById(db, threadId);
+            if (!thread) throw new Error(`Thread "${threadId}" was not found.`);
+            return thread.cwd;
+          },
+          saveUpload: attachments.saveUpload,
+          attachToRunningTurn,
+        }),
+    ],
+    [
+      PEER_MCP_TOOL_NAMES,
+      (name, args, ctx) => dispatchPeerMcpTool(name, args, ctx, { db, agents: agentSvc }),
+    ],
+    [
+      PREVIEW_MCP_TOOL_NAMES,
+      (name, args, ctx) => dispatchPreviewMcpTool(name, args, ctx, previewSvc),
+    ],
+    [
+      PR_WATCH_MCP_TOOLS.map((tool) => tool.name),
+      (name, args, ctx) =>
+        dispatchPrWatchMcpTool(name, args, ctx, prWatchSvc, makeAntigravityGuard(db, ctx)),
+    ],
+    [
+      SCHEDULE_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchScheduleMcpTool(name, args, ctx, scheduleSvc, makeAntigravityGuard(db, ctx)),
+    ],
+    [
+      DELEGATION_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchDelegationMcpTool(name, args, {
+          guard: makeAntigravityGuard(db, ctx),
+          status: async (delegationId) => getTaskStatus(ctx, { delegationId }),
+          ask: async (input) => {
+            const own = findDel(db, undefined, ctx.threadId);
+            if (!own) throw new Error("Only a delegated worker thread has a parent to ask.");
+            return await run(
+              agentSvc.askParentByDelegation(Ids.AgentDelegationId.make(own.id), input),
+            );
+          },
+          message: (delegationId, message) =>
+            run(agentSvc.messageDelegation(Ids.AgentDelegationId.make(delegationId), message)),
+          answer: (delegationId, answer) =>
+            run(
+              agentSvc.answerDelegationQuestion(
+                Ids.AgentDelegationId.make(delegationId),
+                Ids.ThreadId.make(ctx.threadId),
+                answer,
+              ),
+            ),
+        }),
+    ],
+    [
+      WORKTREE_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchWorktreeMcpTool(name, args, ctx, {
+          guard: makeAntigravityGuard(db, ctx),
+          worktrees,
+          threadWorktrees,
+          usage: (projectId, path, isMain) => ({
+            managed: isOwnedWorktree(db, path),
+            threads: (isMain
+              ? localCheckoutThreads(projectId)
+              : threadsUsingWorktree(db, path)
+            ).map((t) => withTaskIdentity(db, t)),
+          }),
+          delegatedBy: (threadId) => listDelegatedWorktrees(db, threadId),
+          describeThread: (threadId) => describeThreadOwner(db, threadId),
+        }),
+    ],
+    [
+      AGENT_RESOURCE_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchAgentResourceMcpTool(
+          name,
+          args,
+          ctx.agentId ?? readAgentIdForThread(db, ctx.threadId),
+          agentSvc,
+        ),
+    ],
+    [
+      DESIGN_MCP_TOOL_NAMES,
+      (name, args, ctx) =>
+        dispatchDesignMcpTool(name, args, ctx, designSvc, {
+          resolveActorLabel: (c) => resolveDesignActorLabel(db, c),
+        }),
+    ],
+  ];
+  const extensionByTool = new Map(
+    extensions.flatMap(([names, dispatch]) => names.map((name) => [name, dispatch] as const)),
+  );
 
   return {
     renderViz: (ctx, spec) => {
@@ -287,103 +380,9 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     },
     askUser: (ctx, input) => run(threadSvc.askUser(Ids.ThreadId.make(ctx.threadId), input)),
     dispatchExtension: async (name, args, ctx) => {
-      const guard = makeAntigravityGuard(db, ctx);
-      if (MEDIA_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchMediaMcpTool(name, args, ctx, {
-            threadCwd: (threadId) => {
-              const thread = readThreadById(db, threadId);
-              if (!thread) throw new Error(`Thread "${threadId}" was not found.`);
-              return thread.cwd;
-            },
-            saveUpload: attachments.saveUpload,
-            attachToRunningTurn,
-          }),
-        };
-      }
-      if (PEER_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchPeerMcpTool(name, args, ctx, { db, agents: agentSvc }),
-        };
-      }
-      if (PREVIEW_TOOL_SET.has(name)) {
-        return { handled: true, result: await dispatchPreviewMcpTool(name, args, ctx, previewSvc) };
-      }
-      if (PR_WATCH_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchPrWatchMcpTool(name, args, ctx, prWatchSvc, guard),
-        };
-      }
-      if (SCHEDULE_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchScheduleMcpTool(name, args, ctx, scheduleSvc, guard),
-        };
-      }
-      if (DELEGATION_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchDelegationMcpTool(name, args, {
-            guard,
-            status: async (delegationId) => getTaskStatus(ctx, { delegationId }),
-            ask: async (input) => {
-              const own = findDel(db, undefined, ctx.threadId);
-              if (!own) throw new Error("Only a delegated worker thread has a parent to ask.");
-              return await run(
-                agentSvc.askParentByDelegation(Ids.AgentDelegationId.make(own.id), input),
-              );
-            },
-            message: (delegationId, message) =>
-              run(agentSvc.messageDelegation(Ids.AgentDelegationId.make(delegationId), message)),
-            answer: (delegationId, answer) =>
-              run(
-                agentSvc.answerDelegationQuestion(
-                  Ids.AgentDelegationId.make(delegationId),
-                  Ids.ThreadId.make(ctx.threadId),
-                  answer,
-                ),
-              ),
-          }),
-        };
-      }
-      if (WORKTREE_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchWorktreeMcpTool(name, args, ctx, {
-            guard,
-            worktrees,
-            threadWorktrees,
-            usage: (projectId, path, isMain) => ({
-              managed: isOwnedWorktree(db, path),
-              threads: (isMain
-                ? localCheckoutThreads(projectId)
-                : threadsUsingWorktree(db, path)
-              ).map((t) => withTaskIdentity(db, t)),
-            }),
-            delegatedBy: (threadId) => listDelegatedWorktrees(db, threadId),
-            describeThread: (threadId) => describeThreadOwner(db, threadId),
-          }),
-        };
-      }
-      if (AGENT_RESOURCE_TOOL_SET.has(name)) {
-        const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId);
-        return {
-          handled: true,
-          result: await dispatchAgentResourceMcpTool(name, args, agentId, agentSvc),
-        };
-      }
-      if (DESIGN_TOOL_SET.has(name)) {
-        return {
-          handled: true,
-          result: await dispatchDesignMcpTool(name, args, ctx, designSvc, {
-            resolveActorLabel: (c) => resolveDesignActorLabel(db, c),
-          }),
-        };
-      }
-      return { handled: false };
+      const dispatch = extensionByTool.get(name);
+      if (!dispatch) return { handled: false };
+      return { handled: true, result: await dispatch(name, args, ctx) };
     },
   } satisfies ScuttleMcpDeps;
 });

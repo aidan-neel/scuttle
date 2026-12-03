@@ -115,7 +115,7 @@ const describeParent = (db: Database, parentThreadId: ThreadId) => {
   };
 };
 
-export const listTeam = (db: Database, callerThreadId: string) => {
+const listTeam = (db: Database, callerThreadId: string) => {
   const threadId = ThreadId.make(callerThreadId);
   const own = readDelegationByChildThreadId(db, threadId);
   const children = listDelegationsByParentThread(db, threadId, SCAN_LIMIT);

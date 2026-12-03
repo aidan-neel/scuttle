@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { antigravityAuthStripKeys } from "./antigravityPolicy.ts";
 
-export type ProviderIsolationKind =
+type ProviderIsolationKind =
   | "claude"
   | "codex"
   | "antigravity"
@@ -15,7 +15,7 @@ export type ProviderIsolationKind =
   | "copilot"
   | "acp-registry";
 
-export interface ProviderIsolationConfig {
+interface ProviderIsolationConfig {
   readonly instanceId: string;
   readonly kind: ProviderIsolationKind;
   readonly dataDir: string;
@@ -32,7 +32,7 @@ export interface ResolvedProviderRuntime {
   readonly authDir?: string;
 }
 
-export interface ResolveProviderRuntimeOptions {
+interface ResolveProviderRuntimeOptions {
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly userHome?: string;
   readonly platform?: NodeJS.Platform;

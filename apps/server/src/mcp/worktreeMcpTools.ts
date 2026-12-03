@@ -26,7 +26,7 @@ export interface DelegatedWorktree {
   readonly branch: string;
 }
 
-export interface WorktreeUsage {
+interface WorktreeUsage {
   readonly managed: boolean;
   readonly threads: ReadonlyArray<{ readonly id: string; readonly title: string }>;
 }

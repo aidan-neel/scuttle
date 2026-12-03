@@ -49,7 +49,7 @@ export const MEDIA_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 
 export const MEDIA_MCP_TOOL_NAMES = MEDIA_MCP_TOOLS.map((tool) => tool.name);
 
-export interface MediaMcpServices {
+interface MediaMcpServices {
   readonly threadCwd: (threadId: string) => string;
   readonly saveUpload: AttachmentService.AttachmentService["Service"]["saveUpload"];
   /** Returns false when the thread has no running turn to show the image on. */
