@@ -5,6 +5,7 @@ import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
+import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
 import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
 import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
@@ -33,6 +34,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...FLOW_SCENARIOS,
   ...CREW_SCENARIOS,
   ...CREW_IDENTITY_SCENARIOS,
+  ...CREW_APPROVAL_SCENARIOS,
   ...WORKTREE_SCENARIOS,
   ...ISSUE_SCENARIOS,
   ...ISSUE_SHEET_SCENARIOS,

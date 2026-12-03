@@ -21,6 +21,10 @@ import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+export type SteerRunResult =
+  | { readonly kind: "injected"; readonly turnId: TurnId }
+  | { readonly kind: "restarted"; readonly turn: ThreadTurn };
+
 export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()(
   "ThreadServiceError",
   { detail: Schema.String },
@@ -113,6 +117,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     queuedId: string,
   ) => Effect.Effect<SendTurnResult, ThreadServiceError>;
+  readonly steerRun: (
+    threadId: ThreadId,
+    input: { readonly prompt: string; readonly origin: TurnOrigin },
+  ) => Effect.Effect<SteerRunResult, ThreadServiceError>;
   readonly listVisualizations: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadVisualization>, ThreadServiceError>;

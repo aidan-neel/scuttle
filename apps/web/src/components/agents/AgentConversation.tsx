@@ -26,6 +26,7 @@ import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
+import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
@@ -230,7 +231,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     />
                   );
                 }}
-                endContent={waiting !== null && <WaitingLine waiting={waiting} />}
+                endContent={
+                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStop} />
+                }
                 onRespondApproval={respondApproval}
               />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
@@ -263,6 +266,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           />
           <VoiceNoticeStack>
             <QueuedTurnsTray {...queue.tray} />
+            <CrewApprovalsPanel threadId={thread.id} />
             <QuestionPromptPanel
               approval={pendingQuestion}
               returnFocusId={composerId}

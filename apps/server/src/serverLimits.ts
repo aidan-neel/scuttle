@@ -55,3 +55,50 @@ export const readServerLimits = (
     maxTurnMs: minutes === 0 ? null : minutes * MINUTE_MS,
   };
 };
+
+export interface CrewLimits {
+  /** Tool-call steps one worker can take across all its runs. Null means no limit. */
+  readonly workerMaxTurns: number | null;
+  /** Dollars one worker can spend before Scuttle refuses it another run. Null means no limit. */
+  readonly workerMaxCostUsd: number | null;
+  /** Dollars the workers started for one request can spend together. Null means no limit. */
+  readonly crewMaxCostUsd: number | null;
+  /** Review rounds a parent can start for one request. Null means no limit. */
+  readonly maxReviewRounds: number | null;
+}
+
+export const DEFAULT_CREW_LIMITS = {
+  workerMaxTurns: 500,
+  workerMaxCostUsd: 25,
+  crewMaxCostUsd: 150,
+  maxReviewRounds: 3,
+} as const satisfies CrewLimits;
+
+const MAX_STEPS = 100_000;
+const MAX_DOLLARS = 100_000;
+const MAX_ROUNDS = 100;
+
+export const readCrewLimits = (env: Readonly<Record<string, string | undefined>>): CrewLimits => {
+  const read = (name: string, fallback: number, max: number) => {
+    const value = readWholeNumber(env, name, fallback, max);
+    return value === 0 ? null : value;
+  };
+  return {
+    workerMaxTurns: read("SCUTTLE_WORKER_MAX_TURNS", DEFAULT_CREW_LIMITS.workerMaxTurns, MAX_STEPS),
+    workerMaxCostUsd: read(
+      "SCUTTLE_WORKER_MAX_COST_USD",
+      DEFAULT_CREW_LIMITS.workerMaxCostUsd,
+      MAX_DOLLARS,
+    ),
+    crewMaxCostUsd: read(
+      "SCUTTLE_CREW_MAX_COST_USD",
+      DEFAULT_CREW_LIMITS.crewMaxCostUsd,
+      MAX_DOLLARS,
+    ),
+    maxReviewRounds: read(
+      "SCUTTLE_MAX_REVIEW_ROUNDS",
+      DEFAULT_CREW_LIMITS.maxReviewRounds,
+      MAX_ROUNDS,
+    ),
+  };
+};

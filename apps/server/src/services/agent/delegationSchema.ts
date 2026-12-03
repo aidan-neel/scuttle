@@ -1,8 +1,15 @@
 import type { Database } from "bun:sqlite";
+import { ACTIVE_DELEGATION_STATUSES } from "@scuttle/contracts";
 import {
   ensureColumn,
   migrateLegacyDelegationTables,
 } from "../../persistence/legacyDelegationMigration.ts";
+
+const sqlList = (values: ReadonlyArray<string>) => `(${values.map((v) => `'${v}'`).join(", ")})`;
+
+export const ACTIVE_STATUS_SQL = sqlList(ACTIVE_DELEGATION_STATUSES);
+
+export const SLOT_STATUS_SQL = sqlList(["running", "waiting_parent"]);
 
 const migratedDatabases = new WeakSet<Database>();
 

@@ -328,7 +328,7 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_agent_id ON agent_delegations(agent_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_thread_id ON agent_delegations(child_thread_id);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('running', 'waiting_parent');
+  CREATE INDEX IF NOT EXISTS idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('queued', 'running', 'waiting_parent');
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_delegation_id ON agent_delegation_questions(delegation_id, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_agent_status ON agent_delegation_questions(agent_id, status, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);

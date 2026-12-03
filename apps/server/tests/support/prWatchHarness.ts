@@ -108,6 +108,7 @@ const mockThreadLayer = (db: Database, thread: Thread, dispatched: Wake[]) => {
     editQueuedTurn: unused,
     cancelQueuedTurn: unused,
     promoteQueuedTurn: unused,
+    steerRun: unused,
     listVisualizations: unused,
     update: unused,
     remove: unused,

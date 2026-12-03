@@ -1,14 +1,10 @@
 import { createScuttleGitApi, type ScuttleGitApi } from "@scuttle/client-runtime";
-import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { getDesktopBridge, resolveDesktopServerUrl } from "@/lib/desktopBridge.ts";
 
 let pending: Promise<ScuttleGitApi> | null = null;
 
 export const getGitApi = (): Promise<ScuttleGitApi> => {
-  pending ??= (async () => {
-    const bridge = getDesktopBridge();
-    const baseUrl = bridge === null ? undefined : (await bridge.getDesktopInfo()).serverUrl;
-    return createScuttleGitApi(baseUrl);
-  })();
+  pending ??= resolveDesktopServerUrl().then(createScuttleGitApi);
   return pending;
 };
 

@@ -158,6 +158,7 @@ const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
     editQueuedTurn: unused,
     cancelQueuedTurn: unused,
     promoteQueuedTurn: unused,
+    steerRun: unused,
     listVisualizations: unused,
     update: unused,
     remove: unused,

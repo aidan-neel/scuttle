@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import type { AgentDelegation } from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
+import { STEER_PREFIX } from "../../src/services/agent/agentCrewControl.ts";
+import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
+import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+
+let crew: CrewHarness;
+afterEach(() => crew.dispose());
+
+const statusOf = (worker: AgentDelegation) =>
+  readDelegationByDelegationId(crew.db, worker.id)?.status;
+
+const running = async (worker: AgentDelegation) => {
+  await crew.started(worker.title);
+  await until(async () =>
+    (await crew.turns(worker.childThreadId)).some((turn) => turn.status === "running"),
+  );
+};
+
+const rejection = async (effect: Effect.Effect<unknown, { readonly message: string }>) => {
+  const result = await crew.run(Effect.result(effect));
+  if (result._tag === "Success") throw new Error("Expected the call to be rejected.");
+  return result.failure.message;
+};
+
+describe("stopping a thread", () => {
+  it("cancels every worker under it at any depth and does not wake it", async () => {
+    crew = await makeCrewHarness();
+    const lead = await crew.delegate("Lead");
+    await running(lead);
+    const nested = await crew.run(
+      crew.agents.delegateFromThread(lead.childThreadId, {
+        role: "small",
+        kind: "task",
+        title: "Nested",
+        brief: "Nested",
+        runtime: "local",
+      }),
+    );
+    await running(nested);
+
+    const stopped = await crew.run(crew.agents.stopThread(crew.agent.primaryThreadId));
+
+    expect(stopped.map((worker) => worker.title).sort()).toEqual(["Lead", "Nested"]);
+    expect(statusOf(lead)).toBe("canceled");
+    expect(statusOf(nested)).toBe("canceled");
+    await Bun.sleep(100);
+    expect(await crew.wakeups()).toHaveLength(0);
+    expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
+    expect(statusOf(lead)).toBe("canceled");
+  });
+});
+
+describe("worker budgets", () => {
+  it("stop a worker the moment it goes past its turn budget", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { workerMaxTurns: 3 } });
+    const busy = await crew.delegate("Busy");
+    await running(busy);
+    crew.step("Busy", 3);
+    await Bun.sleep(50);
+    expect(statusOf(busy)).toBe("running");
+
+    crew.step("Busy");
+    await until(() => statusOf(busy) === "failed");
+    expect(readDelegationByDelegationId(crew.db, busy.id)?.resultSummary).toContain(
+      "went past its budget of 3 turns",
+    );
+    await until(async () => (await crew.wakeups()).length === 1);
+  });
+
+  it("keep a worker stopped for its budget stopped while its own workers wind down", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { workerMaxTurns: 1 } });
+    const lead = await crew.delegate("Lead");
+    await running(lead);
+    const nested = await crew.run(
+      crew.agents.delegateFromThread(lead.childThreadId, {
+        role: "small",
+        kind: "task",
+        title: "Nested",
+        brief: "Nested",
+        runtime: "local",
+      }),
+    );
+    await running(nested);
+
+    crew.step("Lead", 2);
+    await until(() => statusOf(lead) === "failed");
+    expect(statusOf(nested)).toBe("canceled");
+    await until(async () => (await crew.wakeups()).length === 1);
+    await Bun.sleep(100);
+    expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
+    expect(statusOf(lead)).toBe("failed");
+  });
+
+  it("refuse to steer or message a worker that spent its budget", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { workerMaxCostUsd: 1 } });
+    const spender = await crew.delegate("Spender");
+    await running(spender);
+    const spend = () =>
+      crew.db.query("UPDATE turns SET cost_usd = 2 WHERE thread_id = ?").run(spender.childThreadId);
+
+    spend();
+    expect(await rejection(crew.agents.steerDelegation(spender.id, "Hurry."))).toContain(
+      "spent $2.00 of its $1.00 budget",
+    );
+
+    crew.finish("Spender");
+    await until(() => statusOf(spender) === "completed");
+    spend();
+    expect(await rejection(crew.agents.messageDelegation(spender.id, "One more."))).toContain(
+      "spent $2.00 of its $1.00 budget",
+    );
+  });
+});
+
+describe("steering a worker", () => {
+  it("delivers the message into the running turn when the provider takes it", async () => {
+    crew = await makeCrewHarness();
+    const worker = await crew.delegate("Steady");
+    await running(worker);
+
+    const result = await crew.run(crew.agents.steerDelegation(worker.id, "Skip the cache."));
+
+    expect(result.delivery).toBe("injected");
+    expect(crew.steered).toEqual([`${STEER_PREFIX}\n\nSkip the cache.`]);
+    expect(statusOf(worker)).toBe("running");
+  });
+
+  it("restarts the run with the message when the provider cannot take it mid-turn", async () => {
+    crew = await makeCrewHarness();
+    crew.refuseSteer();
+    const worker = await crew.delegate("Steady");
+    await running(worker);
+
+    const result = await crew.run(crew.agents.steerDelegation(worker.id, "Skip the cache."));
+
+    expect(result.delivery).toBe("restarted");
+    expect(crew.steered).toEqual([]);
+    await until(() => crew.prompts.some((prompt) => prompt.includes("Skip the cache.")));
+    await until(() => statusOf(worker) === "completed");
+  });
+
+  it("points the parent at the right tool when the worker is not running a turn", async () => {
+    crew = await makeCrewHarness();
+    const worker = await crew.delegate("Steady");
+    await running(worker);
+    const setStatus = (status: string) =>
+      crew.db.query("UPDATE agent_delegations SET status = ? WHERE id = ?").run(status, worker.id);
+
+    setStatus("waiting_parent");
+    expect(await rejection(crew.agents.steerDelegation(worker.id, "x"))).toContain(
+      "scuttle_task_answer",
+    );
+    setStatus("queued");
+    expect(await rejection(crew.agents.steerDelegation(worker.id, "x"))).toContain(
+      "queued to resume",
+    );
+    setStatus("running");
+    crew.finish("Steady");
+    await until(() => statusOf(worker) === "completed");
+    expect(await rejection(crew.agents.steerDelegation(worker.id, "x"))).toContain(
+      "scuttle_task_message",
+    );
+  });
+});
+
+describe("crew approvals", () => {
+  it("lists a worker's pending approval on the thread that started it", async () => {
+    crew = await makeCrewHarness();
+    const worker = await crew.delegate("Careful");
+    await running(worker);
+    const turn = (await crew.turns(worker.childThreadId)).find((t) => t.status === "running")!;
+    crew.db
+      .query(
+        `INSERT INTO approvals (id, thread_id, turn_id, kind, title, options_json, status, created_at)
+         VALUES ('approval-1', ?, ?, 'permission', 'Run rm -rf build?', '[]', 'pending', ?)`,
+      )
+      .run(worker.childThreadId, turn.id, new Date().toISOString());
+
+    const pending = await crew.run(crew.agents.listCrewApprovals(crew.agent.primaryThreadId));
+
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
+      delegationId: worker.id,
+      childThreadId: worker.childThreadId,
+      title: "Careful",
+      approval: { id: "approval-1", title: "Run rm -rf build?" },
+    });
+    expect(await crew.run(crew.agents.listCrewApprovals(worker.childThreadId))).toEqual([]);
+
+    await crew.run(crew.agents.cancelDelegationById(worker.id));
+    expect(await crew.run(crew.agents.listCrewApprovals(crew.agent.primaryThreadId))).toEqual([]);
+  });
+});

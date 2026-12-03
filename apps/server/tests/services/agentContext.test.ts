@@ -9,6 +9,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
+import { passingProbe } from "../support/completionProbes.ts";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
@@ -83,7 +84,10 @@ describe("agentContext & check-in scheduler", () => {
     );
 
     const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+      makeAppLayer({ dbPath: ":memory:" }, undefined, {
+        wakeupDebounceMs: 60_000,
+        completionProbe: passingProbe,
+      }),
     );
     const events: ServerPushEvent[] = [];
 

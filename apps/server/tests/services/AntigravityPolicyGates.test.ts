@@ -140,6 +140,7 @@ describe("Antigravity unattended policy gates", () => {
       cancelQueuedTurn: unused,
       editQueuedTurn: unused,
       promoteQueuedTurn: unused,
+      steerRun: unused,
       listQueuedTurns: unused,
       listVisualizations: unused,
       interrupt: unused,

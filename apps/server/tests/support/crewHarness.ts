@@ -2,7 +2,12 @@ import { spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ModelSelection, ModelTierConfig, ProviderKind } from "@scuttle/contracts";
+import {
+  isActiveDelegationStatus,
+  type ModelSelection,
+  type ModelTierConfig,
+  type ProviderKind,
+} from "@scuttle/contracts";
 import { AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -12,13 +17,14 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
-import type { ServerLimits } from "../../src/serverLimits.ts";
+import { type CrewLimits, DEFAULT_CREW_LIMITS, type ServerLimits } from "../../src/serverLimits.ts";
 import {
   DELEGATION_WAKEUP_PROMPT,
   PARTIAL_WAKEUP_PROMPT,
 } from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
+import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import { writeModelTierScope } from "../../src/services/ModelTierService.ts";
@@ -34,12 +40,21 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
 };
 
 /** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
-export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
+export const makeCrewHarness = async (
+  limits: Partial<ServerLimits> = {},
+  options: {
+    readonly crewLimits?: Partial<CrewLimits>;
+    readonly completionProbe?: CompletionProbe;
+  } = {},
+) => {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-crew-")),
   );
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>();
   const prompts: string[] = [];
+  const steered: string[] = [];
+  const emitters = new Map<string, HarnessTurnInput["emit"]>();
+  let acceptSteer = true;
   let captainTurn: Promise<void> = Promise.resolve();
   let disposing = false;
   const gate = (key: string) => {
@@ -52,10 +67,15 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
     if (task === undefined && !disposing) await captainTurn;
     if (task === undefined || disposing) return { finalText: "Ok." };
+    input.registerSteer?.(async ({ prompt }) => {
+      if (acceptSteer) steered.push(prompt);
+      return acceptSteer;
+    });
     const aborted = new Promise<{ interrupted: true }>((resolve) =>
       input.signal.addEventListener("abort", () => resolve({ interrupted: true }), { once: true }),
     );
     const key = /\((?:panel|council) \d+\/\d+: (.+)\)$/.exec(task)?.[1] ?? task;
+    emitters.set(key, input.emit);
     return await Promise.race([gate(key).promise.then((finalText) => ({ finalText })), aborted]);
   };
   const spies = MOCKED.map((kind) =>
@@ -69,9 +89,14 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
         worktreeRoot: NodePath.join(root, "worktrees"),
         seedCwdProject: false,
         limits: { maxActiveWorkers: null, maxTurnMs: null, ...limits },
+        crewLimits: { ...DEFAULT_CREW_LIMITS, ...options.crewLimits },
       },
       undefined,
-      { wakeupDebounceMs: 15, enableCheckInScheduler: false },
+      {
+        wakeupDebounceMs: 15,
+        enableCheckInScheduler: false,
+        ...(options.completionProbe ? { completionProbe: options.completionProbe } : {}),
+      },
     ),
   );
   const run = runtime.runPromise;
@@ -114,6 +139,11 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
 
   return {
     prompts,
+    steered,
+    /** Makes the provider refuse mid-turn messages, the way one without stdin steering does. */
+    refuseSteer: () => {
+      acceptSteer = false;
+    },
     /** Keeps every turn that is not a worker's first one running until the returned release. */
     holdTurns: () => {
       const hold = Promise.withResolvers<void>();
@@ -130,7 +160,18 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     captain,
     turns,
     run,
-    finish: (key: string) => gate(key).resolve(`${key} report`),
+    finish: (key: string, report = `${key} report`) => gate(key).resolve(report),
+    started: (key: string) => until(() => emitters.has(key)),
+    step: (key: string, count = 1) => {
+      for (let step = 0; step < count; step += 1)
+        emitters.get(key)?.({
+          kind: "activity.started",
+          key: `${key}-step-${crypto.randomUUID()}`,
+          activityKind: "tool",
+          label: "Ran a tool",
+          activeLabel: "Running a tool",
+        });
+    },
     fail: (key: string) => {
       const { promise, reject } = gate(key);
       promise.catch(() => undefined);
@@ -156,8 +197,8 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     issueState: (issueId: string) => readIssueById(db, agent.id, issueId)?.state,
     workers: () => listDelegationsByParentThread(db, agent.primaryThreadId),
     active: () =>
-      listDelegationsByParentThread(db, agent.primaryThreadId).filter(
-        (d) => d.status === "running" || d.status === "waiting_parent",
+      listDelegationsByParentThread(db, agent.primaryThreadId).filter((d) =>
+        isActiveDelegationStatus(d.status),
       ).length,
     wakeups: async (threadId?: ThreadId) =>
       (await turns(threadId)).filter(

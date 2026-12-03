@@ -46,6 +46,8 @@ export interface ActiveRun {
   readonly controller: AbortController;
   readonly donePromise: Promise<void>;
   superseded?: boolean;
+  /** Set once the provider accepts messages mid-turn. Resolves false when it could not deliver. */
+  steer?: (prompt: string) => Promise<boolean>;
 }
 
 export interface PendingApprovalResolver {
@@ -86,6 +88,19 @@ export interface TurnLaunchOptions {
   readonly pendingEffects?: PendingContextEffects;
   readonly waitBeforeStart?: Promise<void>;
 }
+
+const recordSteer = (recorder: ReturnType<typeof makeTurnRecorder>, prompt: string) => {
+  const key = `steer-${crypto.randomUUID()}`;
+  recorder.handleEvent({
+    kind: "activity.started",
+    key,
+    activityKind: "tool",
+    label: "Steered mid-turn",
+    activeLabel: "Steering",
+    detail: prompt,
+  });
+  recorder.handleEvent({ kind: "activity.updated", key, status: "completed" });
+};
 
 export const launchTurnExecution = (
   deps: TurnRunnerDeps,
@@ -233,6 +248,13 @@ export const launchTurnExecution = (
         extraEnv,
         launchOptions,
       }),
+      registerSteer: (handler) => {
+        activeRun.steer = async (prompt) => {
+          const delivered = await handler({ prompt });
+          if (delivered) recordSteer(recorder, prompt);
+          return delivered;
+        };
+      },
       signal: controller.signal,
       emit: recorder.handleEvent,
     });

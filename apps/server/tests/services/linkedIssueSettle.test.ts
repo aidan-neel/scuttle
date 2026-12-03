@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as AgentService from "../../src/services/AgentService.ts";
+import { MAX_RESTART_RESUMES } from "../../src/services/agent/agentMaintenanceStore.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
 
 describe("an issue shared by several workers", () => {
@@ -69,16 +70,20 @@ describe("an issue shared by several workers", () => {
     expect(crew.issueState(issueId)).toBe("in_review");
   });
 
-  it("moves at startup when a restart cut the last worker short", async () => {
-    const [, second] = await start("A", "B");
-    crew.finish("A");
-    await until(() => crew.active() === 1);
-    crew.finish("B");
-    await until(() => crew.active() === 0);
+  const restartWith = async (cutShort: string, priorRestarts: number) => {
     crew.db.query("UPDATE agent_issues SET state = 'in_progress' WHERE id = ?").run(issueId);
     crew.db
       .query("UPDATE agent_delegations SET status = 'running', completed_at = NULL WHERE id = ?")
-      .run(second!.id);
+      .run(cutShort);
+    const childThreadId = crew.workers().find((worker) => worker.id === cutShort)!.childThreadId;
+    for (let restart = 1; restart <= priorRestarts; restart += 1)
+      crew.db
+        .query(
+          `INSERT INTO turns (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, cost_usd, model_selection_json, error)
+           SELECT ?1, thread_id, seq + ?2, origin, session_epoch, user_message, '', '', 'interrupted', started_at, 0, model_selection_json, 'Server restarted while running'
+           FROM turns WHERE thread_id = ?3 ORDER BY seq DESC LIMIT 1`,
+        )
+        .run(`restart-${restart}`, restart, childThreadId);
     await crew.run(
       Effect.scoped(
         AgentService.makeAgentService({
@@ -88,7 +93,27 @@ describe("an issue shared by several workers", () => {
         }),
       ),
     );
-    expect(crew.active()).toBe(0);
+  };
+
+  it("stays in progress at startup while a restart queued the last worker to resume", async () => {
+    const [, second] = await start("A", "B");
+    crew.finish("A");
+    await until(() => crew.active() === 1);
+    crew.finish("B");
+    await until(() => crew.active() === 0);
+    await restartWith(second!.id, 0);
+    expect(crew.workers().find((worker) => worker.id === second!.id)?.status).toBe("queued");
+    expect(crew.issueState(issueId)).toBe("in_progress");
+  });
+
+  it("moves at startup when restarts cut the last worker short too often to resume", async () => {
+    const [, second] = await start("A", "B");
+    crew.finish("A");
+    await until(() => crew.active() === 1);
+    crew.finish("B");
+    await until(() => crew.active() === 0);
+    await restartWith(second!.id, MAX_RESTART_RESUMES + 1);
+    expect(crew.workers().find((worker) => worker.id === second!.id)?.status).toBe("canceled");
     expect(crew.issueState(issueId)).toBe("in_review");
   });
 

@@ -12,6 +12,7 @@ import type {
 } from "@scuttle/contracts";
 import { AgentDelegationId, type AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import type { CrewLimits } from "../../serverLimits.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
 import type * as ProviderService from "../ProviderService.ts";
@@ -27,6 +28,7 @@ import {
   MAX_DELEGATION_DEPTH,
   resolveSharedWorktree,
 } from "./agentCrew.ts";
+import { resolveWorkerBudget } from "./agentBudget.ts";
 import { makeDelegationPolicy } from "./agentDelegationPolicy.ts";
 import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { advanceLinkedIssue, saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
@@ -65,6 +67,8 @@ export interface DelegationRequest {
   readonly effort?: CreateThreadDelegationInput["effort"];
   readonly helperModels?: ModelSelection["helperModels"];
   readonly maxBounces?: number;
+  readonly maxTurns?: number;
+  readonly maxCostUsd?: number;
   readonly callerProviderKind?: ProviderKind | null;
   readonly batchId?: string;
 }
@@ -96,6 +100,7 @@ export const makeAgentDelegationCore = (deps: {
   readonly threads: ThreadService.ThreadService["Service"];
   readonly git: GitService.GitService["Service"];
   readonly slots: WorkerSlots;
+  readonly limits: CrewLimits;
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
   const { db, eventBus, providers, threads, git, slots, delegationLeftActive } = deps;
@@ -226,6 +231,7 @@ export const makeAgentDelegationCore = (deps: {
       status: "running",
       bounceCount: 0,
       maxBounces,
+      budget: resolveWorkerBudget(input, deps.limits),
       ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
       createdAt: new Date().toISOString(),
     };

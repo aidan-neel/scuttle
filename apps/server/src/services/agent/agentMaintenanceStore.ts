@@ -3,7 +3,16 @@ import { AgentDelegationId, PrWatchId, ScheduledTaskId, ThreadId } from "@scuttl
 import { ensureDelegationSchema } from "./agentWorkStore.ts";
 import { oweWakeup } from "./owedWakeupStore.ts";
 
-export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelegationId> => {
+export const MAX_RESTART_RESUMES = 3;
+
+const RESTART_ERROR = "Server restarted while running";
+
+export interface RecoveredDelegations {
+  readonly queued: ReadonlyArray<AgentDelegationId>;
+  readonly canceled: ReadonlyArray<AgentDelegationId>;
+}
+
+export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
   ensureDelegationSchema(db);
   const hasActiveDelegations =
     db
@@ -17,19 +26,28 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
         "SELECT 1 AS present FROM agent_delegation_questions WHERE status = 'pending' LIMIT 1",
       )
       .get() !== null;
-  if (!hasActiveDelegations && !hasPendingQuestions) return [];
+  if (!hasActiveDelegations && !hasPendingQuestions) return { queued: [], canceled: [] };
   const now = new Date().toISOString();
+  const queued: AgentDelegationId[] = [];
   const canceled: AgentDelegationId[] = [];
+  const stopped = `status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running')`;
+  const restarts = `(SELECT COUNT(*) FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.error = '${RESTART_ERROR}')`;
   db.transaction(() => {
     if (hasActiveDelegations) {
-      const rows = db
-        .query<{ readonly id: string; readonly parent_thread_id: string }, [string]>(
-          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted by a server restart before it finished.'), completed_at = COALESCE(completed_at, ?1), interrupted_at = ?1
-         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id, parent_thread_id`,
+      const given = db
+        .query<{ readonly id: string; readonly parent_thread_id: string }, [string, number]>(
+          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted by server restarts too many times to resume.'), completed_at = COALESCE(completed_at, ?1), interrupted_at = ?1
+         WHERE ${stopped} AND ${restarts} > ?2 RETURNING id, parent_thread_id`,
+        )
+        .all(now, MAX_RESTART_RESUMES);
+      for (const row of given) oweWakeup(db, ThreadId.make(row.parent_thread_id));
+      canceled.push(...given.map((row) => AgentDelegationId.make(row.id)));
+      const resumable = db
+        .query<{ readonly id: string }, [string]>(
+          `UPDATE agent_delegations SET status = 'queued', interrupted_at = ?1 WHERE ${stopped} RETURNING id`,
         )
         .all(now);
-      for (const row of rows) oweWakeup(db, ThreadId.make(row.parent_thread_id));
-      canceled.push(...rows.map((row) => AgentDelegationId.make(row.id)));
+      queued.push(...resumable.map((row) => AgentDelegationId.make(row.id)));
     }
     if (hasPendingQuestions) {
       db.prepare(
@@ -38,7 +56,7 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
       ).run(now);
     }
   })();
-  return canceled;
+  return { queued, canceled };
 };
 
 export interface AgentOwnedWork {

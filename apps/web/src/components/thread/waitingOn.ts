@@ -36,7 +36,7 @@ export const resolveWaitingOn = (input: {
     .toReversed();
   if (active.length === 0) return null;
   return {
-    running: active.filter((link) => link.status === "running").map(toWorker),
+    running: active.filter((link) => link.status !== "waiting_parent").map(toWorker),
     asking: active.filter((link) => link.status === "waiting_parent").map(toWorker),
   };
 };

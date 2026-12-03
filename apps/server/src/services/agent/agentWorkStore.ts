@@ -9,7 +9,7 @@ import type {
 import { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import { FALLBACK_MODEL, lookupEnum, parseModelSelection } from "../rowDecoders.ts";
 import { formatThreadLink } from "./agentLinks.ts";
-import { ensureDelegationSchema } from "./delegationSchema.ts";
+import { ACTIVE_STATUS_SQL, ensureDelegationSchema, SLOT_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
   deleteIssueRow,
@@ -40,7 +40,7 @@ export {
   updateThreadQuestionRow,
 } from "./delegationQuestionStore.ts";
 
-export { ensureDelegationSchema } from "./delegationSchema.ts";
+export { ACTIVE_STATUS_SQL, ensureDelegationSchema } from "./delegationSchema.ts";
 
 interface DelegationRow {
   readonly id: string;
@@ -62,6 +62,8 @@ interface DelegationRow {
   readonly parent_notified_at: string | null;
   readonly created_at: string;
   readonly completed_at: string | null;
+  readonly max_turns: number | null;
+  readonly max_cost_usd: number | null;
 }
 
 const AGENT_MODEL_ROLES = {
@@ -88,7 +90,9 @@ const DELEGATION_KINDS = {
 } as const satisfies Record<AgentDelegationKind, AgentDelegationKind>;
 
 const DELEGATION_STATUSES = {
+  queued: "queued",
   running: "running",
+  needs_review: "needs_review",
   waiting_parent: "waiting_parent",
   completed: "completed",
   failed: "failed",
@@ -96,7 +100,7 @@ const DELEGATION_STATUSES = {
 } as const satisfies Record<AgentDelegationStatus, AgentDelegationStatus>;
 
 const DELEGATION_COLS =
-  "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
+  "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at, max_turns, max_cost_usd";
 export const formatDelegationLink = (
   d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
 ): string => formatThreadLink(d.key ?? d.title, d.childThreadId);
@@ -120,6 +124,9 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   status: lookupEnum(DELEGATION_STATUSES, row.status) ?? "running",
   bounceCount: row.bounce_count ?? 0,
   maxBounces: row.max_bounces ?? 3,
+  ...(row.max_turns !== null || row.max_cost_usd !== null
+    ? { budget: { maxTurns: row.max_turns, maxCostUsd: row.max_cost_usd } }
+    : {}),
   ...(row.issue_id !== null ? { issueId: AgentIssueId.make(row.issue_id) } : {}),
   ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
   ...(row.result_summary !== null ? { resultSummary: row.result_summary } : {}),
@@ -189,7 +196,7 @@ export const readActiveDelegationByChildThread = (
 ): AgentDelegation | null =>
   queryOneDelegation(
     db,
-    "SELECT * FROM agent_delegations WHERE child_thread_id = ? AND status IN ('running', 'waiting_parent') ORDER BY created_at DESC LIMIT 1",
+    `SELECT * FROM agent_delegations WHERE child_thread_id = ? AND status IN ${ACTIVE_STATUS_SQL} ORDER BY created_at DESC LIMIT 1`,
     childThreadId,
   );
 
@@ -204,15 +211,18 @@ export const readDelegationByChildThreadId = (
   );
 
 export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
+  queryDelegations(db, `SELECT * FROM agent_delegations WHERE status IN ${ACTIVE_STATUS_SQL}`);
+
+export const listQueuedDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,
-    "SELECT * FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
+    "SELECT * FROM agent_delegations WHERE status = 'queued' ORDER BY created_at ASC",
   );
 
 export const countActiveDelegations = (db: Database): number =>
   db
     .query<{ readonly total: number }, []>(
-      "SELECT COUNT(*) AS total FROM agent_delegations WHERE status IN ('running', 'waiting_parent')",
+      `SELECT COUNT(*) AS total FROM agent_delegations WHERE status IN ${SLOT_STATUS_SQL}`,
     )
     .get()?.total ?? 0;
 
@@ -237,7 +247,7 @@ export const listActiveDelegationLinks = (db: Database): ReadonlyArray<Delegatio
   ensureDelegationSchema(db);
   return queryDelegations(
     db,
-    "SELECT * FROM agent_delegations ORDER BY CASE WHEN status IN ('running', 'waiting_parent') THEN 0 ELSE 1 END, created_at DESC",
+    `SELECT * FROM agent_delegations ORDER BY CASE WHEN status IN ${ACTIVE_STATUS_SQL} THEN 0 ELSE 1 END, created_at DESC`,
   ).map((del) => ({
     delegationId: del.id,
     parentThreadId: del.parentThreadId,
@@ -271,7 +281,7 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
 export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: string): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     d.id,
     d.agentId ?? null,
@@ -291,6 +301,8 @@ export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: str
     d.resultSummary ?? null,
     d.createdAt,
     d.completedAt ?? null,
+    d.budget?.maxTurns ?? null,
+    d.budget?.maxCostUsd ?? null,
     batchId ?? null,
   );
 };
@@ -316,9 +328,9 @@ const AGENT_LEVEL =
 const PARENT_LEVEL = "parent_thread_id = ?";
 
 // A result is due once its worker, and every worker in its batch, has left active.
-const DUE_RESULT = `status NOT IN ('running', 'waiting_parent') AND parent_notified_at IS NULL AND NOT EXISTS (
+const DUE_RESULT = `status NOT IN ${ACTIVE_STATUS_SQL} AND parent_notified_at IS NULL AND NOT EXISTS (
   SELECT 1 FROM agent_delegations b
-  WHERE b.batch_id = agent_delegations.batch_id AND b.status IN ('running', 'waiting_parent'))`;
+  WHERE b.batch_id = agent_delegations.batch_id AND b.status IN ${ACTIVE_STATUS_SQL})`;
 
 // A batch reports as a whole, so the limit counts it by its first result and then takes the rest.
 const listDueResults = (db: Database, scope: string, id: string): ReadonlyArray<AgentDelegation> =>
@@ -372,7 +384,7 @@ const rowExists = (db: Database, sql: string, param: string): boolean =>
 export const hasActiveDelegations = (db: Database, parentThreadId: string): boolean =>
   rowExists(
     db,
-    "SELECT 1 AS present FROM agent_delegations WHERE parent_thread_id = ? AND status IN ('running', 'waiting_parent') LIMIT 1",
+    `SELECT 1 AS present FROM agent_delegations WHERE parent_thread_id = ? AND status IN ${ACTIVE_STATUS_SQL} LIMIT 1`,
     parentThreadId,
   );
 

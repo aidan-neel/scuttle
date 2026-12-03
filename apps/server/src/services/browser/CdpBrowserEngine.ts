@@ -67,6 +67,9 @@ const pngSize = (bytes: Uint8Array): { readonly width: number; readonly height: 
   return { width: header.getUint32(16), height: header.getUint32(20) };
 };
 
+// A first launch on a cold machine, such as a fresh CI runner, can take longer than 15s.
+export const CHROMIUM_LAUNCH_TIMEOUT_MS = 45_000;
+
 interface RunningBrowser {
   readonly proc: ReturnType<typeof Bun.spawn>;
   readonly httpBase: string;
@@ -75,7 +78,7 @@ interface RunningBrowser {
 
 const waitForDevToolsPort = async (
   stderr: ReadableStream<Uint8Array>,
-  timeoutMs = 15_000,
+  timeoutMs = CHROMIUM_LAUNCH_TIMEOUT_MS,
 ): Promise<string> => {
   const reader = stderr.getReader();
   const decoder = new TextDecoder();
