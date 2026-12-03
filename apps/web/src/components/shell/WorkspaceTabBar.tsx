@@ -107,10 +107,8 @@ export function WorkspaceTabBar({
 
   useEffect(() => {
     if (loading) return;
-    const agentLabels = new Map<string, string>();
-    for (const agent of agents) agentLabels.set(agent.id, agent.name);
-    const threadLabels = new Map<string, string>();
-    for (const thread of threads) threadLabels.set(thread.id, thread.title);
+    const agentLabels = new Map(agents.map((agent) => [agent.id, agent.name]));
+    const threadLabels = new Map(threads.map((thread) => [thread.id, thread.title]));
     setTabs((prev) => {
       const pruned = pruneOpenTabs(
         prev,

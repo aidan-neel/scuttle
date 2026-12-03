@@ -20,7 +20,7 @@ export interface GalleryImage {
   readonly source: ImageSource;
   readonly alt: string;
   readonly name: string;
-  readonly meta?: string;
+  readonly meta?: string | undefined;
 }
 
 type MarkdownPart =
@@ -85,7 +85,7 @@ export const uploadedToImage = (
     source: { kind: "attachment", id: attachment.id.toLowerCase() },
     alt: "",
     name: attachment.name,
-    ...(meta.length > 0 ? { meta } : {}),
+    meta: meta || undefined,
   };
 };
 

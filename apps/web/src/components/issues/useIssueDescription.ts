@@ -21,12 +21,6 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
     createIssueImageDraft({ upload: uploadImageAttachment, remove: deleteImageAttachment }),
   );
   const editorRef = useRef<LexicalEditor | null>(null);
-  const blobUrlsRef = useRef(new Set<string>());
-
-  const revokeBlobUrls = () => {
-    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
-    blobUrlsRef.current.clear();
-  };
 
   useEffect(() => {
     const onPageHide = (event: PageTransitionEvent) => {
@@ -37,7 +31,6 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
     return () => {
       window.removeEventListener("pagehide", onPageHide);
       imageDraft.discard();
-      revokeBlobUrls();
     };
   }, [imageDraft]);
 
@@ -50,7 +43,6 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
 
   const attachedCount = snapshot.embeds.length;
   const ingest = useComposerFileIngest({
-    blobUrlsRef,
     insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
     screenFiles: (files) =>
       locked
@@ -68,7 +60,7 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
   const clear = () => {
     editorRef.current?.update(() => $clearComposer());
     editorRef.current?.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-    revokeBlobUrls();
+    ingest.revokeBlobUrls();
   };
 
   return {

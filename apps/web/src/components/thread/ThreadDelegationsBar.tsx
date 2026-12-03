@@ -4,7 +4,7 @@ import {
   X as XIcon,
   GitBranch as GitBranchIcon,
 } from "@mynaui/icons-react";
-import type { AgentDelegation, Thread } from "@scuttle/contracts";
+import type { AgentDelegation } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -50,10 +50,7 @@ function ThreadDelegationCards({
   const { cancelThreadDelegation } = useWorkspaceActions();
   const [cancelingId, setCancelingId] = useState<string | null>(null);
 
-  const threadsById = new Map<string, Thread>();
-  for (const t of threads) {
-    threadsById.set(t.id, t);
-  }
+  const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
 
   const handleCancel = async (delegationId: string) => {
     setCancelingId(delegationId);

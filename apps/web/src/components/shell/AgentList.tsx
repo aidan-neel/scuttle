@@ -3,7 +3,7 @@ import {
   DangerCircle as DangerCircleIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -151,10 +151,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     setProfileAgent(agent);
   };
 
-  const threadsById = new Map<string, Thread>();
-  for (const thread of threads) {
-    threadsById.set(thread.id, thread);
-  }
+  const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
 
   const statusForAgent = (agent: Agent): AgentActivityStatus =>
     resolveAgentActivityStatus(

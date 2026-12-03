@@ -138,7 +138,6 @@ export function ComposerSurface({
   const editorRef = useRef<LexicalEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const blobUrlsRef = useRef(new Set<string>());
   const planNodeRef = useRef(false);
   const snippetCountRef = useRef(0);
   const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
@@ -148,13 +147,6 @@ export function ComposerSurface({
     draftKeyRef.current = draftKey;
   }, [draftKey]);
 
-  const revokeBlobUrls = () => {
-    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
-    blobUrlsRef.current.clear();
-  };
-
-  useEffect(() => () => revokeBlobUrls(), []);
-
   const edit = (fn: () => void) => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -162,12 +154,18 @@ export function ComposerSurface({
     editor.focus();
   };
 
-  const { dragging, uploadingCount, uploadError, clearUploadError, addFiles, ...ingest } =
-    useComposerFileIngest({
-      blobUrlsRef,
-      insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
-      screenFiles,
-    });
+  const {
+    blobUrlsRef,
+    dragging,
+    uploadingCount,
+    uploadError,
+    clearUploadError,
+    addFiles,
+    ...ingest
+  } = useComposerFileIngest({
+    insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
+    screenFiles,
+  });
 
   useImperativeHandle(ref, () => ({
     setDraft: (text) => edit(() => $setComposerPlainText(text)),

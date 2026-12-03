@@ -29,8 +29,8 @@ const POPUP_CLASS =
 
 type View = "main" | "new" | "attach" | "manage";
 
-const locationChipLabel = (control: Pick<ThreadLocationControl, "thread">): string =>
-  control.thread.runtime === "worktree" ? `Worktree · ${control.thread.branch}` : "Local";
+const locationChipLabel = (thread: ThreadLocationControl["thread"]) =>
+  thread.runtime === "worktree" ? `Worktree · ${thread.branch}` : "Local";
 
 function ActionRow({
   icon,
@@ -42,7 +42,7 @@ function ActionRow({
 }: {
   readonly icon: UiIcon;
   readonly label: string;
-  readonly hint?: string;
+  readonly hint?: string | undefined;
   readonly chevron?: boolean;
   readonly disabled?: boolean;
   readonly onClick: () => void;
@@ -185,7 +185,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
           icon={PlusIcon}
           label="Move to new worktree"
           disabled={busy || running}
-          {...(lockedHint !== undefined ? { hint: lockedHint } : {})}
+          hint={lockedHint}
           chevron
           onClick={() => openView("new")}
         />
@@ -201,7 +201,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
             icon={MonitorIcon}
             label="Switch to local checkout"
             disabled={busy}
-            {...(lockedHint !== undefined ? { hint: lockedHint } : {})}
+            hint={lockedHint}
             onClick={() => void control.onSwitchToLocal().then(finish)}
           />
         )}
@@ -228,7 +228,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       }}
     >
       <Popover.Trigger
-        aria-label={`Location: ${locationChipLabel(control)}`}
+        aria-label={`Location: ${locationChipLabel(thread)}`}
         className={pillTriggerClass("min-w-0 max-w-[min(18rem,50vw)] shrink", "ghost")}
       >
         {busy ? (
@@ -236,7 +236,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         ) : (
           <Icon icon={worktree ? GitBranchIcon : MonitorIcon} />
         )}
-        <span className="min-w-0 truncate">{locationChipLabel(control)}</span>
+        <span className="min-w-0 truncate">{locationChipLabel(thread)}</span>
         <span
           aria-hidden
           className={cn("size-1.5 shrink-0 rounded-full", running ? "bg-input" : "bg-success")}

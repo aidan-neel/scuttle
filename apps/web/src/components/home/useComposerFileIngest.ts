@@ -1,4 +1,4 @@
-import { type ChangeEvent, type RefObject, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import {
   type ComposerEmbed,
   createFileDropHandlers,
@@ -20,12 +20,10 @@ const acceptAnyFile = (files: ReadonlyArray<File>): ScreenedFiles => ({
 });
 
 export function useComposerFileIngest({
-  blobUrlsRef,
   insertEmbeds,
   screenFiles = acceptAnyFile,
   uploadImage = uploadImageAttachment,
 }: {
-  readonly blobUrlsRef: RefObject<Set<string>>;
   readonly insertEmbeds: (embeds: ReadonlyArray<ComposerEmbed>) => void;
   readonly screenFiles?: ((files: ReadonlyArray<File>) => ScreenedFiles) | undefined;
   readonly uploadImage?: typeof uploadImageAttachment;
@@ -34,6 +32,14 @@ export function useComposerFileIngest({
   const [uploadingCount, setUploadingCount] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const dragDepthRef = useRef(0);
+  const blobUrlsRef = useRef(new Set<string>());
+
+  const revokeBlobUrls = () => {
+    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
+    blobUrlsRef.current.clear();
+  };
+
+  useEffect(() => revokeBlobUrls, []);
 
   const addFiles = async (candidates: ReadonlyArray<File>) => {
     if (candidates.length === 0) return;
@@ -71,6 +77,8 @@ export function useComposerFileIngest({
   });
 
   return {
+    blobUrlsRef,
+    revokeBlobUrls,
     dragging,
     uploadingCount,
     uploadError,
