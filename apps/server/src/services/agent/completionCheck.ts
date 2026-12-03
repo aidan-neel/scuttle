@@ -33,10 +33,9 @@ export interface CompletionProbeInput {
   readonly prUrl: string | undefined;
 }
 
-/** Gathers what a worker actually left behind. It never fails: what it cannot learn is unknown. */
+/** Never fails: what it cannot learn is reported as unknown. */
 export type CompletionProbe = (input: CompletionProbeInput) => Effect.Effect<CompletionEvidence>;
 
-/** Only PR work, or work that claims a PR, has something Scuttle can check. */
 export const expectsVerification = (
   delegation: Pick<AgentDelegation, "kind">,
   claimedPrUrl: string | undefined,
@@ -77,10 +76,7 @@ const diffReasons = (diff: DiffEvidence, expectsDiff: boolean): ReadonlyArray<st
   ];
 };
 
-/**
- * Completed only when the evidence backs the claim: a real PR with passing checks, or for PR work
- * without one, at least a real diff. A PR already proves its diff, so the local one is not checked.
- */
+// A PR already proves its diff, so the local diff is checked only for PR work without one.
 export const judgeCompletion = (
   delegation: Pick<AgentDelegation, "kind">,
   evidence: CompletionEvidence,

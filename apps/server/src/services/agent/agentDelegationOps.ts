@@ -260,7 +260,6 @@ export const makeAgentDelegationOps = (deps: {
     } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 
-  /** Refuses a new worker once the crew is out of money or the request out of review rounds. */
   const admitRequest = (request: Pick<DelegationRequest, "parentThreadId" | "kind" | "role">) => {
     const overBudget = exhaustedCrewBudget(db, request.parentThreadId, deps.crewLimits);
     const tooManyReviews = isReviewRequest(request)

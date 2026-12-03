@@ -89,7 +89,6 @@ export const makeCrewControl = (deps: {
     return ended;
   });
 
-  /** Ends a worker and every worker under it, so none keeps running without its parent. */
   const endWithCrew = Effect.fn("AgentService.endWorkerWithCrew")(function* (
     existing: AgentDelegation,
     end: WorkerEnd,
@@ -113,7 +112,6 @@ export const makeCrewControl = (deps: {
     return yield* cancelExisting(existing, reason);
   });
 
-  /** Stops a thread and every worker under it, without waking it with their results. */
   const stopThread = Effect.fn("AgentService.stopThread")(function* (threadId: ThreadId) {
     const workers = listActiveDescendants(db, threadId);
     const reason = "The user stopped the thread that started this worker.";
@@ -125,7 +123,6 @@ export const makeCrewControl = (deps: {
     return stopped;
   });
 
-  /** Why a worker may not start another run: its own budget, then the crew's. */
   const admitRun = (delegation: AgentDelegation): string | null =>
     exhaustedBudget(delegation.budget, readWorkerUsage(db, delegation.childThreadId)) ??
     exhaustedCrewBudget(db, delegation.parentThreadId, limits);
@@ -133,7 +130,6 @@ export const makeCrewControl = (deps: {
   const stopForBudget = (delegation: AgentDelegation, why: string) =>
     endWithCrew(delegation, { status: "failed", reason: why });
 
-  /** Stops a running worker the moment a new step takes it past its turn budget. */
   const handleActivity = (activity: ActivityItem): void => {
     if (activity.status !== "running" || activity.kind === "thinking") return;
     if (activity.kind === "compaction") return;
@@ -180,7 +176,6 @@ export const makeCrewControl = (deps: {
     };
   });
 
-  /** Pending approvals of every active worker under a thread, oldest first. */
   const listCrewApprovals = (threadId: ThreadId): ReadonlyArray<CrewApproval> => {
     const workers = new Map<string, AgentDelegation>(
       listActiveDescendants(db, threadId).map((d) => [d.childThreadId, d]),

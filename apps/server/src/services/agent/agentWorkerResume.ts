@@ -19,7 +19,6 @@ export const RESUME_PROMPT = [
   "If you were waiting for an answer from your parent, ask again.",
 ].join("\n");
 
-/** Resumes the workers a restart queued, oldest first, as worker slots allow. */
 export const makeWorkerResume = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
@@ -87,10 +86,7 @@ export const makeWorkerResume = (deps: {
     Effect.ensuring(Effect.sync(() => (draining = false))),
   );
 
-  /**
-   * Runs until no queued worker can start. A call while it runs makes it go around once more.
-   * It starts after the caller returns, because callers run it inside their own transaction.
-   */
+  // Deferred past the caller, because callers run it inside their own db transaction.
   const drain = (): void => {
     if (draining) {
       again = true;

@@ -204,7 +204,6 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  /** Stops a thread's turn and cancels every active worker under it. */
   readonly stopThread: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
@@ -220,7 +219,6 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     AgentServiceError
   >;
   readonly listCrewApprovals: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<CrewApproval>>;
-  /** Wakes coordinators owed a wakeup and resumes the workers a restart queued. */
   readonly resumeAfterRestart: () => Effect.Effect<void>;
   readonly messagePeer: (
     callerThreadId: ThreadId,

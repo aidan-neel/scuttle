@@ -21,7 +21,6 @@ import type { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** A steer either reached the running turn, or replaced it with a new turn. */
 export type SteerRunResult =
   | { readonly kind: "injected"; readonly turnId: TurnId }
   | { readonly kind: "restarted"; readonly turn: ThreadTurn };

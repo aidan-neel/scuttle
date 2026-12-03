@@ -14,7 +14,6 @@ export const passingProbe: CompletionProbe = (input) =>
         : { kind: "found", url: input.prUrl, state: "open", failedChecks: 0, pendingChecks: 0 },
   });
 
-/** Reports whatever evidence a test sets, and records what each check asked for. */
 export const makeScriptedProbe = (initial: CompletionEvidence) => {
   let evidence = initial;
   const calls: Array<Parameters<CompletionProbe>[0]> = [];

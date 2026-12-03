@@ -10,7 +10,7 @@ export const isReviewRequest = (request: {
   readonly role: AgentModelRole;
 }): boolean => request.kind === "review" || REVIEW_ROLES.has(request.role);
 
-/** Review rounds a thread started for its current request. Every seat of one panel is one round. */
+/** Every seat of one panel or council counts as one round. */
 export const countReviewRounds = (db: Database, parentThreadId: ThreadId): number =>
   db
     .query<{ readonly total: number }, [string, string]>(
@@ -20,7 +20,6 @@ export const countReviewRounds = (db: Database, parentThreadId: ThreadId): numbe
     )
     .get(parentThreadId, readRequestStart(db, parentThreadId))?.total ?? 0;
 
-/** Why another review round may not start, or null while the thread has rounds left. */
 export const reviewRoundLimitReached = (
   db: Database,
   parentThreadId: ThreadId,

@@ -15,7 +15,6 @@ const tighter = (requested: number | undefined, ceiling: number | null): number 
   return ceiling === null ? requested : Math.min(requested, ceiling);
 };
 
-/** A worker may ask for less than the server allows, never more. */
 export const resolveWorkerBudget = (
   requested: { readonly maxTurns?: number; readonly maxCostUsd?: number },
   limits: CrewLimits,
@@ -26,7 +25,6 @@ export const resolveWorkerBudget = (
 
 const dollars = (value: number) => `$${value.toFixed(2)}`;
 
-/** Why the worker may not start another run, or null while it has budget left. */
 export const exhaustedBudget = (
   budget: DelegationBudget | undefined,
   usage: WorkerUsage,
@@ -38,7 +36,7 @@ export const exhaustedBudget = (
   return null;
 };
 
-/** Why a running worker must stop now. Cost lands only when a run ends, so only steps count here. */
+// Cost lands only when a run ends, so only steps can stop a running worker.
 export const overrunBudget = (
   budget: DelegationBudget | undefined,
   usage: WorkerUsage,
@@ -62,7 +60,6 @@ export const readWorkerUsage = (db: Database, threadId: ThreadId): WorkerUsage =
       .get(threadId)?.total ?? 0,
 });
 
-/** When the crew's current request began: the root's latest turn from the user. */
 export const readRequestStart = (db: Database, rootThreadId: ThreadId): string =>
   db
     .query<{ readonly started_at: string }, [string]>(
@@ -70,7 +67,6 @@ export const readRequestStart = (db: Database, rootThreadId: ThreadId): string =
     )
     .get(rootThreadId)?.started_at ?? "";
 
-/** Dollars spent by every worker, at any depth, started since the crew's current request. */
 export const readCrewSpend = (db: Database, threadId: ThreadId): number => {
   const root = crewRoot(db, threadId);
   return (
@@ -86,7 +82,6 @@ export const readCrewSpend = (db: Database, threadId: ThreadId): number => {
   );
 };
 
-/** Why the crew may not start or resume another worker run, or null under its cap. */
 export const exhaustedCrewBudget = (
   db: Database,
   threadId: ThreadId,

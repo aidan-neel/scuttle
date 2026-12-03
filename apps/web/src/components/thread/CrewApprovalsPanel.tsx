@@ -83,7 +83,6 @@ function CrewApprovalRow({
   );
 }
 
-/** Approvals the workers under this thread are waiting on, so the parent can answer in place. */
 export function CrewApprovalsPanel({ threadId }: { readonly threadId: string }) {
   const { approvals, resolve } = useCrewApprovals(threadId);
   if (approvals.length === 0) return null;

@@ -16,7 +16,6 @@ export interface TaskApprovalView {
   readonly requestedAt: string;
 }
 
-/** What a worker may still spend, so a parent can see a budget stop coming. */
 export const describeTaskBudget = (
   db: Database,
   delegationId: string,
@@ -33,7 +32,6 @@ export const describeTaskBudget = (
   };
 };
 
-/** Permission prompts the worker waits on. Only the user answers them, in the parent's thread. */
 export const listTaskApprovals = (
   db: Database,
   childThreadId: string,

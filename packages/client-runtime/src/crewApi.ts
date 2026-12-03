@@ -6,7 +6,6 @@ import { lazyDecode, requestJsonSync } from "./httpHelpers.ts";
 const decodeCrewApprovals = lazyDecode(Schema.Array(CrewApproval));
 
 export interface ScuttleCrewApi {
-  /** Pending approvals of every active worker under a thread, oldest first. */
   readonly listCrewApprovals: (threadId: string) => Promise<ReadonlyArray<CrewApproval>>;
 }
 

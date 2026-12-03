@@ -109,7 +109,6 @@ export const makeThreadQueueOps = (deps: {
     }
   });
 
-  /** Delivers a message into the running turn, or restarts the run with it when the provider can't. */
   const steerRun = Effect.fn("ThreadService.steerRun")(function* (
     threadId: ThreadId,
     input: { readonly prompt: string; readonly origin: TurnOrigin },

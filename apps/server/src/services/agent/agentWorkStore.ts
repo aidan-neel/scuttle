@@ -213,7 +213,6 @@ export const readDelegationByChildThreadId = (
 export const listActiveDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(db, `SELECT * FROM agent_delegations WHERE status IN ${ACTIVE_STATUS_SQL}`);
 
-/** Workers a restart left to resume, oldest first. */
 export const listQueuedDelegations = (db: Database): ReadonlyArray<AgentDelegation> =>
   queryDelegations(
     db,

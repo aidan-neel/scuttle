@@ -7,10 +7,8 @@ import {
 
 const sqlList = (values: ReadonlyArray<string>) => `(${values.map((v) => `'${v}'`).join(", ")})`;
 
-/** Workers the parent still waits on, including queued ones that have not resumed yet. */
 export const ACTIVE_STATUS_SQL = sqlList(ACTIVE_DELEGATION_STATUSES);
 
-/** Workers that hold one of the limited worker slots. */
 export const SLOT_STATUS_SQL = sqlList(["running", "waiting_parent"]);
 
 const migratedDatabases = new WeakSet<Database>();

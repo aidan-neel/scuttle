@@ -21,7 +21,6 @@ const unknownEvidence = (reason: string): CompletionEvidence => ({
   pr: { kind: "none" },
 });
 
-/** Settles a worker's turn, checking a completed one's evidence before it counts as completed. */
 export const makeWorkerSettle = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];

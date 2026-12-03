@@ -3,23 +3,15 @@ import { AgentDelegationId, PrWatchId, ScheduledTaskId, ThreadId } from "@scuttl
 import { ensureDelegationSchema } from "./agentWorkStore.ts";
 import { oweWakeup } from "./owedWakeupStore.ts";
 
-/** Restarts a worker may survive before Scuttle gives up on resuming it. */
 export const MAX_RESTART_RESUMES = 3;
 
 const RESTART_ERROR = "Server restarted while running";
 
 export interface RecoveredDelegations {
-  /** Workers a restart stopped mid-run, now waiting to resume. */
   readonly queued: ReadonlyArray<AgentDelegationId>;
-  /** Workers that kept getting stopped by restarts, so Scuttle stopped resuming them. */
   readonly canceled: ReadonlyArray<AgentDelegationId>;
 }
 
-/**
- * Queues the workers a restart stopped, so they resume once the server listens again. A worker
- * that restarts stopped more than MAX_RESTART_RESUMES times is canceled instead, and its parent
- * is owed a wakeup.
- */
 export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
   ensureDelegationSchema(db);
   const hasActiveDelegations =

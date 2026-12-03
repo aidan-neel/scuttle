@@ -139,7 +139,6 @@ export const makeCrewHarness = async (
 
   return {
     prompts,
-    /** Messages the provider took mid-turn. */
     steered,
     /** Makes the provider refuse mid-turn messages, the way one without stdin steering does. */
     refuseSteer: () => {
@@ -162,9 +161,7 @@ export const makeCrewHarness = async (
     turns,
     run,
     finish: (key: string, report = `${key} report`) => gate(key).resolve(report),
-    /** Waits until the provider is running the worker's turn. */
     started: (key: string) => until(() => emitters.has(key)),
-    /** Has a running worker take tool-call steps. */
     step: (key: string, count = 1) => {
       for (let step = 0; step < count; step += 1)
         emitters.get(key)?.({

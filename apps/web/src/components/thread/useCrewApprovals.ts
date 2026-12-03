@@ -14,7 +14,6 @@ const getCrewApi = (): Promise<ScuttleCrewApi> => {
   return pending;
 };
 
-/** Changes whenever any thread starts or stops waiting on an approval. */
 const waitingSignature = (state: WorkspaceState): string =>
   state.threads
     .flatMap((thread) =>
@@ -22,7 +21,6 @@ const waitingSignature = (state: WorkspaceState): string =>
     )
     .join(",");
 
-/** Pending approvals of the workers under a thread, refreshed as threads start or stop waiting. */
 export function useCrewApprovals(threadId: string) {
   const waiting = useWorkspaceSelector(waitingSignature);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
