@@ -54,6 +54,11 @@ describe("memory consolidation", () => {
       ["Rule one", `${deployRule} in Frankfurt Dublin Oregon Tokyo`],
       ["Rule two", `${deployRule} except weekends holidays freezes audits`],
     ],
+    [
+      "say opposite things",
+      ["Billing on Fridays", "Do not deploy billing to production on Fridays during the freeze."],
+      ["Fridays billing", "Deploy billing to production on Fridays during the freeze."],
+    ],
   ] as const)("keeps memories that %s", (_case, first, second) => {
     memories.add(first[0], first[1], { category: first[2] ?? "fact" });
     memories.add(second[0], second[1]);

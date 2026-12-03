@@ -191,6 +191,66 @@ describe("Bot session rollover", () => {
     }
   });
 
+  it("stops the reset when the person interrupts the thread, then runs their queued message", async () => {
+    const { root, repo } = makeRepo();
+    roots.push(root);
+    const flushStarted = Promise.withResolvers<void>();
+    const resumedSessions: Array<string | undefined> = [];
+    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+      async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
+        if (input.prompt.includes("<scuttle_memory_flush>")) {
+          flushStarted.resolve();
+          await new Promise((resolve) => input.signal.addEventListener("abort", resolve));
+          return { interrupted: true };
+        }
+        resumedSessions.push(input.providerSessionId);
+        input.emit({ kind: "session", providerSessionId: "sess-1" });
+        const inputTokens = input.prompt.includes("one") ? 20_000 : 170_000;
+        const usage = { inputTokens, outputTokens: 10, contextWindowTokens: 200_000 };
+        input.emit({ kind: "usage", usage });
+        return { finalText: "Done.", providerSessionId: "sess-1", usage };
+      },
+    );
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const events: ServerPushEvent[] = [];
+          (yield* EventBus.EventBus).subscribe((e) => events.push(e));
+          const { db } = yield* Sqlite.SqliteDatabase;
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+          const project = yield* projects.create({ path: repo, name: "repo" });
+          const agent = (yield* agents.list()).find((a) => a.projectId === project.id)!;
+          const threadId = agent.primaryThreadId;
+          const completed = (prompt: string) =>
+            events.some(
+              (e) =>
+                e.kind === "turn.upserted" &&
+                e.turn.userMessage === prompt &&
+                e.turn.status === "completed",
+            );
+          yield* agents.sendTurn(agent.id, { prompt: "one" });
+          yield* Effect.promise(() => waitUntil(() => completed("one")));
+          yield* agents.sendTurn(agent.id, { prompt: "two" });
+          yield* Effect.promise(() => flushStarted.promise);
+
+          expect((yield* threads.dispatchTurn(threadId, { prompt: "four" })).kind).toBe("queued");
+          yield* threads.interrupt(threadId);
+          yield* Effect.promise(() => waitUntil(() => completed("four")));
+          expect(readThreadById(db, threadId)?.sessionEpoch ?? 0).toBe(0);
+          expect(resumedSessions.at(-1)).toBe("sess-1");
+        }),
+      );
+    } finally {
+      spy.mockRestore();
+      await runtime.dispose();
+    }
+  });
+
   it("falls back to the built-in handoff when the summarizer reply is unusable", async () => {
     const { root, repo } = makeRepo();
     roots.push(root);

@@ -187,14 +187,16 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         });
       }
     }
-    const thread = readThreadById(db, threadId) ?? initial;
+    const thread = readThreadById(db, threadId);
+    if (!thread) return undefined;
     const summary = agent
       ? await semanticSummary(thread, agent, options.focus, signal).catch(() => undefined)
       : undefined;
-    if (stopped()) return undefined;
+    const latest = readThreadById(db, threadId);
+    if (stopped() || !latest) return undefined;
     const result = rolloverThreadSession({
       db,
-      thread: readThreadById(db, threadId) ?? thread,
+      thread: latest,
       ...(options.focus !== undefined ? { focus: options.focus } : {}),
       forceSummary: options.reason === "manual",
       ...(summary !== undefined ? { summary } : {}),
@@ -237,9 +239,13 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
       ),
     );
     if (result) return result;
+    const latest = readThreadById(db, thread.id);
+    if (!latest || deps.isDisposed()) {
+      throw new Error("The thread was deleted or the server is stopping, so it was not compacted.");
+    }
     const fallback = rolloverThreadSession({
       db,
-      thread: readThreadById(db, thread.id) ?? thread,
+      thread: latest,
       ...(focus !== undefined ? { focus } : {}),
       forceSummary: true,
     });
@@ -265,9 +271,11 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     );
   };
 
+  const stop = (threadId: string) => running.get(threadId)?.stop();
+
   const dispose = () => {
     for (const active of running.values()) active.stop();
   };
 
-  return { compact, afterTurnSettled, inProgress, dispose };
+  return { compact, afterTurnSettled, inProgress, stop, dispose };
 };

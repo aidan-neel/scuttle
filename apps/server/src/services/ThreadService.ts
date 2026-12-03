@@ -29,7 +29,7 @@ import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
   dispatchMidRunTurn,
-  queueTurn,
+  deferDuringRollover as deferQueued,
   startingTurn,
   type StartSteeringTurn,
   stopRunForPendingLocation,
@@ -243,6 +243,11 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
+  const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
+    Effect.promise(() =>
+      deferQueued(rollovers.inProgress(threadId), { db, eventBus, threadId, turnInput, origin }),
+    );
+
   const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
     threadId: ThreadId,
     input: SendTurnInput,
@@ -253,11 +258,8 @@ const make = Effect.gen(function* () {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
-    const rolling = rollovers.inProgress(threadId);
-    if (rolling && !isAutomatedOrigin(origin)) {
-      return queueTurn({ db, eventBus, threadId, turnInput: input, origin });
-    }
-    if (rolling) yield* Effect.promise(() => rolling);
+    const early = yield* deferDuringRollover(threadId, input, origin);
+    if (early) return early;
     if (isAutomatedOrigin(origin)) {
       const blocked = antigravityAutomationBlockReason(
         providerConfig,
@@ -272,7 +274,11 @@ const make = Effect.gen(function* () {
           locationDeps,
           readThreadById(db, threadId) ?? existing,
         ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
-    // Checked after the preparation, because a run can start while it waits.
+    // Checked after the preparation, because a run or a rollover can start while it waits.
+    const deferred = activeRuns.has(threadId)
+      ? undefined
+      : yield* deferDuringRollover(threadId, input, origin);
+    if (deferred) return deferred;
     if (activeRuns.has(threadId)) {
       const outcome = yield* startingTurn(() =>
         dispatchMidRunTurn({
@@ -324,7 +330,10 @@ const make = Effect.gen(function* () {
   });
 
   const interrupt = (threadId: ThreadId, expectedTurnId?: TurnId) =>
-    Effect.sync(() => interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId));
+    Effect.sync(() => {
+      rollovers.stop(threadId);
+      return interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId);
+    });
 
   const settle = Effect.fn("ThreadService.settle")(function* (
     threadId: ThreadId,

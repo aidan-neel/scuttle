@@ -17,6 +17,12 @@ interface DuplicateGroup {
   readonly duplicates: AgentMemory[];
 }
 
+// Search drops "not" and friends as stopwords, so two memories can share every word and disagree.
+const NEGATION = /\b(?:not|no|nor|never|none|without|cannot|\w+n't)\b/gi;
+
+const negations = (memory: AgentMemory): number =>
+  `${memory.title} ${memory.content}`.match(NEGATION)?.length ?? 0;
+
 const comparedWords = (memory: AgentMemory): ReadonlySet<string> =>
   new Set(searchTokens(`${memory.title} ${memory.content}`, Infinity));
 
@@ -32,6 +38,7 @@ const repeats = (older: AgentMemory, newer: AgentMemory): boolean => {
   const newerWords = comparedWords(newer);
   return (
     Math.min(olderWords.size, newerWords.size) >= MIN_COMPARED_WORDS &&
+    negations(older) === negations(newer) &&
     jaccard(olderWords, newerWords) >= SIMILARITY
   );
 };

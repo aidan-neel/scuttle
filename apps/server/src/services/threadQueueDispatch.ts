@@ -116,6 +116,17 @@ export const queueTurn = (input: {
   return { kind: "queued", queuedTurn };
 };
 
+/** Queues a person's turn while a session rollover runs, or waits it out for an automated one. */
+export const deferDuringRollover = async (
+  rolling: Promise<void> | undefined,
+  input: Parameters<typeof queueTurn>[0],
+): Promise<SendTurnResult | undefined> => {
+  if (!rolling) return undefined;
+  if (!isAutomatedOrigin(input.origin)) return queueTurn(input);
+  await rolling;
+  return undefined;
+};
+
 export const dispatchMidRunTurn = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
