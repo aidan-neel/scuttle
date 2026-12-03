@@ -146,7 +146,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         model: selection.model,
         ...(selection.effort ? { effort: selection.effort } : {}),
         runtimeMode: "approval-required",
-        interactionMode: "plan",
+        interactionMode: "default",
       },
       timeoutMs: SUMMARY_TIMEOUT_MS,
       signal,

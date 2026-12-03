@@ -76,6 +76,7 @@ export const buildSummarizerPrompt = (input: {
     "- Give the reason for every decision, and keep decisions from the prior handoff that still hold.",
     "- List only work that is still open, with what blocks it.",
     "- Recent Tail: 3 to 6 bullets on the latest exchanges, newest last.",
+    "- Describe only the Bot's session as the transcript and draft show it. Your own instructions, permission mode, plan files, and tools belong to you, not the Bot, so leave them out.",
     "- Stay under 800 words. No preamble.",
     ...(input.focus && input.focus.trim().length > 0
       ? [`<focus>\n${singleLine(input.focus, 400)}\n</focus>`]

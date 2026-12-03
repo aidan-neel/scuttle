@@ -164,7 +164,8 @@ describe("Bot session rollover", () => {
           expect(thread.activeSummary).toContain("# Session handoff (epoch 0 -> 1)");
           expect(calls.summarizer).toHaveLength(1);
           expect(calls.summarizer[0]!.model).toBe("claude-haiku-4-5");
-          expect(calls.summarizer[0]!.interactionMode).toBe("plan");
+          expect(calls.summarizer[0]!.interactionMode).toBe("default");
+          expect(calls.summarizer[0]!.runtimeMode).toBe("approval-required");
           expect(calls.summarizer[0]!.providerSessionId).toBeUndefined();
           expect(calls.summarizer[0]!.prompt).toContain("Write the migration");
 
