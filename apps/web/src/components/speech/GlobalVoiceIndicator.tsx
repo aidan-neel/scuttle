@@ -2,6 +2,7 @@ import { Microphone as MicrophoneIcon } from "@mynaui/icons-react";
 import { Link } from "@tanstack/react-router";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { useMicrophoneInventory } from "@/speech/microphones.ts";
 import { useVoice } from "@/speech/VoiceContext.tsx";
 import type { VoiceController } from "@/speech/voiceController.ts";
@@ -19,7 +20,7 @@ function DraftLink({ draftId }: { readonly draftId: string }) {
   switch (place.kind) {
     case "home":
       return (
-        <Link to="/" className={className}>
+        <Link {...NEW_THREAD_LOCATION} className={className}>
           Open draft
         </Link>
       );
