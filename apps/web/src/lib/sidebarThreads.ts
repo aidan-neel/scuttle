@@ -6,7 +6,7 @@ export interface SpawnedThreadIds {
   readonly delegatedThreadIds: ReadonlySet<string>;
 }
 
-export const isOpenUserThread = (thread: Thread, spawned: SpawnedThreadIds): boolean =>
+export const isOpenUserThread = (thread: Thread, spawned: SpawnedThreadIds) =>
   thread.settledAt === undefined &&
   !spawned.agentThreadIds.has(thread.id) &&
   !spawned.delegatedThreadIds.has(thread.id);
