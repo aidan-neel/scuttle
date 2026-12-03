@@ -42,7 +42,7 @@ describe("deleting unreferenced attachments", () => {
     root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-refs-"));
     NodeFS.mkdirSync(NodePath.join(root, "attachments"));
     db = new Database(NodePath.join(root, "state.sqlite"), { create: true });
-    db.run("PRAGMA journal_mode = WAL");
+    db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF");
     applyScuttleMigrations(db);
     db.run("PRAGMA foreign_keys = OFF");
   });
