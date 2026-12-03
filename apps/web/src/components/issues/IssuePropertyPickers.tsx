@@ -13,7 +13,7 @@ import type {
   AgentIssuePriority,
   AgentIssueState,
 } from "@scuttle/contracts";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
@@ -34,14 +34,16 @@ export const POPOVER_CLASS =
 export function IssueStatePicker({
   value,
   onChange,
+  className = COMPOSER_PILL_CLASS,
 }: {
   readonly value: AgentIssueState;
   readonly onChange: (state: AgentIssueState) => void;
+  readonly className?: string;
 }) {
   const meta = ISSUE_STATE_META[value];
   return (
     <Menu.Root>
-      <Menu.Trigger className={cn(COMPOSER_PILL_CLASS, "text-fg")}>
+      <Menu.Trigger aria-label={`Status, ${meta.label}`} className={cn(className, "text-fg")}>
         <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
         <span>{meta.label}</span>
       </Menu.Trigger>
@@ -69,15 +71,20 @@ export function IssueStatePicker({
 export function IssuePriorityPicker({
   value,
   onChange,
+  className = COMPOSER_PILL_CLASS,
 }: {
   readonly value: AgentIssuePriority;
   readonly onChange: (priority: AgentIssuePriority) => void;
+  readonly className?: string;
 }) {
   const meta = ISSUE_PRIORITY_META[value];
   const isMuted = value === "none";
   return (
     <Menu.Root>
-      <Menu.Trigger className={cn(COMPOSER_PILL_CLASS, isMuted ? "text-fg-muted" : "text-fg")}>
+      <Menu.Trigger
+        aria-label={`Priority, ${meta.label}`}
+        className={cn(className, isMuted ? "text-fg-muted" : "text-fg")}
+      >
         <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
         <span>{meta.label}</span>
       </Menu.Trigger>
@@ -106,10 +113,12 @@ export function IssueAssigneePicker({
   assignee,
   agents,
   onChange,
+  className = COMPOSER_PILL_CLASS,
 }: {
   readonly assignee: AgentIssueAssignee;
   readonly agents: ReadonlyArray<Agent>;
   readonly onChange: (assignee: AgentIssueAssignee) => void;
+  readonly className?: string;
 }) {
   const assignedAgent =
     assignee.kind === "agent" ? agents.find((a) => a.id === assignee.agentId) : undefined;
@@ -117,7 +126,10 @@ export function IssueAssigneePicker({
 
   return (
     <Menu.Root>
-      <Menu.Trigger className={cn(COMPOSER_PILL_CLASS, assigned ? "text-fg" : "text-fg-muted")}>
+      <Menu.Trigger
+        aria-label={`Assignee, ${assignedAgent?.name ?? (assignee.kind === "user" ? "Me" : "none")}`}
+        className={cn(className, assigned ? "text-fg" : "text-fg-muted")}
+      >
         {assignedAgent ? (
           <>
             <Identicon name={assignedAgent.name} style={assignedAgent.identiconStyle} size="sm" />
@@ -174,9 +186,13 @@ export function IssueAssigneePicker({
 export function IssueLabelsPicker({
   labels,
   onChange,
+  className = COMPOSER_PILL_CLASS,
+  trigger,
 }: {
   readonly labels: ReadonlyArray<string>;
   readonly onChange: (labels: ReadonlyArray<string>) => void;
+  readonly className?: string;
+  readonly trigger?: { readonly label: string; readonly content: ReactNode };
 }) {
   const [draft, setDraft] = useState("");
 
@@ -192,16 +208,20 @@ export function IssueLabelsPicker({
   return (
     <Popover.Root>
       <Popover.Trigger
-        className={cn(COMPOSER_PILL_CLASS, labels.length > 0 ? "text-fg" : "text-fg-muted")}
+        aria-label={
+          trigger?.label ?? (labels.length === 0 ? "Labels" : `Labels, ${labels.join(", ")}`)
+        }
+        className={cn(className, "max-w-56", labels.length > 0 ? "text-fg" : "text-fg-muted")}
       >
-        <Icon icon={TagIcon} className="size-[0.9375rem] text-fg-muted" />
-        <span>
-          {labels.length === 0
-            ? "Labels"
-            : labels.length === 1
-              ? labels[0]
-              : `${labels.length} labels`}
-        </span>
+        {trigger?.content ?? (
+          <>
+            <Icon icon={TagIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
+            <span className="min-w-0 truncate">{labels[0] ?? "Labels"}</span>
+            {labels.length > 1 && (
+              <span className="shrink-0 text-fg-muted">+{labels.length - 1}</span>
+            )}
+          </>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -241,14 +261,14 @@ export function IssueLabelsPicker({
                 {labels.map((label) => (
                   <span
                     key={label}
-                    className="inline-flex h-6 items-center gap-1 rounded-chip border border-edge bg-panel pr-1 pl-2 text-meta text-fg-secondary"
+                    className="inline-flex h-7 max-w-full items-center gap-0.5 rounded-chip border border-edge bg-panel pl-2 text-meta text-fg-secondary"
                   >
-                    <span>{label}</span>
+                    <span className="min-w-0 truncate">{label}</span>
                     <button
                       type="button"
                       aria-label={`Remove ${label}`}
                       onClick={() => onChange(labels.filter((item) => item !== label))}
-                      className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
+                      className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
                     >
                       <Icon icon={XIcon} className="size-[0.6875rem]" />
                     </button>

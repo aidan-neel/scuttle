@@ -362,7 +362,7 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   return null;
 }
 
-const $readDraftText = (): string =>
+export const $readDraftText = (): string =>
   $readSnapshot()
     .segments.map((segment) => (segment.kind === "text" ? segment.text : ""))
     .join("");

@@ -43,12 +43,23 @@ import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError } from "./errors.ts";
 import { dismissLinkForIssue } from "../githubSync/linkStore.ts";
 import { syncForgeIssuesForAgent } from "./forgeIssues.ts";
+import { type IssueDetails, summarizeIssueDetailChanges } from "./issueChangeSummary.ts";
 
 const assigneeEquals = (a: AgentIssueAssignee, b: AgentIssueAssignee): boolean => {
   if (a.kind !== b.kind) return false;
   if (a.kind === "agent" && b.kind === "agent") return a.agentId === b.agentId;
   return true;
 };
+
+const issueDetails = (issue: AgentIssue): IssueDetails => ({
+  title: issue.title,
+  description: issue.description,
+  labels: issue.labels,
+  dueDate: issue.dueDate,
+  relatedIssueId: issue.relatedIssueId,
+  externalUrl: issue.externalUrl,
+  prNumber: issue.prNumber,
+});
 
 const describeAssignee = (db: Database, assignee: AgentIssueAssignee): string => {
   if (assignee.kind === "unassigned") return "Unassigned";
@@ -275,23 +286,20 @@ export const makeAgentIssueOps = (deps: {
         createdAt: now,
       });
     }
-    if (
-      changes.length === 0 &&
-      (nextTitle !== existing.title ||
-        nextDescription !== existing.description ||
-        nextDueDate !== existing.dueDate ||
-        nextRelated !== existing.relatedIssueId ||
-        input.labels !== undefined)
-    ) {
-      const msg = "Updated issue details.";
-      changes.push(msg);
+    const detailChanges = summarizeIssueDetailChanges(
+      issueDetails(existing),
+      issueDetails(updated),
+      (relatedId) => readIssueById(db, existing.agentId, relatedId)?.key,
+    );
+    if (detailChanges.length > 0) {
+      changes.push(...detailChanges);
       recordActivity({
         issueId: updated.id,
         agentId: agent.id,
         actorKind: actor,
         ...(actorAgentId !== undefined ? { actorAgentId } : {}),
         kind: "updated",
-        body: msg,
+        body: detailChanges.join(" "),
         createdAt: now,
       });
     }

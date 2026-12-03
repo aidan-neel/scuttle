@@ -9,6 +9,7 @@ import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
 import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
 import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
 import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
+import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
@@ -33,6 +34,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...CREW_IDENTITY_SCENARIOS,
   ...WORKTREE_SCENARIOS,
   ...ISSUE_SCENARIOS,
+  ...ISSUE_SHEET_SCENARIOS,
   ...PR_WATCH_SCENARIOS,
   ...COMPOSER_SCENARIOS,
   ...TAB_SCENARIOS,

@@ -324,10 +324,16 @@ export const makeAgentDelegationOps = (deps: {
         detail: `Issue "${issueId}" was not found.`,
       });
     if ((input?.mode ?? "pr") === "agent") {
+      const runner = input?.agentId ? yield* requireAgent(input.agentId) : agent;
+      if (runner.projectId !== agent.projectId)
+        return yield* new AgentServiceError({
+          reason: "invalid",
+          detail: `${runner.name} is in a different project than issue ${issue.key}. Pick an agent from the same project.`,
+        });
       const updatedIssue: AgentIssue = {
         ...issue,
-        assignedThreadId: agent.primaryThreadId,
-        assignee: { kind: "agent", agentId: agent.id },
+        assignedThreadId: runner.primaryThreadId,
+        assignee: { kind: "agent", agentId: runner.id },
         state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
         updatedAt: new Date().toISOString(),
       };
@@ -336,7 +342,7 @@ export const makeAgentDelegationOps = (deps: {
         eventBus,
         issue,
         updatedIssue,
-        `when ${agent.name} took ownership`,
+        `when ${runner.name} took ownership`,
       );
       const prompt = [
         `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
@@ -344,7 +350,7 @@ export const makeAgentDelegationOps = (deps: {
         ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
-      const turn = yield* sendAgentTurn(agentId, {
+      const turn = yield* sendAgentTurn(runner.id, {
         prompt,
         ...issueTurnAttachments(issue),
         ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),

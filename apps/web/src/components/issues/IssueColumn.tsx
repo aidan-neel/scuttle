@@ -1,6 +1,6 @@
 import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Skeleton } from "skullet/react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -15,6 +15,7 @@ import {
   IssueCard,
 } from "./IssueCard.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
+import { revealColumn, rowScrollTarget } from "./issueSheetModel.ts";
 
 const ISSUE_COLUMN_GAP_REM = 0.5;
 
@@ -57,6 +58,7 @@ export const IssueColumn = memo(function IssueColumn({
   onDragStart,
 }: IssueColumnProps) {
   const showSkeleton = useSlowLoading(loading);
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const meta = ISSUE_STATE_META[state];
@@ -74,6 +76,31 @@ export const IssueColumn = memo(function IssueColumn({
     enabled: items.length > 0,
   });
   const visibleItems = items.slice(startIndex, endIndex);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const root = rootRef.current;
+    const index = items.findIndex((item) => item.id === selectedIssueId);
+    if (index === -1 || scroller === null || root === null) return;
+    const listTop = listRef.current?.offsetTop ?? 0;
+    const top = rowScrollTarget({
+      rowHeights,
+      gap: rowGap,
+      index,
+      scrollTop: scroller.scrollTop - listTop,
+      viewportHeight: scroller.clientHeight,
+    });
+    if (top !== null) scroller.scrollTop = top + listTop;
+    const board = root.closest<HTMLElement>("[data-issue-board]");
+    const sheet = document.querySelector("[data-issue-sheet]");
+    if (board === null) return;
+    const delta = revealColumn(
+      root.getBoundingClientRect(),
+      board.getBoundingClientRect(),
+      sheet?.getBoundingClientRect() ?? null,
+    );
+    if (delta !== 0) board.scrollBy({ left: delta });
+  }, [selectedIssueId]);
 
   let pinnedDragItem: AgentIssue | null = null;
   if (draggingIssueId !== null) {
@@ -99,6 +126,7 @@ export const IssueColumn = memo(function IssueColumn({
 
   return (
     <div
+      ref={rootRef}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
