@@ -164,7 +164,7 @@ export function Sidebar({
           </div>
         )}
 
-        {!isSettings && <DeskSwitch value={desk} onChange={setDesk} className="mt-1.5 shrink-0" />}
+        {!isSettings && <DeskSwitch value={desk} onChange={setDesk} className="mt-0.5 shrink-0" />}
 
         {isSettings ? (
           <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
@@ -183,12 +183,12 @@ export function Sidebar({
             id={deskPanelId("build")}
             aria-labelledby={deskTabId("build")}
             hidden={desk !== "build"}
-            className="relative mt-3 flex min-h-0 flex-1 flex-col"
+            className="relative mt-1 flex min-h-0 flex-1 flex-col"
           >
             <nav
               ref={navRef}
               aria-label="Workspace"
-              className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-2 pb-6"
+              className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
             >
               <AgentList
                 filterProjectId={filterProjectId}

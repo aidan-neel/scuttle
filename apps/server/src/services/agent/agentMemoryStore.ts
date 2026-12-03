@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { type AgentMemory, AgentMemoryCategory, AgentMemorySource } from "@scuttle/contracts";
 import { AgentId, AgentMemoryId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { type MemoryCandidate, rankMemoryCandidates } from "./memoryRanking.ts";
 
 interface MemoryRow {
   readonly id: string;
@@ -84,32 +85,70 @@ export const listMemories = (
     .map(rowToMemory);
 };
 
-/** Memories with a word that starts with one of the tokens, pinned ones before better matches. */
-export const searchMemoryIndex = (
+const LONG_TOKEN_LENGTH = 6;
+
+const MATCHING_MEMORIES = `FROM agent_memories_fts f
+  JOIN agent_memories m ON m.id = f.id
+  WHERE f.agent_id = ? AND m.superseded_at IS NULL AND agent_memories_fts MATCH ?`;
+
+/** Active memories with any of the tokens. Tokens of `prefixLength` or more also match word starts. */
+export const findMemoryCandidates = (
   db: Database,
   agentId: string,
   tokens: ReadonlyArray<string>,
-  limit: number,
-): ReadonlyArray<AgentMemory> => {
+  prefixLength = 0,
+): ReadonlyArray<MemoryCandidate> => {
   if (tokens.length === 0) return [];
+  const terms = tokens.map((token) => ({
+    token,
+    match: token.length >= prefixLength ? `"${token}"*` : `"${token}"`,
+  }));
   try {
+    const matchingIds = db.query<{ readonly id: string }, [string, string]>(
+      `SELECT m.id ${MATCHING_MEMORIES}`,
+    );
+    const matched = new Map<string, number>();
+    const longTitleHits = new Set<string>();
+    // One query per token, so that coverage is stemmed the same way the index is.
+    for (const { token, match } of terms) {
+      for (const { id } of matchingIds.all(agentId, match)) {
+        matched.set(id, (matched.get(id) ?? 0) + 1);
+      }
+      if (token.length < LONG_TOKEN_LENGTH) continue;
+      // Whole words only: the stem of "passing" is a prefix of "password".
+      for (const { id } of matchingIds.all(agentId, `title : "${token}"`)) longTitleHits.add(id);
+    }
     return db
-      .query<MemoryRow, [string, string, number]>(
-        `SELECT m.*
-         FROM agent_memories_fts f
-         JOIN agent_memories m ON m.id = f.id
-         WHERE f.agent_id = ? AND m.superseded_at IS NULL
-           AND agent_memories_fts MATCH ?
-         ORDER BY m.pinned DESC, bm25(agent_memories_fts) ASC, m.updated_at DESC
-         LIMIT ?`,
+      .query<MemoryRow & { readonly rank: number }, [string, string]>(
+        `SELECT m.*, bm25(agent_memories_fts, 0, 0, 3.0, 1.0) AS rank ${MATCHING_MEMORIES}`,
       )
-      .all(agentId, tokens.map((token) => `${token}*`).join(" OR "), limit)
-      .map(rowToMemory);
+      .all(agentId, terms.map((term) => term.match).join(" OR "))
+      .map((row) => ({
+        memory: rowToMemory(row),
+        matchedWords: matched.get(row.id) ?? 0,
+        longTitleHit: longTitleHits.has(row.id),
+        relevance: -row.rank,
+      }));
   } catch {
     // A broken index must not fail the search or the turn that asked for it.
     return [];
   }
 };
+
+export const listRecentMemories = (
+  db: Database,
+  agentId: string,
+  limit: number,
+): ReadonlyArray<AgentMemory> =>
+  db
+    .query<MemoryRow, [string, number]>(
+      `SELECT * FROM agent_memories
+       WHERE agent_id = ? AND superseded_at IS NULL
+       ORDER BY updated_at DESC, created_at DESC, rowid DESC
+       LIMIT ?`,
+    )
+    .all(agentId, limit)
+    .map(rowToMemory);
 
 export const searchMemories = (
   db: Database,
@@ -120,7 +159,8 @@ export const searchMemories = (
   const trimmed = query.trim();
   if (trimmed.length === 0) return listMemories(db, agentId, limit);
 
-  const results = [...searchMemoryIndex(db, agentId, searchTokens(trimmed), limit)];
+  const candidates = findMemoryCandidates(db, agentId, searchTokens(trimmed));
+  const results = rankMemoryCandidates(candidates, Date.now()).slice(0, limit);
   const seen = new Set<string>(results.map((memory) => memory.id));
 
   if (results.length < limit) {

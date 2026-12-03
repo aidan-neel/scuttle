@@ -23,6 +23,8 @@ import {
   type NodeKey,
   PASTE_COMMAND,
   type RangeSelection,
+  SKIP_DOM_SELECTION_TAG,
+  SKIP_SELECTION_FOCUS_TAG,
 } from "lexical";
 import { useEffect, useEffectEvent } from "react";
 import {
@@ -367,6 +369,11 @@ export const $readDraftText = (): string =>
     .segments.map((segment) => (segment.kind === "text" ? segment.text : ""))
     .join("");
 
+export const keepFocusTags = (editor: LexicalEditor) =>
+  editor.getRootElement()?.contains(document.activeElement)
+    ? []
+    : [SKIP_SELECTION_FOCUS_TAG, SKIP_DOM_SELECTION_TAG];
+
 export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string }) {
   const [editor] = useLexicalComposerContext();
 
@@ -374,7 +381,9 @@ export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string })
     const saved = readComposerDraft(draftKey);
     const hasContent = editor.getEditorState().read(() => $readSnapshot().segments.length > 0);
     if (saved !== null || hasContent) {
-      editor.update(() => $setComposerPlainText(saved ?? ""), { tag: DRAFT_RESTORE_TAG });
+      editor.update(() => $setComposerPlainText(saved ?? ""), {
+        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
+      });
       editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
     }
     let lastText = saved ?? "";

@@ -39,7 +39,7 @@ const SIZE_INFO: Record<ModelTierSize, { readonly label: string; readonly descri
 const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly label: string }> = [
   { kind: "global", label: "Global" },
   { kind: "project", label: "Project" },
-  { kind: "agent", label: "Agent" },
+  { kind: "agent", label: "Bot" },
 ];
 
 const REVIEW_GROUPS = [
@@ -167,7 +167,7 @@ export function ModelStackSection({
 
         {scopeKind === "agent" && activeAgent && (
           <Picker
-            label="Agent scope"
+            label="Bot scope"
             value={activeAgent.id}
             options={agents.map((a) => ({
               value: a.id,
@@ -204,7 +204,7 @@ export function ModelStackSection({
         <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
             ? "Add a project first to set per-project models."
-            : "Create an agent first to set per-agent models."}
+            : "Create a bot first to set per-bot models."}
         </div>
       ) : (
         <>

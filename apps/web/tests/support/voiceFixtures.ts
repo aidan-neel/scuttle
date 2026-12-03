@@ -23,7 +23,7 @@ export const READY_SPEECH_STATUS: Extract<SpeechStatus, { supported: true }> = {
 
 export const fakeSpeechApi = (overrides: Partial<VoiceSpeechApi> = {}): VoiceSpeechApi => ({
   getStatus: async () => READY_SPEECH_STATUS,
-  getSettings: async () => ({ ...DEFAULT_SPEECH_SETTINGS, soundCuesEnabled: false }),
+  getSettings: async () => DEFAULT_SPEECH_SETTINGS,
   prepare: async () => undefined,
   updateSettings: async () => DEFAULT_SPEECH_SETTINGS,
   getProjectDictionary: async (projectId) => ({ projectId, words: [] }),

@@ -2,8 +2,6 @@ import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
-  CompactThreadInput,
-  CompactThreadResult,
   RewindThreadInput,
   RewindThreadResult,
   Thread,
@@ -16,7 +14,6 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
-import { rolloverThreadSession } from "./threadCompaction.ts";
 import { listAllThreads, readThreadById, readTurnsForThread } from "./threadStore.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
@@ -249,20 +246,4 @@ export const settleThreadRow = (
   if (!updated) throw new Error(`Thread "${threadId}" was not found.`);
   eventBus.publishSync({ kind: "thread.upserted", thread: updated });
   return updated;
-};
-
-export const compactThreadState = (
-  db: Database,
-  eventBus: EventBus.EventBus["Service"],
-  thread: Thread,
-  input?: CompactThreadInput,
-): CompactThreadResult => {
-  const result = rolloverThreadSession({
-    db,
-    thread,
-    ...(input?.focus !== undefined ? { focus: input.focus } : {}),
-    forceSummary: true,
-  });
-  eventBus.publishSync({ kind: "thread.upserted", thread: result.thread });
-  return result;
 };

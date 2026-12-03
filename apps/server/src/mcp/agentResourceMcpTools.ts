@@ -47,6 +47,7 @@ const MemorySaveArgs = Schema.Struct({
   title: NonEmpty,
   content: NonEmpty,
   pinned: Schema.optionalKey(Schema.Boolean),
+  supersedes: Schema.optionalKey(Schema.Array(AgentMemoryId)),
 });
 const MemoryDeleteArgs = Schema.Struct({ memoryId: NonEmpty });
 
@@ -122,14 +123,14 @@ export const AGENT_RESOURCE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_memory_list",
     title: "List Memories",
     description:
-      "List this agent's saved memories, or search them with `query`. Each memory has id, category, title, content, and pinned.",
+      "List this agent's saved memories, or search them with `query`, best match first. Each memory has id, category, title, content, and pinned.",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
           description:
-            "Full-text search terms. A memory matches when any one term, or a word starting with it, appears.",
+            "Full-text search terms. A memory matches when any one term, another form of it, or a word starting with it appears.",
         },
         limit: { type: "number", minimum: 1, maximum: 200, default: 50 },
       },
@@ -140,7 +141,7 @@ export const AGENT_RESOURCE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_memory_save",
     title: "Save Memory",
     description:
-      "Save a durable memory for this agent. A memory with the same category and title is updated instead of duplicated. Pinned memories are injected into every turn; keep them for true invariants.",
+      "Save a durable memory for this agent. A memory with the same category and title is updated instead of duplicated. When this memory replaces outdated or contradicted ones, pass their ids in `supersedes` so they are never recalled again. Pinned memories are injected into every turn; keep them for true invariants.",
     inputSchema: {
       type: "object",
       properties: {
@@ -148,6 +149,12 @@ export const AGENT_RESOURCE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
         title: { type: "string", minLength: 1 },
         content: { type: "string", minLength: 1 },
         pinned: { type: "boolean", default: false },
+        supersedes: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Ids (from scuttle_memory_list) of memories this one replaces. A replaced pinned memory passes its pin on.",
+        },
       },
       required: ["category", "title", "content"],
     },

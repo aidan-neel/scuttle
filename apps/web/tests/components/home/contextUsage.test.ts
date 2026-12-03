@@ -1,9 +1,9 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
+import { contextWindowFor } from "@scuttle/contracts";
 import {
   clampCompactAt,
   compactAtBounds,
-  contextWindowFor,
   estimateContextUsage,
   formatTokens,
   parseCompactAtInput,

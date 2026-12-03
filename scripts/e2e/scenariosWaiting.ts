@@ -161,7 +161,7 @@ const oneLineAcrossTurns: Scenario = {
     const start = (title: string, seconds: number) =>
       delegateFromCaptain(ctx, captain, title, `${title} brief [slow:${seconds}]`);
     const first = [await start("Parser", 20), await start("Interface", 120)];
-    await page.goto(ctx.url(`/agents/${captain.agentId}`));
+    await page.goto(ctx.url(`/bots/${captain.agentId}`));
     await page.waitForSelector(COMPOSER, 30_000);
     await checkOneLine(ctx, "first turn", first);
 
@@ -214,7 +214,7 @@ const oneLineAcrossTurns: Scenario = {
     );
     await ctx.shot("returned");
 
-    await page.goto(ctx.url(`/agents/${captain.agentId}`));
+    await page.goto(ctx.url(`/bots/${captain.agentId}`));
     await page.waitForSelector(COMPOSER, 30_000);
     await checkOneLine(ctx, "reload", rest);
     await ctx.shot("reloaded");

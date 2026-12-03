@@ -3,7 +3,7 @@ import * as Crypto from "node:crypto";
 
 export const DEFAULT_MCP_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-interface IssueMcpTokenInput {
+export interface IssueMcpTokenInput {
   readonly threadId: string;
   readonly projectId: string;
   readonly agentId?: string | undefined;

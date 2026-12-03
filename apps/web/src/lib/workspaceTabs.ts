@@ -9,10 +9,10 @@ export const tabKey = (tab: WorkspaceTab): string =>
   tab.kind === "agent" ? `agent:${tab.agentId}` : `thread:${tab.threadId}`;
 
 export const tabPath = (tab: WorkspaceTab): string =>
-  tab.kind === "agent" ? `/agents/${tab.agentId}` : `/threads/${tab.threadId}`;
+  tab.kind === "agent" ? `/bots/${tab.agentId}` : `/threads/${tab.threadId}`;
 
 export const tabFromPathname = (pathname: string): WorkspaceTab | null => {
-  const agentMatch = /^\/agents\/([^/]+)$/.exec(pathname);
+  const agentMatch = /^\/(?:bots|agents)\/([^/]+)$/.exec(pathname);
   if (agentMatch?.[1]) {
     return { kind: "agent", agentId: decodeURIComponent(agentMatch[1]) };
   }

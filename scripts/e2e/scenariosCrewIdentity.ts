@@ -31,7 +31,7 @@ const crewIdentity: Scenario = {
 
     const menuButton = `button[aria-label=${js(`${NAME} options`)}]`;
     const menu = `[role="menu"][aria-label=${js(`${NAME} actions`)}]`;
-    await page.goto(ctx.url(`/agents/${seed.agentId}`));
+    await page.goto(ctx.url(`/bots/${seed.agentId}`));
     await page.waitForSelector(menuButton, 20_000);
     await Bun.sleep(500);
     await page.click(menuButton);
@@ -46,7 +46,7 @@ const crewIdentity: Scenario = {
     await ctx.shot("captain-cost-pending");
     await page.click(`${menu} [role="menuitem"]`);
     const breakdown = await succeeds(
-      page.waitForSelector('[aria-label="Agent cost breakdown"]', 5_000),
+      page.waitForSelector('[aria-label="Bot cost breakdown"]', 5_000),
     );
     check("Choosing Cost opens the cost breakdown", breakdown);
     await Bun.sleep(400);
@@ -90,9 +90,15 @@ const crewIdentity: Scenario = {
 
     await page.goto(ctx.url(`/threads/${seed.primaryThreadId}`));
     const redirected = await succeeds(
-      page.waitFor(`location.pathname === ${js(`/agents/${seed.agentId}`)}`, 10_000),
+      page.waitFor(`location.pathname === ${js(`/bots/${seed.agentId}`)}`, 10_000),
     );
     check("An agent's primary thread opens on its agent page", redirected);
+    await page.goto(ctx.url(`/agents/${seed.agentId}`));
+    const legacy = await page
+      .waitFor(`location.pathname === ${js(`/bots/${seed.agentId}`)}`, 10_000)
+      .then(() => true)
+      .catch(() => false);
+    check("A legacy /agents link redirects to the bot page", legacy);
     await Bun.sleep(1_200);
     const captain = asRecord(
       await page.eval(`(() => ({

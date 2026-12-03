@@ -36,7 +36,6 @@ function harness(input: {
     },
     getSettings: async () => ({
       ...DEFAULT_SPEECH_SETTINGS,
-      soundCuesEnabled: false,
       ...input.settings,
     }),
     prepare: input.prepare ?? (async () => undefined),

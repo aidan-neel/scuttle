@@ -27,16 +27,32 @@ const QUESTION = "[data-question-panel]";
 const addOnce = (ids: ReadonlyArray<ApprovalId>, id: ApprovalId) =>
   ids.includes(id) ? ids : [...ids, id];
 
+export const THREAD_RIGHT_SIDEBAR_ENABLED = false;
+
 interface ThreadPanelsProps {
   readonly thread: Thread;
-  readonly turns: ReadonlyArray<ThreadTurn>;
+  readonly turns: ReadonlyArray<ThreadTurn> | undefined;
   readonly headerMenu?: ReactNode;
   readonly onSendToThread: (prompt: string) => Promise<void>;
   /** The conversation, then the composer area. */
   readonly children: ReactNode;
 }
 
-export function ThreadPanels({
+export function ThreadPanels(props: ThreadPanelsProps) {
+  if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
+    return (
+      <div className="relative flex min-h-0 flex-1 overflow-clip">
+        {props.headerMenu !== undefined && (
+          <WorkspaceHeaderActions>{props.headerMenu}</WorkspaceHeaderActions>
+        )}
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</section>
+      </div>
+    );
+  }
+  return <ActiveThreadPanels {...props} />;
+}
+
+function ActiveThreadPanels({
   thread,
   turns,
   headerMenu,
@@ -58,8 +74,15 @@ export function ThreadPanels({
   const gitTarget = { projectId: thread.projectId, threadId: thread.id };
   const git = useGitStatus(
     gitTarget,
-    `${thread.status.kind === "idle" ? turns.length : "busy"}:${thread.branch}:${thread.runtime}`,
-    { paused: thread.status.kind === "running" || thread.status.kind === "needs-input" },
+    turns === undefined
+      ? ""
+      : `${thread.status.kind === "idle" ? turns.length : "busy"}:${thread.branch}:${thread.runtime}`,
+    {
+      paused:
+        turns === undefined ||
+        thread.status.kind === "running" ||
+        thread.status.kind === "needs-input",
+    },
   );
   const { watches } = useThreadPrWatches(thread.id);
   const { sidebar, design, pane } = sidePane;
@@ -83,7 +106,7 @@ export function ThreadPanels({
     door === "design" ? sidePane.openDesign(null) : showSurface(door);
 
   const [announced, announce] = useReducer(addOnce, []);
-  const { permissionId, questionId } = findPendingInput(turns);
+  const { permissionId, questionId } = findPendingInput(turns ?? []);
   const pendingIds = [permissionId, questionId].filter((id) => id !== null);
   const unannounced = covered ? pendingIds.find((id) => !announced.includes(id)) : undefined;
   if (unannounced !== undefined) announce(unannounced);

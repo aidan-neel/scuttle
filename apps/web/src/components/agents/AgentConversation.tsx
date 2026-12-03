@@ -180,7 +180,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     onClick={onViewAgent}
                     className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
                   >
-                    View Agent
+                    View Bot
                   </button>
                   {detail.turns.length === 0 && !isRunning && (
                     <button

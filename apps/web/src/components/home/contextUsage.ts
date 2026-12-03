@@ -1,4 +1,9 @@
-import type { TurnUsage } from "@scuttle/contracts";
+import {
+  contextOccupancyTokens,
+  defaultCompactAtTokens,
+  sessionWindowTokens,
+  type TurnUsage,
+} from "@scuttle/contracts";
 
 export type ContextSegmentKey = "system" | "tools" | "conversation";
 
@@ -40,21 +45,6 @@ interface EstimateContextUsageInput {
 
 const CHARS_PER_TOKEN = 4;
 const DEFAULT_SYSTEM_CHARS = 48_000;
-const DEFAULT_WINDOW_TOKENS = 200_000;
-const COMPACT_BUDGET_RATIO = 0.8;
-
-const CONTEXT_WINDOWS: ReadonlyArray<{ readonly pattern: RegExp; readonly tokens: number }> = [
-  { pattern: /\[1m\]|[-_]1m\b|1m-context/i, tokens: 1_000_000 },
-  { pattern: /gemini|gpt-4\.1/i, tokens: 1_000_000 },
-  { pattern: /gpt-[56]|codex|\bo[34]\b|\bo[34]-/i, tokens: 400_000 },
-  { pattern: /claude|opus|sonnet|haiku/i, tokens: 200_000 },
-];
-
-export function contextWindowFor(model: string): number {
-  return (
-    CONTEXT_WINDOWS.find(({ pattern }) => pattern.test(model))?.tokens ?? DEFAULT_WINDOW_TOKENS
-  );
-}
 
 const toTokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
 
@@ -136,10 +126,7 @@ export function estimateContextUsage({
   sessionEpoch,
   activeSummary,
 }: EstimateContextUsageInput): ComposerContextUsage {
-  const windowTokens =
-    lastUsage?.contextWindowTokens && lastUsage.contextWindowTokens > 0
-      ? lastUsage.contextWindowTokens
-      : contextWindowFor(model);
+  const windowTokens = sessionWindowTokens(model, lastUsage);
   const estSystem = toTokens(systemChars);
 
   if (lastUsage) {
@@ -160,11 +147,7 @@ export function estimateContextUsage({
       return cached.result;
     }
 
-    const usedTokens =
-      lastUsage.inputTokens +
-      (lastUsage.cacheReadTokens ?? 0) +
-      (lastUsage.cacheCreationTokens ?? 0) +
-      lastUsage.outputTokens;
+    const usedTokens = contextOccupancyTokens(lastUsage);
     const systemTokens = usedTokens === 0 ? 0 : Math.min(usedTokens, estSystem);
     const remaining = Math.max(0, usedTokens - systemTokens);
     let toolsTokens = 0;
@@ -185,7 +168,7 @@ export function estimateContextUsage({
     const result: ComposerContextUsage = {
       usedTokens,
       windowTokens,
-      compactAtTokens: Math.round(windowTokens * COMPACT_BUDGET_RATIO),
+      compactAtTokens: defaultCompactAtTokens(windowTokens),
       segments: [
         { key: "system", label: "System prompt", tokens: systemTokens },
         { key: "tools", label: "Tools & activities", tokens: toolsTokens },
@@ -218,7 +201,7 @@ export function estimateContextUsage({
   return {
     usedTokens: segments.reduce((sum, segment) => sum + segment.tokens, 0),
     windowTokens,
-    compactAtTokens: Math.round(windowTokens * COMPACT_BUDGET_RATIO),
+    compactAtTokens: defaultCompactAtTokens(windowTokens),
     segments,
   };
 }

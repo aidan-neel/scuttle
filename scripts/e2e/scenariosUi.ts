@@ -307,7 +307,7 @@ const tabStability: Scenario = {
 
 const checkmarkConfirmations: Scenario = {
   id: 6,
-  name: "Compact-At save and Create Agent checkmark confirmations",
+  name: "Compact-At save and Create Bot checkmark confirmations",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Context budget check");
@@ -343,12 +343,12 @@ const checkmarkConfirmations: Scenario = {
       });
     }
     await page.press("Escape");
-    await page.click('[aria-label="New agent"]');
-    await page.waitForSelector('[aria-label="Agent name"]', 5_000);
-    await page.focus('[aria-label="Agent name"]');
+    await page.click('[aria-label="New bot"]');
+    await page.waitForSelector('[aria-label="Bot name"]', 5_000);
+    await page.focus('[aria-label="Bot name"]');
     await page.type("Checkmark Agent");
-    const create = await page.pick('[role="dialog"] button', { text: "Create Agent" });
-    if (create === null) throw new Error("Create Agent button not found");
+    const create = await page.pick('[role="dialog"] button', { text: "Create Bot" });
+    if (create === null) throw new Error("Create Bot button not found");
     await page.click(create);
     const created = await succeeds(
       page.waitFor(
@@ -357,7 +357,7 @@ const checkmarkConfirmations: Scenario = {
         20,
       ),
     );
-    check("Create Agent button flips to checkmark + Created", created);
+    check("Create Bot button flips to checkmark + Created", created);
     await ctx.shot("agent-created");
     const agents = records(await h.apiOk("GET", "/api/agents"), "agents");
     check(

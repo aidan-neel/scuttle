@@ -108,14 +108,14 @@ const settingsReturn: Scenario = {
     await settled(page, threadPath);
     check("Browser back walks out of settings", (await location(page)) === threadPath);
 
-    await open(ctx, `/agents/${agentId}`);
+    await open(ctx, `/bots/${agentId}`);
     await openSettingsByShortcut(page);
     await openSection(page, "voice");
     await page.press("Escape");
     await Bun.sleep(400);
     check("Escape stays in settings", (await location(page)) === "/settings/voice");
     await open(ctx, "/settings/voice");
-    check("Back survives a reload", (await pressBack(page)) === `/agents/${agentId}`);
+    check("Back survives a reload", (await pressBack(page)) === `/bots/${agentId}`);
 
     const issuePath = `/issues?issue=${getString(issue, "key", "issue")}#activity`;
     await open(ctx, issuePath);

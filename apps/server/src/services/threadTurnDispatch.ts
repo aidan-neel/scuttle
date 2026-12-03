@@ -13,6 +13,7 @@ import type {
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
+import type { HarnessTurnInput } from "../providers/types.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
@@ -21,7 +22,7 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
-import type { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
+import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ModelPerformanceService from "./ModelPerformanceService.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -36,9 +37,10 @@ import {
   type SupersedeRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
+import type { SessionRollovers } from "./sessionRollover.ts";
 import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
-import { issueMcpServer, resolveTurnAttachments } from "./turnRunInput.ts";
+import { resolveTurnAttachments } from "./turnRunInput.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 import {
   deriveThreadInputTitle,
@@ -66,6 +68,26 @@ export const registerMcpSessionRegistry = (
 ): void => {
   mcpRegistryByApiRef.set(apiBaseUrlRef, registry);
 };
+
+const scuttleMcpServer = (
+  registry: McpSessionRegistry | undefined,
+  apiBaseUrl: string,
+  claims: IssueMcpTokenInput,
+): HarnessTurnInput["mcpServer"] =>
+  registry
+    ? {
+        url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
+        authorizationHeader: registry.issueToken(claims).authorizationHeader,
+        threadId: claims.threadId,
+      }
+    : undefined;
+
+/** The Scuttle MCP server a turn outside the runner uses, when the server registered one. */
+export const scuttleMcpServerFor = (
+  apiBaseUrlRef: { readonly url: string },
+  claims: IssueMcpTokenInput,
+): HarnessTurnInput["mcpServer"] =>
+  scuttleMcpServer(mcpRegistryByApiRef.get(apiBaseUrlRef), apiBaseUrlRef.url, claims);
 
 /** Writes what the turn's start needs. `launch` runs it, once the caller has committed those writes. */
 const stageThreadTurn = (input: {
@@ -152,17 +174,15 @@ const stageThreadTurn = (input: {
     eventBus.publishSync({ kind: "turn.upserted", turn });
 
     const waitBeforeStart = supersede?.();
-    const registry = mcpRegistryByRunner.get(runnerDeps);
-    const mcpServer = registry
-      ? issueMcpServer({
-          registry,
-          apiBaseUrl,
-          thread,
-          providerConfig,
-          agentId: wrapped.agentId,
-          delegationId: wrapped.delegationId,
-        })
-      : undefined;
+    const mcpServer = scuttleMcpServer(mcpRegistryByRunner.get(runnerDeps), apiBaseUrl, {
+      threadId: thread.id,
+      projectId: thread.projectId,
+      ...omitUndefined({
+        agentId: wrapped.agentId || undefined,
+        delegationId: wrapped.delegationId || undefined,
+      }),
+      providerId: providerConfig.id,
+    });
 
     launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
       freshSessionPrompt,
@@ -310,6 +330,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
+  readonly rollovers?: Pick<SessionRollovers, "afterTurnSettled" | "inProgress">;
 }): {
   readonly runnerDeps: TurnRunnerDeps;
   readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
@@ -318,30 +339,35 @@ export const buildTurnRunnerDeps = (deps: {
   const draining = new Set<ThreadId>();
   const drainQueue = (threadId: ThreadId, queuedId?: string) => {
     draining.add(threadId);
-    return drainNextQueuedTurn({
-      db: deps.db,
-      eventBus: deps.eventBus,
-      activeRuns: deps.activeRuns,
-      updateThreadStatus: deps.updateThreadStatus,
-      providers: deps.providers,
-      threadId,
-      queuedId,
-      isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
-      prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
-      startTurn: (existing, turnInput, providerConfig, claim) =>
-        startPreparedTurn({
+    const rolling = deps.rollovers?.inProgress(threadId) ?? Promise.resolve();
+    return rolling
+      .then(() =>
+        drainNextQueuedTurn({
           db: deps.db,
           eventBus: deps.eventBus,
-          runnerDeps,
-          existing,
-          turnInput,
-          claim,
-          origin: turnInput.origin ?? "user",
-          providerConfig,
-          apiBaseUrl: deps.apiBaseUrlRef.url,
-          skillsRoot: deps.skillsRoot,
+          activeRuns: deps.activeRuns,
+          updateThreadStatus: deps.updateThreadStatus,
+          providers: deps.providers,
+          threadId,
+          queuedId,
+          isClosed: () => deps.isDisposed() || deps.deletingThreads.has(threadId),
+          prepareThread: (thread) => Effect.runPromise(applyPendingThreadLocation(deps, thread)),
+          startTurn: (existing, turnInput, providerConfig, claim) =>
+            startPreparedTurn({
+              db: deps.db,
+              eventBus: deps.eventBus,
+              runnerDeps,
+              existing,
+              turnInput,
+              claim,
+              origin: turnInput.origin ?? "user",
+              providerConfig,
+              apiBaseUrl: deps.apiBaseUrlRef.url,
+              skillsRoot: deps.skillsRoot,
+            }),
         }),
-    }).finally(() => draining.delete(threadId));
+      )
+      .finally(() => draining.delete(threadId));
   };
 
   const runnerDeps: TurnRunnerDeps = {
@@ -357,14 +383,16 @@ export const buildTurnRunnerDeps = (deps: {
         : Promise.resolve(null),
     ingestImages: (input) =>
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),
-    onTurnSettled: (threadId) =>
+    onTurnSettled: (threadId, status) => {
+      void deps.rollovers?.afterTurnSettled(threadId, status);
       void drainQueue(threadId).catch((error: unknown) =>
         Effect.runFork(
           Effect.logWarning(
             `Kept the queued message on thread ${threadId}. ${turnStartError(error).detail}`,
           ),
         ),
-      ),
+      );
+    },
     updateThreadStatus: deps.updateThreadStatus,
     onProjectActivity: (thread, summary) => {
       if (!deps.isDisposed()) {

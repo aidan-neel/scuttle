@@ -78,7 +78,7 @@ describe("createScuttleSpeechApi", () => {
     await api.linkModel("/models/x.gguf");
     await api.prepare();
     expect((await api.getSettings()).shortcutChord).toBe("mod+shift+d");
-    await api.updateSettings({ soundCuesEnabled: false });
+    await api.updateSettings({ backgroundAutoSend: true });
     await api.getProjectDictionary("p 1");
     await api.updateProjectDictionary("p 1", [{ term: "T3 Code", aliases: ["TJ Joat"] }]);
 

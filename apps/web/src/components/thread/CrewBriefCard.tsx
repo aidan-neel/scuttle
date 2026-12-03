@@ -95,9 +95,7 @@ export function CrewBriefCard({
         {parent !== undefined && (
           <button
             type="button"
-            onClick={() =>
-              void navigate({ to: "/agents/$agentId", params: { agentId: parent.id } })
-            }
+            onClick={() => void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } })}
             className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-chip outline-none focus-visible:shadow-focus"
           >
             <Identicon name={parent.name} style={parent.identiconStyle} size="md" />

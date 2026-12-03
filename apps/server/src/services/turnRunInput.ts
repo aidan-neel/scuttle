@@ -1,7 +1,5 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type { ProviderConfig, Thread, ThreadAttachment } from "@scuttle/contracts";
-import type { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
 import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
 import { tryReadStoredAttachment } from "./AttachmentService.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
@@ -73,24 +71,3 @@ export const resolveTurnAttachments = (
   }
   return { persisted, images, textOnly };
 };
-
-export const issueMcpServer = (input: {
-  readonly registry: McpSessionRegistry;
-  readonly apiBaseUrl: string;
-  readonly thread: Thread;
-  readonly providerConfig: ProviderConfig;
-  readonly agentId: string | undefined;
-  readonly delegationId: string | undefined;
-}) => ({
-  url: `${input.apiBaseUrl.replace(/\/+$/, "")}/mcp`,
-  authorizationHeader: input.registry.issueToken({
-    threadId: input.thread.id,
-    projectId: input.thread.projectId,
-    ...omitUndefined({
-      agentId: input.agentId || undefined,
-      delegationId: input.delegationId || undefined,
-    }),
-    providerId: input.providerConfig.id,
-  }).authorizationHeader,
-  threadId: input.thread.id,
-});

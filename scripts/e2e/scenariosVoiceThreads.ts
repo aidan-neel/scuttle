@@ -103,7 +103,7 @@ const leaveWhileRecording = async (ctx: ScenarioContext) => {
     ["settings", "/settings/general"],
     ["home", "/"],
     ["issues", "/issues"],
-    ["an agent", `/agents/${agent.agentId}`],
+    ["an agent", `/bots/${agent.agentId}`],
   ];
   for (const [name, path] of places) {
     await openThread(ctx, a);

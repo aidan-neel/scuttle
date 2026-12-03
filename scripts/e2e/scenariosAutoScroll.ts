@@ -78,7 +78,7 @@ const scrollUp = async (ctx: ScenarioContext) => {
 };
 
 const openCaptain = async (ctx: ScenarioContext, agentId: string) => {
-  await ctx.page.goto(ctx.url(`/agents/${agentId}`));
+  await ctx.page.goto(ctx.url(`/bots/${agentId}`));
   await ctx.page.waitForSelector(COMPOSER, 30_000);
   await ctx.page.waitForSelector("article[data-turn-id]", 20_000);
   await Bun.sleep(400);

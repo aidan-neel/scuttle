@@ -10,7 +10,7 @@ import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/ty
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { buildCompactionSummary } from "../../src/services/threadCompaction.ts";
+import { buildCompactionSummary } from "../../src/services/compactionSummary.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import {
   apiRequest,
@@ -29,9 +29,11 @@ describe("thread compaction and session rollover", () => {
     const { repo } = temp.gitRepo("scuttle-compact-test-");
 
     const recordedPrompts: string[] = [];
+    const recordedSessions: Array<string | undefined> = [];
     spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         recordedPrompts.push(input.prompt);
+        recordedSessions.push(input.providerSessionId);
         input.emit({ kind: "session", providerSessionId: "claude-sess-1" });
         return {
           finalText: "Implemented initial auth layer.",
@@ -88,10 +90,19 @@ describe("thread compaction and session rollover", () => {
         expect(turn1.sessionEpoch).toBe(1);
         yield* awaitTurn(events, { id: turn1.id });
 
-        expect(recordedPrompts[1]).toContain("<scuttle_agent_context>");
-        expect(recordedPrompts[1]).toContain("<scuttle_session_handoff>");
-        expect(recordedPrompts[1]).toContain("Keep auth decisions");
-        expect(recordedPrompts[1]).toContain("Continue with refresh tokens");
+        expect(recordedPrompts[1]).toContain("<scuttle_memory_flush>");
+        expect(recordedSessions[1]).toBe("claude-sess-1");
+        expect(recordedPrompts[2]).toContain("<scuttle_agent_context>");
+        expect(recordedPrompts[2]).toContain("<scuttle_session_handoff>");
+        expect(recordedPrompts[2]).toContain("Keep auth decisions");
+        expect(recordedPrompts[2]).toContain("Continue with refresh tokens");
+        expect(recordedPrompts[2]).not.toContain("<scuttle_memory_flush>");
+        expect(recordedSessions[2]).toBeUndefined();
+        const visible = (yield* threads.getDetail(agent.primaryThreadId)).turns;
+        expect(visible.map((t) => t.userMessage)).toEqual([
+          "Design auth layer",
+          "Continue with refresh tokens",
+        ]);
       }),
     );
   });
@@ -252,10 +263,11 @@ describe("thread compaction and session rollover", () => {
         expect(largeSummary.length).toBeLessThanOrEqual(8_000);
         expect(largeSummary).toContain("TURN_USER_14");
         expect(largeSummary).toContain("TURN_ASST_14");
-        expect(largeSummary).not.toContain("TURN_USER_0 ");
-        expect(largeSummary).toContain("Pinned Memories:");
+        expect(largeSummary).toContain("Started from: TURN_USER_0");
+        expect(largeSummary).not.toContain("TURN_ASST_0 ");
+        expect(largeSummary).toContain("## Pinned Memories");
         expect(largeSummary).toContain("Critical Pinned Invariant");
-        expect(largeSummary).toContain("Open Issues:");
+        expect(largeSummary).toContain("## Open Issues");
         expect(largeSummary).toContain("Survive large compaction summary");
       }),
     );

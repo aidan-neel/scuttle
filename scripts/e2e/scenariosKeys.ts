@@ -74,7 +74,7 @@ const bareKeys: Scenario = {
     const replyPath = NodePath.join(h.tempRoot, "bare-keys.md");
     NodeFS.writeFileSync(replyPath, reply);
 
-    await page.goto(ctx.url(`/agents/${captain.agentId}`));
+    await page.goto(ctx.url(`/bots/${captain.agentId}`));
     await page.waitForSelector(COMPOSER, 30_000);
     await Bun.sleep(600);
     await recordStream(ctx);

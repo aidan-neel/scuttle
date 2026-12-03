@@ -163,7 +163,7 @@ export function IssueDetailsPanel({
       <Row label="Filed under">
         {owner ? (
           <Link
-            to="/agents/$agentId"
+            to="/bots/$agentId"
             params={{ agentId: owner.id }}
             className={cn(LINK_CLASS, "flex items-center gap-1.5")}
           >
@@ -171,7 +171,7 @@ export function IssueDetailsPanel({
             {owner.name}
           </Link>
         ) : (
-          <span className="text-fg-muted">Unknown agent</span>
+          <span className="text-fg-muted">Unknown bot</span>
         )}
       </Row>
       <Row label="Labels">

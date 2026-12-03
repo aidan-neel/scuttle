@@ -18,7 +18,7 @@ import {
   readDelegationById,
   readPendingThreadQuestionForDelegation,
 } from "../../src/services/agent/agentWorkStore.ts";
-import { buildCompactionSummary } from "../../src/services/threadCompaction.ts";
+import { buildCompactionSummary } from "../../src/services/compactionSummary.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { createProjectAgent, runApp } from "../support/appRun.ts";
 import { useTempDirs } from "../support/tempDirs.ts";

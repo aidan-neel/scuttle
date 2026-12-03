@@ -79,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hasRouteHeader =
     tabBarVisible ||
     location.pathname.startsWith("/threads/") ||
-    location.pathname.startsWith("/agents/") ||
+    location.pathname.startsWith("/bots/") ||
     location.pathname === "/issues";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]

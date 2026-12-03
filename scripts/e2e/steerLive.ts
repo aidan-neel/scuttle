@@ -160,7 +160,7 @@ export const runSteerLive = async (options: SteerLiveOptions) => {
     const id = threadId;
     driver = Driver.launch();
     const page = await driver.newPage();
-    await page.goto(`${h.webUrl}/agents/${agentId}`);
+    await page.goto(`${h.webUrl}/bots/${agentId}`);
     await page.waitForSelector(COMPOSER, 30_000);
     await Bun.sleep(1_000);
 
@@ -290,7 +290,7 @@ export const runSteerLive = async (options: SteerLiveOptions) => {
     check("Zero failed network requests", page.diagnostics.network.length === 0, [
       ...page.diagnostics.network,
     ]);
-    await page.goto(`${h.webUrl}/agents/${agentId}`);
+    await page.goto(`${h.webUrl}/bots/${agentId}`);
     await page.waitForSelector(`article[data-turn-id="${steeredId}"]`, 30_000);
     await Bun.sleep(1_500);
     await shot(page, "06-after-reload");

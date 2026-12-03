@@ -31,7 +31,7 @@ function DraftLink({ draftId }: { readonly draftId: string }) {
       );
     case "agent":
       return (
-        <Link to="/agents/$agentId" params={{ agentId: place.agentId }} className={className}>
+        <Link to="/bots/$agentId" params={{ agentId: place.agentId }} className={className}>
           Open draft
         </Link>
       );
