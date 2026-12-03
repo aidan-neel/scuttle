@@ -348,6 +348,7 @@ export const CreateMemoryInput = Schema.Struct({
   content: NonEmpty,
   pinned: Schema.optionalKey(Schema.Boolean),
   source: Schema.optionalKey(AgentMemorySource),
+  supersedes: Schema.optionalKey(Schema.Array(AgentMemoryId)),
 });
 export type CreateMemoryInput = typeof CreateMemoryInput.Type;
 
