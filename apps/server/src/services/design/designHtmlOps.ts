@@ -59,7 +59,11 @@ export const assertNodesExist = (html: string, nodeIds: ReadonlyArray<string>): 
 
 export const applyWriteHtml = (
   existingHtml: string,
-  input: { readonly targetNodeId?: string; readonly mode?: DesignWriteMode; readonly html: string },
+  input: {
+    readonly targetNodeId?: string | undefined;
+    readonly mode?: DesignWriteMode | undefined;
+    readonly html: string;
+  },
 ): {
   readonly html: string;
   readonly assignedIds: ReadonlyArray<string>;

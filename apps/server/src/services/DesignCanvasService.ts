@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
@@ -257,10 +256,7 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         input: WriteDesignHtmlInput,
       ) {
         const { artboard, extra: written } = yield* mutateArtboard(id, (cur) => {
-          const applied = applyWriteHtml(cur.html, {
-            ...omitUndefined({ targetNodeId: input.targetNodeId || undefined, mode: input.mode }),
-            html: input.html,
-          });
+          const applied = applyWriteHtml(cur.html, input);
           const nextCss =
             input.css === undefined
               ? cur.css
@@ -413,10 +409,8 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
             htmlToJsx(a.html, {
               format,
               includeNodeIds: opts?.includeNodeIds ?? false,
-              ...omitUndefined({
-                componentName: opts?.componentName || undefined,
-                targetNodeId: opts?.nodeId || undefined,
-              }),
+              componentName: opts?.componentName,
+              targetNodeId: opts?.nodeId,
             }),
           catch: (e) => makeError("not_found", e),
         });

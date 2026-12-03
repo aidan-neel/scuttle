@@ -173,9 +173,9 @@ export const persistSettledTurn = (
     readonly thinkingText: string;
     readonly completedAt: string;
     readonly durationMs: number;
-    readonly costUsd?: number;
-    readonly usage?: TurnUsage;
-    readonly errorMessage?: string;
+    readonly costUsd?: number | undefined;
+    readonly usage?: TurnUsage | undefined;
+    readonly errorMessage?: string | undefined;
   },
 ): ThreadTurn => {
   const assistantAttachments = readAssistantAttachments(db, turn.id);
@@ -206,10 +206,10 @@ export const emitMeasuredTurnPerformance = async (input: {
   readonly turnId: TurnId;
   readonly durationMs: number;
   readonly metrics: {
-    readonly costUsd?: number;
-    readonly usage?: TurnUsage;
-    readonly perfUsage?: TurnUsage;
-    readonly firstTokenMs?: number;
+    readonly costUsd?: number | undefined;
+    readonly usage?: TurnUsage | undefined;
+    readonly perfUsage?: TurnUsage | undefined;
+    readonly firstTokenMs?: number | undefined;
   };
   readonly fallbackFirstTokenMs: number | undefined;
 }): Promise<void> => {

@@ -203,7 +203,7 @@ export const formatCheckInSummary = (input: {
   readonly activeDelegations: number;
   readonly openPrs: number;
   readonly openIssues: number;
-  readonly focus?: string;
+  readonly focus?: string | undefined;
 }): string => {
   const focusPart = input.focus?.trim() ? ` Focus: ${input.focus.trim()}.` : "";
   return `${input.agentName} check-in (${input.gitSummary}): ${input.activeDelegations} active delegation(s), ${input.openPrs} open PR(s), ${input.openIssues} open issue(s).${focusPart}`;

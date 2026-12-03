@@ -48,8 +48,9 @@ export const resolvePendingApproval = (input: {
   }
   resolver.resolve({
     optionId: response.optionId ?? "",
-    ...omitUndefined({ customText: response.customText || undefined, answers: response.answers }),
-    ...(response.dismissed ? { dismissed: true } : {}),
+    customText: response.customText || undefined,
+    answers: response.answers,
+    dismissed: response.dismissed || undefined,
   });
   return true;
 };

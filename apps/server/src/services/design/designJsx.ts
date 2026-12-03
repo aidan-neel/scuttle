@@ -139,8 +139,8 @@ export const htmlToJsx = (
   opts: {
     readonly format: DesignJsxFormat;
     readonly includeNodeIds: boolean;
-    readonly componentName?: string;
-    readonly targetNodeId?: string;
+    readonly componentName?: string | undefined;
+    readonly targetNodeId?: string | undefined;
   },
 ): string => {
   let nodes = parseHtml(html);

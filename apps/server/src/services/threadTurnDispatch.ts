@@ -13,9 +13,8 @@ import type {
 import { type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { helperModelEnv } from "../providers/claudeEnv.ts";
-import type { ResolvedAttachment } from "../providers/types.ts";
 import { ingestAssistantImages } from "./assistantImageIngest.ts";
-import { type AttachmentService, tryReadStoredAttachment } from "./AttachmentService.ts";
+import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -39,6 +38,7 @@ import {
 } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
+import { issueMcpServer, resolveTurnAttachments } from "./turnRunInput.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 import {
   deriveThreadInputTitle,
@@ -103,32 +103,7 @@ const stageThreadTurn = (input: {
         "SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM turns WHERE thread_id = ?",
       )
       .get(thread.id)?.next_seq ?? 1;
-
-  const resolvedAttachments: ResolvedAttachment[] = [];
-  const resolvedIds = new Set<string>();
-  const persistedAttachments: ThreadAttachment[] = [];
-  for (const att of input.attachments ?? []) {
-    const resolved = att.id !== undefined ? tryReadStoredAttachment(db, att.id) : null;
-    if (resolved) {
-      resolvedAttachments.push(resolved);
-      resolvedIds.add(resolved.id);
-      persistedAttachments.push({
-        id: resolved.id,
-        kind: "image",
-        name: resolved.name,
-        mimeType: resolved.mimeType,
-        sizeBytes: resolved.bytes.byteLength,
-      });
-    } else if (att.id !== undefined) {
-      persistedAttachments.push({
-        name: att.name,
-        ...(att.mimeType ? { mimeType: att.mimeType } : {}),
-      });
-    } else {
-      persistedAttachments.push(att);
-    }
-  }
-
+  const attachments = resolveTurnAttachments(db, input.attachments ?? []);
   const turn: ThreadTurn = {
     id: TurnId.make(crypto.randomUUID()),
     threadId: thread.id,
@@ -140,7 +115,7 @@ const stageThreadTurn = (input: {
     status: "running",
     startedAt,
     modelSelection: thread.modelSelection,
-    ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
+    ...(attachments.persisted.length > 0 ? { attachments: attachments.persisted } : {}),
     activities: [],
     approvals: [],
   };
@@ -154,14 +129,11 @@ const stageThreadTurn = (input: {
     apiBaseUrl,
     skillsRoot,
     providerKind: providerConfig.kind,
-    ...(origin === "user" ? { userMessage: prompt } : {}),
+    userMessage: origin === "user" ? prompt : undefined,
   });
-  const textAttachments = persistedAttachments.filter(
-    (att) => !(att.id !== undefined && resolvedIds.has(att.id)),
-  );
-  const fullPrompt = formatPromptWithAttachments(wrapped.prompt, textAttachments);
+  const fullPrompt = formatPromptWithAttachments(wrapped.prompt, attachments.textOnly);
   const freshSessionPrompt = wrapped.freshSessionPrompt
-    ? formatPromptWithAttachments(wrapped.freshSessionPrompt, textAttachments)
+    ? formatPromptWithAttachments(wrapped.freshSessionPrompt, attachments.textOnly)
     : undefined;
   const extraEnv: Record<string, string> = {
     SCUTTLE_API_URL: apiBaseUrl,
@@ -178,38 +150,31 @@ const stageThreadTurn = (input: {
   const launch = (supersede: SupersedeRun | undefined) => {
     eventBus.publishSync({ kind: "thread.upserted", thread });
     eventBus.publishSync({ kind: "turn.upserted", turn });
+
     const waitBeforeStart = supersede?.();
-    const mcpRegistry = mcpRegistryByRunner.get(runnerDeps);
-    const mcpServer = mcpRegistry
-      ? {
-          url: `${apiBaseUrl.replace(/\/+$/, "")}/mcp`,
-          authorizationHeader: mcpRegistry.issueToken({
-            threadId: thread.id,
-            projectId: thread.projectId,
-            ...omitUndefined({
-              agentId: wrapped.agentId || undefined,
-              delegationId: wrapped.delegationId || undefined,
-            }),
-            providerId: providerConfig.id,
-          }).authorizationHeader,
-          threadId: thread.id,
-        }
+    const registry = mcpRegistryByRunner.get(runnerDeps);
+    const mcpServer = registry
+      ? issueMcpServer({
+          registry,
+          apiBaseUrl,
+          thread,
+          providerConfig,
+          agentId: wrapped.agentId,
+          delegationId: wrapped.delegationId,
+        })
       : undefined;
+
     launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
-      ...omitUndefined({
-        freshSessionPrompt,
-        systemPromptAppend: wrapped.systemPromptAppend,
-        freshSystemPromptAppend: wrapped.freshSystemPromptAppend,
-      }),
-      ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
-      ...(resolvedAttachments.length > 0 ? { resolvedAttachments } : {}),
-      ...omitUndefined({ mcpServer }),
-      ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
-      ...omitUndefined({ agentId: wrapped.agentId }),
+      freshSessionPrompt,
+      systemPromptAppend: wrapped.systemPromptAppend,
+      freshSystemPromptAppend: wrapped.freshSystemPromptAppend,
+      resolvedAttachments: attachments.images,
+      mcpServer,
+      externalMcpServers,
       // The user never sees a bounce turn, so results it carries stay due for a visible one.
       pendingEffects:
         origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
-      ...omitUndefined({ waitBeforeStart }),
+      waitBeforeStart,
     });
   };
   return { turn, launch };
@@ -245,6 +210,7 @@ export const startPreparedTurn = (input: {
   if (selectionChanged && supersededTurnId !== undefined) {
     input.runnerDeps.liveTurnBuffer?.flush(supersededTurnId);
   }
+
   const startedAt = new Date().toISOString();
   const status: ThreadStatus = { kind: "running", startedAt, phase: "thinking" };
   const staged = db.transaction(() => {
@@ -254,6 +220,7 @@ export const startPreparedTurn = (input: {
       thread: existing,
       shouldRollover: selectionChanged,
     });
+
     db.query(
       `UPDATE threads
        SET provider_id = ?, provider_kind = ?, model = ?, effort = ?, runtime_mode = ?, interaction_mode = ?,
@@ -271,6 +238,7 @@ export const startPreparedTurn = (input: {
       startedAt,
       existing.id,
     );
+
     return stageThreadTurn({
       db,
       eventBus: input.eventBus,
@@ -285,6 +253,7 @@ export const startPreparedTurn = (input: {
       skillsRoot: input.skillsRoot,
     });
   })();
+
   staged.launch(input.supersede);
   return staged.turn;
 };
@@ -374,6 +343,7 @@ export const buildTurnRunnerDeps = (deps: {
         }),
     }).finally(() => draining.delete(threadId));
   };
+
   const runnerDeps: TurnRunnerDeps = {
     db: deps.db,
     eventBus: deps.eventBus,
@@ -404,6 +374,7 @@ export const buildTurnRunnerDeps = (deps: {
     maxTurnMs: deps.maxTurnMs,
     isDisposed: deps.isDisposed,
   };
+
   const mcpRegistry = mcpRegistryByApiRef.get(deps.apiBaseUrlRef);
   if (mcpRegistry) mcpRegistryByRunner.set(runnerDeps, mcpRegistry);
   return { runnerDeps, drainQueue, isDrainingQueue: (threadId) => draining.has(threadId) };

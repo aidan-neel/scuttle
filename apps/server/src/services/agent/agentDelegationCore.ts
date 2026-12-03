@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -103,8 +102,10 @@ export const makeAgentDelegationCore = (deps: {
 
   const resolve = Effect.fn("AgentService.resolveDelegation")(function* (input: DelegationRequest) {
     const tooDeep = checkDelegationDepth(db, input.parentThreadId);
-    if (tooDeep !== null)
+    if (tooDeep !== null) {
       return yield* new AgentServiceError({ reason: "rejected", detail: tooDeep });
+    }
+
     const shared =
       input.shareWorktreeWith === undefined
         ? null
@@ -115,13 +116,16 @@ export const makeAgentDelegationCore = (deps: {
             headBranch: input.headBranch,
             runtime: input.runtime,
           });
-    if (shared?.kind === "invalid")
+    if (shared?.kind === "invalid") {
       return yield* new AgentServiceError({ reason: "invalid", detail: shared.detail });
+    }
+
     let linkedIssue: AgentIssue | null = null;
     if (input.issueId && input.agent) {
       linkedIssue = readIssueById(db, input.agent.id, input.issueId);
       if (!linkedIssue) return yield* notFound("Issue", input.issueId);
     }
+
     const policy = makeDelegationPolicy(db, input);
     const snapshots = input.modelSelection ? [] : policy.rank(yield* providers.listSnapshots());
     const resolved = resolveDelegationModelSelection({
@@ -131,25 +135,26 @@ export const makeAgentDelegationCore = (deps: {
       projectId: input.project.id,
       agent: input.agent,
       role: input.role,
-      ...omitUndefined({
-        explicitSelection: input.modelSelection,
-        providerId: input.providerId || undefined,
-        model: input.model || undefined,
-        effort: input.effort,
-      }),
+      explicitSelection: input.modelSelection,
+      providerId: input.providerId,
+      model: input.model || undefined,
+      effort: input.effort,
     });
     if ("missingProviderId" in resolved) {
       return yield* notFound("Provider", resolved.missingProviderId);
     }
-    const agyBlocked = policy.check(resolved);
-    if (agyBlocked !== null)
-      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
+    const antigravityBlocked = policy.check(resolved);
+    if (antigravityBlocked !== null) {
+      return yield* new AgentServiceError({ reason: "rejected", detail: antigravityBlocked });
+    }
+
     const runtime = yield* supportedRuntime(git, input.project.path, input.runtime ?? "worktree");
-    if (input.headBranch && runtime !== "worktree")
+    if (input.headBranch && runtime !== "worktree") {
       return yield* new AgentServiceError({
         reason: "invalid",
         detail: "headBranch needs the worktree runtime in a Git repository with a commit.",
       });
+    }
     return { input, linkedIssue, resolved, runtime, shared };
   });
 
