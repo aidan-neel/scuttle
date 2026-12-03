@@ -2,17 +2,29 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import {
+  type CrewLimits,
+  readCrewLimits,
+  readServerLimits,
+  type ServerLimits,
+} from "./serverLimits.ts";
 
 export interface ServerConfigValues {
   readonly host: string;
   readonly port: number;
   readonly dbPath: string;
   readonly dataDir: string;
+  readonly worktreeRoot: string;
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
+  /** Model tiers of last resort. Unset unless an entrypoint opts in. */
+  readonly astackModelsPath: string | undefined;
   readonly seedCwdProject: boolean;
   readonly version: string;
+  readonly limits: ServerLimits;
+  readonly crewLimits: CrewLimits;
   readonly apiBaseUrlRef: { url: string };
 }
 
@@ -32,6 +44,8 @@ const resolveDefaultSkillsRoot = (): string => {
   }
   return candidates[0]!;
 };
+
+const ephemeralDataDirPrefix = () => NodePath.join(NodeOS.tmpdir(), "scuttle-mem-");
 
 const expandHomeDir = (value: string): string => {
   if (value === "~") return NodeOS.homedir();
@@ -57,8 +71,18 @@ export const defaultServerConfig = (
     process.env.SCUTTLE_DATA_DIR ??
     (dbPath !== ":memory:"
       ? NodePath.dirname(dbPath)
-      : NodePath.join(NodeOS.tmpdir(), `scuttle-mem-${crypto.randomUUID()}`));
+      : `${ephemeralDataDirPrefix()}${crypto.randomUUID()}`);
   const dataDir = expandHomeDir(rawDataDir);
+  const isolatedDataDir =
+    overrides?.dataDir !== undefined ||
+    process.env.SCUTTLE_DATA_DIR !== undefined ||
+    dbPath === ":memory:";
+  const worktreeRoot = expandHomeDir(
+    overrides?.worktreeRoot ??
+      (isolatedDataDir
+        ? NodePath.join(dataDir, "worktrees")
+        : NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees")),
+  );
   const rawWebDistDir = overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR;
   const webDistDir = rawWebDistDir !== undefined ? expandHomeDir(rawWebDistDir) : undefined;
   const skillsRoot = expandHomeDir(
@@ -70,15 +94,31 @@ export const defaultServerConfig = (
     port: resolvedPort,
     dbPath,
     dataDir,
+    worktreeRoot,
     webDistDir,
     skillsRoot,
+    astackModelsPath: overrides?.astackModelsPath,
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
+    limits: overrides?.limits ?? readServerLimits(process.env),
+    crewLimits: overrides?.crewLimits ?? readCrewLimits(process.env),
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,
     },
   };
 };
 
-export const layer = (overrides?: Partial<ServerConfigValues>) =>
-  Layer.succeed(ServerConfig, defaultServerConfig(overrides));
+const removeEphemeralDataDir = (config: ServerConfigValues) => {
+  if (config.dbPath !== ":memory:" || !config.dataDir.startsWith(ephemeralDataDirPrefix())) return;
+  NodeFS.rmSync(config.dataDir, { recursive: true, force: true });
+};
+
+export const layer = (overrides?: Partial<ServerConfigValues>) => {
+  const config = defaultServerConfig(overrides);
+  return Layer.effect(
+    ServerConfig,
+    Effect.acquireRelease(Effect.succeed(config), (values) =>
+      Effect.sync(() => removeEphemeralDataDir(values)),
+    ),
+  );
+};

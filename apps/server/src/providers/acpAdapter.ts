@@ -353,7 +353,6 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
     let activeSessionId = input.providerSessionId;
     let latestUsage: TurnUsage | undefined;
     let firstTokenMs: number | undefined;
-    let turnEnded = false;
     const seenToolIds = new Set<string>();
 
     const rpc = new StdioJsonRpcProcess({
@@ -383,7 +382,6 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
     });
 
     const onAbort = () => {
-      turnEnded = true;
       if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
       rpc.kill();
     };
@@ -414,47 +412,12 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
         await setOption(rpc, sessionId, thinkId, input.effort).catch(() => null);
       }
 
-      const pendingSteers = new Set<Promise<unknown>>();
-      input.registerSteer?.(async (payload) => {
-        if (turnEnded || input.signal.aborted || !activeSessionId) return false;
-        const steerAttachments = filterImageAttachments(payload.attachments);
-        const steerReq = rpc.request(
-          "session/prompt",
-          {
-            sessionId: activeSessionId,
-            prompt: buildAcpPromptBlocks(payload.prompt, steerAttachments, supportsImages),
-          },
-          30 * 60 * 1000,
-        );
-        const tracked = steerReq
-          .catch(() => undefined)
-          .finally(() => {
-            pendingSteers.delete(tracked);
-          });
-        pendingSteers.add(tracked);
-        const early = await Promise.race([
-          steerReq.then(() => "ok" as const).catch(() => "err" as const),
-          new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), 150)),
-        ]);
-        return early !== "err";
-      });
-
       const attachments = filterImageAttachments(input.resolvedAttachments);
-      let promptRes: unknown = await rpc.request(
+      const promptRes: unknown = await rpc.request(
         "session/prompt",
         { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
         30 * 60 * 1000,
       );
-      while (pendingSteers.size > 0 && !input.signal.aborted) {
-        const batch = Array.from(pendingSteers);
-        const settled = await Promise.allSettled(batch);
-        for (const item of settled) {
-          if (item.status === "fulfilled" && item.value !== undefined) {
-            promptRes = item.value;
-          }
-        }
-      }
-      turnEnded = true;
       const costUsd = parseAcpCostUsd(promptRes);
       const pu = isObject(promptRes) ? parseAcpUsage(promptRes) : undefined;
       const usage =
@@ -472,7 +435,6 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
         ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
       };
     } finally {
-      turnEnded = true;
       input.signal.removeEventListener("abort", onAbort);
       rpc.kill();
     }

@@ -1,10 +1,15 @@
 import type { Database } from "bun:sqlite";
-import { columnIsNotNull, migrateV0ColumnsAndBackfill } from "./legacyDelegationMigration.ts";
-import { ensurePlatformSchemas } from "./platformSchemas.ts";
+import {
+  columnIsNotNull,
+  ensureColumn,
+  migrateV0ColumnsAndBackfill,
+} from "./legacyDelegationMigration.ts";
+import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
+import { ensureDelegationColumns, ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -65,6 +70,7 @@ const SCHEMA_TABLES_SQL = `
     last_context_hash TEXT,
     last_usage_json TEXT,
     compact_at_tokens INTEGER,
+    active_runtime TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -177,12 +183,7 @@ const SCHEMA_TABLES_SQL = `
     updated_at TEXT NOT NULL
   );
 
-  CREATE VIRTUAL TABLE IF NOT EXISTS agent_memories_fts USING fts5(
-    id UNINDEXED,
-    agent_id UNINDEXED,
-    title,
-    content
-  );
+  ${MEMORY_FTS_SQL};
 
   CREATE TABLE IF NOT EXISTS agent_issues (
     id TEXT PRIMARY KEY NOT NULL,
@@ -197,6 +198,7 @@ const SCHEMA_TABLES_SQL = `
     created_by TEXT NOT NULL DEFAULT 'user',
     labels_json TEXT NOT NULL DEFAULT '[]',
     due_date TEXT,
+    attachments_json TEXT,
     related_issue_id TEXT,
     external_url TEXT,
     assigned_thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
@@ -224,6 +226,7 @@ const SCHEMA_TABLES_SQL = `
     agent_id TEXT REFERENCES agents(id) ON DELETE CASCADE,
     parent_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
     child_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    key TEXT,
     role TEXT NOT NULL,
     kind TEXT NOT NULL,
     title TEXT NOT NULL,
@@ -325,7 +328,7 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_agent_id ON agent_delegations(agent_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_child_thread_id ON agent_delegations(child_thread_id);
   CREATE INDEX IF NOT EXISTS idx_agent_delegations_parent_thread_id ON agent_delegations(parent_thread_id, created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('running', 'waiting_parent');
+  CREATE INDEX IF NOT EXISTS idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('queued', 'running', 'waiting_parent');
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_delegation_id ON agent_delegation_questions(delegation_id, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_agent_status ON agent_delegation_questions(agent_id, status, created_at ASC);
   CREATE INDEX IF NOT EXISTS idx_agent_delegation_questions_parent_thread ON agent_delegation_questions(parent_thread_id, status, created_at ASC);
@@ -335,19 +338,27 @@ const SCHEMA_INDEXES_SQL = `
   CREATE INDEX IF NOT EXISTS idx_usage_buckets_hour ON usage_buckets(bucket_hour, provider_kind);
 `;
 
+const ensureV3Columns = (db: Database): void => {
+  ensureColumn(db, "agent_delegations", "key", "TEXT");
+  ensureColumn(db, "threads", "active_runtime", "TEXT");
+  ensureDelegationColumns(db);
+};
+
 export const applyScuttleMigrations = (db: Database): void => {
   const version =
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version >= CURRENT_SCHEMA_VERSION) {
     ensurePlatformSchemas(db);
+    ensureDelegationColumns(db);
     return;
   }
 
-  if (version === 1) {
+  if (version === 1 || version === 2) {
     db.transaction(() => {
       db.run(
         `CREATE INDEX IF NOT EXISTS idx_threads_non_idle ON threads(id) WHERE status_json != '{"kind":"idle"}';`,
       );
+      ensureV3Columns(db);
       ensurePlatformSchemas(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
@@ -379,6 +390,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       if (wasExisting) {
         migrateV0ColumnsAndBackfill(db, migrateDelegations, migrateQuestions);
       }
+      ensureV3Columns(db);
       db.run(SCHEMA_INDEXES_SQL);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();

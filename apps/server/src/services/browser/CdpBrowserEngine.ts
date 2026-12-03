@@ -49,6 +49,27 @@ export interface ComputedNodeStyleResult {
   readonly styles: Record<string, string>;
 }
 
+const MAX_FIT_HEIGHT = 8000;
+
+const fitPageToContent = async (
+  page: CdpPageHandle,
+  size: { readonly width: number; readonly height: number },
+  scale: number,
+): Promise<number> => {
+  const measured = await page.evaluate<number>("document.body ? document.body.scrollHeight : 0");
+  const height = measured > 0 ? Math.min(MAX_FIT_HEIGHT, Math.ceil(measured)) : size.height;
+  await page.resize(size.width, height, false, scale);
+  return height;
+};
+
+const pngSize = (bytes: Uint8Array): { readonly width: number; readonly height: number } => {
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: header.getUint32(16), height: header.getUint32(20) };
+};
+
+// A first launch on a cold machine, such as a fresh CI runner, can take longer than 15s.
+export const CHROMIUM_LAUNCH_TIMEOUT_MS = 45_000;
+
 interface RunningBrowser {
   readonly proc: ReturnType<typeof Bun.spawn>;
   readonly httpBase: string;
@@ -57,7 +78,7 @@ interface RunningBrowser {
 
 const waitForDevToolsPort = async (
   stderr: ReadableStream<Uint8Array>,
-  timeoutMs = 15_000,
+  timeoutMs = CHROMIUM_LAUNCH_TIMEOUT_MS,
 ): Promise<string> => {
   const reader = stderr.getReader();
   const decoder = new TextDecoder();
@@ -135,6 +156,21 @@ const COMPUTED_STYLE_KEYS = [
   "opacity",
 ];
 
+export const buildChromiumLaunchArgs = (executable: string, userDataDir: string): string[] => [
+  executable,
+  "--headless=new",
+  "--mute-audio",
+  "--no-sandbox",
+  "--disable-gpu",
+  "--disable-dev-shm-usage",
+  "--disable-background-networking",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--remote-debugging-address=127.0.0.1",
+  "--remote-debugging-port=0",
+  `--user-data-dir=${userDataDir}`,
+];
+
 export class CdpBrowserEngine {
   private running: RunningBrowser | null = null;
   private starting: Promise<RunningBrowser> | null = null;
@@ -161,28 +197,13 @@ export class CdpBrowserEngine {
     const userDataDir = NodePath.join("/tmp", `scuttle-cdp-${crypto.randomUUID().slice(0, 8)}`);
     NodeFS.mkdirSync(userDataDir, { recursive: true });
 
-    const proc = Bun.spawn(
-      [
-        executable,
-        "--headless=new",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--disable-dev-shm-usage",
-        "--disable-background-networking",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--remote-debugging-address=127.0.0.1",
-        "--remote-debugging-port=0",
-        `--user-data-dir=${userDataDir}`,
-      ],
-      {
-        // Keep TMPDIR short so Chromium's Unix domain socket never hits SUN_LEN limits.
-        env: { ...process.env, TMPDIR: "/tmp" },
-        stdout: "ignore",
-        stderr: "pipe",
-        windowsHide: true,
-      },
-    );
+    const proc = Bun.spawn(buildChromiumLaunchArgs(executable, userDataDir), {
+      // Keep TMPDIR short so Chromium's Unix domain socket never hits SUN_LEN limits.
+      env: { ...process.env, TMPDIR: "/tmp" },
+      stdout: "ignore",
+      stderr: "pipe",
+      windowsHide: true,
+    });
 
     try {
       const httpBase = await waitForDevToolsPort(proc.stderr);
@@ -340,18 +361,11 @@ export class CdpBrowserEngine {
     });
     try {
       await page.setContent(html);
-      let finalWidth = Math.round(opts.width);
-      let finalHeight = Math.round(opts.height);
+      let clip: { x: number; y: number; width: number; height: number } | undefined;
       if (opts.fitContent) {
-        const measured = await page.evaluate<number>(
-          "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)",
-        );
-        if (typeof measured === "number" && measured > 0) {
-          finalHeight = Math.min(8000, Math.max(finalHeight, Math.ceil(measured)));
-          await page.resize(finalWidth, finalHeight, false, scale);
-        }
+        const height = await fitPageToContent(page, opts, scale);
+        clip = { x: 0, y: 0, width: opts.width, height };
       }
-      let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
       if (opts.selector) {
         const rect = await page.evaluate<{
           x: number;
@@ -361,11 +375,8 @@ export class CdpBrowserEngine {
         } | null>(
           `(() => { const el = document.querySelector(${JSON.stringify(opts.selector)}); if (!el) return null; const r = el.getBoundingClientRect(); return { x: Math.max(0, r.x), y: Math.max(0, r.y), width: Math.max(1, r.width), height: Math.max(1, r.height) }; })()`,
         );
-        if (rect) {
-          clip = { ...rect, scale };
-          finalWidth = Math.round(rect.width);
-          finalHeight = Math.round(rect.height);
-        }
+        if (!rect) throw new Error(`No element matches ${opts.selector}.`);
+        clip = rect;
       }
       const bytes = await page.screenshot(
         clip ? { clip, captureBeyondViewport: true } : { captureBeyondViewport: true },
@@ -373,8 +384,7 @@ export class CdpBrowserEngine {
       return {
         bytes,
         base64: Buffer.from(bytes).toString("base64"),
-        width: finalWidth,
-        height: finalHeight,
+        ...pngSize(bytes),
       };
     } finally {
       await page.close();
@@ -386,12 +396,14 @@ export class CdpBrowserEngine {
     opts: {
       readonly width: number;
       readonly height: number;
+      readonly fitContent?: boolean;
       readonly nodeIds: ReadonlyArray<string>;
     },
   ): Promise<ReadonlyArray<ComputedNodeStyleResult>> {
     const page = await this.newPage({ width: opts.width, height: opts.height, mobile: false });
     try {
       await page.setContent(html);
+      if (opts.fitContent) await fitPageToContent(page, opts, 1);
       const expr = `(() => {
         const ids = ${JSON.stringify(opts.nodeIds)};
         const keys = ${JSON.stringify(COMPUTED_STYLE_KEYS)};

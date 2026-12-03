@@ -121,7 +121,7 @@ const rowToRun = (r: DbPerfRow): ModelPerfRun => {
     inputTokens: r.inputTokens,
     outputTokens: r.outputTokens,
     cacheReadTokens: r.cacheReadTokens,
-    tokensPerSecond: r.tokensPerSecond,
+    tokensPerSecond: computeTokensPerSecond(r.outputTokens, r.durationMs),
     costUsd: r.costUsd,
     createdAt: r.createdAt,
     ...(r.effort !== null ? { effort: r.effort } : {}),
@@ -230,7 +230,7 @@ const upsertMeasuredRunSync = (
   const inTok = Math.round(input.inputTokens ?? 0),
     outTok = Math.round(input.outputTokens ?? 0),
     cacheTok = Math.round(input.cacheReadTokens ?? 0);
-  const tps = computeTokensPerSecond(outTok, input.durationMs, input.firstTokenMs);
+  const tps = computeTokensPerSecond(outTok, input.durationMs);
   const costUsd =
     input.costUsd ??
     estimateCostUsd(input.model, {

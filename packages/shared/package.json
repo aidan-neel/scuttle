@@ -1,6 +1,6 @@
 {
   "name": "@scuttle/shared",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,6 +11,10 @@
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"
+    },
+    "./markdownTokens": {
+      "types": "./src/markdownTokens.ts",
+      "default": "./src/markdownTokens.ts"
     },
     "./speech": {
       "types": "./src/speech.ts",

@@ -1,0 +1,35 @@
+name: PR labels
+
+# Labels each pull request from its Conventional Commits title so .github/release.yml can
+# group the generated release notes. It never checks out or runs pull request code.
+on:
+  pull_request_target:
+    types:
+      - opened
+      - edited
+      - reopened
+
+permissions:
+  pull-requests: write
+
+jobs:
+  label:
+    name: Label from title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Add label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          case "${TITLE}" in
+            "chore(release)"*) label=release ;;
+            feat*) label=feature ;;
+            fix*) label=fix ;;
+            perf*) label=performance ;;
+            *) exit 0 ;;
+          esac
+          gh api "repos/${GH_REPO}/issues/${NUMBER}/labels" -f "labels[]=${label}" --silent

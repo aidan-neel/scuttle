@@ -1,11 +1,19 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readPreferences, writePreference } from "../../src/components/settings/preferences.ts";
 import {
   parseSectionId,
   SECTION_IDS,
   SETTINGS_GROUPS,
 } from "../../src/components/settings/sections.ts";
-import { DEFAULT_THEME_ID, getTheme, THEMES } from "../../src/lib/themes.ts";
+import {
+  applyTheme,
+  DEFAULT_THEME_ID,
+  getTheme,
+  type ResponseFontId,
+  THEMES,
+} from "../../src/lib/themes.ts";
+
+const PREFERENCES_KEY = "scuttle.preferences.v1";
 
 class MemoryStorage implements Storage {
   private readonly store = new Map<string, string>();
@@ -60,6 +68,74 @@ describe("themes and settings sections", () => {
     writePreference("theme", "nord");
     expect(readPreferences().theme).toBe("nord");
     expect(getTheme("nord").appearance).toBe("dark");
+  });
+
+  test("lists Obsidian Paper as a dark theme right after Obsidian", () => {
+    expect(THEMES.map((theme) => theme.id).slice(0, 2)).toEqual(["obsidian", "obsidian-paper"]);
+    const theme = getTheme("obsidian-paper");
+    expect(theme.name).toBe("Obsidian Paper");
+    expect(theme.description).toBe("Subtle warm paper dark");
+    expect(theme.appearance).toBe("dark");
+  });
+
+  test("keeps the light Paper theme when Obsidian Paper is added", () => {
+    const paper = getTheme("paper");
+    expect(paper.name).toBe("Paper");
+    expect(paper.description).toBe("Warm editorial cream");
+    expect(paper.appearance).toBe("light");
+    expect(paper.responseFont).toBeNull();
+  });
+
+  test("restores a stored Obsidian Paper theme with the other stored preferences", () => {
+    localStorage.setItem(
+      PREFERENCES_KEY,
+      JSON.stringify({ theme: "obsidian-paper", enterBehavior: "mod-enter" }),
+    );
+    const preferences = readPreferences();
+    expect(preferences.theme).toBe("obsidian-paper");
+    expect(preferences.enterBehavior).toBe("mod-enter");
+  });
+
+  test("sets a serif response font only for Obsidian Paper", () => {
+    const withResponseFont = THEMES.filter((theme) => theme.responseFont !== null);
+    expect(withResponseFont.map((theme) => [theme.id, theme.responseFont])).toEqual([
+      ["obsidian-paper", "hedvig-letters-serif"],
+    ]);
+  });
+
+  describe("applying a theme to the document", () => {
+    const root: { dataset: Record<string, string> } = { dataset: {} };
+    const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");
+
+    beforeEach(() => {
+      root.dataset = {};
+      Object.defineProperty(globalThis, "document", {
+        value: { documentElement: root },
+        configurable: true,
+        writable: true,
+      });
+    });
+
+    afterEach(() => {
+      if (originalDocument) Object.defineProperty(globalThis, "document", originalDocument);
+      else Reflect.deleteProperty(globalThis, "document");
+    });
+
+    test("loads Hedvig Letters Serif when Obsidian Paper is applied", () => {
+      const loaded: Array<ResponseFontId> = [];
+      applyTheme("obsidian-paper", (font) => loaded.push(font));
+      expect(root.dataset).toEqual({ theme: "obsidian-paper", appearance: "dark" });
+      expect(loaded).toEqual(["hedvig-letters-serif"]);
+    });
+
+    test("loads no response font when a sans theme is applied", () => {
+      const loaded: Array<ResponseFontId> = [];
+      for (const theme of THEMES.filter((entry) => entry.id !== "obsidian-paper")) {
+        applyTheme(theme.id, (font) => loaded.push(font));
+        expect(root.dataset["theme"]).toBe(theme.id);
+      }
+      expect(loaded).toEqual([]);
+    });
   });
 
   test("removes standalone models section from settings navigation", () => {

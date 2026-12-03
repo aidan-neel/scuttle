@@ -20,8 +20,8 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import {
-  allowsUnattendedAntigravity,
   checkAntigravityAutomationByProviderId,
+  isAntigravityInstance,
 } from "../providers/antigravityPolicy.ts";
 import * as EventBus from "./EventBus.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -238,13 +238,13 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
         const project = yield* projects.get(task.projectId);
         let picked = task.modelSelection;
         if (!picked) {
-          const snaps = (yield* providers.listSnapshots()).filter(allowsUnattendedAntigravity);
+          const snaps = (yield* providers.listSnapshots()).filter((s) => !isAntigravityInstance(s));
           const p =
             snaps.find((s) => s.enabled && s.status === "ready" && s.models.length > 0) ??
             snaps.find((s) => s.enabled);
           if (!p)
             return yield* failTask(
-              "No enabled provider eligible for unattended scheduled tasks was found.",
+              "No enabled non-Antigravity provider was found for this scheduled task. Choose a model for the task, or enable another provider in Settings > Providers.",
             );
           const m =
             p.models.find((x) => x.slug === p.defaultModel) ??

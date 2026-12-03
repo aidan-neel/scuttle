@@ -1,12 +1,7 @@
 import type {
   Agent,
-  AgentDelegation,
-  AgentDelegationQuestion,
   AgentDetail,
-  AskDelegationParentInput,
   CreateAgentInput,
-  CreateThreadDelegationInput,
-  DelegationLink,
   ModelSelection,
   Project,
   SendTurnInput,
@@ -14,12 +9,13 @@ import type {
   TurnOrigin,
   UpdateAgentInput,
 } from "@scuttle/contracts";
-import { type AgentDelegationId, AgentId, ProjectId, type ThreadId } from "@scuttle/shared/ids";
+import { AgentId, ProjectId, type ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
 import * as GitService from "./GitService.ts";
@@ -28,20 +24,29 @@ import * as ProviderService from "./ProviderService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
-import { buildAgentContextBlock } from "./agent/agentContext.ts";
+import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
+import { makeCrewFindingOps } from "./agent/crewFindings.ts";
+import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
+import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import {
   buildSetupStartPrompt,
   defaultInstructionsMd,
   formatAgentName,
   pickDefaultModelSelection,
 } from "./agent/agentPrompts.ts";
-import type { AgentServiceShape } from "./agent/agentServiceTypes.ts";
+import { supportedRuntime } from "./agent/agentRuntime.ts";
+import type { UnifiedAgentServiceShape } from "./agent/agentServiceTypes.ts";
+import {
+  collectAgentOwnedWork,
+  purgeAgentRows,
+  purgeOrphanedAgentRows,
+  recoverStaleDelegations,
+} from "./agent/agentMaintenanceStore.ts";
 import {
   buildUpdatedAgent,
-  deleteAgentRow,
   insertAgent,
   listAgents,
   listCheckIns,
@@ -56,45 +61,23 @@ import {
   listDelegationsByParentThread,
   listIssues,
   readDelegationByDelegationId,
-  recoverStaleDelegations,
 } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
+import { refreshLocalThreadBranch } from "./threadLocationUpdate.ts";
+import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
 import { AgentServiceError } from "./agent/errors.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 
 export { AgentServiceError } from "./agent/errors.ts";
 
-export interface UnifiedAgentServiceShape extends AgentServiceShape {
-  readonly listActiveDelegationLinks: () => Effect.Effect<ReadonlyArray<DelegationLink>>;
-  readonly listThreadDelegations: (
-    parentThreadId: ThreadId,
-  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
-  readonly delegateFromThread: (
-    parentThreadId: ThreadId,
-    input: CreateThreadDelegationInput,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly getDelegation: (
-    delegationId: AgentDelegationId,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly cancelDelegationById: (
-    delegationId: AgentDelegationId,
-  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly askParentByDelegation: (
-    delegationId: AgentDelegationId,
-    input: AskDelegationParentInput,
-    options?: { readonly signal?: AbortSignal },
-  ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
-  readonly listDelegationQuestionsById: (
-    delegationId: AgentDelegationId,
-  ) => Effect.Effect<ReadonlyArray<AgentDelegationQuestion>, AgentServiceError>;
-}
-
 export interface AgentServiceOptions {
   readonly runner: CommandRunner;
   readonly fetch: FetchFn;
   readonly enableCheckInScheduler?: boolean;
   readonly askParentTimeoutMs?: number;
+  readonly wakeupDebounceMs?: number;
+  readonly completionProbe?: CompletionProbe;
 }
 
 const DEFAULT_OPTIONS: AgentServiceOptions = {
@@ -124,7 +107,11 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const git = yield* GitService.GitService;
     const gitForge = yield* GitForgeService.GitForgeService;
 
-    recoverStaleDelegations(db);
+    for (const id of recoverStaleDelegations(db).canceled) {
+      const canceled = readDelegationByDelegationId(db, id);
+      if (canceled) advanceLinkedIssue(db, eventBus, canceled);
+    }
+    purgeOrphanedAgentRows(db);
 
     const requireAgent = (agentId: AgentId): Effect.Effect<Agent, AgentServiceError> =>
       Effect.sync(() => readAgentById(db, agentId)).pipe(
@@ -154,14 +141,18 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       }) {
         const snapshots = yield* providers.listSnapshots();
         const modelSelection = input.modelSelection ?? pickDefaultModelSelection(snapshots);
-        const runtime = input.runtime ?? "local";
+        const requested = input.runtime ?? "local";
+        const runtime = yield* supportedRuntime(git, input.project.path, requested);
+        const checkoutBranch =
+          runtime === "local" ? yield* git.currentBranch(input.project.path) : null;
         const primaryThread = yield* threads
           .createIdle({
             projectId: input.project.id,
             title: input.name,
             runtime,
-            branch: input.project.defaultBranch,
+            branch: checkoutBranch ?? input.project.defaultBranch,
             modelSelection,
+            setupWorktree: runtime === "worktree",
           })
           .pipe(Effect.mapError(toRejectedError));
 
@@ -227,7 +218,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendThreadTurn(agent.primaryThreadId, input, turnOptions);
     });
 
+    const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
+    const scratchpadOps = makeAgentScratchpadOps({ db, requireAgent });
     const issueOps = makeAgentIssueOps({
       db,
       eventBus,
@@ -257,7 +250,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       gitForge,
       requireAgent,
       sendAgentTurn: sendTurn,
+      sendThreadTurn,
       bounceOps,
+      maxActiveWorkers: config.limits.maxActiveWorkers,
+      crewLimits: config.crewLimits,
+      completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
+      ...(options.wakeupDebounceMs !== undefined
+        ? { wakeupDebounceMs: options.wakeupDebounceMs }
+        : {}),
     });
 
     yield* Effect.acquireRelease(
@@ -266,11 +266,17 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "turn.upserted") {
             delegationOps.handleTurnSettled(event.turn);
           }
+          if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
+          if (event.kind === "queue.updated")
+            delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
+          if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
+          if (event.kind === "turn.activity") delegationOps.handleActivity(event.activity);
         }),
       ),
       (unsubscribe) =>
         Effect.sync(() => {
           unsubscribe();
+          delegationOps.dispose();
           bounceOps.dispose();
         }),
     );
@@ -290,6 +296,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const getDetail = Effect.fn("AgentService.getDetail")(function* (agentId: AgentId) {
       yield* ensureSeeded();
       const agent = yield* requireAgent(agentId);
+      yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
+        Effect.mapError(toNotFoundError),
+      );
       const primaryThread = yield* threads
         .getDetail(agent.primaryThreadId)
         .pipe(Effect.mapError(toNotFoundError));
@@ -361,12 +370,38 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return updated;
     });
 
-    const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId) {
+    const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId, images?: "keep") {
       const existing = yield* requireAgent(agentId);
-      bounceOps.cancelPendingForAgent(existing.id, "Agent was deleted.");
-      deleteAgentRow(db, existing.id);
-      yield* threads.remove(existing.primaryThreadId).pipe(Effect.ignore);
+      const reason = "Agent was deleted.";
+      bounceOps.cancelPendingForAgent(existing.id, reason);
+      const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);
+      for (const delegationId of work.delegationIds)
+        bounceOps.cancelForDelegation(delegationId, reason);
+      const imageIds = images === "keep" ? [] : issueAttachmentIds(listIssues(db, existing.id));
+      purgeAgentRows(db, existing.id, work);
+      for (const taskId of work.scheduledTaskIds) {
+        eventBus.publishSync({ kind: "schedule.deleted", taskId });
+      }
+      for (const watch of work.prWatches) {
+        eventBus.publishSync({
+          kind: "prWatch.deleted",
+          watchId: watch.id,
+          threadId: watch.threadId,
+        });
+      }
+      for (const threadId of [...work.childThreadIds, existing.primaryThreadId]) {
+        yield* threads
+          .remove(threadId)
+          .pipe(
+            Effect.catch((err) =>
+              Effect.logWarning(
+                `Agent ${existing.id}: thread ${threadId} not removed: ${err.message}`,
+              ),
+            ),
+          );
+      }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
+      yield* Effect.promise(() => deleteUnreferencedAttachments(db, imageIds));
     });
 
     const startSetup = Effect.fn("AgentService.startSetup")(function* (
@@ -378,19 +413,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendTurn(agentId, { prompt }, { origin: "system" });
     });
 
-    const buildAgentContext = Effect.fn("AgentService.buildAgentContext")(function* (
-      agentId: AgentId,
-      query = "",
-    ) {
-      const agent = yield* requireAgent(agentId);
-      return buildAgentContextBlock({
-        db,
-        agent,
-        userPrompt: query,
-        apiBaseUrl: config.apiBaseUrlRef.url,
-      });
-    });
-
     return AgentService.of({
       list,
       getDetail,
@@ -399,14 +421,16 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       remove,
       sendTurn,
       startSetup,
-      buildAgentContext,
       listMemories: memoryOps.list,
       searchMemories: memoryOps.search,
       createMemory: memoryOps.create,
       updateMemory: memoryOps.update,
       deleteMemory: memoryOps.remove,
+      readScratchpad: scratchpadOps.read,
+      writeScratchpad: scratchpadOps.write,
       listAllIssues: issueOps.listAll,
       listIssues: issueOps.list,
+      listIssueAttachmentFiles: issueOps.listAttachmentFiles,
       listIssueActivities: issueOps.listActivities,
       createIssue: issueOps.create,
       updateIssue: issueOps.update,
@@ -414,9 +438,12 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       deleteIssue: issueOps.remove,
       syncIssues: issueOps.sync,
       assignIssue: delegationOps.assignIssue,
+      listDelegations: (agentId) =>
+        requireAgent(agentId).pipe(Effect.map((agent) => listDelegations(db, agent.id))),
       delegateTask: delegationOps.delegateTask,
       cancelDelegation: delegationOps.cancelDelegation,
       askParent: bounceOps.askParent,
+      answerDelegationQuestion: bounceOps.answerQuestion,
       listDelegationQuestions: bounceOps.listQuestions,
       runCheckIn: delegationOps.runCheckIn,
       listActiveDelegationLinks: () => Effect.sync(() => listActiveDelegationLinks(db)),
@@ -430,6 +457,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
               }),
             ),
       delegateFromThread: delegationOps.delegateFromThread,
+      delegateSeats: delegationOps.delegateSeats,
       getDelegation: (delegationId) => {
         const delegation = readDelegationByDelegationId(db, delegationId);
         return delegation
@@ -442,6 +470,17 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             );
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
+      stopThread: delegationOps.stopThread,
+      steerDelegation: delegationOps.steerDelegation,
+      listCrewApprovals: delegationOps.listCrewApprovals,
+      messageDelegation: delegationOps.messageDelegation,
+      messagePeer: delegationOps.messagePeer,
+      crewFindings: crewFindingOps.crewFindings,
+      resumeAfterRestart: () =>
+        Effect.sync(() => {
+          delegationOps.wakeOwedCoordinators();
+          delegationOps.resumeQueuedWorkers();
+        }),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

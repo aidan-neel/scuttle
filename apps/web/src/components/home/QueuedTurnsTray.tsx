@@ -60,6 +60,7 @@ function QueuedTurnRow({
   readonly onRemove: () => void;
 }) {
   const attachmentCount = item.attachments?.length ?? 0;
+  const snippet = queuedSnippet(item.prompt);
   return (
     <div
       className={cn(
@@ -72,9 +73,11 @@ function QueuedTurnRow({
         #{index + 1}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="line-clamp-2 text-label leading-[1.45] break-words text-fg-secondary">
-          {queuedSnippet(item.prompt)}
-        </p>
+        {snippet.length > 0 && (
+          <p className="line-clamp-2 text-label leading-[1.45] break-words text-fg-secondary">
+            {snippet}
+          </p>
+        )}
         {(attachmentCount > 0 || editing) && (
           <p className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
             {attachmentCount > 0 && (
@@ -99,7 +102,7 @@ function QueuedTurnRow({
             size="sm"
             disabled={busy}
             onClick={onSteerNow}
-            title={running ? "Send into the active turn now" : "Move to the front of the queue"}
+            title={running ? "Send into the active turn now" : "Send now, ahead of the queue"}
             className="active:scale-[0.97]"
           >
             <Icon icon={NavigationIcon} />
@@ -220,7 +223,9 @@ export function useQueuedTurnsTray({
     if (editing === null) return null;
     const updated = await editQueuedTurn(threadId, editing.id, {
       prompt: payload.prompt,
-      ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
+      ...(payload.attachments.length > 0
+        ? { attachments: [...(editing.attachments ?? []), ...payload.attachments] }
+        : {}),
     });
     setEditingId(null);
     return updated.status === "queued" ? { kind: "edited" } : null;

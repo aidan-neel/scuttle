@@ -9,6 +9,7 @@ import { describeApiError, type ScuttlePlatformApi } from "@scuttle/client-runti
 import type { ForgeKind, PrWatch, PrWatchUntil, PullRequest } from "@scuttle/contracts";
 import { isThreadId, type ThreadId } from "@scuttle/shared/ids";
 import { useEffect, useState } from "react";
+import { prNumberLabel } from "@/components/thread/entityLinks.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
@@ -18,6 +19,7 @@ import { formatAgo, upsertById } from "@/components/settings/schedulesModel.ts";
 import { type Feedback, FeedbackLine, GitInput } from "./fields.tsx";
 import { openExternalUrl } from "./gitApi.ts";
 import { CiLogsDialog } from "./PrCiLogsDialog.tsx";
+import { type WatchTone, watchTone } from "./prWatchTone.ts";
 
 const UNTIL_OPTIONS: ReadonlyArray<PickerOption<PrWatchUntil>> = [
   { value: "checks", label: "Until checks" },
@@ -26,12 +28,11 @@ const UNTIL_OPTIONS: ReadonlyArray<PickerOption<PrWatchUntil>> = [
 
 const PASTE_URL = "url";
 
-type WatchTone = "passed" | "failed" | "pending" | "merged" | "closed" | "unknown";
-
 const TONE: Record<WatchTone, { readonly dot: string; readonly label: string }> = {
   passed: { dot: "bg-success", label: "Checks passing" },
   failed: { dot: "bg-danger", label: "Checks failing" },
   pending: { dot: "bg-warning", label: "Checks running" },
+  none: { dot: "bg-fg-faint", label: "No checks" },
   merged: { dot: "bg-primary", label: "Merged" },
   closed: { dot: "bg-fg-faint", label: "Closed" },
   unknown: { dot: "bg-fg-faint", label: "Not checked yet" },
@@ -42,17 +43,6 @@ const COUNTERS = [
   ["failedChecks", "✕", "text-danger"],
   ["pendingChecks", "●", "text-warning"],
 ] as const;
-
-const watchTone = (watch: PrWatch): WatchTone => {
-  const snapshot = watch.lastSnapshot;
-  if (snapshot === undefined) return "unknown";
-  if (snapshot.state !== "open") return snapshot.state;
-  if (snapshot.failedChecks > 0) return "failed";
-  if (snapshot.pendingChecks > 0) return "pending";
-  return "passed";
-};
-
-const refPrefix = (forge: ForgeKind) => (forge === "gitlab" ? "!" : "#");
 
 interface WatchListState {
   readonly threadId: string | null;
@@ -115,11 +105,8 @@ export function useThreadPrWatches(threadId: string | null) {
 
   const current = state.threadId === threadId && threadId !== null;
   const watches = current ? state.watches : [];
-  const active = watches.filter((watch) => watch.status === "watching");
   return {
     watches,
-    watchingCount: active.length,
-    failingCount: active.filter((watch) => watchTone(watch) === "failed").length,
     error: current ? state.error : null,
     refresh: () => setReloadKey((key) => key + 1),
   };
@@ -185,11 +172,7 @@ function WatchCard({ threadId, watch }: { readonly threadId: ThreadId; readonly 
           onClick={() => openExternalUrl(watch.url)}
           className="min-w-0 flex-1 cursor-pointer truncate rounded-chip text-left text-label text-fg outline-none hover:underline focus-visible:shadow-focus"
         >
-          <span className="font-mono text-fg-muted">
-            {refPrefix(watch.forge)}
-            {watch.number}
-          </span>{" "}
-          {watch.title}
+          <span className="font-mono text-fg-muted">{prNumberLabel(watch)}</span> {watch.title}
         </button>
         <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 text-meta leading-5 text-fg-secondary">
           {watch.status === "settled"
@@ -279,7 +262,7 @@ function WatchForm({
   const options: ReadonlyArray<PickerOption<string>> = [
     ...candidates.map((item) => ({
       value: String(item.number),
-      label: `${refPrefix(forge)}${item.number} ${item.title}`,
+      label: `${prNumberLabel({ forge, number: item.number })} ${item.title}`,
     })),
     { value: PASTE_URL, label: "Paste a link…" },
   ];

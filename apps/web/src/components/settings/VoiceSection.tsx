@@ -7,7 +7,7 @@ import type {
 import { useState } from "react";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { useVoice } from "@/speech/VoiceContext.tsx";
-import type { VoiceSnapshot } from "@/speech/voiceController.ts";
+import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { VoiceDictionaryCard } from "./VoiceDictionaryCard.tsx";
 import { VoiceMicrophoneGroup } from "./VoiceMicrophoneGroup.tsx";

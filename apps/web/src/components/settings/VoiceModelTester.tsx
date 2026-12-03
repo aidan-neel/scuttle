@@ -1,15 +1,30 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import { Microphone as MicrophoneIcon, Stop as StopIcon } from "@mynaui/icons-react";
 import { useEffect, useRef, useState } from "react";
+import { SettingsVoiceNotice } from "@/components/speech/VoiceNotice.tsx";
 import { VoiceLevelBars } from "@/components/speech/VoiceLevelBars.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { type PcmClipRecorder, recordPcmClip } from "@/speech/browserPcmCapture.ts";
+import {
+  type PcmClipRecorder,
+  recordPcmClip,
+  VoiceCaptureError,
+} from "@/speech/browserPcmCapture.ts";
+import { captureIdOf, microphoneName } from "@/speech/microphoneModel.ts";
+import { useSelectedMicrophone } from "@/speech/microphones.ts";
 import { getSpeechApi } from "@/speech/speechClient.ts";
-import type { VoiceSnapshot } from "@/speech/voiceController.ts";
-import { buildTranscriptionOptions, LEVEL_HISTORY, speechHints } from "@/speech/voiceModel.ts";
+import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
+import {
+  buildTranscriptionOptions,
+  captureProblem,
+  LEVEL_HISTORY,
+  noSpeechProblem,
+  problem,
+  speechHints,
+  type VoiceProblem,
+} from "@/speech/voiceModel.ts";
 import { SettingsRow } from "./primitives.tsx";
 
 const TEST_MS = 20_000;
@@ -19,13 +34,14 @@ type ModelTest =
   | { readonly kind: "recording"; readonly levels: ReadonlyArray<number> }
   | { readonly kind: "transcribing" }
   | { readonly kind: "done"; readonly text: string }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "failed"; readonly problem: VoiceProblem };
 
 export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapshot }) {
   const [test, setTest] = useState<ModelTest>({ kind: "idle" });
   const recorder = useRef<PcmClipRecorder | null>(null);
   const skills = useWorkspaceSelector((state) => state.skills);
   const { status } = snapshot;
+  const { selected } = useSelectedMicrophone(snapshot.settings.microphoneId);
 
   useEffect(() => () => recorder.current?.cancel(), []);
 
@@ -45,9 +61,15 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
         hints: speechHints(skills, null),
       });
       const { text } = await (await getSpeechApi()).transcribe(pcm, options);
-      setTest({ kind: "done", text });
+      const heard = text.trim().length > 0;
+      setTest(
+        heard
+          ? { kind: "done", text }
+          : { kind: "failed", problem: noSpeechProblem(microphoneName(selected)) },
+      );
     } catch (error) {
-      setTest({ kind: "error", message: describeApiError(error, "Transcription failed.") });
+      const detail = describeApiError(error, "Try again.");
+      setTest({ kind: "failed", problem: problem("Transcription failed", detail) });
     }
   };
 
@@ -55,7 +77,7 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
     setTest({ kind: "recording", levels: [] });
     try {
       recorder.current = await recordPcmClip({
-        microphoneId: snapshot.settings.microphoneId,
+        microphoneId: captureIdOf(selected),
         maxDurationMs: TEST_MS,
         onLevel: (level) =>
           setTest((current) =>
@@ -69,12 +91,18 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
         onLimit: () => void finish(),
       });
     } catch (error) {
-      setTest({ kind: "error", message: describeApiError(error, "Microphone failed.") });
+      setTest({
+        kind: "failed",
+        problem:
+          error instanceof VoiceCaptureError
+            ? captureProblem(error)
+            : problem("Microphone failed", "Try again or pick another one."),
+      });
     }
   };
 
   return (
-    <>
+    <div>
       <SettingsRow
         title="Test model"
         description={status.model}
@@ -97,25 +125,20 @@ export function VoiceModelTester({ snapshot }: { readonly snapshot: VoiceSnapsho
                 onClick={() => void start()}
               >
                 <Icon icon={MicrophoneIcon} />
-                Record
+                {test.kind === "failed" ? "Try again" : "Record"}
               </Button>
             )}
           </div>
         }
       />
-      {(test.kind === "done" || test.kind === "error") && (
-        <div className="px-4 pb-3">
-          <p
-            className={
-              test.kind === "error"
-                ? "text-label text-danger"
-                : "rounded-row bg-fg/[0.04] px-3 py-2 text-body text-fg shadow-[inset_0_0_0_1px_var(--color-edge)]"
-            }
-          >
-            {test.kind === "error" ? test.message : test.text || "No speech detected."}
-          </p>
-        </div>
+      {test.kind === "failed" && (
+        <SettingsVoiceNotice problem={test.problem} onDismiss={() => setTest({ kind: "idle" })} />
       )}
-    </>
+      {test.kind === "done" && (
+        <p role="status" className="mx-4 mb-3 rounded-row bg-fg/[0.04] px-3 py-2 text-body text-fg">
+          {test.text}
+        </p>
+      )}
+    </div>
   );
 }

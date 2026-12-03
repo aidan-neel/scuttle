@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
+import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 
 describe("versioned migrations and skill header scanning", () => {
   const tempDirs: string[] = [];
@@ -18,7 +19,7 @@ describe("versioned migrations and skill header scanning", () => {
     }
   });
 
-  it("initializes fresh DB at user_version 2 with nullable agent_id and provider_configs.home_path idempotently", () => {
+  it("initializes fresh DB at user_version 3 with nullable agent_id and provider_configs.home_path idempotently", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -27,7 +28,7 @@ describe("versioned migrations and skill header scanning", () => {
       const version = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(version).toBe(2);
+      expect(version).toBe(3);
 
       const delegationCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(
@@ -38,6 +39,7 @@ describe("versioned migrations and skill header scanning", () => {
       expect(delegationCols.some((c) => c.name === "parent_notified_at")).toBe(true);
       expect(delegationCols.some((c) => c.name === "bounce_count")).toBe(true);
       expect(delegationCols.some((c) => c.name === "max_bounces")).toBe(true);
+      expect(delegationCols.some((c) => c.name === "key")).toBe(true);
 
       const providerCols = db
         .query<{ readonly name: string }, []>("PRAGMA table_info(provider_configs)")
@@ -63,13 +65,13 @@ describe("versioned migrations and skill header scanning", () => {
       const versionAfterSecond = db
         .query<{ readonly user_version: number }, []>("PRAGMA user_version")
         .get()?.user_version;
-      expect(versionAfterSecond).toBe(2);
+      expect(versionAfterSecond).toBe(3);
     } finally {
       db.close();
     }
   });
 
-  it("upgrades v1 DB to v2 by adding idx_threads_non_idle", () => {
+  it("upgrades v1 DB to v3 by adding idx_threads_non_idle and v3 columns", () => {
     const db = new Database(":memory:");
     try {
       db.run("PRAGMA foreign_keys = ON;");
@@ -81,12 +83,37 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(2);
+      ).toBe(3);
       const indexes = db
         .query<{ readonly name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'index'")
         .all()
         .map((r) => r.name);
       expect(indexes).toContain("idx_threads_non_idle");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("upgrades v2 DB to v3 by adding delegation key and thread active_runtime columns", () => {
+    const db = new Database(":memory:");
+    try {
+      applyScuttleMigrations(db);
+      db.run("ALTER TABLE agent_delegations DROP COLUMN key;");
+      db.run("ALTER TABLE threads DROP COLUMN active_runtime;");
+      db.run("PRAGMA user_version = 2;");
+
+      applyScuttleMigrations(db);
+
+      const columnsOf = (table: string) =>
+        db
+          .query<{ readonly name: string }, []>(`PRAGMA table_info(${table})`)
+          .all()
+          .map((c) => c.name);
+      expect(columnsOf("agent_delegations")).toContain("key");
+      expect(columnsOf("threads")).toContain("active_runtime");
+      expect(
+        db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
+      ).toBe(3);
     } finally {
       db.close();
     }
@@ -130,7 +157,7 @@ describe("versioned migrations and skill header scanning", () => {
 
       expect(
         db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version,
-      ).toBe(2);
+      ).toBe(3);
       expect(
         db.query<{ readonly foreign_keys: number }, []>("PRAGMA foreign_keys").get()?.foreign_keys,
       ).toBe(1);
@@ -151,6 +178,7 @@ describe("versioned migrations and skill header scanning", () => {
         )
         .all();
       expect(delegationCols.find((c) => c.name === "agent_id")?.notnull).toBe(0);
+      expect(delegationCols.some((c) => c.name === "key")).toBe(true);
       const preservedDelegation = db
         .query<
           {
@@ -166,6 +194,9 @@ describe("versioned migrations and skill header scanning", () => {
         title: "Legacy task",
         parent_notified_at: now,
       });
+      const legacy = readDelegationByDelegationId(db, "d1");
+      expect(legacy?.key).toBeUndefined();
+      expect(legacy?.link).toBe("[Legacy task](scuttle-thread://t-c)");
 
       const questionCols = db
         .query<{ readonly name: string; readonly notnull: number }, []>(

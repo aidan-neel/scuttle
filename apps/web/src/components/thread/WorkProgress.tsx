@@ -54,12 +54,6 @@ export const formatElapsedTokens = (ms: number): ReadonlyArray<ElapsedToken> => 
   return tokens;
 };
 
-export const isTurnWorking = (turn: ThreadTurn): boolean => {
-  if (turn.status !== "running") return false;
-  if (turn.activities.some((activity) => activity.status === "running")) return true;
-  return turn.assistantMessage.trim().length === 0;
-};
-
 export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
   if (turn.status !== "running") return null;
   const pendingApproval = turn.approvals.find((approval) => approval.status === "pending");
@@ -81,16 +75,6 @@ export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
     if (text.length > 0) return text;
   }
   return null;
-};
-
-const latestActivityEndMs = (activities: ReadonlyArray<ActivityItem>): number | null => {
-  let latest: number | null = null;
-  for (const activity of activities) {
-    if (!activity.completedAt) continue;
-    const ts = Date.parse(activity.completedAt);
-    if (Number.isFinite(ts) && (latest === null || ts > latest)) latest = ts;
-  }
-  return latest;
 };
 
 const elapsedMs = (item: Timed, live: boolean, nowMs: number): number => {
@@ -252,38 +236,17 @@ function TraceStep({
 
 export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
   const running = turn.status === "running";
-  const working = isTurnWorking(turn);
-  const nowMs = useLiveNow(working, turn.startedAt);
+  const nowMs = useLiveNow(running, turn.startedAt);
   const [open, setOpen] = useState(false);
-  const [wasWorking, setWasWorking] = useState(working);
-  const [settledWorkMs, setSettledWorkMs] = useState<number | null>(null);
   const panelId = useId();
-
-  if (working !== wasWorking) {
-    setWasWorking(working);
-    if (!working && running) {
-      setSettledWorkMs(Math.max(0, Date.now() - Date.parse(turn.startedAt)));
-    } else if (working) {
-      setSettledWorkMs(null);
-    }
-  }
 
   const thinking = turn.thinkingText.trim();
   const toolActivities = turn.activities.filter((activity) => activity.kind !== "thinking");
   const hasTrace = toolActivities.length > 0 || thinking.length > 0;
   const showThinking = thinking.length > 0;
 
-  const displayStatus: ThreadTurn["status"] = running && !working ? "completed" : turn.status;
-  const ms = (() => {
-    if (working) return elapsedMs(turn, true, nowMs);
-    if (displayStatus === "completed" && settledWorkMs !== null) return settledWorkMs;
-    if (running) {
-      const endMs = latestActivityEndMs(turn.activities);
-      return endMs !== null ? Math.max(0, endMs - Date.parse(turn.startedAt)) : 0;
-    }
-    return elapsedMs(turn, false, nowMs);
-  })();
-  const lead = STATUS_LEAD[displayStatus];
+  const ms = elapsedMs(turn, running, nowMs);
+  const lead = STATUS_LEAD[turn.status];
 
   return (
     <div>
@@ -296,12 +259,12 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
             "inline-flex max-w-full items-center gap-1.5 py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums transition-colors",
-            displayStatus === "failed" ? "text-danger/80" : "text-fg-muted",
+            turn.status === "failed" ? "text-danger/80" : "text-fg-muted",
             "enabled:cursor-pointer enabled:hover:text-fg-secondary",
           )}
         >
           <span className="shrink-0">
-            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={working} />
+            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={running} />
           </span>
         </button>
       </div>
@@ -321,7 +284,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
                     <TraceStep
                       key={step.id}
                       step={step}
-                      live={working && step.status === "running"}
+                      live={running && step.status === "running"}
                       nowMs={nowMs}
                     />
                   ))}

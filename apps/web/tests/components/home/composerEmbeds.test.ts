@@ -283,7 +283,7 @@ describe("serializeComposerSegments", () => {
     });
   });
 
-  test("names images, files, and snippets inline and sends them as attachments", () => {
+  test("sends images as attachments without naming them in the text, and names files and snippets inline", () => {
     const snippet = createSnippetEmbed("line 1\nline 2", 1);
     const draft = serializeComposerSegments([
       text("compare "),
@@ -293,14 +293,42 @@ describe("serializeComposerSegments", () => {
       text(" using "),
       embed(snippet),
     ]);
-    expect(draft?.prompt).toBe(
-      "compare [Image: before.png] with [Image: after.png] using [Snippet: Pasted text 1]",
-    );
+    expect(draft?.prompt).toBe("compare with using [Snippet: Pasted text 1]");
     expect(draft?.attachments).toEqual([
       { name: "before.png", mimeType: "image/png" },
       { name: "after.png", mimeType: "image/png" },
       { name: "Pasted text 1", content: "line 1\nline 2", mimeType: "text/plain" },
     ]);
+  });
+
+  const promptOf = (...segments: ReadonlyArray<ComposerSegment>) =>
+    serializeComposerSegments(segments)?.prompt;
+  const image = embed(imageEmbed("image.png"));
+  const plan = embed(createPlanEmbed());
+
+  test("puts one space between words an image separates", () => {
+    expect(promptOf(text("before"), image, text("after"))).toBe("before after");
+    expect(promptOf(text("before "), image, text("after"))).toBe("before after");
+    expect(promptOf(text("before"), image, text(" after"))).toBe("before after");
+    expect(promptOf(text("before "), image, text(" after"))).toBe("before after");
+    expect(promptOf(text("before"), image, image, text("after"))).toBe("before after");
+    expect(promptOf(text("before"), plan, text("after"))).toBe("before after");
+  });
+
+  test("adds no space around an image at the edges, at a newline, or before punctuation", () => {
+    expect(promptOf(image, text("byut"))).toBe("byut");
+    expect(promptOf(text("look"), image)).toBe("look");
+    expect(promptOf(text("look\n"), image, text("here"))).toBe("look\nhere");
+    expect(promptOf(text("like this "), image, text(", please"))).toBe("like this , please");
+    expect(promptOf(text("like this"), image, text(", please"))).toBe("like this, please");
+  });
+
+  test("submits an image with no text as an attachment-only draft", () => {
+    expect(serializeComposerSegments([image, text(" ")])).toEqual({
+      prompt: "",
+      attachments: [{ name: "image.png", mimeType: "image/png" }],
+    });
+    expect(serializeComposerSegments([plan, image])?.attachments).toHaveLength(1);
   });
 
   test("hoists a mid-prompt skill to the front so the server activates it", () => {

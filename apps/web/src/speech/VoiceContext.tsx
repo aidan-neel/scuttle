@@ -8,13 +8,11 @@ import {
 } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { refreshMicrophones, selectedMicrophone, useMicrophoneInventory } from "./microphones.ts";
 import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.ts";
-import {
-  createVoiceController,
-  type VoiceController,
-  type VoiceSnapshot,
-} from "./voiceController.ts";
-import { primeVoiceAudio } from "./voiceSounds.ts";
+import { createVoiceController, type VoiceController } from "./voiceController.ts";
+import { appendDictationToDraft } from "./voiceDraft.ts";
+import type { VoiceSnapshot } from "./voiceSnapshot.ts";
 
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -33,11 +31,15 @@ const createAppVoiceController = () =>
       navigator.clipboard === undefined
         ? Promise.reject(new Error("Clipboard is unavailable."))
         : navigator.clipboard.writeText(text),
+    saveDraft: appendDictationToDraft,
+    selectedMicrophone,
+    refreshMicrophones,
   });
 
 export function VoiceProvider({ children }: { readonly children: ReactNode }) {
   const [controller] = useState(createAppVoiceController);
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  useMicrophoneInventory();
   const skills = useWorkspaceSelector((state) => state.skills);
   const projectId = useWorkspaceSelector((state) => state.selectedProjectId);
   const projectName = useWorkspaceSelector(
@@ -55,14 +57,7 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
 
   useEffect(() => {
     void controller.refresh().catch(() => undefined);
-    const prime = () => primeVoiceAudio();
-    window.addEventListener("pointerdown", prime, { once: true, capture: true });
-    window.addEventListener("keydown", prime, { once: true, capture: true });
-    return () => {
-      window.removeEventListener("pointerdown", prime, { capture: true });
-      window.removeEventListener("keydown", prime, { capture: true });
-      controller.cancel();
-    };
+    return () => controller.cancel();
   }, [controller]);
 
   useVoiceShortcuts(controller, snapshot.settings, IS_MAC);

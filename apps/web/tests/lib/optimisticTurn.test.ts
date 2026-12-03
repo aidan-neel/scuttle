@@ -45,6 +45,21 @@ describe("optimistic turns", () => {
     expect(reconciled[0]?.id).toBe(serverTurn.id);
   });
 
+  test("replaces only one of two pending image-only messages when a server turn arrives", () => {
+    const pending = () =>
+      createOptimisticTurn({
+        threadId: ThreadId.make("thread-1"),
+        prompt: "",
+        modelSelection,
+        attachments: [{ id: "att-1", kind: "image", name: "image.png" }],
+      });
+    const [first, second] = [pending(), pending()];
+    expect(first.attachments).toHaveLength(1);
+    const server = makeServerTurn("turn-real-1", "");
+    const next = upsertTurnWithOptimisticCleanup([first, second], server);
+    expect(next.map((turn) => turn.id)).toEqual([server.id, second.id]);
+  });
+
   test("removes an optimistic turn cleanly if submission fails", () => {
     const optimistic = createOptimisticTurn({
       threadId: ThreadId.make("thread-1"),

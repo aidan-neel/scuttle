@@ -6,7 +6,7 @@ import {
   Stop as StopIcon,
   Check as CheckIcon,
 } from "@mynaui/icons-react";
-import type { DelegationLink, Thread } from "@scuttle/contracts";
+import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
@@ -24,34 +24,17 @@ import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/compo
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
+import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
-import { SubagentChildRow, ThreadRow } from "./ThreadRow.tsx";
+import { ThreadRow } from "./ThreadRow.tsx";
 import { useListWindow } from "./useListWindow.ts";
 
 type ThreadSort = "recent" | "oldest";
 
 const ROW_HEIGHT_REM = 3.5;
-const CHILD_ROW_HEIGHT_REM = 2;
-
-type SidebarRow =
-  | {
-      readonly kind: "thread";
-      readonly thread: Thread;
-      readonly subagentCount: number;
-      readonly subagentRunningCount: number;
-      readonly expanded: boolean;
-    }
-  | {
-      readonly kind: "child";
-      readonly parentId: string;
-      readonly link: DelegationLink;
-      readonly thread: Thread;
-      readonly isFirst: boolean;
-      readonly isLast: boolean;
-    };
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recent" },
@@ -64,6 +47,26 @@ const sortThreads = (threads: ReadonlyArray<Thread>, sort: ThreadSort) =>
       ? compareIsoAsc(a.updatedAt, b.updatedAt)
       : compareIsoDesc(a.updatedAt, b.updatedAt),
   );
+
+interface DelegatedChild {
+  readonly childThreadId: string;
+}
+
+export function collectDelegatedThreadIds(
+  links: ReadonlyArray<DelegatedChild>,
+  agentWork: Readonly<Record<string, { readonly delegations: ReadonlyArray<DelegatedChild> }>>,
+  threadDelegations: Readonly<Record<string, ReadonlyArray<DelegatedChild>>>,
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const link of links) ids.add(link.childThreadId);
+  for (const work of Object.values(agentWork)) {
+    for (const delegation of work.delegations) ids.add(delegation.childThreadId);
+  }
+  for (const list of Object.values(threadDelegations)) {
+    for (const delegation of list) ids.add(delegation.childThreadId);
+  }
+  return ids;
+}
 
 const resolveThreadId = (target: EventTarget | null) =>
   target instanceof Element
@@ -90,6 +93,8 @@ export function ThreadList({
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const links = useWorkspaceSelector((s) => s.delegationLinks);
+  const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const threadDelegations = useWorkspaceSelector((s) => s.threadDelegations);
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const { settleThread, deleteThread, interruptTurn, loadDelegationLinks, loadThreadDetail } =
     useWorkspaceActions();
@@ -98,7 +103,6 @@ export function ThreadList({
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [menuThreadId, setMenuThreadId] = useState<string | null>(null);
-  const [collapsedParents, setCollapsedParents] = useState<ReadonlySet<string>>(new Set());
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -106,79 +110,28 @@ export function ThreadList({
     void loadDelegationLinks();
   }, [syncEpoch, loadDelegationLinks]);
 
-  const allOpen = sortThreads(
-    threads.filter(
-      (thread) =>
-        thread.settledAt === undefined &&
-        !agentThreadIds.has(thread.id) &&
-        (filterProjectId === null || thread.projectId === filterProjectId),
-    ),
-    sort,
+  const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
+  const { hasOpenThreads, visible } = selectSidebarThreads(
+    threads,
+    { agentThreadIds, delegatedThreadIds },
+    filterProjectId,
   );
+  const open = sortThreads(visible, sort);
   const openById = new Map<string, Thread>();
-  for (const thread of allOpen) openById.set(thread.id, thread);
+  for (const thread of open) openById.set(thread.id, thread);
 
-  const childrenByParent = new Map<string, { link: DelegationLink; thread: Thread }[]>();
-  const hiddenChildIds = new Set<string>();
-  for (const link of links) {
-    if (!openById.has(link.parentThreadId)) continue;
-    const childThread = openById.get(link.childThreadId);
-    if (!childThread) continue;
-    hiddenChildIds.add(childThread.id);
-    const group = childrenByParent.get(link.parentThreadId) ?? [];
-    group.push({ link, thread: childThread });
-    childrenByParent.set(link.parentThreadId, group);
-  }
-
-  const open = allOpen.filter((thread) => !hiddenChildIds.has(thread.id));
+  const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
   useEffect(() => {
     if (loading || filterProjectId !== null) return;
     patchSidebarSkeletonHints({ openThreads: open.length });
   }, [loading, filterProjectId, open.length]);
-  const rows: SidebarRow[] = [];
-  for (const thread of open) {
-    const children = childrenByParent.get(thread.id) ?? [];
-    const expanded = children.length > 0 && !collapsedParents.has(thread.id);
-    let runningChildren = 0;
-    for (const child of children) {
-      if (
-        child.thread.status.kind === "running" ||
-        child.link.status === "running" ||
-        child.link.status === "waiting_parent"
-      ) {
-        runningChildren += 1;
-      }
-    }
-    rows.push({
-      kind: "thread",
-      thread,
-      subagentCount: children.length,
-      subagentRunningCount: runningChildren,
-      expanded,
-    });
-    if (expanded) {
-      for (let i = 0; i < children.length; i += 1) {
-        const entry = children[i];
-        if (!entry) continue;
-        rows.push({
-          kind: "child",
-          parentId: thread.id,
-          link: entry.link,
-          thread: entry.thread,
-          isFirst: i === 0,
-          isLast: i === children.length - 1,
-        });
-      }
-    }
-  }
 
-  const parentHeight = remToPx(ROW_HEIGHT_REM);
-  const childHeight = remToPx(CHILD_ROW_HEIGHT_REM);
-  const rowHeights = rows.map((row) => (row.kind === "child" ? childHeight : parentHeight));
-  const idle = allOpen.filter((thread) => thread.status.kind === "idle");
+  const rowHeight = remToPx(ROW_HEIGHT_REM);
+  const rowHeights = open.map(() => rowHeight);
+  const idle = open.filter((thread) => thread.status.kind === "idle");
   const { startIndex, endIndex, paddingTop, paddingBottom } = useListWindow({
-    count: rows.length,
+    count: open.length,
     rowHeights,
     rowGap: 1,
     scrollRef,
@@ -186,7 +139,7 @@ export function ThreadList({
     overscan: 8,
     enabled: true,
   });
-  const visibleRows = rows.slice(startIndex, endIndex);
+  const visibleThreads = open.slice(startIndex, endIndex);
   const menuThread = menuThreadId ? (openById.get(menuThreadId) ?? null) : null;
 
   const openThreadById = (threadId: Thread["id"]) => {
@@ -195,15 +148,6 @@ export function ThreadList({
 
   const prefetchThreadById = (threadId: Thread["id"]) => {
     void loadThreadDetail(threadId).catch(() => undefined);
-  };
-
-  const toggleParentExpanded = (parentId: Thread["id"]) => {
-    setCollapsedParents((prev) => {
-      const next = new Set(prev);
-      if (next.has(parentId)) next.delete(parentId);
-      else next.add(parentId);
-      return next;
-    });
   };
 
   const settleThreadRow = (thread: Thread) => {
@@ -274,7 +218,7 @@ export function ThreadList({
     (menuThread.status.kind === "running" || menuThread.status.kind === "needs-input");
 
   return (
-    <section aria-labelledby="threads-heading">
+    <section aria-labelledby="threads-heading" hidden={!hasOpenThreads && !showSkeleton}>
       <SectionHeader
         id="threads-heading"
         title="Threads"
@@ -282,8 +226,8 @@ export function ThreadList({
         onAdd={onNewThread}
         menu={menu}
       />
-      <Skeleton loading={loading && open.length === 0} label="Loading threads">
-        {loading && open.length === 0 ? (
+      <Skeleton loading={showSkeleton} label="Loading threads">
+        {showSkeleton ? (
           <SidebarThreadListSkeleton count={skeletonHints.openThreads} />
         ) : (
           <ContextMenu.Root onOpenChange={handleMenuOpenChange}>
@@ -297,37 +241,17 @@ export function ThreadList({
                 style={{ paddingTop, paddingBottom }}
                 className="mt-0.5 flex flex-col gap-px"
               >
-                {visibleRows.map((row) =>
-                  row.kind === "thread" ? (
-                    <li key={row.thread.id} data-thread-id={row.thread.id} className="h-14">
-                      <ThreadRow
-                        thread={row.thread}
-                        selected={pathname === `/threads/${row.thread.id}`}
-                        onSelect={openThreadById}
-                        onPrefetch={prefetchThreadById}
-                        onSettle={settleThreadRow}
-                        subagentCount={row.subagentCount}
-                        subagentRunningCount={row.subagentRunningCount}
-                        subagentsExpanded={row.expanded}
-                        onToggleSubagents={toggleParentExpanded}
-                      />
-                    </li>
-                  ) : (
-                    <li
-                      key={row.thread.id}
-                      data-thread-id={row.thread.id}
-                      className="ml-3 h-8 border-l border-border/60 pl-2"
-                    >
-                      <SubagentChildRow
-                        thread={row.thread}
-                        link={row.link}
-                        selected={pathname === `/threads/${row.thread.id}`}
-                        onSelect={openThreadById}
-                        onPrefetch={prefetchThreadById}
-                      />
-                    </li>
-                  ),
-                )}
+                {visibleThreads.map((thread) => (
+                  <li key={thread.id} data-thread-id={thread.id} className="h-14">
+                    <ThreadRow
+                      thread={thread}
+                      selected={pathname === `/threads/${thread.id}`}
+                      onSelect={openThreadById}
+                      onPrefetch={prefetchThreadById}
+                      onSettle={settleThreadRow}
+                    />
+                  </li>
+                ))}
                 {open.length === 0 && !loading && filterProjectId !== null && (
                   <li className="px-2 py-2 text-label text-fg-muted">
                     No active threads in this project.

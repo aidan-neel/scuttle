@@ -10,16 +10,17 @@ import { type PreviewCommand, PreviewToolbar } from "./PreviewToolbar.tsx";
 interface BrowserSurfaceProps {
   readonly threadId: string;
   readonly tab: PreviewTab | null;
+  readonly onClose: () => void;
 }
 
-export function BrowserSurface({ threadId, tab }: BrowserSurfaceProps) {
+export function BrowserSurface({ threadId, tab, onClose }: BrowserSurfaceProps) {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   if (tab === null) {
     return (
-      <div className="flex min-h-0 flex-1 overflow-y-auto border-t border-line px-6 py-10">
+      <div className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
         <div className="m-auto flex w-full max-w-80 flex-col gap-3">
           <h2 className="text-title font-medium text-fg">Open a page</h2>
-          <BrowserQuickOpen threadId={threadId} autoFocus />
+          <BrowserQuickOpen threadId={threadId} autoFocus onCancel={onClose} />
         </div>
       </div>
     );

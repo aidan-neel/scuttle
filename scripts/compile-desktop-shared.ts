@@ -11,10 +11,15 @@ export const log = (message: string): void => {
 
 export const runChecked = async (
   cmd: readonly string[],
-  options: { readonly cwd: string; readonly stdin?: "ignore" | "inherit" },
+  options: {
+    readonly cwd: string;
+    readonly stdin?: "ignore" | "inherit";
+    readonly env?: Record<string, string | undefined>;
+  },
 ): Promise<void> => {
   const proc = Bun.spawn([...cmd], {
     cwd: options.cwd,
+    ...(options.env === undefined ? {} : { env: options.env }),
     stdin: options.stdin ?? "ignore",
     stdout: "inherit",
     stderr: "inherit",

@@ -14,9 +14,7 @@ const SKULLET_CACHE_VERSION_KEY = "scuttle.skullet-cache.v1";
 const SKULLET_CACHE_VERSION = "2";
 const SIDEBAR_HINTS_KEY = "scuttle.sidebar-layout.v1";
 
-const MAX_PINNED_AGENTS = 8;
-const MAX_UNPINNED_AGENTS = 8;
-const MAX_OPEN_THREADS = 10;
+const MAX_SIDEBAR_ROWS = 200;
 
 export interface SidebarSkeletonHints {
   readonly pinnedAgents: number;
@@ -27,8 +25,8 @@ export interface SidebarSkeletonHints {
 
 export const DEFAULT_SIDEBAR_SKELETON_HINTS: SidebarSkeletonHints = {
   pinnedAgents: 0,
-  unpinnedAgents: 2,
-  openThreads: 4,
+  unpinnedAgents: 0,
+  openThreads: 0,
   hasSettled: false,
 };
 
@@ -37,22 +35,30 @@ const clampCount = (value: unknown, max: number, fallback: number): number => {
   return Math.max(0, Math.min(max, Math.round(value)));
 };
 
+export const repeatSamples = <T>(samples: ReadonlyArray<T>, count: number): Array<T> => {
+  const rows: Array<T> = [];
+  while (samples.length > 0 && rows.length < count) {
+    rows.push(...samples.slice(0, count - rows.length));
+  }
+  return rows;
+};
+
 export const normalizeSidebarSkeletonHints = (raw: unknown): SidebarSkeletonHints => {
   if (typeof raw !== "object" || raw === null) return DEFAULT_SIDEBAR_SKELETON_HINTS;
   return {
     pinnedAgents: clampCount(
       "pinnedAgents" in raw ? raw.pinnedAgents : undefined,
-      MAX_PINNED_AGENTS,
+      MAX_SIDEBAR_ROWS,
       DEFAULT_SIDEBAR_SKELETON_HINTS.pinnedAgents,
     ),
     unpinnedAgents: clampCount(
       "unpinnedAgents" in raw ? raw.unpinnedAgents : undefined,
-      MAX_UNPINNED_AGENTS,
+      MAX_SIDEBAR_ROWS,
       DEFAULT_SIDEBAR_SKELETON_HINTS.unpinnedAgents,
     ),
     openThreads: clampCount(
       "openThreads" in raw ? raw.openThreads : undefined,
-      MAX_OPEN_THREADS,
+      MAX_SIDEBAR_ROWS,
       DEFAULT_SIDEBAR_SKELETON_HINTS.openThreads,
     ),
     hasSettled:

@@ -26,6 +26,7 @@ import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import { isEditableElement, resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
 import {
   clampSidebarWidth,
@@ -38,6 +39,7 @@ import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
+import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
 import {
@@ -74,13 +76,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const desktopChrome = useDesktopChrome();
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
-  const isSettings =
-    location.pathname === "/settings" || location.pathname.startsWith("/settings/");
+  const isSettings = isSettingsPath(location.pathname);
   const [tabBarVisible, setTabBarVisible] = useState(false);
   const hasRouteHeader =
     tabBarVisible ||
     location.pathname.startsWith("/threads/") ||
-    location.pathname.startsWith("/agents/") ||
+    location.pathname.startsWith("/bots/") ||
     location.pathname === "/issues";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
@@ -99,13 +100,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     ...(insets.bottom > 0 ? { paddingBottom: `${insets.bottom}px` } : {}),
     ...(insets.left > 0 ? { paddingLeft: `${insets.left}px` } : {}),
   } as CSSProperties;
-
-  const [lastAppPath, setLastAppPath] = useState("/");
-  useEffect(() => {
-    if (!location.pathname.startsWith("/settings")) {
-      setLastAppPath(location.pathname);
-    }
-  }, [location.pathname]);
 
   const [width, setWidth] = useState(readSidebarWidth);
   const contentWidth = useMotionValue(width);
@@ -139,6 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const searchToggleRef = useRef<(() => void) | null>(null);
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
+  const leaveSettingsRef = useRef<(() => void) | null>(null);
 
   const newThread = () => {
     void navigate({ to: "/" }).then(() => document.getElementById(COMPOSER_ID)?.focus());
@@ -173,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           break;
         case "toggle-settings":
           if (isSettings) {
-            void navigate({ to: lastAppPath });
+            leaveSettingsRef.current?.();
           } else {
             void navigate({ to: "/settings/$section", params: { section: "general" } });
           }
@@ -198,6 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <TooltipProvider>
         <SkulletProvider mode={theme.appearance} reveal={SKULLET_REVEAL} theme={skulletTheme()}>
           <WorkspaceProvider>
+            <SettingsReturnBinding leaveRef={leaveSettingsRef} />
             <VoiceProvider>
               <WorkspaceHeaderProvider>
                 <SidebarChromeProvider
@@ -224,7 +220,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                         collapseProgress={collapseProgress}
                         isSettings={isSettings}
                         settingsSection={settingsSection}
-                        backTo={lastAppPath}
                         onCollapse={() => toggle(false)}
                         onNewThread={newThread}
                         searchToggleRef={searchToggleRef}

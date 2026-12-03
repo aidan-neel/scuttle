@@ -91,22 +91,32 @@ const effortFor = (entry: ModelEntry, current: EffortLevel | undefined) =>
     ? current
     : (entry.model.defaultEffort ?? entry.model.efforts[0]);
 
-export function useSlashContent({
-  providers,
-  modelSelection,
-  onModelSelectionChange,
-  interactionMode,
-  onInteractionModeChange,
-  onCompact,
-  onNewThread,
-  view,
-  query,
-  drill,
-  run,
-  embed,
-}: SlashContentOptions): PaletteContent {
+const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText: "" };
+
+export function useSlashContent(options: SlashContentOptions | null): PaletteContent {
   const { isDisabled } = useDisabledModels();
   const skills = useWorkspaceSelector((s) => s.skills);
+  return options === null ? NO_COMMANDS : buildSlashContent(options, isDisabled, skills);
+}
+
+function buildSlashContent(
+  {
+    providers,
+    modelSelection,
+    onModelSelectionChange,
+    interactionMode,
+    onInteractionModeChange,
+    onCompact,
+    onNewThread,
+    view,
+    query,
+    drill,
+    run,
+    embed,
+  }: SlashContentOptions,
+  isDisabled: (key: string) => boolean,
+  skills: ReadonlyArray<ScuttleSkill>,
+): PaletteContent {
   const entries = buildModelEntries(
     providers.filter((p) => p.enabled && p.status === "ready" && p.models.length > 0),
   ).filter((entry) => !isDisabled(entry.key));

@@ -12,6 +12,7 @@ import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
+import { makeAntigravityGuard } from "../../src/mcp/antigravityGuard.ts";
 import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { SCHEDULE_MCP_TOOLS, dispatchScheduleMcpTool } from "../../src/mcp/scheduleMcpTools.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
@@ -87,6 +88,7 @@ const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
             new ProjectService.ProjectServiceError({ detail: `Project "${id}" was not found.` }),
           ),
     create: unused,
+    update: unused,
     remove: unused,
     listBranches: unused,
     touchActivity: () => Effect.void,
@@ -156,6 +158,7 @@ const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
     editQueuedTurn: unused,
     cancelQueuedTurn: unused,
     promoteQueuedTurn: unused,
+    steerRun: unused,
     listVisualizations: unused,
     update: unused,
     remove: unused,
@@ -434,9 +437,9 @@ describe("ScheduledTaskService", () => {
 
     await Effect.runPromise(
       Effect.gen(function* () {
-        const existingThread = h.seedExistingThread((yield* Sqlite.SqliteDatabase).db);
+        const { db } = yield* Sqlite.SqliteDatabase;
+        const existingThread = h.seedExistingThread(db);
         const svc = yield* ScheduledTaskService.ScheduledTaskService;
-
         const postRes = yield* callRoute("POST", "/api/schedules", {
           projectId: h.project.id,
           name: "HTTP Task",
@@ -465,8 +468,9 @@ describe("ScheduledTaskService", () => {
           reg.issueToken({ threadId: existingThread.id, projectId: h.project.id })
             .authorizationHeader,
         )!;
+        const guard = makeAntigravityGuard(db, sessionCtx);
         const callMcp = (name: string, args: Record<string, unknown>) =>
-          Effect.promise(() => dispatchScheduleMcpTool(name, args, sessionCtx, svc));
+          Effect.promise(() => dispatchScheduleMcpTool(name, args, sessionCtx, svc, guard));
         const field = (obj: unknown, key: string) => Reflect.get(Object(obj), key);
         const mcpCreated = yield* callMcp("scuttle_schedule_task", {
           name: "MCP Job",

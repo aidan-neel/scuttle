@@ -1,5 +1,3 @@
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type {
   GitBranchInfo,
@@ -40,38 +38,18 @@ export interface RepoInspection {
   readonly currentBranch: string;
 }
 
-export interface CreatedWorktree {
-  readonly worktreePath: string;
-  readonly branch: string;
-}
-
 const runGit = (cwd: string, args: ReadonlyArray<string>, timeoutMs?: number) =>
   runCommand(["git", ...args], { cwd, ...(timeoutMs !== undefined ? { timeoutMs } : {}) });
 
 const NETWORK_TIMEOUT_MS = 120_000;
 const LONG_TIMEOUT_MS = 600_000;
 
-const sanitizeSlug = (raw: string): string => {
-  const cleaned = raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 32);
-  return cleaned.length > 0 ? cleaned : "thread";
-};
-
 export class GitService extends Context.Service<
   GitService,
   {
     readonly inspectRepo: (dirPath: string) => Effect.Effect<RepoInspection>;
+    readonly currentBranch: (cwd: string) => Effect.Effect<string | null>;
     readonly listBranches: (repoPath: string) => Effect.Effect<ReadonlyArray<GitBranchInfo>>;
-    readonly createWorktree: (input: {
-      readonly repoPath: string;
-      readonly baseBranch: string;
-      readonly titleHint: string;
-      readonly threadId: string;
-    }) => Effect.Effect<CreatedWorktree, GitServiceError>;
-    readonly removeWorktree: (repoPath: string, worktreePath: string) => Effect.Effect<void>;
     readonly status: (cwd: string, known: KnownForgeHosts) => Effect.Effect<GitStatus>;
     readonly commit: (cwd: string, input: GitCommitInput) => Effect.Effect<string, GitServiceError>;
     readonly push: (cwd: string) => Effect.Effect<string, GitServiceError>;
@@ -84,6 +62,14 @@ export class GitService extends Context.Service<
 >()("scuttle/server/GitService") {}
 
 const make = Effect.sync(() => {
+  const currentBranch = Effect.fn("GitService.currentBranch")(function* (cwd: string) {
+    const result = yield* runGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+    const ref = result.stdout.trim();
+    const prefix = "refs/heads/";
+
+    return result.exitCode === 0 && ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
+  });
+
   const inspectRepo = Effect.fn("GitService.inspectRepo")(function* (dirPath: string) {
     const resolved = NodePath.resolve(dirPath);
     const rootRes = yield* runGit(resolved, ["rev-parse", "--show-toplevel"]);
@@ -96,15 +82,14 @@ const make = Effect.sync(() => {
       };
     }
     const rootPath = rootRes.stdout.trim() || resolved;
-    const headRes = yield* runGit(rootPath, ["symbolic-ref", "--short", "HEAD"]);
-    const currentBranch = headRes.exitCode === 0 ? headRes.stdout.trim() || "main" : "main";
+    const checkoutBranch = (yield* currentBranch(rootPath)) ?? "main";
 
     const originHead = yield* runGit(rootPath, [
       "symbolic-ref",
       "--short",
       "refs/remotes/origin/HEAD",
     ]);
-    let defaultBranch = currentBranch;
+    let defaultBranch = checkoutBranch;
     if (originHead.exitCode === 0) {
       const ref = originHead.stdout.trim();
       const slash = ref.indexOf("/");
@@ -125,7 +110,7 @@ const make = Effect.sync(() => {
       isGitRepo: true,
       rootPath,
       defaultBranch,
-      currentBranch,
+      currentBranch: checkoutBranch,
     };
   });
 
@@ -181,66 +166,6 @@ const make = Effect.sync(() => {
       return a.name.localeCompare(b.name);
     });
     return branches;
-  });
-
-  const createWorktree = Effect.fn("GitService.createWorktree")(function* (input: {
-    readonly repoPath: string;
-    readonly baseBranch: string;
-    readonly titleHint: string;
-    readonly threadId: string;
-  }) {
-    const inspection = yield* inspectRepo(input.repoPath);
-    if (!inspection.isGitRepo) {
-      return yield* new GitServiceError({
-        operation: "createWorktree",
-        detail: `${input.repoPath} is not a Git repository.`,
-      });
-    }
-
-    const hasCommit = yield* runGit(inspection.rootPath, ["rev-parse", "--verify", "HEAD"]);
-    if (hasCommit.exitCode !== 0) {
-      return yield* new GitServiceError({
-        operation: "createWorktree",
-        detail: "Repository has no commits yet. Make an initial commit or run locally.",
-      });
-    }
-
-    const repoName = sanitizeSlug(NodePath.basename(inspection.rootPath));
-    const slug = sanitizeSlug(input.titleHint);
-    const shortId = input.threadId.slice(0, 6).toLowerCase();
-    const branch = `scuttle/${slug}-${shortId}`;
-    const worktreesRoot = NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees", repoName);
-    NodeFS.mkdirSync(worktreesRoot, { recursive: true });
-    const worktreePath = NodePath.join(worktreesRoot, `${slug}-${shortId}`);
-
-    const baseCheck = yield* runGit(inspection.rootPath, [
-      "rev-parse",
-      "--verify",
-      input.baseBranch,
-    ]);
-    const baseRef = baseCheck.exitCode === 0 ? input.baseBranch : "HEAD";
-
-    const addRes = yield* runGit(
-      inspection.rootPath,
-      ["worktree", "add", "-b", branch, worktreePath, baseRef],
-      LONG_TIMEOUT_MS,
-    );
-    if (addRes.exitCode !== 0) {
-      return yield* new GitServiceError({
-        operation: "createWorktree",
-        detail: addRes.stderr.trim() || addRes.stdout.trim() || "git worktree add failed",
-      });
-    }
-
-    return { worktreePath, branch };
-  });
-
-  const removeWorktree = Effect.fn("GitService.removeWorktree")(function* (
-    repoPath: string,
-    worktreePath: string,
-  ) {
-    yield* runGit(repoPath, ["worktree", "remove", "--force", worktreePath], LONG_TIMEOUT_MS);
-    yield* runGit(repoPath, ["worktree", "prune"]);
   });
 
   const requireRoot = Effect.fn("GitService.requireRoot")(function* (
@@ -398,9 +323,8 @@ const make = Effect.sync(() => {
 
   return GitService.of({
     inspectRepo,
+    currentBranch,
     listBranches,
-    createWorktree,
-    removeWorktree,
     status,
     commit,
     push,

@@ -118,28 +118,22 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
 export const parseModelSelection = (raw: string, fallback: ModelSelection): ModelSelection => {
   const parsed = safeJsonParse(raw);
   if (!isRecord(parsed)) return fallback;
-  const { providerId, providerKind, model, effort } = parsed;
+  const { providerId, providerKind, model, effort, helperModels } = parsed;
   if (typeof providerId !== "string" || providerId.length === 0 || typeof model !== "string") {
     return fallback;
   }
   const kind =
     typeof providerKind === "string" ? lookupEnum(PROVIDER_KINDS, providerKind) : undefined;
   if (kind === undefined) return fallback;
-  if (effort !== undefined) {
-    const parsedEffort = typeof effort === "string" ? lookupEnum(EFFORT_LEVELS, effort) : undefined;
-    if (parsedEffort === undefined) return fallback;
-    return {
-      providerId: ProviderId.make(providerId),
-      providerKind: kind,
-      model,
-      effort: parsedEffort,
-    };
-  }
-  return {
+  const base = {
     providerId: ProviderId.make(providerId),
     providerKind: kind,
     model,
+    ...(helperModels === "off" ? ({ helperModels: "off" } as const) : {}),
   };
+  if (effort === undefined) return base;
+  const parsedEffort = typeof effort === "string" ? lookupEnum(EFFORT_LEVELS, effort) : undefined;
+  return parsedEffort === undefined ? fallback : { ...base, effort: parsedEffort };
 };
 
 export const parseStringArray = (raw: string): string[] => {

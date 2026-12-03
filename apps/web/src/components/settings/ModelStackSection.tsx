@@ -44,8 +44,9 @@ const sourceLabel = (
 ): string | null => {
   if (source === currentScope || source === "inherit") return null;
   if (source === "global") return "Global";
+  if (source === "astack") return "models.md";
   if (source === "project") return projectName ?? "Project";
-  return "Agent";
+  return "Bot";
 };
 
 export function ModelStackSection({
@@ -141,7 +142,7 @@ export function ModelStackSection({
           />
           {(["global", "project", "agent"] as const).map((kind) => {
             const active = scopeKind === kind;
-            const label = kind === "global" ? "Global" : kind === "project" ? "Project" : "Agent";
+            const label = kind === "global" ? "Global" : kind === "project" ? "Project" : "Bot";
             return (
               <button
                 key={kind}
@@ -174,7 +175,7 @@ export function ModelStackSection({
 
         {scopeKind === "agent" && activeAgent && (
           <Picker
-            label="Agent scope"
+            label="Bot scope"
             value={activeAgent.id}
             options={agents.map((a) => ({
               value: a.id,
@@ -211,7 +212,7 @@ export function ModelStackSection({
         <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
             ? "Add a project first to set per-project models."
-            : "Create an agent first to set per-agent models."}
+            : "Create a bot first to set per-bot models."}
         </div>
       ) : (
         <>

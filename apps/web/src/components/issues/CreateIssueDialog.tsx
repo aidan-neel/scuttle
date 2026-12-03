@@ -5,6 +5,7 @@ import {
   ChevronDown as ChevronDownIcon,
   ChevronRight as ChevronRightIcon,
   ExternalLink as ExternalLinkIcon,
+  Image as ImageIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
@@ -18,6 +19,7 @@ import type {
 import type { AgentId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { ComposerDropOverlay, ComposerUploadStatus } from "@/components/home/ComposerEmbedNode.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -26,13 +28,17 @@ import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/componen
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { IssueDescriptionEditor } from "./IssueDescriptionEditor.tsx";
+import { IssueDueDatePicker } from "./IssueDueDatePicker.tsx";
+import { ISSUE_IMAGE_TYPES } from "./issueImages.ts";
 import {
+  COMPOSER_PILL_CLASS,
   IssueAssigneePicker,
-  IssueDueDatePicker,
   IssueLabelsPicker,
   IssuePriorityPicker,
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
+import { useIssueDescription } from "./useIssueDescription.ts";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
@@ -55,10 +61,10 @@ export function CreateIssueDialog({
 }: CreateIssueDialogProps) {
   const { createIssue } = useWorkspaceActions();
   const navigate = useNavigate();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const [agentId, setAgentId] = useState<string>(defaultAgentId ?? agents[0]?.id ?? "");
   const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
   const [state, setState] = useState<AgentIssueState>(initialState);
   const [priority, setPriority] = useState<AgentIssuePriority>("normal");
   const [assignee, setAssignee] = useState<AgentIssueAssignee>(() =>
@@ -69,9 +75,10 @@ export function CreateIssueDialog({
         : { kind: "unassigned" },
   );
   const [labels, setLabels] = useState<ReadonlyArray<string>>([]);
-  const [dueDate, setDueDate] = useState("");
+  const [dueDate, setDueDate] = useState<string | null>(null);
   const [createMore, setCreateMore] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const description = useIssueDescription({ locked: submitting });
   const [error, setError] = useState<string | null>(null);
 
   const effectiveAgent =
@@ -82,18 +89,21 @@ export function CreateIssueDialog({
 
   const resetForm = (nextState: AgentIssueState) => {
     setTitle("");
-    setDescription("");
     setState(nextState);
     setPriority("normal");
     setLabels([]);
-    setDueDate("");
+    setDueDate(null);
     setError(null);
   };
 
+  const uploading = description.uploadingCount > 0;
+  const showsStatus = error !== null || uploading || description.uploadError !== null;
+
   const submitIssue = async () => {
+    if (submitting || uploading) return;
     const trimmed = title.trim();
     if (!effectiveAgent) {
-      setError("Create an agent first so issues belong to a project.");
+      setError("Create a bot first so issues belong to a project.");
       return;
     }
     if (trimmed.length === 0) {
@@ -104,21 +114,26 @@ export function CreateIssueDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const created = await createIssue(effectiveAgent.id, {
-        title: trimmed,
-        description: description.trim(),
-        state,
-        priority,
-        assignee,
-        labels: [...labels],
-        ...(dueDate.trim().length > 0 ? { dueDate: dueDate.trim() } : {}),
-        actor: "user",
-      });
+      const draft = description.read();
+      const created = await description.submitImages(draft.attachmentIds, () =>
+        createIssue(effectiveAgent.id, {
+          title: trimmed,
+          description: draft.description,
+          state,
+          priority,
+          assignee,
+          labels: [...labels],
+          ...(dueDate !== null ? { dueDate } : {}),
+          ...(draft.attachmentIds.length > 0 ? { attachmentIds: draft.attachmentIds } : {}),
+          actor: "user",
+        }),
+      );
+      description.clear();
+      description.clearUploadError();
       if (createMore) {
         setTitle("");
-        setDescription("");
         setLabels([]);
-        setDueDate("");
+        setDueDate(null);
         setError(null);
         requestAnimationFrame(() => titleInputRef.current?.focus());
       } else {
@@ -138,7 +153,7 @@ export function CreateIssueDialog({
     void submitIssue();
   };
 
-  const handleComposerKeyDown = (event: KeyboardEvent) => {
+  const handleTitleKeyDown = (event: KeyboardEvent) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
       void submitIssue();
@@ -157,7 +172,7 @@ export function CreateIssueDialog({
 
   const openAgentWorkspace = (target: Agent) => {
     onOpenChange(false);
-    void navigate({ to: "/agents/$agentId", params: { agentId: target.id } });
+    void navigate({ to: "/bots/$agentId", params: { agentId: target.id } });
   };
 
   return (
@@ -167,10 +182,14 @@ export function CreateIssueDialog({
         if (next) setState(initialState);
         onOpenChange(next);
       }}
-      className="top-[12vh] w-[min(43rem,calc(100vw-2rem))]"
+      className="top-[12vh] max-h-[calc(88dvh-0.75rem)] w-[min(43rem,calc(100vw-2rem))]"
     >
-      <form onSubmit={handleSubmit} className="flex flex-col">
-        <header className="flex items-center justify-between gap-3 px-6 pt-5 pb-3">
+      <form
+        onSubmit={handleSubmit}
+        {...description.dropHandlers}
+        className="relative flex min-h-0 flex-col"
+      >
+        <header className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-3">
           <div className="flex min-w-0 items-center gap-2">
             {effectiveAgent ? (
               <Menu.Root>
@@ -183,7 +202,7 @@ export function CreateIssueDialog({
                   <span className="max-w-44 truncate">{effectiveAgent.name}</span>
                   <Icon icon={ChevronDownIcon} className="size-[0.8125rem] text-fg-faint" />
                 </Menu.Trigger>
-                <MenuPopup label="Agent workspace" align="start" className="min-w-56">
+                <MenuPopup label="Bot workspace" align="start" className="min-w-56">
                   <MenuGroup label="Workspace">
                     {agents.map((agent) => {
                       const active = agent.id === effectiveAgent.id;
@@ -216,7 +235,7 @@ export function CreateIssueDialog({
                 </MenuPopup>
               </Menu.Root>
             ) : (
-              <span className="text-label text-fg-muted">No agent</span>
+              <span className="text-label text-fg-muted">No bot</span>
             )}
             <Icon icon={ChevronRightIcon} className="size-[0.9375rem] shrink-0 text-fg-faint" />
             <Dialog.Title className="font-display text-label font-medium text-fg">
@@ -241,7 +260,7 @@ export function CreateIssueDialog({
           </Dialog.Close>
         </header>
 
-        <div className="flex flex-col px-6 pt-2 pb-5">
+        <div className="flex min-h-0 flex-col overflow-y-auto px-6 pt-2 pb-5">
           <input
             ref={titleInputRef}
             type="text"
@@ -251,18 +270,11 @@ export function CreateIssueDialog({
               setTitle(e.target.value);
               if (error !== null) setError(null);
             }}
-            onKeyDown={handleComposerKeyDown}
+            onKeyDown={handleTitleKeyDown}
             placeholder="Issue title"
             className="w-full bg-transparent font-display text-[1.25rem] leading-snug font-medium tracking-[-0.015em] text-fg outline-none placeholder:text-fg-faint"
           />
-          <textarea
-            rows={4}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            onKeyDown={handleComposerKeyDown}
-            placeholder="Add description…"
-            className="mt-2.5 min-h-28 w-full resize-none bg-transparent text-body leading-[1.6] text-fg-secondary outline-none placeholder:text-fg-faint"
-          />
+          <IssueDescriptionEditor controller={description} onSubmit={() => void submitIssue()} />
 
           {labels.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -289,15 +301,48 @@ export function CreateIssueDialog({
             <IssueStatePicker value={state} onChange={setState} />
             <IssuePriorityPicker value={priority} onChange={setPriority} />
             <IssueAssigneePicker assignee={assignee} agents={agents} onChange={setAssignee} />
-            <IssueDueDatePicker value={dueDate} onChange={setDueDate} />
+            <IssueDueDatePicker
+              value={dueDate}
+              onChange={setDueDate}
+              className={COMPOSER_PILL_CLASS}
+            />
             <IssueLabelsPicker labels={labels} onChange={setLabels} />
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => fileInputRef.current?.click()}
+              className={cn(COMPOSER_PILL_CLASS, "text-fg-muted")}
+            >
+              <Icon icon={ImageIcon} className="size-[0.9375rem] text-fg-muted" />
+              <span>Images</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ISSUE_IMAGE_TYPES}
+              aria-label="Attach images"
+              className="hidden"
+              onChange={(event) => void description.onFilesPicked(event)}
+            />
           </div>
         </div>
 
-        <footer className="flex h-14 shrink-0 items-center gap-3.5 border-t border-dialog-line px-6">
-          <div className="min-w-0 flex-1">
+        <footer className="flex min-h-14 shrink-0 flex-wrap items-center justify-end gap-x-3.5 gap-y-2 border-t border-dialog-line px-4 py-2 sm:px-6">
+          <div
+            className={cn("min-w-0 grow basis-full sm:basis-0", !showsStatus && "max-sm:hidden")}
+          >
             {error ? (
               <DialogAlert message={error} />
+            ) : uploading || description.uploadError !== null ? (
+              <div className="-mx-2">
+                <ComposerUploadStatus
+                  uploadingCount={description.uploadingCount}
+                  uploadError={description.uploadError}
+                  onDismissError={description.clearUploadError}
+                  messageClassName="sm:truncate"
+                />
+              </div>
             ) : (
               <span className="text-meta text-fg-faint">
                 {IS_MAC ? "⌘↵ to create" : "Ctrl+Enter to create"}
@@ -312,11 +357,16 @@ export function CreateIssueDialog({
             type="submit"
             variant="primary"
             size="dialog"
-            disabled={submitting || agents.length === 0 || title.trim().length === 0}
+            disabled={submitting || uploading || agents.length === 0 || title.trim().length === 0}
           >
             {submitting ? "Creating…" : "Create issue"}
           </Button>
         </footer>
+        <ComposerDropOverlay
+          active={description.dragging}
+          accepts="PNG, JPEG, GIF, or WebP images"
+          className="rounded-dialog bg-dialog"
+        />
       </form>
     </DialogShell>
   );

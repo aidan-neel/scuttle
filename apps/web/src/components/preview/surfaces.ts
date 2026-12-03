@@ -15,7 +15,6 @@ export interface SurfaceMeta {
 }
 
 export const surfaceList = (forge: GitRepoStatus["forge"] | null): ReadonlyArray<SurfaceMeta> => [
-  { id: "browser", label: "Browser", icon: GlobeIcon, shortcut: SURFACE_KEYS.browser },
   { id: "changes", label: "Changes", icon: GitCommitIcon, shortcut: SURFACE_KEYS.changes },
   {
     id: "requests",
@@ -23,4 +22,5 @@ export const surfaceList = (forge: GitRepoStatus["forge"] | null): ReadonlyArray
     icon: GitPullRequestIcon,
     shortcut: SURFACE_KEYS.requests,
   },
+  { id: "browser", label: "Browser", icon: GlobeIcon, shortcut: SURFACE_KEYS.browser },
 ];

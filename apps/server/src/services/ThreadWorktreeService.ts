@@ -1,0 +1,135 @@
+import * as NodeFS from "node:fs";
+import type {
+  ThreadWorktreeStatus,
+  WorktreeHandoffInput,
+  WorktreeHandoffResult,
+} from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as ProjectService from "./ProjectService.ts";
+import * as ThreadService from "./ThreadService.ts";
+import { readThreadById } from "./threadStore.ts";
+import { canonicalPath, describeSetupFailure } from "./worktree/gitWorktree.ts";
+import * as WorktreeService from "./WorktreeService.ts";
+
+const { WorktreeServiceError } = WorktreeService;
+
+export class ThreadWorktreeService extends Context.Service<
+  ThreadWorktreeService,
+  {
+    readonly status: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ThreadWorktreeStatus, WorktreeService.WorktreeServiceError>;
+    readonly handoff: (
+      threadId: ThreadId,
+      input: WorktreeHandoffInput,
+    ) => Effect.Effect<WorktreeHandoffResult, WorktreeService.WorktreeServiceError>;
+  }
+>()("scuttle/server/ThreadWorktreeService") {}
+
+const make = Effect.gen(function* () {
+  const { db } = yield* Sqlite.SqliteDatabase;
+  const projects = yield* ProjectService.ProjectService;
+  const threads = yield* ThreadService.ThreadService;
+  const worktrees = yield* WorktreeService.WorktreeService;
+
+  const requireThreadAndProject = Effect.fn("ThreadWorktreeService.requireThreadAndProject")(
+    function* (threadId: ThreadId) {
+      const thread = readThreadById(db, threadId);
+      if (thread === null) {
+        return yield* new WorktreeServiceError({
+          reason: "not-found",
+          detail: `Thread "${threadId}" was not found.`,
+        });
+      }
+      const project = yield* projects
+        .get(thread.projectId)
+        .pipe(
+          Effect.mapError(
+            (err) => new WorktreeServiceError({ reason: "not-found", detail: err.message }),
+          ),
+        );
+      return { thread, project };
+    },
+  );
+
+  const status = Effect.fn("ThreadWorktreeService.status")(function* (threadId: ThreadId) {
+    const { thread, project } = yield* requireThreadAndProject(threadId);
+    const settings = yield* worktrees.getSettings();
+    const path =
+      thread.runtime === "worktree" &&
+      thread.worktreePath !== undefined &&
+      NodeFS.existsSync(thread.worktreePath)
+        ? thread.worktreePath
+        : null;
+    const changed = yield* worktrees.changedFiles(path ?? thread.cwd);
+    return {
+      attached: path !== null,
+      path,
+      branch: thread.branch,
+      projectRoot: project.path,
+      startFromOriginDefault: settings.startFromOrigin,
+      dirty: changed.length > 0,
+      changedFileCount: changed.length,
+      changedFiles: changed.slice(0, 20),
+      cwd: thread.cwd,
+      movesAtNextTurn: path !== null && canonicalPath(thread.cwd) !== canonicalPath(path),
+    };
+  });
+
+  const handoff = Effect.fn("ThreadWorktreeService.handoff")(function* (
+    threadId: ThreadId,
+    input: WorktreeHandoffInput,
+  ) {
+    const { thread, project } = yield* requireThreadAndProject(threadId);
+    if (thread.runtime === "worktree") {
+      return yield* new WorktreeServiceError({
+        reason: "conflict",
+        detail: `Thread is already in worktree ${thread.worktreePath ?? thread.cwd}.`,
+      });
+    }
+    const carryChanges = input.baseRef === undefined && input.startFromOrigin !== true;
+    const created = yield* worktrees.provision({
+      project,
+      baseBranch: thread.branch || project.defaultBranch,
+      titleHint: thread.title,
+      threadId: thread.id,
+      branch: input.branch,
+      baseRef: input.baseRef,
+      startFromOrigin: input.startFromOrigin,
+      carryChanges,
+      runSetupScript: input.runSetupScript !== false,
+    });
+    const moved = yield* threads
+      .update(thread.id, { runtime: "worktree", worktreePath: created.worktreePath })
+      .pipe(
+        Effect.mapError(
+          (err) =>
+            new WorktreeServiceError({
+              reason: "conflict",
+              detail: `Created worktree ${created.worktreePath}, but the thread could not move into it: ${err.message}`,
+            }),
+        ),
+      );
+    const setupFailure = created.setup ? describeSetupFailure(created.setup) : null;
+    return {
+      thread: moved,
+      worktreePath: created.worktreePath,
+      branch: created.branch,
+      startedFromOrigin: created.startedFromOrigin,
+      carriedChanges: created.carriedChanges,
+      movesAtNextTurn: moved.cwd !== created.worktreePath,
+      ...(created.setup !== undefined ? { setup: created.setup } : {}),
+      ...(setupFailure !== null
+        ? { warnings: [{ code: "setup_failed" as const, message: setupFailure }] }
+        : {}),
+    };
+  });
+
+  return ThreadWorktreeService.of({ status, handoff });
+});
+
+export const layer = Layer.effect(ThreadWorktreeService, make);

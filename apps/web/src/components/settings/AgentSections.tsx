@@ -9,8 +9,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
+import { ProjectSetupDialog } from "./ProjectSetupDialog.tsx";
 import { ProjectsListSkeleton } from "./SettingsSkeletons.tsx";
 
 export function ProjectsSection() {
@@ -18,7 +20,10 @@ export function ProjectsSection() {
   const { loading, projects, modelTiers, deleteProject } = useWorkspace();
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
+  const [setupId, setSetupId] = useState<string | null>(null);
+  const setupProject = projects.find((project) => project.id === setupId) ?? null;
   const isInitialLoading = loading && projects.length === 0;
+  const showSkeleton = useSlowLoading(isInitialLoading);
   return (
     <>
       <SettingsGroup
@@ -34,10 +39,10 @@ export function ProjectsSection() {
           </Button>
         }
       >
-        <Skeleton loading={isInitialLoading} id="settings-projects" label="Loading projects">
-          {isInitialLoading ? (
+        <Skeleton loading={showSkeleton} id="settings-projects" label="Loading projects">
+          {showSkeleton ? (
             <ProjectsListSkeleton />
-          ) : projects.length === 0 ? (
+          ) : isInitialLoading ? null : projects.length === 0 ? (
             <div className="px-4 py-6 text-label text-fg-muted">No projects yet.</div>
           ) : (
             <div className="divide-y divide-line">
@@ -51,6 +56,11 @@ export function ProjectsSection() {
                         <span className="truncate text-body font-medium text-fg">
                           {project.name}
                         </span>
+                        {project.threadCode !== undefined && (
+                          <span className="shrink-0 font-mono text-meta text-fg-faint">
+                            {project.threadCode}
+                          </span>
+                        )}
                         {project.isGitRepo && (
                           <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 font-mono text-meta text-fg-muted">
                             {project.defaultBranch}
@@ -62,6 +72,14 @@ export function ProjectsSection() {
                         {age.length > 0 && ` · active ${age === "now" ? "just now" : `${age} ago`}`}
                       </div>
                     </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSetupId(project.id)}
+                      className="text-meta text-fg-muted"
+                    >
+                      Setup
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -95,6 +113,10 @@ export function ProjectsSection() {
         </Skeleton>
       </SettingsGroup>
       <AddProjectDialog open={addOpen} onOpenChange={setAddOpen} />
+      <ProjectSetupDialog
+        project={setupProject}
+        onOpenChange={(next) => !next && setSetupId(null)}
+      />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}

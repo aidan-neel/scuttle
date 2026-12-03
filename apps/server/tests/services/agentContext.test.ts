@@ -9,6 +9,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
+import { passingProbe } from "../support/completionProbes.ts";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
@@ -82,7 +83,12 @@ describe("agentContext & check-in scheduler", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, {
+        wakeupDebounceMs: 60_000,
+        completionProbe: passingProbe,
+      }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -118,11 +124,23 @@ describe("agentContext & check-in scheduler", () => {
             ),
           );
 
+          expect((yield* agents.list()).find((a) => a.id === agent.id)?.lastSummary).toBe(
+            "Acknowledged.",
+          );
           expect(recordedPrompts[0]!.prompt).toContain("<scuttle_agent_context>");
           expect(recordedPrompts[0]!.prompt).toContain("First turn");
           expect(recordedPrompts[0]!.prompt).toContain("/memories?q=");
           expect(recordedPrompts[0]!.prompt).not.toContain("Purpose:");
           expect(recordedPrompts[0]!.prompt).toContain("one final, permanent message");
+          expect(recordedPrompts[0]!.prompt).toContain("status line during a long tool call");
+          expect(recordedPrompts[0]!.prompt).toContain("Stay conversational and proportional.");
+          expect(recordedPrompts[0]!.prompt).toContain("Delegate fast, then stop and yield.");
+          expect(recordedPrompts[0]!.prompt).toContain("Write short, airy paragraphs");
+          expect(recordedPrompts[0]!.prompt).not.toContain("scuttle_task_wait");
+          expect(recordedPrompts[0]!.prompt).toContain("Converse First, Then Delegate and Yield");
+          expect(recordedPrompts[0]!.prompt).toContain(
+            "returned directly to the waiting worker so it can proceed.",
+          );
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,
           ).toBe(1);
@@ -189,7 +207,7 @@ describe("agentContext & check-in scheduler", () => {
           });
           expect(deltaOnlyWrapped.prompt).not.toContain("<scuttle_agent_context>");
           expect(deltaOnlyWrapped.prompt).toContain("<scuttle_agent_delta");
-          expect(deltaOnlyWrapped.pendingAccessedMemoryIds).toEqual([]);
+          expect(deltaOnlyWrapped.pendingEffects.memoryIds).toEqual([]);
 
           yield* agents.sendTurn(agent.id, { prompt: "Fourth turn after delegation" });
           yield* Effect.promise(() =>
@@ -209,7 +227,10 @@ describe("agentContext & check-in scheduler", () => {
           expect(fourthPrompt).not.toContain("<scuttle_agent_context>");
           expect(fourthPrompt).toContain("<scuttle_agent_delta");
           expect(fourthPrompt).toContain("Audit cache");
-          expect(fourthPrompt).toContain(`[Audit cache](scuttle-thread://${del.childThreadId})`);
+          expect(del.key).toMatch(/^[A-Z0-9]{2,4}-\d+$/);
+          expect(fourthPrompt).toContain(
+            `[${del.key}](scuttle-thread://${del.childThreadId}) Audit cache`,
+          );
           expect(fourthPrompt).toContain("[#99](https://github.com/acme/repo/pull/99)");
           expect(
             listMemories(db, agent.id, 10).find((m) => m.id === pinnedMemory.id)?.hitCount,

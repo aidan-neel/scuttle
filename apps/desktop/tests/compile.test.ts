@@ -1,9 +1,13 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import {
   DESKTOP_CHANNEL_META,
   getExpectedBundleFolderName,
   parseDesktopCompileArgs,
 } from "../../../scripts/desktop-compile-args.ts";
+import { type RunCommand, stageDesktopWebDist } from "../../../scripts/desktop-payload.ts";
 import type { WindowControlsHost } from "../src/bun/windowControls.ts";
 
 interface ListenerMap {
@@ -201,6 +205,83 @@ describe("desktop compile CLI arguments", () => {
     expect(getExpectedBundleFolderName("Scuttle", "stable", "win")).toBe("Scuttle");
     expect(getExpectedBundleFolderName("Scuttle", "stable", "macos")).toBe("Scuttle.app");
     expect(DESKTOP_CHANNEL_META.dev.identifier).toBe("dev.scuttle.app.dev");
+  });
+});
+
+describe("desktop web build isolation", () => {
+  const tempDirs: string[] = [];
+  const sharedDist = NodePath.resolve(import.meta.dir, "../../web/dist");
+
+  afterEach(() => {
+    for (const dir of tempDirs.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
+  });
+
+  const makeStage = () => {
+    const stage = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-stage-test-"));
+    tempDirs.push(stage);
+    const webDist = NodePath.join(stage, "web-dist");
+    NodeFS.mkdirSync(webDist);
+    NodeFS.writeFileSync(NodePath.join(webDist, "stale.js"), "old build");
+    return webDist;
+  };
+
+  const fakeVite = (outDirs: string[], files: Readonly<Record<string, string>>): RunCommand => {
+    return async (cmd) => {
+      const outDir = cmd[cmd.indexOf("--outDir") + 1]!;
+      outDirs.push(outDir);
+      for (const [name, content] of Object.entries(files)) {
+        NodeFS.writeFileSync(NodePath.join(outDir, name), content);
+      }
+    };
+  };
+
+  it("builds into a private temp dir instead of the shared apps/web/dist", async () => {
+    const outDirs: string[] = [];
+    const commands: Array<readonly string[]> = [];
+    const vite = fakeVite(outDirs, { "index.html": "<html>" });
+    const run: RunCommand = (cmd, options) => {
+      commands.push(cmd);
+      return vite(cmd, options);
+    };
+    await stageDesktopWebDist(makeStage(), run);
+    await stageDesktopWebDist(makeStage(), run);
+
+    expect(commands[0]).toContain("--emptyOutDir");
+    expect(outDirs.every((dir) => dir.startsWith(NodeOS.tmpdir()))).toBe(true);
+    expect(outDirs).not.toContain(sharedDist);
+    expect(new Set(outDirs).size).toBe(2);
+  });
+
+  it("replaces the staged web-dist with only the files of this build and removes the temp dir", async () => {
+    const outDirs: string[] = [];
+    const stageWebDist = makeStage();
+    await stageDesktopWebDist(
+      stageWebDist,
+      fakeVite(outDirs, { "index.html": "<html>", "latin-700-DgxvlVwS.css": "@font-face{}" }),
+    );
+    expect(NodeFS.readdirSync(stageWebDist).toSorted()).toEqual([
+      "index.html",
+      "latin-700-DgxvlVwS.css",
+    ]);
+    expect(NodeFS.existsSync(outDirs[0]!)).toBe(false);
+  });
+
+  it("keeps the staged web-dist and removes the temp dir when the build fails", async () => {
+    const outDirs: string[] = [];
+    const stageWebDist = makeStage();
+    const failing: RunCommand = async (cmd) => {
+      outDirs.push(cmd[cmd.indexOf("--outDir") + 1]!);
+      throw new Error("vite exploded");
+    };
+    await expect(stageDesktopWebDist(stageWebDist, failing)).rejects.toThrow("vite exploded");
+    expect(NodeFS.existsSync(outDirs[0]!)).toBe(false);
+    expect(NodeFS.readdirSync(stageWebDist)).toEqual(["stale.js"]);
+  });
+
+  it("rejects a build that writes no index.html", async () => {
+    await expect(stageDesktopWebDist(makeStage(), fakeVite([], {}))).rejects.toThrow(
+      /without writing .*index\.html/,
+    );
   });
 });
 

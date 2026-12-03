@@ -1,8 +1,13 @@
-import type { GitBranchInfo, InteractionMode, ThreadRuntime } from "@scuttle/contracts";
+import type { GitBranchInfo, InteractionMode } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
+import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
+import {
+  NewThreadCheckoutControls,
+  useNewThreadCheckout,
+} from "@/components/home/NewThreadCheckout.tsx";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { easeOut } from "@/lib/motion.ts";
@@ -30,7 +35,6 @@ function HomePage() {
     useWorkspaceActions();
 
   const ditherBackground = useDitherBackground();
-  const [runtime, setRuntime] = useState<ThreadRuntime>("local");
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
   const [branch, setBranch] = useState<string>("main");
   const [addProjectOpen, setAddProjectOpen] = useState(false);
@@ -43,9 +47,14 @@ function HomePage() {
   };
 
   const activeProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
+  const checkout = useNewThreadCheckout(activeProject);
 
   useEffect(() => {
     if (!activeProject) return;
+    if (!activeProject.isGitRepo) {
+      setBranch(activeProject.defaultBranch);
+      return;
+    }
     let cancelled = false;
     void loadBranches(activeProject.id, { force: true })
       .then((list) => {
@@ -81,18 +90,19 @@ function HomePage() {
     ? branch
     : (branches[0]?.name ?? "main");
 
-  const handleSubmit = async (payload: ComposerSubmitPayload) => {
+  const handleSubmit = async (
+    payload: ComposerSubmitPayload,
+  ): Promise<ComposerSubmitOutcome | void> => {
     if (!activeProject) {
       openAddProject();
-      return;
+      return { kind: "failed" };
     }
     setSubmitError(null);
     try {
       const detail = await createThread({
         projectId: activeProject.id,
         prompt: payload.prompt,
-        runtime,
-        branch: effectiveBranch,
+        ...checkout.fields(effectiveBranch),
         modelSelection: payload.modelSelection,
         runtimeMode: "auto",
         interactionMode,
@@ -101,6 +111,7 @@ function HomePage() {
       await navigate({ to: "/threads/$threadId", params: { threadId: detail.thread.id } });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Failed to start thread.");
+      return { kind: "failed" };
     }
   };
 
@@ -141,6 +152,7 @@ function HomePage() {
           </div>
         )}
         <Composer
+          draftKey="home"
           providers={providers}
           modelSelection={defaultModelSelection}
           onModelSelectionChange={setDefaultModelSelection}
@@ -155,10 +167,16 @@ function HomePage() {
             onAddProject: openAddProject,
           }}
           status={{
-            runtime,
-            branches,
-            onRuntimeChange: setRuntime,
-            ...(activeProject ? { branch: effectiveBranch, onBranchChange: setBranch } : {}),
+            runtime: checkout.fields(effectiveBranch).runtime,
+            ...(activeProject?.isGitRepo === false ? { gitRepo: false } : {}),
+            locationSlot: activeProject ? (
+              <NewThreadCheckoutControls
+                checkout={checkout}
+                branches={branches}
+                branch={effectiveBranch}
+                onBranchChange={setBranch}
+              />
+            ) : undefined,
           }}
           filesRoot={activeProject?.path}
         />

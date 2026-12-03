@@ -4,11 +4,11 @@ import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalCard } from "../../../src/components/thread/ApprovalCard.tsx";
+import { QuestionPromptPanel } from "../../../src/components/thread/QuestionPromptPanel.tsx";
 import {
-  QuestionPromptPanel,
   questionKeyAction,
   type QuestionKeyInput,
-} from "../../../src/components/thread/QuestionPromptPanel.tsx";
+} from "../../../src/components/thread/QuestionWizard.tsx";
 import {
   buildRespondInput,
   buildSubmissionAnswers,

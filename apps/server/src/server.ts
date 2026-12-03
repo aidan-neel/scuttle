@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as ServerConfig from "./config.ts";
+import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
 import { type McpSessionRegistry, makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "./mcp/ScuttleMcpServer.ts";
@@ -18,10 +19,12 @@ import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
+import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
 import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
+export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import * as PreviewService from "./services/PreviewService.ts";
 import * as ProjectService from "./services/ProjectService.ts";
@@ -30,9 +33,11 @@ import * as PrWatchService from "./services/PrWatchService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
 import * as UpdateService from "./services/UpdateService.ts";
 import * as UsageService from "./services/UsageService.ts";
+import * as WorktreeService from "./services/WorktreeService.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
@@ -50,12 +55,14 @@ export const makeAppLayer = (
   forgeOptions: GitForgeService.GitForgeOptions = GitForgeService.readGitForgeOptions(process.env),
   agentOptions?: Pick<
     AgentService.AgentServiceOptions,
-    "askParentTimeoutMs" | "enableCheckInScheduler"
+    "askParentTimeoutMs" | "enableCheckInScheduler" | "wakeupDebounceMs" | "completionProbe"
   >,
   mcpRegistry?: McpSessionRegistry,
   platformOptions?: {
     readonly browserEngine?: CdpBrowserEngine;
     readonly enablePrWatchPolling?: boolean;
+    readonly enableGithubIssueSync?: boolean;
+    readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
   },
@@ -86,6 +93,7 @@ export const makeAppLayer = (
   const skillLayer = SkillService.layer.pipe(Layer.provide(configLayer));
   const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
   const modelTierLayer = ModelTierService.layer.pipe(
+    Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
   );
@@ -100,7 +108,13 @@ export const makeAppLayer = (
     Layer.provide(gitLayer),
     Layer.provide(eventBusLayer),
   );
+  const worktreeLayer = WorktreeService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(projectLayer),
+  );
   const threadLayer = ThreadService.layer.pipe(
+    Layer.provide(worktreeLayer),
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
     Layer.provide(eventBusLayer),
@@ -108,7 +122,14 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(providerLayer),
     Layer.provide(checkpointLayer),
+    Layer.provide(attachmentLayer),
     Layer.provide(modelPerformanceLayer),
+  );
+  const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(
+    Layer.provide(sqliteLayer),
+    Layer.provide(projectLayer),
+    Layer.provide(threadLayer),
+    Layer.provide(worktreeLayer),
   );
   const gitForgeLayer = GitForgeService.layer(forgeOptions).pipe(
     Layer.provide(sqliteLayer),
@@ -144,6 +165,12 @@ export const makeAppLayer = (
     Layer.provide(projectLayer),
     Layer.provide(gitLayer),
   );
+  const githubIssueSyncLayer = GithubIssueSyncService.layer({
+    runner: forgeOptions.runner,
+    fetch: forgeOptions.fetch,
+    enablePolling: platformOptions?.enableGithubIssueSync ?? false,
+    ...platformOptions?.githubIssueSyncOptions,
+  }).pipe(Layer.provide(sqliteLayer), Layer.provide(eventBusLayer));
   const scheduleLayer = ScheduledTaskService.layer({
     enableScheduler: platformOptions?.enableTaskScheduler ?? false,
   }).pipe(
@@ -189,10 +216,13 @@ export const makeAppLayer = (
     providerLayer,
     projectLayer,
     threadLayer,
+    worktreeLayer,
+    threadWorktreeLayer,
     gitForgeLayer,
     agentLayer,
     previewLayer,
     prWatchLayer,
+    githubIssueSyncLayer,
     scheduleLayer,
     designLayer,
     externalMcpLayer,
@@ -200,105 +230,6 @@ export const makeAppLayer = (
     speechModelStoreLayer,
     speechLayer,
   );
-};
-
-const GZIP_THRESHOLD_BYTES = 4096;
-
-const appendVaryHeader = (headers: Headers, token: string): void => {
-  const existing = headers.get("Vary");
-  if (!existing) {
-    headers.set("Vary", token);
-    return;
-  }
-  const needle = token.toLowerCase();
-  if (!existing.split(",").some((part) => part.trim().toLowerCase() === needle)) {
-    headers.set("Vary", `${existing}, ${token}`);
-  }
-};
-
-const isAllowedLocalOrigin = (origin: string | null): origin is string => {
-  if (origin === null) return false;
-  return (
-    origin.startsWith("views://") ||
-    origin.startsWith("http://127.0.0.1:") ||
-    origin.startsWith("http://localhost:")
-  );
-};
-
-const withCors = (response: Response, origin: string | null): Response => {
-  if (!isAllowedLocalOrigin(origin)) {
-    return response;
-  }
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", origin);
-  appendVaryHeader(headers, "Origin");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-};
-
-const isLoopbackHost = (hostname: string): boolean =>
-  hostname === "127.0.0.1" ||
-  hostname === "localhost" ||
-  hostname === "::1" ||
-  hostname === "[::1]";
-
-const acceptsGzip = (header: string | null): boolean => {
-  if (!header) return false;
-  for (const rawPart of header.split(",")) {
-    const [encodingPart, ...params] = rawPart.trim().toLowerCase().split(";");
-    if (encodingPart?.trim() !== "gzip") continue;
-    for (const param of params) {
-      const match = /^q\s*=\s*(.+)$/.exec(param.trim());
-      if (match !== null) {
-        const q = Number(match[1]);
-        return Number.isFinite(q) && q > 0;
-      }
-    }
-    return true;
-  }
-  return false;
-};
-
-const maybeCompressJsonResponse = async (
-  request: Request,
-  url: URL,
-  response: Response,
-): Promise<Response> => {
-  if (
-    isLoopbackHost(url.hostname) ||
-    response.status !== 200 ||
-    response.headers.has("Content-Encoding")
-  ) {
-    return response;
-  }
-  const contentType = response.headers.get("content-type");
-  if (!contentType || !contentType.toLowerCase().includes("application/json")) {
-    return response;
-  }
-  if (!acceptsGzip(request.headers.get("accept-encoding"))) {
-    return response;
-  }
-  const raw = new Uint8Array(await response.arrayBuffer());
-  if (raw.byteLength <= GZIP_THRESHOLD_BYTES) {
-    return new Response(raw, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    });
-  }
-  const compressed = Bun.gzipSync(raw, { level: 1 });
-  const headers = new Headers(response.headers);
-  headers.set("Content-Encoding", "gzip");
-  headers.delete("Content-Length");
-  appendVaryHeader(headers, "Accept-Encoding");
-  return new Response(compressed, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
 };
 
 export const startScuttleServer = async (
@@ -314,6 +245,7 @@ export const startScuttleServer = async (
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
       browserEngine,
       enablePrWatchPolling: true,
+      enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
       updateOptions: {
         onWebDistUpdated: (nextDir) => {
@@ -411,6 +343,7 @@ export const startScuttleServer = async (
         if (
           upperMethod === "POST" &&
           (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(url.pathname) ||
+            /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(url.pathname) ||
             url.pathname === "/api/speech/models/download" ||
             url.pathname === "/api/speech/transcribe")
         ) {
@@ -463,6 +396,10 @@ export const startScuttleServer = async (
   const boundPort = server.port ?? config.port;
   const boundUrl = `http://${config.host}:${boundPort}`;
   config.apiBaseUrlRef.url = boundUrl;
+  // The woken turns call this server back, so it has to be listening first.
+  await runtime.runPromise(
+    Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
+  );
 
   return {
     host: config.host,

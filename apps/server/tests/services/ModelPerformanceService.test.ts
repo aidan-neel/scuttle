@@ -52,12 +52,35 @@ describe("ModelPerformanceService", () => {
     db.close();
   });
 
-  it("computes tokensPerSecond with and without firstTokenMs, applies cost fallback, and upserts by turnId", async () => {
+  it("computes tokensPerSecond over the whole turn even when the first visible token arrives last", async () => {
+    const { db, service } = makeHarness();
+    const run = await Effect.runPromise(
+      service.recordMeasuredRun({
+        providerId: "claude",
+        model: "claude-opus-5-5",
+        turnId: "turn-late-text",
+        durationMs: 11_078,
+        firstTokenMs: 10_726,
+        outputTokens: 321,
+      }),
+    );
+    expect(run.tokensPerSecond).toBe(29);
+    db.query("UPDATE model_performance_runs SET tokens_per_second = 911.9 WHERE id = ?").run(
+      run.id,
+    );
+    const healed = await Effect.runPromise(
+      service.getRunByTurnOrDelegation({ turnId: "turn-late-text" }),
+    );
+    expect(healed?.tokensPerSecond).toBe(29);
+    db.close();
+  });
+
+  it("computes tokensPerSecond, applies cost fallback, and upserts by turnId", async () => {
     const { db, service } = makeHarness();
 
     expect(computeTokensPerSecond(0, 2000)).toBe(0);
     expect(computeTokensPerSecond(500, 0)).toBe(0);
-    expect(computeTokensPerSecond(500, 1000, 1500)).toBe(500);
+    expect(computeTokensPerSecond(500, 1000)).toBe(500);
 
     const withoutTtft = await Effect.runPromise(
       service.recordMeasuredRun({
@@ -95,7 +118,7 @@ describe("ModelPerformanceService", () => {
         costUsd: 0.42,
       }),
     );
-    expect(withTtft.tokensPerSecond).toBe(101.2);
+    expect(withTtft.tokensPerSecond).toBe(84.3);
     expect(withTtft.costUsd).toBe(0.42);
 
     await Effect.runPromise(
@@ -121,7 +144,7 @@ describe("ModelPerformanceService", () => {
     );
 
     expect(upserted.id).toBe(withoutTtft.id);
-    expect(upserted.tokensPerSecond).toBe(200);
+    expect(upserted.tokensPerSecond).toBe(150);
     expect(upserted.costUsd).toBe(0.55);
     expect(upserted.category).toBe("backend");
     expect(upserted.score).toBe(9);

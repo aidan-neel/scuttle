@@ -1,34 +1,22 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import type { Database } from "bun:sqlite";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 import type * as C from "@scuttle/contracts";
 import { DesignArtboardId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as ServerConfig from "../../src/config.ts";
 import { handleDesignRoute } from "../../src/designRoutes.ts";
-import { DESIGN_MCP_TOOLS, dispatchDesignMcpTool } from "../../src/mcp/designMcpTools.ts";
+import { DESIGN_MCP_TOOLS } from "../../src/mcp/designToolDefs.ts";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
-import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { findChromiumExecutable } from "../../src/services/browser/findChromium.ts";
-import * as DesignCanvasService from "../../src/services/DesignCanvasService.ts";
 import * as htmlOps from "../../src/services/design/designHtmlOps.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
-
-const run = Effect.runPromise;
-const tempDirs: string[] = [];
-const makeTempDir = () => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-design-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  while (tempDirs.length > 0) NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
-
-type DesignSvc = DesignCanvasService.DesignCanvasService["Service"];
+import { htmlToJsx } from "../../src/services/design/designJsx.ts";
+import {
+  call,
+  type DesignSvc,
+  makeCtx,
+  run,
+  seedThread,
+  withTestLayer,
+} from "./design/designTestLayer.ts";
+import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 
 const route = (svc: DesignSvc, method: string, path: string, body?: unknown) =>
   run(
@@ -48,57 +36,6 @@ const routeJson = async <T>(svc: DesignSvc, method: string, path: string, body?:
   const res = await route(svc, method, path, body);
   return { status: res?.status, data: (await res!.json()) as T };
 };
-
-const call = <T>(
-  svc: DesignSvc,
-  ctx: McpSessionContext,
-  tool: string,
-  args: Record<string, unknown> = {},
-) => dispatchDesignMcpTool(tool, args, ctx, svc) as Promise<T>;
-
-const withTestLayer = async (
-  fn: (
-    svc: DesignSvc,
-    bus: EventBus.EventBus["Service"],
-    db: Database,
-    events: C.ServerPushEvent[],
-  ) => Promise<void>,
-) => {
-  const cfg = ServerConfig.layer({ dbPath: ":memory:", dataDir: makeTempDir() });
-  const sql = Sqlite.layer.pipe(Layer.provide(cfg));
-  const busLayer = EventBus.layer;
-  const design = DesignCanvasService.layer().pipe(
-    Layer.provide(cfg),
-    Layer.provide(sql),
-    Layer.provide(busLayer),
-  );
-  const events: C.ServerPushEvent[] = [];
-  await run(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const [bus, { db }, svc] = yield* Effect.all([
-          EventBus.EventBus,
-          Sqlite.SqliteDatabase,
-          DesignCanvasService.DesignCanvasService,
-        ]);
-        const off = bus.subscribe((e) => events.push(e));
-        try {
-          yield* Effect.promise(() => fn(svc, bus, db, events));
-        } finally {
-          off();
-        }
-      }).pipe(Effect.provide(Layer.mergeAll(cfg, sql, busLayer, design))),
-    ),
-  );
-};
-
-const makeCtx = (threadId: string, projectId: string, providerId?: string): McpSessionContext => ({
-  threadId,
-  projectId,
-  ...(providerId ? { providerId } : {}),
-  createdAt: Date.now(),
-  lastSeenAt: Date.now(),
-});
 
 const makeThread = (id: string, projectId: string, status: C.Thread["status"]): C.Thread => {
   const now = new Date().toISOString();
@@ -121,16 +58,6 @@ const makeThread = (id: string, projectId: string, status: C.Thread["status"]): 
     createdAt: now,
     updatedAt: now,
   };
-};
-
-const seedThread = (db: Database, id: string, projectId: string) => {
-  const now = new Date().toISOString();
-  db.query(
-    "INSERT OR IGNORE INTO projects (id, name, path, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-  ).run(projectId, projectId, `/tmp/${projectId}`, now, now);
-  db.query(
-    "INSERT OR IGNORE INTO threads (id, project_id, project_name, title, runtime, branch, cwd, provider_id, provider_kind, model, status_json, created_at, updated_at) VALUES (?, ?, ?, 'Design', 'local', 'main', '/tmp', 'claude', 'claude', 'sonnet', '{\"kind\":\"idle\"}', ?, ?)",
-  ).run(id, projectId, projectId, now, now);
 };
 
 const h = htmlOps;
@@ -204,7 +131,7 @@ describe("designHtmlOps", () => {
     const { html } = h.ensureNodeIds(
       '<div class="card" style="display: flex; flex-direction: column; padding: 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><img src="/a.png" alt="Logo"><span tabindex="0">Hi</span></div>',
     );
-    const tw = h.htmlToJsx(html, {
+    const tw = htmlToJsx(html, {
       format: "tailwind",
       includeNodeIds: false,
       componentName: "HeroCard",
@@ -215,7 +142,7 @@ describe("designHtmlOps", () => {
     expect(tw).toContain('<img src="/a.png" alt="Logo" />');
     expect(tw).toContain('tabIndex="0"');
     expect(tw).not.toContain("data-scuttle-node");
-    const inline = h.htmlToJsx(html, { format: "inline-styles", includeNodeIds: true });
+    const inline = htmlToJsx(html, { format: "inline-styles", includeNodeIds: true });
     expect(inline).toContain("data-scuttle-node=");
     expect(inline).toContain('"flexDirection": "column"');
     const doc = h.buildArtboardDocument(
@@ -281,12 +208,9 @@ describe("DesignCanvasService, HTTP routes, and MCP tools", () => {
       expect((await run(svc.getGuide("workflow"))).instructions).toContain(
         "scuttle_design_list_comments",
       );
-      expect((await run(svc.getGuide("unknown"))).instructions).toContain(
-        "scuttle_design_finish_working_on_nodes",
-      );
       const tree = await call(svc, ctx, "scuttle_design_get_tree_summary", { artboardId: a1.id });
       expect(Reflect.get(Object(tree), "summary")).toContain("<section>");
-      expect(DESIGN_MCP_TOOLS.length).toBe(23);
+      expect(DESIGN_MCP_TOOLS.length).toBe(24);
       const rGet = await route(svc, "GET", "/api/design/files");
       const rJsx = await route(svc, "GET", `/api/design/artboards/${a1.id}/jsx?format=tailwind`);
       const rPatch = await route(svc, "PATCH", `/api/design/artboards/${a3.id}`, {
@@ -494,6 +418,6 @@ describe("DesignCanvasService, HTTP routes, and MCP tools", () => {
         ]).toEqual([2, "28px", "rgb(37, 99, 235)", "flex", 800]);
       });
     },
-    30_000,
+    CHROMIUM_TEST_TIMEOUT_MS,
   );
 });

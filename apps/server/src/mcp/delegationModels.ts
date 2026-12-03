@@ -1,0 +1,136 @@
+import type { Database } from "bun:sqlite";
+import * as C from "@scuttle/contracts";
+import { readScopedModelTierConfigs } from "../services/ModelTierService.ts";
+import { antigravityLast } from "../services/agent/agentDelegationPolicy.ts";
+import { readAgentById } from "../services/agent/agentStore.ts";
+import { resolveRoleModel } from "../services/agent/roleModels.ts";
+import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
+import type { ModelSource } from "./delegationMcpTypes.ts";
+import type { McpSessionContext } from "./McpSessionRegistry.ts";
+import type { Seat } from "../services/agent/agentSeatOps.ts";
+import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
+
+const resolveContext = (db: Database, ctx: McpSessionContext) => {
+  const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
+  return {
+    agent: agentId ? readAgentById(db, agentId) : null,
+    tiers: C.resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
+      projectId: ctx.projectId,
+      ...(agentId ? { agentId } : {}),
+    }),
+  };
+};
+
+export const describeRoleModels = (db: Database, ctx: McpSessionContext) => {
+  const { agent, tiers } = resolveContext(db, ctx);
+  const single = C.AgentModelRole.literals.flatMap((role) => {
+    const found = resolveRoleModel(tiers, agent, role);
+    return found ? [[role, { ...found.model, source: found.source }] as const] : [];
+  });
+  const multiSeat = C.MultiSeatRole.literals.flatMap((role) => {
+    const { value: seats = [], source } = tiers[role];
+    return seats.length > 0 ? [[role, { seats, source }] as const] : [];
+  });
+  return {
+    configured: { ...Object.fromEntries(single), ...Object.fromEntries(multiSeat) },
+    note: "`configured` is what each role runs here. `source` is the model-tier scope (agent, project, global, or astack for ~/.config/astack/models.md) or agent-profile (the agent's own model stack). `panel` and `council` start one worker per entry in `seats`. Any other role missing from it runs the worker on your own model and effort. Pass providerId and model to pick a cheaper worker.",
+  };
+};
+
+const snapSel = (
+  s: C.ProviderSnapshot,
+  m?: string,
+  eff?: C.ModelSelection["effort"],
+): C.ModelSelection => ({
+  providerId: s.id,
+  providerKind: s.kind,
+  model: m ?? s.defaultModel ?? s.models[0]?.slug ?? "default",
+  ...((eff ?? s.defaultEffort) ? { effort: eff ?? s.defaultEffort } : {}),
+});
+
+export const pickModel = (
+  db: Database,
+  ctx: McpSessionContext,
+  input: DelegateTaskMcpInput,
+  snaps: ReadonlyArray<C.ProviderSnapshot>,
+  callerProviderKind: C.ProviderKind | undefined,
+): { readonly selection: C.ModelSelection | undefined; readonly source: ModelSource } => {
+  const on = antigravityLast(
+    snaps.filter((p) => p.enabled),
+    callerProviderKind,
+  );
+  if (input.providerId || input.model) {
+    const s = input.providerId
+      ? on.find((p) => p.id === input.providerId)
+      : (on.find((p) => p.models.some((m) => m.slug === input.model)) ??
+        on.find((p) => p.id === ctx.providerId) ??
+        on[0]);
+    if (!s)
+      throw new Error(
+        input.providerId ? `Provider "${input.providerId}" unavailable.` : "No enabled provider.",
+      );
+    return { selection: snapSel(s, input.model, input.effort), source: "arguments" };
+  }
+  const { agent, tiers } = resolveContext(db, ctx);
+  // A delegation with no role runs as "medium", so that role's model is what gets used.
+  const found = resolveRoleModel(tiers, agent, input.role ?? "medium");
+  if (!found) return { selection: undefined, source: "agent-default" };
+  return {
+    selection: input.effort ? { ...found.model, effort: input.effort } : found.model,
+    source: found.source === "agent-profile" ? "agent-profile" : "role-tier",
+  };
+};
+
+export interface SeatChoice {
+  readonly seats: ReadonlyArray<Seat>;
+  readonly source: ModelSource;
+  readonly configured: number;
+}
+
+export const pickSeats = (
+  db: Database,
+  ctx: McpSessionContext,
+  input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
+): SeatChoice => {
+  const { agent, tiers } = resolveContext(db, ctx);
+  const withEffort = (seat: Seat): Seat =>
+    seat && input.effort ? { ...seat, effort: input.effort } : seat;
+  const configured = tiers[input.role].value ?? [];
+  if (configured.length > 0)
+    return {
+      seats: configured.map(withEffort),
+      source: "role-tier",
+      configured: configured.length,
+    };
+  const reviewer = resolveRoleModel(tiers, agent, "review");
+  return {
+    seats: [withEffort(reviewer?.model)],
+    source: !reviewer
+      ? "agent-default"
+      : reviewer.source === "agent-profile"
+        ? "agent-profile"
+        : "role-tier",
+    configured: 0,
+  };
+};
+
+export const singleSeatWarning = (
+  role: C.MultiSeatRole,
+  configured: number,
+  model: string | undefined,
+): string => {
+  const cause =
+    configured === 0
+      ? `Role "${role}" has no seats configured`
+      : `Role "${role}" has only one seat configured`;
+  return `${cause}, so one worker runs on ${model ?? "its model"} instead of an independent ${role}. Add seats in Settings → Model stack, or a "${role}:" line in ~/.config/astack/models.md.`;
+};
+
+export const fallthroughWarning = (role: string | undefined, sel: C.ModelSelection): string => {
+  const cause =
+    role === undefined
+      ? "No model or role was given"
+      : `Role "${role}" has no model tier configured (it inherits at every scope)`;
+  const effort = sel.effort ? ` at ${sel.effort} effort` : "";
+  return `${cause}, so the worker runs on this agent's own model ${sel.model}${effort}, at its price. For a cheaper worker pass a role with a configured tier (such as nano or small), or model and effort. To configure tiers, ask the user to open Settings → Model stack.`;
+};

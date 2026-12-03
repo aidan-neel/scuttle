@@ -1,18 +1,14 @@
-import { VolumeHigh as VolumeHighIcon } from "@mynaui/icons-react";
 import {
   DEFAULT_SPEECH_SETTINGS,
   type SpeechSettingsPatch,
   type SpeechShortcutMode,
 } from "@scuttle/contracts";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
-import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceController.ts";
-import { playVoiceCue } from "@/speech/voiceSounds.ts";
+import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ShortcutRecorder } from "./ShortcutRecorder.tsx";
 
@@ -113,30 +109,6 @@ export function VoiceShortcutGroup({
             aria-label="Auto-send after background dictation"
             onCheckedChange={(backgroundAutoSend) => patch({ backgroundAutoSend })}
           />
-        }
-      />
-      <SettingsRow
-        title="Sound cues"
-        control={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Preview sound cues"
-              className="text-fg-muted hover:text-fg"
-              onClick={() => {
-                playVoiceCue("start");
-                setTimeout(() => playVoiceCue("inserted"), 450);
-              }}
-            >
-              <Icon icon={VolumeHighIcon} />
-            </Button>
-            <Switch
-              checked={settings.soundCuesEnabled}
-              aria-label="Sound cues"
-              onCheckedChange={(soundCuesEnabled) => patch({ soundCuesEnabled })}
-            />
-          </div>
         }
       />
       <SettingsRow

@@ -1,215 +1,9 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import type { ScuttleVizSpec } from "@scuttle/contracts";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { SCUTTLE_MCP_TOOL_NAMES } from "../../src/mcp/mcpToolDefs.ts";
-import { createScuttleMcpHandler, type ScuttleMcpDeps } from "../../src/mcp/ScuttleMcpServer.ts";
 import { runStdioBridge } from "../../src/mcp/stdioBridge.ts";
-import { formatThreadLink } from "../../src/services/agent/agentLinks.ts";
-import { makeModelPerformanceService } from "../../src/services/ModelPerformanceService.ts";
-
-const decodeRpc = Schema.decodeUnknownSync(
-  Schema.Struct({
-    jsonrpc: Schema.Literal("2.0"),
-    id: Schema.Union([Schema.String, Schema.Number, Schema.Null]),
-    result: Schema.optionalKey(Schema.Unknown),
-    error: Schema.optionalKey(Schema.Struct({ code: Schema.Number, message: Schema.String })),
-  }),
-);
-const decodeToolResult = Schema.decodeUnknownSync(
-  Schema.Struct({
-    content: Schema.Array(Schema.Struct({ type: Schema.String, text: Schema.String })),
-    structuredContent: Schema.Record(Schema.String, Schema.Unknown),
-    isError: Schema.Boolean,
-  }),
-);
-
-interface DelEntry {
-  delegationId: string;
-  childThreadId: string;
-  status: string;
-  providerId: string;
-  model: string;
-}
-
-const makeHarness = () => {
-  const db = new Database(":memory:");
-  let nowMs = Date.parse("2026-11-27T12:00:00.000Z");
-  const perfService = makeModelPerformanceService(db, { now: () => nowMs });
-  const registry = makeMcpSessionRegistry({ now: () => nowMs });
-  const vizStore = new Map<string, { title: string; spec: ScuttleVizSpec }>();
-  const delegations = new Map<string, DelEntry>();
-  let vizSeq = 0;
-  let delSeq = 0;
-
-  const deps: ScuttleMcpDeps = {
-    renderViz: (ctx, spec) => {
-      const vizId = `viz-${++vizSeq}`;
-      vizStore.set(vizId, { title: spec.title, spec });
-      return {
-        vizId,
-        title: spec.title,
-        mode: spec.mode,
-        threadId: ctx.threadId,
-        createdAt: new Date(nowMs).toISOString(),
-      };
-    },
-    updateViz: (_ctx, input) => {
-      const existing = vizStore.get(input.vizId);
-      if (!existing) throw new Error(`Visualization ${input.vizId} not found.`);
-      const nextSpec = input.spec ?? existing.spec;
-      const nextTitle = input.title ?? input.spec?.title ?? existing.title;
-      vizStore.set(input.vizId, { title: nextTitle, spec: nextSpec });
-      return { vizId: input.vizId, title: nextTitle, updatedAt: new Date(nowMs).toISOString() };
-    },
-    recordPerf: (_ctx, input) => Effect.runPromise(perfService.rateRun(input)),
-    queryPerf: (_ctx, input) => Effect.runPromise(perfService.querySummary(input)),
-    getCapabilities: (_ctx, input) => ({
-      providers: [
-        { id: "claude-work", kind: "claude", models: ["claude-sonnet-4-5"] },
-        { id: "acp-codex", kind: "codex", models: ["gpt-5.3-codex"] },
-      ],
-      performanceHighlights: input.category ? [`Highlights for ${input.category}`] : ["9.2/10"],
-    }),
-    delegateTask: async (_ctx, input) => {
-      const n = ++delSeq;
-      const delegationId = `del-${n}`;
-      const childThreadId = `thread-child-${n}`;
-      const providerId = input.providerId ?? "claude-work";
-      const model = input.model ?? "claude-sonnet-4-5";
-      delegations.set(delegationId, {
-        delegationId,
-        childThreadId,
-        status: "running",
-        providerId,
-        model,
-      });
-      await Effect.runPromise(
-        perfService.recordMeasuredRun({
-          providerId,
-          model,
-          delegationId,
-          threadId: childThreadId,
-          durationMs: 4200,
-          firstTokenMs: 200,
-          inputTokens: 1500,
-          outputTokens: 800,
-          cacheReadTokens: 300,
-          costUsd: 0.042,
-        }),
-      );
-      const link = formatThreadLink(input.title, childThreadId);
-      return { delegationId, childThreadId, status: "running", title: input.title, link };
-    },
-    getTaskStatus: async (_ctx, input) => {
-      const entry = input.delegationId
-        ? delegations.get(input.delegationId)
-        : [...delegations.values()].find((d) => d.childThreadId === input.childThreadId);
-      if (!entry) throw new Error("Delegation not found.");
-      const run = await Effect.runPromise(
-        perfService.getRunByTurnOrDelegation({ delegationId: entry.delegationId }),
-      );
-      return {
-        delegationId: entry.delegationId,
-        childThreadId: entry.childThreadId,
-        status: entry.status,
-        link: formatThreadLink("Subagent", entry.childThreadId),
-        providerId: entry.providerId,
-        model: entry.model,
-        summary: "Completed",
-        ...(run
-          ? {
-              telemetry: {
-                tokensPerSecond: run.tokensPerSecond,
-                durationMs: run.durationMs,
-                costUsd: run.costUsd,
-                inputTokens: run.inputTokens,
-                outputTokens: run.outputTokens,
-                cacheReadTokens: run.cacheReadTokens,
-                ...(run.firstTokenMs !== undefined ? { firstTokenMs: run.firstTokenMs } : {}),
-              },
-            }
-          : {}),
-      };
-    },
-    cancelTask: (_ctx, input) => {
-      const entry = delegations.get(input.delegationId);
-      if (!entry) throw new Error(`Delegation ${input.delegationId} not found.`);
-      entry.status = "canceled";
-      return { delegationId: entry.delegationId, status: "canceled" };
-    },
-    listThreads: (ctx, input) => ({
-      projectId: input.allProjects ? null : (input.projectId ?? ctx.projectId),
-      threads: [{ id: ctx.threadId, title: "Parent thread" }],
-    }),
-    readThread: (_ctx, input) => ({
-      threadId: input.threadId,
-      turnLimit: input.turnLimit ?? 10,
-      turns: [{ id: "turn-1", summary: "Analyzed MCP server requirements" }],
-    }),
-    askUser: (_ctx, input) => ({
-      answered: true,
-      dismissed: false,
-      answers: Object.fromEntries(
-        input.questions.map((q, i) => [
-          q.id || q.header || `q${i + 1}`,
-          q.multiSelect ? [q.options[0]!.label] : q.options[0]!.label,
-        ]),
-      ),
-    }),
-  };
-
-  const handler = createScuttleMcpHandler({ registry, deps });
-  const issued = registry.issueToken({
-    threadId: "thread-parent-1",
-    projectId: "proj-1",
-    agentId: "agent-1",
-    providerId: "claude-work",
-  });
-
-  const rpc = async (
-    body: unknown,
-    auth: string | null = issued.authorizationHeader,
-    extraHeaders?: Record<string, string>,
-  ) => {
-    const res = await handler(
-      new Request("http://scuttle.local/mcp", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(auth !== null ? { authorization: auth } : {}),
-          ...extraHeaders,
-        },
-        body: JSON.stringify(body),
-      }),
-    );
-    const envelope = res.status === 202 || res.status === 204 ? null : decodeRpc(await res.json());
-    return { res, envelope };
-  };
-
-  const callTool = async (id: number, name: string, args: Record<string, unknown>) => {
-    const { envelope } = await rpc({
-      jsonrpc: "2.0",
-      id,
-      method: "tools/call",
-      params: { name, arguments: args },
-    });
-    return decodeToolResult(envelope?.result);
-  };
-
-  return { db, registry, vizStore, handler, issued, rpc, callTool };
-};
-
-const withHarness = async (fn: (h: ReturnType<typeof makeHarness>) => Promise<void>) => {
-  const h = makeHarness();
-  try {
-    await fn(h);
-  } finally {
-    h.db.close();
-  }
-};
+import { decodeRpc, withHarness } from "../support/scuttleMcpHarness.ts";
 
 describe("ScuttleMcpServer", () => {
   it("rejects missing or invalid Bearer tokens with 401 JSON-RPC error", () =>
@@ -372,16 +166,33 @@ describe("ScuttleMcpServer", () => {
       expect(delegationId).toBe("del-1");
       expect(childThreadId).toBe("thread-child-1");
 
+      const panel = await callTool(23, "scuttle_delegate_task", {
+        title: "Review",
+        brief: "Review it",
+        role: "panel",
+      });
+      expect(panel.structuredContent).toMatchObject({ multiSeat: true, role: "panel" });
+      const badRole = await callTool(24, "scuttle_delegate_task", {
+        title: "Review",
+        brief: "Review it",
+        role: "huge",
+      });
+      expect(badRole.isError).toBe(true);
+      expect(JSON.stringify(badRole)).toContain("Allowed values: nano, small");
+
       const status = await callTool(22, "scuttle_task_status", { delegationId });
       expect(status.isError).toBe(false);
       expect(status.structuredContent.telemetry).toEqual({
-        tokensPerSecond: 200,
+        scope: "latestRun",
+        tokensPerSecond: 190.5,
         durationMs: 4200,
         costUsd: 0.042,
         inputTokens: 1500,
         outputTokens: 800,
         cacheReadTokens: 300,
         firstTokenMs: 200,
+        runCount: 1,
+        totalCostUsd: 0.042,
       });
 
       const recorded = await callTool(23, "scuttle_perf_record", {
@@ -393,7 +204,7 @@ describe("ScuttleMcpServer", () => {
         notes: "Clean first-pass implementation",
       });
       expect(recorded.isError).toBe(false);
-      expect(recorded.structuredContent.tokensPerSecond).toBe(200);
+      expect(recorded.structuredContent.tokensPerSecond).toBe(190.5);
       expect(recorded.structuredContent.durationMs).toBe(4200);
       expect(recorded.structuredContent.costUsd).toBe(0.042);
 
@@ -407,7 +218,7 @@ describe("ScuttleMcpServer", () => {
       });
       const qData = Schema.decodeUnknownSync(QueryOutSchema)(queried.structuredContent);
       expect(qData.byCategory[0]?.avgScore).toBe(9.5);
-      expect(qData.byCategory[0]?.avgTokensPerSecond).toBe(200);
+      expect(qData.byCategory[0]?.avgTokensPerSecond).toBe(190.5);
       expect(qData.summaryLines[0]).toContain("claude-sonnet-4-5");
 
       const canceled = await callTool(25, "scuttle_task_cancel", {
@@ -421,6 +232,16 @@ describe("ScuttleMcpServer", () => {
 
       const threadRead = await callTool(27, "scuttle_thread_read", { threadId: childThreadId });
       expect(threadRead.structuredContent.threadId).toBe(childThreadId);
+    }));
+
+  it("returns a list as text without structuredContent, which MCP allows only for objects", () =>
+    withHarness(async ({ rpc }) => {
+      const params = { name: "scuttle_design_list_files", arguments: {} };
+      const { envelope } = await rpc({ jsonrpc: "2.0", id: 30, method: "tools/call", params });
+      expect(envelope?.result).toEqual({
+        content: [{ type: "text", text: '[{"id":"a"}]' }],
+        isError: false,
+      });
     }));
 
   it("bridges stdio JSON-RPC over HTTP with session tracking and EOF DELETE", () =>

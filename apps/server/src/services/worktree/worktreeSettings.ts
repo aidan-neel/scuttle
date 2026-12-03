@@ -1,0 +1,117 @@
+import type { Database } from "bun:sqlite";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import type { UpdateWorktreeSettingsInput, WorktreeSettings } from "@scuttle/contracts";
+import { canonicalPath, isInsideDir } from "./gitWorktree.ts";
+
+const ROOT_KEY = "worktree.root";
+const PREFIX_KEY = "worktree.branch_prefix";
+const ORIGIN_KEY = "worktree.start_from_origin";
+
+export const DEFAULT_BRANCH_PREFIX = "scuttle/";
+export const LEGACY_WORKTREE_ROOT = NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees");
+
+const readMeta = (db: Database, key: string): string | null =>
+  db
+    .query<{ readonly value: string }, [string]>("SELECT value FROM scuttle_meta WHERE key = ?")
+    .get(key)?.value ?? null;
+
+const writeMeta = (db: Database, key: string, value: string): void => {
+  db.prepare(
+    "INSERT INTO scuttle_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(key, value);
+};
+
+export const readWorktreeSettings = (db: Database, defaultRoot: string): WorktreeSettings => ({
+  worktreeRoot: readMeta(db, ROOT_KEY) ?? defaultRoot,
+  branchPrefix: readMeta(db, PREFIX_KEY) ?? DEFAULT_BRANCH_PREFIX,
+  startFromOrigin: readMeta(db, ORIGIN_KEY) !== "0",
+});
+
+const expandHome = (value: string): string =>
+  value === "~"
+    ? NodeOS.homedir()
+    : value.startsWith("~/")
+      ? NodePath.join(NodeOS.homedir(), value.slice(2))
+      : value;
+
+export const validateWorktreeSettingsInput = (
+  input: UpdateWorktreeSettingsInput,
+):
+  | { readonly ok: true; readonly root?: string }
+  | { readonly ok: false; readonly error: string } => {
+  if (input.worktreeRoot === undefined) return { ok: true };
+  const root = expandHome(input.worktreeRoot.trim());
+  if (!NodePath.isAbsolute(root)) {
+    return { ok: false, error: `Worktree root must be an absolute path, got "${root}".` };
+  }
+  return { ok: true, root: NodePath.resolve(root) };
+};
+
+export const writeWorktreeSettings = (
+  db: Database,
+  input: UpdateWorktreeSettingsInput,
+  root: string | undefined,
+): void => {
+  db.transaction(() => {
+    if (root !== undefined) writeMeta(db, ROOT_KEY, root);
+    if (input.branchPrefix !== undefined) writeMeta(db, PREFIX_KEY, input.branchPrefix);
+    if (input.startFromOrigin !== undefined) {
+      writeMeta(db, ORIGIN_KEY, input.startFromOrigin ? "1" : "0");
+    }
+  })();
+};
+
+export interface CreatedBranch {
+  readonly branch: string;
+  readonly startSha: string;
+}
+
+export const recordOwnedWorktree = (
+  db: Database,
+  path: string,
+  projectId: string,
+  created: CreatedBranch,
+): void => {
+  db.prepare(
+    "INSERT OR REPLACE INTO scuttle_worktrees (path, project_id, created_at, created_branch, start_sha) VALUES (?, ?, ?, ?, ?)",
+  ).run(canonicalPath(path), projectId, new Date().toISOString(), created.branch, created.startSha);
+};
+
+/** Null for worktrees recorded before Scuttle tracked the branch it created. */
+export const readCreatedBranch = (db: Database, path: string): CreatedBranch | null =>
+  db
+    .query<CreatedBranch, [string]>(
+      `SELECT created_branch AS branch, start_sha AS startSha FROM scuttle_worktrees
+       WHERE path = ? AND created_branch IS NOT NULL AND start_sha IS NOT NULL`,
+    )
+    .get(canonicalPath(path));
+
+export const forgetOwnedWorktree = (db: Database, path: string): void => {
+  db.prepare("DELETE FROM scuttle_worktrees WHERE path = ?").run(canonicalPath(path));
+};
+
+export const isOwnedWorktree = (db: Database, path: string): boolean => {
+  const recorded =
+    db
+      .query<{ readonly present: number }, [string]>(
+        "SELECT 1 AS present FROM scuttle_worktrees WHERE path = ?",
+      )
+      .get(canonicalPath(path)) !== null;
+  return recorded || isInsideDir(path, LEGACY_WORKTREE_ROOT);
+};
+
+export const threadsUsingWorktree = (
+  db: Database,
+  path: string,
+  excludeThreadId?: string,
+): ReadonlyArray<{ readonly id: string; readonly title: string }> => {
+  const target = canonicalPath(path);
+  return db
+    .query<{ readonly id: string; readonly title: string; readonly worktree_path: string }, []>(
+      "SELECT id, title, worktree_path FROM threads WHERE worktree_path IS NOT NULL",
+    )
+    .all()
+    .filter((row) => row.id !== excludeThreadId && canonicalPath(row.worktree_path) === target)
+    .map((row) => ({ id: row.id, title: row.title }));
+};

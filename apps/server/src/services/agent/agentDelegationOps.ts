@@ -1,54 +1,55 @@
 import type { Database } from "bun:sqlite";
-import type {
-  Agent,
-  AgentDelegation,
-  AgentDelegationKind,
-  AgentIssue,
-  AgentModelRole,
-  AssignAgentIssueInput,
-  AssignAgentIssueResult,
-  CreateThreadDelegationInput,
-  DelegateAgentTaskInput,
-  ModelSelection,
-  Project,
-  SendTurnInput,
-  ThreadTurn,
-  TurnOrigin,
-} from "@scuttle/contracts";
 import {
-  AgentDelegationId,
-  type AgentId,
-  type AgentIssueId,
-  type ThreadId,
-} from "@scuttle/shared/ids";
+  type Agent,
+  type AgentIssue,
+  type AssignAgentIssueInput,
+  type AssignAgentIssueResult,
+  type CreateThreadDelegationInput,
+  type DelegateAgentTaskInput,
+  isMultiSeatRole,
+  type Project,
+  type ThreadTurn,
+  type TurnStatus,
+} from "@scuttle/contracts";
+import type { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { checkAntigravityAutomationByProviderId } from "../../providers/antigravityPolicy.ts";
+import type { CrewLimits } from "../../serverLimits.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitForgeService from "../GitForgeService.ts";
 import type * as GitService from "../GitService.ts";
 import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
-import { readThreadById } from "../threadStore.ts";
-import {
-  buildThreadDelegationBrief,
-  resolveDelegationModelSelection,
-  settleChildDelegationOutcome,
-} from "./agentBounceDispatcher.ts";
+import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
+import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
-import { buildDelegationBrief, pickDefaultModelSelection } from "./agentPrompts.ts";
-import { listMemories, readAgentById, readAgentByPrimaryThreadId } from "./agentStore.ts";
+import { type DelegationRequest, makeAgentDelegationCore } from "./agentDelegationCore.ts";
+import { exhaustedCrewBudget } from "./agentBudget.ts";
+import { makeCrewControl } from "./agentCrewControl.ts";
+import { makeWorkerResume } from "./agentWorkerResume.ts";
+import { makeWorkerSettle } from "./agentWorkerSettle.ts";
+import type { CompletionProbe } from "./completionCheck.ts";
+import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
+import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
+import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
+import { saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
+import { makeAgentPeerOps } from "./agentPeerOps.ts";
+import { recordAgentReply } from "./agentReplySummary.ts";
+import { makeSeatFanOut } from "./agentSeatOps.ts";
+import type { DelegateSeatsInput, DelegationCaller, SeatParent } from "./agentServiceTypes.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
 import {
-  insertDelegation,
+  listActiveDelegations,
   readActiveDelegationByChildThread,
-  readDelegationByDelegationId,
+  readDelegationByChildThreadId,
   readDelegationById,
   readIssueById,
-  updateDelegationRow,
-  updateIssueRow,
 } from "./agentWorkStore.ts";
+import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
+import { isReviewRequest, reviewRoundLimitReached } from "./reviewRounds.ts";
 
 export const makeAgentDelegationOps = (deps: {
   readonly db: Database;
@@ -59,15 +60,16 @@ export const makeAgentDelegationOps = (deps: {
   readonly git: GitService.GitService["Service"];
   readonly gitForge: GitForgeService.GitForgeService["Service"];
   readonly requireAgent: (agentId: AgentId) => Effect.Effect<Agent, AgentServiceError>;
-  readonly sendAgentTurn: (
-    agentId: AgentId,
-    input: SendTurnInput,
-    options?: { readonly origin?: TurnOrigin },
-  ) => Effect.Effect<ThreadTurn, AgentServiceError>;
+  readonly sendAgentTurn: SendTurn<AgentId>;
+  readonly sendThreadTurn: SendTurn<ThreadId>;
   readonly bounceOps: Pick<
     ReturnType<typeof makeAgentBounceOps>,
     "handlePrimaryOrParentTurnSettled" | "cancelForDelegation"
   >;
+  readonly wakeupDebounceMs?: number;
+  readonly maxActiveWorkers: number | null;
+  readonly crewLimits: CrewLimits;
+  readonly completionProbe: CompletionProbe;
 }) => {
   const {
     db,
@@ -79,172 +81,125 @@ export const makeAgentDelegationOps = (deps: {
     gitForge,
     requireAgent,
     sendAgentTurn,
+    sendThreadTurn,
     bounceOps,
+    wakeupDebounceMs,
   } = deps;
 
-  const handleTurnSettled = (turn: ThreadTurn) => {
-    if (turn.status === "running" || bounceOps.handlePrimaryOrParentTurnSettled(turn)) return;
-    const delegation = readActiveDelegationByChildThread(db, turn.threadId);
-    if (!delegation) return;
-    bounceOps.cancelForDelegation(delegation.id, "Child thread settled before parent answered.", {
-      restoreDelegation: false,
-    });
-    settleChildDelegationOutcome(db, eventBus, turn, delegation);
+  const slots = makeWorkerSlots(db, deps.maxActiveWorkers);
+  const peers = makeAgentPeerOps({ db, eventBus, threads, slots });
+
+  const settleWaitingWorker = (
+    threadId: ThreadId,
+    settling: ReadonlyArray<TurnStatus> = ["completed"],
+  ) => {
+    const delegation = readActiveDelegationByChildThread(db, threadId);
+    if (delegation?.status !== "running" || hasRunningTurnOnThread(db, threadId)) return;
+    const thread = readThreadById(db, threadId);
+    const lastTurn = thread
+      ? readTurnsForThread(db, thread).findLast((turn) => turn.origin !== "bounce")
+      : undefined;
+    if (!lastTurn || !settling.includes(lastTurn.status)) return;
+    settleWorker(lastTurn, delegation);
   };
 
-  const delegateCore = Effect.fn("AgentService.delegateCore")(function* (input: {
-    readonly parentThreadId: ThreadId;
-    readonly project: Project;
-    readonly agent: Agent | null;
-    readonly fallbackSelection?: ModelSelection;
-    readonly role: AgentModelRole;
-    readonly kind: AgentDelegationKind;
-    readonly title: string;
-    readonly brief: string;
-    readonly runtime?: CreateThreadDelegationInput["runtime"];
-    readonly branch?: string;
-    readonly issueId?: AgentIssueId;
-    readonly modelSelection?: ModelSelection;
-    readonly providerId?: CreateThreadDelegationInput["providerId"];
-    readonly model?: string;
-    readonly effort?: CreateThreadDelegationInput["effort"];
-    readonly maxBounces?: number;
-  }) {
-    let linkedIssue: AgentIssue | null = null;
-    if (input.issueId && input.agent) {
-      linkedIssue = readIssueById(db, input.agent.id, input.issueId);
-      if (!linkedIssue)
-        return yield* new AgentServiceError({
-          reason: "not-found",
-          detail: `Issue "${input.issueId}" was not found.`,
-        });
-    }
-    const snapshots = input.modelSelection ? [] : yield* providers.listSnapshots();
-    const resolved = resolveDelegationModelSelection({
-      db,
-      snapshots,
-      fallback:
-        input.agent?.modelSelection ??
-        input.fallbackSelection ??
-        pickDefaultModelSelection(snapshots, { excludeConsumerAntigravity: true }),
-      projectId: input.project.id,
-      agent: input.agent,
-      role: input.role,
-      ...(input.modelSelection ? { explicitSelection: input.modelSelection } : {}),
-      ...(input.providerId ? { providerId: input.providerId } : {}),
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
-    });
-    if ("missingProviderId" in resolved) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Provider "${resolved.missingProviderId}" was not found.`,
-      });
-    }
-    const agyBlocked = checkAntigravityAutomationByProviderId(
-      db,
-      resolved.providerId,
-      resolved.providerKind,
-      "delegated worker tasks",
-    );
-    if (agyBlocked !== null)
-      return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
-    let runtime = input.runtime ?? "worktree";
-    if (runtime === "worktree") {
-      const repoStatus = yield* git.status(input.project.path, { github: [], gitlab: [] });
-      if (repoStatus.kind !== "repo" || !repoStatus.hasCommits) runtime = "local";
-    }
-    const maxBounces = input.maxBounces ?? 3;
-    const delegationId = AgentDelegationId.make(crypto.randomUUID());
-    const childThread = yield* threads
-      .createIdle({
-        projectId: input.project.id,
-        title: input.title,
-        runtime,
-        branch: input.branch?.trim() || input.project.defaultBranch,
-        modelSelection: resolved,
-        setupWorktree: runtime === "worktree",
-      })
-      .pipe(
-        Effect.mapError(
-          (err) => new AgentServiceError({ reason: "rejected", detail: err.message }),
-        ),
-      );
-
-    const fullBrief = input.agent
-      ? buildDelegationBrief({
-          agent: input.agent,
-          delegationId,
-          maxBounces,
-          role: input.role,
-          kind: input.kind,
-          title: input.title,
-          brief: input.brief,
-          pinnedMemories: listMemories(db, input.agent.id, 30).filter((m) => m.pinned),
-          issue: linkedIssue,
-        })
-      : buildThreadDelegationBrief({
-          project: input.project,
-          delegationId,
-          maxBounces,
-          role: input.role,
-          kind: input.kind,
-          title: input.title,
-          brief: input.brief,
-        });
-
-    const now = new Date().toISOString();
-    const delegation: AgentDelegation = {
-      id: delegationId,
-      ...(input.agent ? { agentId: input.agent.id } : {}),
-      parentThreadId: input.parentThreadId,
-      childThreadId: childThread.id,
-      role: input.role,
-      kind: input.kind,
-      title: input.title,
-      brief: input.brief,
-      modelSelection: resolved,
-      status: "running",
-      bounceCount: 0,
-      maxBounces,
-      ...(linkedIssue ? { issueId: linkedIssue.id } : {}),
-      createdAt: now,
-    };
-    insertDelegation(db, delegation);
-    const sendResult = yield* threads
-      .sendTurn(childThread.id, { prompt: fullBrief })
-      .pipe(Effect.result);
-    if (sendResult._tag === "Failure") {
-      yield* threads.remove(childThread.id).pipe(Effect.ignore);
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: sendResult.failure.message,
-      });
-    }
-    if (linkedIssue && input.agent) {
-      const updatedIssue: AgentIssue = {
-        ...linkedIssue,
-        assignedThreadId: childThread.id,
-        assignee:
-          linkedIssue.assignee.kind === "unassigned"
-            ? { kind: "agent", agentId: input.agent.id }
-            : linkedIssue.assignee,
-        state:
-          linkedIssue.state === "backlog" || linkedIssue.state === "todo"
-            ? "in_progress"
-            : linkedIssue.state,
-        updatedAt: now,
-      };
-      updateIssueRow(db, updatedIssue);
-      eventBus.publishSync({ kind: "agent.issue.upserted", issue: updatedIssue });
-    }
-    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation });
-    if (input.agent) {
-      const refreshed = readAgentById(db, input.agent.id);
-      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
-    }
-    return delegation;
+  const wakeup = makeDelegationWakeup({
+    db,
+    sendAgentTurn,
+    sendThreadTurn,
+    onNoWakeup: (threadId) => settleWaitingWorker(threadId),
+    ...(wakeupDebounceMs !== undefined ? { debounceMs: wakeupDebounceMs } : {}),
   });
+  // A worker leaving active frees a slot, which a queued worker may be waiting for.
+  const leftActive = (parentThreadId: ThreadId) => {
+    wakeup.delegationLeftActive(parentThreadId);
+    resume.drain();
+  };
+  const crew = makeCrewControl({
+    db,
+    eventBus,
+    threads,
+    bounceOps,
+    limits: deps.crewLimits,
+    delegationLeftActive: leftActive,
+    silenceWakeup: wakeup.silence,
+  });
+  const settleWorker = makeWorkerSettle({
+    db,
+    eventBus,
+    projects,
+    probe: deps.completionProbe,
+    leftActive,
+  });
+  const resume = makeWorkerResume({
+    db,
+    eventBus,
+    threads,
+    slots,
+    admitRun: crew.admitRun,
+    delegationLeftActive: leftActive,
+  });
+  const followUp = makeDelegationFollowUpOps({
+    db,
+    eventBus,
+    threads,
+    slots,
+    admitRun: crew.admitRun,
+    settleWorker,
+  });
+  const core = makeAgentDelegationCore({
+    db,
+    eventBus,
+    providers,
+    threads,
+    git,
+    slots,
+    limits: deps.crewLimits,
+    delegationLeftActive: leftActive,
+  });
+  const fanOutSeats = makeSeatFanOut({ core, providers });
+
+  const handleTurnSettled = (turn: ThreadTurn) => {
+    if (turn.status === "running") {
+      followUp.reopenForAutomaticTurn(turn);
+      return;
+    }
+    wakeup.parentTurnSettled(turn);
+    const answersWorker = bounceOps.handlePrimaryOrParentTurnSettled(turn);
+    const delegation = readActiveDelegationByChildThread(db, turn.threadId);
+    if (answersWorker || turn.origin === "bounce") {
+      if (delegation)
+        bounceOps.cancelForDelegation(
+          delegation.id,
+          "The turn that asked ended before its parent answered.",
+          { restoreDelegation: true },
+        );
+      if (!wakeup.awaitsWorkers(turn.threadId))
+        settleWaitingWorker(turn.threadId, ["completed", "failed"]);
+      return;
+    }
+    if (!delegation) {
+      recordAgentReply(db, eventBus, turn);
+      followUp.resettleFollowUpTurn(turn);
+      return;
+    }
+    const steered = turn.status === "interrupted" && hasRunningTurnOnThread(db, turn.threadId);
+    const awaiting = turn.status === "completed" && wakeup.awaitsWorkers(turn.threadId);
+    bounceOps.cancelForDelegation(
+      delegation.id,
+      steered
+        ? "The worker was steered before its parent answered."
+        : "Child thread settled before parent answered.",
+      { restoreDelegation: steered || awaiting },
+    );
+    if (steered || awaiting) return;
+    settleWorker(turn, delegation);
+  };
+
+  // The deleted thread's delegation is gone with it, so any worker may have waited on it.
+  const handleThreadDeleted = () => {
+    for (const d of listActiveDelegations(db)) leftActive(d.childThreadId);
+  };
 
   const getProject = (projectId: Project["id"]) =>
     projects
@@ -255,29 +210,35 @@ export const makeAgentDelegationOps = (deps: {
         ),
       );
 
-  const delegateTask = Effect.fn("AgentService.delegateTask")(function* (
+  const workerThreadOf = (agentId: AgentId, threadId: ThreadId | undefined) =>
+    threadId !== undefined && readDelegationByChildThreadId(db, threadId)?.agentId === agentId
+      ? readThreadById(db, threadId)
+      : null;
+
+  const agentRequest = Effect.fn("AgentService.agentDelegationRequest")(function* (
     agentId: AgentId,
     input: DelegateAgentTaskInput,
+    caller?: DelegationCaller,
   ) {
     const agent = yield* requireAgent(agentId);
-    return yield* delegateCore({
-      parentThreadId: agent.primaryThreadId,
-      project: yield* getProject(agent.projectId),
+    const project = yield* getProject(agent.projectId);
+    const worker = workerThreadOf(agentId, caller?.callerThreadId);
+    return {
+      ...input,
+      ...caller,
+      ...(worker
+        ? { fallbackSelection: worker.modelSelection, branch: input.branch ?? worker.branch }
+        : {}),
+      parentThreadId: worker?.id ?? agent.primaryThreadId,
+      project,
       agent,
-      role: input.role,
-      kind: input.kind,
-      title: input.title,
-      brief: input.brief,
-      ...(input.runtime ? { runtime: input.runtime } : {}),
-      ...(input.issueId ? { issueId: input.issueId } : {}),
-      ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
-      ...(input.maxBounces !== undefined ? { maxBounces: input.maxBounces } : {}),
-    });
+    } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 
-  const delegateFromThread = Effect.fn("AgentService.delegateFromThread")(function* (
+  const threadRequest = Effect.fn("AgentService.threadDelegationRequest")(function* (
     parentThreadId: ThreadId,
     input: CreateThreadDelegationInput,
+    caller?: DelegationCaller,
   ) {
     const parentThread = readThreadById(db, parentThreadId);
     if (!parentThread)
@@ -285,60 +246,80 @@ export const makeAgentDelegationOps = (deps: {
         reason: "not-found",
         detail: `Thread "${parentThreadId}" was not found.`,
       });
-    return yield* delegateCore({
+    const project = yield* getProject(parentThread.projectId);
+    return {
+      ...input,
+      ...caller,
       parentThreadId: parentThread.id,
-      project: yield* getProject(parentThread.projectId),
+      project,
       agent: readAgentByPrimaryThreadId(db, parentThread.id),
       fallbackSelection: parentThread.modelSelection,
       role: input.role ?? "workhorse",
       kind: input.kind ?? "task",
-      title: input.title,
-      brief: input.brief,
       branch: input.branch ?? parentThread.branch,
-      ...(input.runtime ? { runtime: input.runtime } : {}),
-      ...(input.issueId ? { issueId: input.issueId } : {}),
-      ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
-      ...(input.providerId ? { providerId: input.providerId } : {}),
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
-      ...(input.maxBounces !== undefined ? { maxBounces: input.maxBounces } : {}),
-    });
+    } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 
-  const cancelExisting = Effect.fn("AgentService.cancelExistingDelegation")(function* (
-    existing: AgentDelegation,
-  ) {
-    bounceOps.cancelForDelegation(existing.id, "Delegation canceled.", {
-      restoreDelegation: false,
-    });
-    yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
-    const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
-    if (latest.status !== "running" && latest.status !== "waiting_parent") return latest;
-    const canceled: AgentDelegation = {
-      ...latest,
-      status: "canceled",
-      resultSummary: latest.resultSummary ?? "Canceled by user.",
-      completedAt: new Date().toISOString(),
-    };
-    updateDelegationRow(db, canceled);
-    eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: canceled });
-    if (existing.agentId) {
-      const refreshed = readAgentById(db, existing.agentId);
-      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
-    }
-    return canceled;
-  });
+  const admitRequest = (request: Pick<DelegationRequest, "parentThreadId" | "kind" | "role">) => {
+    const overBudget = exhaustedCrewBudget(db, request.parentThreadId, deps.crewLimits);
+    const tooManyReviews = isReviewRequest(request)
+      ? reviewRoundLimitReached(db, request.parentThreadId, deps.crewLimits.maxReviewRounds)
+      : null;
+    if (overBudget !== null)
+      return Effect.fail(
+        new AgentServiceError({
+          reason: "rejected",
+          detail: `No new worker started: ${overBudget}.`,
+        }),
+      );
+    return tooManyReviews === null
+      ? Effect.void
+      : Effect.fail(new AgentServiceError({ reason: "rejected", detail: tooManyReviews }));
+  };
 
-  const cancelDelegationById = Effect.fn("AgentService.cancelDelegationById")(function* (
-    delegationId: AgentDelegationId,
-  ) {
-    const existing = readDelegationByDelegationId(db, delegationId);
-    if (!existing)
+  const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
+    if (
+      isMultiSeatRole(request.role) &&
+      !request.modelSelection &&
+      !request.providerId &&
+      !request.model
+    )
       return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
+        reason: "invalid",
+        detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
-    return yield* cancelExisting(existing);
+    yield* admitRequest(request);
+    return yield* core.delegate(request);
+  });
+
+  const delegateTask = Effect.fn("AgentService.delegateTask")(function* (
+    agentId: AgentId,
+    input: DelegateAgentTaskInput,
+    caller?: DelegationCaller,
+  ) {
+    return yield* delegateOne(yield* agentRequest(agentId, input, caller));
+  });
+
+  const delegateFromThread = Effect.fn("AgentService.delegateFromThread")(function* (
+    parentThreadId: ThreadId,
+    input: CreateThreadDelegationInput,
+    caller?: DelegationCaller,
+  ) {
+    return yield* delegateOne(yield* threadRequest(parentThreadId, input, caller));
+  });
+
+  const delegateSeats = Effect.fn("AgentService.delegateSeats")(function* (
+    parent: SeatParent,
+    input: DelegateSeatsInput,
+    caller?: DelegationCaller,
+  ) {
+    const { seats, ...task } = input;
+    const request =
+      parent.kind === "agent"
+        ? yield* agentRequest(parent.agentId, task, caller)
+        : yield* threadRequest(parent.threadId, task, caller);
+    yield* admitRequest({ ...request, role: input.role });
+    return yield* fanOutSeats({ ...request, role: input.role }, seats);
   });
 
   const cancelDelegation = Effect.fn("AgentService.cancelDelegation")(function* (
@@ -352,7 +333,7 @@ export const makeAgentDelegationOps = (deps: {
         reason: "not-found",
         detail: `Delegation "${delegationId}" was not found.`,
       });
-    return yield* cancelExisting(existing);
+    return yield* crew.cancelExisting(existing);
   });
 
   const assignIssue = Effect.fn("AgentService.assignIssue")(function* (
@@ -368,22 +349,35 @@ export const makeAgentDelegationOps = (deps: {
         detail: `Issue "${issueId}" was not found.`,
       });
     if ((input?.mode ?? "pr") === "agent") {
+      const runner = input?.agentId ? yield* requireAgent(input.agentId) : agent;
+      if (runner.projectId !== agent.projectId)
+        return yield* new AgentServiceError({
+          reason: "invalid",
+          detail: `${runner.name} is in a different project than issue ${issue.key}. Pick an agent from the same project.`,
+        });
       const updatedIssue: AgentIssue = {
         ...issue,
-        assignedThreadId: agent.primaryThreadId,
-        assignee: { kind: "agent", agentId: agent.id },
+        assignedThreadId: runner.primaryThreadId,
+        assignee: { kind: "agent", agentId: runner.id },
         state: issue.state === "backlog" || issue.state === "todo" ? "in_progress" : issue.state,
         updatedAt: new Date().toISOString(),
       };
-      updateIssueRow(db, updatedIssue);
-      eventBus.publishSync({ kind: "agent.issue.upserted", issue: updatedIssue });
+      saveAutomaticIssueUpdate(
+        db,
+        eventBus,
+        issue,
+        updatedIssue,
+        `when ${runner.name} took ownership`,
+      );
       const prompt = [
-        `Take ownership of issue **${issue.key}: ${issue.title}** (${issue.id}).`,
-        ...(issue.description ? ["", issue.description] : []),
+        `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
+        ...(issue.description ? ["", ...promptIssueDescription(issue)] : []),
+        ...describeIssueAttachments(db, issue),
         ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
       ].join("\n");
-      const turn = yield* sendAgentTurn(agentId, {
+      const turn = yield* sendAgentTurn(runner.id, {
         prompt,
+        ...issueTurnAttachments(issue),
         ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
       });
       return { mode: "agent", issue: updatedIssue, turn } satisfies AssignAgentIssueResult;
@@ -391,8 +385,15 @@ export const makeAgentDelegationOps = (deps: {
     const delegation = yield* delegateTask(agentId, {
       role: input?.role ?? "workhorse",
       kind: "pr",
-      title: `${issue.key}: ${issue.title}`,
-      brief: input?.brief?.trim() || issue.description || issue.title,
+      title: `${issue.key}: ${issue.github === undefined ? issue.title : promptIssueTitle(issue, 200)}`,
+      brief:
+        input?.brief?.trim() ||
+        (issue.github === undefined
+          ? issue.description || issue.title
+          : [
+              `Resolve GitHub issue ${issue.key}: ${promptIssueTitle(issue, 200)}`,
+              ...promptIssueDescription(issue),
+            ].join("\n")),
       runtime: input?.runtime ?? "worktree",
       issueId: issue.id,
       ...(input?.modelSelection ? { modelSelection: input.modelSelection } : {}),
@@ -415,11 +416,24 @@ export const makeAgentDelegationOps = (deps: {
 
   return {
     handleTurnSettled,
+    handleThreadDeleted,
+    handleThreadUpserted: wakeup.threadStatusChanged,
+    handleQueueUpdated: wakeup.queueChanged,
+    wakeOwedCoordinators: wakeup.wakeOwedCoordinators,
+    resumeQueuedWorkers: resume.drain,
     delegateTask,
     delegateFromThread,
+    delegateSeats,
     assignIssue,
     cancelDelegation,
-    cancelDelegationById,
+    cancelDelegationById: crew.cancelById,
+    stopThread: crew.stopThread,
+    steerDelegation: crew.steerDelegation,
+    listCrewApprovals: (threadId: ThreadId) => Effect.sync(() => crew.listCrewApprovals(threadId)),
+    handleActivity: crew.handleActivity,
+    messageDelegation: followUp.messageDelegation,
+    messagePeer: peers.messagePeer,
     runCheckIn,
+    dispose: wakeup.dispose,
   };
 };

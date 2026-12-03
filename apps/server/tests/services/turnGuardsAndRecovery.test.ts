@@ -51,7 +51,7 @@ describe("turn guards and deferred commit", () => {
     }
   });
 
-  it("blocks mid-run sendTurn/update mutations without rollover and guards stale epoch writes in turnRunner", async () => {
+  it("defers mid-run model updates without rollover and guards stale epoch writes in turnRunner", async () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
 
@@ -78,7 +78,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -106,30 +108,21 @@ describe("turn guards and deferred commit", () => {
 
           yield* Effect.promise(() => turn0Started);
 
-          const midRunSend = yield* threads
-            .sendTurn(created.thread.id, {
-              prompt: "Should reject without rollover",
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
-            })
-            .pipe(Effect.flip);
-          expect(midRunSend.message).toContain("already has a turn running");
-
-          const midRunUpdate = yield* threads
-            .update(created.thread.id, {
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
-            })
-            .pipe(Effect.flip);
-          expect(midRunUpdate.message).toBe(
-            "Stop the running turn before changing runtime or model.",
-          );
+          const codex = {
+            providerId: ProviderId.make("codex"),
+            providerKind: "codex" as const,
+            model: "gpt-5-codex",
+          };
+          const midRunUpdate = yield* threads.update(created.thread.id, { modelSelection: codex });
+          expect(midRunUpdate.modelSelection.model).toBe("gpt-5-codex");
+          expect(midRunUpdate.sessionEpoch ?? 0).toBe(0);
+          yield* threads.update(created.thread.id, {
+            modelSelection: {
+              providerId: ProviderId.make("claude"),
+              providerKind: "claude",
+              model: "claude-sonnet-4-5",
+            },
+          });
 
           const stillRunning = readThreadById(db, created.thread.id)!;
           expect(stillRunning.sessionEpoch ?? 0).toBe(0);
@@ -182,7 +175,7 @@ describe("turn guards and deferred commit", () => {
     }
   });
 
-  it("rejects AgentService.update modelSelection changes while primary thread is running and keeps agent and thread unchanged", async () => {
+  it("applies AgentService.update model and runtime changes while the primary thread is running without interrupting the turn", async () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
 
@@ -206,7 +199,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -232,26 +227,28 @@ describe("turn guards and deferred commit", () => {
           });
           yield* Effect.promise(() => turnStarted);
 
-          const updateErr = yield* agents
-            .update(seeded.id, {
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
-            })
-            .pipe(Effect.flip);
-
-          expect(updateErr).toBeInstanceOf(AgentService.AgentServiceError);
-          expect(updateErr.reason).toBe("rejected");
-          expect(updateErr.message).toBe("Stop the running turn before changing runtime or model.");
+          const codex = {
+            providerId: ProviderId.make("codex"),
+            providerKind: "codex" as const,
+            model: "gpt-5-codex",
+          };
+          const updated = yield* agents.update(seeded.id, {
+            modelSelection: codex,
+            runtime: "worktree",
+          });
+          expect(updated.modelSelection).toEqual(codex);
+          expect(updated.runtime).toBe("worktree");
 
           const agentRow = readAgentById(db, seeded.id)!;
           const threadRow = readThreadById(db, seeded.primaryThreadId)!;
-          expect(agentRow.modelSelection).toEqual(originalSelection);
-          expect(threadRow.modelSelection.providerId).toBe(ProviderId.make("claude"));
-          expect(threadRow.modelSelection.model).toBe("claude-sonnet-4-5");
+          expect(agentRow.modelSelection).toEqual(codex);
+          expect(threadRow.modelSelection.providerId).toBe(ProviderId.make("codex"));
+          expect(threadRow.modelSelection.model).toBe("gpt-5-codex");
           expect(threadRow.sessionEpoch ?? 0).toBe(0);
+          expect(threadRow.status.kind).toBe("running");
+          expect(threadRow.runtime).toBe("worktree");
+          expect(threadRow.cwd).toBe(repo);
+          expect(threadRow.worktreePath).toBeUndefined();
 
           releaseTurn();
           yield* Effect.promise(() =>
@@ -294,7 +291,9 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -437,7 +436,9 @@ describe("turn guards and deferred commit", () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
+    );
 
     try {
       await runtime.runPromise(

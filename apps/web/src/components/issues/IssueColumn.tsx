@@ -1,11 +1,12 @@
 import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssue, AgentIssueState } from "@scuttle/contracts";
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Skeleton } from "skullet/react";
 import { useListWindow } from "@/components/shell/useListWindow.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { remToPx } from "@/lib/uiScale.ts";
+import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { cn } from "@/lib/utils.ts";
 import {
   hasIssueCardFooter,
@@ -14,6 +15,7 @@ import {
   IssueCard,
 } from "./IssueCard.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
+import { revealColumn, rowScrollTarget } from "./issueSheetModel.ts";
 
 const ISSUE_COLUMN_GAP_REM = 0.5;
 
@@ -55,6 +57,8 @@ export const IssueColumn = memo(function IssueColumn({
   onSelectIssue,
   onDragStart,
 }: IssueColumnProps) {
+  const showSkeleton = useSlowLoading(loading);
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const meta = ISSUE_STATE_META[state];
@@ -72,6 +76,31 @@ export const IssueColumn = memo(function IssueColumn({
     enabled: items.length > 0,
   });
   const visibleItems = items.slice(startIndex, endIndex);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const root = rootRef.current;
+    const index = items.findIndex((item) => item.id === selectedIssueId);
+    if (index === -1 || scroller === null || root === null) return;
+    const listTop = listRef.current?.offsetTop ?? 0;
+    const top = rowScrollTarget({
+      rowHeights,
+      gap: rowGap,
+      index,
+      scrollTop: scroller.scrollTop - listTop,
+      viewportHeight: scroller.clientHeight,
+    });
+    if (top !== null) scroller.scrollTop = top + listTop;
+    const board = root.closest<HTMLElement>("[data-issue-board]");
+    const sheet = document.querySelector("[data-issue-sheet]");
+    if (board === null) return;
+    const delta = revealColumn(
+      root.getBoundingClientRect(),
+      board.getBoundingClientRect(),
+      sheet?.getBoundingClientRect() ?? null,
+    );
+    if (delta !== 0) board.scrollBy({ left: delta });
+  }, [selectedIssueId]);
 
   let pinnedDragItem: AgentIssue | null = null;
   if (draggingIssueId !== null) {
@@ -97,6 +126,7 @@ export const IssueColumn = memo(function IssueColumn({
 
   return (
     <div
+      ref={rootRef}
       onDragOver={(event) => {
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
@@ -132,8 +162,8 @@ export const IssueColumn = memo(function IssueColumn({
         ref={scrollRef}
         className="scrollbar-none flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-4"
       >
-        <Skeleton loading={loading} label={`Loading ${meta.label} issues`}>
-          {loading ? (
+        <Skeleton loading={showSkeleton} label={`Loading ${meta.label} issues`}>
+          {showSkeleton ? (
             <div className="flex flex-col gap-2">
               <SkulletSampleMarker />
               {SAMPLE_ISSUE_CARDS.map((card) => (
@@ -153,7 +183,7 @@ export const IssueColumn = memo(function IssueColumn({
                 </div>
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : loading ? null : items.length === 0 ? (
             <div className="rounded-card px-3 py-6 text-center text-meta text-fg-faint">
               No issues in {meta.label}
             </div>

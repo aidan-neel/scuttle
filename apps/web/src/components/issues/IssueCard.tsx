@@ -8,6 +8,7 @@ import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { memo } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { formatCalendarDate } from "@/lib/calendarDate.ts";
 import { cn } from "@/lib/utils.ts";
 import { ISSUE_PRIORITY_META } from "./issueMeta.ts";
 
@@ -46,6 +47,8 @@ export const IssueCard = memo(function IssueCard({
   return (
     <button
       type="button"
+      data-issue-card={issue.id}
+      aria-current={selected ? "true" : undefined}
       draggable
       onDragStart={(event) => {
         event.dataTransfer.setData("text/plain", issue.id);
@@ -107,7 +110,7 @@ export const IssueCard = memo(function IssueCard({
           {issue.dueDate && (
             <span className="inline-flex shrink-0 items-center gap-1 text-[0.6875rem] text-fg-muted">
               <Icon icon={CalendarIcon} className="size-[0.8125rem]" />
-              {issue.dueDate}
+              {formatCalendarDate(issue.dueDate)}
             </span>
           )}
           {(issue.commentCount ?? 0) > 0 && (

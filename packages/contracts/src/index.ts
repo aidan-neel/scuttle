@@ -1,8 +1,10 @@
 export * from "./agent.ts";
+export * from "./agentIssue.ts";
 export * from "./astack.ts";
 export * from "./design.ts";
 export * from "./desktop.ts";
 export * from "./git.ts";
+export * from "./githubIssues.ts";
 export * from "./mcpServer.ts";
 export * from "./performance.ts";
 export * from "./preview.ts";
@@ -15,3 +17,6 @@ export * from "./update.ts";
 export * from "./usage.ts";
 export * from "./viz.ts";
 export * from "./workspace.ts";
+export * from "./worktree.ts";
+export * from "./contextBudget.ts";
+export * from "./agentScratchpad.ts";

@@ -1,8 +1,10 @@
 import * as Schema from "effect/Schema";
 import type { DitherPalette } from "@/lib/dither";
+import { type DisplayFontId, ensureFontLoaded } from "@/lib/fonts.ts";
 
 export const ThemeId = Schema.Literals([
   "obsidian",
+  "obsidian-paper",
   "midnight",
   "nord",
   "espresso",
@@ -24,11 +26,14 @@ export interface ThemeSwatch {
   readonly line: string;
 }
 
+export type ResponseFontId = Exclude<DisplayFontId, "same">;
+
 export interface ThemeDefinition {
   readonly id: ThemeId;
   readonly name: string;
   readonly description: string;
   readonly appearance: ThemeAppearance;
+  readonly responseFont: ResponseFontId | null;
   readonly swatch: ThemeSwatch;
   readonly ditherPalette: DitherPalette;
 }
@@ -41,23 +46,43 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     name: "Obsidian",
     description: "Neutral carbon dark",
     appearance: "dark",
+    responseFont: null,
     swatch: {
-      chrome: "#0e0e10",
-      canvas: "#141416",
+      chrome: "#0f0f0f",
+      canvas: "#181818",
       canvasEdge: "rgb(255 255 255 / 8.5%)",
-      panel: "#1c1c1f",
-      fg: "#ebebee",
-      fgMuted: "#98989d",
+      panel: "#202020",
+      fg: "#ebebeb",
+      fgMuted: "#989898",
       primary: "#3f6ef0",
-      line: "#26262a",
+      line: "#2b2b2b",
     },
-    ditherPalette: ["--color-canvas", "#1b1b1e", "#27282e", "#383a44"],
+    ditherPalette: ["--color-canvas", "#212121", "#2e2e2e", "#404040"],
+  },
+  {
+    id: "obsidian-paper",
+    name: "Obsidian Paper",
+    description: "Subtle warm paper dark",
+    appearance: "dark",
+    responseFont: "hedvig-letters-serif",
+    swatch: {
+      chrome: "#0e0e0d",
+      canvas: "#161615",
+      canvasEdge: "rgb(250 249 245 / 8.5%)",
+      panel: "#1e1e1c",
+      fg: "#edece8",
+      fgMuted: "#908f8a",
+      primary: "#3f6ef0",
+      line: "#272725",
+    },
+    ditherPalette: ["--color-canvas", "#1c1c1a", "#282826", "#3a3a36"],
   },
   {
     id: "midnight",
     name: "Midnight",
     description: "Deep cool slate",
     appearance: "dark",
+    responseFont: null,
     swatch: {
       chrome: "#090c14",
       canvas: "#101622",
@@ -75,13 +100,14 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     name: "Nord",
     description: "Arctic polar frost",
     appearance: "dark",
+    responseFont: null,
     swatch: {
       chrome: "#22262f",
       canvas: "#2e3440",
       canvasEdge: "rgb(255 255 255 / 10%)",
       panel: "#353c4a",
       fg: "#eceff4",
-      fgMuted: "#9aa5b8",
+      fgMuted: "#aab4c5",
       primary: "#88c0d0",
       line: "#3e4656",
     },
@@ -92,6 +118,7 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     name: "Espresso",
     description: "Warm charcoal & amber",
     appearance: "dark",
+    responseFont: null,
     swatch: {
       chrome: "#100d0b",
       canvas: "#181512",
@@ -109,6 +136,7 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     name: "Daylight",
     description: "Crisp neutral light",
     appearance: "light",
+    responseFont: null,
     swatch: {
       chrome: "#e9e9ed",
       canvas: "#ffffff",
@@ -126,6 +154,7 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
     name: "Paper",
     description: "Warm editorial cream",
     appearance: "light",
+    responseFont: null,
     swatch: {
       chrome: "#ebe6dd",
       canvas: "#f8f5ef",
@@ -143,10 +172,14 @@ export const THEMES: ReadonlyArray<ThemeDefinition> = [
 export const getTheme = (id: ThemeId): ThemeDefinition =>
   THEMES.find((theme) => theme.id === id) ?? THEMES[0]!;
 
-export const applyTheme = (id: ThemeId): void => {
+export const applyTheme = (
+  id: ThemeId,
+  loadFont: (font: ResponseFontId) => void = ensureFontLoaded,
+): void => {
   if (typeof document === "undefined") return;
   const theme = getTheme(id);
   const root = document.documentElement;
   root.dataset["theme"] = theme.id;
   root.dataset["appearance"] = theme.appearance;
+  if (theme.responseFont !== null) loadFont(theme.responseFont);
 };

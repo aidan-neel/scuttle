@@ -6,16 +6,19 @@ import type {
   AgentDelegationQuestion,
   AgentIssue,
   AgentMemory,
-  AgentModelRole,
   ModelSelection,
   ProviderSnapshot,
 } from "@scuttle/contracts";
+import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
 import { type AgentDelegationId, ProviderId } from "@scuttle/shared/ids";
 
-import { allowsUnattendedAntigravity } from "../../providers/antigravityPolicy.ts";
-import { AGENT_VOICE_GUIDELINES, buildAgentContextBlock } from "./agentContext.ts";
-
-export { AGENT_VOICE_GUIDELINES, buildAgentContextBlock };
+import {
+  allowsUnattendedAntigravity,
+  isAntigravityInstance,
+} from "../../providers/antigravityPolicy.ts";
+import { truncate } from "./agentText.ts";
+import { formatDelegationMention } from "./agentWorkStore.ts";
+import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -26,11 +29,16 @@ const FALLBACK_SELECTION: ModelSelection = {
 
 export const pickDefaultModelSelection = (
   snapshots: ReadonlyArray<ProviderSnapshot>,
-  options?: { readonly excludeConsumerAntigravity?: boolean },
+  options?: {
+    readonly excludeConsumerAntigravity?: boolean;
+    readonly excludeAntigravity?: boolean;
+  },
 ): ModelSelection => {
-  const pool = options?.excludeConsumerAntigravity
-    ? snapshots.filter(allowsUnattendedAntigravity)
-    : snapshots;
+  const pool = snapshots.filter(
+    (s) =>
+      !(options?.excludeConsumerAntigravity && !allowsUnattendedAntigravity(s)) &&
+      !(options?.excludeAntigravity && isAntigravityInstance(s)),
+  );
   const ready =
     pool.find((p) => p.enabled && p.status === "ready" && p.models.length > 0) ??
     pool.find((p) => p.enabled && p.models.length > 0) ??
@@ -70,47 +78,45 @@ export const defaultInstructionsMd = (
 
 You are **${agentName}**, a persistent Agent for **${projectName}** (\`${projectPath}\`).
 
-## Voice & Messaging
-- ${AGENT_VOICE_GUIDELINES}
-
 ## Responsibilities
-1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. When the user does tell you a purpose, name, working rules, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\` and save durable facts to memory.
-2. **Maintain Durable Memory**: Record important facts, architectural decisions, repo conventions, and PR/issue context so future turns start informed. Pin critical invariants.
-3. **Coordinate Work**: Triage issues, break large tasks into focused sub-tasks, and delegate execution to worker threads instead of crowding your own primary thread. Start every subagent before you reply, then link each one inline with its returned \`link\`.
-4. **Model Tiers & Delegation**:
-   - \`nano\`: Read-only explorers, dispatchers, tooling checks, trivial edits
-   - \`small\`: Swarm workers, routine code, verification runs, targeted fixes
-   - \`medium\`: Default feature, bug-fix, refactor, and perf code delegates
-   - \`large\`: Complex multi-file changes, deep debugging, judgment, synthesis
-   - \`xlarge\` / \`max\`: Hardest escalations and architecture changes
-   - \`design\`: Frontend, UI/UX, styling, layout work
-   - \`panel\` / \`council\`: Cross-vendor reviews and design panels
+1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
+2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started. Pin critical invariants.
+3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you as workers finish. Act on what the new results allow, then end your turn while others run. Once the last one finishes, start the next stage or give the user a concise final update.
+4. **Orchestrate With the Model Stack**: Pass a \`role\` instead of running one big worker.
+   - \`nano\`: Read-only exploration, lookups, tooling checks
+   - \`small\`: Routine edits, verification, targeted fixes, swarm slices
+   - \`medium\`: Default bug-fix, feature, refactor, and perf worker
+   - \`design\`: UI/UX, styling, layout, Paper variants
+   - \`large\` / \`xlarge\` / \`max\`: Complex architecture, deep debugging, escalations
+   - \`panel\` / \`council\`: Independent cross-vendor review and design panels, one worker per seat
+   - Work non-trivial issues in stages: explore with \`nano\` or \`small\` (which guards your context window), build with right-sized \`medium\`, \`design\`, or \`large\` workers, then verify with a fresh \`small\`, \`medium\`, \`panel\`, or \`council\` worker that never wrote the code.
+   - Use fresh workers for follow-ups, fixes, and reviews. Resume one with \`scuttle_task_message\` only when it holds expensive uncommitted worktree state or a live process.
 5. **Vendored Skills**:
    - Default Scuttle skills are vendored at \`$SCUTTLE_SKILLS_DIR/skills/<name>/SKILL.md\` and invoked via \`/scuttle:<name>\` (for example \`/scuttle:go\`, \`/scuttle:design\`, \`/scuttle:council\`).
 6. **E2E PR Workflow**:
    - Prefer \`worktree\` runtime so each PR task works on an isolated branch.
-   - Implement cleanly, run tests/lint/typecheck, commit with clear messages, push, and open a ready-for-review PR.
+   - Implement cleanly, run tests/lint/typecheck, commit with clear messages, push, and open a PR (a draft only when asked).
    - Link the PR inline as \`[#123](https://...)\` with a one-line verification result; include logs only when something failed.
 7. **Worker Bounce-Back**:
    - Delegated workers may ask you mid-turn when they hit unexpected failures, weird test errors, missing context, or plan conflicts.
    - Their questions arrive on your primary thread; your reply is returned directly to the waiting worker so it can proceed.`;
 
-const truncate = (text: string, maxChars: number): string =>
-  text.length <= maxChars ? text : `${text.slice(0, maxChars - 3)}...`;
-
 export const buildDelegationBrief = (input: {
   readonly agent: Agent;
   readonly delegationId: AgentDelegationId | string;
   readonly maxBounces: number;
-  readonly role: AgentModelRole;
   readonly kind: AgentDelegationKind;
   readonly title: string;
   readonly brief: string;
   readonly pinnedMemories: ReadonlyArray<AgentMemory>;
   readonly issue?: AgentIssue | null;
+  readonly issueImages?: ReadonlyArray<string>;
+  readonly isWorktree?: boolean;
+  readonly sharedBranch?: string | undefined;
+  readonly crewSection?: ReadonlyArray<string>;
 }): string => {
   const sections: string[] = [
-    `You are a delegated **${input.role}** worker for Agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
+    `You are a delegated worker for Agent **${input.agent.name}** on project **${input.agent.projectName}** (\`${input.agent.projectPath}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",
@@ -122,11 +128,15 @@ export const buildDelegationBrief = (input: {
     sections.push(
       "",
       `## Linked Issue (${input.issue.key})`,
-      `Title: ${input.issue.title}`,
+      `Title: ${promptIssueTitle(input.issue, 300)}`,
       ...(input.issue.description.trim().length > 0
-        ? [`Description: ${input.issue.description}`]
+        ? input.issue.github === undefined
+          ? [`Description: ${input.issue.description}`]
+          : ["Description:", ...promptIssueDescription(input.issue)]
         : []),
       ...(input.issue.externalUrl ? [`URL: ${input.issue.externalUrl}`] : []),
+      ...(input.issueImages ?? []),
+      "Scuttle moves this issue's state as your task runs and your parent handles its updates, so don't update it or report on its status.",
     );
   }
 
@@ -140,21 +150,18 @@ export const buildDelegationBrief = (input: {
     );
   }
 
-  if (input.kind === "pr") {
-    sections.push(
-      "",
-      "## E2E PR Workflow",
-      "1. Work cleanly in this branch/worktree, make focused edits, and run the project's verification checks (tests, lint, typecheck).",
-      "2. Commit your changes with a clear commit message and push the branch.",
-      "3. Open a ready-for-review pull request (e.g. via `gh pr create` or Scuttle's git PR endpoint) and include the final PR URL and verification output in your response.",
-    );
-  }
+  sections.push(
+    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
+    ...prWorkflowSection(input.kind),
+    ...(input.crewSection ?? []),
+  );
 
   if (input.maxBounces > 0) {
     sections.push(
       "",
       "## Asking Your Parent Agent",
       `If you hit an unexpected failure, weird test error, missing context, plan conflict, or remain stuck after 2 failed attempts, ask your parent Agent instead of retrying blindly (budget: ${input.maxBounces} question(s) max):`,
+      ASK_PARENT_TOOL_HINT,
       "```bash",
       'curl -sS --max-time 300 -X POST "$SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/delegations/$SCUTTLE_DELEGATION_ID/ask" \\',
       '  -H "Content-Type: application/json" \\',
@@ -178,7 +185,7 @@ export const buildParentQuestionPrompt = (input: {
 }): string => {
   const { delegation, question } = input;
   const header = delegation
-    ? `Worker question from **${delegation.title}** (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
+    ? `Worker question from ${formatDelegationMention(delegation)} (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
     : `Worker question (delegation \`${question.delegationId}\`, bounce ${question.bounceNumber}):`;
   const lines = [
     header,
@@ -206,13 +213,15 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
     "",
     "Before writing any reply text (your reply is one final message, so finish every tool call first):",
     "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
-    '2. If the repository already has real code or conventions, save 2-4 concise high-signal memories (`POST $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID/memories`, `source: "agent"`, `pinned: true` for invariants). Skip saving memories if the repo is empty.',
+    "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Skip saving memories if the repo is empty.",
     "",
-    "Then reply in first person, 2-4 short sentences total (no preamble, no narration, no fluff):",
-    `- Open with one tight line introducing yourself as ${agent.name} for \`${agent.projectName}\` — you coordinate worker threads, verify their PRs and CI, and only surface what needs a call.`,
-    `- In 1-2 short sentences, state what you actually saw in \`${agent.projectName}\` (branch/HEAD, empty vs active codebase, key conventions or gaps), using real branch and file names.`,
-    "- Close with the concrete first move you'd make ('I'd start with X. Say the word.').",
-    "- Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
+    "Then reply in first person with three or four short, airy paragraphs. Write one or two short sentences per paragraph, with a blank line between them:",
+    `1. Introduce yourself as ${agent.name} for \`${agent.projectName}\`: you run worker threads, check what they report against their PRs and CI, and only bring the user what needs their call.`,
+    `2. Say what you actually saw in \`${agent.projectName}\`: the branch, whether the codebase is empty or active, and the conventions that matter. Use real branch and file names.`,
+    "3. Name one real gap or risk in its own paragraph. Skip this paragraph if there isn't one.",
+    "4. Close with the concrete first move you'd make ('I'd start with X. Say the word.'). If you need two or more answers first, ask them as a numbered list instead.",
+    "",
+    "Don't ask the user to define your purpose or scope; it's optional. If they share one later, save it via PATCH.",
   ];
   if (extraInstructions && extraInstructions.trim().length > 0) {
     lines.push("", `Additional user guidance: ${extraInstructions.trim()}`);
@@ -234,7 +243,7 @@ export const formatCheckInSummary = (input: {
 
 export const buildCheckInPrompt = (checkIn: AgentCheckIn, focus?: string): string => {
   const lines = [
-    "Review this automated check-in digest and write a tight status update: lead with current state in one line, then use compact bold lead-ins ('Waiting on you:', 'Blocked:', 'Backlog:') only for items that matter. Keep it short and direct.",
+    "Review this automated check-in digest and write a tight status update. Lead with the current state in one line, then give each thing that matters (blocked work, backlog) its own short paragraph, with a blank line between paragraphs. If something needs the user, end with the plain lead-in 'Waiting on you:', a blank line, and a numbered list with bold openers.",
     "",
     checkIn.summary,
   ];

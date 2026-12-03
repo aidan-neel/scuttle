@@ -1,26 +1,8 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Menu } from "@base-ui/react/menu";
-import {
-  CheckCircle as CheckCircleIcon,
-  GitMerge as GitMergeIcon,
-  QuestionCircle as QuestionCircleIcon,
-} from "@mynaui/icons-react";
-import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import type { Agent, Thread } from "@scuttle/contracts";
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useState } from "react";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
-import {
-  ContextMenuItem,
-  ContextMenuPopup,
-  ContextMenuSeparator,
-  MENU_ITEM_CLASS,
-  MenuGroup,
-  MenuPopup,
-  MenuSeparator,
-} from "@/components/ui/Menu.tsx";
+import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
@@ -74,84 +56,6 @@ export function TabStatus({ cue }: { readonly cue: TabStatusCue }) {
   );
 }
 
-export function SubagentsMenu({
-  agent,
-  delegations,
-  activePathname,
-}: {
-  readonly agent: Agent;
-  readonly delegations: ReadonlyArray<AgentDelegation>;
-  readonly activePathname: string;
-}) {
-  const navigate = useNavigate();
-
-  return (
-    <Menu.Root>
-      <Menu.Trigger
-        aria-label={`${delegations.length} subagent${delegations.length === 1 ? "" : "s"}`}
-        className="desktop-no-drag inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-2 text-label font-medium text-fg-muted tabular-nums outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus data-popup-open:bg-(--wash) data-popup-open:text-fg"
-      >
-        <Icon icon={GitMergeIcon} className="size-[0.9375rem]" />
-        <span>{delegations.length}</span>
-      </Menu.Trigger>
-      <MenuPopup label="Sessions and subagents" align="start" className="min-w-64 max-w-80">
-        <MenuGroup label={`${agent.name} sessions`}>
-          <Menu.Item
-            onClick={() => void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } })}
-            className={cn(
-              MENU_ITEM_CLASS,
-              activePathname === `/agents/${agent.id}` && "bg-selected text-fg",
-            )}
-          >
-            <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-medium">Primary session</span>
-          </Menu.Item>
-        </MenuGroup>
-        {delegations.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuGroup label={`Subagents (${delegations.length})`}>
-              {delegations.slice(0, 12).map((delegation) => {
-                const isActive = activePathname === `/threads/${delegation.childThreadId}`;
-                const isRunning =
-                  delegation.status === "running" || delegation.status === "waiting_parent";
-                return (
-                  <Menu.Item
-                    key={delegation.id}
-                    onClick={() =>
-                      void navigate({
-                        to: "/threads/$threadId",
-                        params: { threadId: delegation.childThreadId },
-                      })
-                    }
-                    className={cn(MENU_ITEM_CLASS, isActive && "bg-selected text-fg")}
-                  >
-                    {isRunning ? (
-                      <DotSpinner
-                        variant="working"
-                        label="Running"
-                        className="size-[0.8125rem] text-input"
-                      />
-                    ) : delegation.status === "completed" ? (
-                      <Icon icon={CheckCircleIcon} className="size-[0.9375rem] text-success" />
-                    ) : (
-                      <Icon icon={QuestionCircleIcon} className="size-[0.9375rem] text-fg-muted" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate">{delegation.title}</span>
-                    <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 py-0.5 text-[0.6875rem] text-fg-muted">
-                      {delegation.role}
-                    </span>
-                  </Menu.Item>
-                );
-              })}
-            </MenuGroup>
-          </>
-        )}
-      </MenuPopup>
-    </Menu.Root>
-  );
-}
-
 export interface TabMenuActions {
   readonly close: () => void;
   readonly closeOthers: (() => void) | null;
@@ -159,7 +63,7 @@ export interface TabMenuActions {
 }
 
 export const TAB_CLASS =
-  "desktop-no-drag relative flex h-8 shrink-0 items-center gap-2 rounded-row px-2.5 text-label";
+  "desktop-no-drag relative flex h-8 shrink-0 scroll-mr-9 items-center gap-2 rounded-row px-2.5 text-label";
 
 export function WorkspaceTabButton({
   label,
@@ -226,7 +130,7 @@ interface IndicatorRect {
   readonly height: number;
 }
 
-const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
+export const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
 
 const sameRect = (a: IndicatorRect | null, b: IndicatorRect | null) =>
   a === b ||
@@ -289,7 +193,7 @@ export function ActiveTabIndicator({
       animate={{ x: rect.x, width: rect.width }}
       transition={software ? { duration: 0 } : spring.snappy}
       style={{ top: rect.top, height: rect.height }}
-      className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-(--shadow-tab)"
     />
   );
 }

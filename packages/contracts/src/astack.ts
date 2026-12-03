@@ -45,6 +45,7 @@ export const ScopedModelTierConfigs = Schema.Struct({
   global: ModelTierConfig,
   projects: Schema.Record(Schema.String, ModelTierConfig),
   agents: Schema.Record(Schema.String, ModelTierConfig),
+  astack: Schema.optionalKey(ModelTierConfig),
 });
 export type ScopedModelTierConfigs = typeof ScopedModelTierConfigs.Type;
 
@@ -79,7 +80,7 @@ export const ScuttleSkillDetail = Schema.Struct({
 });
 export type ScuttleSkillDetail = typeof ScuttleSkillDetail.Type;
 
-export type ModelTierSource = "agent" | "project" | "global" | "inherit";
+export type ModelTierSource = "agent" | "project" | "global" | "astack" | "inherit";
 
 export interface ResolvedSlot<T> {
   readonly value: T | undefined;
@@ -130,6 +131,7 @@ export const resolveEffectiveModelTiers = (
     { source: "agent" as const, value: agentCfg?.[key] },
     { source: "project" as const, value: projectCfg?.[key] },
     { source: "global" as const, value: globalCfg[key] },
+    { source: "astack" as const, value: configs.astack?.[key] },
   ];
 
   return {
@@ -151,35 +153,39 @@ export const resolveEffectiveModelTiers = (
 const formatSelection = (sel: ModelSelection): string =>
   `${sel.providerId}/${sel.model}${sel.effort ? ` effort=${sel.effort}` : ""}`;
 
-export const resolveModelForRole = (
+export const resolveSlotForRole = (
   resolved: ResolvedModelTiers,
   role: string,
-): ModelSelection | undefined => {
+): ResolvedSlot<ModelSelection> | undefined => {
+  const { sizes, panel } = resolved;
+  const first = (...slots: ReadonlyArray<ResolvedSlot<ModelSelection>>) => {
+    const set = slots.filter((slot) => slot.value !== undefined);
+    return set.find((slot) => slot.source !== "astack") ?? set[0];
+  };
   switch (role) {
     case "nano":
-      return resolved.sizes.nano.value;
     case "small":
-      return resolved.sizes.small.value;
     case "medium":
-      return resolved.sizes.medium.value;
     case "large":
-      return resolved.sizes.large.value;
     case "xlarge":
-      return resolved.sizes.xlarge.value;
     case "max":
-      return resolved.sizes.max.value;
     case "design":
-      return resolved.sizes.design.value;
+      return first(sizes[role]);
     case "fast":
-      return resolved.sizes.nano.value ?? resolved.sizes.small.value;
+      return first(sizes.nano, sizes.small);
     case "workhorse":
-      return resolved.sizes.medium.value ?? resolved.sizes.small.value;
+      return first(sizes.medium, sizes.small);
     case "review":
-      return resolved.panel.value?.[0] ?? resolved.sizes.large.value;
+      return first({ value: panel.value?.[0], source: panel.source }, sizes.large);
     default:
       return undefined;
   }
 };
+
+export const resolveModelForRole = (
+  resolved: ResolvedModelTiers,
+  role: string,
+): ModelSelection | undefined => resolveSlotForRole(resolved, role)?.value;
 
 export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string => {
   const lines: string[] = [];

@@ -5,7 +5,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   formatElapsedTokens,
-  isTurnWorking,
   resolveLiveStepSummary,
   WorkProgress,
 } from "../../../src/components/thread/WorkProgress.tsx";
@@ -73,31 +72,6 @@ describe("formatElapsedTokens", () => {
   });
 });
 
-describe("isTurnWorking", () => {
-  it("stays true while waiting or running activities, and stops once responding", () => {
-    expect(isTurnWorking(makeTurn())).toBe(true);
-    expect(isTurnWorking(makeTurn({ activities: [makeActivity("running")] }))).toBe(true);
-    expect(
-      isTurnWorking(
-        makeTurn({
-          assistantMessage: "Let me check...",
-          activities: [makeActivity("running")],
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      isTurnWorking(
-        makeTurn({
-          assistantMessage: "Here is the answer.",
-          activities: [makeActivity("completed")],
-        }),
-      ),
-    ).toBe(false);
-    expect(isTurnWorking(makeTurn({ assistantMessage: "Direct reply." }))).toBe(false);
-    expect(isTurnWorking(makeTurn({ status: "completed" }))).toBe(false);
-  });
-});
-
 describe("resolveLiveStepSummary", () => {
   it("prioritizes pending approvals, then running tools, then latest completed tool", () => {
     expect(resolveLiveStepSummary(makeTurn({ status: "completed" }))).toBeNull();
@@ -131,6 +105,34 @@ describe("resolveLiveStepSummary", () => {
 });
 
 describe("WorkProgress ticking summary markup", () => {
+  it("keeps counting in the present tense when the reply streams after tools finish", () => {
+    const html = renderToStaticMarkup(
+      createElement(WorkProgress, {
+        turn: makeTurn({
+          startedAt: new Date(Date.now() - 12_500).toISOString(),
+          assistantMessage: "Here is the answer.",
+          activities: [makeActivity("completed")],
+        }),
+      }),
+    );
+    expect(html).toContain("Working for 12s");
+    expect(html).not.toContain("Worked");
+    expect(html).not.toContain("work-shimmer-settled");
+  });
+
+  it("shows the stored duration once the turn settles", () => {
+    const html = renderToStaticMarkup(
+      createElement(WorkProgress, {
+        turn: makeTurn({
+          status: "interrupted",
+          startedAt: "2026-11-27T00:00:00.000Z",
+          durationMs: 13_200,
+        }),
+      }),
+    );
+    expect(html).toContain("Stopped after 13s");
+  });
+
   it("renders per-digit slots inside a unified shimmer wrapper while running and settles cleanly", () => {
     const startedAt = new Date(Date.now() - 12_500).toISOString();
     const liveHtml = renderToStaticMarkup(

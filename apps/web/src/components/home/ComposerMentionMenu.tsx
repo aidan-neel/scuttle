@@ -112,8 +112,8 @@ export function useMentionContent({
   const categories: ReadonlyArray<PaletteItem> = [
     {
       id: "category:agents",
-      label: "Agents",
-      description: "Hand work to an agent",
+      label: "Bots",
+      description: "Hand work to a bot",
       icon: UsersIcon,
       drill: true,
       onSelect: () => drill({ kind: "agents" }),
@@ -185,7 +185,7 @@ export function useMentionContent({
         label: "Mention",
         sections: [
           {
-            label: "Agents",
+            label: "Bots",
             items: agents
               .filter((agent) => matches(agent.name, query))
               .slice(0, SEARCH_LIMIT)
@@ -205,11 +205,11 @@ export function useMentionContent({
     }
     case "agents":
       return {
-        label: "Agents",
-        title: "Agents",
+        label: "Bots",
+        title: "Bots",
         onBack: back,
         sections: [{ items: agents.filter((agent) => matches(agent.name, query)).map(agentItem) }],
-        emptyText: agents.length === 0 ? "No agents yet" : "No matching agents",
+        emptyText: agents.length === 0 ? "No bots yet" : "No matching bots",
       };
     case "threads":
       return {

@@ -129,25 +129,23 @@ export interface PerfRunLookup {
   readonly threadId?: string;
 }
 
-export const computeTokensPerSecond = (
-  outputTokens: number,
-  durationMs: number,
-  firstTokenMs?: number,
-): number => {
-  if (outputTokens <= 0 || durationMs <= 0) return 0;
-  const ms = firstTokenMs && durationMs > firstTokenMs ? durationMs - firstTokenMs : durationMs;
-  return ms > 0 ? Math.round((outputTokens / (ms / 1000)) * 10) / 10 : 0;
-};
+// Agentic turns emit thinking and tool-call tokens before the first visible token, so the rate
+// spans the whole turn; subtracting time-to-first-token collapses the denominator.
+export const computeTokensPerSecond = (outputTokens: number, durationMs: number): number =>
+  outputTokens > 0 && durationMs > 0
+    ? Math.round((outputTokens / (durationMs / 1000)) * 10) / 10
+    : 0;
 
 export const formatModelCategoryLine = (stat: ModelCategoryStats): string => {
-  const score = stat.ratedCount > 0 ? `${stat.avgScore.toFixed(1)}/10` : "unrated";
   const scope = stat.category === "all" ? "overall" : `on ${stat.category}`;
   const metrics = `${stat.avgTokensPerSecond.toFixed(1)} tok/s · ${(stat.avgDurationMs / 1000).toFixed(1)}s · $${stat.avgCostUsd.toFixed(2)} avg`;
+  const attempts = `${stat.attempts} ${stat.attempts === 1 ? "attempt" : "attempts"}`;
+  if (stat.ratedCount === 0) return `${stat.model} — ${scope} | ${metrics} | ${attempts}, unscored`;
   const outcomes =
     stat.partialCount > 0
       ? `${stat.passCount} pass, ${stat.partialCount} partial, ${stat.failCount} fail`
       : `${stat.passCount} pass, ${stat.failCount} fail`;
-  return `${stat.model} — ${score} ${scope} | ${metrics} | ${stat.attempts} ${stat.attempts === 1 ? "attempt" : "attempts"} (${outcomes})`;
+  return `${stat.model} — ${stat.avgScore.toFixed(1)}/10 ${scope} | ${metrics} | ${attempts} (${outcomes})`;
 };
 
 export const normalizePerfCategory = (raw: string): string => raw.trim().toLowerCase().slice(0, 48);

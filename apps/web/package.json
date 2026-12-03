@@ -1,6 +1,6 @@
 {
   "name": "@scuttle/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -41,17 +41,20 @@
     "marked": "^18.3.0",
     "motion": "^14.14.0",
     "react": "^19.3.1",
+    "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
     "shiki": "^4.6.0",
     "simple-icons": "^16.38.1",
     "skullet": "^0.0.3"
   },
   "devDependencies": {
+    "@happy-dom/global-registrator": "^21.0.4",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-plugin": "^1.169.0",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "happy-dom": "^21.0.4",
     "oxc-transform-react": "^0.152.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.3.8"

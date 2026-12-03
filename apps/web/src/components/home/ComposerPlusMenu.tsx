@@ -22,7 +22,7 @@ interface ComposerPlusMenuProps {
   readonly filesAvailable: boolean;
   readonly onUpload: () => void;
   readonly onMention: (category: MentionCategory) => void;
-  readonly onSkills: () => void;
+  readonly onSkills: (() => void) | undefined;
 }
 
 const CATEGORIES: ReadonlyArray<{
@@ -30,7 +30,7 @@ const CATEGORIES: ReadonlyArray<{
   readonly label: string;
   readonly icon: UiIcon;
 }> = [
-  { category: "agents", label: "Agents", icon: UsersIcon },
+  { category: "agents", label: "Bots", icon: UsersIcon },
   { category: "threads", label: "Threads", icon: ChatIcon },
   { category: "files", label: "Files", icon: FolderIcon },
 ];
@@ -68,11 +68,13 @@ export function ComposerPlusMenu({
               <span className="flex-1">Upload attachment</span>
               <span className="font-mono text-meta text-fg-faint">{ATTACH_SHORTCUT_LABEL}</span>
             </Menu.Item>
-            <Menu.Item onClick={onSkills} className={MENU_ITEM_CLASS}>
-              <Icon icon={CommandIcon} className="text-fg-muted" />
-              <span className="flex-1">Skills</span>
-              <span className="font-mono text-meta text-fg-faint">/</span>
-            </Menu.Item>
+            {onSkills && (
+              <Menu.Item onClick={onSkills} className={MENU_ITEM_CLASS}>
+                <Icon icon={CommandIcon} className="text-fg-muted" />
+                <span className="flex-1">Skills</span>
+                <span className="font-mono text-meta text-fg-faint">/</span>
+              </Menu.Item>
+            )}
             <MenuSeparator />
             {CATEGORIES.map(({ category, label, icon }) => (
               <Menu.Item

@@ -16,15 +16,17 @@
     "desktop:prepare": "bun --filter @scuttle/desktop prepare",
     "desktop:compile": "bun run scripts/compile-desktop.ts",
     "desktop:install": "bun run scripts/compile-desktop.ts --launch",
+    "desktop:verify": "bun run scripts/e2e/verifyDesktop.ts",
     "desktop:uninstall": "bun run scripts/compile-desktop.ts --uninstall",
     "build": "bun --filter @scuttle/web build && bun --filter @scuttle/server build",
     "build:site": "bun --filter @scuttle/site build",
     "build:desktop": "bun run scripts/compile-desktop.ts --no-install",
+    "release": "bun run scripts/release.ts",
     "typecheck": "bun run scripts/typecheck.ts",
     "lint": "oxlint --ignore-pattern 'vendor/**'",
     "fmt": "oxfmt --write .",
     "fmt:check": "oxfmt --check .",
-    "test": "bun test packages apps/server apps/web apps/desktop apps/site",
+    "test": "bun test --path-ignore-patterns 'apps/desktop/build/**' packages apps/server apps/web apps/desktop apps/site",
     "rust:check": "cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
     "check:file-length": "sh scripts/check-file-length.sh",
     "check:test-layout": "sh scripts/check-test-layout.sh",
@@ -32,8 +34,10 @@
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
+    "@types/semver": "^7.8.0",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
+    "semver": "^7.8.6",
     "typescript": "^7.0.2"
   }
 }

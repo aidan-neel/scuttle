@@ -1,18 +1,24 @@
-import { Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
-import { marked, type Token, type Tokens } from "marked";
+import type { Token, Tokens } from "marked";
 import { useReducedMotion } from "motion/react";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useTheme } from "@/components/settings/preferences.ts";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
-import { useHighlightedCode } from "./codeHighlight.ts";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
+import { CodeBlock } from "./MarkdownCodeBlock.tsx";
 import {
   createMarkdownStreamCache,
   lexStreamingMarkdown,
   type MarkdownStreamCache,
+  openTailStart,
+  settledStreamingText,
 } from "./markdownStream.ts";
+import { lexMarkdown } from "./markdownLex.ts";
+import { groupImageBlocks, toGalleryImage } from "./markdownImages.ts";
+import {
+  InlineMarkdownImage,
+  MarkdownGalleryScope,
+  MarkdownImages,
+} from "./MarkdownImageGallery.tsx";
 
 const MIN_CHARS_PER_SECOND = 90;
 const CATCHUP_PER_SECOND = 7;
@@ -91,99 +97,51 @@ function useSmoothedStream(content: string, streaming: boolean) {
   return animate ? content.slice(0, Math.min(shown, target)) : content;
 }
 
-function CodeBlock({
-  code,
-  lang,
-  streaming = false,
-}: {
-  readonly code: string;
-  readonly lang?: string;
-  readonly streaming?: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-  const { appearance } = useTheme();
-  const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
-
-  const copy = () => {
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    });
-  };
-
-  return (
-    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90">
-      <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
-        <span className="font-mono text-meta text-fg-muted">{lang || "text"}</span>
-        <button
-          type="button"
-          onClick={copy}
-          className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-meta text-fg-muted transition-colors hover:bg-fg/6 hover:text-fg"
-        >
-          <Icon icon={copied ? CheckIcon : CopyIcon} className="size-[0.8125rem]" />
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
-        <code>
-          {tokens === null
-            ? code
-            : tokens.map((line, lineIdx) => (
-                <span key={lineIdx}>
-                  {line.map((tok, tokIdx) => (
-                    <span
-                      key={tokIdx}
-                      style={tok.color !== undefined ? { color: tok.color } : undefined}
-                    >
-                      {tok.content}
-                    </span>
-                  ))}
-                  {lineIdx < tokens.length - 1 ? "\n" : null}
-                </span>
-              ))}
-        </code>
-      </pre>
-    </div>
-  );
-}
-
 const renderInline = (
   tokens: ReadonlyArray<Token> | undefined,
   keyPrefix: string,
   linkify = true,
+  openEnd = false,
 ): ReactNode => {
   if (!tokens || tokens.length === 0) return null;
+  const openFrom = openEnd ? openTailStart(tokens) : tokens.length;
   return tokens.map((token, idx) => {
     const key = `${keyPrefix}-${idx}`;
+    const open = idx >= openFrom;
     switch (token.type) {
       case "text": {
         const t = token as Tokens.Text;
-        if (t.tokens) return <span key={key}>{renderInline(t.tokens, key, linkify)}</span>;
-        return linkify ? renderEntityText(t.text, key) : t.text;
+        if (t.tokens) {
+          return <span key={key}>{renderInline(t.tokens, key, linkify, open)}</span>;
+        }
+        return linkify ? renderEntityText(t.text, key, { holdGrowingKeys: open }) : t.text;
       }
       case "strong":
         return (
-          <strong key={key} className="font-semibold text-fg">
-            {renderInline((token as Tokens.Strong).tokens, key, linkify)}
+          <strong
+            key={key}
+            className="font-semibold text-fg [-webkit-text-stroke:var(--prose-strong-stroke,0px)_currentColor]"
+          >
+            {renderInline((token as Tokens.Strong).tokens, key, linkify, open)}
           </strong>
         );
       case "em":
         return (
           <em key={key} className="italic">
-            {renderInline((token as Tokens.Em).tokens, key, linkify)}
+            {renderInline((token as Tokens.Em).tokens, key, linkify, open)}
           </em>
         );
       case "del":
         return (
           <del key={key} className="text-fg-muted line-through">
-            {renderInline((token as Tokens.Del).tokens, key, linkify)}
+            {renderInline((token as Tokens.Del).tokens, key, linkify, open)}
           </del>
         );
       case "codespan":
         return (
           <code
             key={key}
-            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg"
+            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg [-webkit-text-stroke:0]"
           >
             {(token as Tokens.Codespan).text}
           </code>
@@ -216,6 +174,14 @@ const renderInline = (
           </a>
         );
       }
+      case "image":
+        return (
+          <InlineMarkdownImage
+            key={key}
+            image={toGalleryImage(token as Tokens.Image)}
+            linked={!linkify}
+          />
+        );
       case "br":
         return <br key={key} />;
       default:
@@ -224,27 +190,33 @@ const renderInline = (
   });
 };
 
-const renderBlock = (token: Token, key: string, streaming = false): ReactNode => {
+const BODY_CLASS =
+  "font-[family-name:var(--prose-font,inherit)] text-[length:var(--prose-size,0.875rem)] leading-[1.62] text-fg";
+
+const TITLE_CLASS =
+  "font-display font-medium tracking-[var(--prose-heading-tracking,-0.025em)] text-fg";
+
+const renderBlock = (token: Token, key: string, streaming = false, openEnd = false): ReactNode => {
   switch (token.type) {
     case "space":
       return null;
     case "paragraph":
       return (
-        <p key={key} className="my-2.5 leading-[1.65] text-fg first:mt-0 last:mb-0">
-          {renderInline((token as Tokens.Paragraph).tokens, key)}
+        <p key={key} className="my-4 leading-[1.65] text-fg first:mt-0 last:mb-0">
+          {renderInline((token as Tokens.Paragraph).tokens, key, true, openEnd)}
         </p>
       );
     case "heading": {
       const h = token as Tokens.Heading;
       const sizeClass =
         h.depth === 1
-          ? "mt-5 mb-2 font-display text-[1.1875rem] font-medium tracking-tight text-fg"
+          ? `mt-5 mb-2 text-[length:calc(1.1875rem*var(--prose-heading-scale,1))] ${TITLE_CLASS}`
           : h.depth === 2
-            ? "mt-4 mb-2 font-display text-[1.03125rem] font-medium tracking-tight text-fg"
-            : "mt-3.5 mb-1.5 text-[0.9375rem] font-medium text-fg";
+            ? `mt-4 mb-2 text-[length:calc(1.03125rem*var(--prose-heading-scale,1))] ${TITLE_CLASS}`
+            : "mt-3.5 mb-1.5 text-[length:calc(0.9375rem*var(--prose-heading-scale,1))] font-medium text-fg";
       return (
         <div key={key} className={sizeClass}>
-          {renderInline(h.tokens, key)}
+          {renderInline(h.tokens, key, true, openEnd)}
         </div>
       );
     }
@@ -265,7 +237,7 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
           key={key}
           className="my-3 border-l-2 border-edge-strong pl-3.5 text-fg-secondary"
         >
-          {renderBlocks((token as Tokens.Blockquote).tokens, key, streaming)}
+          {renderBlocks((token as Tokens.Blockquote).tokens, key, streaming, openEnd)}
         </blockquote>
       );
     case "list": {
@@ -274,11 +246,16 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
       return (
         <Tag
           key={key}
-          className={`my-2.5 space-y-1.5 pl-5 text-fg ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
+          className={`my-3.5 space-y-1.5 pl-5 text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
         >
           {list.items.map((item, itemIdx) => (
             <li key={`${key}-li-${itemIdx}`} className="leading-[1.6] pl-0.5">
-              {renderBlocks(item.tokens, `${key}-li-${itemIdx}`, streaming)}
+              {renderBlocks(
+                item.tokens,
+                `${key}-li-${itemIdx}`,
+                streaming,
+                openEnd && itemIdx === list.items.length - 1,
+              )}
             </li>
           ))}
         </Tag>
@@ -295,7 +272,12 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
               <tr className="border-b border-line bg-panel">
                 {tbl.header.map((cell, ci) => (
                   <th key={`${key}-th-${ci}`} className="px-3 py-2 font-medium text-fg-secondary">
-                    {renderInline(cell.tokens, `${key}-th-${ci}`)}
+                    {renderInline(
+                      cell.tokens,
+                      `${key}-th-${ci}`,
+                      true,
+                      openEnd && tbl.rows.length === 0,
+                    )}
                   </th>
                 ))}
               </tr>
@@ -305,7 +287,12 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
                 <tr key={`${key}-tr-${ri}`} className="border-b border-line/60 last:border-b-0">
                   {row.map((cell, ci) => (
                     <td key={`${key}-td-${ri}-${ci}`} className="px-3 py-2 text-fg">
-                      {renderInline(cell.tokens, `${key}-td-${ri}-${ci}`)}
+                      {renderInline(
+                        cell.tokens,
+                        `${key}-td-${ri}-${ci}`,
+                        true,
+                        openEnd && ri === tbl.rows.length - 1,
+                      )}
                     </td>
                   ))}
                 </tr>
@@ -318,7 +305,7 @@ const renderBlock = (token: Token, key: string, streaming = false): ReactNode =>
     case "text": {
       const t = token as Tokens.Text;
       return t.tokens ? (
-        <span key={key}>{renderInline(t.tokens, key)}</span>
+        <span key={key}>{renderInline(t.tokens, key, true, openEnd)}</span>
       ) : (
         <span key={key}>{t.text}</span>
       );
@@ -336,19 +323,55 @@ const renderBlocks = (
   tokens: ReadonlyArray<Token>,
   keyPrefix: string,
   streaming = false,
-): ReactNode => tokens.map((token, idx) => renderBlock(token, `${keyPrefix}-${idx}`, streaming));
+  openEnd = false,
+): ReactNode =>
+  groupImageBlocks(tokens).map((part, idx, parts) => {
+    const key = `${keyPrefix}-${idx}`;
+    return part.kind === "images" ? (
+      <MarkdownImages key={key} images={part.images} />
+    ) : (
+      renderBlock(part.token, key, streaming, openEnd && idx === parts.length - 1)
+    );
+  });
 
 const MarkdownBlock = memo(function MarkdownBlock({
   token,
   blockKey,
   streaming = false,
+  openEnd = false,
 }: {
   readonly token: Token;
   readonly blockKey: string;
   readonly streaming?: boolean;
+  readonly openEnd?: boolean;
 }) {
-  return renderBlock(token, blockKey, streaming);
+  return renderBlock(token, blockKey, streaming, openEnd);
 });
+
+function MarkdownBlocks({
+  tokens,
+  settledCount,
+  openEnd = false,
+}: {
+  readonly tokens: ReadonlyArray<Token>;
+  readonly settledCount: number;
+  readonly openEnd?: boolean;
+}) {
+  return groupImageBlocks(tokens).map((part, idx) => {
+    const key = `b-${idx}`;
+    return part.kind === "images" ? (
+      <MarkdownImages key={key} images={part.images} />
+    ) : (
+      <MarkdownBlock
+        key={key}
+        token={part.token}
+        blockKey={key}
+        streaming={part.index >= settledCount}
+        openEnd={openEnd && part.index === tokens.length - 1}
+      />
+    );
+  });
+}
 
 const getStreamCache = (cacheId: string): MarkdownStreamCache => {
   let cache = streamCaches.get(cacheId);
@@ -378,34 +401,27 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
   const { settled, tail } = lexStreamingMarkdown(shown, cache);
 
   return (
-    <div className="text-[0.875rem] leading-[1.62] text-fg">
-      {settled.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`s-${idx}`} token={token} blockKey={`s-${idx}`} />
-        ),
-      )}
-      {tail.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`t-${idx}`} token={token} blockKey={`t-${idx}`} streaming />
-        ),
-      )}
+    <div className={BODY_CLASS}>
+      <MarkdownBlocks
+        tokens={[...settled, ...tail]}
+        settledCount={settled.length}
+        openEnd={!/\s$/.test(settledStreamingText(shown))}
+      />
     </div>
   );
 }
 
 const StaticMarkdownBody = memo(function StaticMarkdownBody({
   content,
+  softWrapped,
 }: {
   readonly content: string;
+  readonly softWrapped: boolean;
 }) {
-  const tokens = marked.lexer(content);
+  const tokens = lexMarkdown(content, softWrapped);
   return (
-    <div className="text-[0.875rem] leading-[1.62] text-fg">
-      {tokens.map((token, idx) =>
-        token.type === "space" ? null : (
-          <MarkdownBlock key={`m-${idx}`} token={token} blockKey={`m-${idx}`} />
-        ),
-      )}
+    <div className={BODY_CLASS}>
+      <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
     </div>
   );
 });
@@ -413,15 +429,22 @@ const StaticMarkdownBody = memo(function StaticMarkdownBody({
 interface MarkdownViewProps {
   readonly content: string;
   readonly streaming?: boolean;
+  /** Hard-wrapped documents: a single newline is a space instead of a line break. */
+  readonly softWrapped?: boolean;
 }
 
 export const MarkdownView = memo(function MarkdownView({
   content,
   streaming = false,
+  softWrapped = false,
 }: MarkdownViewProps) {
-  return streaming ? (
-    <StreamingMarkdownBody content={content} />
-  ) : (
-    <StaticMarkdownBody content={content} />
+  return (
+    <MarkdownGalleryScope markdown={content}>
+      {streaming ? (
+        <StreamingMarkdownBody content={content} />
+      ) : (
+        <StaticMarkdownBody content={content} softWrapped={softWrapped} />
+      )}
+    </MarkdownGalleryScope>
   );
 });

@@ -1,5 +1,5 @@
 import { GitMerge as GitMergeIcon, Plus as PlusIcon } from "@mynaui/icons-react";
-import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
+import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
+import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
@@ -20,18 +21,20 @@ import {
   tabFromPathname,
   tabKey,
   tabPath,
+  threadTabIds,
+  pruneOpenTabs,
   upsertOpenTab,
   type TabCloseResult,
   type WorkspaceTab,
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
 import { ExpandSidebarButton } from "./SidebarContext.tsx";
+import { useTabListScroll } from "./useTabListScroll.ts";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
   ActiveTabIndicator,
   agentTabCue,
-  SubagentsMenu,
   TAB_CLASS,
   type TabMenuActions,
   TabStatus,
@@ -87,9 +90,11 @@ export function WorkspaceTabBar({
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const { loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
   const software = isSoftwareRenderer();
+  useTabListScroll(tabList);
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
@@ -110,28 +115,23 @@ export function WorkspaceTabBar({
 
   useEffect(() => {
     if (loading) return;
-    const validAgents = getAgentMap(agents);
-    const validThreads = getThreadMap(threads);
     const agentLabels = new Map<string, string>();
     for (const agent of agents) agentLabels.set(agent.id, agent.name);
     const threadLabels = new Map<string, string>();
     for (const thread of threads) threadLabels.set(thread.id, thread.title);
     setTabs((prev) => {
-      const allValid = prev.every((tab) =>
-        tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
+      const pruned = pruneOpenTabs(
+        prev,
+        new Set(agents.map((agent) => agent.id)),
+        threadTabIds(threads, agents),
       );
-      const pruned = allValid
-        ? prev
-        : prev.filter((tab) =>
-            tab.kind === "agent" ? validAgents.has(tab.agentId) : validThreads.has(tab.threadId),
-          );
       const next = syncTabLabels(pruned, agentLabels, threadLabels);
       if (next !== prev) writeStoredTabs(next);
       return next;
     });
-  }, [loading, agents, threads]);
+  }, [loading, agents, threads, activeKey]);
 
-  const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/agents/");
+  const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/bots/");
   const visible = isEligibleRoute && activeTab !== null;
 
   const applyTabClose = (result: TabCloseResult) => {
@@ -191,39 +191,19 @@ export function WorkspaceTabBar({
   const agentMap = getAgentMap(agents);
   const threadMap = getThreadMap(threads);
 
-  const delegationByChildThread = new Map<
-    string,
-    { readonly agent: Agent; readonly delegation: AgentDelegation }
-  >();
-  for (const agent of agents) {
-    const delegations = agentWork[agent.id]?.delegations ?? [];
-    for (const delegation of delegations) {
-      delegationByChildThread.set(delegation.childThreadId, { agent, delegation });
-    }
-  }
-
-  const focusedAgent: Agent | null = (() => {
-    if (activeTab?.kind === "agent") {
-      return agentMap.get(activeTab.agentId) ?? null;
-    }
-    if (activeTab?.kind === "thread") {
-      return delegationByChildThread.get(activeTab.threadId)?.agent ?? null;
-    }
-    return null;
-  })();
-  const focusedDelegations = focusedAgent ? (agentWork[focusedAgent.id]?.delegations ?? []) : [];
+  const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
 
   return (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
+      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
     >
       <ExpandSidebarButton className="-mr-1.5 shrink-0" contentClassName="pr-1.5" divider />
       <div
         ref={setTabList}
         role="tablist"
         aria-label="Open sessions"
-        className="scrollbar-none relative flex min-w-0 items-center gap-1 overflow-x-auto py-1"
+        className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1"
       >
         <ActiveTabIndicator list={tabList} software={software} />
         {tabs.map((tab, index) => {
@@ -237,7 +217,7 @@ export function WorkspaceTabBar({
                 <TabSkeleton
                   key={key}
                   active={isActive}
-                  label={tab.label ?? "Workspace agent"}
+                  label={tab.label ?? "Workspace bot"}
                   labelClassName="max-w-[10.5rem]"
                 />
               );
@@ -257,7 +237,7 @@ export function WorkspaceTabBar({
                 active={isActive}
                 menu={tabMenu(key, index)}
                 onSelect={() =>
-                  void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } })
+                  void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
@@ -285,7 +265,7 @@ export function WorkspaceTabBar({
               />
             );
           }
-          const delegationMatch = delegationByChildThread.get(thread.id);
+          const workerParent = workerParents.get(thread.id);
           return (
             <WorkspaceTabButton
               key={key}
@@ -297,14 +277,14 @@ export function WorkspaceTabBar({
               }
               onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
             >
-              {delegationMatch ? (
+              {workerParent ? (
                 <span
-                  title={`Subagent of ${delegationMatch.agent.name}`}
+                  title={`Subagent of ${workerParent.name}`}
                   className="flex shrink-0 items-center gap-1 text-fg-muted"
                 >
                   <Identicon
-                    name={delegationMatch.agent.name}
-                    style={delegationMatch.agent.identiconStyle}
+                    name={workerParent.name}
+                    style={workerParent.identiconStyle}
                     size="sm"
                     className="size-[1.125rem] rounded-[0.25rem]"
                   />
@@ -323,14 +303,6 @@ export function WorkspaceTabBar({
           );
         })}
 
-        {focusedAgent && focusedDelegations.length > 0 && (
-          <SubagentsMenu
-            agent={focusedAgent}
-            delegations={focusedDelegations}
-            activePathname={pathname}
-          />
-        )}
-
         <Button
           variant="ghost"
           size="icon"
@@ -342,7 +314,7 @@ export function WorkspaceTabBar({
         </Button>
       </div>
 
-      <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-1.5" />
+      <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-0.5" />
     </header>
   );
 }

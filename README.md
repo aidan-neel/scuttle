@@ -37,8 +37,62 @@ Compile and install/update the standalone desktop app in-place (supports WSL -> 
 bun run desktop:compile          # compile & install/update Scuttle Dev
 bun run desktop:install          # compile, install/update, and launch
 bun run desktop:compile -- --installer   # also build Windows Setup.exe
+bun run desktop:verify           # compile without installing, then E2E-test the compiled bundle
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
+
+## GitHub issues
+
+A project whose `origin` remote (or first remote) is on GitHub imports its open issues by itself once there is a login: `gh auth login`, or an account in **Settings → Git**. The server then keeps them updated. Sync only reads from GitHub. Turn it off per project, or for the whole server with `SCUTTLE_GITHUB_ISSUE_SYNC=off`.
+
+## Limits
+
+The server reads these environment variables once, at startup. Set one to `0` to turn its limit off.
+
+| Variable                      | Default | Limits                                                                                                                                                   |
+| :---------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCUTTLE_MAX_ACTIVE_WORKERS`  | `12`    | Delegated workers active at once, across all projects. Starting another fails until one settles.                                                         |
+| `SCUTTLE_MAX_TURN_MINUTES`    | `240`   | Minutes one turn can work before Scuttle stops it. Time spent waiting for you or a parent doesn't count.                                                 |
+| `SCUTTLE_WORKER_MAX_TURNS`    | `500`   | Tool-call steps one delegated worker can take across all its runs. Scuttle stops it as failed past that. A delegation can ask for fewer with `maxTurns`. |
+| `SCUTTLE_WORKER_MAX_COST_USD` | `25`    | Dollars one worker can spend. Once it reaches that, Scuttle won't resume, message or steer it. A delegation can ask for less with `maxCostUsd`.          |
+| `SCUTTLE_CREW_MAX_COST_USD`   | `150`   | Dollars all the workers started for one request can spend together. Once they reach it, new workers are refused.                                         |
+| `SCUTTLE_MAX_REVIEW_ROUNDS`   | `3`     | Review rounds one thread can start for one request. Every seat of a panel or council counts as one round.                                                |
+
+A request runs from the thread's latest message from you, counting back at most 24 hours. Stopping a thread also cancels every worker under it. When a worker says PR work is done, Scuttle checks for a real diff, an open pull request and passing checks, waiting up to 10 minutes for running checks. If it can't confirm them, the worker ends as `needs_review` instead of `completed`. After a server restart, interrupted workers are `queued` and resume as worker slots free up. A worker that restarts interrupt more than 3 times is canceled.
+
+## Releasing (macOS)
+
+Merging into `main` never releases. A release starts when a GitHub Release is published.
+
+1. Open a version bump PR. This sets every workspace `package.json` and `bun.lock` to the next version:
+
+   ```bash
+   bun run release patch --dry-run   # show the plan
+   bun run release patch             # or minor, major, preminor, prerelease, 1.2.3
+   ```
+
+2. Merge that PR after CI passes.
+3. Cut the release from `main`:
+
+   ```bash
+   bun run release publish
+   ```
+
+   This starts the **Cut Release** workflow. It checks that every package has the version, drafts the GitHub Release with generated notes, builds the stable Apple Silicon app on macOS, uploads the DMG and the Electrobun update feed (`stable-macos-arm64-*`), then publishes the release. Installed apps pick it up from **Settings → Updates**.
+
+You can also publish a release for a `v<version>` tag from the GitHub UI or with `gh release create`. The **Release macOS** workflow then builds and uploads the assets to it. Uncheck **Set as the latest release** (or pass `--latest=false`); the workflow marks it latest once the update feed is uploaded. Otherwise installed apps see a release with no update feed until the build finishes, or for good if it fails. Cut Release avoids this: the release stays a draft until every asset is uploaded.
+
+To rebuild a release, run **Release macOS** by hand with its tag. A rebuild changes the build hash, so installed apps on that version are offered it again as an update.
+
+A version with a prerelease suffix (`0.3.0-rc.1`) must be published as a prerelease, and the reverse; the workflows fail otherwise. Prereleases build **Scuttle Canary**, a separate app that installs beside Scuttle and does not update itself. They never become the latest release, so installed stable apps keep updating from the newest stable one.
+
+First install: open the DMG, drag Scuttle to Applications, then clear the download quarantine once (the build is not notarized):
+
+```bash
+xattr -cr /Applications/Scuttle.app
+```
+
+Later updates are downloaded by the app itself and need no extra step. To ship signed and notarized builds instead, add the `ELECTROBUN_DEVELOPER_ID`, `ELECTROBUN_APPLEID`, `ELECTROBUN_APPLEIDPASS`, and `ELECTROBUN_TEAMID` repository secrets; the build turns signing on when they are present.
 
 ## Stack
 
@@ -54,3 +108,5 @@ bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```bash
 bun run check
 ```
+
+Pull requests into `main` must pass the **CI** workflow (`Checks` and `Rust`). `main` accepts changes only through pull requests, and force pushes and deletion are blocked.

@@ -15,10 +15,46 @@ import {
   parseKeyChord,
   resolveSpeechVocabulary,
 } from "@scuttle/shared/speech";
+import type { VoiceCaptureError } from "./browserPcmCapture.ts";
+import type { VoiceNotice } from "./voiceSnapshot.ts";
 
 export type VoiceOrigin = "inline" | "background";
 
-export type VoiceErrorAction = "settings" | "setup" | null;
+export interface VoiceProblem {
+  readonly tone: "neutral" | "danger";
+  readonly title: string;
+  readonly detail: string | null;
+  readonly settings: boolean;
+  readonly retry: boolean;
+}
+
+export const problem = (
+  title: string,
+  detail: string | null,
+  options: Partial<Pick<VoiceProblem, "tone" | "settings" | "retry">> = {},
+): VoiceProblem => ({ tone: "danger", title, detail, settings: true, retry: true, ...options });
+
+export const noSpeechProblem = (microphone: string | null): VoiceProblem =>
+  problem(
+    "No speech detected",
+    `${microphone ?? "The microphone"} didn’t pick up any words. Check that it isn’t muted, or pick another one.`,
+    { tone: "neutral", settings: false },
+  );
+
+export const microphoneGoneProblem = (heardSomething: boolean): VoiceProblem =>
+  problem(
+    "Microphone disconnected",
+    heardSomething
+      ? "What it heard is in the composer. Connect one to keep dictating."
+      : "Connect one, then try again.",
+    { settings: false },
+  );
+
+export const captureProblem = (error: VoiceCaptureError): VoiceProblem =>
+  problem(error.title, error.detail, {
+    settings: error.kind === "failed",
+    retry: error.kind !== "unsupported",
+  });
 
 export type VoicePhase =
   | { readonly kind: "idle" }
@@ -27,7 +63,8 @@ export type VoicePhase =
       readonly kind: "recording";
       readonly origin: VoiceOrigin;
       readonly targetId: string | null;
-      readonly startedAt: number;
+      readonly microphone: string | null;
+      readonly switching: boolean;
     }
   | {
       readonly kind: "transcribing";
@@ -36,8 +73,7 @@ export type VoicePhase =
     }
   | {
       readonly kind: "error";
-      readonly message: string;
-      readonly action: VoiceErrorAction;
+      readonly problem: VoiceProblem;
       readonly targetId: string | null;
     };
 
@@ -47,6 +83,9 @@ export type ActiveVoicePhase = Extract<
 >;
 
 export const IDLE_PHASE: VoicePhase = { kind: "idle" };
+
+export const ownsVoicePhase = (phase: VoicePhase, targetId: string): boolean =>
+  phase.kind !== "idle" && phase.targetId === targetId;
 
 export const isActivePhase = (phase: VoicePhase): phase is ActiveVoicePhase =>
   phase.kind === "preparing" || phase.kind === "recording" || phase.kind === "transcribing";
@@ -129,7 +168,9 @@ export function shouldAutoSubmitAfterDictation(input: {
   readonly submitRequested: boolean;
   readonly origin: VoiceOrigin;
   readonly backgroundAutoSend: boolean;
+  readonly microphoneGone: boolean;
 }): boolean {
+  if (input.microphoneGone) return false;
   return input.submitRequested || (input.origin === "background" && input.backgroundAutoSend);
 }
 
@@ -214,7 +255,7 @@ export function hudState(phase: VoicePhase, live: VoiceLive): VoiceHudState {
     case "transcribing":
       return { phase: "transcribing", ...(live.preview ? { preview: live.preview } : {}) };
     case "error":
-      return { phase: "error", detail: phase.message };
+      return { phase: "error", detail: phase.problem.title };
   }
 }
 
@@ -222,3 +263,28 @@ export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+const plainNotice = (message: string): VoiceNotice => ({ message, draftId: null });
+
+export const draftSavedNotice = (draftId: string, sent: boolean): VoiceNotice => ({
+  message: sent ? "Dictation saved to a draft. Nothing was sent." : "Dictation saved to a draft.",
+  draftId,
+});
+
+export type CopyReason =
+  | { readonly kind: "no-composer" }
+  | { readonly kind: "draft-unsaved"; readonly sent: boolean };
+
+export const copiedNotice = (reason: CopyReason, copied: boolean): VoiceNotice => {
+  if (reason.kind === "no-composer") {
+    return plainNotice(
+      copied
+        ? "No composer open. Transcript copied to clipboard."
+        : "No composer open to insert into.",
+    );
+  }
+  const outcome = copied
+    ? "Couldn’t save a draft. Transcript copied to clipboard."
+    : "Couldn’t save a draft or copy the transcript.";
+  return plainNotice(reason.sent ? `${outcome} Nothing was sent.` : outcome);
+};

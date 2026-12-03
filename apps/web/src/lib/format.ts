@@ -83,5 +83,5 @@ export const formatAgentName = (projectName: string): string => {
     .split(/[-_\s]+/)
     .filter((word) => word.length > 0)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1));
-  return words.length > 0 ? words.join(" ") : "Agent";
+  return words.length > 0 ? words.join(" ") : "Bot";
 };

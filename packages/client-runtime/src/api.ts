@@ -1,4 +1,5 @@
 import {
+  type AcceptGithubVersionInput,
   AcpRegistryAgentSummary,
   Agent,
   AgentCheckIn,
@@ -24,6 +25,7 @@ import {
   DirectoryListing,
   type EditQueuedTurnInput,
   GitBranchInfo,
+  ProjectGithubSync,
   type InstallAcpAgentInput,
   type ModelPerfQueryInput,
   ModelPerfRun,
@@ -76,6 +78,8 @@ const decodeAgentMemories = lazyDecode(Schema.Array(AgentMemory));
 const decodeAgentMemory = lazyDecode(AgentMemory);
 const decodeAgentIssues = lazyDecode(Schema.Array(AgentIssue));
 const decodeAgentIssue = lazyDecode(AgentIssue);
+const decodeGithubSync = lazyDecode(ProjectGithubSync);
+const decodeGithubSyncs = lazyDecode(Schema.Array(ProjectGithubSync));
 const decodeAgentIssueActivities = lazyDecode(Schema.Array(AgentIssueActivity));
 const decodeAgentIssueActivity = lazyDecode(AgentIssueActivity);
 const decodeAgentDelegation = lazyDecode(AgentDelegation);
@@ -177,6 +181,7 @@ export interface ScuttleApiClient {
   readonly rateModelRun: (input: RateModelRunInput) => Promise<ModelPerfRun>;
   readonly deletePerformanceRun: (runId: string) => Promise<void>;
   readonly uploadAttachment: (file: File) => Promise<UploadedAttachment>;
+  readonly deleteAttachment: (id: string) => Promise<void>;
   readonly interruptTurn: (threadId: string) => Promise<void>;
   readonly settleThread: (threadId: string, input: SettleThreadInput) => Promise<Thread>;
   readonly compactThread: (
@@ -227,6 +232,15 @@ export interface ScuttleApiClient {
     input: CreateIssueCommentInput,
   ) => Promise<AgentIssueActivity>;
   readonly syncAgentIssues: (agentId: string) => Promise<ReadonlyArray<AgentIssue>>;
+  readonly listGithubIssueSyncs: () => Promise<ReadonlyArray<ProjectGithubSync>>;
+  readonly getGithubIssueSync: (projectId: string) => Promise<ProjectGithubSync>;
+  readonly setGithubIssueSync: (projectId: string, enabled: boolean) => Promise<ProjectGithubSync>;
+  readonly syncGithubIssuesNow: (projectId: string) => Promise<ProjectGithubSync>;
+  readonly acceptGithubIssueVersion: (
+    agentId: string,
+    issueId: string,
+    input?: AcceptGithubVersionInput,
+  ) => Promise<AgentIssue>;
   readonly assignAgentIssue: (
     agentId: string,
     issueId: string,
@@ -260,6 +274,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     Effect.runPromise(requestJsonSync(baseUrl, path, init, decode));
   const empty = (path: string, init: RequestInit | undefined) =>
     Effect.runPromise(requestVoid(baseUrl, path, init));
+  const githubSyncPath = (projectId: string) =>
+    `/api/projects/${encodeURIComponent(projectId)}/github-issues/sync`;
   const agentPath = (agentId: string, suffix = "") =>
     `/api/agents/${encodeURIComponent(agentId)}${suffix}`;
   const threadPath = (threadId: string, suffix = "") =>
@@ -357,6 +373,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       form.append("file", file, file.name);
       return json("/api/attachments", { method: "POST", body: form }, decodeUploadedAttachment);
     },
+    deleteAttachment: (id) =>
+      empty(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }),
     interruptTurn: (threadId) =>
       empty(`/api/threads/${encodeURIComponent(threadId)}/interrupt`, postJson()),
     settleThread: (threadId, input) =>
@@ -432,6 +450,22 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       ),
     syncAgentIssues: (agentId) =>
       json(agentPath(agentId, "/issues/sync"), postJson(), decodeAgentIssues),
+    listGithubIssueSyncs: () => json("/api/github-issues/sync", undefined, decodeGithubSyncs),
+    getGithubIssueSync: (projectId) => json(githubSyncPath(projectId), undefined, decodeGithubSync),
+    setGithubIssueSync: (projectId, enabled) =>
+      json(
+        githubSyncPath(projectId),
+        { method: "PATCH", body: JSON.stringify({ enabled }) },
+        decodeGithubSync,
+      ),
+    syncGithubIssuesNow: (projectId) =>
+      json(githubSyncPath(projectId), postJson(), decodeGithubSync),
+    acceptGithubIssueVersion: (agentId, issueId, input) =>
+      json(
+        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/github/accept`),
+        postJson(input ?? {}),
+        decodeAgentIssue,
+      ),
     assignAgentIssue: (agentId, issueId, input) =>
       json(
         agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/assign`),

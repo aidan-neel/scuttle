@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema";
-import { Agent, AgentIssue } from "./agent.ts";
+import { Agent } from "./agent.ts";
+import { AgentIssue } from "./agentIssue.ts";
 import { ScopedModelTierConfigs, ScuttleSkill } from "./astack.ts";
 import { ProviderSnapshot } from "./provider.ts";
 import { Project, Thread } from "./thread.ts";

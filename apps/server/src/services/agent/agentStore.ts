@@ -16,6 +16,7 @@ import {
   parseModelSelection,
   safeJsonParse,
 } from "../rowDecoders.ts";
+import { ACTIVE_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
   deleteMemoryRow,
@@ -26,7 +27,6 @@ export {
   readMemoryById,
   recordMemoryAccess,
   searchMemories,
-  toFtsMatchQuery,
   updateMemoryRow,
 } from "./agentMemoryStore.ts";
 
@@ -133,7 +133,7 @@ const rowToCheckIn = (row: CheckInRow): AgentCheckIn => ({
 const AGENT_SELECT_SINGLE = `
   SELECT a.*, p.name AS project_name, p.path AS project_path,
          (SELECT COUNT(*) FROM agent_delegations d
-          WHERE d.agent_id = a.id AND d.status IN ('running', 'waiting_parent')) AS active_delegation_count
+          WHERE d.agent_id = a.id AND d.status IN ${ACTIVE_STATUS_SQL}) AS active_delegation_count
   FROM agents a
   JOIN projects p ON p.id = a.project_id
 `;
@@ -146,7 +146,7 @@ const AGENT_LIST_SELECT = `
   LEFT JOIN (
     SELECT agent_id, COUNT(*) AS active_delegation_count
     FROM agent_delegations
-    WHERE status IN ('running', 'waiting_parent')
+    WHERE status IN ${ACTIVE_STATUS_SQL}
     GROUP BY agent_id
   ) dc ON dc.agent_id = a.id
 `;
@@ -193,7 +193,8 @@ export const listProjectsMissingAgents = (
     >(
       `SELECT p.id, p.name, p.path, p.default_branch
        FROM projects p
-       WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
+       WHERE p.agent_removed = 0
+         AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
     )
     .all();
 
@@ -222,6 +223,7 @@ export const insertAgent = (db: Database, agent: Agent): void => {
     agent.createdAt,
     agent.updatedAt,
   );
+  db.prepare("UPDATE projects SET agent_removed = 0 WHERE id = ?").run(agent.projectId);
 };
 
 export const updateAgentRow = (db: Database, agent: Agent): void => {
@@ -263,13 +265,6 @@ export const updateAgentCheckInMeta = (
      SET last_check_in_at = ?, last_summary = ?, updated_at = ?
      WHERE id = ?`,
   ).run(meta.lastCheckInAt, meta.lastSummary, meta.updatedAt, agentId);
-};
-
-export const deleteAgentRow = (db: Database, agentId: string): void => {
-  db.transaction(() => {
-    db.prepare("DELETE FROM agent_memories_fts WHERE agent_id = ?").run(agentId);
-    db.prepare("DELETE FROM agents WHERE id = ?").run(agentId);
-  })();
 };
 
 export const listCheckIns = (

@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   Copy as CopyIcon,
+  Dollar as DollarIcon,
   TrashTwo as TrashTwoIcon,
   Filter as FilterIcon,
   Dots as DotsIcon,
@@ -9,7 +10,8 @@ import {
   UserCircle as UserCircleIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
-import type { Agent } from "@scuttle/contracts";
+import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
+import { useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -22,7 +24,9 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
-import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentCostPopover } from "./AgentCostPopover.tsx";
+import { summarizeAgentCost } from "./agentCost.ts";
 
 export interface AgentMenuHandlers {
   readonly onOpenProfile: () => void;
@@ -85,7 +89,7 @@ const buildAgentMenuEntries = (
   {
     kind: "item",
     id: "remove",
-    label: "Remove agent",
+    label: "Remove bot",
     icon: TrashTwoIcon,
     danger: true,
     onSelect: handlers.onRequestRemove,
@@ -124,12 +128,29 @@ export function AgentContextMenuContent({
 
 export function AgentHeaderMenu({
   agent,
+  primaryThread,
+  delegations,
   handlers,
 }: {
   readonly agent: Agent;
+  readonly primaryThread: Thread;
+  readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly handlers: AgentMenuHandlers;
 }) {
   const { updateAgent } = useWorkspaceActions();
+  const agents = useWorkspaceSelector((s) => s.agents);
+  const threads = useWorkspaceSelector((s) => s.threads);
+  const providers = useWorkspaceSelector((s) => s.providers);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const [costOpen, setCostOpen] = useState(false);
+  const cost = summarizeAgentCost({
+    agent,
+    primaryThread,
+    delegations,
+    agents,
+    threads,
+    providers,
+  });
   const entries = buildAgentMenuEntries(
     agent,
     () => void updateAgent(agent.id, { pinned: !agent.pinned }),
@@ -137,35 +158,50 @@ export function AgentHeaderMenu({
   );
 
   return (
-    <Menu.Root>
-      <Tooltip content={`${agent.name} options`}>
-        <Menu.Trigger
-          aria-label={`${agent.name} options`}
-          className={buttonClass(
-            "ghost",
-            "icon",
-            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+    <>
+      <Menu.Root>
+        <Tooltip content={`${agent.name} options`}>
+          <Menu.Trigger
+            ref={triggerRef}
+            aria-label={`${agent.name} options`}
+            className={buttonClass(
+              "ghost",
+              "icon",
+              "data-popup-open:bg-(--wash) data-popup-open:text-fg [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:inset-x-0 [@media(pointer:coarse)]:after:-inset-y-2",
+            )}
+          >
+            <Icon icon={DotsIcon} />
+          </Menu.Trigger>
+        </Tooltip>
+        <MenuPopup label={`${agent.name} actions`} align="end">
+          <Menu.Item onClick={() => setCostOpen(true)} className={MENU_ITEM_CLASS}>
+            <Icon icon={DollarIcon} className="text-fg-muted" />
+            <span className="flex-1">Cost</span>
+            <span className="pl-4 text-fg-muted tabular-nums">{cost.totalLabel}</span>
+          </Menu.Item>
+          <MenuSeparator />
+          {entries.map((entry) =>
+            entry.kind === "separator" ? (
+              <MenuSeparator key={entry.id} />
+            ) : (
+              <Menu.Item
+                key={entry.id}
+                onClick={entry.onSelect}
+                className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
+              >
+                <Icon icon={entry.icon} className={entry.danger ? "" : "text-fg-muted"} />
+                {entry.label}
+              </Menu.Item>
+            ),
           )}
-        >
-          <Icon icon={DotsIcon} />
-        </Menu.Trigger>
-      </Tooltip>
-      <MenuPopup label={`${agent.name} actions`} align="end">
-        {entries.map((entry) =>
-          entry.kind === "separator" ? (
-            <MenuSeparator key={entry.id} />
-          ) : (
-            <Menu.Item
-              key={entry.id}
-              onClick={entry.onSelect}
-              className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
-            >
-              <Icon icon={entry.icon} className={entry.danger ? "" : "text-fg-muted"} />
-              {entry.label}
-            </Menu.Item>
-          ),
-        )}
-      </MenuPopup>
-    </Menu.Root>
+        </MenuPopup>
+      </Menu.Root>
+      <AgentCostPopover
+        cost={cost}
+        anchor={triggerRef}
+        open={costOpen}
+        onOpenChange={setCostOpen}
+      />
+    </>
   );
 }

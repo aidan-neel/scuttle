@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { TurnId } from "@scuttle/shared/ids";
 import {
+  canAnchorTurn,
+  classifyTurnChange,
   computeAnchoredTurnMinHeight,
   computeNextPinned,
   isAnchorableTurn,
   SCROLL_VERTICAL_PADDING_PX,
   STICK_THRESHOLD_PX,
+  type TurnTrack,
   UNPIN_SUPPRESS_MS,
 } from "../../../src/components/thread/useStickToBottom.ts";
 
@@ -117,5 +121,56 @@ describe("computeAnchoredTurnMinHeight", () => {
     expect(isAnchorableTurn({ origin: "system" })).toBe(false);
     expect(isAnchorableTurn({ origin: "user" })).toBe(true);
     expect(isAnchorableTurn({})).toBe(true);
+  });
+});
+
+describe("canAnchorTurn", () => {
+  test("leaves a thread's first turn unanchored so a fresh worker page has no empty scroll", () => {
+    expect(canAnchorTurn([{}])).toBe(false);
+  });
+
+  test("anchors a later prompt, whether the user or a parent agent sent it, but not a system turn", () => {
+    expect(canAnchorTurn([{}, { origin: "user" }])).toBe(true);
+    expect(canAnchorTurn([{}, { origin: "agent" }])).toBe(true);
+    expect(canAnchorTurn([{}, { origin: "system" }])).toBe(false);
+  });
+});
+
+describe("classifyTurnChange", () => {
+  const track = (lastTurnId: string | null, count: number, key = "thread-1"): TurnTrack => ({
+    key,
+    lastTurnId,
+    count,
+  });
+  const turn = (id: string, origin?: "user" | "system" | "agent") => ({
+    id: TurnId.make(id),
+    ...(origin === undefined ? {} : { origin }),
+  });
+
+  test("re-pins for a thread's first prompt", () => {
+    expect(classifyTurnChange(track(null, 0), track("a", 1), turn("a"))).toBe("repin");
+  });
+
+  test("re-pins for a steer or parent prompt appended while another turn runs", () => {
+    expect(classifyTurnChange(track("a", 1), track("b", 2), turn("b", "user"))).toBe("repin");
+    expect(classifyTurnChange(track("a", 1), track("b", 2), turn("b", "agent"))).toBe("repin");
+  });
+
+  test("re-pins when the server's turn replaces the optimistic one", () => {
+    expect(classifyTurnChange(track("temp", 2), track("b", 2), turn("b"))).toBe("repin");
+  });
+
+  test("only follows a system turn, including a thread's first one", () => {
+    expect(classifyTurnChange(track(null, 0), track("a", 1), turn("a", "system"))).toBe("follow");
+    expect(classifyTurnChange(track("a", 1), track("b", 2), turn("b", "system"))).toBe("follow");
+  });
+
+  test("ignores streaming updates, rewinds and thread switches", () => {
+    expect(classifyTurnChange(track("a", 1), track("a", 1), turn("a"))).toBe("none");
+    expect(classifyTurnChange(track("b", 2), track("a", 1), turn("a"))).toBe("none");
+    expect(classifyTurnChange(track("b", 2), track(null, 0), undefined)).toBe("none");
+    expect(
+      classifyTurnChange(track("a", 1, "thread-1"), track("c", 3, "thread-2"), turn("c")),
+    ).toBe("none");
   });
 });

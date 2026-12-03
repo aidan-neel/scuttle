@@ -174,7 +174,7 @@ function SkillSidebarBody({
         >
           {state.kind === "ready" ? (
             isMarkdownFile(state.detail.activeFile) ? (
-              <MarkdownView content={state.detail.content} streaming={false} />
+              <MarkdownView content={state.detail.content} softWrapped />
             ) : (
               <pre className="overflow-x-auto rounded-card bg-chrome/90 p-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary shadow-raised">
                 <code>{state.detail.content}</code>
@@ -183,7 +183,7 @@ function SkillSidebarBody({
           ) : (
             <div>
               <span skullet-own="" hidden />
-              <MarkdownView content={SAMPLE_SKILL_MARKDOWN} streaming={false} />
+              <MarkdownView content={SAMPLE_SKILL_MARKDOWN} softWrapped />
             </div>
           )}
         </Skeleton>

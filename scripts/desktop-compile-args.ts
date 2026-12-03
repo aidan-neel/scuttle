@@ -1,3 +1,5 @@
+import desktopPackage from "../apps/desktop/package.json" with { type: "json" };
+
 export type DesktopCompileEnv = "dev" | "canary" | "stable";
 
 export interface DesktopCompileOptions {
@@ -29,7 +31,7 @@ export const DESKTOP_CHANNEL_META: Record<DesktopCompileEnv, DesktopChannelMeta>
     env: "dev",
     displayName: "Scuttle Dev",
     identifier: "dev.scuttle.app.dev",
-    version: "0.1.0",
+    version: desktopPackage.version,
     windowsFolderName: "DevApp",
     unixFolderName: "dev",
     shortcutName: "Scuttle Dev",
@@ -38,7 +40,7 @@ export const DESKTOP_CHANNEL_META: Record<DesktopCompileEnv, DesktopChannelMeta>
     env: "canary",
     displayName: "Scuttle Canary",
     identifier: "dev.scuttle.app.canary",
-    version: "0.1.0",
+    version: desktopPackage.version,
     windowsFolderName: "CanaryApp",
     unixFolderName: "canary",
     shortcutName: "Scuttle Canary",
@@ -47,7 +49,7 @@ export const DESKTOP_CHANNEL_META: Record<DesktopCompileEnv, DesktopChannelMeta>
     env: "stable",
     displayName: "Scuttle",
     identifier: "dev.scuttle.app",
-    version: "0.1.0",
+    version: desktopPackage.version,
     windowsFolderName: "App",
     unixFolderName: "stable",
     shortcutName: "Scuttle",

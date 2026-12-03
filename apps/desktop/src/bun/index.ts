@@ -1,7 +1,15 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { startScuttleServer } from "@scuttle/server/server";
-import { BrowserWindow, BuildConfig, GlobalShortcut, Updater, Utils } from "electrobun/bun";
+import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
+import Electrobun, {
+  ApplicationMenu,
+  BrowserWindow,
+  BuildConfig,
+  GlobalShortcut,
+  Updater,
+  Utils,
+} from "electrobun/bun";
+import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
@@ -79,6 +87,7 @@ const startEmbeddedServer = async (options: {
     host: "127.0.0.1",
     dbPath: options.dbPath,
     seedCwdProject: false,
+    astackModelsPath: defaultAstackModelsPath(),
     ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
     ...(options.skillsRoot !== undefined ? { skillsRoot: options.skillsRoot } : {}),
   };
@@ -112,6 +121,11 @@ const appIdentity =
       : { appUserModelId: "dev.scuttle.app", displayName: "Scuttle" };
 
 initDesktopAppIdentity(appIdentity);
+installApplicationMenu({
+  platform: process.platform,
+  appName: appIdentity.displayName,
+  setApplicationMenu: ApplicationMenu.setApplicationMenu,
+});
 
 const webDistDir = isDevServer ? undefined : resolveBundledWebDistDir();
 const skillsRoot = isDevServer ? undefined : resolveBundledSkillsRoot();
@@ -121,12 +135,14 @@ const buildDefaultWslDistro =
     ? buildConfig.runtime["scuttleDefaultWslDistro"]
     : null;
 
+const runtimeVersion = buildConfig.runtime?.["scuttleVersion"];
+const releaseVersion = typeof runtimeVersion === "string" ? runtimeVersion : "0.0.0";
 const appVersion =
   isDevServer || scuttleChannel === "dev"
-    ? "0.1.0-dev"
+    ? `${releaseVersion}-dev`
     : scuttleChannel === "canary"
-      ? "0.1.0-canary"
-      : "0.1.0";
+      ? `${releaseVersion}-canary`
+      : releaseVersion;
 
 let activeMainWindow: BrowserWindow | null = null;
 
@@ -266,16 +282,23 @@ attachWindowControls(mainWindow, {
   ...(runtimeController !== undefined ? { runtime: runtimeController } : {}),
 });
 
-const shutdown = async () => {
-  voiceHotkey.dispose();
-  voiceHud.dispose();
-  desktopUpdater.dispose();
-  if (runtimeController !== undefined) {
-    await runtimeController.stop();
-  }
-  process.exit(0);
+let cleanupPromise: Promise<void> | null = null;
+const cleanUp = (): Promise<void> => {
+  cleanupPromise ??= (async () => {
+    voiceHotkey.dispose();
+    voiceHud.dispose();
+    desktopUpdater.dispose();
+    if (runtimeController !== undefined) {
+      await runtimeController.stop();
+    }
+  })();
+  return cleanupPromise;
 };
 
+Electrobun.events.on("before-quit", () => {
+  void cleanUp();
+});
+
 mainWindow.on("close", () => {
-  void shutdown();
+  void cleanUp().then(() => process.exit(0));
 });

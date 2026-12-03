@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { type AgentMemory, AgentMemoryCategory, AgentMemorySource } from "@scuttle/contracts";
 import { AgentId, AgentMemoryId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { type MemoryCandidate, rankMemoryCandidates } from "./memoryRanking.ts";
 
 interface MemoryRow {
   readonly id: string;
@@ -175,32 +176,28 @@ const rowToMemory = (row: MemoryRow): AgentMemory => {
 export const normalizeMemoryTitle = (title: string): string =>
   title.trim().toLowerCase().replace(/\s+/g, " ");
 
-export const toFtsMatchQuery = (raw: string): string | null => {
-  const seen = new Set<string>();
-  const tokens: string[] = [];
-  for (const rawToken of raw.trim().split(/[^a-zA-Z0-9_]+/)) {
-    if (rawToken.length < 2) continue;
-    const lower = rawToken.toLowerCase();
-    if (FTS_STOPWORDS.has(lower) || seen.has(lower)) continue;
-    seen.add(lower);
-    tokens.push(rawToken);
-    if (tokens.length >= 12) break;
+const SEARCH_TOKENS = 12;
+
+/** The distinct words of a text worth searching for, in order. */
+export const searchTokens = (raw: string, limit = SEARCH_TOKENS): ReadonlyArray<string> => {
+  const tokens = new Set<string>();
+  for (const token of raw.toLowerCase().split(/[^a-z0-9_]+/)) {
+    if (token.length < 2 || FTS_STOPWORDS.has(token)) continue;
+    tokens.add(token);
+    if (tokens.size >= limit) break;
   }
-  if (tokens.length === 0) return null;
-  return tokens.map((token) => `${token}*`).join(" OR ");
+  return [...tokens];
 };
 
 export const listMemories = (
   db: Database,
   agentId: string,
   limit = 100,
-  options?: { readonly excludePinned?: boolean },
 ): ReadonlyArray<AgentMemory> => {
-  const pinClause = options?.excludePinned ? "AND pinned = 0" : "";
   return db
     .query<MemoryRow, [string, number]>(
       `SELECT * FROM agent_memories
-       WHERE agent_id = ? AND superseded_at IS NULL ${pinClause}
+       WHERE agent_id = ? AND superseded_at IS NULL
        ORDER BY pinned DESC, updated_at DESC
        LIMIT ?`,
     )
@@ -208,50 +205,90 @@ export const listMemories = (
     .map(rowToMemory);
 };
 
+const LONG_TOKEN_LENGTH = 6;
+
+const MATCHING_MEMORIES = `FROM agent_memories_fts f
+  JOIN agent_memories m ON m.id = f.id
+  WHERE f.agent_id = ? AND m.superseded_at IS NULL AND agent_memories_fts MATCH ?`;
+
+/** Active memories with any of the tokens. Tokens of `prefixLength` or more also match word starts. */
+export const findMemoryCandidates = (
+  db: Database,
+  agentId: string,
+  tokens: ReadonlyArray<string>,
+  prefixLength = 0,
+): ReadonlyArray<MemoryCandidate> => {
+  if (tokens.length === 0) return [];
+  const terms = tokens.map((token) => ({
+    token,
+    match: token.length >= prefixLength ? `"${token}"*` : `"${token}"`,
+  }));
+  try {
+    const matchingIds = db.query<{ readonly id: string }, [string, string]>(
+      `SELECT m.id ${MATCHING_MEMORIES}`,
+    );
+    const matched = new Map<string, number>();
+    const longTitleHits = new Set<string>();
+    // One query per token, so that coverage is stemmed the same way the index is.
+    for (const { token, match } of terms) {
+      for (const { id } of matchingIds.all(agentId, match)) {
+        matched.set(id, (matched.get(id) ?? 0) + 1);
+      }
+      if (token.length < LONG_TOKEN_LENGTH) continue;
+      // Whole words only: the stem of "passing" is a prefix of "password".
+      for (const { id } of matchingIds.all(agentId, `title : "${token}"`)) longTitleHits.add(id);
+    }
+    return db
+      .query<MemoryRow & { readonly rank: number }, [string, string]>(
+        `SELECT m.*, bm25(agent_memories_fts, 0, 0, 3.0, 1.0) AS rank ${MATCHING_MEMORIES}`,
+      )
+      .all(agentId, terms.map((term) => term.match).join(" OR "))
+      .map((row) => ({
+        memory: rowToMemory(row),
+        matchedWords: matched.get(row.id) ?? 0,
+        longTitleHit: longTitleHits.has(row.id),
+        relevance: -row.rank,
+      }));
+  } catch {
+    // A broken index must not fail the search or the turn that asked for it.
+    return [];
+  }
+};
+
+export const listRecentMemories = (
+  db: Database,
+  agentId: string,
+  limit: number,
+): ReadonlyArray<AgentMemory> =>
+  db
+    .query<MemoryRow, [string, number]>(
+      `SELECT * FROM agent_memories
+       WHERE agent_id = ? AND superseded_at IS NULL
+       ORDER BY updated_at DESC, created_at DESC, rowid DESC
+       LIMIT ?`,
+    )
+    .all(agentId, limit)
+    .map(rowToMemory);
+
 export const searchMemories = (
   db: Database,
   agentId: string,
   query: string,
   limit = 20,
-  options?: { readonly excludePinned?: boolean },
 ): ReadonlyArray<AgentMemory> => {
   const trimmed = query.trim();
-  if (trimmed.length === 0) return listMemories(db, agentId, limit, options);
+  if (trimmed.length === 0) return listMemories(db, agentId, limit);
 
-  const results: AgentMemory[] = [];
-  const seen = new Set<string>();
-  const ftsQuery = toFtsMatchQuery(trimmed);
-  const ftsPinClause = options?.excludePinned ? "AND m.pinned = 0" : "";
-  const likePinClause = options?.excludePinned ? "AND pinned = 0" : "";
-
-  if (ftsQuery !== null) {
-    try {
-      const ftsRows = db
-        .query<MemoryRow, [string, string, number]>(
-          `SELECT m.*
-           FROM agent_memories_fts f
-           JOIN agent_memories m ON m.id = f.id
-           WHERE f.agent_id = ? AND m.superseded_at IS NULL ${ftsPinClause}
-             AND agent_memories_fts MATCH ?
-           ORDER BY m.pinned DESC, bm25(agent_memories_fts) ASC, m.updated_at DESC
-           LIMIT ?`,
-        )
-        .all(agentId, ftsQuery, limit);
-      for (const row of ftsRows) {
-        seen.add(row.id);
-        results.push(rowToMemory(row));
-      }
-    } catch {
-      // Fall back to LIKE search below if FTS5 rejects an edge-case query.
-    }
-  }
+  const candidates = findMemoryCandidates(db, agentId, searchTokens(trimmed));
+  const results = rankMemoryCandidates(candidates, Date.now()).slice(0, limit);
+  const seen = new Set<string>(results.map((memory) => memory.id));
 
   if (results.length < limit) {
     const pattern = `%${trimmed.toLowerCase()}%`;
     const fallbackRows = db
       .query<MemoryRow, [string, string, string, number]>(
         `SELECT * FROM agent_memories
-         WHERE agent_id = ? AND superseded_at IS NULL ${likePinClause}
+         WHERE agent_id = ? AND superseded_at IS NULL
            AND (LOWER(title) LIKE ? OR LOWER(content) LIKE ?)
          ORDER BY pinned DESC, updated_at DESC
          LIMIT ?`,

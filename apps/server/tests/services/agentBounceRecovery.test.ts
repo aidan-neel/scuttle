@@ -23,7 +23,7 @@ import {
   listUnnotifiedSettledDelegations,
   readDelegationById,
 } from "../../src/services/agent/agentWorkStore.ts";
-import { buildCompactionSummary } from "../../src/services/threadCompaction.ts";
+import { buildCompactionSummary } from "../../src/services/compactionSummary.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 
 const makeGitRepo = (): { root: string; repo: string } => {
@@ -194,7 +194,9 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             thread: primaryDetail.thread,
             turns: primaryDetail.turns,
           });
-          expect(summary).toContain("[waiting_parent] Timeout worker");
+          expect(summary).toMatch(
+            /\[waiting_parent\] \[EDGE-\d+\]\(scuttle-thread:\/\/[^)]+\) Timeout worker/,
+          );
 
           const canceledDelegation = yield* agents.cancelDelegation(agent.id, dTimeout.id);
           expect(canceledDelegation.status).toBe("canceled");
@@ -410,7 +412,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
     }
   });
 
-  it("recovers waiting_parent delegations and pending questions across a real SQLite file restart", async () => {
+  it("queues a waiting_parent worker to resume and cancels its question across a real SQLite file restart", async () => {
     const { root, repo } = makeGitRepo();
     tempRoots.push(root);
     const dbPath = NodePath.join(root, "scuttle.sqlite");
@@ -484,7 +486,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
           yield* AgentService.AgentService;
-          expect(readDelegationById(db, agentId, delId)?.status).toBe("canceled");
+          expect(readDelegationById(db, agentId, delId)?.status).toBe("queued");
           const questions = listQuestionsForDelegation(db, agentId, delId);
           expect(questions).toHaveLength(1);
           expect(questions[0]?.status).toBe("canceled");

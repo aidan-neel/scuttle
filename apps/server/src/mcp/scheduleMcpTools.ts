@@ -1,8 +1,15 @@
-import { EffortLevel, ModelSelection, ProviderKind, ThreadRuntime } from "@scuttle/contracts";
+import {
+  EffortLevel,
+  ModelSelection,
+  ProviderKind,
+  type ScheduledTask,
+  ThreadRuntime,
+} from "@scuttle/contracts";
 import { ProjectId, ProviderId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as ScheduledTaskService from "../services/ScheduledTaskService.ts";
+import type { AntigravityGuard } from "./antigravityGuard.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
@@ -174,11 +181,23 @@ export const SCHEDULE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 
 export const SCHEDULE_MCP_TOOL_NAMES = SCHEDULE_MCP_TOOLS.map((tool) => tool.name);
 
+const assertTaskTarget = (
+  guard: AntigravityGuard,
+  task: Pick<ScheduledTask, "threadId"> & {
+    readonly modelSelection?: ModelSelection | null | undefined;
+  },
+  actionLabel: string,
+) => {
+  if (task.modelSelection) guard.assertSelection(task.modelSelection, actionLabel);
+  if (task.threadId) guard.assertThread(task.threadId, actionLabel);
+};
+
 export const dispatchScheduleMcpTool = async (
   name: string,
   args: Record<string, unknown>,
   ctx: McpSessionContext,
   service: ScheduledTaskServiceShape,
+  guard: AntigravityGuard,
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_schedule_task": {
@@ -188,6 +207,12 @@ export const dispatchScheduleMcpTool = async (
         : parsed.useCurrentThread
           ? ThreadId.make(ctx.threadId)
           : undefined;
+      const modelSelection = parsed.modelSelection && toModelSelection(parsed.modelSelection);
+      assertTaskTarget(
+        guard,
+        { ...(threadId ? { threadId } : {}), modelSelection },
+        "scheduling a task",
+      );
       return await Effect.runPromise(
         service.create({
           projectId: ProjectId.make(parsed.projectId ?? ctx.projectId),
@@ -202,9 +227,7 @@ export const dispatchScheduleMcpTool = async (
           ...(parsed.maxIterations !== undefined ? { maxIterations: parsed.maxIterations } : {}),
           ...(parsed.runtime !== undefined ? { runtime: parsed.runtime } : {}),
           ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
-          ...(parsed.modelSelection !== undefined
-            ? { modelSelection: toModelSelection(parsed.modelSelection) }
-            : {}),
+          ...(modelSelection !== undefined ? { modelSelection } : {}),
         }),
       );
     }
@@ -224,8 +247,15 @@ export const dispatchScheduleMcpTool = async (
           : parsed.modelSelection === null
             ? null
             : toModelSelection(parsed.modelSelection);
+      const taskId = ScheduledTaskId.make(parsed.taskId);
+      const existing = await Effect.runPromise(service.get(taskId));
+      assertTaskTarget(
+        guard,
+        modelSelection === undefined ? existing : { ...existing, modelSelection },
+        "updating a scheduled task",
+      );
       return await Effect.runPromise(
-        service.update(ScheduledTaskId.make(parsed.taskId), {
+        service.update(taskId, {
           ...(parsed.name !== undefined ? { name: parsed.name } : {}),
           ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
           ...(parsed.cronExpression !== undefined ? { cronExpression: parsed.cronExpression } : {}),
@@ -247,7 +277,13 @@ export const dispatchScheduleMcpTool = async (
     }
     case "scuttle_run_scheduled_task_now": {
       const parsed = Schema.decodeUnknownSync(TaskIdArgsSchema)(args);
-      return await Effect.runPromise(service.runNow(ScheduledTaskId.make(parsed.taskId)));
+      const taskId = ScheduledTaskId.make(parsed.taskId);
+      assertTaskTarget(
+        guard,
+        await Effect.runPromise(service.get(taskId)),
+        "running a scheduled task",
+      );
+      return await Effect.runPromise(service.runNow(taskId));
     }
     default:
       throw new Error(`Unknown schedule MCP tool: ${name}`);

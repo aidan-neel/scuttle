@@ -21,6 +21,7 @@ import {
   parseTurnUsage,
   safeJsonParse,
 } from "./rowDecoders.ts";
+import { priceRunningTurns } from "./turnCost.ts";
 import {
   type ActivityRow,
   type ApprovalRow,
@@ -28,6 +29,7 @@ import {
   rowToActivity,
   rowToApproval,
   rowToTurn as baseRowToTurn,
+  SELECT_TURN,
   type TurnRow as BaseTurnRow,
 } from "./turnQueries.ts";
 
@@ -91,7 +93,7 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
 
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
   const turnRows = db
-    .query<TurnRow, [string]>("SELECT * FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+    .query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq ASC`)
     .all(thread.id);
   const activityRows = db
     .query<ActivityRow, [string]>("SELECT * FROM activities WHERE thread_id = ? ORDER BY seq ASC")
@@ -142,7 +144,7 @@ export const readTurnById = (
   turnId: string,
   fallbackModelSelection: ModelSelection,
 ): ThreadTurn | null => {
-  const row = db.query<TurnRow, [string]>("SELECT * FROM turns WHERE id = ?").get(turnId);
+  const row = db.query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.id = ?`).get(turnId);
   if (!row) return null;
   const { activities, approvals } = readTurnChildren(db, turnId);
   return rowToTurn(row, fallbackModelSelection, activities, approvals);
@@ -312,6 +314,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
   const now = new Date().toISOString();
   db.transaction(() => {
     if (hasRunningTurns) {
+      priceRunningTurns(db);
       db.query(
         `UPDATE turns
          SET status = 'interrupted', completed_at = COALESCE(completed_at, ?), error = COALESCE(error, 'Server restarted while running')
@@ -410,6 +413,39 @@ export const insertThreadRow = (
   return readThreadById(db, input.id);
 };
 
+export const readThreadActiveRuntime = (
+  db: Database,
+  threadId: string,
+): Thread["runtime"] | null => {
+  const row = db
+    .query<{ readonly active_runtime: string | null }, [string]>(
+      "SELECT active_runtime FROM threads WHERE id = ?",
+    )
+    .get(threadId);
+  return lookupEnum(THREAD_RUNTIMES, row?.active_runtime) ?? null;
+};
+
+export const readSessionModelSelection = (
+  db: Database,
+  thread: Thread,
+): Thread["modelSelection"] | null => {
+  const row = db
+    .query<{ readonly model_selection_json: string }, [string, number]>(
+      "SELECT model_selection_json FROM turns WHERE thread_id = ? AND session_epoch = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .get(thread.id, thread.sessionEpoch ?? 0);
+  return row ? parseModelSelection(row.model_selection_json, thread.modelSelection) : null;
+};
+
+export const renameThreadRow = (db: Database, threadId: string, title: string): Thread | null => {
+  db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(
+    title,
+    new Date().toISOString(),
+    threadId,
+  );
+  return readThreadById(db, threadId);
+};
+
 export const updateThreadRow = (
   db: Database,
   input: {
@@ -424,18 +460,20 @@ export const updateThreadRow = (
     readonly interactionMode: Thread["interactionMode"];
     readonly providerSessionId: string | null;
     readonly compactAtTokens: number | null;
+    readonly activeRuntime: Thread["runtime"] | null;
     readonly now: string;
   },
 ): Thread | null => {
   db.query(
     `UPDATE threads
-     SET title = ?, runtime = ?, branch = ?, worktree_path = ?, cwd = ?,
+     SET title = ?, runtime = ?, active_runtime = ?, branch = ?, worktree_path = ?, cwd = ?,
          provider_id = ?, provider_kind = ?, model = ?, effort = ?,
          runtime_mode = ?, interaction_mode = ?, provider_session_id = ?, compact_at_tokens = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     input.title,
     input.runtime,
+    input.activeRuntime,
     input.branch,
     input.worktreePath,
     input.cwd,

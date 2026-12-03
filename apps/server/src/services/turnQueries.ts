@@ -15,6 +15,7 @@ import {
 } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
+import { parseAssistantAttachments } from "./assistantAttachments.ts";
 import { lookupEnum, parseModelSelection, parseTurnUsage, safeJsonParse } from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
 
@@ -35,8 +36,10 @@ export interface TurnRow {
   readonly duration_ms: number | null;
   readonly cost_usd: number;
   readonly usage_json?: string | null;
+  readonly assistant_attachments_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
+  readonly answers_worker?: number;
 }
 
 export interface ActivityRow {
@@ -74,7 +77,20 @@ export interface ApprovalRow {
 const TURN_ORIGINS = {
   user: "user",
   system: "system",
+  agent: "agent",
+  bounce: "bounce",
 } as const satisfies Record<TurnOrigin, TurnOrigin>;
+
+/** Scuttle started the turn itself, so it must not interrupt a run or bypass automation policy. */
+export const isAutomatedOrigin = (origin: TurnOrigin | undefined): boolean =>
+  origin === "system" || origin === "bounce";
+
+// Bounce turns stored before the "bounce" origin existed are "system" rows linked to a question.
+export const SELECT_TURN = `SELECT t.*, t.origin = 'system' AND EXISTS (
+    SELECT 1 FROM agent_delegation_questions q
+    WHERE q.parent_thread_id = t.thread_id AND q.parent_turn_id = t.id
+  ) AS answers_worker
+  FROM turns t`;
 
 const TURN_STATUSES = {
   running: "running",
@@ -89,6 +105,7 @@ const ACTIVITY_KINDS = {
   file: "file",
   search: "search",
   tool: "tool",
+  compaction: "compaction",
   error: "error",
 } as const satisfies Record<ActivityKind, ActivityKind>;
 
@@ -149,16 +166,17 @@ export const rowToTurn = (
   approvals: PendingApproval[],
   preparsedModelSelection?: ModelSelection,
 ): ThreadTurn => {
-  const origin = lookupEnum(TURN_ORIGINS, row.origin);
+  const origin = row.answers_worker === 1 ? "bounce" : lookupEnum(TURN_ORIGINS, row.origin);
   const status = lookupEnum(TURN_STATUSES, row.status) ?? "completed";
   const modelSelection =
     preparsedModelSelection ??
     parseModelSelection(row.model_selection_json, fallbackModelSelection);
   const usage = parseTurnUsage(row.usage_json);
+  const assistantAttachments = parseAssistantAttachments(row.assistant_attachments_json);
   return {
     id: TurnId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
-    ...(origin === "system" ? { origin: "system" } : {}),
+    ...(origin !== undefined && origin !== "user" ? { origin } : {}),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
     userMessage: row.user_message,
     assistantMessage: row.assistant_message,
@@ -171,6 +189,7 @@ export const rowToTurn = (
     ...(usage !== undefined ? { usage } : {}),
     ...(row.error ? { error: row.error } : {}),
     modelSelection,
+    ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     activities,
     approvals,
   };
@@ -178,7 +197,7 @@ export const rowToTurn = (
 
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
   const turnRows = db
-    .query<TurnRow, [string]>("SELECT * FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+    .query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.thread_id = ? ORDER BY t.seq ASC`)
     .all(thread.id);
   const activityRows = db
     .query<ActivityRow, [string]>("SELECT * FROM activities WHERE thread_id = ? ORDER BY seq ASC")
@@ -247,7 +266,7 @@ export const readTurnById = (
   turnId: string,
   fallbackModelSelection: ModelSelection,
 ): ThreadTurn | null => {
-  const row = db.query<TurnRow, [string]>("SELECT * FROM turns WHERE id = ?").get(turnId);
+  const row = db.query<TurnRow, [string]>(`${SELECT_TURN} WHERE t.id = ?`).get(turnId);
   if (!row) return null;
   const { activities, approvals } = readTurnChildren(db, turnId);
   return rowToTurn(row, fallbackModelSelection, activities, approvals);
@@ -267,10 +286,17 @@ export const readTurnStartedAt = (db: Database, turnId: string): string | null =
   return row?.started_at ?? null;
 };
 
+export const readTurnFinalReport = (db: Database, turnId: string): string | undefined =>
+  db
+    .query<{ readonly final_report: string | null }, [string]>(
+      "SELECT final_report FROM turns WHERE id = ?",
+    )
+    .get(turnId)?.final_report ?? undefined;
+
 export const readCompletedTurnCount = (db: Database, threadId: string): number => {
   const row = db
     .query<{ readonly count: number }, [string]>(
-      "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND status = 'completed'",
+      "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce'",
     )
     .get(threadId);
   return row?.count ?? 0;
@@ -283,7 +309,7 @@ export const readRecentCompletedTitleTurns = (
 ): ReadonlyArray<TitleTurn> => {
   const rows = db
     .query<{ readonly user_message: string; readonly assistant_message: string }, [string, number]>(
-      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' ORDER BY seq DESC LIMIT ?",
+      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce' ORDER BY seq DESC LIMIT ?",
     )
     .all(threadId, limit);
   return rows.reverse().map((row) => ({
@@ -291,6 +317,13 @@ export const readRecentCompletedTitleTurns = (
     assistantMessage: row.assistant_message,
   }));
 };
+
+export const readLatestTurnPrompt = (db: Database, threadId: string): string | null =>
+  db
+    .query<{ readonly user_message: string }, [string]>(
+      "SELECT user_message FROM turns WHERE thread_id = ? ORDER BY seq DESC LIMIT 1",
+    )
+    .get(threadId)?.user_message ?? null;
 
 export const hasCompletedTurnInEpoch = (
   db: Database,

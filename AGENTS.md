@@ -49,6 +49,14 @@ Run before finishing any change:
 bun run check          # fmt:check + lint + typecheck + test + rust:check + check:file-length
 ```
 
+Run before any release, and after changing the desktop shell, the server bundle, or the web build:
+
+```bash
+bun run desktop:verify # compile the desktop app, check the bundle, run every E2E scenario against it
+```
+
+`desktop:verify` is the release verification command. It runs the `desktop:compile` build pipeline in a private stage directory (nothing is installed), checks the bundle layout (launcher, Bun runtime, manifests, `bun/index.js`, `wsl-server/server.mjs` and `stdioBridge.mjs`, every referenced `views/mainview` asset, `astack/skills`), boots the compiled `wsl-server/server.mjs` with the compiled `views/mainview` on isolated state, and requires every `scripts/e2e` scenario to pass with no console errors or failed requests. Pass `--bundle <dir>` to check an already compiled bundle. It drives the UI in headless Chromium and does not open the Electrobun window, so check window chrome, the preload bridge and WebView2 behavior by hand.
+
 For fast iteration:
 
 - `bun run dev` — starts `@scuttle/server` and `@scuttle/web` together (single-origin on `:5173`).
@@ -57,3 +65,4 @@ For fast iteration:
 - `bun run desktop:compile` — compiles the full standalone desktop app (`@scuttle/web` + embedded `@scuttle/server` + Electrobun shell) and installs/updates it in-place with a Start Menu shortcut. Inside WSL, it compiles and installs the native Windows app into `%LOCALAPPDATA%\Scuttle\DevApp` (pass `--launch` or run `bun run desktop:install` to launch immediately; `--installer` also emits Windows `Setup.exe` into `apps/desktop/artifacts`; `bun run desktop:uninstall` removes the install and shortcuts).
 - `bun run test` — runs Bun unit tests across packages and apps.
 - `bun run rust:check` — runs `cargo fmt --check`, `cargo clippy -- -D warnings`, and `cargo test`.
+- One-off `bun -e` snippets that import dependencies such as `effect/Schema` must run from inside a package (for example `packages/shared`); the repo root does not resolve them.

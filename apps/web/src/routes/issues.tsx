@@ -9,9 +9,11 @@ import {
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
+import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
+import { issueSearchParam, resolveIssueSelection } from "@/components/issues/issueSheetModel.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import {
@@ -27,18 +29,9 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
-import { DrawerSkeletonFallback } from "@/components/ui/SkeletonSamples.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-
-const loadIssueDetailDrawer = () => import("@/components/issues/IssueDetailDrawer.tsx");
-
-const LazyIssueDetailDrawer = lazy(() =>
-  loadIssueDetailDrawer().then((m) => ({
-    default: m.IssueDetailDrawer,
-  })),
-);
 
 interface IssuesSearch {
   readonly issue?: string;
@@ -56,7 +49,7 @@ const PRESET_TABS: ReadonlyArray<{ readonly id: IssuePresetFilter; readonly labe
   { id: "for_you", label: "For you" },
   { id: "assigned_to_me", label: "Assigned to me" },
   { id: "created_by_me", label: "Created by me" },
-  { id: "agents", label: "Assigned to agents" },
+  { id: "agents", label: "Assigned to bots" },
   { id: "all", label: "All" },
 ];
 
@@ -67,18 +60,6 @@ function IssuesPage() {
   const { updateIssue } = useWorkspaceActions();
   const { issue: issueParam } = Route.useSearch();
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const warm = () => {
-      void loadIssueDetailDrawer();
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(warm, { timeout: 1200 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(warm, 600);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   const [preset, setPreset] = useState<IssuePresetFilter>("all");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -91,6 +72,7 @@ function IssuesPage() {
   const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
   const draggingIssueRef = useRef<AgentIssue | null>(null);
   const [dragOverState, setDragOverState] = useState<AgentIssueState | null>(null);
+  const [sheetExpanded, setSheetExpanded] = useState(false);
 
   const agentMap = new Map<string, Agent>(agents.map((a) => [a.id, a]));
 
@@ -108,18 +90,34 @@ function IssuesPage() {
         (state) => ISSUE_STATE_META[state].primaryColumn || grouped[state].length > 0,
       );
 
-  const selectedIssue =
-    issueParam === undefined
-      ? null
-      : (issues.find((i) => i.id === issueParam || i.key === issueParam) ?? null);
+  const selection = resolveIssueSelection(
+    issues,
+    issueParam,
+    workspaceLoading && issues.length === 0,
+  );
+  const selectedIssue = selection.kind === "found" ? selection.issue : null;
 
   const selectIssue = (next: AgentIssue | null) => {
     void navigate({
       to: "/issues",
-      search: next === null ? {} : { issue: next.key },
+      search: next === null ? {} : { issue: issueSearchParam(next, issues) },
       replace: true,
     });
   };
+
+  const closeSheet = () => {
+    const returnTo = selectedIssue?.id;
+    selectIssue(null);
+    requestAnimationFrame(() => {
+      const card =
+        returnTo === undefined
+          ? null
+          : document.querySelector<HTMLElement>(`[data-issue-card="${returnTo}"]`);
+      card?.focus({ preventScroll: true });
+    });
+  };
+
+  const sheetOpen = selection.kind !== "none";
 
   const hasActiveFilters =
     filterAgentId !== null || filterPriority !== null || query.trim().length > 0;
@@ -267,12 +265,12 @@ function IssuesPage() {
               <span>Filter</span>
             </Menu.Trigger>
             <MenuPopup label="Filter issues" align="end" className="min-w-52">
-              <MenuGroup label="Agent">
+              <MenuGroup label="Bot">
                 <Menu.Item
                   onClick={() => setFilterAgentId(null)}
                   className={cn(MENU_ITEM_CLASS, filterAgentId === null && "bg-selected text-fg")}
                 >
-                  All agents
+                  All bots
                 </Menu.Item>
                 {agents.map((agent) => (
                   <Menu.Item
@@ -332,7 +330,7 @@ function IssuesPage() {
           <div className="flex flex-wrap items-center gap-1.5 text-meta">
             {filterAgent && (
               <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
-                <span className="text-fg-muted">Agent</span>
+                <span className="text-fg-muted">Bot</span>
                 <Identicon name={filterAgent.name} style={filterAgent.identiconStyle} size="sm" />
                 <span className="text-fg">{filterAgent.name}</span>
                 <button
@@ -385,8 +383,22 @@ function IssuesPage() {
         )}
       </div>
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5">
+      <div
+        className={cn(
+          "@container/board relative flex min-h-0 flex-1 overflow-hidden",
+          sheetExpanded
+            ? "[--issue-sheet-w:calc(100cqi_-_1rem)]"
+            : "[--issue-sheet-w:min(36rem,max(24rem,calc(100cqi_-_21rem)))]",
+        )}
+      >
+        <div
+          data-issue-board=""
+          className={cn(
+            "flex min-h-0 flex-1 overflow-x-auto px-2 py-2.5",
+            sheetOpen &&
+              "@min-[46rem]/board:scroll-pr-[calc(var(--issue-sheet-w)+1rem)] @min-[46rem]/board:pr-[calc(var(--issue-sheet-w)+1rem)]",
+          )}
+        >
           {visibleColumns.map((state) => (
             <IssueColumn
               key={state}
@@ -408,22 +420,24 @@ function IssuesPage() {
           ))}
         </div>
 
-        <Suspense
-          fallback={selectedIssue ? <DrawerSkeletonFallback label="Loading issue details" /> : null}
-        >
-          <AnimatePresence>
-            {selectedIssue && (
-              <LazyIssueDetailDrawer
-                key={selectedIssue.id}
-                issue={selectedIssue}
-                agents={agents}
-                allIssues={issues}
-                onClose={() => selectIssue(null)}
-                onSelectIssue={selectIssue}
-              />
-            )}
-          </AnimatePresence>
-        </Suspense>
+        <AnimatePresence>
+          {selection.kind !== "none" && (
+            <IssueSheet
+              key="issue-sheet"
+              selection={selection}
+              column={selectedIssue ? grouped[selectedIssue.state] : []}
+              agents={agents}
+              allIssues={issues}
+              expanded={sheetExpanded}
+              onExpandedChange={setSheetExpanded}
+              onSelectIssue={selectIssue}
+              onClose={closeSheet}
+              issueHref={(issue) =>
+                `/issues?issue=${encodeURIComponent(issueSearchParam(issue, issues))}`
+              }
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {createOpen && (

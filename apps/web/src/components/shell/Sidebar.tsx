@@ -8,7 +8,7 @@ import {
 } from "@mynaui/icons-react";
 import type { ConnectionState } from "@scuttle/client-runtime";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
 import { lazy, type RefObject, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
@@ -24,8 +24,10 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
+import { type Desk, DeskSwitch, deskPanelId, deskTabId, ReviewDeskPanel } from "./DeskSwitch.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
+import { useLeaveSettings } from "./settingsNavigation.ts";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
 import { ThreadList } from "./ThreadList.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
@@ -43,7 +45,6 @@ interface SidebarProps {
   readonly collapseProgress: MotionValue<number>;
   readonly isSettings: boolean;
   readonly settingsSection: SectionId;
-  readonly backTo: string;
   readonly onCollapse: () => void;
   readonly onNewThread: () => void;
   readonly searchToggleRef?: RefObject<(() => void) | null>;
@@ -56,7 +57,6 @@ export function Sidebar({
   collapseProgress,
   isSettings,
   settingsSection,
-  backTo,
   onCollapse,
   onNewThread,
   searchToggleRef,
@@ -68,7 +68,7 @@ export function Sidebar({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const { settleThread } = useWorkspaceActions();
-  const navigate = useNavigate();
+  const leaveSettings = useLeaveSettings();
   const [projectFilter, setProjectFilter] = useState<ProjectId | null>(null);
   const filterProjectId = projects.some((project) => project.id === projectFilter)
     ? projectFilter
@@ -77,6 +77,7 @@ export function Sidebar({
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [desk, setDesk] = useState<Desk>("build");
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
 
@@ -113,10 +114,6 @@ export function Sidebar({
 
   const prefetchSettingsNav = () => {
     void loadSettingsSidebarNav();
-  };
-
-  const leaveSettings = () => {
-    void navigate({ to: backTo });
   };
 
   return (
@@ -167,6 +164,8 @@ export function Sidebar({
           </div>
         )}
 
+        {!isSettings && <DeskSwitch value={desk} onChange={setDesk} className="mt-0.5 shrink-0" />}
+
         {isSettings ? (
           <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
             <SkeletonSuspense
@@ -179,11 +178,17 @@ export function Sidebar({
             </SkeletonSuspense>
           </div>
         ) : (
-          <div className="relative mt-5 flex min-h-0 flex-1 flex-col">
+          <div
+            role="tabpanel"
+            id={deskPanelId("build")}
+            aria-labelledby={deskTabId("build")}
+            hidden={desk !== "build"}
+            className="relative mt-1 flex min-h-0 flex-1 flex-col"
+          >
             <nav
               ref={navRef}
               aria-label="Workspace"
-              className="scrollbar-none scroll-fade-y flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pt-2 pb-6"
+              className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-0.5 pb-6"
             >
               <AgentList
                 filterProjectId={filterProjectId}
@@ -201,7 +206,9 @@ export function Sidebar({
           </div>
         )}
 
-        {!isSettings && <SettledSection projectId={filterProjectId} />}
+        {!isSettings && desk === "review" && <ReviewDeskPanel />}
+
+        {!isSettings && desk === "build" && <SettledSection projectId={filterProjectId} />}
 
         <div className="relative">
           <SettleToast

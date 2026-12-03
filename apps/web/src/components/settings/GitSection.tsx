@@ -9,6 +9,7 @@ import { getGitApi } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
+import { WorktreeSettingsGroup } from "./WorktreeSettingsGroup.tsx";
 
 const SAMPLE_FORGES: ReadonlyArray<ForgeStatus> = [
   {
@@ -75,31 +76,34 @@ export function GitSection() {
     });
 
   return (
-    <section className="space-y-2">
-      <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
-        <h2 className="text-label font-medium text-fg-secondary">Accounts</h2>
-        <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => void load(true)}>
-          <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
-          Re-check
-        </Button>
-      </div>
-      {error !== null && <FeedbackLine feedback={{ tone: "error", text: error }} />}
-      <Skeleton
-        data={forges}
-        sample={SAMPLE_FORGES}
-        loading={forges === null && error === null}
-        id="git-accounts"
-        label="Loading Git accounts"
-        error={error !== null && forges === null ? <div /> : undefined}
-      >
-        {(items) => (
-          <div className="space-y-4">
-            {items.map((status) => (
-              <ForgeCard key={status.forge} status={status} onStatus={replace} />
-            ))}
-          </div>
-        )}
-      </Skeleton>
-    </section>
+    <>
+      <section className="space-y-2">
+        <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
+          <h2 className="text-label font-medium text-fg-secondary">Accounts</h2>
+          <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => void load(true)}>
+            <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
+            Re-check
+          </Button>
+        </div>
+        {error !== null && <FeedbackLine feedback={{ tone: "error", text: error }} />}
+        <Skeleton
+          data={forges}
+          sample={SAMPLE_FORGES}
+          loading={forges === null && error === null}
+          id="git-accounts"
+          label="Loading Git accounts"
+          error={error !== null && forges === null ? <div /> : undefined}
+        >
+          {(items) => (
+            <div className="space-y-4">
+              {items.map((status) => (
+                <ForgeCard key={status.forge} status={status} onStatus={replace} />
+              ))}
+            </div>
+          )}
+        </Skeleton>
+      </section>
+      <WorktreeSettingsGroup />
+    </>
   );
 }

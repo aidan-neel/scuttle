@@ -7,6 +7,7 @@ import type {
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
+  AgentScratchpad,
   AskDelegationParentInput,
   AssignAgentIssueInput,
   AssignAgentIssueResult,
@@ -14,7 +15,12 @@ import type {
   CreateIssueCommentInput,
   CreateIssueInput,
   CreateMemoryInput,
+  CreateThreadDelegationInput,
   DelegateAgentTaskInput,
+  CrewApproval,
+  DelegationLink,
+  MultiSeatRole,
+  ProviderKind,
   SendTurnInput,
   SetupAgentStartInput,
   ThreadTurn,
@@ -23,10 +29,40 @@ import type {
   UpdateAgentInput,
   UpdateIssueInput,
   UpdateMemoryInput,
+  WriteScratchpadInput,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, AgentId, AgentIssueId, AgentMemoryId } from "@scuttle/shared/ids";
+import type {
+  AgentDelegationId,
+  AgentId,
+  AgentIssueId,
+  AgentMemoryId,
+  ThreadId,
+  TurnId,
+} from "@scuttle/shared/ids";
 import type * as Effect from "effect/Effect";
+import type { IssueAttachmentFile } from "./agentIssueAttachments.ts";
+import type { PeerMessageDelivery } from "./agentPeerOps.ts";
+import type { Seat, SeatDelegations } from "./agentSeatOps.ts";
+import type { CrewFindingView } from "./crewFindings.ts";
 import type { AgentServiceError } from "./errors.ts";
+
+export interface DelegationCaller {
+  readonly callerProviderKind: ProviderKind | null;
+  /** The thread that delegates. A worker's own workers report to it instead of to the agent. */
+  readonly callerThreadId?: ThreadId;
+}
+
+export type SeatParent =
+  | { readonly kind: "agent"; readonly agentId: AgentId }
+  | { readonly kind: "thread"; readonly threadId: ThreadId };
+
+export interface DelegateSeatsInput extends Omit<
+  DelegateAgentTaskInput,
+  "role" | "modelSelection"
+> {
+  readonly role: MultiSeatRole;
+  readonly seats: ReadonlyArray<Seat>;
+}
 
 export interface AgentServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Agent>>;
@@ -36,7 +72,8 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input: UpdateAgentInput,
   ) => Effect.Effect<Agent, AgentServiceError>;
-  readonly remove: (agentId: AgentId) => Effect.Effect<void, AgentServiceError>;
+  /** Pass "keep" to delete the issue images yourself, in one pass. */
+  readonly remove: (agentId: AgentId, images?: "keep") => Effect.Effect<void, AgentServiceError>;
   readonly sendTurn: (
     agentId: AgentId,
     input: SendTurnInput,
@@ -46,10 +83,6 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input?: SetupAgentStartInput,
   ) => Effect.Effect<ThreadTurn, AgentServiceError>;
-  readonly buildAgentContext: (
-    agentId: AgentId,
-    query?: string,
-  ) => Effect.Effect<string, AgentServiceError>;
   readonly listMemories: (
     agentId: AgentId,
     query?: string,
@@ -72,7 +105,17 @@ export interface AgentServiceShape {
     agentId: AgentId,
     memoryId: AgentMemoryId,
   ) => Effect.Effect<void, AgentServiceError>;
+  readonly readScratchpad: (agentId: AgentId) => Effect.Effect<AgentScratchpad, AgentServiceError>;
+  readonly writeScratchpad: (
+    agentId: AgentId,
+    input: WriteScratchpadInput,
+    writtenFromThreadId?: ThreadId,
+  ) => Effect.Effect<AgentScratchpad, AgentServiceError>;
   readonly listAllIssues: () => Effect.Effect<ReadonlyArray<AgentIssue>>;
+  readonly listIssueAttachmentFiles: (
+    agentId: AgentId,
+    issueId: AgentIssueId,
+  ) => Effect.Effect<ReadonlyArray<IssueAttachmentFile>, AgentServiceError>;
   readonly listIssues: (
     agentId: AgentId,
   ) => Effect.Effect<ReadonlyArray<AgentIssue>, AgentServiceError>;
@@ -106,9 +149,13 @@ export interface AgentServiceShape {
     issueId: AgentIssueId,
     input?: AssignAgentIssueInput,
   ) => Effect.Effect<AssignAgentIssueResult, AgentServiceError>;
+  readonly listDelegations: (
+    agentId: AgentId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
   readonly delegateTask: (
     agentId: AgentId,
     input: DelegateAgentTaskInput,
+    caller?: DelegationCaller,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
   readonly cancelDelegation: (
     agentId: AgentId,
@@ -120,6 +167,11 @@ export interface AgentServiceShape {
     input: AskDelegationParentInput,
     options?: { readonly signal?: AbortSignal },
   ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
+  readonly answerDelegationQuestion: (
+    delegationId: AgentDelegationId,
+    parentThreadId: ThreadId,
+    answer: string,
+  ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
   readonly listDelegationQuestions: (
     agentId: AgentId,
     delegationId: AgentDelegationId,
@@ -128,4 +180,67 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input?: TriggerCheckInInput,
   ) => Effect.Effect<AgentCheckIn, AgentServiceError>;
+}
+
+export interface UnifiedAgentServiceShape extends AgentServiceShape {
+  readonly listActiveDelegationLinks: () => Effect.Effect<ReadonlyArray<DelegationLink>>;
+  readonly listThreadDelegations: (
+    parentThreadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
+  readonly delegateFromThread: (
+    parentThreadId: ThreadId,
+    input: CreateThreadDelegationInput,
+    caller?: DelegationCaller,
+  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly delegateSeats: (
+    parent: SeatParent,
+    input: DelegateSeatsInput,
+    caller?: DelegationCaller,
+  ) => Effect.Effect<SeatDelegations, AgentServiceError>;
+  readonly getDelegation: (
+    delegationId: AgentDelegationId,
+  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly cancelDelegationById: (
+    delegationId: AgentDelegationId,
+    reason?: string,
+  ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly stopThread: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
+  readonly steerDelegation: (
+    delegationId: AgentDelegationId,
+    message: string,
+  ) => Effect.Effect<
+    {
+      readonly delegation: AgentDelegation;
+      readonly turnId: TurnId;
+    },
+    AgentServiceError
+  >;
+  readonly listCrewApprovals: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<CrewApproval>>;
+  readonly resumeAfterRestart: () => Effect.Effect<void>;
+  readonly messagePeer: (
+    callerThreadId: ThreadId,
+    target: string,
+    message: string,
+    callerProviderKind?: ProviderKind,
+  ) => Effect.Effect<PeerMessageDelivery, AgentServiceError>;
+  /** Shares a finding with the caller's crew when `share` has text, and lists the newest ones. */
+  readonly crewFindings: (
+    callerThreadId: ThreadId,
+    share: string,
+    callerProviderKind?: ProviderKind,
+  ) => Effect.Effect<ReadonlyArray<CrewFindingView>, AgentServiceError>;
+  readonly messageDelegation: (
+    delegationId: AgentDelegationId,
+    message: string,
+  ) => Effect.Effect<{ delegation: AgentDelegation; turnId: TurnId }, AgentServiceError>;
+  readonly askParentByDelegation: (
+    delegationId: AgentDelegationId,
+    input: AskDelegationParentInput,
+    options?: { readonly signal?: AbortSignal },
+  ) => Effect.Effect<AgentDelegationQuestion, AgentServiceError>;
+  readonly listDelegationQuestionsById: (
+    delegationId: AgentDelegationId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegationQuestion>, AgentServiceError>;
 }

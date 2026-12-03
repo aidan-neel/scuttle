@@ -1,6 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import {
   DangerCircle as DangerCircleIcon,
+  Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
@@ -10,6 +11,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
+import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -22,61 +24,32 @@ import {
 } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { markdownToPlainText } from "@/lib/plainText.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentWorkerList } from "./AgentWorkerList.tsx";
+import { collectAgentWorkers, isWorkerListExpanded } from "./agentWorkers.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
+import { sidebarRowSurface } from "./sidebarRow.ts";
 
-type AgentSort = "recent" | "name";
+export type AgentSort = "recent" | "name";
 
 const SORT_OPTIONS = [
   { value: "recent", label: "Recent" },
   { value: "name", label: "Name" },
 ] as const satisfies ReadonlyArray<{ value: AgentSort; label: string }>;
 
-const sortAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort) =>
-  sort === "name"
-    ? agents.toSorted((a, b) => a.name.localeCompare(b.name))
-    : agents.toSorted((a, b) => compareIsoDesc(a.updatedAt, b.updatedAt));
+export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): ReadonlyArray<Agent> =>
+  agents.toSorted((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return sort === "name"
+      ? a.name.localeCompare(b.name)
+      : compareIsoDesc(a.updatedAt, b.updatedAt);
+  });
 
 const agentSubtitle = (agent: Agent) =>
-  agent.lastSummary ?? (agent.purpose.trim() || agent.projectName);
-
-function PinnedStatusBadge({ status }: { readonly status: AgentActivityStatus }) {
-  switch (status.kind) {
-    case "working": {
-      const label = formatAgentWorkingLabel(status.activeDelegations);
-      return (
-        <span
-          title={label}
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-input/40 bg-panel ring-2 ring-chrome"
-        >
-          <DotSpinner variant="working" label={label} className="size-[0.8125rem] text-input" />
-        </span>
-      );
-    }
-    case "needs-input":
-      return (
-        <span
-          title="Input needed"
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-input/40 bg-panel ring-2 ring-chrome"
-        >
-          <Icon icon={QuestionCircleIcon} className="size-[0.8125rem] text-input" />
-        </span>
-      );
-    case "error":
-      return (
-        <span
-          title="Error"
-          className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-danger/40 bg-panel ring-2 ring-chrome"
-        >
-          <Icon icon={DangerCircleIcon} className="size-[0.8125rem] text-danger" />
-        </span>
-      );
-    case "idle":
-      return null;
-  }
-}
+  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
 
 function AgentRowStatus({
   status,
@@ -128,8 +101,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const loading = useWorkspaceSelector((s) => s.loading);
-  const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
+  const { deleteAgent, loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
   const navigate = useNavigate();
 
   const prefetchAgent = (agent: Agent) => {
@@ -140,8 +114,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
   const [profileMounted, setProfileMounted] = useState(false);
   const [removing, setRemoving] = useState<Agent | null>(null);
+  const [workersExpanded, setWorkersExpanded] = useState<Readonly<Record<string, boolean>>>({});
+  const [workersShowAll, setWorkersShowAll] = useState<ReadonlySet<string>>(new Set());
 
   const openProfile = (agent: Agent) => {
+    prefetchAgent(agent);
     setProfileMounted(true);
     setProfileAgent(agent);
   };
@@ -176,25 +153,37 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
       onValueChange: (value) => setSort(value === "name" ? "name" : "recent"),
     },
     { kind: "separator" },
-    { kind: "action", label: "New agent", onSelect: onCreateAgent },
+    { kind: "action", label: "New bot", onSelect: onCreateAgent },
     ...(filterProjectId === null ? [] : [clearFilter]),
   ];
 
   const openAgent = (agent: Agent) =>
-    void navigate({ to: "/agents/$agentId", params: { agentId: agent.id } });
+    void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } });
 
-  const sorted = sortAgents(agents, sort);
-  const pinnedAgents = sorted.filter((agent) => agent.pinned);
-  const unpinnedAgents = sorted.filter((agent) => !agent.pinned);
+  const currentThreadId = pathname.startsWith("/threads/")
+    ? decodeURIComponent(pathname.slice("/threads/".length))
+    : null;
+  const openWorker = (threadId: string) =>
+    void navigate({ to: "/threads/$threadId", params: { threadId } });
+  const prefetchWorker = (threadId: string) => {
+    void loadThreadDetail(threadId).catch(() => undefined);
+  };
+
+  const orderedAgents = orderAgents(agents, sort);
+  const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
+  const unpinnedCount = orderedAgents.length - pinnedCount;
   const [skeletonHints] = useState(readSidebarSkeletonHints);
 
   useEffect(() => {
     if (loading) return;
     patchSidebarSkeletonHints({
-      pinnedAgents: pinnedAgents.length,
-      unpinnedAgents: unpinnedAgents.length,
+      pinnedAgents: pinnedCount,
+      unpinnedAgents: unpinnedCount,
     });
-  }, [loading, pinnedAgents.length, unpinnedAgents.length]);
+  }, [loading, pinnedCount, unpinnedCount]);
+
+  const skeletonCount = skeletonHints.pinnedAgents + skeletonHints.unpinnedAgents;
+  const showSkeleton = loading && agents.length === 0 && skeletonCount > 0;
 
   const liveProfileAgent =
     profileAgent === null
@@ -205,156 +194,121 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     <section aria-labelledby="agents-heading">
       <SectionHeader
         id="agents-heading"
-        title="Agents"
-        addLabel="New agent"
+        title="Bots"
+        addLabel="New bot"
         onAdd={onCreateAgent}
         menu={menu}
       />
 
-      <Skeleton loading={loading && agents.length === 0} label="Loading agents">
-        {loading && agents.length === 0 ? (
-          <SidebarAgentListSkeleton
-            pinnedCount={skeletonHints.pinnedAgents}
-            unpinnedCount={skeletonHints.unpinnedAgents}
-          />
+      <Skeleton loading={showSkeleton} label="Loading bots">
+        {showSkeleton ? (
+          <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
-          <>
-            {pinnedAgents.length > 0 && (
-              <ul
-                aria-label="Pinned agents"
-                className="mt-1.5 mb-2 flex flex-wrap justify-center gap-2"
-              >
-                {pinnedAgents.map((agent) => {
-                  const isFiltered = filterProjectId === agent.projectId;
-                  const isSelected = pathname === `/agents/${agent.id}` || isFiltered;
-                  const status = statusForAgent(agent);
-                  const isActive = status.kind === "working" || status.kind === "needs-input";
-                  return (
-                    <li key={agent.id}>
-                      <ContextMenu.Root>
-                        <ContextMenu.Trigger
-                          render={
-                            <button
-                              type="button"
-                              aria-current={isSelected ? "page" : undefined}
-                              onClick={() => openAgent(agent)}
-                              onMouseEnter={() => prefetchAgent(agent)}
-                              onFocus={() => prefetchAgent(agent)}
-                              className={cn(
-                                "flex w-21 flex-col items-center gap-1.5 rounded-card p-2 text-center outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
-                                isSelected
-                                  ? isActive
-                                    ? "bg-fg/9 ring-1 ring-input/35"
-                                    : "bg-fg/9"
-                                  : isActive
-                                    ? "bg-input/[0.06] ring-1 ring-input/25 hover:bg-input/[0.09]"
-                                    : "bg-fg/4 hover:bg-fg/7",
-                              )}
-                            />
-                          }
-                        >
-                          <span className="relative inline-flex shrink-0">
-                            <Identicon
-                              name={agent.name}
-                              style={agent.identiconStyle}
-                              size="xl"
-                              className="size-14 rounded-canvas"
-                            />
-                            <PinnedStatusBadge status={status} />
-                          </span>
-                          <span className="w-full truncate text-label font-semibold text-fg">
-                            {agent.name}
-                          </span>
-                        </ContextMenu.Trigger>
-                        <AgentContextMenuContent
-                          agent={agent}
-                          handlers={{
-                            onOpenProfile: () => openProfile(agent),
-                            onRequestRemove: () => requestRemove(agent),
-                            isFiltered,
-                            onToggleFilter: () =>
-                              onFilterChange(isFiltered ? null : agent.projectId),
-                          }}
+          <ul className="mt-0.5 flex flex-col gap-px">
+            {orderedAgents.map((agent) => {
+              const isFiltered = filterProjectId === agent.projectId;
+              const isCurrent = pathname === `/bots/${agent.id}`;
+              const isSelected = isCurrent || isFiltered;
+              const status = statusForAgent(agent);
+              const workers = collectAgentWorkers(agent, delegationLinks, agentWork);
+              const workersOpen = isWorkerListExpanded(
+                workersExpanded[agent.id],
+                workers,
+                currentThreadId,
+              );
+              return (
+                <li key={agent.id}>
+                  <ContextMenu.Root>
+                    <ContextMenu.Trigger
+                      render={
+                        <button
+                          type="button"
+                          aria-current={isSelected ? "page" : undefined}
+                          onClick={() => openAgent(agent)}
+                          onMouseEnter={() => prefetchAgent(agent)}
+                          onFocus={() => prefetchAgent(agent)}
+                          className={cn(
+                            "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none focus-visible:shadow-(--shadow-focus)",
+                            isFiltered && !isCurrent ? "bg-fg/7" : sidebarRowSurface(isCurrent),
+                            isCurrent &&
+                              "focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+                          )}
                         />
-                      </ContextMenu.Root>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <ul className="mt-0.5 flex flex-col gap-px">
-              {unpinnedAgents.map((agent) => {
-                const isFiltered = filterProjectId === agent.projectId;
-                const isSelected = pathname === `/agents/${agent.id}` || isFiltered;
-                const status = statusForAgent(agent);
-                return (
-                  <li key={agent.id}>
-                    <ContextMenu.Root>
-                      <ContextMenu.Trigger
-                        render={
-                          <button
-                            type="button"
-                            aria-current={isSelected ? "page" : undefined}
-                            onClick={() => openAgent(agent)}
-                            onMouseEnter={() => prefetchAgent(agent)}
-                            onFocus={() => prefetchAgent(agent)}
+                      }
+                    >
+                      <span className="relative inline-flex shrink-0">
+                        <Identicon name={agent.name} style={agent.identiconStyle} size="lg" />
+                        {status.kind !== "idle" && (
+                          <span
+                            aria-hidden
                             className={cn(
-                              "flex w-full items-center gap-2.5 rounded-row p-2 text-left outline-none transition-colors duration-100 ease-out focus-visible:shadow-focus",
-                              isSelected ? "bg-fg/7" : "hover:bg-fg/4",
+                              "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-chrome",
+                              status.kind === "error" ? "bg-danger" : "bg-input",
                             )}
                           />
-                        }
-                      >
-                        <span className="relative inline-flex shrink-0">
-                          <Identicon name={agent.name} style={agent.identiconStyle} size="lg" />
-                          {status.kind !== "idle" && (
-                            <span
-                              aria-hidden
-                              className={cn(
-                                "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-chrome",
-                                status.kind === "error" ? "bg-danger" : "bg-input",
-                              )}
-                            />
-                          )}
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="flex items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
-                              {agent.name}
-                            </span>
-                            <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
+                            {agent.name}
                           </span>
+                          <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
+                        </span>
+                        <span className="flex items-center gap-1.5 text-label">
                           <span
                             className={cn(
-                              "truncate text-label",
+                              "min-w-0 flex-1 truncate",
                               agent.needsAttention ? "text-input" : "text-fg-muted",
                             )}
                           >
                             {agentSubtitle(agent)}
                           </span>
+                          {agent.pinned && (
+                            <Icon
+                              icon={PinIcon}
+                              label="Pinned"
+                              className="size-[0.8125rem] shrink-0 text-fg-muted"
+                            />
+                          )}
                         </span>
-                      </ContextMenu.Trigger>
-                      <AgentContextMenuContent
-                        agent={agent}
-                        handlers={{
-                          onOpenProfile: () => openProfile(agent),
-                          onRequestRemove: () => requestRemove(agent),
-                          isFiltered,
-                          onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
-                        }}
-                      />
-                    </ContextMenu.Root>
-                  </li>
-                );
-              })}
-              {agents.length === 0 && !loading && (
-                <li className="px-2 py-2 text-label text-fg-muted">
-                  No agents yet. Press + to create one.
+                      </span>
+                    </ContextMenu.Trigger>
+                    <AgentContextMenuContent
+                      agent={agent}
+                      handlers={{
+                        onOpenProfile: () => openProfile(agent),
+                        onRequestRemove: () => requestRemove(agent),
+                        isFiltered,
+                        onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
+                      }}
+                    />
+                  </ContextMenu.Root>
+                  {workers.length > 0 && (
+                    <AgentWorkerList
+                      agentId={agent.id}
+                      agentName={agent.name}
+                      workers={workers}
+                      expanded={workersOpen}
+                      showAll={workersShowAll.has(agent.id)}
+                      currentThreadId={currentThreadId}
+                      onToggle={() =>
+                        setWorkersExpanded((prev) => ({ ...prev, [agent.id]: !workersOpen }))
+                      }
+                      onShowAll={() => setWorkersShowAll((prev) => new Set(prev).add(agent.id))}
+                      onOpen={openWorker}
+                      onPrefetch={prefetchWorker}
+                    />
+                  )}
                 </li>
-              )}
-            </ul>
-          </>
+              );
+            })}
+            {agents.length === 0 && !loading && (
+              <li className="px-2 py-2 text-label text-fg-muted">
+                No bots yet. Press + to create one.
+              </li>
+            )}
+          </ul>
         )}
       </Skeleton>
 
@@ -363,20 +317,23 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
           onOpenChange={(next) => !next && setProfileAgent(null)}
+          {...(liveProfileAgent !== null
+            ? { onRequestRemove: () => requestRemove(liveProfileAgent) }
+            : {})}
         />
       )}
 
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
-        title={`Remove ${removing?.name ?? "agent"}?`}
-        description="This removes the agent, its conversation, and its memory from Scuttle. The project and files on disk are not touched."
-        confirmLabel="Remove agent"
+        title={`Remove ${removing?.name ?? "bot"}?`}
+        description={REMOVE_AGENT_DESCRIPTION}
+        confirmLabel="Remove bot"
         onConfirm={async () => {
           if (removing === null) return;
           await deleteAgent(removing.id);
           if (filterProjectId === removing.projectId) onFilterChange(null);
-          if (pathname === `/agents/${removing.id}`) void navigate({ to: "/" });
+          if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
         }}
       />
     </section>

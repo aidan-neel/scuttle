@@ -16,6 +16,9 @@ import type {
 } from "@scuttle/contracts";
 import type * as Effect from "effect/Effect";
 
+// Blocking tools such as scuttle_ask_parent and scuttle_ask_user outlast the CLIs' ~60s default.
+export const SCUTTLE_MCP_TOOL_TIMEOUT_SEC = 3_900;
+
 export interface ResolvedAttachment {
   readonly id: string;
   readonly name: string;
@@ -23,15 +26,6 @@ export interface ResolvedAttachment {
   readonly path: string;
   readonly bytes: Uint8Array;
 }
-
-export type ResolvedImageAttachment = ResolvedAttachment;
-
-export interface SteerPayload {
-  readonly prompt: string;
-  readonly attachments?: ReadonlyArray<ResolvedImageAttachment>;
-}
-
-export type SteerHandler = (payload: SteerPayload) => Promise<boolean>;
 
 export const MAX_IMAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
@@ -91,6 +85,7 @@ export type HarnessEvent =
       readonly label?: string;
       readonly activeLabel?: string;
       readonly detail?: string;
+      readonly durationMs?: number;
     }
   | {
       readonly kind: "approval.requested";
@@ -103,7 +98,11 @@ export type HarnessEvent =
       readonly questions?: ReadonlyArray<UserInputQuestion>;
       readonly resolve: (decision: ApprovalDecision) => void;
     }
-  | { readonly kind: "usage"; readonly usage: TurnUsage };
+  | {
+      readonly kind: "usage";
+      readonly usage: TurnUsage;
+      readonly turnTotals?: TurnUsage;
+    };
 
 export interface ApprovalDecision {
   readonly optionId: string;
@@ -127,7 +126,6 @@ export interface HarnessTurnInput {
   readonly attachments?: ReadonlyArray<ThreadAttachment>;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment>;
   readonly extraEnv?: Readonly<Record<string, string>>;
-  readonly registerSteer?: (handler: SteerHandler) => void;
   readonly mcpServer?: {
     readonly url: string;
     readonly authorizationHeader: string;
@@ -138,12 +136,24 @@ export interface HarnessTurnInput {
   readonly emit: (event: HarnessEvent) => void;
 }
 
+export interface ModelCost {
+  readonly model: string;
+  readonly costUsd: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheCreationTokens: number;
+}
+
 export interface HarnessTurnResult {
   readonly finalText?: string;
   readonly providerSessionId?: string;
   readonly interrupted?: boolean;
   readonly costUsd?: number;
+  readonly sessionCostUsd?: number;
+  readonly sessionModelCosts?: ReadonlyArray<ModelCost>;
   readonly usage?: TurnUsage;
+  readonly turnTotals?: TurnUsage;
   readonly firstTokenMs?: number;
 }
 

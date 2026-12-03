@@ -12,22 +12,28 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { markdownToPlainText } from "@/lib/plainText.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 const EMPTY_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
 
 const STATUS_DOT: Record<AgentDelegation["status"], string> = {
+  queued: "bg-input",
   running: "bg-input",
   waiting_parent: "bg-input",
+  needs_review: "bg-warning",
   completed: "bg-success",
   failed: "bg-danger",
   canceled: "bg-fg-muted/60",
 };
 
 const STATUS_TEXT: Record<AgentDelegation["status"], string> = {
+  queued: "Queued",
   running: "Running",
   waiting_parent: "Waiting",
+  needs_review: "Needs review",
   completed: "Completed",
   failed: "Failed",
   canceled: "Canceled",
@@ -35,6 +41,7 @@ const STATUS_TEXT: Record<AgentDelegation["status"], string> = {
 
 interface ThreadDelegationsBarProps {
   readonly threadId: ThreadId | string;
+  readonly hideRunningCount?: boolean;
 }
 
 function ThreadDelegationCards({
@@ -65,8 +72,8 @@ function ThreadDelegationCards({
     <div className="grid gap-1.5 border-t border-line p-2 sm:grid-cols-2">
       {delegations.map((d) => {
         const childThread = threadsById.get(d.childThreadId);
-        const isActive = d.status === "running" || d.status === "waiting_parent";
-        const preview = d.resultSummary?.trim() || d.brief.trim();
+        const isActive = isDelegationActive(d);
+        const preview = markdownToPlainText(d.resultSummary?.trim() || d.brief);
         return (
           <div
             key={d.id}
@@ -140,7 +147,10 @@ function ThreadDelegationCards({
   );
 }
 
-export function ThreadDelegationsBar({ threadId }: ThreadDelegationsBarProps) {
+export function ThreadDelegationsBar({
+  threadId,
+  hideRunningCount = false,
+}: ThreadDelegationsBarProps) {
   const delegations = useWorkspaceSelector(
     (s) => s.threadDelegations[threadId] ?? EMPTY_DELEGATIONS,
   );
@@ -154,9 +164,7 @@ export function ThreadDelegationsBar({ threadId }: ThreadDelegationsBarProps) {
 
   if (delegations.length === 0) return null;
 
-  const activeCount = delegations.filter(
-    (d) => d.status === "running" || d.status === "waiting_parent",
-  ).length;
+  const activeCount = hideRunningCount ? 0 : delegations.filter(isDelegationActive).length;
 
   return (
     <div className="mb-3 rounded-card border border-line bg-panel/80">

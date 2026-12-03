@@ -66,8 +66,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "composer",
           "default model",
           "notifications",
-          "sound",
-          "chime",
           "alert",
         ],
       },
@@ -81,6 +79,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "dark",
           "light",
           "obsidian",
+          "obsidian paper",
           "midnight",
           "nord",
           "espresso",
@@ -225,7 +224,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         id: "stack",
         label: "Model stack",
         description:
-          "Map nano, small, medium, large, xlarge, max, design, panel, and council models globally, per project, or per agent.",
+          "Map nano, small, medium, large, xlarge, max, design, panel, and council models globally, per project, or per bot.",
         icon: MicrochipIcon,
         keywords: [
           "astack",

@@ -1,7 +1,6 @@
 import type {
   CompactThreadInput,
   CreateThreadInput,
-  EditQueuedTurnInput,
   ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
@@ -15,9 +14,11 @@ import { type ApprovalId, ThreadId, type TurnId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
+import { AttachmentService } from "./AttachmentService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
@@ -27,15 +28,17 @@ import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
-  cancelQueuedTurnOnThread,
   dispatchMidRunTurn,
-  editQueuedTurnOnThread,
-  promoteQueuedTurnOnThread,
+  deferDuringRollover as deferQueued,
+  startingTurn,
   type StartSteeringTurn,
+  stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
+import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
+import { makeThreadQueueOps } from "./threadQueueOps.ts";
+import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
-  compactThreadState,
   interruptThreadRun,
   removeThreadResources,
   runThreadRewind,
@@ -61,11 +64,13 @@ import {
   buildTurnRunnerDeps,
   createThreadAndStartTurn,
   insertThreadWithProject,
+  scuttleMcpServerFor,
   startPreparedTurn,
-  updateThreadState,
 } from "./threadTurnDispatch.ts";
+import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
+import * as WorktreeService from "./WorktreeService.ts";
 
 export {
   type AskUserInput,
@@ -87,7 +92,9 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const providers = yield* ProviderService.ProviderService;
   const checkpointService = yield* CheckpointService.CheckpointService;
+  const attachments = yield* AttachmentService;
   const perfService = yield* ModelPerformanceService.ModelPerformanceService;
+  const worktrees = yield* WorktreeService.WorktreeService;
 
   recoverInterruptedThreads(db);
 
@@ -120,21 +127,43 @@ const make = Effect.gen(function* () {
     return updated;
   };
 
-  const runnerDeps = buildTurnRunnerDeps({
+  const rollovers = makeSessionRollovers({
     db,
     eventBus,
+    getProviderConfig: (id) =>
+      Effect.runPromise(
+        providers.getConfig(id).pipe(Effect.option, Effect.map(Option.getOrUndefined)),
+      ),
+    mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
+    apiBaseUrl: () => config.apiBaseUrlRef.url,
+    skillsRoot: config.skillsRoot,
+    isDisposed: () => disposed,
+  });
+  yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
+
+  const runState = { db, activeRuns, pendingApprovals };
+  const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
+
+  const { runnerDeps, drainQueue, isDrainingQueue } = buildTurnRunnerDeps({
+    db,
+    eventBus,
+    git,
+    worktrees,
     activeRuns,
     pendingApprovals,
     liveTurnBuffer,
     checkpointService,
     perfService,
+    attachments,
     projects,
     providers,
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
+    maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
+    rollovers,
   });
 
   const requireThread = Effect.fn("ThreadService.requireThread")(function* (threadId: ThreadId) {
@@ -160,19 +189,19 @@ const make = Effect.gen(function* () {
 
   const steeringTurnStarter =
     (existing: Thread, providerConfig: ProviderConfig): StartSteeringTurn =>
-    (turnInput, waitBeforeStart) =>
+    (turnInput, supersede, claim) =>
       startPreparedTurn({
         db,
         eventBus,
         runnerDeps,
-        updateThreadStatus,
         existing: readThreadById(db, existing.id) ?? existing,
         turnInput,
-        origin: "user",
+        origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
         skillsRoot: config.skillsRoot,
-        waitBeforeStart,
+        supersede,
+        claim,
       });
 
   const list = () => Effect.sync(() => listAllThreads(db));
@@ -193,7 +222,7 @@ const make = Effect.gen(function* () {
       insertThreadWithProject({
         db,
         eventBus,
-        git,
+        worktrees,
         projects,
         input: { ...input, initialStatus: { kind: "idle" } },
       }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail }))),
@@ -204,16 +233,20 @@ const make = Effect.gen(function* () {
     return yield* createThreadAndStartTurn({
       db,
       eventBus,
-      git,
+      worktrees,
       projects,
       runnerDeps,
-      updateThreadStatus,
       input,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
       skillsRoot: config.skillsRoot,
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
+
+  const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
+    Effect.promise(() =>
+      deferQueued(rollovers.inProgress(threadId), { db, eventBus, threadId, turnInput, origin }),
+    );
 
   const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
     threadId: ThreadId,
@@ -225,24 +258,40 @@ const make = Effect.gen(function* () {
       (input.modelSelection ?? existing.modelSelection).providerId,
     );
     const origin = options?.origin ?? "user";
-    if (origin === "system") {
+    const early = yield* deferDuringRollover(threadId, input, origin);
+    if (early) return early;
+    if (isAutomatedOrigin(origin)) {
       const blocked = antigravityAutomationBlockReason(
         providerConfig,
         "automated background turns",
       );
       if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
     }
+    yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    const prepared = activeRuns.has(threadId)
+      ? existing
+      : yield* applyPendingThreadLocation(
+          locationDeps,
+          readThreadById(db, threadId) ?? existing,
+        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+    // Checked after the preparation, because a run or a rollover can start while it waits.
+    const deferred = activeRuns.has(threadId)
+      ? undefined
+      : yield* deferDuringRollover(threadId, input, origin);
+    if (deferred) return deferred;
     if (activeRuns.has(threadId)) {
-      const outcome = dispatchMidRunTurn({
-        db,
-        eventBus,
-        activeRuns,
-        pendingApprovals,
-        existing,
-        turnInput: input,
-        origin,
-        startSteeringTurn: steeringTurnStarter(existing, providerConfig),
-      });
+      const outcome = yield* startingTurn(() =>
+        dispatchMidRunTurn({
+          db,
+          eventBus,
+          activeRuns,
+          pendingApprovals,
+          existing: prepared,
+          turnInput: input,
+          origin,
+          startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
+        }),
+      );
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
           detail: outcome.error ?? "This thread already has a turn running.",
@@ -250,18 +299,19 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
-    const turn = startPreparedTurn({
-      db,
-      eventBus,
-      runnerDeps,
-      updateThreadStatus,
-      existing,
-      turnInput: input,
-      origin,
-      providerConfig,
-      apiBaseUrl: config.apiBaseUrlRef.url,
-      skillsRoot: config.skillsRoot,
-    });
+    const turn = yield* startingTurn(() =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps,
+        existing: prepared,
+        turnInput: input,
+        origin,
+        providerConfig,
+        apiBaseUrl: config.apiBaseUrlRef.url,
+        skillsRoot: config.skillsRoot,
+      }),
+    );
     return { kind: "started" as const, turn };
   });
 
@@ -280,7 +330,10 @@ const make = Effect.gen(function* () {
   });
 
   const interrupt = (threadId: ThreadId, expectedTurnId?: TurnId) =>
-    Effect.sync(() => interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId));
+    Effect.sync(() => {
+      rollovers.stop(threadId);
+      return interruptThreadRun(activeRuns, pendingApprovals, threadId, expectedTurnId);
+    });
 
   const settle = Effect.fn("ThreadService.settle")(function* (
     threadId: ThreadId,
@@ -300,7 +353,13 @@ const make = Effect.gen(function* () {
       });
     }
     const existing = yield* requireThread(threadId);
-    return compactThreadState(db, eventBus, existing, input);
+    const result = yield* Effect.tryPromise({
+      try: () => rollovers.compact(existing, input),
+      catch: (error) =>
+        new ThreadServiceError({ detail: error instanceof Error ? error.message : String(error) }),
+    });
+    void drainQueue(threadId).catch(() => undefined);
+    return result;
   });
 
   const rewindThread = Effect.fn("ThreadService.rewindThread")(function* (
@@ -318,54 +377,16 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const listQueuedTurns = Effect.fn("ThreadService.listQueuedTurns")(function* (
-    threadId: ThreadId,
-  ) {
-    yield* requireThread(threadId);
-    return listQueuedTurnsByThread(db, threadId);
-  });
-
-  const editQueuedTurn = Effect.fn("ThreadService.editQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-    input: EditQueuedTurnInput,
-  ) {
-    yield* requireThread(threadId);
-    const updated = editQueuedTurnOnThread(db, eventBus, threadId, queuedId, input);
-    if (!updated)
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    return updated;
-  });
-
-  const cancelQueuedTurn = Effect.fn("ThreadService.cancelQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    yield* requireThread(threadId);
-    if (!cancelQueuedTurnOnThread(db, eventBus, threadId, queuedId)) {
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    }
-  });
-
-  const promoteQueuedTurn = Effect.fn("ThreadService.promoteQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    const thread = yield* requireThread(threadId);
-    const providerConfig = activeRuns.has(threadId)
-      ? yield* requireEnabledProvider(thread.modelSelection.providerId)
-      : null;
-    const res = promoteQueuedTurnOnThread({
-      db,
-      eventBus,
-      activeRuns,
-      pendingApprovals,
-      thread,
-      queuedId,
-      startSteeringTurn: providerConfig ? steeringTurnStarter(thread, providerConfig) : null,
-    });
-    if ("error" in res) return yield* new ThreadServiceError({ detail: res.error });
-    return res;
+  const queue = makeThreadQueueOps({
+    db,
+    eventBus,
+    activeRuns,
+    pendingApprovals,
+    requireThread,
+    requireEnabledProvider,
+    steeringTurnStarter,
+    drainQueue,
+    isDrainingQueue,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (
@@ -387,6 +408,7 @@ const make = Effect.gen(function* () {
       db,
       eventBus,
       git,
+      worktrees,
       activeRuns,
       existing,
       project,
@@ -402,7 +424,7 @@ const make = Effect.gen(function* () {
       yield* removeThreadResources({
         db,
         eventBus,
-        git,
+        worktrees,
         projects,
         checkpointService,
         existing,
@@ -464,10 +486,7 @@ const make = Effect.gen(function* () {
     settle,
     compact,
     rewindThread,
-    listQueuedTurns,
-    editQueuedTurn,
-    cancelQueuedTurn,
-    promoteQueuedTurn,
+    ...queue,
     listVisualizations,
     update,
     remove,

@@ -1,6 +1,7 @@
 import type { IdenticonStyle, ThreadRuntime } from "@scuttle/contracts";
 import { Skeleton } from "skullet/react";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { repeatSamples } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
 
 export interface ConversationSkeletonHeader {
@@ -40,10 +41,10 @@ export function ConversationPageSkeleton({
             <header className="flex flex-col items-center pt-2 pb-7 text-center">
               <span skullet-block="" className="size-16 rounded-dialog" />
               <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                Workspace agent
+                Workspace bot
               </h2>
               <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                <span className="font-medium text-input">View Agent</span>
+                <span className="font-medium text-input">View Bot</span>
               </div>
             </header>
           ) : (
@@ -59,7 +60,7 @@ export function ConversationPageSkeleton({
                   {header.name}
                 </h2>
                 <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                  <span className="font-medium text-input">View Agent</span>
+                  <span className="font-medium text-input">View Bot</span>
                 </div>
               </header>
             )
@@ -113,17 +114,6 @@ export function RoutePendingSkeleton() {
   );
 }
 
-const SAMPLE_PINNED_AGENTS = [
-  "Architect",
-  "Reviewer",
-  "Builder",
-  "Researcher",
-  "Planner",
-  "Designer",
-  "Debugger",
-  "Tester",
-] as const;
-
 const SAMPLE_AGENT_ROWS = [
   { name: "Architect", age: "2m", summary: "Refining API boundaries and schema contracts" },
   { name: "Reviewer", age: "18m", summary: "Checking edge cases in streaming state updates" },
@@ -135,34 +125,15 @@ const SAMPLE_AGENT_ROWS = [
   { name: "Scout", age: "4d", summary: "Indexing workspace routes and module boundaries" },
 ] as const;
 
-export function SidebarAgentListSkeleton({
-  pinnedCount = 0,
-  unpinnedCount = 2,
-}: {
-  readonly pinnedCount?: number;
-  readonly unpinnedCount?: number;
-}) {
-  const pinned = SAMPLE_PINNED_AGENTS.slice(0, Math.max(0, pinnedCount));
-  const unpinned = SAMPLE_AGENT_ROWS.slice(0, Math.max(0, unpinnedCount));
+export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: number }) {
+  const rows = repeatSamples(SAMPLE_AGENT_ROWS, count);
 
   return (
     <div aria-hidden>
       <SkulletSampleMarker />
-      {pinned.length > 0 && (
-        <ul className="mt-1.5 mb-2 flex flex-wrap justify-center gap-2">
-          {pinned.map((name) => (
-            <li key={name}>
-              <div className="flex w-21 flex-col items-center gap-1.5 rounded-card bg-fg/4 p-2 text-center">
-                <span skullet-block="" className="size-14 shrink-0 rounded-canvas" />
-                <span className="w-full truncate text-label font-semibold text-fg">{name}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
       <ul className="mt-0.5 flex flex-col gap-px">
-        {unpinned.map((item) => (
-          <li key={item.name} className="flex items-center gap-2.5 rounded-row p-2">
+        {rows.map((item, index) => (
+          <li key={index} className="flex items-center gap-2.5 rounded-row p-2">
             <span skullet-block="" className="size-8 shrink-0 rounded-row" />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-2">
@@ -175,11 +146,6 @@ export function SidebarAgentListSkeleton({
             </span>
           </li>
         ))}
-        {pinned.length === 0 && unpinned.length === 0 && (
-          <li className="px-2 py-2 text-label text-fg-muted">
-            No agents yet. Press + to create one.
-          </li>
-        )}
       </ul>
     </div>
   );
@@ -199,15 +165,15 @@ const SAMPLE_THREAD_ROWS = [
 ] as const;
 
 export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: number }) {
-  const rows = SAMPLE_THREAD_ROWS.slice(0, Math.max(0, count));
+  const rows = repeatSamples(SAMPLE_THREAD_ROWS, count);
 
   return (
     <>
       <SkulletSampleMarker />
       <ul aria-hidden className="mt-0.5 flex flex-col gap-px">
-        {rows.map((item) => (
+        {rows.map((item, index) => (
           <li
-            key={item.title}
+            key={index}
             className="flex h-14 flex-col justify-center gap-[0.3125rem] rounded-row px-2"
           >
             <span className="flex h-5 items-center gap-2">
@@ -254,45 +220,6 @@ export function SettingsSidebarSkeleton() {
         ))}
       </div>
     </div>
-  );
-}
-
-export function DrawerSkeletonFallback({ label = "Loading details" }: { readonly label?: string }) {
-  return (
-    <aside className="relative z-20 flex h-full w-[min(36rem,calc(100vw-4rem))] shrink-0 flex-col border-l border-line bg-canvas shadow-dialog">
-      <Skeleton loading label={label} className="skullet-fill">
-        <SkulletSampleMarker />
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-          <span skullet-block="" className="size-4 rounded-[4px]" />
-          <span className="font-mono text-label text-fg-muted">ISS-42</span>
-          <span className="flex-1 truncate text-label text-fg">
-            Improve optimistic skeleton states across views
-          </span>
-        </div>
-        <div className="flex-1 space-y-5 p-5">
-          <div className="space-y-2">
-            <div className="text-[1.25rem] font-semibold text-fg">
-              Improve optimistic skeleton states across views
-            </div>
-            <div className="text-meta text-fg-muted">ISS-42 · 2h ago · Created by you</div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <span skullet-block="" className="h-7 w-24 rounded-control" />
-            <span skullet-block="" className="h-7 w-24 rounded-control" />
-            <span skullet-block="" className="h-7 w-28 rounded-control" />
-          </div>
-          <div className="space-y-2 border-t border-line pt-4 text-body text-fg">
-            <p>
-              Render layout-matched skeletons immediately while background queries resolve so every
-              drawer and panel feels instant.
-            </p>
-            <p>
-              Keep transitions smooth with zero layout shift between placeholder and live content.
-            </p>
-          </div>
-        </div>
-      </Skeleton>
-    </aside>
   );
 }
 

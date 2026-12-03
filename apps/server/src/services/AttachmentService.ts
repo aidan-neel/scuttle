@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { withUnreferencedAttachments } from "./attachmentReferences.ts";
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
@@ -36,6 +37,7 @@ export const AttachmentErrorReason = Schema.Literals([
   "invalid_payload",
   "too_large",
   "not_found",
+  "in_use",
   "io",
 ]);
 export type AttachmentErrorReason = typeof AttachmentErrorReason.Type;
@@ -57,6 +59,8 @@ export class AttachmentServiceError extends Schema.TaggedError<AttachmentService
         return 404;
       case "too_large":
         return 413;
+      case "in_use":
+        return 409;
       case "io":
         return 500;
       case "invalid_id":
@@ -90,6 +94,7 @@ export class AttachmentService extends Context.Service<
     readonly readAttachment: (
       id: string,
     ) => Effect.Effect<ReadAttachmentResult, AttachmentServiceError>;
+    readonly deleteUnused: (id: string) => Effect.Effect<void, AttachmentServiceError>;
     readonly resolveStoredPath: (id: string) => Effect.Effect<string, AttachmentServiceError>;
   }
 >()("scuttle/server/AttachmentService") {}
@@ -155,6 +160,11 @@ const hasImageMagicBytes = (mimeType: string, bytes: Uint8Array): boolean => {
   }
 };
 
+export const IMAGE_SIGNATURE_BYTES = 12;
+
+export const detectImageMimeType = (bytes: Uint8Array): string | undefined =>
+  Object.keys(IMAGE_MIME_TO_EXT).find((mimeType) => hasImageMagicBytes(mimeType, bytes));
+
 const parseSafeUuid = (rawId: string): string | null => {
   const trimmed = rawId.trim();
   return UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
@@ -205,6 +215,53 @@ export const resolveAttachmentDirForDb = (db: Database): string | null => {
     return null;
   }
   return null;
+};
+
+export interface StoredAttachment {
+  readonly attachment: UploadedAttachment;
+  readonly path: string;
+}
+
+const attachmentUrl = (id: string): string => `/api/attachments/${id}`;
+
+export const findStoredAttachment = (db: Database, rawId: string): StoredAttachment | null => {
+  const id = parseSafeUuid(rawId);
+  const attachmentsDir = resolveAttachmentDirForDb(db);
+  if (!id || !attachmentsDir) return null;
+  const row = readAttachmentRow(db, id);
+  if (!row) return null;
+  const found = findAttachmentPathOnDisk(attachmentsDir, id, row.ext);
+  if (!found) return null;
+  return {
+    attachment: {
+      id,
+      kind: "image",
+      name: row.name,
+      mimeType: row.mime_type,
+      sizeBytes: row.size_bytes,
+      url: attachmentUrl(id),
+    },
+    path: found.path,
+  };
+};
+
+/** Resolves with the ids it deleted. Referenced images are kept. */
+export const deleteUnreferencedAttachments = async (
+  db: Database,
+  ids: ReadonlyArray<string>,
+): Promise<ReadonlySet<string>> => {
+  const attachmentsDir = resolveAttachmentDirForDb(db);
+  if (!attachmentsDir) return new Set();
+  const safeIds = ids.flatMap((rawId) => parseSafeUuid(rawId) ?? []);
+  const files = await withUnreferencedAttachments(db, safeIds, (unreferenced) =>
+    [...unreferenced].map((id) => {
+      const found = findAttachmentPathOnDisk(attachmentsDir, id, readAttachmentRow(db, id)?.ext);
+      db.query("DELETE FROM attachments WHERE id = ?").run(id);
+      return { id, path: found?.path };
+    }),
+  );
+  for (const file of files) if (file.path) NodeFS.rmSync(file.path, { force: true });
+  return new Set(files.map((file) => file.id));
 };
 
 export const tryReadStoredAttachment = (
@@ -320,11 +377,16 @@ const make = Effect.gen(function* () {
     yield* Effect.try({
       try: () => {
         NodeFS.mkdirSync(attachmentsDir, { recursive: true });
-        NodeFS.writeFileSync(targetPath, input.bytes);
-        db.query(
-          `INSERT INTO attachments (id, kind, name, mime_type, size_bytes, ext, created_at)
-           VALUES (?, 'image', ?, ?, ?, ?, ?)`,
-        ).run(id, name, mimeType, input.bytes.byteLength, ext, new Date().toISOString());
+        try {
+          NodeFS.writeFileSync(targetPath, input.bytes);
+          db.query(
+            `INSERT INTO attachments (id, kind, name, mime_type, size_bytes, ext, created_at)
+             VALUES (?, 'image', ?, ?, ?, ?, ?)`,
+          ).run(id, name, mimeType, input.bytes.byteLength, ext, new Date().toISOString());
+        } catch (cause) {
+          NodeFS.rmSync(targetPath, { force: true });
+          throw cause;
+        }
       },
       catch: (cause) =>
         new AttachmentServiceError({
@@ -339,7 +401,7 @@ const make = Effect.gen(function* () {
       name,
       mimeType,
       sizeBytes: input.bytes.byteLength,
-      url: `/api/attachments/${id}`,
+      url: attachmentUrl(id),
     };
   });
 
@@ -372,9 +434,28 @@ const make = Effect.gen(function* () {
     };
   });
 
+  const deleteUnused = Effect.fn("AttachmentService.deleteUnused")(function* (rawId: string) {
+    yield* resolveStoredPathSync(rawId);
+    const deleted = yield* Effect.tryPromise({
+      try: () => deleteUnreferencedAttachments(db, [rawId]),
+      catch: (cause) =>
+        new AttachmentServiceError({
+          reason: "io",
+          detail: cause instanceof Error ? cause.message : "Failed to delete attachment.",
+        }),
+    });
+    if (deleted.size === 0) {
+      return yield* new AttachmentServiceError({
+        reason: "in_use",
+        detail: "This image belongs to a sent message or an issue, so it can't be discarded.",
+      });
+    }
+  });
+
   return AttachmentService.of({
     saveUpload,
     readAttachment,
+    deleteUnused,
     resolveStoredPath,
   });
 });

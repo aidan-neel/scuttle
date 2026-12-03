@@ -68,6 +68,8 @@ export interface ThreadServiceShape {
     readonly runtimeMode?: CreateThreadInput["runtimeMode"];
     readonly interactionMode?: CreateThreadInput["interactionMode"];
     readonly setupWorktree?: boolean;
+    readonly headBranch?: string | undefined;
+    readonly worktreePath?: string | undefined;
   }) => Effect.Effect<Thread, ThreadServiceError>;
   readonly sendTurn: (
     threadId: ThreadId,
@@ -110,11 +112,11 @@ export interface ThreadServiceShape {
   readonly promoteQueuedTurn: (
     threadId: ThreadId,
     queuedId: string,
-  ) => Effect.Effect<
-    | { readonly kind: "steered"; readonly turn: ThreadTurn }
-    | { readonly kind: "queued"; readonly queuedTurn: QueuedTurn },
-    ThreadServiceError
-  >;
+  ) => Effect.Effect<SendTurnResult, ThreadServiceError>;
+  readonly steerRun: (
+    threadId: ThreadId,
+    input: { readonly prompt: string; readonly origin: TurnOrigin },
+  ) => Effect.Effect<ThreadTurn, ThreadServiceError>;
   readonly listVisualizations: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadVisualization>, ThreadServiceError>;

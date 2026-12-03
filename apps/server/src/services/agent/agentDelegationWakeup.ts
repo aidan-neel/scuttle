@@ -1,0 +1,258 @@
+import type { Database } from "bun:sqlite";
+import type { QueuedTurn, SendTurnInput, Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
+import type { AgentId, ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
+import { readThreadById } from "../threadStore.ts";
+import { readLatestTurnPrompt } from "../turnQueries.ts";
+import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
+import { readAgentByPrimaryThreadId } from "./agentStore.ts";
+import {
+  hasActiveDelegations,
+  hasUnnotifiedCancel,
+  hasUnnotifiedResults,
+  readDelegationByChildThreadId,
+} from "./agentWorkStore.ts";
+import type { AgentServiceError } from "./errors.ts";
+import {
+  awaitFinalWakeup,
+  awaitsFinalWakeup,
+  forgetFinalWakeup,
+  forgetOwedWakeup,
+  listOwedWakeups,
+  oweWakeup,
+} from "./owedWakeupStore.ts";
+
+export const DEFAULT_WAKEUP_DEBOUNCE_MS = 250;
+// While other workers run, a longer wait lets results that land close together share one wakeup.
+const PARTIAL_DEBOUNCE_FACTOR = 12;
+
+const REVIEW_LINE =
+  "Review them now. Call scuttle_thread_read with compact: true only when a summary leaves out something you need.";
+
+export const DELEGATION_WAKEUP_PROMPT = [
+  "Scuttle woke you: every worker you delegated has settled. The results you have not seen yet are in the Scuttle delta for this turn.",
+  REVIEW_LINE,
+  "A worker marked canceled did not finish. If server restarts kept interrupting it, start a fresh one when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
+  "A worker marked needs_review said it was done, but Scuttle could not verify the work; its summary starts with why. Check that work before you rely on it.",
+  "If the work needs fixes, a follow-up, or verification, start a fresh worker with the right role and end your turn; Scuttle wakes you again when it settles. Use scuttle_task_message only when the old worker holds uncommitted worktree state or a live process.",
+  "Otherwise give the user a concise final update.",
+].join("\n");
+
+export const PARTIAL_WAKEUP_PROMPT = [
+  "Scuttle woke you: a worker you delegated has settled while others still run. The new results are in the Scuttle delta for this turn.",
+  REVIEW_LINE,
+  "Act only on what these results let you do now: start the worker they unblock, message or cancel a running one, or share a finding with scuttle_findings. Then end your turn. Scuttle wakes you again as the others settle, so never wait for them or repeat their work.",
+  "If nothing can move yet, end your turn with one short line. Keep the final update for when the last worker settles.",
+].join("\n");
+
+const WAKEUP_PROMPTS: ReadonlySet<string> = new Set([
+  DELEGATION_WAKEUP_PROMPT,
+  PARTIAL_WAKEUP_PROMPT,
+]);
+
+const isWakeup = (turn: ThreadTurn): boolean =>
+  turn.origin === "system" && WAKEUP_PROMPTS.has(turn.userMessage);
+
+export type SendTurn<Id> = (
+  id: Id,
+  input: SendTurnInput,
+  options?: { readonly origin?: TurnOrigin },
+) => Effect.Effect<ThreadTurn, AgentServiceError>;
+
+interface PendingWakeup {
+  readonly timer: ReturnType<typeof setTimeout>;
+  readonly dueAt: number;
+}
+
+export const makeDelegationWakeup = (deps: {
+  readonly db: Database;
+  readonly sendAgentTurn: SendTurn<AgentId>;
+  readonly sendThreadTurn: SendTurn<ThreadId>;
+  /** Called when a thread's workers have all left active and no wakeup will reach it. */
+  readonly onNoWakeup: (threadId: ThreadId) => void;
+  readonly debounceMs?: number;
+}) => {
+  const {
+    db,
+    sendAgentTurn,
+    sendThreadTurn,
+    onNoWakeup,
+    debounceMs = DEFAULT_WAKEUP_DEBOUNCE_MS,
+  } = deps;
+  const timers = new Map<ThreadId, PendingWakeup>();
+  const deferred = new Set<ThreadId>();
+  const sending = new Set<ThreadId>();
+  let disposed = false;
+
+  const hasNews = (parentThreadId: ThreadId): boolean => {
+    const agent = readAgentByPrimaryThreadId(db, parentThreadId);
+    const owner = agent ? { agentId: agent.id } : { parentThreadId };
+    if (hasUnnotifiedResults(db, owner)) return true;
+    return (
+      awaitsFinalWakeup(db, parentThreadId) &&
+      !hasActiveDelegations(db, parentThreadId) &&
+      (hasUnnotifiedCancel(db, owner) ||
+        // The last worker settled while this wakeup was starting, so its result was already in it.
+        readLatestTurnPrompt(db, parentThreadId) === PARTIAL_WAKEUP_PROMPT)
+    );
+  };
+
+  const forget = (parentThreadId: ThreadId) => {
+    forgetOwedWakeup(db, parentThreadId);
+    if (!hasActiveDelegations(db, parentThreadId)) forgetFinalWakeup(db, parentThreadId);
+  };
+
+  // Canceling a worker stops it for good, so results it was waiting on must not restart it.
+  const isCanceledWorker = (threadId: ThreadId): boolean =>
+    readDelegationByChildThreadId(db, threadId)?.status === "canceled";
+
+  const startTimer = (parentThreadId: ThreadId) => {
+    const delayMs = hasActiveDelegations(db, parentThreadId)
+      ? debounceMs * PARTIAL_DEBOUNCE_FACTOR
+      : debounceMs;
+    const dueAt = performance.now() + delayMs;
+    const pending = timers.get(parentThreadId);
+    if (pending && pending.dueAt <= dueAt) return;
+    clearTimeout(pending?.timer);
+    const timer = setTimeout(() => {
+      timers.delete(parentThreadId);
+      Effect.runFork(
+        Effect.sync(() => fire(parentThreadId)).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              `Delegation wakeup for thread ${parentThreadId} was not sent.`,
+              cause,
+            ),
+          ),
+        ),
+      );
+    }, delayMs);
+    timers.set(parentThreadId, { timer, dueAt });
+  };
+
+  const cancelTimer = (parentThreadId: ThreadId) => {
+    clearTimeout(timers.get(parentThreadId)?.timer);
+    timers.delete(parentThreadId);
+  };
+
+  const schedule = (parentThreadId: ThreadId) => {
+    if (disposed) return;
+    startTimer(parentThreadId);
+    try {
+      oweWakeup(db, parentThreadId);
+    } catch (error) {
+      Effect.runFork(
+        Effect.logWarning(
+          `The wakeup for thread ${parentThreadId} is lost if the server stops before it is sent.`,
+          error,
+        ),
+      );
+    }
+  };
+
+  const settledWithoutWakeup = (parentThreadId: ThreadId) => {
+    if (hasActiveDelegations(db, parentThreadId)) return;
+    onNoWakeup(parentThreadId);
+    // A worker reports without its wakeup, so a restart has nothing left to repeat.
+    if (readDelegationByChildThreadId(db, parentThreadId)) forget(parentThreadId);
+  };
+
+  const fire = (parentThreadId: ThreadId) => {
+    if (disposed || !readThreadById(db, parentThreadId)) return;
+    if (sending.has(parentThreadId)) {
+      deferred.add(parentThreadId);
+      return;
+    }
+    if (isCanceledWorker(parentThreadId)) return forget(parentThreadId);
+    if (!hasNews(parentThreadId)) {
+      forget(parentThreadId);
+      return settledWithoutWakeup(parentThreadId);
+    }
+    if (hasRunningTurnOnThread(db, parentThreadId)) {
+      deferred.add(parentThreadId);
+      return;
+    }
+    deferred.delete(parentThreadId);
+    sending.add(parentThreadId);
+    const isPartial = hasActiveDelegations(db, parentThreadId);
+    const input: SendTurnInput = {
+      prompt: isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT,
+    };
+    const agent = readAgentByPrimaryThreadId(db, parentThreadId);
+    const send = agent
+      ? sendAgentTurn(agent.id, input, { origin: "system" })
+      : sendThreadTurn(parentThreadId, input, { origin: "system" });
+    Effect.runFork(
+      send.pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            if (isPartial) awaitFinalWakeup(db, parentThreadId);
+          }),
+        ),
+        Effect.catch((error) => {
+          // A turn's row settles before its run is released, so "already running" can outlive it.
+          if (error.message.includes("already has a turn running")) {
+            return Effect.sync(() => schedule(parentThreadId));
+          }
+          return Effect.logWarning(
+            `Delegation wakeup for thread ${parentThreadId} was not sent: ${error.message}`,
+          ).pipe(Effect.andThen(Effect.sync(() => settledWithoutWakeup(parentThreadId))));
+        }),
+        Effect.ensuring(Effect.sync(() => sending.delete(parentThreadId))),
+      ),
+    );
+  };
+
+  // A message that replaces the wakeup leaves the thread running.
+  const isStoppedWakeup = (turn: ThreadTurn): boolean =>
+    turn.status === "interrupted" &&
+    isWakeup(turn) &&
+    readThreadById(db, turn.threadId)?.status.kind === "idle";
+
+  return {
+    /** True while a thread's own workers will start its next turn. */
+    awaitsWorkers: (threadId: ThreadId): boolean =>
+      hasActiveDelegations(db, threadId) || hasNews(threadId),
+    delegationLeftActive: schedule,
+    /** The user stopped this thread, so the workers it stopped with it must not wake it. */
+    silence: (threadId: ThreadId) => {
+      cancelTimer(threadId);
+      deferred.delete(threadId);
+      forget(threadId);
+    },
+    wakeOwedCoordinators: () => listOwedWakeups(db).forEach(startTimer),
+    parentTurnSettled: (turn: ThreadTurn) => {
+      const { threadId, status } = turn;
+      const wasDeferred = deferred.delete(threadId);
+      // The user's answer to a wakeup can be to stop it, so nothing sends it again.
+      if (isStoppedWakeup(turn)) {
+        forget(threadId);
+        return cancelTimer(threadId);
+      }
+      if (disposed || (!wasDeferred && status !== "completed")) return;
+      if (!hasNews(threadId)) return forget(threadId);
+      // The user's queued message starts next and already carries the delta.
+      if (status !== "failed" && listQueuedTurnsByThread(db, threadId).length > 0) {
+        deferred.add(threadId);
+        oweWakeup(db, threadId);
+        return;
+      }
+      schedule(threadId);
+    },
+    /** A queued message that was to carry the results could not start, so a wakeup carries them. */
+    threadStatusChanged: (thread: Thread) => {
+      if (thread.status.kind === "error" && deferred.has(thread.id)) schedule(thread.id);
+    },
+    /** The queued message that was to carry the results is gone, or its turn now runs. */
+    queueChanged: (threadId: ThreadId, queued: ReadonlyArray<QueuedTurn>) => {
+      if (queued.length === 0 && deferred.has(threadId)) schedule(threadId);
+    },
+    dispose: () => {
+      disposed = true;
+      for (const { timer } of timers.values()) clearTimeout(timer);
+      timers.clear();
+      deferred.clear();
+    },
+  };
+};

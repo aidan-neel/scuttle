@@ -3,6 +3,7 @@ import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as PrWatchService from "../services/PrWatchService.ts";
+import type { AntigravityGuard } from "./antigravityGuard.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 
@@ -78,7 +79,7 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_pr_unwatch",
     title: "Unwatch Pull Request",
     description:
-      "Stop watching a linked PR/MR by watchId, or by repo/number on the current thread.",
+      "Stop watching a linked PR/MR on the current thread, by watchId or by repo/number. Pass `threadId` to remove another thread's watch.",
     inputSchema: {
       type: "object",
       properties: {
@@ -193,6 +194,7 @@ export const dispatchPrWatchMcpTool = async (
   args: Record<string, unknown>,
   ctx: McpSessionContext,
   service: PrWatchServiceInstance,
+  guard: Pick<AntigravityGuard, "assertThread">,
 ): Promise<unknown> => {
   switch (name) {
     case "scuttle_pr_watch": {
@@ -201,20 +203,24 @@ export const dispatchPrWatchMcpTool = async (
         ...parsed,
         threadId: parsed.threadId ?? ctx.threadId,
       });
+      guard.assertThread(input.threadId, "watching a pull request");
       return await Effect.runPromise(service.watch(input));
     }
     case "scuttle_pr_unwatch": {
       const parsed = Schema.decodeUnknownSync(UnwatchArgsSchema)(args);
+      const threadId = ThreadId.make(parsed.threadId ?? ctx.threadId);
       if (parsed.watchId) {
+        const watches = await Effect.runPromise(service.listWatches(threadId));
+        if (!watches.some((watch) => watch.id === parsed.watchId)) {
+          throw new Error(
+            `PR watch "${parsed.watchId}" is not on thread ${threadId}. Call scuttle_pr_list_watches, or pass the threadId that owns it.`,
+          );
+        }
         await Effect.runPromise(service.unwatch(PrWatchId.make(parsed.watchId)));
         return { unwatched: true, watchId: parsed.watchId };
       }
       const removedCount = await Effect.runPromise(
-        service.unwatchByTarget(
-          ThreadId.make(parsed.threadId ?? ctx.threadId),
-          parsed.repo,
-          parsed.number,
-        ),
+        service.unwatchByTarget(threadId, parsed.repo, parsed.number),
       );
       return { unwatched: removedCount > 0, removedCount };
     }

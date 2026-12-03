@@ -1,12 +1,10 @@
 import type { Database } from "bun:sqlite";
 import {
   resolveEffectiveModelTiers,
-  resolveModelForRole,
   type Agent,
   type AgentDelegation,
   type AgentDelegationKind,
   type AgentDelegationQuestion,
-  type AgentIssue,
   type AgentModelRole,
   type CreateThreadDelegationInput,
   type ModelSelection,
@@ -27,6 +25,7 @@ import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import { readThreadById } from "../threadStore.ts";
+import { readTurnFinalReport } from "../turnQueries.ts";
 import {
   hasRunningTurnOnThread,
   markParentNeedsAttention,
@@ -35,14 +34,18 @@ import {
 } from "./agentBounceHelpers.ts";
 import { readAgentById, readAgentByPrimaryThreadId, updateAgentRow } from "./agentStore.ts";
 import {
+  formatDelegationMention,
   readDelegationByDelegationId,
-  readIssueById,
   readThreadQuestionById,
   updateDelegationRow,
-  updateIssueRow,
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
+import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
+import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 import type { AgentServiceError } from "./errors.ts";
+import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
+import type { CompletionVerdict } from "./completionCheck.ts";
+import { resolveRoleModel } from "./roleModels.ts";
 
 export interface ActiveParentTurn {
   readonly parentThreadId: ThreadId;
@@ -59,11 +62,36 @@ export const extractPrFromText = (
   return { url: match[0], ...(Number.isFinite(num) ? { number: num } : {}) };
 };
 
-export const summarizeTurnOutput = (turn: ThreadTurn, fallbackStatus: string): string => {
-  const text = turn.assistantMessage.trim();
-  if (text.length > 0) return text.length <= 500 ? text : `${text.slice(0, 497)}...`;
-  if (turn.error && turn.error.trim().length > 0) return turn.error.trim().slice(0, 500);
+const SUMMARY_LIMIT = 1_500;
+const BUSY_PARENT_RETRY_MS = 50;
+
+export const finalReportTail = (text: string, limit = SUMMARY_LIMIT): string => {
+  if (text.length <= limit) return text;
+  const tail = text.slice(-limit);
+  const paragraph = tail.indexOf("\n\n");
+  const snapped =
+    paragraph >= 0 && tail.length - paragraph > 300 ? tail.slice(paragraph + 2) : tail;
+  return `...${snapped.trimStart()}`;
+};
+
+export const summarizeTurnOutput = (
+  turn: ThreadTurn,
+  fallbackStatus: string,
+  finalReport?: string,
+): string => {
+  const text = finalReport ?? turn.assistantMessage.trim();
+  const report = text.length > 0 ? finalReportTail(text) : "";
+  const error = turn.error?.trim().slice(0, 500) ?? "";
+  // The parent's delta shows only the start of a summary, so a failure states its cause first.
+  if (error.length > 0) return report ? `${error}\n\nLast output:\n${report}` : error;
+  if (report.length > 0) return report;
   return `Delegation ${fallbackStatus}.`;
+};
+
+const settledStatus = (turn: ThreadTurn, verdict: CompletionVerdict) => {
+  if (turn.status === "completed")
+    return verdict.kind === "verified" ? "completed" : "needs_review";
+  return turn.status === "failed" ? "failed" : "canceled";
 };
 
 export const settleChildDelegationOutcome = (
@@ -71,12 +99,18 @@ export const settleChildDelegationOutcome = (
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
+  leftActive: (parentThreadId: ThreadId) => void,
+  verdict: CompletionVerdict = { kind: "verified" },
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
-  const status =
-    turn.status === "completed" ? "completed" : turn.status === "failed" ? "failed" : "canceled";
+  const status = settledStatus(turn, verdict);
   const completedAt = turn.completedAt ?? new Date().toISOString();
-  const resultSummary = summarizeTurnOutput(turn, status);
+  const finalReport = readTurnFinalReport(db, turn.id);
+  const report = summarizeTurnOutput(turn, status, finalReport);
+  const resultSummary =
+    status === "needs_review" && verdict.kind === "needs_review"
+      ? `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}\n\n${report}`
+      : report;
   const pr = extractPrFromText(turn.assistantMessage);
   const nextDelegation: AgentDelegation = {
     ...latest,
@@ -85,33 +119,18 @@ export const settleChildDelegationOutcome = (
     completedAt,
     ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
   };
-  updateDelegationRow(db, nextDelegation);
+  db.transaction(() => {
+    updateDelegationRow(db, nextDelegation);
+    leftActive(nextDelegation.parentThreadId);
+  })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
-  if (delegation.issueId && delegation.agentId) {
-    const issue = readIssueById(db, delegation.agentId, delegation.issueId);
-    if (issue) {
-      const nextState =
-        status === "completed" &&
-        (issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress")
-          ? "in_review"
-          : issue.state;
-      const nextIssue: AgentIssue = {
-        ...issue,
-        state: nextState,
-        ...(pr.url ? { prUrl: pr.url } : {}),
-        ...(pr.number !== undefined ? { prNumber: pr.number } : {}),
-        updatedAt: completedAt,
-      };
-      updateIssueRow(db, nextIssue);
-      eventBus.publishSync({ kind: "agent.issue.upserted", issue: nextIssue });
-    }
-  }
+  advanceLinkedIssue(db, eventBus, nextDelegation, pr);
   if (delegation.agentId) {
     const parent = readAgentById(db, delegation.agentId);
-    if (parent) {
+    if (parent && parent.primaryThreadId === delegation.parentThreadId) {
       const nextAgent: Agent = {
         ...parent,
-        lastSummary: `[${delegation.title}] ${resultSummary.slice(0, 200)}`,
+        lastSummary: `[${delegation.title}]\n\n${(finalReport?.trim() || resultSummary).slice(0, AGENT_SUMMARY_LIMIT)}`,
         needsAttention: true,
         updatedAt: completedAt,
       };
@@ -125,30 +144,28 @@ export const buildThreadDelegationBrief = (input: {
   readonly project: Project;
   readonly delegationId: AgentDelegationId;
   readonly maxBounces: number;
-  readonly role: AgentModelRole;
   readonly kind: AgentDelegationKind;
   readonly title: string;
   readonly brief: string;
+  readonly isWorktree?: boolean;
+  readonly sharedBranch?: string | undefined;
+  readonly crewSection?: ReadonlyArray<string>;
 }): string =>
   [
-    `You are a delegated **${input.role}** worker on project **${input.project.name}** (\`${input.project.path}\`).`,
+    `You are a delegated worker on project **${input.project.name}** (\`${input.project.path}\`).`,
     `Task (${input.kind}): ${input.title}`,
     `Delegation ID: ${input.delegationId}`,
     "",
     "## Brief",
     input.brief,
-    ...(input.kind === "pr"
-      ? [
-          "",
-          "## E2E PR Workflow",
-          "1. Work cleanly in this branch/worktree, make focused edits, and run verification checks.",
-          "2. Commit, push, and open a ready-for-review PR.",
-        ]
-      : []),
+    ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
+    ...prWorkflowSection(input.kind),
+    ...(input.crewSection ?? []),
     ...(input.maxBounces > 0
       ? [
           "",
           "## Asking Your Parent Thread",
+          ASK_PARENT_TOOL_HINT,
           `Ask your parent thread if blocked (budget ${input.maxBounces}): \`POST "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/ask"\` with \`{"kind":"missing_context","question":"...","attempted":"...","context":"..."}\`. Poll \`GET "$SCUTTLE_API_URL/api/delegations/$SCUTTLE_DELEGATION_ID/questions"\` on disconnect.`,
         ]
       : []),
@@ -186,8 +203,7 @@ export const resolveDelegationModelSelection = (input: {
     projectId: input.projectId,
     ...(input.agent ? { agentId: input.agent.id } : {}),
   });
-  const resolved =
-    resolveModelForRole(tiers, input.role) ?? input.agent?.modelStack[input.role] ?? input.fallback;
+  const resolved = resolveRoleModel(tiers, input.agent, input.role)?.model ?? input.fallback;
   return input.effort ? { ...resolved, effort: input.effort } : resolved;
 };
 
@@ -196,7 +212,7 @@ const formatParentQuestionPrompt = (
   question: AgentDelegationQuestion,
 ): string => {
   const header = delegation
-    ? `Worker question from **${delegation.title}** (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
+    ? `Worker question from ${formatDelegationMention(delegation)} (${delegation.role} / ${delegation.kind}, delegation \`${delegation.id}\`, bounce ${question.bounceNumber}/${delegation.maxBounces}):`
     : `Worker question (delegation \`${question.delegationId}\`, bounce ${question.bounceNumber}):`;
   const lines = [
     header,
@@ -259,6 +275,7 @@ export const makeAgentBounceDispatcher = (deps: {
     settleParentTurnQuestion,
   } = deps;
   const pumpingThreads = new Set<ThreadId>();
+  const pendingRetries = new Set<ThreadId>();
 
   const hasActiveParentTurnForThread = (parentThreadId: ThreadId): boolean => {
     for (const entry of activeParentTurns.values()) {
@@ -286,7 +303,7 @@ export const makeAgentBounceDispatcher = (deps: {
     const delegation = readDelegationByDelegationId(db, question.delegationId);
     const prompt = formatParentQuestionPrompt(delegation, question);
     const result = await Effect.runPromise(
-      sendThreadTurn(parentThreadId, { prompt }, { origin: "system" }).pipe(Effect.result),
+      sendThreadTurn(parentThreadId, { prompt }, { origin: "bounce" }).pipe(Effect.result),
     );
     if (isDisposed()) return "busy";
 
@@ -378,11 +395,17 @@ export const makeAgentBounceDispatcher = (deps: {
         repump = true;
       }
     }
-    if (repump) {
-      queueMicrotask(() => {
-        triggerPump(parentThreadId);
-      });
-    }
+    if (repump) retryPump(parentThreadId);
+  };
+
+  // The parent can stay busy after its turn row settles, so a retry waits instead of spinning.
+  const retryPump = (parentThreadId: ThreadId) => {
+    if (pendingRetries.has(parentThreadId)) return;
+    pendingRetries.add(parentThreadId);
+    setTimeout(() => {
+      pendingRetries.delete(parentThreadId);
+      triggerPump(parentThreadId);
+    }, BUSY_PARENT_RETRY_MS);
   };
 
   const triggerPump = (parentThreadId: ThreadId) => {

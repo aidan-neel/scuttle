@@ -1,12 +1,27 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { sampleRailTurnIndices } from "../../../src/components/thread/ScrollRuler.tsx";
+import type { ThreadTurn } from "@scuttle/contracts";
+import { TurnId } from "@scuttle/shared/ids";
+import { groupTurns } from "../../../src/components/thread/ThreadTurnList.tsx";
 import {
   computeInitialVisibleStart,
+  coverTurnWindow,
+  endFill,
   expandVisibleStart,
+  FILL_STEP_TURNS,
+  FIRST_PAINT_TURNS,
+  fillTurnWindow,
   INITIAL_VISIBLE_TURNS,
+  inFirstPaint,
+  isCovering,
+  isFilling,
   LOAD_EARLIER_BATCH,
-} from "../../../src/components/thread/ThreadTurnList.tsx";
+  loadEarlierTurns,
+  openTurnWindow,
+  type TurnWindow,
+  turnsToCover,
+  turnWindowFor,
+} from "../../../src/components/thread/turnWindow.ts";
 
 describe("turnWindow", () => {
   test("computeInitialVisibleStart returns tail window start across short, exact, and long arrays", () => {
@@ -25,21 +40,157 @@ describe("turnWindow", () => {
     expect(expandVisibleStart(10, LOAD_EARLIER_BATCH)).toBe(0);
     expect(expandVisibleStart(0, LOAD_EARLIER_BATCH)).toBe(0);
   });
+});
 
-  test("sampleRailTurnIndices handles 0, <=36, and >36 turns", () => {
-    expect(sampleRailTurnIndices(0)).toEqual([]);
-    expect(sampleRailTurnIndices(1)).toEqual([0]);
-    expect(sampleRailTurnIndices(12)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(sampleRailTurnIndices(36)).toEqual(Array.from({ length: 36 }, (_, i) => i));
+describe("TurnWindow", () => {
+  const filled = (window: TurnWindow): TurnWindow => {
+    let next = window;
+    while (isFilling(next)) next = fillTurnWindow(next, FILL_STEP_TURNS);
+    return next;
+  };
 
-    for (const total of [37, 100, 200]) {
-      const sampled = sampleRailTurnIndices(total);
-      expect(sampled.length).toBe(36);
-      expect(sampled[0]).toBe(0);
-      expect(sampled[sampled.length - 1]).toBe(total - 1);
-      for (let i = 1; i < sampled.length; i++) {
-        expect(sampled[i]!).toBeGreaterThan(sampled[i - 1]!);
-      }
+  test("opens a long thread on its newest turns and fills back to the first window", () => {
+    const opened = openTurnWindow("t", 30);
+    expect(opened).toMatchObject({ threadId: "t", start: 30 - FIRST_PAINT_TURNS, fillTo: 6 });
+    expect(isFilling(opened)).toBe(true);
+  });
+
+  test("opens a thread no longer than the first paint with nothing left to fill", () => {
+    expect(isFilling(openTurnWindow("t", 0))).toBe(false);
+    expect(openTurnWindow("t", FIRST_PAINT_TURNS)).toMatchObject({ start: 0, fillTo: 0 });
+  });
+
+  test("counts the turns it opens with and the ones a cover adds as the first paint", () => {
+    const covered = coverTurnWindow(openTurnWindow("t", 30), 3);
+    expect(covered.start).toBe(25);
+    expect([24, 25, 29, 30].map((index) => inFirstPaint(covered, index))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  test("covers no further than the first window", () => {
+    const covered = coverTurnWindow(openTurnWindow("t", 30), 100);
+    expect(covered.start).toBe(6);
+    expect(isFilling(covered)).toBe(false);
+  });
+
+  test("stops covering once a fill step has mounted turns, and leaves the first paint as it was", () => {
+    const opened = openTurnWindow("t", 30);
+    const stepped = fillTurnWindow(opened, FILL_STEP_TURNS);
+    expect(isCovering(opened)).toBe(true);
+    expect(isCovering(stepped)).toBe(false);
+    expect(inFirstPaint(stepped, 27)).toBe(false);
+    expect(inFirstPaint(filled(stepped), 28)).toBe(true);
+  });
+
+  test("fills in steps and stops at the window the thread used to open with", () => {
+    const starts: number[] = [];
+    for (let step = openTurnWindow("t", 30); ; step = fillTurnWindow(step, FILL_STEP_TURNS)) {
+      starts.push(step.start);
+      if (!isFilling(step)) break;
     }
+    expect(starts).toEqual([28, 24, 20, 16, 12, 8, 6]);
+    expect(filled(openTurnWindow("t", 200)).start).toBe(
+      computeInitialVisibleStart(200, INITIAL_VISIBLE_TURNS),
+    );
+    expect(filled(openTurnWindow("t", 10)).start).toBe(0);
+  });
+
+  test("does not move a filled window when asked to fill again", () => {
+    const done = filled(openTurnWindow("t", 30));
+    expect(fillTurnWindow(done, FILL_STEP_TURNS).start).toBe(done.start);
+  });
+
+  test("loads one batch of earlier turns from a filled window and stays filled", () => {
+    const earlier = loadEarlierTurns(filled(openTurnWindow("t", 200)));
+    expect(earlier.start).toBe(176 - LOAD_EARLIER_BATCH);
+    expect(isFilling(earlier)).toBe(false);
+    expect(loadEarlierTurns(filled(openTurnWindow("t", 30))).start).toBe(0);
+  });
+
+  test("loads earlier turns from the first window's start when the fill has not finished", () => {
+    expect(loadEarlierTurns(openTurnWindow("t", 200))).toMatchObject({ start: 152, fillTo: 152 });
+  });
+
+  test("offers every unmounted turn as earlier once the fill is ended early", () => {
+    const ended = endFill(fillTurnWindow(openTurnWindow("t", 30), FILL_STEP_TURNS));
+    expect(isFilling(ended)).toBe(false);
+    expect(ended.start).toBe(24);
+    expect(loadEarlierTurns(ended).start).toBe(0);
+  });
+
+  test("keeps its start when turns are added to the same thread", () => {
+    const done = filled(openTurnWindow("t", 30));
+    expect(turnWindowFor(done, "t", 31)).toBe(done);
+  });
+
+  test("opens a new window when the thread changes", () => {
+    const done = filled(openTurnWindow("a", 30));
+    expect(turnWindowFor(done, "b", 40)).toEqual(openTurnWindow("b", 40));
+  });
+
+  test("clamps to the turns that remain when the thread gets shorter", () => {
+    const opened = openTurnWindow("t", 30);
+    expect(turnWindowFor(opened, "t", 3)).toMatchObject({ start: 3, fillTo: 3 });
+    expect(turnWindowFor(opened, "t", 10)).toMatchObject({ start: 10, fillTo: 6 });
+  });
+});
+
+describe("turnsToCover", () => {
+  test("asks for nothing when the mounted turns are as tall as the viewport", () => {
+    expect(turnsToCover(2, 800, 800)).toBe(0);
+    expect(turnsToCover(2, 1200, 800)).toBe(0);
+  });
+
+  test("asks for as many turns as the average mounted turn needs to reach the viewport", () => {
+    expect(turnsToCover(2, 200, 800)).toBe(6);
+    expect(turnsToCover(2, 790, 800)).toBe(1);
+  });
+
+  test("asks for one fill step when nothing mounted has a height yet", () => {
+    expect(turnsToCover(0, 0, 800)).toBe(FILL_STEP_TURNS);
+    expect(turnsToCover(2, 0, 800)).toBe(FILL_STEP_TURNS);
+  });
+
+  test("asks for nothing when the viewport has no height", () => {
+    expect(turnsToCover(2, 0, 0)).toBe(0);
+  });
+});
+
+describe("groupTurns", () => {
+  const turn = (id: string, origin?: "user" | "system"): Pick<ThreadTurn, "id" | "origin"> => ({
+    id: TurnId.make(id),
+    ...(origin === undefined ? {} : { origin }),
+  });
+  const ids = (turns: ReadonlyArray<Pick<ThreadTurn, "id" | "origin">>, visibleStart = 0) =>
+    groupTurns(turns, visibleStart).map((group) => [
+      group.id,
+      ...group.turns.map((entry) => entry.turn.id),
+    ]);
+
+  test("joins system turns to the prompt before them", () => {
+    expect(ids([turn("a"), turn("wake", "system"), turn("b", "user")])).toEqual([
+      ["a", "a", "wake"],
+      ["b", "b"],
+    ]);
+  });
+
+  test("starts a group with a leading system turn", () => {
+    expect(ids([turn("intro", "system"), turn("a")])).toEqual([
+      ["intro", "intro"],
+      ["a", "a"],
+    ]);
+  });
+
+  test("keeps a group's id when its prompt is outside the visible window", () => {
+    const turns = [turn("a"), turn("b"), turn("wake", "system"), turn("c")];
+    expect(ids(turns, 2)).toEqual([
+      ["b", "wake"],
+      ["c", "c"],
+    ]);
+    expect(groupTurns(turns, 2).flatMap((g) => g.turns.map((t) => t.index))).toEqual([2, 3]);
   });
 });

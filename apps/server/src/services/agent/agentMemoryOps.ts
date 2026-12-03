@@ -12,6 +12,7 @@ import {
   searchMemories as searchMemoriesStore,
   updateMemoryRow,
 } from "./agentStore.ts";
+import { recordMemoryAccess } from "./agentMemoryStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export const makeAgentMemoryOps = (deps: {
@@ -23,9 +24,15 @@ export const makeAgentMemoryOps = (deps: {
 
   const list = Effect.fn("AgentService.listMemories")(function* (agentId: AgentId, query?: string) {
     yield* requireAgent(agentId);
-    return query && query.trim().length > 0
-      ? searchMemoriesStore(db, agentId, query, 100)
-      : listMemories(db, agentId, 100);
+    if (!query || query.trim().length === 0) return listMemories(db, agentId, 100);
+    const now = new Date().toISOString();
+    const hits = searchMemoriesStore(db, agentId, query, 100);
+    recordMemoryAccess(
+      db,
+      hits.map((m) => m.id),
+      now,
+    );
+    return hits.map((m) => ({ ...m, hitCount: (m.hitCount ?? 0) + 1, lastAccessedAt: now }));
   });
 
   const search = Effect.fn("AgentService.searchMemories")(function* (
@@ -37,40 +44,60 @@ export const makeAgentMemoryOps = (deps: {
     return searchMemoriesStore(db, agentId, query, limit);
   });
 
+  /** The listed memories that are still active. An id replaced earlier is skipped, so retries work. */
+  const requireReplaceable = Effect.fn("AgentService.requireReplaceableMemories")(function* (
+    agentId: AgentId,
+    memoryIds: ReadonlyArray<AgentMemoryId>,
+  ) {
+    const active: AgentMemory[] = [];
+    for (const memoryId of new Set(memoryIds)) {
+      const memory = readMemoryById(db, agentId, memoryId);
+      if (!memory) {
+        return yield* new AgentServiceError({
+          reason: "invalid",
+          detail: `Cannot supersede memory "${memoryId}": this Bot has no memory with that id. Nothing was saved. Find valid ids with scuttle_memory_list and save again.`,
+        });
+      }
+      if (!memory.supersededAt) active.push(memory);
+    }
+    return active;
+  });
+
   const create = Effect.fn("AgentService.createMemory")(function* (
     agentId: AgentId,
     input: CreateMemoryInput,
   ) {
     yield* requireAgent(agentId);
+    const replaced = yield* requireReplaceable(agentId, input.supersedes ?? []);
     const now = new Date().toISOString();
     const title = input.title.trim();
     const content = input.content.trim();
-    const existing = findActiveMemoryByNormalizedTitle(db, agentId, input.category, title);
-    if (existing) {
-      const merged: AgentMemory = {
-        ...existing,
-        title,
-        content,
-        pinned: existing.pinned || (input.pinned ?? false),
-        updatedAt: now,
-      };
-      updateMemoryRow(db, merged);
-      eventBus.publishSync({ kind: "agent.memory.upserted", memory: merged });
-      return merged;
+    const pinned = (input.pinned ?? false) || replaced.some((old) => old.pinned);
+    const sameTitle = findActiveMemoryByNormalizedTitle(db, agentId, input.category, title);
+    const existing = replaced.some((old) => old.id === sameTitle?.id) ? null : sameTitle;
+    const saved: AgentMemory = existing
+      ? { ...existing, title, content, pinned: existing.pinned || pinned, updatedAt: now }
+      : {
+          id: AgentMemoryId.make(crypto.randomUUID()),
+          agentId,
+          category: input.category,
+          title,
+          content,
+          pinned,
+          source: input.source ?? "user",
+          hitCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+    const memory = replaced[0] ? { ...saved, supersedesId: replaced[0].id } : saved;
+    db.transaction(() => {
+      for (const old of replaced) updateMemoryRow(db, { ...old, supersededAt: now });
+      if (existing) updateMemoryRow(db, memory);
+      else insertMemory(db, memory);
+    })();
+    for (const old of replaced) {
+      eventBus.publishSync({ kind: "agent.memory.deleted", agentId, memoryId: old.id });
     }
-    const memory: AgentMemory = {
-      id: AgentMemoryId.make(crypto.randomUUID()),
-      agentId,
-      category: input.category,
-      title,
-      content,
-      pinned: input.pinned ?? false,
-      source: input.source ?? "user",
-      hitCount: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    insertMemory(db, memory);
     eventBus.publishSync({ kind: "agent.memory.upserted", memory });
     return memory;
   });

@@ -1,7 +1,6 @@
 import {
   MaximizeOne as MaximizeIcon,
   MinimizeOne as MinimizeIcon,
-  PanelRightClose as PanelRightCloseIcon,
   Plus as PlusIcon,
   Swatches as SwatchesIcon,
 } from "@mynaui/icons-react";
@@ -9,6 +8,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import { type DesignFileId, isProjectId, isThreadId } from "@scuttle/shared/ids";
 import { type FormEvent, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { useThreadPanel } from "@/components/thread/panelContext.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
@@ -23,7 +23,6 @@ interface ThreadDesignPanelProps {
   readonly projectId: string | null;
   readonly fullscreen: boolean;
   readonly onToggleFullscreen: () => void;
-  readonly onClose: () => void;
   readonly onSelectFile: (fileId: DesignFileId | null) => void;
   readonly onSendToThread: (message: string) => Promise<void>;
 }
@@ -34,10 +33,10 @@ export function ThreadDesignPanel({
   projectId,
   fullscreen,
   onToggleFullscreen,
-  onClose,
   onSelectFile,
   onSendToThread,
 }: ThreadDesignPanelProps) {
+  const { layout } = useThreadPanel();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const { files, activeFile, detail } = design;
@@ -112,11 +111,9 @@ export function ThreadDesignPanel({
           aria-label={fullscreen ? "Exit full screen" : "Full screen"}
           aria-pressed={fullscreen}
           onClick={onToggleFullscreen}
+          className={layout === "beside" ? undefined : "hidden"}
         >
           <Icon icon={fullscreen ? MinimizeIcon : MaximizeIcon} />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Close design pane" onClick={onClose}>
-          <Icon icon={PanelRightCloseIcon} />
         </Button>
       </div>
 

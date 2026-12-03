@@ -7,6 +7,7 @@ import {
   type QueuedTurnStatus,
   type RuntimeMode,
   ThreadAttachment,
+  type TurnOrigin,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
@@ -22,6 +23,7 @@ interface QueuedTurnRow {
   readonly model_selection_json: string | null;
   readonly runtime_mode: string | null;
   readonly interaction_mode: string | null;
+  readonly origin: string | null;
   readonly position: number;
   readonly status: string;
   readonly created_at: string;
@@ -38,6 +40,13 @@ const INTERACTION_MODES = {
   default: "default",
   plan: "plan",
 } as const satisfies Record<InteractionMode, InteractionMode>;
+
+const TURN_ORIGINS = {
+  user: "user",
+  agent: "agent",
+  system: "system",
+  bounce: "bounce",
+} as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 const QUEUED_STATUSES = {
   queued: "queued",
@@ -57,6 +66,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     : null;
   const runtimeMode = lookupEnum(RUNTIME_MODES, row.runtime_mode);
   const interactionMode = lookupEnum(INTERACTION_MODES, row.interaction_mode);
+  const origin = lookupEnum(TURN_ORIGINS, row.origin);
   return {
     id: row.id,
     threadId: ThreadId.make(row.thread_id),
@@ -67,6 +77,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     ...(msOpt && msOpt._tag === "Some" ? { modelSelection: msOpt.value } : {}),
     ...(runtimeMode !== undefined ? { runtimeMode } : {}),
     ...(interactionMode !== undefined ? { interactionMode } : {}),
+    ...(origin !== undefined ? { origin } : {}),
     position: row.position,
     status: lookupEnum(QUEUED_STATUSES, row.status) ?? "queued",
     createdAt: row.created_at,
@@ -107,7 +118,7 @@ export const enqueueTurn = (
     readonly modelSelection?: ModelSelection;
     readonly runtimeMode?: RuntimeMode;
     readonly interactionMode?: InteractionMode;
-    readonly front?: boolean;
+    readonly origin?: TurnOrigin;
   },
 ): QueuedTurn => {
   const now = new Date().toISOString();
@@ -116,24 +127,16 @@ export const enqueueTurn = (
     input.attachments && input.attachments.length > 0 ? JSON.stringify(input.attachments) : null;
   const modelSelectionJson = input.modelSelection ? JSON.stringify(input.modelSelection) : null;
   return db.transaction(() => {
-    let position: number;
-    if (input.front) {
-      db.query(
-        "UPDATE queued_turns SET position = position + 1, updated_at = ? WHERE thread_id = ? AND status = 'queued'",
-      ).run(now, input.threadId);
-      position = 0;
-    } else {
-      const maxRow = db
+    const position =
+      db
         .query<{ readonly next_pos: number }, [string]>(
           "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM queued_turns WHERE thread_id = ? AND status = 'queued'",
         )
-        .get(input.threadId);
-      position = maxRow?.next_pos ?? 0;
-    }
+        .get(input.threadId)?.next_pos ?? 0;
     db.query(
       `INSERT INTO queued_turns
-         (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, position, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+         (id, thread_id, prompt, attachments_json, model_selection_json, runtime_mode, interaction_mode, origin, position, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
     ).run(
       id,
       input.threadId,
@@ -142,6 +145,7 @@ export const enqueueTurn = (
       modelSelectionJson,
       input.runtimeMode ?? null,
       input.interactionMode ?? null,
+      input.origin ?? null,
       position,
       now,
       now,
@@ -177,16 +181,15 @@ export const cancelQueuedTurnRow = (db: Database, threadId: ThreadId, queuedId: 
     )
     .run(new Date().toISOString(), queuedId, threadId).changes > 0;
 
-export const markQueuedTurnPromoted = (
-  db: Database,
-  threadId: ThreadId,
-  queuedId: string,
-): boolean =>
-  db
+export const claimQueuedTurn = (db: Database, threadId: ThreadId, queuedId: string): void => {
+  const claimed = db
     .query(
       "UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
     )
-    .run(new Date().toISOString(), queuedId, threadId).changes > 0;
+    .run(new Date().toISOString(), queuedId, threadId);
+  if (claimed.changes === 0)
+    throw new Error("The message left the queue before it could start. Send it again.");
+};
 
 export const moveQueuedTurnToFront = (
   db: Database,
@@ -203,23 +206,6 @@ export const moveQueuedTurnToFront = (
       "UPDATE queued_turns SET position = 0, updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
     ).run(now, queuedId, threadId);
     return readQueuedTurnById(db, threadId, queuedId);
-  })();
-};
-
-export const popNextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | null => {
-  const now = new Date().toISOString();
-  return db.transaction(() => {
-    const row = db
-      .query<QueuedTurnRow, [string]>(
-        "SELECT * FROM queued_turns WHERE thread_id = ? AND status = 'queued' ORDER BY position ASC, created_at ASC, rowid ASC LIMIT 1",
-      )
-      .get(threadId);
-    if (!row) return null;
-    db.query("UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ?").run(
-      now,
-      row.id,
-    );
-    return rowToQueuedTurn({ ...row, status: "promoted", updated_at: now });
   })();
 };
 

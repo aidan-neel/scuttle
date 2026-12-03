@@ -1,4 +1,9 @@
-import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
+import {
+  type Agent,
+  type AgentDelegation,
+  isActiveDelegationStatus,
+  type Thread,
+} from "@scuttle/contracts";
 
 export type AgentActivityStatus =
   | { readonly kind: "needs-input" }
@@ -6,8 +11,8 @@ export type AgentActivityStatus =
   | { readonly kind: "error" }
   | { readonly kind: "idle" };
 
-const isDelegationActive = (delegation: AgentDelegation): boolean =>
-  delegation.status === "running" || delegation.status === "waiting_parent";
+export const isDelegationActive = (delegation: Pick<AgentDelegation, "status">): boolean =>
+  isActiveDelegationStatus(delegation.status);
 
 export const countActiveDelegations = (
   agent: Agent,

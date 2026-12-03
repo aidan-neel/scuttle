@@ -1,0 +1,67 @@
+import type { Scenario } from "./scenarioKit.ts";
+import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
+import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
+import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
+import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { CREW_SCENARIOS } from "./scenariosCrew.ts";
+import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
+import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
+import { EDGE_PROJECT_SCENARIOS } from "./scenariosEdgeProjects.ts";
+import { EDGE_WORKTREE_SCENARIOS } from "./scenariosEdgeWorktree.ts";
+import { FLOW_SCENARIOS } from "./scenariosFlow.ts";
+import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
+import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
+import { KEY_SCENARIOS } from "./scenariosKeys.ts";
+import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
+import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
+import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
+import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
+import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
+import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
+import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
+import { TAB_SCENARIOS } from "./scenariosTabs.ts";
+import { THEME_SCENARIOS } from "./scenariosThemes.ts";
+import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
+import { UI_SCENARIOS } from "./scenariosUi.ts";
+import { VOICE_SCENARIOS } from "./scenariosVoice.ts";
+import { VOICE_THREAD_SCENARIOS } from "./scenariosVoiceThreads.ts";
+import { WAITING_SCENARIOS } from "./scenariosWaiting.ts";
+import { WORKTREE_SCENARIOS } from "./scenariosWorktree.ts";
+
+export const SCENARIOS: ReadonlyArray<Scenario> = [
+  ...UI_SCENARIOS,
+  ...FLOW_SCENARIOS,
+  ...CREW_SCENARIOS,
+  ...CREW_IDENTITY_SCENARIOS,
+  ...CREW_APPROVAL_SCENARIOS,
+  ...WORKTREE_SCENARIOS,
+  ...ISSUE_SCENARIOS,
+  ...ISSUE_SHEET_SCENARIOS,
+  ...PR_WATCH_SCENARIOS,
+  ...COMPOSER_SCENARIOS,
+  ...TAB_SCENARIOS,
+  ...AGENT_REMOVAL_SCENARIOS,
+  ...THEME_SCENARIOS,
+  ...EDGE_WORKTREE_SCENARIOS,
+  ...EDGE_PROJECT_SCENARIOS,
+  ...AUTO_SCROLL_SCENARIOS,
+  ...MEDIA_SCENARIOS,
+  ...COMPOSER_IMAGE_SCENARIOS,
+  ...SWARM_SCENARIOS,
+  ...VOICE_SCENARIOS,
+  ...VOICE_THREAD_SCENARIOS,
+  ...BOUNCE_SCENARIOS,
+  ...PANEL_SCENARIOS,
+  ...PANEL_LAYOUT_SCENARIOS,
+  ...RUN_STATE_SCENARIOS,
+  ...SETTINGS_RETURN_SCENARIOS,
+  ...WAITING_SCENARIOS,
+  ...KEY_SCENARIOS,
+  ...TURN_FILL_SCENARIOS,
+].toSorted((a, b) => a.id - b.id);
+
+if (import.meta.main) {
+  const { main } = await import("./run.ts");
+  process.exit(await main(["--scenarios", ...process.argv.slice(2)]));
+}
