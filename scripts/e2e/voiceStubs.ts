@@ -1,6 +1,6 @@
 import type { Page } from "./cdpDriver.ts";
 
-export interface StubMicrophone {
+interface StubMicrophone {
   readonly deviceId: string;
   readonly label: string;
   readonly groupId?: string;

@@ -23,7 +23,7 @@ const SM_CYSMICON = 50;
 
 const toUtf16NullTerminated = (value: string): Uint8Array => Buffer.from(`${value}\0`, "utf16le");
 
-export const resolveDesktopIconPath = (platform: NodeJS.Platform): string | null => {
+const resolveDesktopIconPath = (platform: NodeJS.Platform): string | null => {
   const execDir = NodePath.dirname(process.execPath);
   const candidates =
     platform === "win32"

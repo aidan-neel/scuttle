@@ -5,11 +5,11 @@ import { resolveWebSocketUrl } from "./connection.ts";
 const decodeTurnDelta = Schema.decodeUnknownOption(TurnDeltaEvent);
 const decodeWsMessage = Schema.decodeUnknownOption(ServerWsMessage);
 
-export interface WsOpenInfo {
+interface WsOpenInfo {
   readonly isReconnect: boolean;
 }
 
-export interface WsSupervisorOptions {
+interface WsSupervisorOptions {
   readonly baseUrl?: string;
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onEvents?: (events: ReadonlyArray<ServerPushEvent>) => void;

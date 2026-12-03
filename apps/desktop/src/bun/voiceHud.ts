@@ -31,7 +31,7 @@ export interface VoiceHudWindow {
   };
 }
 
-export interface VoiceHudDeps {
+interface VoiceHudDeps {
   readonly createWindow?: (options: {
     readonly html: string;
     readonly frame: {

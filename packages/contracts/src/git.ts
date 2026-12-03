@@ -107,8 +107,7 @@ export const GitActionResult = Schema.Struct({
 });
 export type GitActionResult = typeof GitActionResult.Type;
 
-export const PullRequestState = Schema.Literals(["open", "closed", "merged"]);
-export type PullRequestState = typeof PullRequestState.Type;
+const PullRequestState = Schema.Literals(["open", "closed", "merged"]);
 
 export const PullRequest = Schema.Struct({
   number: Schema.Number,

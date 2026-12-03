@@ -11,7 +11,7 @@ import {
 } from "@scuttle/contracts";
 import { encodeSpeechPcmRequest } from "@scuttle/shared/speech";
 import * as Effect from "effect/Effect";
-import { lazyDecode, postJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
+import { lazyDecode, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
 
 const decodeStatus = lazyDecode(SpeechStatus);
 const decodeModels = lazyDecode(SpeechModelsResponse);
@@ -71,16 +71,11 @@ export const createScuttleSpeechApi = (baseUrl?: string): ScuttleSpeechApi => {
     linkModel: (path) => json("/api/speech/models/link", postJson({ path }), decodeModels),
     prepare: () => Effect.runPromise(requestVoid(baseUrl, "/api/speech/prepare", postJson())),
     getSettings: () => json("/api/speech/settings", undefined, decodeSettings),
-    updateSettings: (patch) =>
-      json("/api/speech/settings", { method: "PUT", body: JSON.stringify(patch) }, decodeSettings),
+    updateSettings: (patch) => json("/api/speech/settings", putJson(patch), decodeSettings),
     getProjectDictionary: (projectId) =>
       json(dictionaryPath(projectId), undefined, decodeDictionary),
     updateProjectDictionary: (projectId, words) =>
-      json(
-        dictionaryPath(projectId),
-        { method: "PUT", body: JSON.stringify({ words }) },
-        decodeDictionary,
-      ),
+      json(dictionaryPath(projectId), putJson({ words }), decodeDictionary),
     transcribe: (pcm, options) =>
       json(
         "/api/speech/transcribe",

@@ -15,7 +15,7 @@ export const MODEL_TIER_SIZES = [
 export const ModelTierSize = Schema.Literals([...MODEL_TIER_SIZES]);
 export type ModelTierSize = typeof ModelTierSize.Type;
 
-export const REASONING_BUDGETS = ["small", "medium", "large", "unlimited"] as const;
+const REASONING_BUDGETS = ["small", "medium", "large", "unlimited"] as const;
 
 export const ReasoningBudget = Schema.Literals([...REASONING_BUDGETS]);
 export type ReasoningBudget = typeof ReasoningBudget.Type;
@@ -82,7 +82,7 @@ export type ScuttleSkillDetail = typeof ScuttleSkillDetail.Type;
 
 export type ModelTierSource = "agent" | "project" | "global" | "astack" | "inherit";
 
-export interface ResolvedSlot<T> {
+interface ResolvedSlot<T> {
   readonly value: T | undefined;
   readonly source: ModelTierSource;
 }

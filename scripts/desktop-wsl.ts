@@ -1,4 +1,4 @@
-export interface WindowsHostEnv {
+interface WindowsHostEnv {
   readonly localAppDataWin: string;
   readonly appDataWin: string;
   readonly desktopWin: string;
@@ -6,7 +6,7 @@ export interface WindowsHostEnv {
   readonly nodeExeExecPath: string;
 }
 
-export interface WindowsShortcutOptions {
+interface WindowsShortcutOptions {
   readonly shortcutPathWin: string;
   readonly targetPathWin: string;
   readonly workingDirectoryWin: string;
@@ -32,7 +32,7 @@ export const withWslEnv = (keys: readonly string[]): Record<string, string | und
   };
 };
 
-export const readWindowsCommandOutput = async (command: string): Promise<string> => {
+const readWindowsCommandOutput = async (command: string): Promise<string> => {
   const proc = Bun.spawn(["cmd.exe", "/c", command], {
     ...(process.platform === "win32" ? {} : { cwd: "/mnt/c" }),
     stdin: "ignore",
@@ -50,7 +50,7 @@ export const readWindowsCommandOutput = async (command: string): Promise<string>
   return stdout.trim();
 };
 
-export const runPowerShell = async (script: string): Promise<string> => {
+const runPowerShell = async (script: string): Promise<string> => {
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   const proc = Bun.spawn(
     ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],

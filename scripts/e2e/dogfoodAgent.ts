@@ -13,7 +13,7 @@ import { type Harness, startHarness, type WebMode } from "./harness.ts";
 import { localBranches, teardownDogfood, worktreePaths } from "./dogfoodTeardown.ts";
 import { asRecord, getArray, getString, optString, records } from "./json.ts";
 
-export interface DogfoodOptions {
+interface DogfoodOptions {
   readonly projectPath: string;
   readonly rounds: number;
   readonly model: string;
@@ -33,7 +33,7 @@ export interface DogfoodOptions {
 
 export type DogfoodRuntime = "local" | "worktree";
 
-export interface DogfoodOutcome {
+interface DogfoodOutcome {
   readonly ok: boolean;
   readonly agentId: string | null;
   readonly frictionReports: ReadonlyArray<string>;
@@ -98,7 +98,7 @@ const snapshotWork = async (
   };
 };
 
-export const waitUntilSettled = async (
+const waitUntilSettled = async (
   h: Harness,
   agentId: string,
   primaryThreadId: string,
@@ -125,7 +125,7 @@ export const waitUntilSettled = async (
   throw new Error(`Agent did not settle within ${Math.round(timeoutMs / 60_000)} minutes`);
 };
 
-export const extractFriction = (text: string): string | null => {
+const extractFriction = (text: string): string | null => {
   const index = text.lastIndexOf(FRICTION_HEADING);
   return index === -1 ? null : text.slice(index).trim();
 };

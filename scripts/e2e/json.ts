@@ -3,7 +3,7 @@ export type JsonRecord = Readonly<Record<string, unknown>>;
 export const isRecord = (value: unknown): value is JsonRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export class JsonShapeError extends Error {
+class JsonShapeError extends Error {
   override readonly name = "JsonShapeError";
 }
 

@@ -15,7 +15,7 @@ export interface DesktopBundleLayout {
   readonly skillsRoot: string;
 }
 
-export interface LayoutCheck {
+interface LayoutCheck {
   readonly label: string;
   readonly ok: boolean;
   readonly detail: string;

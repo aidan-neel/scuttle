@@ -62,7 +62,7 @@ const captureGitPopover = async (page: Page, name: string, outDir: string) => {
   await Bun.sleep(300);
 };
 
-export interface CaptureInput {
+interface CaptureInput {
   readonly h: Harness;
   readonly outDir: string;
   readonly agentId: string;

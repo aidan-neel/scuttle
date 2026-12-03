@@ -37,12 +37,11 @@ const isRealCalendarDate = (value: string): boolean => {
   return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
 };
 
-export const CalendarDate = Schema.String.check(
+const CalendarDate = Schema.String.check(
   Schema.makeFilter(isRealCalendarDate, {
     expected: "a calendar date in YYYY-MM-DD form, such as 2026-11-29",
   }),
 );
-export type CalendarDate = typeof CalendarDate.Type;
 
 export const MultiSeatRole = Schema.Literals(["panel", "council"]);
 export type MultiSeatRole = typeof MultiSeatRole.Type;

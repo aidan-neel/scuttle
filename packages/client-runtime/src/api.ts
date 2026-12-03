@@ -65,7 +65,14 @@ import {
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { lazyDecode, postJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
+import {
+  lazyDecode,
+  patchJson,
+  postJson,
+  putJson,
+  requestJsonSync,
+  requestVoid,
+} from "./httpHelpers.ts";
 
 export { createScuttleGitApi, type GitTargetRef, type ScuttleGitApi } from "./gitApi.ts";
 export { describeApiError } from "./httpHelpers.ts";
@@ -282,6 +289,10 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     `/api/threads/${encodeURIComponent(threadId)}${suffix}`;
   const queuePath = (threadId: string, queuedId: string, suffix = "") =>
     threadPath(threadId, `/queue/${encodeURIComponent(queuedId)}${suffix}`);
+  const issuePath = (agentId: string, issueId: string, suffix = "") =>
+    agentPath(agentId, `/issues/${encodeURIComponent(issueId)}${suffix}`);
+  const delegationPath = (agentId: string, delegationId: string, suffix: string) =>
+    agentPath(agentId, `/delegations/${encodeURIComponent(delegationId)}${suffix}`);
 
   return {
     getWorkspace: () => json("/api/workspace", undefined, decodeWorkspace),
@@ -300,11 +311,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     },
     getModelTiers: () => json("/api/model-tiers", undefined, decodeModelTiers),
     updateModelTiers: (scope, config) =>
-      json(
-        "/api/model-tiers",
-        { method: "PUT", body: JSON.stringify({ scope, config }) },
-        decodeModelTiers,
-      ),
+      json("/api/model-tiers", putJson({ scope, config }), decodeModelTiers),
     createProject: (input) => json("/api/projects", postJson(input), decodeProject),
     deleteProject: (projectId) =>
       empty(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" }),
@@ -320,11 +327,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     refreshProviders: () => json("/api/providers/refresh", postJson(), decodeProviders),
     createProviderInstance: (input) => json("/api/providers", postJson(input), decodeProvider),
     updateProvider: (providerId, patch) =>
-      json(
-        `/api/providers/${encodeURIComponent(providerId)}`,
-        { method: "PATCH", body: JSON.stringify(patch) },
-        decodeProvider,
-      ),
+      json(`/api/providers/${encodeURIComponent(providerId)}`, patchJson(patch), decodeProvider),
     deleteProviderInstance: (providerId) =>
       empty(`/api/providers/${encodeURIComponent(providerId)}`, { method: "DELETE" }),
     listAcpRegistry: (options) => {
@@ -332,8 +335,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       return json(`/api/acp-registry${qs}`, undefined, decodeAcpRegistryAgents);
     },
     installAcpAgent: (input) => json("/api/acp-registry/install", postJson(input), decodeProvider),
-    getThreadDetail: (threadId) =>
-      json(`/api/threads/${encodeURIComponent(threadId)}`, undefined, decodeThreadDetail),
+    getThreadDetail: (threadId) => json(threadPath(threadId), undefined, decodeThreadDetail),
     createThread: (input) => json("/api/threads", postJson(input), decodeThreadDetail),
     sendTurn: (threadId, input) =>
       json(threadPath(threadId, "/turns"), postJson(input), decodeSendTurnResponse).then(
@@ -344,11 +346,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     listQueuedTurns: (threadId) =>
       json(threadPath(threadId, "/queue"), undefined, decodeQueuedTurns),
     editQueuedTurn: (threadId, queuedId, input) =>
-      json(
-        queuePath(threadId, queuedId),
-        { method: "PATCH", body: JSON.stringify(input) },
-        decodeQueuedTurn,
-      ),
+      json(queuePath(threadId, queuedId), patchJson(input), decodeQueuedTurn),
     cancelQueuedTurn: (threadId, queuedId) =>
       empty(queuePath(threadId, queuedId), { method: "DELETE" }),
     promoteQueuedTurn: (threadId, queuedId) =>
@@ -360,11 +358,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     getPerformanceSettings: () =>
       json("/api/performance/settings", undefined, decodePerformanceSettings),
     updatePerformanceSettings: (input) =>
-      json(
-        "/api/performance/settings",
-        { method: "PUT", body: JSON.stringify(input) },
-        decodePerformanceSettings,
-      ),
+      json("/api/performance/settings", putJson(input), decodePerformanceSettings),
     rateModelRun: (input) => json("/api/performance/rate", postJson(input), decodePerfRun),
     deletePerformanceRun: (runId) =>
       empty(`/api/performance/runs/${encodeURIComponent(runId)}`, { method: "DELETE" }),
@@ -375,34 +369,19 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     },
     deleteAttachment: (id) =>
       empty(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }),
-    interruptTurn: (threadId) =>
-      empty(`/api/threads/${encodeURIComponent(threadId)}/interrupt`, postJson()),
+    interruptTurn: (threadId) => empty(threadPath(threadId, "/interrupt"), postJson()),
     settleThread: (threadId, input) =>
-      json(`/api/threads/${encodeURIComponent(threadId)}/settle`, postJson(input), decodeThread),
+      json(threadPath(threadId, "/settle"), postJson(input), decodeThread),
     compactThread: (threadId, input) =>
-      json(
-        `/api/threads/${encodeURIComponent(threadId)}/compact`,
-        postJson(input ?? {}),
-        decodeCompactThreadResult,
-      ),
-    updateThread: (threadId, input) =>
-      json(
-        `/api/threads/${encodeURIComponent(threadId)}`,
-        { method: "PATCH", body: JSON.stringify(input) },
-        decodeThread,
-      ),
-    deleteThread: (threadId) =>
-      empty(`/api/threads/${encodeURIComponent(threadId)}`, { method: "DELETE" }),
+      json(threadPath(threadId, "/compact"), postJson(input ?? {}), decodeCompactThreadResult),
+    updateThread: (threadId, input) => json(threadPath(threadId), patchJson(input), decodeThread),
+    deleteThread: (threadId) => empty(threadPath(threadId), { method: "DELETE" }),
     respondApproval: (threadId, approvalId, input) =>
-      empty(
-        `/api/threads/${encodeURIComponent(threadId)}/approvals/${encodeURIComponent(approvalId)}`,
-        postJson(input),
-      ),
+      empty(threadPath(threadId, `/approvals/${encodeURIComponent(approvalId)}`), postJson(input)),
     listAgents: () => json("/api/agents", undefined, decodeAgents),
     createAgent: (input) => json("/api/agents", postJson(input), decodeAgent),
     getAgentDetail: (agentId) => json(agentPath(agentId), undefined, decodeAgentDetail),
-    updateAgent: (agentId, input) =>
-      json(agentPath(agentId), { method: "PATCH", body: JSON.stringify(input) }, decodeAgent),
+    updateAgent: (agentId, input) => json(agentPath(agentId), patchJson(input), decodeAgent),
     deleteAgent: (agentId) => empty(agentPath(agentId), { method: "DELETE" }),
     sendAgentTurn: (agentId, input) =>
       json(agentPath(agentId, "/turns"), postJson(input), decodeTurn),
@@ -417,7 +396,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     updateAgentMemory: (agentId, memoryId, input) =>
       json(
         agentPath(agentId, `/memories/${encodeURIComponent(memoryId)}`),
-        { method: "PATCH", body: JSON.stringify(input) },
+        patchJson(input),
         decodeAgentMemory,
       ),
     deleteAgentMemory: (agentId, memoryId) =>
@@ -429,66 +408,38 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     createAgentIssue: (agentId, input) =>
       json(agentPath(agentId, "/issues"), postJson(input), decodeAgentIssue),
     updateAgentIssue: (agentId, issueId, input) =>
-      json(
-        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}`),
-        { method: "PATCH", body: JSON.stringify(input) },
-        decodeAgentIssue,
-      ),
+      json(issuePath(agentId, issueId), patchJson(input), decodeAgentIssue),
     deleteAgentIssue: (agentId, issueId) =>
-      empty(agentPath(agentId, `/issues/${encodeURIComponent(issueId)}`), { method: "DELETE" }),
+      empty(issuePath(agentId, issueId), { method: "DELETE" }),
     listIssueActivities: (agentId, issueId) =>
-      json(
-        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/activities`),
-        undefined,
-        decodeAgentIssueActivities,
-      ),
+      json(issuePath(agentId, issueId, "/activities"), undefined, decodeAgentIssueActivities),
     createIssueComment: (agentId, issueId, input) =>
-      json(
-        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/comments`),
-        postJson(input),
-        decodeAgentIssueActivity,
-      ),
+      json(issuePath(agentId, issueId, "/comments"), postJson(input), decodeAgentIssueActivity),
     syncAgentIssues: (agentId) =>
       json(agentPath(agentId, "/issues/sync"), postJson(), decodeAgentIssues),
     listGithubIssueSyncs: () => json("/api/github-issues/sync", undefined, decodeGithubSyncs),
     getGithubIssueSync: (projectId) => json(githubSyncPath(projectId), undefined, decodeGithubSync),
     setGithubIssueSync: (projectId, enabled) =>
-      json(
-        githubSyncPath(projectId),
-        { method: "PATCH", body: JSON.stringify({ enabled }) },
-        decodeGithubSync,
-      ),
+      json(githubSyncPath(projectId), patchJson({ enabled }), decodeGithubSync),
     syncGithubIssuesNow: (projectId) =>
       json(githubSyncPath(projectId), postJson(), decodeGithubSync),
     acceptGithubIssueVersion: (agentId, issueId, input) =>
-      json(
-        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/github/accept`),
-        postJson(input ?? {}),
-        decodeAgentIssue,
-      ),
+      json(issuePath(agentId, issueId, "/github/accept"), postJson(input ?? {}), decodeAgentIssue),
     assignAgentIssue: (agentId, issueId, input) =>
-      json(
-        agentPath(agentId, `/issues/${encodeURIComponent(issueId)}/assign`),
-        postJson(input ?? {}),
-        decodeAssignIssueResult,
-      ),
+      json(issuePath(agentId, issueId, "/assign"), postJson(input ?? {}), decodeAssignIssueResult),
     delegateAgentTask: (agentId, input) =>
       json(agentPath(agentId, "/delegations"), postJson(input), decodeAgentDelegation),
     cancelAgentDelegation: (agentId, delegationId) =>
-      json(
-        agentPath(agentId, `/delegations/${encodeURIComponent(delegationId)}/cancel`),
-        postJson(),
-        decodeAgentDelegation,
-      ),
+      json(delegationPath(agentId, delegationId, "/cancel"), postJson(), decodeAgentDelegation),
     askDelegationParent: (agentId, delegationId, input) =>
       json(
-        agentPath(agentId, `/delegations/${encodeURIComponent(delegationId)}/ask`),
+        delegationPath(agentId, delegationId, "/ask"),
         postJson(input),
         decodeAgentDelegationQuestion,
       ),
     listDelegationQuestions: (agentId, delegationId) =>
       json(
-        agentPath(agentId, `/delegations/${encodeURIComponent(delegationId)}/questions`),
+        delegationPath(agentId, delegationId, "/questions"),
         undefined,
         decodeAgentDelegationQuestions,
       ),

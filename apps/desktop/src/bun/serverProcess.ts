@@ -2,7 +2,7 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
-export const SERVER_READY_PREFIX = "SCUTTLE_SERVER_READY ";
+const SERVER_READY_PREFIX = "SCUTTLE_SERVER_READY ";
 const DEFAULT_START_TIMEOUT_MS = 20_000;
 const DEFAULT_STOP_TIMEOUT_MS = 2_000;
 const MAX_STDERR_BYTES = 8_192;

@@ -11,7 +11,7 @@ const loadDefaultGlobalShortcut = (): NativeGlobalShortcutApi => {
   return mod.GlobalShortcut;
 };
 
-export interface GlobalVoiceHotkeyDeps {
+interface GlobalVoiceHotkeyDeps {
   readonly globalShortcut?: NativeGlobalShortcutApi;
   readonly isWindowFocused?: () => boolean;
   readonly onTrigger: (event: DesktopVoiceHotkeyEvent) => void;

@@ -1,11 +1,11 @@
 import { isRecord, type JsonRecord } from "./json.ts";
 
-export const FAKE_MODELS = [
+const FAKE_MODELS = [
   { modelId: "fake-fast", name: "Fake Fast" },
   { modelId: "fake-slow", name: "Fake Slow" },
 ] as const;
 
-export const FAKE_PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
+const FAKE_PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
 
 interface ActivePrompt {
   readonly id: number | string;

@@ -57,7 +57,7 @@ import {
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { postJson, requestJson, requestVoid } from "./httpHelpers.ts";
+import { patchJson, postJson, putJson, requestJson, requestVoid } from "./httpHelpers.ts";
 
 const decPreviewTabs = Schema.decodeUnknownEffect(Schema.Array(PreviewTab));
 const decPreviewTab = Schema.decodeUnknownEffect(PreviewTab);
@@ -91,18 +91,6 @@ const decWorktreeStatus = Schema.decodeUnknownEffect(ThreadWorktreeStatus);
 const decHandoff = Schema.decodeUnknownEffect(WorktreeHandoffResult);
 const decWorktreeSettings = Schema.decodeUnknownEffect(WorktreeSettings);
 const decProject = Schema.decodeUnknownEffect(Project);
-
-const patchJson = (body: unknown): RequestInit => ({
-  method: "PATCH",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
-
-const putJson = (body: unknown): RequestInit => ({
-  method: "PUT",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
 
 export interface ScuttlePlatformApi {
   readonly listPreviewTabs: (threadId?: string) => Promise<ReadonlyArray<PreviewTab>>;

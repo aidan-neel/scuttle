@@ -5,8 +5,7 @@ import { ProviderKind } from "./provider.ts";
 export const ExternalMcpTransport = Schema.Literals(["stdio", "http"]);
 export type ExternalMcpTransport = typeof ExternalMcpTransport.Type;
 
-export const ExternalMcpScope = Schema.Literals(["global", "project"]);
-export type ExternalMcpScope = typeof ExternalMcpScope.Type;
+const ExternalMcpScope = Schema.Literals(["global", "project"]);
 
 const StringRecord = Schema.Record(Schema.String, Schema.String);
 

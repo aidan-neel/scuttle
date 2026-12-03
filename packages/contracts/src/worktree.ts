@@ -45,11 +45,10 @@ export const WorktreeSetupResult = Schema.Struct({
 });
 export type WorktreeSetupResult = typeof WorktreeSetupResult.Type;
 
-export const WorktreeHandoffWarning = Schema.Struct({
+const WorktreeHandoffWarning = Schema.Struct({
   code: Schema.Literal("setup_failed"),
   message: Schema.String,
 });
-export type WorktreeHandoffWarning = typeof WorktreeHandoffWarning.Type;
 
 export const WorktreeHandoffResult = Schema.Struct({
   thread: Thread,

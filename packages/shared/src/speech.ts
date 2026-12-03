@@ -1,9 +1,9 @@
-export interface SpeechCustomWordLike {
+interface SpeechCustomWordLike {
   readonly term: string;
   readonly aliases: ReadonlyArray<string>;
 }
 
-export interface SpeechBenchmarkLike {
+interface SpeechBenchmarkLike {
   readonly accuracy: Readonly<Record<string, { readonly errorPercent: number }>>;
   readonly secondsPer30s: {
     readonly cpu?: number | null;
@@ -11,7 +11,7 @@ export interface SpeechBenchmarkLike {
   };
 }
 
-export interface SpeechRecommendationModel {
+interface SpeechRecommendationModel {
   readonly id: string;
   readonly languages: ReadonlyArray<string>;
   readonly benchmark?: SpeechBenchmarkLike | undefined;
@@ -239,13 +239,13 @@ export function decodeSpeechPcmRequest(body: Uint8Array): {
   };
 }
 
-export interface SkillCommandCandidate {
+interface SkillCommandCandidate {
   readonly id: string;
   readonly command: string;
   readonly name: string;
 }
 
-export interface SpokenSkillMatch<S extends SkillCommandCandidate = SkillCommandCandidate> {
+interface SpokenSkillMatch<S extends SkillCommandCandidate = SkillCommandCandidate> {
   readonly skill: S;
   readonly remainder: string;
 }
@@ -287,7 +287,7 @@ export function normalizeSpokenSkillCommand<S extends SkillCommandCandidate>(
   return null;
 }
 
-export interface ParsedKeyChord {
+interface ParsedKeyChord {
   readonly mod: boolean;
   readonly ctrl: boolean;
   readonly alt: boolean;

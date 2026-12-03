@@ -11,7 +11,7 @@ const decodeEvent = lazyDecode(SpeechStreamEvent);
 const MAX_CHUNK_SAMPLES = SPEECH_STREAM_MAX_CHUNK_BYTES / Float32Array.BYTES_PER_ELEMENT;
 const DEFAULT_FINISH_TIMEOUT_MS = 60_000;
 
-export class SpeechStreamError extends Error {
+class SpeechStreamError extends Error {
   override readonly name = "SpeechStreamError";
 }
 
@@ -25,7 +25,7 @@ export interface SpeechSocket {
   close: (code?: number, reason?: string) => void;
 }
 
-export interface OpenSpeechStreamInput {
+interface OpenSpeechStreamInput {
   readonly baseUrl?: string | undefined;
   readonly options: SpeechTranscriptionOptions;
   readonly onUpdate?: (text: SpeechStreamText | null, revision: number) => void;

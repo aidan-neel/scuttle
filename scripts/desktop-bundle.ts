@@ -20,7 +20,7 @@ const VENDORED_SKILLS_DIR = NodePath.join(REPO_ROOT, "vendor/astack/skills");
 
 type BundlePlatform = "win" | "linux" | "macos";
 
-export interface BuiltDesktopBundle {
+interface BuiltDesktopBundle {
   readonly bundleDir: string;
   readonly artifactsDir: string;
 }

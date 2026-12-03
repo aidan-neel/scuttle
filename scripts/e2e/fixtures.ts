@@ -3,7 +3,7 @@ import * as NodePath from "node:path";
 import type { Harness } from "./harness.ts";
 import { asRecord, getRecord, getString, type JsonRecord, records } from "./json.ts";
 
-export interface ModelSelectionInput {
+interface ModelSelectionInput {
   readonly providerId: string;
   readonly providerKind: string;
   readonly model: string;
@@ -42,7 +42,7 @@ export const gitWorktrees = (dir: string): ReadonlyArray<string> =>
     .filter((line) => line.startsWith("worktree "))
     .map((line) => line.slice("worktree ".length));
 
-export const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
+const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
   const wrapper = NodePath.join(h.tempRoot, "fake-acp-agent.sh");
   const agentScript = NodePath.join(import.meta.dir, "fakeAcpAgent.ts");
   NodeFS.writeFileSync(

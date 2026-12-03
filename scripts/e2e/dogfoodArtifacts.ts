@@ -22,7 +22,7 @@ const renderTranscript = (detail: JsonRecord): string => {
   return lines.join("\n");
 };
 
-export interface RunArtifactsInput {
+interface RunArtifactsInput {
   readonly h: Harness;
   readonly outDir: string;
   readonly agentId: string;

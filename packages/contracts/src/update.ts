@@ -2,7 +2,7 @@ import { ProviderId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ProviderKind, ProviderSnapshot } from "./provider.ts";
 
-export const DesktopUpdateStatus = Schema.Literals([
+const DesktopUpdateStatus = Schema.Literals([
   "idle",
   "checking",
   "up-to-date",
@@ -13,7 +13,6 @@ export const DesktopUpdateStatus = Schema.Literals([
   "unsupported",
   "error",
 ]);
-export type DesktopUpdateStatus = typeof DesktopUpdateStatus.Type;
 
 export const DesktopUpdateState = Schema.Struct({
   status: DesktopUpdateStatus,
@@ -29,10 +28,9 @@ export const DesktopUpdateState = Schema.Struct({
 });
 export type DesktopUpdateState = typeof DesktopUpdateState.Type;
 
-export const AppUpdateComponentKind = Schema.Literals(["desktop", "web"]);
-export type AppUpdateComponentKind = typeof AppUpdateComponentKind.Type;
+const AppUpdateComponentKind = Schema.Literals(["desktop", "web"]);
 
-export const AppUpdateStatusKind = Schema.Literals([
+const AppUpdateStatusKind = Schema.Literals([
   "up-to-date",
   "available",
   "reload-required",
@@ -42,16 +40,14 @@ export const AppUpdateStatusKind = Schema.Literals([
   "unsupported",
   "error",
 ]);
-export type AppUpdateStatusKind = typeof AppUpdateStatusKind.Type;
 
-export const AppUpdateSource = Schema.Literals([
+const AppUpdateSource = Schema.Literals([
   "electrobun",
   "github-release",
   "git-checkout",
   "web-reload",
   "local",
 ]);
-export type AppUpdateSource = typeof AppUpdateSource.Type;
 
 export const AppUpdateComponentStatus = Schema.Struct({
   component: AppUpdateComponentKind,
@@ -73,7 +69,7 @@ export const AppUpdateComponentStatus = Schema.Struct({
 });
 export type AppUpdateComponentStatus = typeof AppUpdateComponentStatus.Type;
 
-export const ProviderUpdateStatusKind = Schema.Literals([
+const ProviderUpdateStatusKind = Schema.Literals([
   "up-to-date",
   "available",
   "updating",
@@ -82,7 +78,6 @@ export const ProviderUpdateStatusKind = Schema.Literals([
   "unknown",
   "error",
 ]);
-export type ProviderUpdateStatusKind = typeof ProviderUpdateStatusKind.Type;
 
 export const ProviderUpdateMethod = Schema.Literals([
   "cli-self-update",

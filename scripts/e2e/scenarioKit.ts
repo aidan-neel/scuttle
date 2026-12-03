@@ -11,7 +11,7 @@ export interface Check {
   readonly detail?: string;
 }
 
-export type ScenarioStatus = "pass" | "fail" | "error";
+type ScenarioStatus = "pass" | "fail" | "error";
 
 export interface ScenarioResult {
   readonly id: number;
@@ -44,7 +44,7 @@ export interface Scenario {
   readonly run: (ctx: ScenarioContext) => Promise<void>;
 }
 
-export interface RunOptions {
+interface RunOptions {
   readonly h: Harness;
   readonly fx: Fixture;
   readonly driver: Driver;

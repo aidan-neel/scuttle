@@ -84,7 +84,7 @@ const saveDiffs = (repo: string, checkouts: ReadonlyArray<OwnedCheckout>, outDir
   }
 };
 
-export interface TeardownInput {
+interface TeardownInput {
   readonly h: Harness;
   readonly repo: string;
   readonly branchesBefore: ReadonlySet<string>;

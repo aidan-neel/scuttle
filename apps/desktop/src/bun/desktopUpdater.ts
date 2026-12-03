@@ -4,7 +4,7 @@ import type { UpdateStatusEntry } from "electrobun/bun";
 const DEFAULT_DESKTOP_UPDATE_REPO = "aidan-neel/scuttle";
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
 
-export interface NativeLocalUpdateInfo {
+interface NativeLocalUpdateInfo {
   readonly version: string;
   readonly hash: string;
   readonly baseUrl: string;
@@ -13,7 +13,7 @@ export interface NativeLocalUpdateInfo {
   readonly identifier: string;
 }
 
-export interface NativeUpdateInfo {
+interface NativeUpdateInfo {
   readonly version: string;
   readonly hash: string;
   readonly updateAvailable: boolean;
@@ -38,7 +38,7 @@ export interface DesktopUpdaterController {
   readonly dispose: () => void;
 }
 
-export interface DesktopUpdaterOptions {
+interface DesktopUpdaterOptions {
   readonly appVersion: string;
   readonly channel: string;
   readonly repo?: string;
