@@ -1,7 +1,13 @@
 import { AcceptGithubVersionInput, SetGithubSyncInput } from "@scuttle/contracts";
 import { AgentId, AgentIssueId, ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  jsonError,
+  makeResponders,
+  matchRoute,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 
 const toErrorResponse = (error: { readonly message: string }): Response =>
@@ -12,11 +18,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
       : 400,
   );
 
-const respond = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body)),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond } = makeResponders(toErrorResponse);
 
 export const handleGithubIssueApiRequest = (
   request: Request,

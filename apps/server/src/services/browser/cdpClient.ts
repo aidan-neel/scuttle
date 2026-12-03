@@ -1,4 +1,4 @@
-export type CdpEventListener = (params: Record<string, unknown>) => void;
+type CdpEventListener = (params: Record<string, unknown>) => void;
 
 interface PendingCall {
   readonly resolve: (value: Record<string, unknown>) => void;

@@ -8,14 +8,18 @@ import {
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import {
+  badRequest,
+  jsonError,
+  matchRoute,
+  notFoundByMessage,
+  notFoundOrBadRequest,
+  readAndDecode,
+} from "./httpHelpers.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
 
 const decodePerfQuery = Schema.decodeUnknownOption(ModelPerfQueryInput);
-
-const threadErrorStatus = (message: string): number =>
-  message.includes("was not found") ? 404 : 400;
 
 export const handleThreadExtraApiRequest = (
   request: Request,
@@ -33,11 +37,9 @@ export const handleThreadExtraApiRequest = (
     if (method === "POST" && threadRewind !== null) {
       const threads = yield* ThreadService.ThreadService;
       const id = ThreadId.make(threadRewind[0]!);
-      return yield* readAndDecode(request, RewindThreadInput).pipe(
-        Effect.flatMap((input) => threads.rewindThread(id, input)),
-        Effect.map((result) => Response.json(result)),
-        Effect.catch((err) =>
-          Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
+      return yield* notFoundByMessage.respond(
+        readAndDecode(request, RewindThreadInput).pipe(
+          Effect.flatMap((input) => threads.rewindThread(id, input)),
         ),
       );
     }
@@ -45,11 +47,8 @@ export const handleThreadExtraApiRequest = (
     const threadQueueRoot = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/queue$/);
     if (method === "GET" && threadQueueRoot !== null) {
       const threads = yield* ThreadService.ThreadService;
-      return yield* threads.listQueuedTurns(ThreadId.make(threadQueueRoot[0]!)).pipe(
-        Effect.map((queued) => Response.json(queued)),
-        Effect.catch((err) =>
-          Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
-        ),
+      return yield* notFoundByMessage.respond(
+        threads.listQueuedTurns(ThreadId.make(threadQueueRoot[0]!)),
       );
     }
 
@@ -72,9 +71,7 @@ export const handleThreadExtraApiRequest = (
                 turn: res.turn,
               }),
         ),
-        Effect.catch((err) =>
-          Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
-        ),
+        Effect.catch((err) => Effect.succeed(notFoundOrBadRequest(err))),
       );
     }
 
@@ -84,32 +81,22 @@ export const handleThreadExtraApiRequest = (
       const id = ThreadId.make(threadQueueItem[0]!);
       const queuedId = threadQueueItem[1]!;
       if (method === "PATCH") {
-        return yield* readAndDecode(request, EditQueuedTurnInput).pipe(
-          Effect.flatMap((input) => threads.editQueuedTurn(id, queuedId, input)),
-          Effect.map((updated) => Response.json(updated)),
-          Effect.catch((err) =>
-            Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
+        return yield* notFoundByMessage.respond(
+          readAndDecode(request, EditQueuedTurnInput).pipe(
+            Effect.flatMap((input) => threads.editQueuedTurn(id, queuedId, input)),
           ),
         );
       }
       if (method === "DELETE") {
-        return yield* threads.cancelQueuedTurn(id, queuedId).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((err) =>
-            Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
-          ),
-        );
+        return yield* notFoundByMessage.respondEmpty(threads.cancelQueuedTurn(id, queuedId));
       }
     }
 
     const threadViz = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/visualizations$/);
     if (method === "GET" && threadViz !== null) {
       const threads = yield* ThreadService.ThreadService;
-      return yield* threads.listVisualizations(ThreadId.make(threadViz[0]!)).pipe(
-        Effect.map((items) => Response.json(items)),
-        Effect.catch((err) =>
-          Effect.succeed(jsonError(err.message, threadErrorStatus(err.message))),
-        ),
+      return yield* notFoundByMessage.respond(
+        threads.listVisualizations(ThreadId.make(threadViz[0]!)),
       );
     }
 
@@ -119,10 +106,10 @@ export const handleThreadExtraApiRequest = (
         return Response.json(yield* perf.getSettings());
       }
       if (method === "PUT" || method === "PATCH") {
-        return yield* readAndDecode(request, PerformanceSettings).pipe(
-          Effect.flatMap((input) => perf.setTrackingEnabled(input.trackingEnabled)),
-          Effect.map((settings) => Response.json(settings)),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+        return yield* badRequest.respond(
+          readAndDecode(request, PerformanceSettings).pipe(
+            Effect.flatMap((input) => perf.setTrackingEnabled(input.trackingEnabled)),
+          ),
         );
       }
     }
@@ -148,10 +135,7 @@ export const handleThreadExtraApiRequest = (
       if (queryOpt._tag === "None") {
         return jsonError("Invalid performance query parameters.", 400);
       }
-      return yield* perf.querySummary(queryOpt.value).pipe(
-        Effect.map((summary) => Response.json(summary)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
-      );
+      return yield* badRequest.respond(perf.querySummary(queryOpt.value));
     }
 
     if (method === "POST" && pathname === "/api/performance/rate") {

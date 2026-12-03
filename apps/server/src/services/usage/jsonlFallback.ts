@@ -50,7 +50,7 @@ const fallbackSessionId = (filePath: string): string => {
   return dot > 0 ? base.slice(0, dot) : base;
 };
 
-export const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
+const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
   let sessionId = fallbackSessionId(job.path);
   let fallbackSeq = 0;
   const deduped = new Map<
@@ -162,7 +162,7 @@ export const scanClaudeJsonlFallback = async (job: JsonlScanJob): Promise<Scanne
   };
 };
 
-export const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
+const scanCodexJsonlFallback = async (job: JsonlScanJob): Promise<ScannedFileUsage> => {
   let sessionId = fallbackSessionId(job.path);
   let currentModel = "codex";
   let prevIn = 0;

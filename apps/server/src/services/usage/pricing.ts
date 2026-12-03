@@ -46,14 +46,14 @@ const FALLBACK_PRICING: ModelPricing = {
   cacheWritePerM: 2.5,
 };
 
-export const pricingForModel = (model: string): ModelPricing => {
+const pricingForModel = (model: string): ModelPricing => {
   for (const rule of PRICING_RULES) {
     if (rule.match.test(model)) return rule.rates;
   }
   return FALLBACK_PRICING;
 };
 
-export interface TokenCounts {
+interface TokenCounts {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly cacheReadTokens: number;

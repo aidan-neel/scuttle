@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import { applyScuttleMigrations } from "./migrations.ts";
 
-export class SqliteDatabaseError extends Schema.TaggedError<SqliteDatabaseError>()(
+class SqliteDatabaseError extends Schema.TaggedError<SqliteDatabaseError>()(
   "SqliteDatabaseError",
   {
     operation: Schema.String,

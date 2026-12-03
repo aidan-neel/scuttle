@@ -1,20 +1,10 @@
 import { CreateScheduledTaskInput, UpdateScheduledTaskInput } from "@scuttle/contracts";
 import { ProjectId, ScheduledTaskId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 
-const errorStatus = (err: { readonly message: string }): number =>
-  err.message.includes("was not found") ? 404 : 400;
-
-const respond = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-  status = 200,
-) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
-  );
+const { respond, respondEmpty } = notFoundByMessage;
 
 export const handleScheduleApiRequest = (
   request: Request,
@@ -78,10 +68,7 @@ export const handleScheduleApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* service.remove(taskId).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
-        );
+        return yield* respondEmpty(service.remove(taskId));
       }
     }
 

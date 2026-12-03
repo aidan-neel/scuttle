@@ -11,11 +11,11 @@ import {
 import type { CdpPageHandle } from "./CdpBrowserEngine.ts";
 import type { CdpClient } from "./cdpClient.ts";
 
-export interface DomTargetSpec {
+interface DomTargetSpec {
   readonly locator?: string | undefined;
   readonly selector?: string | undefined;
 }
-export interface SnapshotElementPayload {
+interface SnapshotElementPayload {
   readonly ref: string;
   readonly role: string;
   readonly name: string;
@@ -107,7 +107,7 @@ export const resolvePreviewDimensions = (
   return { width, height, mobile, preset };
 };
 
-export const formatCdpConsoleArgs = (args: unknown): string => {
+const formatCdpConsoleArgs = (args: unknown): string => {
   if (!Array.isArray(args)) return "";
   return args
     .map((arg) => {
@@ -120,13 +120,13 @@ export const formatCdpConsoleArgs = (args: unknown): string => {
     .join(" ");
 };
 
-export const parseAriaRef = (locator: string): string | null => {
+const parseAriaRef = (locator: string): string | null => {
   const t = locator.trim();
   if (t.startsWith("aria-ref=")) return t.slice(9).trim() || null;
   return /^e\d+$/.test(t) ? t : null;
 };
 
-export const resolveCssSelector = (target: DomTargetSpec): string | null => {
+const resolveCssSelector = (target: DomTargetSpec): string | null => {
   if (target.locator?.trim()) {
     const ref = parseAriaRef(target.locator);
     if (ref !== null) return `[data-scuttle-preview-ref=${JSON.stringify(ref)}]`;
@@ -156,7 +156,7 @@ const EXTRA_VK: Record<string, number> = {
   Space: 32,
 };
 
-export const buildDomActionKeySpec = (rawKey: string) => {
+const buildDomActionKeySpec = (rawKey: string) => {
   const navIdx = NAV_KEYS.indexOf(rawKey);
   const vk = navIdx >= 0 ? 33 + navIdx : EXTRA_VK[rawKey];
   if (vk !== undefined) {
@@ -246,7 +246,7 @@ export const buildSnapshotScript = (maxTextBytes = 20_480): string => `(() => {
 const queryElCode = (selJson: string, notFoundErr: string) =>
   `let el = null; try { el = document.querySelector(${selJson}); } catch (err) { return { ok: false, found: false, error: err instanceof Error ? err.message : String(err) }; } if (!el) return { ok: false, found: false, error: ${notFoundErr} };`;
 
-export const buildTargetResolveScript = (target: DomTargetSpec): string => {
+const buildTargetResolveScript = (target: DomTargetSpec): string => {
   const sel = resolveCssSelector(target);
   if (!sel) return `(() => ({ found: false, error: "No locator or selector provided." }))()`;
   return `(() => {
@@ -257,7 +257,7 @@ export const buildTargetResolveScript = (target: DomTargetSpec): string => {
   })()`;
 };
 
-export const buildFillScript = (target: DomTargetSpec, value: string): string => {
+const buildFillScript = (target: DomTargetSpec, value: string): string => {
   const sel = resolveCssSelector(target);
   const findCode = sel
     ? queryElCode(JSON.stringify(sel), '"Target element not found for fill."')
@@ -284,7 +284,7 @@ export const buildFillScript = (target: DomTargetSpec, value: string): string =>
   })()`;
 };
 
-export const buildScrollScript = (target: DomTargetSpec, deltaY: number): string => {
+const buildScrollScript = (target: DomTargetSpec, deltaY: number): string => {
   const sel = resolveCssSelector(target);
   if (!sel)
     return `(() => { window.scrollBy({ top: ${JSON.stringify(deltaY)}, behavior: "instant" }); return { ok: true }; })()`;

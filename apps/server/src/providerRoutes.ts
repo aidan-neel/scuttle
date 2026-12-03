@@ -5,13 +5,12 @@ import {
 } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { jsonError, matchRoute, notFoundByMessage, readAndDecode } from "./httpHelpers.ts";
 import * as ProviderService from "./services/ProviderService.ts";
 
 type ProviderServiceShape = ProviderService.ProviderService["Service"];
 
-const errorStatus = (err: { readonly message: string }): number =>
-  err.message.includes("was not found") ? 404 : 400;
+const { respond, respondEmpty } = notFoundByMessage;
 
 export const handleProviderRoute = (
   req: Request,
@@ -27,10 +26,11 @@ export const handleProviderRoute = (
   }
 
   if (upperMethod === "POST" && pathname === "/api/providers") {
-    return readAndDecode(req, CreateProviderInstanceInput).pipe(
-      Effect.flatMap((input) => providers.createInstance(input)),
-      Effect.map((snapshot) => Response.json(snapshot, { status: 201 })),
-      Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
+    return respond(
+      readAndDecode(req, CreateProviderInstanceInput).pipe(
+        Effect.flatMap((input) => providers.createInstance(input)),
+      ),
+      201,
     );
   }
 
@@ -42,17 +42,14 @@ export const handleProviderRoute = (
   if (providerById !== null) {
     const id = ProviderId.make(providerById[0]!);
     if (upperMethod === "PATCH") {
-      return readAndDecode(req, ProviderConfigPatch).pipe(
-        Effect.flatMap((patch) => providers.updateConfig(id, patch)),
-        Effect.map((snapshot) => Response.json(snapshot)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
+      return respond(
+        readAndDecode(req, ProviderConfigPatch).pipe(
+          Effect.flatMap((patch) => providers.updateConfig(id, patch)),
+        ),
       );
     }
     if (upperMethod === "DELETE") {
-      return providers.deleteInstance(id).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
-      );
+      return respondEmpty(providers.deleteInstance(id));
     }
   }
 
@@ -84,10 +81,11 @@ export const handleProviderRoute = (
   }
 
   if (upperMethod === "POST" && pathname === "/api/acp-registry/install") {
-    return readAndDecode(req, InstallAcpAgentInput).pipe(
-      Effect.flatMap((input) => providers.installAcpAgent(input)),
-      Effect.map((snapshot) => Response.json(snapshot, { status: 201 })),
-      Effect.catch((err) => Effect.succeed(jsonError(err.message, errorStatus(err)))),
+    return respond(
+      readAndDecode(req, InstallAcpAgentInput).pipe(
+        Effect.flatMap((input) => providers.installAcpAgent(input)),
+      ),
+      201,
     );
   }
 

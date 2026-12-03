@@ -20,7 +20,15 @@ import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  badRequest,
+  jsonError,
+  makeResponders,
+  matchRoute,
+  notFound,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import { handlePreviewApiRequest } from "./previewRoutes.ts";
 import { handleProviderApiRequest } from "./providerRoutes.ts";
 import { handlePrWatchApiRequest } from "./prWatchRoutes.ts";
@@ -57,7 +65,7 @@ import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
 const decodeUsageRange = Schema.decodeUnknownOption(UsageRange);
 const decodeUsageProvider = Schema.decodeUnknownOption(UsageProviderFilter);
 
-export type ApiServices =
+type ApiServices =
   | AgentService.AgentService
   | AttachmentService.AttachmentService
   | DesignCanvasService.DesignCanvasService
@@ -81,6 +89,13 @@ export type ApiServices =
   | UpdateService.UpdateService
   | UsageService.UsageService
   | WorktreeService.WorktreeService;
+
+const attachmentResponders = makeResponders((err) =>
+  jsonError(
+    err.message,
+    err instanceof AttachmentService.AttachmentServiceError ? err.httpStatus : 400,
+  ),
+);
 
 const decodeAttachmentHeaderName = (raw: string | null): string => {
   if (!raw) return "attachment";
@@ -206,17 +221,11 @@ export const handleApiRequest = (
 
     if (method === "POST" && pathname === "/api/attachments") {
       const attachmentService = yield* AttachmentService.AttachmentService;
-      return yield* readUploadPayload(request).pipe(
-        Effect.flatMap((payload) => attachmentService.saveUpload(payload)),
-        Effect.map((uploaded) => Response.json(uploaded, { status: 201 })),
-        Effect.catch((err) =>
-          Effect.succeed(
-            jsonError(
-              err.message,
-              err instanceof AttachmentService.AttachmentServiceError ? err.httpStatus : 400,
-            ),
-          ),
+      return yield* attachmentResponders.respond(
+        readUploadPayload(request).pipe(
+          Effect.flatMap((payload) => attachmentService.saveUpload(payload)),
         ),
+        201,
       );
     }
 
@@ -241,9 +250,8 @@ export const handleApiRequest = (
 
     if (method === "DELETE" && attachmentById !== null) {
       const attachmentService = yield* AttachmentService.AttachmentService;
-      return yield* attachmentService.deleteUnused(attachmentById[0]!).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, err.httpStatus))),
+      return yield* attachmentResponders.respondEmpty(
+        attachmentService.deleteUnused(attachmentById[0]!),
       );
     }
 
@@ -307,10 +315,10 @@ export const handleApiRequest = (
 
     if (method === "PUT" && pathname === "/api/model-tiers") {
       const modelTierService = yield* ModelTierService.ModelTierService;
-      return yield* readAndDecode(request, UpdateModelTierConfigInput).pipe(
-        Effect.flatMap((input) => modelTierService.setScope(input.scope, input.config)),
-        Effect.map((modelTiers) => Response.json(modelTiers)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respond(
+        readAndDecode(request, UpdateModelTierConfigInput).pipe(
+          Effect.flatMap((input) => modelTierService.setScope(input.scope, input.config)),
+        ),
       );
     }
 
@@ -318,12 +326,9 @@ export const handleApiRequest = (
       const projectService = yield* ProjectService.ProjectService;
       const dir = url.searchParams.get("path") ?? undefined;
       const includeFiles = url.searchParams.get("includeFiles") === "1";
-      return yield* projectService
-        .listDirectory(dir, includeFiles ? { includeFiles: true } : undefined)
-        .pipe(
-          Effect.map((listing) => Response.json(listing)),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
-        );
+      return yield* badRequest.respond(
+        projectService.listDirectory(dir, includeFiles ? { includeFiles: true } : undefined),
+      );
     }
 
     if (method === "GET" && pathname === "/api/projects") {
@@ -333,61 +338,59 @@ export const handleApiRequest = (
 
     if (method === "POST" && pathname === "/api/projects") {
       const projectService = yield* ProjectService.ProjectService;
-      return yield* readAndDecode(request, CreateProjectInput).pipe(
-        Effect.flatMap((body) => projectService.create(body)),
-        Effect.map((project) => Response.json(project, { status: 201 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respond(
+        readAndDecode(request, CreateProjectInput).pipe(
+          Effect.flatMap((body) => projectService.create(body)),
+        ),
+        201,
       );
     }
 
     const projectBranches = matchRoute(pathname, /^\/api\/projects\/([^/]+)\/branches$/);
     if (method === "GET" && projectBranches !== null) {
       const projectService = yield* ProjectService.ProjectService;
-      return yield* projectService.listBranches(ProjectId.make(projectBranches[0]!)).pipe(
-        Effect.map((branches) => Response.json(branches)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 404))),
+      return yield* notFound.respond(
+        projectService.listBranches(ProjectId.make(projectBranches[0]!)),
       );
     }
 
     const projectById = matchRoute(pathname, /^\/api\/projects\/([^/]+)$/);
     if (method === "PATCH" && projectById !== null) {
       const projectService = yield* ProjectService.ProjectService;
-      return yield* readAndDecode(request, UpdateProjectInput).pipe(
-        Effect.flatMap((input) => projectService.update(ProjectId.make(projectById[0]!), input)),
-        Effect.map((project) => Response.json(project)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respond(
+        readAndDecode(request, UpdateProjectInput).pipe(
+          Effect.flatMap((input) => projectService.update(ProjectId.make(projectById[0]!), input)),
+        ),
       );
     }
 
     if (method === "DELETE" && projectById !== null) {
-      return yield* removeProjectCascade(ProjectId.make(projectById[0]!)).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 404))),
-      );
+      return yield* notFound.respondEmpty(removeProjectCascade(ProjectId.make(projectById[0]!)));
     }
 
     if (method === "POST" && pathname === "/api/threads") {
       const threadService = yield* ThreadService.ThreadService;
-      return yield* readAndDecode(request, CreateThreadInput).pipe(
-        Effect.flatMap((input) => threadService.create(input)),
-        Effect.map((detail) => Response.json(detail, { status: 201 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respond(
+        readAndDecode(request, CreateThreadInput).pipe(
+          Effect.flatMap((input) => threadService.create(input)),
+        ),
+        201,
       );
     }
 
     const threadApproval = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/approvals\/([^/]+)$/);
     if (method === "POST" && threadApproval !== null) {
       const threadService = yield* ThreadService.ThreadService;
-      return yield* readAndDecode(request, RespondApprovalInput).pipe(
-        Effect.flatMap((input) =>
-          threadService.respondApproval(
-            ThreadId.make(threadApproval[0]!),
-            ApprovalId.make(threadApproval[1]!),
-            input,
+      return yield* badRequest.respondEmpty(
+        readAndDecode(request, RespondApprovalInput).pipe(
+          Effect.flatMap((input) =>
+            threadService.respondApproval(
+              ThreadId.make(threadApproval[0]!),
+              ApprovalId.make(threadApproval[1]!),
+              input,
+            ),
           ),
         ),
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
       );
     }
 
@@ -421,31 +424,30 @@ export const handleApiRequest = (
     const threadInterrupt = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/interrupt$/);
     if (method === "POST" && threadInterrupt !== null) {
       const threadService = yield* ThreadService.ThreadService;
-      return yield* threadService.interrupt(ThreadId.make(threadInterrupt[0]!)).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respondEmpty(
+        threadService.interrupt(ThreadId.make(threadInterrupt[0]!)),
       );
     }
 
     const threadSettle = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/settle$/);
     if (method === "POST" && threadSettle !== null) {
       const threadService = yield* ThreadService.ThreadService;
-      return yield* readAndDecode(request, SettleThreadInput).pipe(
-        Effect.flatMap((input) =>
-          threadService.settle(ThreadId.make(threadSettle[0]!), input.settled),
+      return yield* badRequest.respond(
+        readAndDecode(request, SettleThreadInput).pipe(
+          Effect.flatMap((input) =>
+            threadService.settle(ThreadId.make(threadSettle[0]!), input.settled),
+          ),
         ),
-        Effect.map((thread) => Response.json(thread)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
       );
     }
 
     const threadCompact = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/compact$/);
     if (method === "POST" && threadCompact !== null) {
       const threadService = yield* ThreadService.ThreadService;
-      return yield* readOptionalAndDecode(request, CompactThreadInput, {}).pipe(
-        Effect.flatMap((input) => threadService.compact(ThreadId.make(threadCompact[0]!), input)),
-        Effect.map((result) => Response.json(result)),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+      return yield* badRequest.respond(
+        readOptionalAndDecode(request, CompactThreadInput, {}).pipe(
+          Effect.flatMap((input) => threadService.compact(ThreadId.make(threadCompact[0]!), input)),
+        ),
       );
     }
 
@@ -454,23 +456,17 @@ export const handleApiRequest = (
       const threadService = yield* ThreadService.ThreadService;
       const id = ThreadId.make(threadById[0]!);
       if (method === "GET") {
-        return yield* threadService.getDetail(id).pipe(
-          Effect.map((detail) => Response.json(detail)),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, 404))),
-        );
+        return yield* notFound.respond(threadService.getDetail(id));
       }
       if (method === "PATCH") {
-        return yield* readAndDecode(request, UpdateThreadInput).pipe(
-          Effect.flatMap((input) => threadService.update(id, input)),
-          Effect.map((thread) => Response.json(thread)),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
+        return yield* badRequest.respond(
+          readAndDecode(request, UpdateThreadInput).pipe(
+            Effect.flatMap((input) => threadService.update(id, input)),
+          ),
         );
       }
       if (method === "DELETE") {
-        return yield* threadService.remove(id).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((err) => Effect.succeed(jsonError(err.message, 404))),
-        );
+        return yield* notFound.respondEmpty(threadService.remove(id));
       }
     }
 

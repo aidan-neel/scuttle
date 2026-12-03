@@ -5,7 +5,13 @@ import {
 } from "@scuttle/contracts";
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  jsonError,
+  makeResponders,
+  matchRoute,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import * as WorktreeService from "./services/WorktreeService.ts";
 
@@ -15,11 +21,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
     error instanceof WorktreeService.WorktreeServiceError ? error.httpStatus : 400,
   );
 
-const respond = <A, E extends { readonly message: string }, R>(effect: Effect.Effect<A, E, R>) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body)),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
 export const handleWorktreeApiRequest = (
   request: Request,
@@ -52,10 +54,10 @@ export const handleWorktreeApiRequest = (
       const projectId = ProjectId.make(projectWorktrees[0]!);
       if (method === "GET") return yield* respond(worktrees.listProjectWorktrees(projectId));
       if (method === "DELETE") {
-        return yield* readAndDecode(request, RemoveWorktreeInput).pipe(
-          Effect.flatMap((input) => worktrees.removeProjectWorktree(projectId, input)),
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+        return yield* respondEmpty(
+          readAndDecode(request, RemoveWorktreeInput).pipe(
+            Effect.flatMap((input) => worktrees.removeProjectWorktree(projectId, input)),
+          ),
         );
       }
       return null;

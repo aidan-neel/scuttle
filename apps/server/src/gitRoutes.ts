@@ -9,7 +9,7 @@ import {
 import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
 import type { GitForgeErrorReason } from "./services/gitForge/errors.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
 
@@ -27,14 +27,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
     error instanceof GitForgeService.GitForgeError ? ERROR_STATUS[error.reason] : 400,
   );
 
-const respond = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-  status = 200,
-) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond } = makeResponders(toErrorResponse);
 
 const decodeForge = Schema.decodeUnknownOption(ForgeKind);
 

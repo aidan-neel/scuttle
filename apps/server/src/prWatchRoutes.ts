@@ -1,7 +1,7 @@
 import { PrCiLogsInput, PrReadInput, WatchPrInput } from "@scuttle/contracts";
 import { PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode } from "./httpHelpers.ts";
+import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
 import * as PrWatchService from "./services/PrWatchService.ts";
 
 const ERROR_STATUS: Record<PrWatchService.PrWatchErrorReason, number> = {
@@ -17,14 +17,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
     error instanceof PrWatchService.PrWatchError ? ERROR_STATUS[error.reason] : 400,
   );
 
-const respond = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-  status = 200,
-) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
 export const handlePrWatchApiRequest = (
   request: Request,
@@ -55,10 +48,7 @@ export const handlePrWatchApiRequest = (
 
     const watchById = matchRoute(pathname, /^\/api\/pr-watches\/([^/]+)$/);
     if (method === "DELETE" && watchById !== null) {
-      return yield* service.unwatch(PrWatchId.make(watchById[0]!)).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-      );
+      return yield* respondEmpty(service.unwatch(PrWatchId.make(watchById[0]!)));
     }
 
     const watchPoll = matchRoute(pathname, /^\/api\/pr-watches\/([^/]+)\/poll$/);

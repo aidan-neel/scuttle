@@ -11,7 +11,7 @@ import type { LoadedNativeSpeechModel, NativeSpeechOptions } from "./native.ts";
  * transcribe.cpp accepts a language only when it equals an entry of the GGUF's
  * `general.languages` byte for byte. "auto" omits the hint.
  */
-export function nativeSpeechLanguage(
+function nativeSpeechLanguage(
   advertised: ReadonlyArray<string>,
   language: string,
 ): string | undefined {

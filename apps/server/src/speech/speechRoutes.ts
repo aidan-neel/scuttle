@@ -9,14 +9,14 @@ import {
 import { decodeSpeechPcmRequest } from "@scuttle/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { jsonError, matchRoute, readAndDecode } from "../httpHelpers.ts";
+import { jsonError, makeResponders, matchRoute, readAndDecode } from "../httpHelpers.ts";
 import * as SpeechService from "./SpeechService.ts";
 
 const MAX_TRANSCRIBE_BODY_BYTES = SpeechService.MAX_SPEECH_BYTES + SPEECH_MAX_OPTIONS_BYTES + 4;
 
 const decodeTranscriptionOptions = Schema.decodeUnknownEffect(SpeechTranscriptionOptions);
 
-const errorStatus = (error: SpeechService.SpeechError | Error): number => {
+const errorStatus = (error: { readonly message: string }): number => {
   if (error instanceof SpeechService.SpeechModelNotFoundError) return 404;
   if (
     error instanceof SpeechService.SpeechBusyError ||
@@ -28,14 +28,9 @@ const errorStatus = (error: SpeechService.SpeechError | Error): number => {
   return 400;
 };
 
-const errorResponse = (error: SpeechService.SpeechError | Error) =>
-  Effect.succeed(jsonError(error.message, errorStatus(error)));
-
-const respond = <A, R>(effect: Effect.Effect<A, SpeechService.SpeechError | Error, R>) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body)),
-    Effect.catch(errorResponse),
-  );
+const { respond, respondEmpty } = makeResponders((error) =>
+  jsonError(error.message, errorStatus(error)),
+);
 
 type SpeechServiceApi = SpeechService.SpeechService["Service"];
 
@@ -120,10 +115,7 @@ export const handleSpeechApiRequest = (
     }
 
     if (method === "POST" && pathname === "/api/speech/prepare") {
-      return yield* speech.prepareModel.pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch(errorResponse),
-      );
+      return yield* respondEmpty(speech.prepareModel);
     }
 
     if (method === "GET" && pathname === "/api/speech/settings") {
