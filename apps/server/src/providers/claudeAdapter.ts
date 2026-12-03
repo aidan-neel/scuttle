@@ -332,7 +332,7 @@ export const claudeAdapter: HarnessAdapter & {
             if (call) {
               lastCallUsage = call;
               turnTotals = addTurnUsage(turnTotals, call);
-              input.emit({ kind: "usage", usage: call });
+              input.emit({ kind: "usage", usage: call, turnTotals });
             }
           }
           return;

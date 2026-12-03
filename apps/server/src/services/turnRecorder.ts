@@ -13,7 +13,7 @@ import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
-import { carryContextWindow } from "./turnCost.ts";
+import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import {
   finishActivityRow,
@@ -55,6 +55,7 @@ export const makeTurnRecorder = (input: {
   let thinkingActivityKey: string | null = null;
   let currentPhase: "thinking" | "working" = "thinking";
   let latestUsage: TurnUsage | undefined;
+  let turnTotals: TurnUsage | undefined;
   let firstTokenMs: number | undefined;
 
   const closeThinkingIfOpen = () => {
@@ -251,6 +252,10 @@ export const makeTurnRecorder = (input: {
         const encoded = JSON.stringify(latestUsage);
         liveTurnBuffer.flush(turn.id);
         db.query("UPDATE turns SET usage_json = ? WHERE id = ?").run(encoded, turn.id);
+        if (event.turnTotals) {
+          turnTotals = event.turnTotals;
+          recordTurnTotals(db, turn.id, event.turnTotals);
+        }
         db.query(
           "UPDATE threads SET last_usage_json = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
         ).run(encoded, new Date().toISOString(), thread.id, turnEpoch);
@@ -284,6 +289,6 @@ export const makeTurnRecorder = (input: {
   return {
     handleEvent,
     closeActivities,
-    output: () => ({ assistantText, thinkingText, latestUsage, firstTokenMs }),
+    output: () => ({ assistantText, thinkingText, latestUsage, turnTotals, firstTokenMs }),
   };
 };

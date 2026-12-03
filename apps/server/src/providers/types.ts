@@ -107,7 +107,11 @@ export type HarnessEvent =
       readonly questions?: ReadonlyArray<UserInputQuestion>;
       readonly resolve: (decision: ApprovalDecision) => void;
     }
-  | { readonly kind: "usage"; readonly usage: TurnUsage };
+  | {
+      readonly kind: "usage";
+      readonly usage: TurnUsage;
+      readonly turnTotals?: TurnUsage;
+    };
 
 export interface ApprovalDecision {
   readonly optionId: string;

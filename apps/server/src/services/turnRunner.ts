@@ -30,7 +30,7 @@ import {
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
-import { recordHarnessResult } from "./turnCost.ts";
+import { recordEstimatedCost, recordHarnessResult } from "./turnCost.ts";
 import { buildHarnessTurnInput } from "./turnRunInput.ts";
 import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
@@ -168,8 +168,18 @@ export const launchTurnExecution = (
     recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");
     const finalMessage = await ingestReplyImages(deps, thread, turn.id, outcome.finalMessage);
     if (isClosed()) return;
+    const costUsd =
+      outcome.costUsd ??
+      (outcome.status === "completed"
+        ? undefined
+        : recordEstimatedCost(db, thread.id, {
+            model: turn.modelSelection.model,
+            usage: outcome.perfUsage ?? recorder.output().turnTotals ?? outcome.usage,
+            providerSessionId: readThreadById(db, thread.id)?.providerSessionId,
+          }));
     const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
       ...outcome,
+      ...(costUsd !== undefined ? { costUsd } : {}),
       finalMessage,
       thinkingText: recorder.output().thinkingText,
       completedAt,
