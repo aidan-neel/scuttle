@@ -55,6 +55,7 @@ const extractClaudeModelContextWindow = (
 const parseClaudeUsageRecord = (
   record: Record<string, unknown>,
   contextWindowTokens?: number,
+  previous?: TurnUsage,
 ): TurnUsage | undefined => {
   const inputTokens = asNonNegNumber(record.input_tokens) ?? asNonNegNumber(record.inputTokens);
   const outputTokens = asNonNegNumber(record.output_tokens) ?? asNonNegNumber(record.outputTokens);
@@ -65,10 +66,10 @@ const parseClaudeUsageRecord = (
     asNonNegNumber(record.cache_creation_input_tokens) ??
     asNonNegNumber(record.cacheCreationTokens);
   return toTurnUsage({
-    inputTokens: inputTokens ?? 0,
-    outputTokens: outputTokens ?? 0,
-    cacheReadTokens,
-    cacheCreationTokens,
+    inputTokens: inputTokens ?? previous?.inputTokens ?? 0,
+    outputTokens: outputTokens ?? previous?.outputTokens ?? 0,
+    cacheReadTokens: cacheReadTokens ?? previous?.cacheReadTokens,
+    cacheCreationTokens: cacheCreationTokens ?? previous?.cacheCreationTokens,
     contextWindowTokens,
   });
 };
@@ -107,10 +108,11 @@ export const parseClaudeUsage = (
   return undefined;
 };
 
-export const parseClaudeStreamedCall = (event: Record<string, unknown>): TurnUsage | undefined =>
-  isObject(event.usage) && asNonNegNumber(event.usage.input_tokens) !== undefined
-    ? parseClaudeUsage(event)
-    : undefined;
+export const parseClaudeStreamedCall = (
+  event: Record<string, unknown>,
+  previous?: TurnUsage,
+): TurnUsage | undefined =>
+  isObject(event.usage) ? parseClaudeUsageRecord(event.usage, undefined, previous) : undefined;
 
 export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): TurnUsage => {
   return toTurnUsage({

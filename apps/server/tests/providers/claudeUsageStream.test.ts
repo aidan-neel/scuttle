@@ -128,6 +128,26 @@ rl.on("line", () => {
     expect(outcome.turnTotals).toEqual({ inputTokens: 5, outputTokens: 70, cacheReadTokens: 600 });
   });
 
+  it("keeps the latest cumulative output count when message deltas omit input usage", async () => {
+    const outputDelta = (output_tokens: number) => ({
+      type: "stream_event",
+      event: { type: "message_delta", usage: { output_tokens } },
+    });
+    const { outcome } = await runFake([
+      callStart(4, 20_000, 3_000),
+      outputDelta(20),
+      outputDelta(50),
+      { ...result, usage: undefined },
+    ]);
+
+    expect(outcome.turnTotals).toEqual({
+      inputTokens: 4,
+      outputTokens: 50,
+      cacheReadTokens: 20_000,
+      cacheCreationTokens: 3_000,
+    });
+  });
+
   it("keeps the summed totals of finished calls when the turn is interrupted", async () => {
     const { outcome } = await runFake([callEnd(2, 100, 20)], true);
     expect(outcome.interrupted).toBe(true);

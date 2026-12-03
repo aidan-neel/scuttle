@@ -125,9 +125,15 @@ export const readTurnCostDetail = (db: Database, turnId: string): TurnCostDetail
 
 const writeDetail = (
   db: Database,
-  turnId: TurnId,
-  detail: typeof StoredTurnCostDetail.Type,
+  turnId: string,
+  { turnTotals, ...detail }: typeof StoredTurnCostDetail.Type,
 ): void => {
+  if (turnTotals !== undefined) {
+    db.query(
+      "UPDATE turns SET cost_detail_json = json_set(COALESCE(cost_detail_json, '{}'), '$.turnTotals', json(?)) WHERE id = ?",
+    ).run(JSON.stringify(turnTotals), turnId);
+  }
+
   if (Object.keys(detail).length === 0) return;
   db.query(
     "UPDATE turns SET cost_detail_json = json_patch(COALESCE(cost_detail_json, '{}'), ?) WHERE id = ?",
@@ -136,6 +142,25 @@ const writeDetail = (
 
 export const recordTurnTotals = (db: Database, turnId: TurnId, turnTotals: TurnUsage): void =>
   writeDetail(db, turnId, { turnTotals });
+
+const usageCostDetail = (turnTotals: TurnUsage | undefined) =>
+  omitUndefined({ cacheCreationTokens: turnTotals?.cacheCreationTokens, turnTotals });
+
+export const interruptedTurnUsage = (
+  usage: TurnUsage | undefined,
+  streamedChars: number,
+): TurnUsage | undefined => {
+  const outputFloor = Math.ceil(streamedChars / 4);
+  if (usage === undefined && outputFloor === 0) return undefined;
+
+  return {
+    ...usage,
+    inputTokens: usage?.inputTokens ?? 0,
+    outputTokens: Math.max(usage?.outputTokens ?? 0, outputFloor),
+    cacheReadTokens: usage?.cacheReadTokens ?? 0,
+    cacheCreationTokens: usage?.cacheCreationTokens ?? 0,
+  };
+};
 
 // Claude's mid-run reports omit the window, which only arrives with the final result.
 export const carryContextWindow = (next: TurnUsage, previous: TurnUsage | undefined): TurnUsage =>
@@ -159,10 +184,7 @@ export const recordHarnessResult = (
   if (result.finalText !== undefined && result.finalText.trim().length > 0) {
     db.query("UPDATE turns SET final_report = ? WHERE id = ?").run(result.finalText.trim(), turnId);
   }
-  const cacheDetail = omitUndefined({
-    cacheCreationTokens: result.turnTotals?.cacheCreationTokens,
-    turnTotals: result.turnTotals,
-  });
+  const cacheDetail = usageCostDetail(result.turnTotals);
   if (result.sessionCostUsd === undefined || result.providerSessionId === undefined) {
     writeDetail(db, turnId, cacheDetail);
     const cost = result.costUsd ?? result.sessionCostUsd;
@@ -266,6 +288,7 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
         readonly cost_usd: number;
         readonly completed_at: string | null;
         readonly duration_ms: number | null;
+        readonly assistant_message: string;
         readonly usage_json: string | null;
         readonly cost_detail_json: string | null;
         readonly model_selection_json: string;
@@ -274,7 +297,7 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
       },
       []
     >(
-      `SELECT t.id, t.thread_id, t.cost_usd, t.completed_at, t.duration_ms, t.usage_json,
+      `SELECT t.id, t.thread_id, t.cost_usd, t.completed_at, t.duration_ms, t.assistant_message, t.usage_json,
               t.cost_detail_json, t.model_selection_json, th.provider_id, th.provider_session_id
        FROM turns t JOIN threads th ON th.id = t.thread_id
        WHERE t.status = 'running'`,
@@ -284,9 +307,11 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
     const selection = Option.getOrUndefined(decodeModelSelection(turn.model_selection_json));
     if (selection === undefined) continue;
 
-    const usage =
-      Option.getOrUndefined(decodeStoredDetail(turn.cost_detail_json))?.turnTotals ??
-      parseTurnUsage(turn.usage_json);
+    const lastUsage = parseTurnUsage(turn.usage_json);
+    const savedTotals = Option.getOrUndefined(
+      decodeStoredDetail(turn.cost_detail_json),
+    )?.turnTotals;
+    const usage = interruptedTurnUsage(savedTotals ?? lastUsage, turn.assistant_message.length);
     const costUsd =
       turn.cost_usd === 0
         ? recordEstimatedCost(db, turn.thread_id, {
@@ -296,9 +321,13 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
           })
         : undefined;
 
-    if (costUsd !== undefined) {
-      db.query("UPDATE turns SET cost_usd = ? WHERE id = ?").run(costUsd, turn.id);
-    }
+    const finalizedCost = costUsd ?? turn.cost_usd;
+    db.query("UPDATE turns SET cost_usd = ?, usage_json = ? WHERE id = ?").run(
+      finalizedCost,
+      usage === undefined ? null : JSON.stringify(usage),
+      turn.id,
+    );
+    writeDetail(db, turn.id, usageCostDetail(usage));
 
     recordTurnPerformance(
       db,
@@ -309,7 +338,7 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
         threadId: turn.thread_id,
         turnId: turn.id,
         durationMs: turn.duration_ms ?? 0,
-        costUsd: costUsd ?? turn.cost_usd,
+        costUsd: finalizedCost,
       },
       usage,
       turn.completed_at ?? now,
