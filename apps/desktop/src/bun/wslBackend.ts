@@ -233,11 +233,13 @@ export const startWslScuttleServer = async (options: {
   readonly skillsRootWin?: string;
   readonly channel: string;
   readonly preferredPort: number;
+  readonly logDir?: string;
 }): Promise<RunningDesktopServer> => {
   const script = buildWslServerLaunchScript(options);
   return spawnManagedScuttleServer({
     cmd: buildWslSpawnArgs(options.distro, script),
     label: `Scuttle server in WSL (${options.distro})`,
+    logDir: options.logDir,
   });
 };
 

@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import { createServerLogWriter } from "./serverLog.ts";
 
 export const SERVER_READY_PREFIX = "SCUTTLE_SERVER_READY ";
 const DEFAULT_START_TIMEOUT_MS = 20_000;
@@ -61,6 +62,7 @@ const drainBoundedTail = (
   stream: ReadableStream<Uint8Array>,
   maxBytes: number,
   onUpdate: (tail: string) => void,
+  writeLog?: (chunk: Uint8Array) => void,
 ): Promise<string> =>
   (async () => {
     const reader = stream.getReader();
@@ -70,6 +72,7 @@ const drainBoundedTail = (
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        writeLog?.(value);
         tail += decoder.decode(value, { stream: true });
         if (tail.length > maxBytes) {
           tail = tail.slice(tail.length - maxBytes);
@@ -114,6 +117,7 @@ export const spawnManagedScuttleServer = async (options: {
   readonly startupTimeoutMs?: number;
   readonly stopTimeoutMs?: number;
   readonly verifyHttpReady?: boolean;
+  readonly logDir?: string;
 }): Promise<RunningDesktopServer> => {
   const proc = Bun.spawn([...options.cmd], {
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
@@ -124,10 +128,16 @@ export const spawnManagedScuttleServer = async (options: {
     windowsHide: true,
   });
 
+  const writeLog = options.logDir === undefined ? undefined : createServerLogWriter(options.logDir);
   let latestStderr = "";
-  const stderrDone = drainBoundedTail(proc.stderr, MAX_STDERR_BYTES, (tail) => {
-    latestStderr = tail;
-  });
+  const stderrDone = drainBoundedTail(
+    proc.stderr,
+    MAX_STDERR_BYTES,
+    (tail) => {
+      latestStderr = tail;
+    },
+    writeLog,
+  );
 
   let stopped = false;
   let settled = false;
@@ -197,6 +207,7 @@ export const spawnManagedScuttleServer = async (options: {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          writeLog?.(value);
           if (readyAnnounced) {
             continue;
           }
@@ -286,9 +297,11 @@ export const startLocalServerSubprocess = (options: {
   readonly preferredPort: number;
   readonly webDistDir?: string;
   readonly skillsRoot?: string;
+  readonly logDir?: string;
 }): Promise<RunningDesktopServer> =>
   spawnManagedScuttleServer({
     cmd: [options.bunExecutable, options.serverScript],
     label: "Scuttle local server",
     env: buildLocalServerEnv(options),
+    logDir: options.logDir,
   });
