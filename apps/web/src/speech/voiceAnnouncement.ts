@@ -14,6 +14,7 @@ export function voiceAnnouncement(
     case "preparing":
       return preparingText(inventory);
     case "recording": {
+      if (phase.switching) return "Switching microphone";
       if (fallback !== null) {
         const { title, detail } = describeFallback(fallback, inventory.defaultLabel);
         return `${title}. ${detail}`;
@@ -26,7 +27,7 @@ export function voiceAnnouncement(
     case "error":
       return [phase.problem.title, phase.problem.detail].filter((part) => part !== null).join(". ");
     case "idle":
-      if (notice !== null) return notice;
+      if (notice !== null) return notice.message;
       if (outcome === "canceled") return "Dictation canceled";
       return outcome === "inserted" ? "Dictation inserted" : "";
   }

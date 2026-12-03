@@ -16,6 +16,7 @@ import {
   resolveSpeechVocabulary,
 } from "@scuttle/shared/speech";
 import type { VoiceCaptureError } from "./browserPcmCapture.ts";
+import type { VoiceNotice } from "./voiceSnapshot.ts";
 
 export type VoiceOrigin = "inline" | "background";
 
@@ -63,6 +64,7 @@ export type VoicePhase =
       readonly origin: VoiceOrigin;
       readonly targetId: string | null;
       readonly microphone: string | null;
+      readonly switching: boolean;
     }
   | {
       readonly kind: "transcribing";
@@ -81,6 +83,9 @@ export type ActiveVoicePhase = Extract<
 >;
 
 export const IDLE_PHASE: VoicePhase = { kind: "idle" };
+
+export const ownsVoicePhase = (phase: VoicePhase, targetId: string): boolean =>
+  phase.kind !== "idle" && phase.targetId === targetId;
 
 export const isActivePhase = (phase: VoicePhase): phase is ActiveVoicePhase =>
   phase.kind === "preparing" || phase.kind === "recording" || phase.kind === "transcribing";
@@ -258,3 +263,28 @@ export function formatElapsed(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+const plainNotice = (message: string): VoiceNotice => ({ message, draftId: null });
+
+export const draftSavedNotice = (draftId: string, sent: boolean): VoiceNotice => ({
+  message: sent ? "Dictation saved to a draft. Nothing was sent." : "Dictation saved to a draft.",
+  draftId,
+});
+
+export type CopyReason =
+  | { readonly kind: "no-composer" }
+  | { readonly kind: "draft-unsaved"; readonly sent: boolean };
+
+export const copiedNotice = (reason: CopyReason, copied: boolean): VoiceNotice => {
+  if (reason.kind === "no-composer") {
+    return plainNotice(
+      copied
+        ? "No composer open. Transcript copied to clipboard."
+        : "No composer open to insert into.",
+    );
+  }
+  const outcome = copied
+    ? "Couldn’t save a draft. Transcript copied to clipboard."
+    : "Couldn’t save a draft or copy the transcript.";
+  return plainNotice(reason.sent ? `${outcome} Nothing was sent.` : outcome);
+};
