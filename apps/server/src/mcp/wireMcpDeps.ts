@@ -52,6 +52,7 @@ import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
 import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
+import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
 import { buildThreadReadTurns } from "./threadReadView.ts";
 import { dispatchWorktreeMcpTool, WORKTREE_MCP_TOOL_NAMES } from "./worktreeMcpTools.ts";
@@ -373,6 +374,18 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
         return {
           handled: true,
           result: await dispatchAgentResourceMcpTool(name, args, agentId, agentSvc),
+        };
+      }
+      if (SCRATCHPAD_MCP_TOOL_NAMES.has(name)) {
+        const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId);
+        return {
+          handled: true,
+          result: await dispatchScratchpadMcpTool(
+            name,
+            args,
+            { agentId, threadId: ctx.threadId },
+            agentSvc,
+          ),
         };
       }
       if (DESIGN_TOOL_SET.has(name)) {

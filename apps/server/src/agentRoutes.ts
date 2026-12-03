@@ -14,6 +14,7 @@ import {
   UpdateAgentInput,
   UpdateIssueInput,
   UpdateMemoryInput,
+  WriteScratchpadInput,
 } from "@scuttle/contracts";
 import {
   AgentDelegationId,
@@ -193,6 +194,19 @@ export const handleAgentApiRequest = (
             Effect.flatMap((input) => agents.createMemory(id, input)),
           ),
           201,
+        );
+      }
+    }
+
+    const scratchpad = matchRoute(pathname, /^\/api\/agents\/([^/]+)\/scratchpad$/);
+    if (scratchpad !== null) {
+      const id = AgentId.make(scratchpad[0]!);
+      if (method === "GET") return yield* respond(agents.readScratchpad(id));
+      if (method === "PUT") {
+        return yield* respond(
+          readAndDecode(request, WriteScratchpadInput).pipe(
+            Effect.flatMap((input) => agents.writeScratchpad(id, input)),
+          ),
         );
       }
     }

@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { AgentMemory, Thread } from "@scuttle/contracts";
+import type { AgentMemory, AgentScratchpad, Thread } from "@scuttle/contracts";
+import { scratchpadContextItem } from "./agentScratchpadStore.ts";
 import { inertTags } from "./agentText.ts";
 import { recentFindingItems } from "./crewFindings.ts";
 import { formatMemoryLine } from "./memoryMatching.ts";
@@ -42,11 +43,18 @@ const formatMemories = (items: ReadonlyArray<ContextItem>) =>
     items,
   );
 
+const formatScratchpad = (items: ReadonlyArray<ContextItem>) =>
+  formatBlock("scuttle_scratchpad", "Your own notes from earlier turns.", items);
+
 export const assembleTurnNotes = (
   db: Database,
   thread: Thread,
   matched: ReadonlyArray<AgentMemory>,
+  scratchpad: AgentScratchpad | null = null,
 ): TurnNotes => {
+  const pad = scratchpad === null ? null : scratchpadContextItem(scratchpad);
+  const pads = pad === null ? [] : [pad];
+  const unseenPads = selectUnseenItems(db, thread.id, pads);
   const findings = recentFindingItems(db, thread);
   const memories = matched.map((memory) => ({
     key: `memory:${memory.id}`,
@@ -56,11 +64,13 @@ export const assembleTurnNotes = (
   const unseenMemories = selectUnseenItems(db, thread.id, memories);
   return {
     resumed: [
+      ...formatScratchpad(unseenPads),
       ...formatFindings(selectUnseenItems(db, thread.id, findings)),
       ...formatMemories(unseenMemories),
     ],
-    fresh: [...formatFindings(findings), ...formatMemories(memories)],
-    shown: toShownItems([...findings, ...memories]),
+    fresh: [...formatScratchpad(pads), ...formatFindings(findings), ...formatMemories(memories)],
+    // A pad the session already saw stays out, so a pad the Bot rewrote mid-turn keeps its mark.
+    shown: toShownItems([...unseenPads, ...findings, ...memories]),
     newMemoryIds: unseenMemories.map((item) => item.memoryId),
   };
 };

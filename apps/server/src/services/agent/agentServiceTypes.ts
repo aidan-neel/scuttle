@@ -7,6 +7,7 @@ import type {
   AgentIssue,
   AgentIssueActivity,
   AgentMemory,
+  AgentScratchpad,
   AskDelegationParentInput,
   AssignAgentIssueInput,
   AssignAgentIssueResult,
@@ -27,6 +28,7 @@ import type {
   UpdateAgentInput,
   UpdateIssueInput,
   UpdateMemoryInput,
+  WriteScratchpadInput,
 } from "@scuttle/contracts";
 import type {
   AgentDelegationId,
@@ -102,6 +104,12 @@ export interface AgentServiceShape {
     agentId: AgentId,
     memoryId: AgentMemoryId,
   ) => Effect.Effect<void, AgentServiceError>;
+  readonly readScratchpad: (agentId: AgentId) => Effect.Effect<AgentScratchpad, AgentServiceError>;
+  readonly writeScratchpad: (
+    agentId: AgentId,
+    input: WriteScratchpadInput,
+    writtenFromThreadId?: ThreadId,
+  ) => Effect.Effect<AgentScratchpad, AgentServiceError>;
   readonly listAllIssues: () => Effect.Effect<ReadonlyArray<AgentIssue>>;
   readonly listIssueAttachmentFiles: (
     agentId: AgentId,
