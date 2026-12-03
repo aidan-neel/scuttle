@@ -127,4 +127,20 @@ describe("permission card", () => {
     expect(html).toContain('tabindex="-1"');
     expect(html).toContain('aria-label="Input needed: Run bun test"');
   });
+
+  it("keeps a multi-line description on separate lines", () => {
+    const html = renderToStaticMarkup(
+      <ApprovalCard
+        approval={approval("delegate", {
+          title: "Delegate worker: Fix login redirect",
+          description: "Role: small · new worktree from main\nBrief: Stop the redirect loop.",
+        })}
+        onRespond={async () => undefined}
+      />,
+    );
+    expect(html).toContain("Delegate worker: Fix login redirect");
+    expect(html).toMatch(
+      /<p class="whitespace-pre-line[^"]*">Role: small · new worktree from main\nBrief: Stop the redirect loop\.<\/p>/,
+    );
+  });
 });

@@ -56,7 +56,7 @@ export function PermissionPrompt({ approval, onRespond }: ApprovalCardProps) {
     <div className="min-w-0 flex-1 space-y-2">
       <div className="text-body font-medium text-fg">{approval.title}</div>
       {approval.description && (
-        <p className="text-label text-fg-secondary">{approval.description}</p>
+        <p className="whitespace-pre-line text-label text-fg-secondary">{approval.description}</p>
       )}
       {approval.command && (
         <pre className="overflow-x-auto rounded-control bg-chrome px-3 py-2 font-mono text-[0.8125rem] text-fg-secondary">
