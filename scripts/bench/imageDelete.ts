@@ -176,12 +176,22 @@ const round = async (server: Server, index: number) => {
   expectFiles(server, owned, false);
 };
 
+const loads = new Map<string, number[]>();
 const servers: Server[] = [];
 try {
   for (const side of sides) servers.push(await startServer(side));
   for (let index = 0; index < rounds; index++) {
-    for (const server of servers) await round(server, index);
-    console.error(`round ${index + 1}/${rounds} done`);
+    for (const server of servers) {
+      const startLoad = NodeOS.loadavg()[0]!;
+      const start = performance.now();
+      await round(server, index);
+      const endLoad = NodeOS.loadavg()[0]!;
+      loads.set(server.name, [...(loads.get(server.name) ?? []), startLoad, endLoad]);
+      const seconds = ((performance.now() - start) / 1000).toFixed(1);
+      console.error(
+        `round ${index + 1}/${rounds} ${server.name}: ${seconds} s, load ${startLoad.toFixed(2)} -> ${endLoad.toFixed(2)}`,
+      );
+    }
   }
 } finally {
   for (const server of servers) {
@@ -191,10 +201,10 @@ try {
   NodeFS.rmSync(workDir, { recursive: true, force: true });
 }
 
-const summary = (samples: ReadonlyArray<number>) => {
+const summary = (samples: ReadonlyArray<number>, digits = 0) => {
   const sorted = [...samples].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!;
-  return `${median.toFixed(0)} (${sorted[0]!.toFixed(0)}-${sorted.at(-1)!.toFixed(0)})`;
+  return `${median.toFixed(digits)} (${sorted[0]!.toFixed(digits)}-${sorted.at(-1)!.toFixed(digits)})`;
 };
 const cpu = NodeOS.cpus()[0]?.model.trim();
 console.log(
@@ -204,4 +214,9 @@ console.log("| operation | side | ms, median (range) | slowest /api/health ms, m
 console.log("|---|---|---|---|");
 for (const [key, { op, health }] of [...results].sort(([a], [b]) => a.localeCompare(b))) {
   console.log(`| ${key.replace("\t", " | ")} | ${summary(op)} | ${summary(health)} |`);
+}
+for (const [name, samples] of loads) {
+  console.log(
+    `${name}: 1-minute load average at the start and end of its rounds, ${summary(samples, 2)}`,
+  );
 }
