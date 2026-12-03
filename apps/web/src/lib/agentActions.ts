@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ScuttleApiClient } from "@scuttle/client-runtime";
 import type {
   Agent,
@@ -150,13 +151,15 @@ export const createAgentActions = (
               : previous.dueDate;
         upsertIssue({
           ...rest,
-          ...(input.title !== undefined ? { title: input.title } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.state !== undefined ? { state: input.state } : {}),
-          ...(input.priority !== undefined ? { priority: input.priority } : {}),
-          ...(input.assignee !== undefined ? { assignee: input.assignee } : {}),
-          ...(input.labels !== undefined ? { labels: input.labels } : {}),
-          ...(nextDue !== undefined ? { dueDate: nextDue } : {}),
+          ...omitUndefined({
+            title: input.title,
+            description: input.description,
+            state: input.state,
+            priority: input.priority,
+            assignee: input.assignee,
+            labels: input.labels,
+            dueDate: nextDue,
+          }),
           updatedAt: new Date().toISOString(),
         });
       }

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
 import { DEFAULT_MICROPHONE_ID } from "./microphoneModel.ts";
 import { concatPcm, createPcmResampler, rmsLevel } from "./pcmResampler.ts";
@@ -237,8 +238,7 @@ export async function recordPcmClip(input: {
     microphoneId: input.microphoneId,
     maxDurationMs: input.maxDurationMs,
     onChunk: (pcm) => chunks.push(pcm),
-    ...(input.onLevel ? { onLevel: input.onLevel } : {}),
-    ...(input.onLimit ? { onLimit: input.onLimit } : {}),
+    ...omitUndefined({ onLevel: input.onLevel, onLimit: input.onLimit }),
   });
   return {
     stop: async () => {

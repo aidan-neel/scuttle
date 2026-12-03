@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ForgeKind,
   PrCheckItem,
@@ -214,9 +215,7 @@ const toComment = (
     author: actor?.login?.trim() || actor?.username?.trim() || actor?.name?.trim() || "unknown",
     body: cleanCommentBody(n.body ?? "") || fallbackBody,
     createdAt: n.createdAt ?? n.submittedAt ?? n.created_at ?? "",
-    ...(n.path ? { path: n.path } : {}),
-    ...(line !== undefined ? { line } : {}),
-    ...(url ? { url } : {}),
+    ...omitUndefined({ path: n.path || undefined, line, url: url || undefined }),
     ...(typeof n.resolved === "boolean" ? { resolved: n.resolved } : {}),
   };
 };
@@ -277,9 +276,11 @@ const fetchGithubSnapshot = (
       return {
         name: item.name?.trim() || item.context?.trim() || "check",
         status: toCheckStatus(tok, item.status?.trim().toUpperCase() === "COMPLETED"),
-        ...(tok ? { conclusion: tok } : {}),
-        ...(detailsUrl ? { detailsUrl } : {}),
-        ...(runId ? { runId } : {}),
+        ...omitUndefined({
+          conclusion: tok || undefined,
+          detailsUrl: detailsUrl || undefined,
+          runId: runId || undefined,
+        }),
       };
     });
     const comments = [

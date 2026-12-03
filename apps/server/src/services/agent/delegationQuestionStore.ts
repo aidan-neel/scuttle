@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   AgentDelegationQuestion,
@@ -60,11 +61,9 @@ const rowToQuestion = (row: QuestionRow): AgentDelegationQuestion => ({
   ...(row.parent_turn_id !== null ? { parentTurnId: TurnId.make(row.parent_turn_id) } : {}),
   kind: lookupEnum(QUESTION_KINDS, row.kind) ?? "other",
   question: row.question,
-  ...(row.attempted !== null ? { attempted: row.attempted } : {}),
-  ...(row.context !== null ? { context: row.context } : {}),
+  ...omitUndefined({ attempted: row.attempted ?? undefined, context: row.context ?? undefined }),
   status: lookupEnum(QUESTION_STATUSES, row.status) ?? "pending",
-  ...(row.answer !== null ? { answer: row.answer } : {}),
-  ...(row.error !== null ? { error: row.error } : {}),
+  ...omitUndefined({ answer: row.answer ?? undefined, error: row.error ?? undefined }),
   bounceNumber: row.bounce_number,
   createdAt: row.created_at,
   ...(row.answered_at !== null ? { answeredAt: row.answered_at } : {}),

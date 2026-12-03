@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { Tabs } from "@base-ui/react/tabs";
 import {
   Copy as CopyIcon,
@@ -288,8 +289,7 @@ function CodePanel({
   const save = async () => {
     setSaving(true);
     const saved = await onSave({
-      ...(html !== null ? { html } : {}),
-      ...(css !== null ? { css } : {}),
+      ...omitUndefined({ html: html ?? undefined, css: css ?? undefined }),
     });
     setSaving(false);
     if (!saved) return;

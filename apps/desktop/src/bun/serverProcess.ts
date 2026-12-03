@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -116,8 +117,7 @@ export const spawnManagedScuttleServer = async (options: {
   readonly verifyHttpReady?: boolean;
 }): Promise<RunningDesktopServer> => {
   const proc = Bun.spawn([...options.cmd], {
-    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-    ...(options.env !== undefined ? { env: options.env } : {}),
+    ...omitUndefined({ cwd: options.cwd, env: options.env }),
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
@@ -275,8 +275,10 @@ export const buildLocalServerEnv = (options: {
   SCUTTLE_DB_PATH: options.dbPath,
   SCUTTLE_SEED_CWD_PROJECT: "0",
   SCUTTLE_EXIT_ON_STDIN_EOF: "1",
-  ...(options.webDistDir !== undefined ? { SCUTTLE_WEB_DIST_DIR: options.webDistDir } : {}),
-  ...(options.skillsRoot !== undefined ? { SCUTTLE_ASTACK_DIR: options.skillsRoot } : {}),
+  ...omitUndefined({
+    SCUTTLE_WEB_DIST_DIR: options.webDistDir,
+    SCUTTLE_ASTACK_DIR: options.skillsRoot,
+  }),
 });
 
 export const startLocalServerSubprocess = (options: {

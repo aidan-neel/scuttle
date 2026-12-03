@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   CreateDesignArtboardInput,
   CreateDesignCommentInput,
@@ -234,8 +235,10 @@ export const handleDesignRoute = (
         .getJsx(artboardId, {
           format,
           includeNodeIds,
-          ...(nodeId ? { nodeId } : {}),
-          ...(componentName ? { componentName } : {}),
+          ...omitUndefined({
+            nodeId: nodeId || undefined,
+            componentName: componentName || undefined,
+          }),
         })
         .pipe(
           Effect.map((res) => Response.json(res)),

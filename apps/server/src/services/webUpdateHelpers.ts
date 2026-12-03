@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
@@ -38,8 +39,10 @@ export const buildDesktopReleaseStatus = (
     canSelfUpdate: false,
     source: "github-release",
     releaseUrl: release.releaseUrl,
-    ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
-    ...(release.publishedAt ? { publishedAt: release.publishedAt } : {}),
+    ...omitUndefined({
+      releaseNotes: release.releaseNotes || undefined,
+      publishedAt: release.publishedAt || undefined,
+    }),
     message: available
       ? `Scuttle ${release.tagName} is available.`
       : `Running latest version (${currentVersion}).`,
@@ -103,8 +106,10 @@ export const buildWebUpdateStatus = async (opts: {
         currentBuildId: clientBuildId ?? serverBuildId,
         latestBuildId: serverBuildId,
         releaseUrl: release.releaseUrl,
-        ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
-        ...(release.publishedAt ? { publishedAt: release.publishedAt } : {}),
+        ...omitUndefined({
+          releaseNotes: release.releaseNotes || undefined,
+          publishedAt: release.publishedAt || undefined,
+        }),
         message: release.webAssetUrl
           ? `Web app ${release.tagName} can be installed directly.`
           : `Release ${release.tagName} is available on GitHub.`,

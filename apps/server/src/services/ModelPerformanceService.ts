@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as Crypto from "node:crypto";
 import * as Context from "effect/Context";
@@ -124,17 +125,19 @@ const rowToRun = (r: DbPerfRow): ModelPerfRun => {
     tokensPerSecond: computeTokensPerSecond(r.outputTokens, r.durationMs),
     costUsd: r.costUsd,
     createdAt: r.createdAt,
-    ...(r.effort !== null ? { effort: r.effort } : {}),
-    ...(r.threadId !== null ? { threadId: r.threadId } : {}),
-    ...(r.turnId !== null ? { turnId: r.turnId } : {}),
-    ...(r.delegationId !== null ? { delegationId: r.delegationId } : {}),
-    ...(r.firstTokenMs !== null ? { firstTokenMs: r.firstTokenMs } : {}),
-    ...(r.category !== null ? { category: r.category } : {}),
-    ...(r.score !== null ? { score: r.score } : {}),
-    ...(outcome !== undefined ? { outcome } : {}),
-    ...(rework !== undefined ? { rework } : {}),
-    ...(r.notes !== null ? { notes: r.notes } : {}),
-    ...(r.ratedAt !== null ? { ratedAt: r.ratedAt } : {}),
+    ...omitUndefined({
+      effort: r.effort ?? undefined,
+      threadId: r.threadId ?? undefined,
+      turnId: r.turnId ?? undefined,
+      delegationId: r.delegationId ?? undefined,
+      firstTokenMs: r.firstTokenMs ?? undefined,
+      category: r.category ?? undefined,
+      score: r.score ?? undefined,
+      outcome,
+      rework,
+      notes: r.notes ?? undefined,
+      ratedAt: r.ratedAt ?? undefined,
+    }),
   };
 };
 

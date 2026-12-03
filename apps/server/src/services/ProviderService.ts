@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodePath from "node:path";
 import {
   type AcpRegistryAgentSummary,
@@ -218,12 +219,14 @@ const make = (options: ProviderServiceOptions = {}) =>
         enabled: patch.enabled ?? cur.enabled,
         binaryPath: patch.binaryPath ?? cur.binaryPath,
         launchArgs: patch.launchArgs ?? cur.launchArgs,
-        ...(nextModel ? { defaultModel: nextModel } : {}),
-        ...(nextEffort ? { defaultEffort: nextEffort } : {}),
-        ...(nextHome ? { homePath: nextHome } : {}),
-        ...(nextShadow ? { shadowHomePath: nextShadow } : {}),
-        ...(nextEnv ? { env: nextEnv } : {}),
-        ...(nextAuth ? { authMethod: nextAuth } : {}),
+        ...omitUndefined({
+          defaultModel: nextModel || undefined,
+          defaultEffort: nextEffort,
+          homePath: nextHome || undefined,
+          shadowHomePath: nextShadow || undefined,
+          env: nextEnv,
+          authMethod: nextAuth,
+        }),
       };
       db.prepare(
         `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, auth_method = ?, updated_at = ? WHERE id = ?`,
@@ -272,10 +275,12 @@ const make = (options: ProviderServiceOptions = {}) =>
         launchArgs: input.launchArgs?.trim() ?? "",
         isBuiltIn: false,
         ...(defModel ? { defaultModel: defModel.slug } : {}),
-        ...(defModel?.defaultEffort ? { defaultEffort: defModel.defaultEffort } : {}),
-        ...(explicitHome ? { homePath: explicitHome } : {}),
-        ...(shadowHomePath ? { shadowHomePath } : {}),
-        ...(env ? { env } : {}),
+        ...omitUndefined({
+          defaultEffort: defModel?.defaultEffort,
+          homePath: explicitHome || undefined,
+          shadowHomePath: shadowHomePath || undefined,
+          env,
+        }),
         ...(input.kind === "antigravity" && input.authMethod
           ? { authMethod: input.authMethod }
           : {}),
@@ -319,9 +324,11 @@ const make = (options: ProviderServiceOptions = {}) =>
           name: agent.name,
           version: agent.version,
           description: agent.description,
-          ...(agent.icon ? { icon: agent.icon } : {}),
-          ...(agent.website ? { website: agent.website } : {}),
-          ...(agent.repository ? { repository: agent.repository } : {}),
+          ...omitUndefined({
+            icon: agent.icon || undefined,
+            website: agent.website || undefined,
+            repository: agent.repository || undefined,
+          }),
           distributions,
           installed: match !== undefined,
           ...(match ? { installedInstanceId: match.id } : {}),
@@ -334,8 +341,10 @@ const make = (options: ProviderServiceOptions = {}) =>
         fetchAcpRegistryIconSvg({
           agentId,
           dataDir,
-          ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+          ...omitUndefined({
+            registryUrl: options.registryUrl || undefined,
+            fetchFn: options.fetchFn,
+          }),
         }),
       ),
     );
@@ -356,9 +365,11 @@ const make = (options: ProviderServiceOptions = {}) =>
           agent: targetAgent,
           dataDir,
           preference: input.distribution ?? "auto",
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-          ...(options.registryPlatform ? { platform: options.registryPlatform } : {}),
-          ...(options.registryArch ? { arch: options.registryArch } : {}),
+          ...omitUndefined({
+            fetchFn: options.fetchFn,
+            platform: options.registryPlatform,
+            arch: options.registryArch,
+          }),
         }),
       );
       const id = allocateUniqueId(
@@ -378,7 +389,7 @@ const make = (options: ProviderServiceOptions = {}) =>
         launchArgs: formatLaunchArgs(installed.args),
         isBuiltIn: false,
         shadowHomePath,
-        ...(env ? { env } : {}),
+        ...omitUndefined({ env }),
         acpAgentId: targetAgent.id,
         acpVersion: installed.version,
         acpDistribution: installed.distributionKind,
@@ -405,9 +416,11 @@ const make = (options: ProviderServiceOptions = {}) =>
           agent: targetAgent,
           dataDir,
           preference: cur.acpDistribution ?? "auto",
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-          ...(options.registryPlatform ? { platform: options.registryPlatform } : {}),
-          ...(options.registryArch ? { arch: options.registryArch } : {}),
+          ...omitUndefined({
+            fetchFn: options.fetchFn,
+            platform: options.registryPlatform,
+            arch: options.registryArch,
+          }),
         }),
       );
       const mergedEnv = cleanEnvRecord({ ...cur.env, ...installed.env });
@@ -415,7 +428,7 @@ const make = (options: ProviderServiceOptions = {}) =>
         ...cur,
         binaryPath: installed.command,
         launchArgs: formatLaunchArgs(installed.args),
-        ...(mergedEnv ? { env: mergedEnv } : {}),
+        ...omitUndefined({ env: mergedEnv }),
         acpVersion: installed.version,
         acpDistribution: installed.distributionKind,
       };

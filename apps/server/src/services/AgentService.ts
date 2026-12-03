@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   Agent,
   AgentDetail,
@@ -157,7 +158,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           projectName: input.project.name,
           projectPath: input.project.path,
           name: input.name,
-          ...(input.identiconStyle !== undefined ? { identiconStyle: input.identiconStyle } : {}),
+          ...omitUndefined({ identiconStyle: input.identiconStyle }),
           purpose: input.purpose?.trim() ?? "",
           primaryThreadId: primaryThread.id,
           runtime,
@@ -167,9 +168,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             input.instructionsMd !== undefined
               ? input.instructionsMd
               : defaultInstructionsMd(input.name, input.project.name, input.project.path),
-          ...(input.checkInIntervalMinutes !== undefined
-            ? { checkInIntervalMinutes: input.checkInIntervalMinutes }
-            : {}),
+          ...omitUndefined({ checkInIntervalMinutes: input.checkInIntervalMinutes }),
           pinned: false,
           needsAttention: false,
           createdAt: now,
@@ -229,9 +228,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       requireAgent,
       sendThreadTurn,
       interruptThreadTurn: threads.interrupt,
-      ...(options.askParentTimeoutMs !== undefined
-        ? { askParentTimeoutMs: options.askParentTimeoutMs }
-        : {}),
+      ...omitUndefined({ askParentTimeoutMs: options.askParentTimeoutMs }),
     });
     const delegationOps = makeAgentDelegationOps({
       db,
@@ -246,9 +243,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendThreadTurn,
       bounceOps,
       maxActiveWorkers: config.limits.maxActiveWorkers,
-      ...(options.wakeupDebounceMs !== undefined
-        ? { wakeupDebounceMs: options.wakeupDebounceMs }
-        : {}),
+      ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 
     yield* Effect.acquireRelease(
@@ -318,15 +313,15 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       const created = yield* createAgentForProject({
         project,
         name: input.name.trim(),
-        ...(input.identiconStyle !== undefined ? { identiconStyle: input.identiconStyle } : {}),
-        ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
-        ...(input.runtime !== undefined ? { runtime: input.runtime } : {}),
-        ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
-        ...(input.modelStack !== undefined ? { modelStack: input.modelStack } : {}),
-        ...(input.instructionsMd !== undefined ? { instructionsMd: input.instructionsMd } : {}),
-        ...(input.checkInIntervalMinutes !== undefined
-          ? { checkInIntervalMinutes: input.checkInIntervalMinutes }
-          : {}),
+        ...omitUndefined({
+          identiconStyle: input.identiconStyle,
+          purpose: input.purpose,
+          runtime: input.runtime,
+          modelSelection: input.modelSelection,
+          modelStack: input.modelStack,
+          instructionsMd: input.instructionsMd,
+          checkInIntervalMinutes: input.checkInIntervalMinutes,
+        }),
       });
       if (input.startOnboarding === true) {
         yield* startSetup(created.id).pipe(Effect.ignore);

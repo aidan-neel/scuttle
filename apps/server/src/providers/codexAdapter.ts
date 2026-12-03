@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
   ProviderConfig,
@@ -45,9 +46,11 @@ const buildCodexRuntime = (config: ProviderConfig, dataDir?: string): ResolvedPr
     instanceId: config.id,
     kind: "codex",
     dataDir: dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir,
-    ...(config.homePath ? { homePath: config.homePath } : {}),
-    ...(config.shadowHomePath ? { shadowHomePath: config.shadowHomePath } : {}),
-    ...(config.env ? { env: config.env } : {}),
+    ...omitUndefined({
+      homePath: config.homePath || undefined,
+      shadowHomePath: config.shadowHomePath || undefined,
+      env: config.env,
+    }),
   });
 
 export const codexAdapter: HarnessAdapter & {
@@ -324,8 +327,7 @@ export const codexAdapter: HarnessAdapter & {
                 method === "item/commandExecution/requestApproval"
                   ? "Approve command execution"
                   : "Approve file changes",
-              ...(reason !== undefined ? { description: reason } : {}),
-              ...(command !== undefined ? { command } : {}),
+              ...omitUndefined({ description: reason, command }),
               options: [
                 { id: "accept", label: "Approve once" },
                 { id: "acceptForSession", label: "Approve for session" },
@@ -352,7 +354,7 @@ export const codexAdapter: HarnessAdapter & {
               requestId: String(id),
               approvalKind: "question",
               title: first?.header ?? "Codex needs your input",
-              ...(first?.question !== undefined ? { description: first.question } : {}),
+              ...omitUndefined({ description: first?.question }),
               options:
                 first && first.options.length > 0
                   ? first.options
@@ -422,7 +424,7 @@ export const codexAdapter: HarnessAdapter & {
         threadId: providerThreadId,
         input: turnInput,
         model: input.model,
-        ...(input.effort ? { effort: input.effort } : {}),
+        ...omitUndefined({ effort: input.effort }),
         cwd: input.cwd,
       });
       activeTurnId =
@@ -462,11 +464,12 @@ export const codexAdapter: HarnessAdapter & {
       streamedAssistant.length === 0 && !input.signal.aborted ? latestCommentary : undefined;
     const finalText = finalAssistantText ?? commentaryReply;
     return {
-      ...(finalText ? { finalText } : {}),
-      ...(providerThreadId ? { providerSessionId: providerThreadId } : {}),
+      ...omitUndefined({
+        finalText: finalText || undefined,
+        providerSessionId: providerThreadId || undefined,
+      }),
       ...(input.signal.aborted ? { interrupted: true } : {}),
-      ...(latestUsage ? { usage: latestUsage } : {}),
-      ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+      ...omitUndefined({ usage: latestUsage, firstTokenMs }),
     };
   },
 };

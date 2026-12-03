@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { AgentDelegationKind, AgentModelRole } from "@scuttle/contracts";
 import { DESIGN_MCP_TOOLS } from "./designToolDefs.ts";
 import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
@@ -19,8 +20,7 @@ export interface McpToolDefinition {
 const s = { type: "string" };
 const str = (maxLength?: number, minLength?: number) => ({
   ...s,
-  ...(minLength !== undefined ? { minLength } : {}),
-  ...(maxLength !== undefined ? { maxLength } : {}),
+  ...omitUndefined({ minLength, maxLength }),
 });
 const keyProp = str(120, 1);
 const labelProp = str(200);

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
@@ -215,8 +216,10 @@ const make = (options: UpdateServiceOptions = {}) =>
             return {
               ok: true,
               target: "provider" as const,
-              ...(previousVersion ? { previousVersion } : {}),
-              ...(newVersion ? { newVersion } : {}),
+              ...omitUndefined({
+                previousVersion: previousVersion || undefined,
+                newVersion: newVersion || undefined,
+              }),
               reloadRequired: false,
               message:
                 newVersion && newVersion !== previousVersion
@@ -257,8 +260,10 @@ const make = (options: UpdateServiceOptions = {}) =>
           return {
             ok: true,
             target: "provider" as const,
-            ...(previousVersion ? { previousVersion } : {}),
-            ...(newVersion ? { newVersion } : {}),
+            ...omitUndefined({
+              previousVersion: previousVersion || undefined,
+              newVersion: newVersion || undefined,
+            }),
             reloadRequired: false,
             message:
               newVersion && newVersion !== previousVersion

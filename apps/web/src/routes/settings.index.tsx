@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import type { StackScopeKind } from "@/components/settings/ModelStackSection.tsx";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
@@ -18,9 +19,7 @@ export const Route = createFileRoute("/settings/")({
       to: "/settings/$section",
       params: { section },
       search: {
-        ...(scope !== undefined ? { scope } : {}),
-        ...(projectId !== undefined ? { projectId } : {}),
-        ...(agentId !== undefined ? { agentId } : {}),
+        ...omitUndefined({ scope, projectId, agentId }),
       },
       replace: true,
     });

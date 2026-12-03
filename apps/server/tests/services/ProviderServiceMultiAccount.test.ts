@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -332,15 +333,13 @@ rl.on("line", (line) => {
         enabled: installed.enabled,
         binaryPath: installed.binaryPath,
         launchArgs: installed.launchArgs,
-        ...(installed.shadowHomePath !== undefined
-          ? { shadowHomePath: installed.shadowHomePath }
-          : {}),
-        ...(installed.env !== undefined ? { env: installed.env } : {}),
-        ...(installed.acpAgentId !== undefined ? { acpAgentId: installed.acpAgentId } : {}),
-        ...(installed.acpVersion !== undefined ? { acpVersion: installed.acpVersion } : {}),
-        ...(installed.acpDistribution !== undefined
-          ? { acpDistribution: installed.acpDistribution }
-          : {}),
+        ...omitUndefined({
+          shadowHomePath: installed.shadowHomePath,
+          env: installed.env,
+          acpAgentId: installed.acpAgentId,
+          acpVersion: installed.acpVersion,
+          acpDistribution: installed.acpDistribution,
+        }),
       },
       cwd: binDir,
       prompt: "Inspect demo.ts",

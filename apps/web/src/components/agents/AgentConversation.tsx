@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   Agent,
@@ -92,9 +93,11 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
-    ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
-    ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
-    ...(thread.activeSummary ? { activeSummary: thread.activeSummary } : {}),
+    ...omitUndefined({
+      lastUsage: thread.lastUsage,
+      sessionEpoch: thread.sessionEpoch,
+      activeSummary: thread.activeSummary || undefined,
+    }),
   });
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateAgent(agent.id, { runtime });
   const status = useThreadLocationControls({

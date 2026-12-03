@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   ExternalMcpServer,
@@ -267,10 +268,12 @@ export const launchTurnExecution = (
           : { status: isInterrupted ? "interrupted" : "completed" }),
         finalMessage:
           assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
-        ...(costUsd !== undefined ? { costUsd } : {}),
-        ...(settledUsage !== undefined ? { usage: settledUsage } : {}),
-        ...(result.turnTotals !== undefined ? { perfUsage: result.turnTotals } : {}),
-        ...(result.firstTokenMs !== undefined ? { firstTokenMs: result.firstTokenMs } : {}),
+        ...omitUndefined({
+          costUsd,
+          usage: settledUsage,
+          perfUsage: result.turnTotals,
+          firstTokenMs: result.firstTokenMs,
+        }),
         commitEffects: !isInterrupted,
       });
     })
@@ -281,7 +284,7 @@ export const launchTurnExecution = (
       return settleTurn({
         status: isInterrupted ? "interrupted" : "failed",
         finalMessage: assistantText,
-        ...(latestUsage ? { usage: latestUsage } : {}),
+        ...omitUndefined({ usage: latestUsage }),
         ...(isInterrupted
           ? {}
           : { errorMessage: cause instanceof Error ? cause.message : String(cause) }),

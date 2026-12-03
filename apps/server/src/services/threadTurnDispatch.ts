@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   CreateThreadInput,
@@ -164,9 +165,11 @@ const stageThreadTurn = (input: {
     : undefined;
   const extraEnv: Record<string, string> = {
     SCUTTLE_API_URL: apiBaseUrl,
-    ...(skillsRoot ? { SCUTTLE_SKILLS_DIR: skillsRoot } : {}),
-    ...(wrapped.agentId ? { SCUTTLE_AGENT_ID: wrapped.agentId } : {}),
-    ...(wrapped.delegationId ? { SCUTTLE_DELEGATION_ID: wrapped.delegationId } : {}),
+    ...omitUndefined({
+      SCUTTLE_SKILLS_DIR: skillsRoot || undefined,
+      SCUTTLE_AGENT_ID: wrapped.agentId || undefined,
+      SCUTTLE_DELEGATION_ID: wrapped.delegationId || undefined,
+    }),
     // Read from the delegation so every later turn of the worker keeps the setting.
     ...helperModelEnv(readDelegationByChildThreadId(db, thread.id)?.modelSelection),
   };
@@ -183,30 +186,30 @@ const stageThreadTurn = (input: {
           authorizationHeader: mcpRegistry.issueToken({
             threadId: thread.id,
             projectId: thread.projectId,
-            ...(wrapped.agentId ? { agentId: wrapped.agentId } : {}),
-            ...(wrapped.delegationId ? { delegationId: wrapped.delegationId } : {}),
+            ...omitUndefined({
+              agentId: wrapped.agentId || undefined,
+              delegationId: wrapped.delegationId || undefined,
+            }),
             providerId: providerConfig.id,
           }).authorizationHeader,
           threadId: thread.id,
         }
       : undefined;
     launchTurnExecution(runnerDeps, thread, turn, fullPrompt, providerConfig, extraEnv, {
-      ...(freshSessionPrompt !== undefined ? { freshSessionPrompt } : {}),
-      ...(wrapped.systemPromptAppend !== undefined
-        ? { systemPromptAppend: wrapped.systemPromptAppend }
-        : {}),
-      ...(wrapped.freshSystemPromptAppend !== undefined
-        ? { freshSystemPromptAppend: wrapped.freshSystemPromptAppend }
-        : {}),
+      ...omitUndefined({
+        freshSessionPrompt,
+        systemPromptAppend: wrapped.systemPromptAppend,
+        freshSystemPromptAppend: wrapped.freshSystemPromptAppend,
+      }),
       ...(persistedAttachments.length > 0 ? { attachments: persistedAttachments } : {}),
       ...(resolvedAttachments.length > 0 ? { resolvedAttachments } : {}),
-      ...(mcpServer !== undefined ? { mcpServer } : {}),
+      ...omitUndefined({ mcpServer }),
       ...(externalMcpServers.length > 0 ? { externalMcpServers } : {}),
-      ...(wrapped.agentId !== undefined ? { agentId: wrapped.agentId } : {}),
+      ...omitUndefined({ agentId: wrapped.agentId }),
       // The user never sees a bounce turn, so results it carries stay due for a visible one.
       pendingEffects:
         origin === "bounce" ? { ...wrapped.pendingEffects, results: [] } : wrapped.pendingEffects,
-      ...(waitBeforeStart !== undefined ? { waitBeforeStart } : {}),
+      ...omitUndefined({ waitBeforeStart }),
     });
   };
   return { turn, launch };
@@ -445,9 +448,7 @@ export const createThreadAndStartTurn = (deps: {
           existing: thread,
           turnInput: {
             prompt: deps.input.prompt,
-            ...(deps.input.attachments !== undefined
-              ? { attachments: deps.input.attachments }
-              : {}),
+            ...omitUndefined({ attachments: deps.input.attachments }),
           },
           origin: "user",
           providerConfig: deps.providerConfig,

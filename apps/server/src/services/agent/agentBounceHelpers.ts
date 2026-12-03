@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -67,8 +68,7 @@ export const applyQuestionPatch = (
 ): AgentDelegationQuestion => ({
   ...question,
   status: patch.status,
-  ...(patch.answer !== undefined ? { answer: patch.answer } : {}),
-  ...(patch.error !== undefined ? { error: patch.error } : {}),
+  ...omitUndefined({ answer: patch.answer, error: patch.error }),
   answeredAt: patch.answeredAt,
 });
 

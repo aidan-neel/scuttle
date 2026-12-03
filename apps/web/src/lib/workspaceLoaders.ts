@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   AgentDelegation,
   type AgentDetail,
@@ -207,12 +208,14 @@ export const updateThreadOptimistic = async (params: {
           : previous.compactAtTokens;
     pushThread({
       ...rest,
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.runtime !== undefined ? { runtime: input.runtime } : {}),
-      ...(input.branch !== undefined ? { branch: input.branch } : {}),
-      ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
-      ...(input.interactionMode !== undefined ? { interactionMode: input.interactionMode } : {}),
-      ...(nextCompact !== undefined ? { compactAtTokens: nextCompact } : {}),
+      ...omitUndefined({
+        title: input.title,
+        runtime: input.runtime,
+        branch: input.branch,
+        modelSelection: input.modelSelection,
+        interactionMode: input.interactionMode,
+        compactAtTokens: nextCompact,
+      }),
     });
   }
   try {

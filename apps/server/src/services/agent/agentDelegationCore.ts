@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -134,10 +135,12 @@ export const makeAgentDelegationCore = (deps: {
       projectId: input.project.id,
       agent: input.agent,
       role: input.role,
-      ...(input.modelSelection ? { explicitSelection: input.modelSelection } : {}),
-      ...(input.providerId ? { providerId: input.providerId } : {}),
-      ...(input.model ? { model: input.model } : {}),
-      ...(input.effort ? { effort: input.effort } : {}),
+      ...omitUndefined({
+        explicitSelection: input.modelSelection,
+        providerId: input.providerId || undefined,
+        model: input.model || undefined,
+        effort: input.effort,
+      }),
     });
     if ("missingProviderId" in resolved) {
       return yield* new AgentServiceError({

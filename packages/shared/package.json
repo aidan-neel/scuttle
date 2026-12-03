@@ -4,17 +4,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./ids": {
-      "types": "./src/ids.ts",
-      "default": "./src/ids.ts"
-    },
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"
     },
+    "./ids": {
+      "types": "./src/ids.ts",
+      "default": "./src/ids.ts"
+    },
     "./markdownTokens": {
       "types": "./src/markdownTokens.ts",
       "default": "./src/markdownTokens.ts"
+    },
+    "./object": {
+      "types": "./src/object.ts",
+      "default": "./src/object.ts"
     },
     "./speech": {
       "types": "./src/speech.ts",

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type EditQueuedTurnInput,
@@ -75,9 +76,7 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
       ? { attachments: [...attOpt.value] }
       : {}),
     ...(msOpt && msOpt._tag === "Some" ? { modelSelection: msOpt.value } : {}),
-    ...(runtimeMode !== undefined ? { runtimeMode } : {}),
-    ...(interactionMode !== undefined ? { interactionMode } : {}),
-    ...(origin !== undefined ? { origin } : {}),
+    ...omitUndefined({ runtimeMode, interactionMode, origin }),
     position: row.position,
     status: lookupEnum(QUEUED_STATUSES, row.status) ?? "queued",
     createdAt: row.created_at,

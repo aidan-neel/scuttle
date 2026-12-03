@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type ActivityItem,
@@ -129,8 +130,10 @@ export const rowToActivity = (row: ActivityRow): ActivityItem => ({
   ...(row.detail ? { detail: row.detail } : {}),
   status: lookupEnum(ACTIVITY_STATUSES, row.status) ?? "completed",
   startedAt: row.started_at,
-  ...(row.completed_at ? { completedAt: row.completed_at } : {}),
-  ...(row.duration_ms !== null ? { durationMs: row.duration_ms } : {}),
+  ...omitUndefined({
+    completedAt: row.completed_at || undefined,
+    durationMs: row.duration_ms ?? undefined,
+  }),
 });
 
 export const rowToApproval = (row: ApprovalRow): PendingApproval => {
@@ -147,8 +150,10 @@ export const rowToApproval = (row: ApprovalRow): PendingApproval => {
     turnId: TurnId.make(row.turn_id),
     kind: row.kind === "question" ? "question" : "permission",
     title: row.title,
-    ...(row.description ? { description: row.description } : {}),
-    ...(row.command ? { command: row.command } : {}),
+    ...omitUndefined({
+      description: row.description || undefined,
+      command: row.command || undefined,
+    }),
     options: optionsOpt._tag === "Some" ? [...optionsOpt.value] : [],
     ...(questionsOpt && questionsOpt._tag === "Some" ? { questions: [...questionsOpt.value] } : {}),
     status: row.status === "resolved" ? "resolved" : "pending",
@@ -183,11 +188,12 @@ export const rowToTurn = (
     thinkingText: row.thinking_text,
     status,
     startedAt: row.started_at,
-    ...(row.completed_at ? { completedAt: row.completed_at } : {}),
-    ...(row.duration_ms !== null ? { durationMs: row.duration_ms } : {}),
+    ...omitUndefined({
+      completedAt: row.completed_at || undefined,
+      durationMs: row.duration_ms ?? undefined,
+    }),
     ...(row.cost_usd > 0 ? { costUsd: row.cost_usd } : {}),
-    ...(usage !== undefined ? { usage } : {}),
-    ...(row.error ? { error: row.error } : {}),
+    ...omitUndefined({ usage, error: row.error || undefined }),
     modelSelection,
     ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     activities,

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
@@ -80,8 +81,7 @@ const startEmbeddedServer = async (options: {
     dbPath: options.dbPath,
     seedCwdProject: false,
     astackModelsPath: defaultAstackModelsPath(),
-    ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
-    ...(options.skillsRoot !== undefined ? { skillsRoot: options.skillsRoot } : {}),
+    ...omitUndefined({ webDistDir: options.webDistDir, skillsRoot: options.skillsRoot }),
   };
   if (preferredPort === 0) {
     return startScuttleServer({ ...baseOverrides, port: 0 });
@@ -149,8 +149,7 @@ const runtimeController =
               serverScript: wslServerScript,
               dbPath,
               preferredPort: resolvePreferredPort(),
-              ...(webDistDir !== undefined ? { webDistDir } : {}),
-              ...(skillsRoot !== undefined ? { skillsRoot } : {}),
+              ...omitUndefined({ webDistDir, skillsRoot }),
             });
           }
           return startEmbeddedServer({
@@ -166,8 +165,7 @@ const runtimeController =
           return startWslScuttleServer({
             distro,
             serverScriptWin: wslServerScript,
-            ...(webDistDir !== undefined ? { webDistWin: webDistDir } : {}),
-            ...(skillsRoot !== undefined ? { skillsRootWin: skillsRoot } : {}),
+            ...omitUndefined({ webDistWin: webDistDir, skillsRootWin: skillsRoot }),
             channel: scuttleChannel,
             preferredPort: resolvePreferredPort(),
           });
@@ -266,7 +264,7 @@ attachWindowControls(mainWindow, {
   updater: desktopUpdater,
   voiceHotkey,
   voiceHud,
-  ...(runtimeController !== undefined ? { runtime: runtimeController } : {}),
+  ...omitUndefined({ runtime: runtimeController }),
 });
 
 const shutdown = async () => {

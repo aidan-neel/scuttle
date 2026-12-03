@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   createScuttleApiClient,
   describeApiError,
@@ -279,7 +280,7 @@ export async function loadFileEmbeds(
       name: file.name,
       ...mime,
       sizeBytes: file.size,
-      attachment: { name: file.name, ...(content !== undefined ? { content } : {}), ...mime },
+      attachment: { name: file.name, ...omitUndefined({ content }), ...mime },
     });
   }
   return loaded;
@@ -330,8 +331,7 @@ export const createContextEmbed = (input: {
     target: input.target,
     key: `${input.target}:${input.ref}`,
     label,
-    ...(input.path ? { path: input.path } : {}),
-    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
+    ...omitUndefined({ path: input.path || undefined, subtitle: input.subtitle || undefined }),
     token:
       input.target === "file" ? `[${label}](${input.path ?? input.label})` : formatMention(label),
   };

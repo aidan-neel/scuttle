@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   type AgentIssue,
   type AgentIssueAssignee,
@@ -169,11 +170,9 @@ const toAssignee = (value: typeof AssigneeShorthand.Type, agentId: AgentId): Age
   value === "self" ? { kind: "agent", agentId } : { kind: value };
 
 const issueFieldsInput = (args: typeof IssueFieldArgs.Type, agentId: AgentId) => ({
-  ...(args.description !== undefined ? { description: args.description } : {}),
-  ...(args.state !== undefined ? { state: args.state } : {}),
-  ...(args.priority !== undefined ? { priority: args.priority } : {}),
+  ...omitUndefined({ description: args.description, state: args.state, priority: args.priority }),
   ...(args.assignee !== undefined ? { assignee: toAssignee(args.assignee, agentId) } : {}),
-  ...(args.labels !== undefined ? { labels: args.labels } : {}),
+  ...omitUndefined({ labels: args.labels }),
 });
 
 const matchIssue = (issues: ReadonlyArray<AgentIssue>, ref: string): AgentIssue | undefined => {
@@ -253,7 +252,7 @@ export const dispatchAgentResourceMcpTool = async (
         );
       }
       const fields = {
-        ...(title !== undefined ? { title } : {}),
+        ...omitUndefined({ title }),
         ...issueFieldsInput(rest, agentId),
       };
       const updated =

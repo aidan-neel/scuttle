@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   DesignArtboard,
   DesignNodeInfo,
@@ -242,8 +243,7 @@ export const getNodeInfo = (
     nodeId,
     artboardId,
     tag: el.tag,
-    ...(name ? { name } : {}),
-    ...(text ? { text } : {}),
+    ...omitUndefined({ name: name || undefined, text: text || undefined }),
     classes: (el.attrs.class ?? "").split(/\s+/).filter(Boolean),
     inlineStyles: parseInlineStyles(el.attrs.style),
     childCount: el.children.filter((c) => c.kind === "element").length,

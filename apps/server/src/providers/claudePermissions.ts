@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ApprovalOption, UserInputQuestion } from "@scuttle/contracts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
@@ -21,12 +22,12 @@ const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> =>
         const label = asString(opt.label);
         if (!label) return [];
         const desc = asString(opt.description);
-        return [{ id: label, label, ...(desc !== undefined ? { description: desc } : {}) }];
+        return [{ id: label, label, ...omitUndefined({ description: desc }) }];
       },
     );
     questions.push({
       id: question,
-      ...(header !== undefined ? { header } : {}),
+      ...omitUndefined({ header }),
       question,
       options,
       ...(typeof entry.multiSelect === "boolean" ? { multiSelect: entry.multiSelect } : {}),
@@ -168,7 +169,7 @@ export const handleClaudeControlRequest = async (deps: {
         requestId,
         approvalKind: "question",
         title: firstQuestion?.header ?? "Claude has a question",
-        ...(questionDesc !== undefined ? { description: questionDesc } : {}),
+        ...omitUndefined({ description: questionDesc }),
         options: firstQuestion?.options ?? [],
         questions,
         resolve: settle,
@@ -180,8 +181,7 @@ export const handleClaudeControlRequest = async (deps: {
       requestId,
       approvalKind: "permission",
       title: toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`,
-      ...(description ? { description } : {}),
-      ...(command ? { command } : {}),
+      ...omitUndefined({ description: description || undefined, command: command || undefined }),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },

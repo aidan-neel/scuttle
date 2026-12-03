@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type AgentIssue,
@@ -176,8 +177,7 @@ export const rowToIssue = (row: IssueRow): AgentIssue => ({
   ...(row.assigned_thread_id !== null
     ? { assignedThreadId: ThreadId.make(row.assigned_thread_id) }
     : {}),
-  ...(row.pr_number !== null ? { prNumber: row.pr_number } : {}),
-  ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
+  ...omitUndefined({ prNumber: row.pr_number ?? undefined, prUrl: row.pr_url ?? undefined }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { CreateExternalMcpServerInput, UpdateExternalMcpServerInput } from "@scuttle/contracts";
 import { McpServerId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -27,8 +28,7 @@ export const handleExternalMcpAndSearchRequest = (
         limitRaw !== null && Number.isFinite(Number(limitRaw)) ? Number(limitRaw) : undefined;
       return Response.json(
         searchThreadsInDb(db, query, {
-          ...(projectId ? { projectId } : {}),
-          ...(limit !== undefined ? { limit } : {}),
+          ...omitUndefined({ projectId: projectId || undefined, limit }),
         }),
       );
     }

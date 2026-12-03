@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeOS from "node:os";
 import type {
   EffortLevel,
@@ -76,10 +77,12 @@ const buildAcpRuntime = (kind: AcpProviderKind, c: ProviderConfig, dataDir?: str
     instanceId: c.id,
     kind,
     dataDir: dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir,
-    ...(c.homePath ? { homePath: c.homePath } : {}),
-    ...(c.shadowHomePath ? { shadowHomePath: c.shadowHomePath } : {}),
-    ...(c.env ? { env: c.env } : {}),
-    ...(c.authMethod ? { authMethod: c.authMethod } : {}),
+    ...omitUndefined({
+      homePath: c.homePath || undefined,
+      shadowHomePath: c.shadowHomePath || undefined,
+      env: c.env,
+      authMethod: c.authMethod,
+    }),
   });
 
 const THINKING_IDS = new Set(["thought_level", "thinking", "reasoning_effort", "effort"]);
@@ -114,7 +117,7 @@ const pushModels = (
         name: asString(e.name) ?? slug,
         ...(slug === cur ? { isDefault: true } : {}),
         efforts: [...efforts],
-        ...(defaultEffort ? { defaultEffort } : {}),
+        ...omitUndefined({ defaultEffort }),
       });
     }
   }
@@ -467,9 +470,7 @@ export const createAcpAdapter = (kind: AcpProviderKind) => ({
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
         ...(input.signal.aborted ? { interrupted: true } : {}),
-        ...(costUsd !== undefined ? { costUsd } : {}),
-        ...(usage ? { usage } : {}),
-        ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+        ...omitUndefined({ costUsd, usage, firstTokenMs }),
       };
     } finally {
       turnEnded = true;

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   AgentDelegation,
@@ -84,8 +85,7 @@ export const advanceLinkedIssue = (
   const next: AgentIssue = {
     ...issue,
     state: isWorkable && someWorkerCompleted && allSettled ? "in_review" : issue.state,
-    ...(pr.url ? { prUrl: pr.url } : {}),
-    ...(pr.number !== undefined ? { prNumber: pr.number } : {}),
+    ...omitUndefined({ prUrl: pr.url || undefined, prNumber: pr.number }),
     updatedAt: settled.completedAt ?? new Date().toISOString(),
   };
   saveAutomaticIssueUpdate(

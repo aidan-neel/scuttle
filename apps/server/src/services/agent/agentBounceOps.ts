@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -293,13 +294,15 @@ export const makeAgentBounceOps = (deps: {
     const question: AgentDelegationQuestion = {
       id: AgentDelegationQuestionId.make(crypto.randomUUID()),
       delegationId: delegation.id,
-      ...(delegation.agentId !== undefined ? { agentId: delegation.agentId } : {}),
+      ...omitUndefined({ agentId: delegation.agentId }),
       childThreadId: delegation.childThreadId,
       parentThreadId: delegation.parentThreadId,
       kind: input.kind ?? "other",
       question: input.question.trim(),
-      ...(trimmedAttempted ? { attempted: trimmedAttempted } : {}),
-      ...(trimmedContext ? { context: trimmedContext } : {}),
+      ...omitUndefined({
+        attempted: trimmedAttempted || undefined,
+        context: trimmedContext || undefined,
+      }),
       status: "pending",
       bounceNumber: delegation.bounceCount + 1,
       createdAt: now,

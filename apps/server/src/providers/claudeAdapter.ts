@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ProviderConfig, ProviderSnapshot, TurnUsage } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import { defaultServerConfig } from "../config.ts";
@@ -60,9 +61,11 @@ const buildClaudeRuntime = (config: ProviderConfig, dataDir?: string): ResolvedP
     instanceId: config.id,
     kind: "claude",
     dataDir: dataDir ?? process.env.SCUTTLE_DATA_DIR ?? defaultServerConfig().dataDir,
-    ...(config.homePath ? { homePath: config.homePath } : {}),
-    ...(config.shadowHomePath ? { shadowHomePath: config.shadowHomePath } : {}),
-    ...(config.env ? { env: config.env } : {}),
+    ...omitUndefined({
+      homePath: config.homePath || undefined,
+      shadowHomePath: config.shadowHomePath || undefined,
+      env: config.env,
+    }),
   });
 
 export const claudeAdapter: HarnessAdapter & {
@@ -465,8 +468,7 @@ export const claudeAdapter: HarnessAdapter & {
       const exitCode = await proc.exited;
       if (input.signal.aborted) {
         return {
-          ...(providerSessionId ? { providerSessionId } : {}),
-          ...(turnTotals ? { turnTotals } : {}),
+          ...omitUndefined({ providerSessionId: providerSessionId || undefined, turnTotals }),
           interrupted: true,
         };
       }
@@ -481,13 +483,12 @@ export const claudeAdapter: HarnessAdapter & {
       }
 
       return {
-        ...(finalResultText ? { finalText: finalResultText } : {}),
-        ...(providerSessionId ? { providerSessionId } : {}),
+        ...omitUndefined({
+          finalText: finalResultText || undefined,
+          providerSessionId: providerSessionId || undefined,
+        }),
         ...(sessionCostUsd !== undefined && sessionCostUsd > 0 ? { sessionCostUsd } : {}),
-        ...(turnUsage ? { usage: turnUsage } : {}),
-        ...(turnTotals ? { turnTotals } : {}),
-        ...(sessionModelCosts ? { sessionModelCosts } : {}),
-        ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+        ...omitUndefined({ usage: turnUsage, turnTotals, sessionModelCosts, firstTokenMs }),
       };
     } finally {
       mcpConfigFile?.cleanup();

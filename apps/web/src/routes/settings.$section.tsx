@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
@@ -47,9 +48,7 @@ export const Route = createFileRoute("/settings/$section")({
     const projectId = typeof search["projectId"] === "string" ? search["projectId"] : undefined;
     const agentId = typeof search["agentId"] === "string" ? search["agentId"] : undefined;
     return {
-      ...(scope !== undefined ? { scope } : {}),
-      ...(projectId !== undefined ? { projectId } : {}),
-      ...(agentId !== undefined ? { agentId } : {}),
+      ...omitUndefined({ scope, projectId, agentId }),
     };
   },
   beforeLoad: ({ params }) => {

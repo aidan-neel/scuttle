@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { Dialog } from "@base-ui/react/dialog";
 import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
 import type { AntigravityAuthMethod, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
@@ -117,8 +118,10 @@ export function AddProviderInstanceDialog({
       const snapshot = await apiClient.createProviderInstance({
         kind,
         name: trimmedName,
-        ...(homePath.trim() ? { homePath: homePath.trim() } : {}),
-        ...(shadowHomePath.trim() ? { shadowHomePath: shadowHomePath.trim() } : {}),
+        ...omitUndefined({
+          homePath: homePath.trim() || undefined,
+          shadowHomePath: shadowHomePath.trim() || undefined,
+        }),
         ...(kind === "antigravity" ? { authMethod } : {}),
         ...(Object.keys(env).length > 0 ? { env } : {}),
       });

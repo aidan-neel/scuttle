@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   AgentDelegation,
@@ -121,9 +122,11 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   bounceCount: row.bounce_count ?? 0,
   maxBounces: row.max_bounces ?? 3,
   ...(row.issue_id !== null ? { issueId: AgentIssueId.make(row.issue_id) } : {}),
-  ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
-  ...(row.result_summary !== null ? { resultSummary: row.result_summary } : {}),
-  ...(row.parent_notified_at !== null ? { parentNotifiedAt: row.parent_notified_at } : {}),
+  ...omitUndefined({
+    prUrl: row.pr_url ?? undefined,
+    resultSummary: row.result_summary ?? undefined,
+    parentNotifiedAt: row.parent_notified_at ?? undefined,
+  }),
   createdAt: row.created_at,
   ...(row.completed_at !== null ? { completedAt: row.completed_at } : {}),
 });
@@ -243,7 +246,7 @@ export const listActiveDelegationLinks = (db: Database): ReadonlyArray<Delegatio
     parentThreadId: del.parentThreadId,
     childThreadId: del.childThreadId,
     status: del.status,
-    ...(del.key !== undefined ? { key: del.key } : {}),
+    ...omitUndefined({ key: del.key }),
     title: del.title,
     role: del.role,
     providerId: del.modelSelection.providerId,

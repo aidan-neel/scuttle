@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   ActivityItem,
@@ -214,7 +215,7 @@ export const makeTurnRecorder = (input: {
               ? { detail: item.detail }
               : {}),
           ...(finished ? { completedAt: now } : {}),
-          ...(durationMs !== undefined ? { durationMs } : {}),
+          ...omitUndefined({ durationMs }),
         };
         activitiesByKey.set(event.key, updated);
         updateActivityRow(db, updated);
@@ -229,8 +230,10 @@ export const makeTurnRecorder = (input: {
           turnId: turn.id,
           kind: event.approvalKind,
           title: event.title,
-          ...(event.description ? { description: event.description } : {}),
-          ...(event.command ? { command: event.command } : {}),
+          ...omitUndefined({
+            description: event.description || undefined,
+            command: event.command || undefined,
+          }),
           options: [...event.options],
           ...(event.questions ? { questions: [...event.questions] } : {}),
           status: "pending",

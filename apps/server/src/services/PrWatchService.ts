@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ForgeKind,
   PrCiLogsInput,
@@ -437,8 +438,7 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
       getCiLogs: (input: PrCiLogsInput) =>
         resolveAndRun(input, (t) =>
           fetchCiLogs(runner, t, {
-            ...(input.check !== undefined ? { check: input.check } : {}),
-            ...(input.tailLines !== undefined ? { tailLines: input.tailLines } : {}),
+            ...omitUndefined({ check: input.check, tailLines: input.tailLines }),
           }),
         ),
       rerunCi: (input: PrCiLogsInput) =>

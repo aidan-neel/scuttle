@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   type CreateScheduledTaskInput,
   ModelSelection,
@@ -59,15 +60,19 @@ export const rowToTask = (row: ScheduledTaskRow): ScheduledTask => {
     ...(row.thread_id ? { threadId: ThreadId.make(row.thread_id) } : {}),
     name: row.name,
     prompt: row.prompt,
-    ...(row.cron_expression ? { cronExpression: row.cron_expression } : {}),
-    ...(row.run_at ? { runAt: row.run_at } : {}),
+    ...omitUndefined({
+      cronExpression: row.cron_expression || undefined,
+      runAt: row.run_at || undefined,
+    }),
     timezone: row.timezone,
     enabled: row.enabled === 1,
     exactTiming: row.exact_timing === 1,
     ...(typeof row.max_iterations === "number" ? { maxIterations: row.max_iterations } : {}),
     runCount: row.run_count,
-    ...(row.next_run_at ? { nextRunAt: row.next_run_at } : {}),
-    ...(row.last_run_at ? { lastRunAt: row.last_run_at } : {}),
+    ...omitUndefined({
+      nextRunAt: row.next_run_at || undefined,
+      lastRunAt: row.last_run_at || undefined,
+    }),
     ...(statusOpt?._tag === "Some" ? { lastStatus: statusOpt.value } : {}),
     ...(row.last_error ? { lastError: row.last_error } : {}),
     runtime: runtimeOpt._tag === "Some" ? runtimeOpt.value : "local",

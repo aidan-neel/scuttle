@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   PendingApproval,
@@ -47,8 +48,7 @@ export const resolvePendingApproval = (input: {
   }
   resolver.resolve({
     optionId: response.optionId ?? "",
-    ...(response.customText ? { customText: response.customText } : {}),
-    ...(response.answers ? { answers: response.answers } : {}),
+    ...omitUndefined({ customText: response.customText || undefined, answers: response.answers }),
     ...(response.dismissed ? { dismissed: true } : {}),
   });
   return true;
@@ -72,7 +72,7 @@ const normalizeQuestions = (raw: AskUserInput["questions"]): ReadonlyArray<UserI
           ? { description: opt.description }
           : {}),
       })),
-      ...(q.multiSelect !== undefined ? { multiSelect: q.multiSelect } : {}),
+      ...omitUndefined({ multiSelect: q.multiSelect }),
       allowCustom: q.allowCustom ?? true,
     };
   });

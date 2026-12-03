@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -66,10 +67,12 @@ export const insertNewIssue = (
     labels: [...(input.labels ?? [])],
     ...(input.dueDate ? { dueDate: input.dueDate } : {}),
     ...(resolved.attachments.length > 0 ? { attachments: resolved.attachments } : {}),
-    ...(input.relatedIssueId ? { relatedIssueId: input.relatedIssueId } : {}),
-    ...(input.externalUrl ? { externalUrl: input.externalUrl } : {}),
-    ...(input.prNumber !== undefined ? { prNumber: input.prNumber } : {}),
-    ...(input.prUrl ? { prUrl: input.prUrl } : {}),
+    ...omitUndefined({
+      relatedIssueId: input.relatedIssueId || undefined,
+      externalUrl: input.externalUrl || undefined,
+      prNumber: input.prNumber,
+      prUrl: input.prUrl || undefined,
+    }),
     createdAt: now,
     updatedAt: now,
   };

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   ModelTierConfig,
@@ -48,14 +49,16 @@ const isConfigEmpty = (config: ModelTierConfig): boolean =>
   (config.council === undefined || config.council.length === 0);
 
 const sanitizeConfig = (config: ModelTierConfig): ModelTierConfig => ({
-  ...(config.budget !== undefined ? { budget: config.budget } : {}),
-  ...(config.nano !== undefined ? { nano: config.nano } : {}),
-  ...(config.small !== undefined ? { small: config.small } : {}),
-  ...(config.medium !== undefined ? { medium: config.medium } : {}),
-  ...(config.large !== undefined ? { large: config.large } : {}),
-  ...(config.xlarge !== undefined ? { xlarge: config.xlarge } : {}),
-  ...(config.max !== undefined ? { max: config.max } : {}),
-  ...(config.design !== undefined ? { design: config.design } : {}),
+  ...omitUndefined({
+    budget: config.budget,
+    nano: config.nano,
+    small: config.small,
+    medium: config.medium,
+    large: config.large,
+    xlarge: config.xlarge,
+    max: config.max,
+    design: config.design,
+  }),
   ...(config.panel !== undefined && config.panel.length > 0 ? { panel: [...config.panel] } : {}),
   ...(config.council !== undefined && config.council.length > 0
     ? { council: [...config.council] }
@@ -86,7 +89,7 @@ export const readScopedModelTierConfigs = (db: Database): ScopedModelTierConfigs
   }
 
   const astack = readAstackModelsFallback(db);
-  return { global, projects, agents, ...(astack ? { astack } : {}) };
+  return { global, projects, agents, ...omitUndefined({ astack }) };
 };
 
 export const writeModelTierScope = (

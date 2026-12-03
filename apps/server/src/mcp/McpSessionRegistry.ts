@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Crypto from "node:crypto";
 
 export const DEFAULT_MCP_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -72,9 +73,11 @@ export const makeMcpSessionRegistry = (options?: McpSessionRegistryOptions): Mcp
       context: {
         threadId: ctx.threadId,
         projectId: ctx.projectId,
-        ...(ctx.agentId !== undefined ? { agentId: ctx.agentId } : {}),
-        ...(ctx.delegationId !== undefined ? { delegationId: ctx.delegationId } : {}),
-        ...(ctx.providerId !== undefined ? { providerId: ctx.providerId } : {}),
+        ...omitUndefined({
+          agentId: ctx.agentId,
+          delegationId: ctx.delegationId,
+          providerId: ctx.providerId,
+        }),
         createdAt,
         lastSeenAt: createdAt,
       },

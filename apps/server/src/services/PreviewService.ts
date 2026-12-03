@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
@@ -71,14 +72,14 @@ interface TabSession {
 
 const toPreviewTab = (session: TabSession): PreviewTab => ({
   id: session.id,
-  ...(session.threadId !== undefined ? { threadId: session.threadId } : {}),
+  ...omitUndefined({ threadId: session.threadId }),
   url: session.url,
   title: session.title,
   loading: session.loading,
   width: session.width,
   height: session.height,
   mobile: session.mobile,
-  ...(session.preset !== undefined ? { preset: session.preset } : {}),
+  ...omitUndefined({ preset: session.preset }),
   colorScheme: session.colorScheme,
   consoleErrorCount: session.consoleErrors.length,
   networkErrorCount: session.networkErrors.length,
@@ -225,7 +226,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
           width: session.width,
           height: session.height,
           mobile: session.mobile,
-          ...(session.preset !== undefined ? { preset: session.preset } : {}),
+          ...omitUndefined({ preset: session.preset }),
         });
         yield* runBrowser(() => session.page.resize(dims.width, dims.height, dims.mobile));
         session.width = dims.width;
@@ -263,9 +264,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
             input.height !== undefined
           ) {
             yield* resizeSession(existing, {
-              ...(input.preset !== undefined ? { preset: input.preset } : {}),
-              ...(input.width !== undefined ? { width: input.width } : {}),
-              ...(input.height !== undefined ? { height: input.height } : {}),
+              ...omitUndefined({ preset: input.preset, width: input.width, height: input.height }),
             });
           }
           return hasTarget ? yield* navigateSession(existing, targetUrl) : toPreviewTab(existing);
@@ -284,7 +283,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       const id = PreviewTabId.make(`preview-${crypto.randomUUID().slice(0, 12)}`);
       const session: TabSession = {
         id,
-        ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
+        ...omitUndefined({ threadId: input.threadId }),
         page,
         consoleErrors: [],
         networkErrors: [],
@@ -296,7 +295,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         width: dims.width,
         height: dims.height,
         mobile: dims.mobile,
-        ...(dims.preset !== undefined ? { preset: dims.preset } : {}),
+        ...omitUndefined({ preset: dims.preset }),
         colorScheme: "system",
         revision: 0,
         updatedAt: new Date().toISOString(),
@@ -324,7 +323,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       eventBus.publishSync({
         kind: "preview.closed",
         tabId: session.id,
-        ...(session.threadId !== undefined ? { threadId: session.threadId } : {}),
+        ...omitUndefined({ threadId: session.threadId }),
       });
     });
 
@@ -368,9 +367,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         ref: el.ref,
         role: el.role,
         name: el.name,
-        ...(el.value !== undefined ? { value: el.value } : {}),
-        ...(el.tag !== undefined ? { tag: el.tag } : {}),
-        ...(el.disabled !== undefined ? { disabled: el.disabled } : {}),
+        ...omitUndefined({ value: el.value, tag: el.tag, disabled: el.disabled }),
       }));
 
       let screenshotBase64: string | undefined;
@@ -395,8 +392,7 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
         elements,
         consoleErrors: [...session.consoleErrors],
         networkErrors: [...session.networkErrors],
-        ...(screenshotBase64 !== undefined ? { screenshotBase64 } : {}),
-        ...(screenshotPath !== undefined ? { screenshotPath } : {}),
+        ...omitUndefined({ screenshotBase64, screenshotPath }),
       };
     });
 

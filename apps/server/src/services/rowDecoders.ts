@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   EffortLevel,
   ModelSelection,
@@ -109,9 +110,7 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
   return {
     inputTokens,
     outputTokens,
-    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
-    ...(cacheCreationTokens !== undefined ? { cacheCreationTokens } : {}),
-    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+    ...omitUndefined({ cacheReadTokens, cacheCreationTokens, contextWindowTokens }),
   };
 };
 

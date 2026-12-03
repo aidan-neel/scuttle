@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -123,8 +124,10 @@ export const fetchLatestGithubRelease = async (
       tagName,
       releaseUrl: htmlUrl,
       ...(rawBody.length > 0 ? { releaseNotes: rawBody.slice(0, 1200) } : {}),
-      ...(publishedAt ? { publishedAt } : {}),
-      ...(webAssetUrl ? { webAssetUrl } : {}),
+      ...omitUndefined({
+        publishedAt: publishedAt || undefined,
+        webAssetUrl: webAssetUrl || undefined,
+      }),
     };
   } catch {
     return null;
@@ -314,7 +317,7 @@ export const runCommandWithOutput: CommandRunner = async (cmd, options) => {
   const timeoutMs = options?.timeoutMs ?? 120_000;
   try {
     const proc = Bun.spawn([...cmd], {
-      ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
+      ...omitUndefined({ cwd: options?.cwd }),
       stdout: "pipe",
       stderr: "pipe",
       env: process.env,

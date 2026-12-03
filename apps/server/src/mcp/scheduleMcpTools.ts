@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   EffortLevel,
   ModelSelection,
@@ -71,7 +72,7 @@ const toModelSelection = (input: typeof ModelSelectionInputSchema.Type): ModelSe
     providerId: ProviderId.make(input.providerId),
     providerKind: input.providerKind,
     model: input.model,
-    ...(input.effort !== undefined ? { effort: input.effort } : {}),
+    ...omitUndefined({ effort: input.effort }),
   });
 
 const MODEL_SELECTION_SCHEMA = {
@@ -219,15 +220,17 @@ export const dispatchScheduleMcpTool = async (
           ...(threadId ? { threadId } : {}),
           name: parsed.name,
           prompt: parsed.prompt,
-          ...(parsed.cronExpression !== undefined ? { cronExpression: parsed.cronExpression } : {}),
-          ...(parsed.runAt !== undefined ? { runAt: parsed.runAt } : {}),
-          ...(parsed.timezone !== undefined ? { timezone: parsed.timezone } : {}),
-          ...(parsed.enabled !== undefined ? { enabled: parsed.enabled } : {}),
-          ...(parsed.exactTiming !== undefined ? { exactTiming: parsed.exactTiming } : {}),
-          ...(parsed.maxIterations !== undefined ? { maxIterations: parsed.maxIterations } : {}),
-          ...(parsed.runtime !== undefined ? { runtime: parsed.runtime } : {}),
-          ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
-          ...(modelSelection !== undefined ? { modelSelection } : {}),
+          ...omitUndefined({
+            cronExpression: parsed.cronExpression,
+            runAt: parsed.runAt,
+            timezone: parsed.timezone,
+            enabled: parsed.enabled,
+            exactTiming: parsed.exactTiming,
+            maxIterations: parsed.maxIterations,
+            runtime: parsed.runtime,
+            branch: parsed.branch,
+            modelSelection,
+          }),
         }),
       );
     }
@@ -256,17 +259,19 @@ export const dispatchScheduleMcpTool = async (
       );
       return await Effect.runPromise(
         service.update(taskId, {
-          ...(parsed.name !== undefined ? { name: parsed.name } : {}),
-          ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
-          ...(parsed.cronExpression !== undefined ? { cronExpression: parsed.cronExpression } : {}),
-          ...(parsed.runAt !== undefined ? { runAt: parsed.runAt } : {}),
-          ...(parsed.timezone !== undefined ? { timezone: parsed.timezone } : {}),
-          ...(parsed.enabled !== undefined ? { enabled: parsed.enabled } : {}),
-          ...(parsed.exactTiming !== undefined ? { exactTiming: parsed.exactTiming } : {}),
-          ...(parsed.maxIterations !== undefined ? { maxIterations: parsed.maxIterations } : {}),
-          ...(parsed.runtime !== undefined ? { runtime: parsed.runtime } : {}),
-          ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
-          ...(modelSelection !== undefined ? { modelSelection } : {}),
+          ...omitUndefined({
+            name: parsed.name,
+            prompt: parsed.prompt,
+            cronExpression: parsed.cronExpression,
+            runAt: parsed.runAt,
+            timezone: parsed.timezone,
+            enabled: parsed.enabled,
+            exactTiming: parsed.exactTiming,
+            maxIterations: parsed.maxIterations,
+            runtime: parsed.runtime,
+            branch: parsed.branch,
+            modelSelection,
+          }),
         }),
       );
     }

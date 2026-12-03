@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   EditQueuedTurnInput,
@@ -122,10 +123,12 @@ export const dispatchMidRunTurn = (input: {
     const queuedTurn = enqueueTurn(db, {
       threadId: existing.id,
       prompt: turnInput.prompt,
-      ...(turnInput.attachments ? { attachments: turnInput.attachments } : {}),
-      ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
-      ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
-      ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
+      ...omitUndefined({
+        attachments: turnInput.attachments,
+        modelSelection: turnInput.modelSelection,
+        runtimeMode: turnInput.runtimeMode,
+        interactionMode: turnInput.interactionMode,
+      }),
       ...(origin === "user" ? {} : { origin }),
     });
     publishQueue(db, eventBus, existing.id);
@@ -140,11 +143,13 @@ export const dispatchMidRunTurn = (input: {
 
 const queuedTurnInput = (item: QueuedTurn): SteeringTurnInput => ({
   prompt: item.prompt,
-  ...(item.attachments ? { attachments: item.attachments } : {}),
-  ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
-  ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
-  ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
-  ...(item.origin ? { origin: item.origin } : {}),
+  ...omitUndefined({
+    attachments: item.attachments,
+    modelSelection: item.modelSelection,
+    runtimeMode: item.runtimeMode,
+    interactionMode: item.interactionMode,
+    origin: item.origin,
+  }),
 });
 
 export const promoteQueuedTurnOnThread = (input: {

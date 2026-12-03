@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type ActivityItem,
@@ -210,17 +211,18 @@ export const rowToThread = (row: ThreadRow): Thread => {
       providerId: ProviderId.make(row.provider_id),
       providerKind,
       model: row.model,
-      ...(effort !== undefined ? { effort } : {}),
+      ...omitUndefined({ effort }),
     },
     runtimeMode,
     interactionMode,
     status,
     ...(typeof row.cost_usd === "number" && row.cost_usd > 0 ? { costUsd: row.cost_usd } : {}),
-    ...(row.settled_at ? { settledAt: row.settled_at } : {}),
-    ...(row.provider_session_id ? { providerSessionId: row.provider_session_id } : {}),
+    ...omitUndefined({
+      settledAt: row.settled_at || undefined,
+      providerSessionId: row.provider_session_id || undefined,
+    }),
     ...(typeof row.session_epoch === "number" ? { sessionEpoch: row.session_epoch } : {}),
-    ...(row.active_summary ? { activeSummary: row.active_summary } : {}),
-    ...(lastUsage !== undefined ? { lastUsage } : {}),
+    ...omitUndefined({ activeSummary: row.active_summary || undefined, lastUsage }),
     ...(typeof row.compact_at_tokens === "number" && row.compact_at_tokens > 0
       ? { compactAtTokens: row.compact_at_tokens }
       : {}),

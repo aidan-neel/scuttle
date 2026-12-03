@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type { GithubSyncStatus, ProjectGithubSync } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
@@ -52,8 +53,10 @@ export const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => 
         repo: rec.repo,
         code: asErrorCode(rec.statusCode),
         detail: rec.statusDetail ?? "GitHub sync failed.",
-        ...(rec.nextAttemptAt !== null ? { retryAt: rec.nextAttemptAt } : {}),
-        ...(rec.lastSyncedAt !== null ? { lastSyncedAt: rec.lastSyncedAt } : {}),
+        ...omitUndefined({
+          retryAt: rec.nextAttemptAt ?? undefined,
+          lastSyncedAt: rec.lastSyncedAt ?? undefined,
+        }),
       };
     case "synced": {
       const counts = countLinks(db, rec.projectId, rec.repo);

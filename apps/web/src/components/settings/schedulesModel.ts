@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   CreateScheduledTaskInput,
   ModelSelection,
@@ -244,9 +245,11 @@ export const buildCreateInput = (
       timezone,
       exactTiming: draft.exactTiming,
       runtime: draft.runtime,
-      ...(timing.cronExpression !== null ? { cronExpression: timing.cronExpression } : {}),
-      ...(timing.runAt !== null ? { runAt: timing.runAt } : {}),
-      ...(draft.modelSelection !== null ? { modelSelection: draft.modelSelection } : {}),
+      ...omitUndefined({
+        cronExpression: timing.cronExpression ?? undefined,
+        runAt: timing.runAt ?? undefined,
+        modelSelection: draft.modelSelection ?? undefined,
+      }),
     },
   };
 };

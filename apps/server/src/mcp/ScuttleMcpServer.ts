@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Crypto from "node:crypto";
 import {
   ModelPerfQueryInput,
@@ -208,7 +209,7 @@ const jsonRpcSuccess = (
   result: unknown,
   headers?: Record<string, string>,
 ): Response =>
-  Response.json({ jsonrpc: "2.0", id, result }, { status: 200, ...(headers ? { headers } : {}) });
+  Response.json({ jsonrpc: "2.0", id, result }, { status: 200, ...omitUndefined({ headers }) });
 
 const jsonRpcError = (
   id: string | number | null,
@@ -219,7 +220,7 @@ const jsonRpcError = (
 ): Response =>
   Response.json(
     { jsonrpc: "2.0", id, error: { code, message } },
-    { status, ...(headers ? { headers } : {}) },
+    { status, ...omitUndefined({ headers }) },
   );
 
 const toToolResult = (payload: unknown, isError = false): Record<string, unknown> => {
@@ -284,8 +285,7 @@ const dispatchToolCall = async (
       const spec = parsed.spec !== undefined ? decodeVizSpecWithHint(parsed.spec) : undefined;
       return await deps.updateViz(ctx, {
         vizId: parsed.vizId,
-        ...(parsed.title !== undefined ? { title: parsed.title } : {}),
-        ...(spec !== undefined ? { spec } : {}),
+        ...omitUndefined({ title: parsed.title, spec }),
       });
     }
     case "scuttle_perf_record": {
@@ -302,7 +302,7 @@ const dispatchToolCall = async (
         : {
             ...args,
             threadId: ctx.threadId,
-            ...(ctx.delegationId !== undefined ? { delegationId: ctx.delegationId } : {}),
+            ...omitUndefined({ delegationId: ctx.delegationId }),
             ...(ctx.providerId !== undefined && args.providerId === undefined
               ? { providerId: ctx.providerId }
               : {}),
