@@ -6,7 +6,6 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import {
   Composer,
@@ -25,13 +24,7 @@ import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.ts
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
-import {
-  computeInitialVisibleStart,
-  expandVisibleStart,
-  INITIAL_VISIBLE_TURNS,
-  LOAD_EARLIER_BATCH,
-  ThreadTurnList,
-} from "@/components/thread/ThreadTurnList.tsx";
+import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
@@ -45,7 +38,6 @@ import {
 } from "@/components/thread/WaitingLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import { easeOut } from "@/lib/motion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
@@ -80,31 +72,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const introTask = useTask();
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
-  const [visibleWindow, setVisibleWindow] = useState<{
-    readonly threadId: string;
-    readonly start: number;
-  }>(() => ({
-    threadId: thread.id,
-    start: computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS),
-  }));
-  const visibleStart =
-    visibleWindow.threadId === thread.id
-      ? Math.min(visibleWindow.start, turns.length)
-      : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-
-  const handleLoadEarlier = () => {
-    setVisibleWindow((prev) => {
-      const base =
-        prev.threadId === thread.id
-          ? Math.min(prev.start, turns.length)
-          : computeInitialVisibleStart(turns.length, INITIAL_VISIBLE_TURNS);
-      return {
-        threadId: thread.id,
-        start: expandVisibleStart(base, LOAD_EARLIER_BATCH),
-      };
-    });
-  };
-
   const waiting = useWaitingOn(thread, detail.turns);
   const crewByTurn = groupDelegationsByTurn(
     turns,
@@ -120,7 +87,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx } =
+  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
@@ -190,13 +157,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
 
   return (
     <>
-      <motion.div
-        key={agent.id}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.11, ease: easeOut }}
-        className="relative flex min-h-0 flex-1 flex-col"
-      >
+      <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -253,10 +214,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 allTurns={detail.turns}
                 threadId={thread.id}
                 scrollRef={scrollRef}
-                visibleStart={visibleStart}
+                scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
                 anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                onLoadEarlier={handleLoadEarlier}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}
@@ -284,7 +244,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           turns={detail.turns}
           unpin={unpin}
         />
-      </motion.div>
+      </div>
 
       <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
         <div className="mx-auto w-full max-w-composer space-y-2">

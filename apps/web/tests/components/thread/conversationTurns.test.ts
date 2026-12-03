@@ -17,12 +17,14 @@ import {
 import { briefTurnId } from "../../../src/components/thread/CrewBriefCard.tsx";
 import { findPendingQuestion } from "../../../src/components/thread/questionModel.ts";
 import {
-  computeInitialVisibleStart,
-  INITIAL_VISIBLE_TURNS,
   rewindableTurnIds,
   ThreadTurnList,
   unlinkedVisualizations,
 } from "../../../src/components/thread/ThreadTurnList.tsx";
+import {
+  computeInitialVisibleStart,
+  INITIAL_VISIBLE_TURNS,
+} from "../../../src/components/thread/turnWindow.ts";
 import { createTurnNotificationTracker } from "../../../src/lib/turnNotifications.ts";
 
 const THREAD_ID = ThreadId.make("captain");
@@ -85,8 +87,7 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
       allTurns,
       threadId: THREAD_ID,
       scrollRef: { current: null },
-      visibleStart: 0,
-      onLoadEarlier: () => undefined,
+      scrollHold: { isPinned: () => true, keepPlace: (prepend) => prepend() },
       onRespondApproval: async () => undefined,
     }),
   );

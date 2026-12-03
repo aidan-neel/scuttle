@@ -11,14 +11,9 @@ import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
-
-export const INITIAL_VISIBLE_TURNS = 24;
-export const LOAD_EARLIER_BATCH = 24;
-
-export function computeInitialVisibleStart(total: number, windowSize: number): number {
-  if (total <= 0) return 0;
-  return Math.max(0, total - Math.max(0, windowSize));
-}
+import type { ScrollHold } from "./useStickToBottom.ts";
+import { inFirstPaint } from "./turnWindow.ts";
+import { useTurnWindow } from "./useTurnWindow.ts";
 
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
 const NO_CHECKPOINTS: ReadonlyArray<ThreadCheckpoint> = [];
@@ -102,21 +97,15 @@ export const groupTurns = <T extends GroupableTurn>(
   return groups.filter((group) => group.turns.length > 0);
 };
 
-export function expandVisibleStart(currentStart: number, batchSize: number): number {
-  if (currentStart <= 0) return 0;
-  return Math.max(0, currentStart - Math.max(0, batchSize));
-}
-
 interface ThreadTurnListProps {
   readonly turns: ReadonlyArray<ThreadTurn>;
   /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
   readonly allTurns: ReadonlyArray<ThreadTurn>;
   readonly threadId: string;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
-  readonly visibleStart: number;
+  readonly scrollHold: ScrollHold;
   readonly anchoredTurnId?: string | null;
   readonly anchoredTurnMinHeightPx?: number;
-  readonly onLoadEarlier: () => void;
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
@@ -136,10 +125,9 @@ export function ThreadTurnList({
   allTurns,
   threadId,
   scrollRef,
-  visibleStart,
+  scrollHold,
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
-  onLoadEarlier,
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
@@ -149,63 +137,41 @@ export function ThreadTurnList({
   agentPromptAuthor,
   onRespondApproval,
 }: ThreadTurnListProps) {
+  const listRef = useRef<HTMLDivElement | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
-  const pendingAnchorRef = useRef<{ readonly height: number; readonly top: number } | null>(null);
-  const prevThreadIdRef = useRef(threadId);
-  const prevVisibleStartRef = useRef(visibleStart);
-  const onLoadEarlierRef = useRef(onLoadEarlier);
+  const {
+    window: turnWindow,
+    earlierCount,
+    loadEarlier,
+  } = useTurnWindow({
+    threadId,
+    total: turns.length,
+    scrollRef,
+    listRef,
+    scrollHold,
+  });
+  const loadEarlierRef = useRef(loadEarlier);
 
   useLayoutEffect(() => {
-    onLoadEarlierRef.current = onLoadEarlier;
+    loadEarlierRef.current = loadEarlier;
   });
 
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    const sameThread = prevThreadIdRef.current === threadId;
-    const expandedUpward = sameThread && visibleStart < prevVisibleStartRef.current;
-    const pending = pendingAnchorRef.current;
-    pendingAnchorRef.current = null;
-    prevThreadIdRef.current = threadId;
-    prevVisibleStartRef.current = visibleStart;
-
-    if (el && expandedUpward && pending !== null) {
-      const delta = el.scrollHeight - pending.height;
-      if (delta > 0) {
-        el.scrollTop = pending.top + delta;
-      }
-    }
-  }, [scrollRef, threadId, visibleStart]);
-
   useEffect(() => {
-    if (visibleStart <= 0) return;
+    if (earlierCount <= 0) return;
     const root = scrollRef.current;
     const sentinel = sentinelRef.current;
     if (!root || !sentinel) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            pendingAnchorRef.current = { height: root.scrollHeight, top: root.scrollTop };
-            onLoadEarlierRef.current();
-            break;
-          }
-        }
+        if (entries.some((entry) => entry.isIntersecting)) loadEarlierRef.current();
       },
       { root, rootMargin: "400px 0px 0px 0px" },
     );
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [scrollRef, visibleStart]);
-
-  const handleLoadEarlierClick = () => {
-    const el = scrollRef.current;
-    if (el) {
-      pendingAnchorRef.current = { height: el.scrollHeight, top: el.scrollTop };
-    }
-    onLoadEarlier();
-  };
+  }, [scrollRef, earlierCount]);
 
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
@@ -227,19 +193,19 @@ export function ThreadTurnList({
   if (empty && !endContent) return null;
 
   return (
-    <div className="flex flex-col gap-8">
-      {visibleStart > 0 && (
+    <div ref={listRef} className="flex flex-col gap-8">
+      {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button
             type="button"
-            onClick={handleLoadEarlierClick}
+            onClick={loadEarlier}
             className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
           >
-            Show earlier messages ({visibleStart} more)
+            Show earlier messages ({earlierCount} more)
           </button>
         </div>
       )}
-      {groupTurns(turns, visibleStart).map((group, groupIndex, groups) => {
+      {groupTurns(turns, turnWindow.start).map((group, groupIndex, groups) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         return (
           <div
@@ -256,6 +222,7 @@ export function ThreadTurnList({
                   turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
                 }
                 anchored={anchored}
+                eager={inFirstPaint(turnWindow, index)}
                 checkpoint={checkpointByTurn.get(turn.id)}
                 visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
                 onRewind={rewindable.has(turn.id) ? onRewind : undefined}
