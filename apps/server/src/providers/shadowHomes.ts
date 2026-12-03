@@ -59,10 +59,11 @@ const failShadow = (reason: ShadowHomeError["reason"], detail: string, path?: st
 };
 
 const CLAUDE_NESTED_VARS = new Set(
-  "CLAUDECODE,CLAUDE_CODE_SESSION_ID,CLAUDE_CODE_HOST_SESSION_ID,CLAUDE_CODE_CHILD_SESSION,CLAUDE_CODE_SESSION_ATTENDED,CLAUDE_CODE_MESSAGING_SOCKET,CLAUDE_CODE_MESSAGING_TOKEN,CLAUDE_CODE_EXECPATH,CLAUDE_CODE_DESKTOP_APP_VERSION,CLAUDE_EFFORT,CLAUDE_PID,CLAUDE_AGENT_SDK_VERSION,ELECTRON_RUN_AS_NODE".split(
+  "CLAUDECODE,CLAUDE_CODE_ENTRYPOINT,CLAUDE_CODE_SESSION_ID,CLAUDE_CODE_HOST_SESSION_ID,CLAUDE_CODE_CHILD_SESSION,CLAUDE_CODE_SESSION_ATTENDED,CLAUDE_CODE_MESSAGING_SOCKET,CLAUDE_CODE_MESSAGING_TOKEN,CLAUDE_CODE_EXECPATH,CLAUDE_CODE_DESKTOP_APP_VERSION,CLAUDE_EFFORT,CLAUDE_PID,CLAUDE_AGENT_SDK_VERSION,ELECTRON_RUN_AS_NODE".split(
     ",",
   ),
 );
+const OPENCODE_MANAGED_VARS = new Set(["OPENCODE_DB"]);
 const CODEX_MANAGED_VARS = new Set(
   "OPENAI_API_KEY,OPENAI_BASE_URL,CODEX_API_KEY,ACCESS_TOKEN".split(","),
 );
@@ -274,6 +275,9 @@ const resolveClaudeRuntime = (
     : envHome
       ? NodePath.resolve(envHome)
       : defaultHome;
+  // Claude Code's /resume hides sdk-* entrypoints; an inherited one (claude-desktop, claude-vscode)
+  // would list every Scuttle thread there.
+  env.CLAUDE_CODE_ENTRYPOINT ??= "sdk-cli";
   // Never overwrite HOME so OS keychains keep working for login credentials.
   if (effectiveHomePath !== defaultHome || explicit.length > 0)
     env.CLAUDE_CONFIG_DIR = effectiveHomePath;
@@ -383,14 +387,30 @@ const resolveAntigravityRuntime = (
   };
 };
 
+const opencodeSessionDbPath = (config: ProviderIsolationConfig): string => {
+  const dir = NodePath.join(
+    NodePath.resolve(config.dataDir),
+    "providers",
+    "opencode",
+    sanitizeInstanceId(config.instanceId),
+  );
+  NodeFS.mkdirSync(dir, { recursive: true });
+  return NodePath.join(dir, "opencode.db");
+};
+
 const resolveXdgRuntime = (
   config: ProviderIsolationConfig,
   baseEnv: Readonly<Record<string, string | undefined>>,
   userHome: string,
   platform: NodeJS.Platform,
 ): ResolvedProviderRuntime => {
-  const env = buildMergedEnv(baseEnv, new Set(), config.env, userHome, platform);
+  const isOpencode = config.kind === "opencode";
+  const stripKeys = isOpencode ? OPENCODE_MANAGED_VARS : new Set<string>();
+  const env = buildMergedEnv(baseEnv, stripKeys, config.env, userHome, platform);
   const explicitShadow = config.shadowHomePath?.trim() ?? "";
+  // A private session DB keeps Scuttle's threads out of OpenCode's own session list while
+  // auth.json and config stay shared with the user's OpenCode.
+  if (isOpencode && !explicitShadow) env.OPENCODE_DB ??= opencodeSessionDbPath(config);
   if (explicitShadow) {
     const shadowHome = NodePath.resolve(expandHomePath(explicitShadow, userHome));
     const [configDir, dataDir, stateDir] = (["config", "data", "state"] as const).map((sub) => {

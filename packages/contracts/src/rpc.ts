@@ -19,10 +19,9 @@ import {
   AgentCheckIn,
   AgentDelegation,
   AgentDelegationQuestion,
-  AgentIssue,
-  AgentIssueActivity,
   AgentMemory,
 } from "./agent.ts";
+import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
 import { ScopedModelTierConfigs } from "./astack.ts";
 import {
   DesignArtboard,

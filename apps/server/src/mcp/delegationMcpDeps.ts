@@ -22,7 +22,11 @@ import type * as WorktreeService from "../services/WorktreeService.ts";
 import { makeDelegateTaskHandlers } from "./delegateTaskHandlers.ts";
 import { findDel, linkedIssueRef, threadLocation } from "./delegationRows.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
+import { describeTaskBudget, listTaskApprovals } from "./taskBudgetView.ts";
 import { blockedOnParentMs, describeRunningRun, describeWorkerActivity } from "./taskProgress.ts";
+
+const APPROVALS_NOTE =
+  "The worker is paused on these permission prompts. Only the user can answer them; Scuttle shows them in your thread. Tell the user, or cancel the worker.";
 
 const run = Effect.runPromise;
 const FULL_REPORT_LIMIT = 6_000;
@@ -184,7 +188,8 @@ export const makeDelegationMcpHandlers = (deps: {
           ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
           : undefined;
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
-
+    const budget = delegation ? describeTaskBudget(db, delegation.id, childThreadId) : undefined;
+    const approvals = listTaskApprovals(db, childThreadId);
     return {
       delegationId,
       childThreadId,
@@ -219,7 +224,10 @@ export const makeDelegationMcpHandlers = (deps: {
         : {}),
       ...(detail?.turns[0] ? { startedAt: detail.turns[0].startedAt } : {}),
       ...(turn ? { runStartedAt: turn.startedAt } : {}),
-      ...omitUndefined({ issue }),
+      ...omitUndefined({ issue, budget }),
+      ...(approvals.length > 0
+        ? { pendingApprovals: approvals, pendingApprovalsNote: APPROVALS_NOTE }
+        : {}),
       ...threadLocation(db, childThreadId),
       telemetry,
     };

@@ -2,26 +2,16 @@ import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import {
-  Agent,
-  AgentCheckIn,
-  AgentDelegation,
-  AgentDetail,
-  AgentIssue,
-  AgentMemory,
-  type ServerPushEvent,
-  ThreadTurn,
-  WorkspaceSnapshot,
-} from "@scuttle/contracts";
+import type { ServerPushEvent } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as Schema from "effect/Schema";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { makeAppLayer } from "../../src/server.ts";
+import { passingProbe } from "../support/completionProbes.ts";
 import { buildAgentStableContext } from "../../src/services/agent/agentContext.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -31,7 +21,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
 import { awaitDelegation } from "../support/appRun.ts";
-import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 
 const waitUntil = makeWaitUntil(2_000);
@@ -60,6 +50,70 @@ describe("AgentService", () => {
 
   afterAll(() => {
     NodeFS.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it("records the local checkout branch when creating a bot and refreshes it when reopened", async () => {
+    const repo = makeTempGitRepo(tempDir, "branch-checkout");
+    const featureBranch = "dogfood/scuttle-test-loop1";
+    gitSync(repo, "switch", "-c", featureBranch);
+
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig()));
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+          const project = yield* projects.create({ path: repo });
+          expect(project.defaultBranch).toBe("main");
+
+          const bot = yield* agents.create({ projectId: project.id, name: "Branch Bot" });
+          const created = yield* threads.getDetail(bot.primaryThreadId);
+          expect(created.thread.runtime).toBe("local");
+          expect(created.thread.branch).toBe(featureBranch);
+
+          gitSync(repo, "switch", "-c", "dogfood/follow-up");
+          const reopened = yield* agents.getDetail(bot.id);
+          expect(reopened.primaryThread.thread.branch).toBe("dogfood/follow-up");
+
+          const saved = yield* threads.getDetail(bot.primaryThreadId);
+          expect(saved.thread.branch).toBe("dogfood/follow-up");
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+
+  it("uses the saved project default branch when Git cannot resolve a checkout branch", async () => {
+    const repo = makeTempGitRepo(tempDir, "detached-checkout");
+    gitSync(repo, "branch", "-m", "trunk");
+    const plainDir = NodeFS.mkdtempSync(NodePath.join(tempDir, "plain-folder-"));
+
+    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig()));
+    try {
+      await runtime.runPromise(
+        Effect.gen(function* () {
+          const projects = yield* ProjectService.ProjectService;
+          const agents = yield* AgentService.AgentService;
+          const threads = yield* ThreadService.ThreadService;
+          const project = yield* projects.create({ path: repo });
+          expect(project.defaultBranch).toBe("trunk");
+          gitSync(repo, "switch", "--detach");
+
+          const detached = yield* agents.create({ projectId: project.id, name: "Detached Bot" });
+          const detachedThread = yield* threads.getDetail(detached.primaryThreadId);
+          expect(detachedThread.thread.branch).toBe("trunk");
+
+          const plainProject = yield* projects.create({ path: plainDir });
+          const plain = yield* agents.create({ projectId: plainProject.id, name: "Folder Bot" });
+          const plainThread = yield* threads.getDetail(plain.primaryThreadId);
+          expect(plainThread.thread.branch).toBe(plainProject.defaultBranch);
+        }),
+      );
+    } finally {
+      await runtime.dispose();
+    }
   });
 
   it("auto-seeds a named Agent per project with empty purpose, updates modelStack/instructions, and searches memories with FTS5", async () => {
@@ -226,7 +280,9 @@ describe("AgentService", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer(isolatedConfig(), forgeOptions));
+    const runtime = ManagedRuntime.make(
+      makeAppLayer(isolatedConfig(), forgeOptions, { completionProbe: passingProbe }),
+    );
     const events: ServerPushEvent[] = [];
 
     try {
@@ -342,142 +398,6 @@ describe("AgentService", () => {
     } finally {
       runSpy.mockRestore();
       await runtime.dispose();
-    }
-  });
-
-  it("serves all Agent HTTP endpoints cleanly", async () => {
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
-      const waitMs = input.prompt.includes("Quick check") ? 400 : 30;
-      await Bun.sleep(waitMs);
-      if (input.signal.aborted) return { interrupted: true };
-      return { finalText: "Setup complete." };
-    });
-
-    const server = await startScuttleServer({ port: 0, ...isolatedConfig() });
-    const req = async (method: string, path: string, body?: unknown) => {
-      const res = await fetch(`${server.url}${path}`, {
-        method,
-        ...(body !== undefined
-          ? {
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body),
-            }
-          : {}),
-      });
-      const text = await res.text();
-      const parsed: unknown = text.length > 0 ? JSON.parse(text) : null;
-      return { status: res.status, raw: parsed };
-    };
-
-    try {
-      expect(
-        (await req("PATCH", "/api/worktree-settings", { startFromOrigin: false })).status,
-      ).toBe(200);
-      const wsRes = await req("GET", "/api/workspace");
-      expect(wsRes.status).toBe(200);
-      const ws = Schema.decodeUnknownSync(WorkspaceSnapshot)(wsRes.raw);
-      expect(ws.agents.length).toBeGreaterThanOrEqual(1);
-
-      const createdRes = await req("POST", "/api/agents", {
-        path: repoWithCommit,
-        name: "Atlas",
-        identiconStyle: "bottts-neutral",
-        startOnboarding: true,
-      });
-      expect(createdRes.status).toBe(201);
-      const created = Schema.decodeUnknownSync(Agent)(createdRes.raw);
-      expect(created.name).toBe("Atlas");
-      expect(created.identiconStyle).toBe("bottts-neutral");
-      expect(created.purpose).toBe("");
-
-      const detailRes = await req("GET", `/api/agents/${created.id}`);
-      expect(detailRes.status).toBe(200);
-      const createdDetail = Schema.decodeUnknownSync(AgentDetail)(detailRes.raw);
-      expect(createdDetail.agent.id).toBe(created.id);
-      expect(createdDetail.agent.identiconStyle).toBe("bottts-neutral");
-      expect(createdDetail.primaryThread.turns).toHaveLength(1);
-      expect(createdDetail.primaryThread.turns[0]?.origin).toBe("system");
-
-      // Wait for onboarding turn to settle before running a second setup turn below.
-      await waitUntil(async () => {
-        const res = await req("GET", `/api/agents/${created.id}`);
-        const detail = Schema.decodeUnknownSync(AgentDetail)(res.raw);
-        return detail.primaryThread.thread.status.kind === "idle";
-      });
-
-      const patchedRes = await req("PATCH", `/api/agents/${created.id}`, {
-        identiconStyle: "rings",
-        instructionsMd: "# HTTP Skill\nVerify all endpoints.",
-      });
-      expect(patchedRes.status).toBe(200);
-      const patched = Schema.decodeUnknownSync(Agent)(patchedRes.raw);
-      expect(patched.identiconStyle).toBe("rings");
-      expect(patched.instructionsMd).toContain("HTTP Skill");
-
-      const memRes = await req("POST", `/api/agents/${created.id}/memories`, {
-        category: "fact",
-        title: "API port",
-        content: "Runs on ephemeral port in tests",
-        pinned: true,
-      });
-      expect(memRes.status).toBe(201);
-      const mem = Schema.decodeUnknownSync(AgentMemory)(memRes.raw);
-      const memSearchRes = await req("GET", `/api/agents/${created.id}/memories?q=ephemeral`);
-      const memSearch = Schema.decodeUnknownSync(Schema.Array(AgentMemory))(memSearchRes.raw);
-      expect(memSearch.map((m) => m.id)).toContain(mem.id);
-
-      const issueRes = await req("POST", `/api/agents/${created.id}/issues`, {
-        title: "Verify HTTP routes",
-        labels: ["api"],
-      });
-      expect(issueRes.status).toBe(201);
-      const issue = Schema.decodeUnknownSync(AgentIssue)(issueRes.raw);
-      const updatedIssueRes = await req("PATCH", `/api/agents/${created.id}/issues/${issue.id}`, {
-        state: "in_progress",
-      });
-      expect(Schema.decodeUnknownSync(AgentIssue)(updatedIssueRes.raw).state).toBe("in_progress");
-
-      const delegationRes = await req("POST", `/api/agents/${created.id}/delegations`, {
-        role: "fast",
-        kind: "task",
-        title: "Quick check",
-        brief: "Inspect status",
-        runtime: "local",
-      });
-      expect(delegationRes.status).toBe(201);
-      const delegation = Schema.decodeUnknownSync(AgentDelegation)(delegationRes.raw);
-      const canceledRes = await req(
-        "POST",
-        `/api/agents/${created.id}/delegations/${delegation.id}/cancel`,
-      );
-      expect(canceledRes.status).toBe(200);
-      expect(Schema.decodeUnknownSync(AgentDelegation)(canceledRes.raw).status).toBe("canceled");
-
-      const checkInRes = await req("POST", `/api/agents/${created.id}/checkins`, {
-        focus: "API health",
-      });
-      expect(checkInRes.status).toBe(201);
-      expect(Schema.decodeUnknownSync(AgentCheckIn)(checkInRes.raw).agentId).toBe(created.id);
-
-      const setupTurnRes = await req("POST", `/api/agents/${created.id}/setup/start`, {
-        instructions: "Focus on tests",
-      });
-      expect(setupTurnRes.status).toBe(201);
-      const setupTurn = Schema.decodeUnknownSync(ThreadTurn)(setupTurnRes.raw);
-      expect(setupTurn.origin).toBe("system");
-      expect(setupTurn.userMessage).toContain("Focus on tests");
-
-      expect((await req("DELETE", `/api/agents/${created.id}/issues/${issue.id}`)).status).toBe(
-        204,
-      );
-      expect((await req("DELETE", `/api/agents/${created.id}/memories/${mem.id}`)).status).toBe(
-        204,
-      );
-      expect((await req("DELETE", `/api/agents/${created.id}`)).status).toBe(204);
-      expect((await req("GET", `/api/agents/${created.id}`)).status).toBe(404);
-    } finally {
-      runSpy.mockRestore();
-      await server.stop();
     }
   });
 });

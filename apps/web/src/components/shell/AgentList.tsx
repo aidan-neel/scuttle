@@ -28,6 +28,8 @@ import { markdownToPlainText } from "@/lib/plainText.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentWorkerList } from "./AgentWorkerList.tsx";
+import { collectAgentWorkers, isWorkerListExpanded } from "./agentWorkers.ts";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
@@ -99,8 +101,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const loading = useWorkspaceSelector((s) => s.loading);
-  const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
+  const { deleteAgent, loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
   const navigate = useNavigate();
 
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -108,6 +111,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
   const [profileMounted, setProfileMounted] = useState(false);
   const [removing, setRemoving] = useState<Agent | null>(null);
+  const [workersExpanded, setWorkersExpanded] = useState<Readonly<Record<string, boolean>>>({});
+  const [workersShowAll, setWorkersShowAll] = useState<ReadonlySet<string>>(new Set());
 
   const prefetchAgent = (agent: Agent) => {
     void loadAgentDetail(agent.id).catch(() => undefined);
@@ -148,6 +153,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   const openAgent = (agent: Agent) =>
     void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } });
+
+  const currentThreadId = pathname.startsWith("/threads/")
+    ? decodeURIComponent(pathname.slice("/threads/".length))
+    : null;
+  const openWorker = (threadId: string) =>
+    void navigate({ to: "/threads/$threadId", params: { threadId } });
+  const prefetchWorker = (threadId: string) => {
+    void loadThreadDetail(threadId).catch(() => undefined);
+  };
 
   const orderedAgents = orderAgents(agents, sort);
   const pinnedCount = orderedAgents.reduce((count, agent) => count + (agent.pinned ? 1 : 0), 0);
@@ -190,6 +204,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
               const isCurrent = pathname === `/bots/${agent.id}`;
               const isSelected = isCurrent || isFiltered;
               const status = statusForAgent(agent);
+              const workers = collectAgentWorkers(agent, delegationLinks, agentWork);
+              const workersOpen = isWorkerListExpanded(
+                workersExpanded[agent.id],
+                workers,
+                currentThreadId,
+              );
               return (
                 <li key={agent.id}>
                   <ContextMenu.Root>
@@ -258,6 +278,22 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       }}
                     />
                   </ContextMenu.Root>
+                  {workers.length > 0 && (
+                    <AgentWorkerList
+                      agentId={agent.id}
+                      agentName={agent.name}
+                      workers={workers}
+                      expanded={workersOpen}
+                      showAll={workersShowAll.has(agent.id)}
+                      currentThreadId={currentThreadId}
+                      onToggle={() =>
+                        setWorkersExpanded((prev) => ({ ...prev, [agent.id]: !workersOpen }))
+                      }
+                      onShowAll={() => setWorkersShowAll((prev) => new Set(prev).add(agent.id))}
+                      onOpen={openWorker}
+                      onPrefetch={prefetchWorker}
+                    />
+                  )}
                 </li>
               );
             })}

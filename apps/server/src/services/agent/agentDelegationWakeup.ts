@@ -33,7 +33,8 @@ const REVIEW_LINE =
 export const DELEGATION_WAKEUP_PROMPT = [
   "Scuttle woke you: every worker you delegated has settled. The results you have not seen yet are in the Scuttle delta for this turn.",
   REVIEW_LINE,
-  "A worker marked canceled did not finish. If a server restart interrupted it, start a fresh one when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
+  "A worker marked canceled did not finish. If server restarts kept interrupting it, start a fresh one when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
+  "A worker marked needs_review said it was done, but Scuttle could not verify the work; its summary starts with why. Check that work before you rely on it.",
   "If the work needs fixes, a follow-up, or verification, start a fresh worker with the right role and end your turn; Scuttle wakes you again when it settles. Use scuttle_task_message only when the old worker holds uncommitted worktree state or a live process.",
   "Otherwise give the user a concise final update.",
 ].join("\n");
@@ -214,6 +215,12 @@ export const makeDelegationWakeup = (deps: {
     awaitsWorkers: (threadId: ThreadId): boolean =>
       hasActiveDelegations(db, threadId) || hasNews(threadId),
     delegationLeftActive: schedule,
+    /** The user stopped this thread, so the workers it stopped with it must not wake it. */
+    silence: (threadId: ThreadId) => {
+      cancelTimer(threadId);
+      deferred.delete(threadId);
+      forget(threadId);
+    },
     wakeOwedCoordinators: () => listOwedWakeups(db).forEach(startTimer),
     parentTurnSettled: (turn: ThreadTurn) => {
       const { threadId, status } = turn;

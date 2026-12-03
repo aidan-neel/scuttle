@@ -57,6 +57,7 @@ const probeCodex: ProbeableAdapter["probe"] = (config, options) =>
       env: built.runtime.env,
       replaceEnv: true,
     });
+
     try {
       await rpc.request("initialize", CODEX_INITIALIZE_PARAMS, 7_000);
       rpc.notify("initialized");
@@ -199,7 +200,6 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
   let latestCommentary: string | undefined;
   let streamedThinking = false;
   let latestUsage: TurnUsage | undefined;
-  let turnEnded = false;
 
   const emitThinking = (text: string) => {
     streamedThinking = true;
@@ -296,7 +296,6 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
         return;
       }
       case "turn/completed": {
-        turnEnded = true;
         const turn = isObject(params.turn) ? params.turn : undefined;
         if (asString(turn?.status) !== "failed") {
           resolveDone();
@@ -330,7 +329,6 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
   });
 
   const onAbort = () => {
-    turnEnded = true;
     if (providerThreadId && activeTurnId) {
       void rpc
         .request("turn/interrupt", { threadId: providerThreadId, turnId: activeTurnId }, 3_000)
@@ -358,20 +356,6 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
     });
     activeTurnId = turnIdOf(turnStarted) ?? activeTurnId;
 
-    input.registerSteer?.(async (payload) => {
-      if (turnEnded || input.signal.aborted || !providerThreadId || !activeTurnId) return false;
-      try {
-        await rpc.request("turn/steer", {
-          threadId: providerThreadId,
-          expectedTurnId: activeTurnId,
-          input: buildCodexTurnInput(payload.prompt, payload.attachments),
-        });
-        return true;
-      } catch {
-        return false;
-      }
-    });
-
     await Promise.race([
       turnDone,
       rpc.exited.then((code) => {
@@ -381,7 +365,6 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       }),
     ]);
   } finally {
-    turnEnded = true;
     input.signal.removeEventListener("abort", onAbort);
     rpc.kill();
   }

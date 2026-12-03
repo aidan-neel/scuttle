@@ -230,6 +230,8 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           },
           message: (delegationId, message) =>
             run(agentSvc.messageDelegation(Ids.AgentDelegationId.make(delegationId), message)),
+          steer: (delegationId, message) =>
+            run(agentSvc.steerDelegation(Ids.AgentDelegationId.make(delegationId), message)),
           answer: (delegationId, answer) =>
             run(
               agentSvc.answerDelegationQuestion(

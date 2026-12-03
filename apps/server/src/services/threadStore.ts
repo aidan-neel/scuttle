@@ -13,6 +13,7 @@ import {
   parseThreadStatus,
   parseTurnUsage,
 } from "./rowDecoders.ts";
+import { priceRunningTurns } from "./turnCost.ts";
 
 export {
   hasCompletedTurnInEpoch,
@@ -176,6 +177,7 @@ export const recoverInterruptedThreads = (db: Database): void => {
   const now = new Date().toISOString();
   db.transaction(() => {
     if (hasRunningTurns) {
+      priceRunningTurns(db);
       db.query(
         `UPDATE turns
          SET status = 'interrupted', completed_at = COALESCE(completed_at, ?), error = COALESCE(error, 'Server restarted while running')

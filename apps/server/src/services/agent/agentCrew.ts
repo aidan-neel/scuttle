@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
-import type { AgentDelegation } from "@scuttle/contracts";
+import { type AgentDelegation, isActiveDelegationStatus } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import { readThreadById } from "../threadStore.ts";
 import {
@@ -14,7 +14,7 @@ export const MAX_DELEGATION_DEPTH = 3;
 const CREW_SCAN_LIMIT = 200;
 
 export const isActiveDelegation = (d: AgentDelegation): boolean =>
-  d.status === "running" || d.status === "waiting_parent";
+  isActiveDelegationStatus(d.status);
 
 const crewAncestry = (db: Database, threadId: ThreadId) => {
   const seen = new Set<string>([threadId]);

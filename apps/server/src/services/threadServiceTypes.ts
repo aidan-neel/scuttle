@@ -113,6 +113,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     queuedId: string,
   ) => Effect.Effect<SendTurnResult, ThreadServiceError>;
+  readonly steerRun: (
+    threadId: ThreadId,
+    input: { readonly prompt: string; readonly origin: TurnOrigin },
+  ) => Effect.Effect<ThreadTurn, ThreadServiceError>;
   readonly listVisualizations: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadVisualization>, ThreadServiceError>;

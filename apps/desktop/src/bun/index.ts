@@ -2,7 +2,15 @@ import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
-import { BrowserWindow, BuildConfig, GlobalShortcut, Updater, Utils } from "electrobun/bun";
+import Electrobun, {
+  ApplicationMenu,
+  BrowserWindow,
+  BuildConfig,
+  GlobalShortcut,
+  Updater,
+  Utils,
+} from "electrobun/bun";
+import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
@@ -113,6 +121,11 @@ const appIdentity =
       : { appUserModelId: "dev.scuttle.app", displayName: "Scuttle" };
 
 initDesktopAppIdentity(appIdentity);
+installApplicationMenu({
+  platform: process.platform,
+  appName: appIdentity.displayName,
+  setApplicationMenu: ApplicationMenu.setApplicationMenu,
+});
 
 const webDistDir = isDevServer ? undefined : resolveBundledWebDistDir();
 const skillsRoot = isDevServer ? undefined : resolveBundledSkillsRoot();
@@ -269,16 +282,23 @@ attachWindowControls(mainWindow, {
   runtime: runtimeController,
 });
 
-const shutdown = async () => {
-  voiceHotkey.dispose();
-  voiceHud.dispose();
-  desktopUpdater.dispose();
-  if (runtimeController !== undefined) {
-    await runtimeController.stop();
-  }
-  process.exit(0);
+let cleanupPromise: Promise<void> | null = null;
+const cleanUp = (): Promise<void> => {
+  cleanupPromise ??= (async () => {
+    voiceHotkey.dispose();
+    voiceHud.dispose();
+    desktopUpdater.dispose();
+    if (runtimeController !== undefined) {
+      await runtimeController.stop();
+    }
+  })();
+  return cleanupPromise;
 };
 
+Electrobun.events.on("before-quit", () => {
+  void cleanUp();
+});
+
 mainWindow.on("close", () => {
-  void shutdown();
+  void cleanUp().then(() => process.exit(0));
 });

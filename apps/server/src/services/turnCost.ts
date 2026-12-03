@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
-import type { ActivityItem, TurnUsage } from "@scuttle/contracts";
+import { type ActivityItem, TurnUsage } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { ModelCost } from "../providers/types.ts";
+import { parseTurnUsage } from "./rowDecoders.ts";
+import { estimateCostUsd } from "./usage/pricing.ts";
 
 const ModelCostSchema = Schema.Struct({
   model: Schema.String,
@@ -20,10 +22,19 @@ const TurnCostDetail = Schema.Struct({
 });
 type TurnCostDetail = typeof TurnCostDetail.Type;
 
+const StoredTurnCostDetail = Schema.Struct({
+  ...TurnCostDetail.fields,
+  turnTotals: Schema.optionalKey(TurnUsage),
+});
+
 const decodeModelCosts = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(ModelCostSchema)),
 );
 const decodeDetail = Schema.decodeUnknownOption(Schema.fromJsonString(TurnCostDetail));
+const decodeStoredDetail = Schema.decodeUnknownOption(Schema.fromJsonString(StoredTurnCostDetail));
+const decodeModel = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ model: Schema.String })),
+);
 
 export const roundUsd = (usd: number): number => Math.round(usd * 1e6) / 1e6;
 
@@ -101,13 +112,19 @@ export const readTurnCostDetail = (db: Database, turnId: string): TurnCostDetail
   return Option.getOrUndefined(decodeDetail(row?.cost_detail_json));
 };
 
-const writeDetail = (db: Database, turnId: TurnId, detail: TurnCostDetail): void => {
+const writeDetail = (
+  db: Database,
+  turnId: TurnId,
+  detail: typeof StoredTurnCostDetail.Type,
+): void => {
   if (Object.keys(detail).length === 0) return;
-  db.query("UPDATE turns SET cost_detail_json = ? WHERE id = ?").run(
-    JSON.stringify(detail),
-    turnId,
-  );
+  db.query(
+    "UPDATE turns SET cost_detail_json = json_patch(COALESCE(cost_detail_json, '{}'), ?) WHERE id = ?",
+  ).run(JSON.stringify(detail), turnId);
 };
+
+export const recordTurnTotals = (db: Database, turnId: TurnId, turnTotals: TurnUsage): void =>
+  writeDetail(db, turnId, { turnTotals });
 
 // Claude's mid-run reports omit the window, which only arrives with the final result.
 export const carryContextWindow = (next: TurnUsage, previous: TurnUsage | undefined): TurnUsage =>
@@ -169,4 +186,71 @@ export const recordHarnessResult = (
       : {}),
   });
   return roundUsd(Math.max(0, result.sessionCostUsd - priorUsd));
+};
+
+// Moving the session baseline past the estimate keeps a later cumulative report from billing it again.
+export const recordEstimatedCost = (
+  db: Database,
+  threadId: string,
+  estimate: {
+    readonly model: string;
+    readonly usage: TurnUsage | undefined;
+    readonly providerSessionId: string | undefined;
+  },
+): number | undefined => {
+  if (estimate.usage === undefined) return undefined;
+  const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens } = estimate.usage;
+  const costUsd = roundUsd(
+    estimateCostUsd(estimate.model, {
+      inputTokens,
+      outputTokens,
+      cacheReadTokens: cacheReadTokens ?? 0,
+      cacheWriteTokens: cacheCreationTokens ?? 0,
+    }),
+  );
+  if (costUsd <= 0) return undefined;
+  if (estimate.providerSessionId !== undefined) {
+    db.query(
+      `UPDATE threads SET
+         cost_session_usd = CASE WHEN cost_session_id IS ?1 THEN COALESCE(cost_session_usd, 0) + ?2 ELSE ?2 END,
+         cost_session_models = CASE WHEN cost_session_id IS ?1 THEN cost_session_models ELSE '[]' END,
+         cost_session_id = ?1
+       WHERE id = ?3`,
+    ).run(estimate.providerSessionId, costUsd, threadId);
+  }
+  return costUsd;
+};
+
+export const priceRunningTurns = (db: Database): void => {
+  const running = db
+    .query<
+      {
+        readonly id: string;
+        readonly thread_id: string;
+        readonly usage_json: string | null;
+        readonly cost_detail_json: string | null;
+        readonly model_selection_json: string;
+        readonly provider_session_id: string | null;
+      },
+      []
+    >(
+      `SELECT t.id, t.thread_id, t.usage_json, t.cost_detail_json, t.model_selection_json, th.provider_session_id
+       FROM turns t JOIN threads th ON th.id = t.thread_id
+       WHERE t.status = 'running' AND t.cost_usd = 0`,
+    )
+    .all();
+  for (const turn of running) {
+    const model = Option.getOrUndefined(decodeModel(turn.model_selection_json))?.model;
+    if (model === undefined) continue;
+    const costUsd = recordEstimatedCost(db, turn.thread_id, {
+      model,
+      usage:
+        Option.getOrUndefined(decodeStoredDetail(turn.cost_detail_json))?.turnTotals ??
+        parseTurnUsage(turn.usage_json),
+      providerSessionId: turn.provider_session_id ?? undefined,
+    });
+    if (costUsd !== undefined) {
+      db.query("UPDATE turns SET cost_usd = ? WHERE id = ?").run(costUsd, turn.id);
+    }
+  }
 };

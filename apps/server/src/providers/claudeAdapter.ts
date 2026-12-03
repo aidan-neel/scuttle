@@ -19,7 +19,6 @@ import {
 import { makeClaudeCompactionTracker } from "./claudeCompaction.ts";
 import { buildClaudeTurnEnv } from "./claudeEnv.ts";
 import {
-  buildClaudeSteerMessage,
   buildClaudeUserContent,
   hasClaudeAuthHints,
   writeClaudeMcpConfigFile,
@@ -115,7 +114,6 @@ const makeClaudeStdin = (sink: Bun.FileSink) => {
 
   return {
     pendingApprovals,
-    isOpen: () => !closed && !turnEnded,
     write: (payload: unknown): boolean => {
       if (closed || turnEnded) return false;
       try {
@@ -179,14 +177,6 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
     } else {
       input.signal.addEventListener("abort", onAbort, { once: true });
       stdin.write({ type: "user", message: { role: "user", content: initialContent } });
-      input.registerSteer?.(async (payload) => {
-        if (!stdin.isOpen() || input.signal.aborted) return false;
-        try {
-          return stdin.write(buildClaudeSteerMessage(payload.prompt, payload.attachments));
-        } catch {
-          return false;
-        }
-      });
     }
 
     let providerSessionId = input.providerSessionId;
@@ -269,7 +259,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         if (call) {
           lastCallUsage = call;
           turnTotals = addTurnUsage(turnTotals, call);
-          input.emit({ kind: "usage", usage: call });
+          input.emit({ kind: "usage", usage: call, turnTotals });
         }
       }
     };

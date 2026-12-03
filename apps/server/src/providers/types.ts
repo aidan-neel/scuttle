@@ -26,13 +26,6 @@ export interface ResolvedAttachment {
   readonly bytes: Uint8Array;
 }
 
-interface SteerPayload {
-  readonly prompt: string;
-  readonly attachments?: ReadonlyArray<ResolvedAttachment>;
-}
-
-export type SteerHandler = (payload: SteerPayload) => Promise<boolean>;
-
 export const MAX_IMAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -99,7 +92,11 @@ export type HarnessEvent =
       readonly questions?: ReadonlyArray<UserInputQuestion>;
       readonly resolve: (decision: ApprovalDecision) => void;
     }
-  | { readonly kind: "usage"; readonly usage: TurnUsage };
+  | {
+      readonly kind: "usage";
+      readonly usage: TurnUsage;
+      readonly turnTotals?: TurnUsage;
+    };
 
 export interface ApprovalDecision {
   readonly optionId: string;
@@ -122,7 +119,6 @@ export interface HarnessTurnInput {
   readonly providerSessionId?: string | undefined;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment> | undefined;
   readonly extraEnv?: Readonly<Record<string, string>> | undefined;
-  readonly registerSteer?: (handler: SteerHandler) => void;
   readonly mcpServer?:
     | {
         readonly url: string;

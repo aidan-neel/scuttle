@@ -44,7 +44,6 @@ import {
   buildAcpPromptBlocks,
   filterImageAttachments,
   type HarnessTurnInput,
-  type SteerHandler,
 } from "./types.ts";
 import { parseAcpCostUsd, parseAcpUsage } from "./usageParsing.ts";
 
@@ -60,7 +59,6 @@ const ACP_BASE_ARGS: Record<AcpProviderKind, ReadonlyArray<string>> = {
 };
 
 const ACP_PROMPT_TIMEOUT_MS = 30 * 60 * 1000;
-const STEER_ACCEPT_WINDOW_MS = 150;
 
 const resolveAcpSpec = (kind: AcpProviderKind, config: ProviderConfig) =>
   kind === "acp-registry"
@@ -237,51 +235,6 @@ const applyAcpModelAndEffort = async (
   }
 };
 
-/** Each steer is its own session/prompt call; the turn waits for all of them to settle. */
-const makeAcpSteerQueue = (
-  rpc: StdioJsonRpcProcess,
-  sessionId: string,
-  supportsImages: boolean,
-) => {
-  const pending = new Set<Promise<unknown>>();
-
-  const send: SteerHandler = async (payload) => {
-    const attachments = filterImageAttachments(payload.attachments);
-    const request = rpc.request(
-      "session/prompt",
-      { sessionId, prompt: buildAcpPromptBlocks(payload.prompt, attachments, supportsImages) },
-      ACP_PROMPT_TIMEOUT_MS,
-    );
-    const tracked = request
-      .catch(() => undefined)
-      .finally(() => {
-        pending.delete(tracked);
-      });
-    pending.add(tracked);
-
-    const early = await Promise.race([
-      request.then(() => "ok" as const).catch(() => "err" as const),
-      new Promise<"pending">((resolve) =>
-        setTimeout(() => resolve("pending"), STEER_ACCEPT_WINDOW_MS),
-      ),
-    ]);
-    return early !== "err";
-  };
-
-  const drain = async (promptResult: unknown, aborted: () => boolean) => {
-    let latest = promptResult;
-    while (pending.size > 0 && !aborted()) {
-      const settled = await Promise.allSettled(Array.from(pending));
-      for (const item of settled) {
-        if (item.status === "fulfilled" && item.value !== undefined) latest = item.value;
-      }
-    }
-    return latest;
-  };
-
-  return { send, drain };
-};
-
 /** The prompt result's usage wins, but only session updates carry the context window. */
 const finalAcpUsage = (promptUsage: TurnUsage | undefined, streamedUsage: TurnUsage | undefined) =>
   promptUsage?.contextWindowTokens === undefined &&
@@ -354,7 +307,6 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     const firstToken = startFirstTokenClock();
     let activeSessionId = input.providerSessionId;
     let latestUsage: TurnUsage | undefined;
-    let turnEnded = false;
     const onNotification = makeAcpNotificationHandler(
       agentId,
       input,
@@ -378,7 +330,6 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     });
 
     const onAbort = () => {
-      turnEnded = true;
       if (activeSessionId) rpc.notify("session/cancel", { sessionId: activeSessionId });
       rpc.kill();
     };
@@ -403,28 +354,17 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       activeSessionId = sessionId;
       await applyAcpModelAndEffort(rpc, agentId, input, sessionId, sessionResult);
 
-      const steers = makeAcpSteerQueue(rpc, sessionId, supportsImages);
-      input.registerSteer?.(async (payload) => {
-        if (turnEnded || input.signal.aborted || !sessionId) return false;
-        return await steers.send(payload);
-      });
-
       const attachments = filterImageAttachments(input.resolvedAttachments);
-      const promptResult = await steers.drain(
-        await rpc.request(
-          "session/prompt",
-          { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
-          ACP_PROMPT_TIMEOUT_MS,
-        ),
-        () => input.signal.aborted,
+      const promptResult = await rpc.request(
+        "session/prompt",
+        { sessionId, prompt: buildAcpPromptBlocks(turnPrompt, attachments, supportsImages) },
+        ACP_PROMPT_TIMEOUT_MS,
       );
-      turnEnded = true;
 
       const costUsd = parseAcpCostUsd(promptResult);
       const promptUsage = isObject(promptResult) ? parseAcpUsage(promptResult) : undefined;
       const usage = finalAcpUsage(promptUsage, latestUsage);
       if (promptUsage && usage) input.emit({ kind: "usage", usage });
-
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
         ...(input.signal.aborted ? { interrupted: true } : {}),
@@ -432,7 +372,6 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
         ...firstToken.result(),
       };
     } finally {
-      turnEnded = true;
       input.signal.removeEventListener("abort", onAbort);
       rpc.kill();
     }

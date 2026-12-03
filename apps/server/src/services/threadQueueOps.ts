@@ -4,6 +4,7 @@ import type {
   ProviderConfig,
   SendTurnResult,
   Thread,
+  TurnOrigin,
 } from "@scuttle/contracts";
 import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -15,6 +16,7 @@ import {
   type QueueDrainOutcome,
   startingTurn,
   type StartSteeringTurn,
+  supersedeActiveRun,
   turnStartError,
 } from "./threadQueueDispatch.ts";
 import { listQueuedTurnsByThread, readQueuedTurnById } from "./threadQueueStore.ts";
@@ -107,5 +109,20 @@ export const makeThreadQueueOps = (deps: {
     }
   });
 
-  return { listQueuedTurns, editQueuedTurn, cancelQueuedTurn, promoteQueuedTurn };
+  const steerRun = Effect.fn("ThreadService.steerRun")(function* (
+    threadId: ThreadId,
+    input: { readonly prompt: string; readonly origin: TurnOrigin },
+  ) {
+    const thread = yield* requireThread(threadId);
+    if (!activeRuns.has(threadId))
+      return yield* new ThreadServiceError({ detail: "This thread has no running turn to steer." });
+    const providerConfig = yield* deps.requireEnabledProvider(thread.modelSelection.providerId);
+    return yield* startingTurn(() =>
+      deps.steeringTurnStarter(thread, providerConfig)(input, () =>
+        supersedeActiveRun(activeRuns, pendingApprovals, threadId),
+      ),
+    );
+  });
+
+  return { listQueuedTurns, editQueuedTurn, cancelQueuedTurn, promoteQueuedTurn, steerRun };
 };

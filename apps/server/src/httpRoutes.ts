@@ -396,14 +396,6 @@ export const handleApiRequest = (
       );
     }
 
-    const threadInterrupt = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/interrupt$/);
-    if (method === "POST" && threadInterrupt !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respondEmpty(
-        threadService.interrupt(ThreadId.make(threadInterrupt[0]!)),
-      );
-    }
-
     const threadSettle = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/settle$/);
     if (method === "POST" && threadSettle !== null) {
       const threadService = yield* ThreadService.ThreadService;

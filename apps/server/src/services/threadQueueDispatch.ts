@@ -53,7 +53,7 @@ export type StartSteeringTurn = (
 const sameProviderModel = (a: ModelSelection, b: ModelSelection): boolean =>
   a.providerId === b.providerId && a.model === b.model;
 
-const supersedeActiveRun = (
+export const supersedeActiveRun = (
   activeRuns: ReadonlyMap<string, ActiveRun>,
   pendingApprovals: Map<string, PendingApprovalResolver>,
   threadId: ThreadId,

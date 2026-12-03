@@ -1,4 +1,5 @@
 export * from "./agent.ts";
+export * from "./agentIssue.ts";
 export * from "./astack.ts";
 export * from "./design.ts";
 export * from "./desktop.ts";

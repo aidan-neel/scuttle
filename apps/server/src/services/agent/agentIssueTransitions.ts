@@ -1,10 +1,11 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
-import type {
-  AgentDelegation,
-  AgentIssue,
-  AgentIssueActivity,
-  AgentIssueState,
+import {
+  type AgentDelegation,
+  type AgentIssue,
+  type AgentIssueActivity,
+  type AgentIssueState,
+  isActiveDelegationStatus,
 } from "@scuttle/contracts";
 import { AgentIssueActivityId } from "@scuttle/shared/ids";
 import type * as EventBus from "../EventBus.ts";
@@ -76,12 +77,13 @@ export const advanceLinkedIssue = (
     settled.issueId && settled.agentId ? readIssueById(db, settled.agentId, settled.issueId) : null;
   if (!issue) return;
   const others = listOtherIssueWorkers(db, issue.id, settled.id);
+  const finished = (status: string) => status === "completed" || status === "needs_review";
   const someWorkerCompleted =
-    settled.status === "completed" ||
-    others.some((o) => o.status === "completed" && (o.completedAt ?? "") >= settled.createdAt);
+    finished(settled.status) ||
+    others.some((o) => finished(o.status) && (o.completedAt ?? "") >= settled.createdAt);
   const isWorkable =
     issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress";
-  const allSettled = !others.some((o) => o.status === "running" || o.status === "waiting_parent");
+  const allSettled = !others.some((o) => isActiveDelegationStatus(o.status));
   const next: AgentIssue = {
     ...issue,
     state: isWorkable && someWorkerCompleted && allSettled ? "in_review" : issue.state,

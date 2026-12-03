@@ -7,6 +7,16 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 export const ensureDelegationColumns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
   ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  ensureColumn(db, "agent_delegations", "max_turns", "INTEGER");
+  ensureColumn(db, "agent_delegations", "max_cost_usd", "REAL");
+  const activeIndex = db
+    .query<{ readonly sql: string | null }, []>(
+      "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_agent_delegations_active'",
+    )
+    .get();
+  if (activeIndex?.sql && !activeIndex.sql.includes("'queued'"))
+    db.run(`DROP INDEX idx_agent_delegations_active;
+      CREATE INDEX idx_agent_delegations_active ON agent_delegations(agent_id, status) WHERE status IN ('queued', 'running', 'waiting_parent');`);
   db.run(
     "CREATE INDEX IF NOT EXISTS idx_agent_delegations_batch ON agent_delegations(batch_id) WHERE batch_id IS NOT NULL",
   );

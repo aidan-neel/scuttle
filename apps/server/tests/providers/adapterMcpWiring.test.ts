@@ -6,48 +6,17 @@ import { DEFAULT_ACP_STDIO_BRIDGE_PATH } from "../../src/providers/acpMcp.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import { StdioJsonRpcProcess } from "../../src/providers/stdioJsonRpc.ts";
-import type {
-  HarnessAdapter,
-  HarnessEvent,
-  HarnessTurnInput,
-  SteerHandler,
-} from "../../src/providers/types.ts";
 import { startScuttleServer } from "../../src/server.ts";
 import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
-import { waitUntil } from "../support/wait.ts";
 
 const temp = useTempDirs();
 
-/** Starts a turn on `adapter` that records its events and the steer handler it registers. */
-const startSteerableTurn = (
-  adapter: HarnessAdapter,
-  input: Pick<HarnessTurnInput, "config" | "cwd" | "prompt" | "model">,
-  token: string,
-  threadId: string,
-) => {
-  const turn: { steer: SteerHandler | undefined; readonly events: HarnessEvent[] } = {
-    steer: undefined,
-    events: [],
-  };
-  const result = adapter.runTurn({
-    ...input,
-    runtimeMode: "auto",
-    interactionMode: "default",
-    mcpServer: {
-      url: "http://127.0.0.1:4310/mcp",
-      authorizationHeader: `Bearer ${token}`,
-      threadId,
-    },
-    registerSteer: (handler) => {
-      turn.steer = handler;
-    },
-    signal: new AbortController().signal,
-    emit: (event) => turn.events.push(event),
-  });
-  return Object.assign(turn, { result });
-};
-
+const mcpFor = (tok: string, threadId: string) => ({
+  url: "http://127.0.0.1:4310/mcp",
+  authorizationHeader: `Bearer ${tok}`,
+  threadId,
+});
 describe("StdioJsonRpcProcess env stripping", () => {
   it("does not leak stripped process.env keys when replaceEnv is true", async () => {
     const dir = temp.make("scuttle-rpc-env-");
@@ -109,11 +78,10 @@ rl.on("line", (line) => {
   });
 });
 
-describe("claudeAdapter steer + MCP injection", () => {
-  it("passes --mcp-config, emits firstTokenMs, writes NDJSON steer, and returns false after end", async () => {
-    const dir = temp.make("scuttle-claude-steer-");
+describe("claudeAdapter MCP wiring", () => {
+  it("passes --mcp-config, emits firstTokenMs, and removes the config file after the turn", async () => {
+    const dir = temp.make("scuttle-claude-mcp-");
     const capturePath = NodePath.join(dir, "captured.json");
-    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
     const script = writeFakeScript(
       dir,
@@ -123,57 +91,31 @@ const rl = (await import("node:readline")).createInterface({ input: process.stdi
 const mcpIdx = process.argv.indexOf("--mcp-config");
 const mcpArg = mcpIdx >= 0 ? process.argv[mcpIdx + 1] : null;
 const mcpFileContents = mcpArg && NodeFS.existsSync(mcpArg) ? NodeFS.readFileSync(mcpArg, "utf8") : null;
-const captured = { argv: process.argv.slice(2), mcpFileContents, messages: [] };
 rl.on("line", (line) => {
   if (!line.trim()) return;
-  const msg = JSON.parse(line);
-  captured.messages.push(msg);
-  if (captured.messages.length === 1) {
-    process.stdout.write(JSON.stringify({ type: "stream_event", session_id: "claude-sess-1", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Working..." } } }) + "\\n");
-  } else if (captured.messages.length === 2) {
-    NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(captured));
-    process.stdout.write(JSON.stringify({ type: "result", session_id: "claude-sess-1", is_error: false, result: "Steered done." }) + "\\n");
-  }
+  NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ argv: process.argv.slice(2), mcpFileContents }));
+  process.stdout.write(JSON.stringify({ type: "stream_event", session_id: "claude-sess-1", event: { type: "content_block_delta", delta: { type: "text_delta", text: "Working..." } } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "result", session_id: "claude-sess-1", is_error: false, result: "Done." }) + "\\n");
 });`,
     );
 
-    const turn = startSteerableTurn(
-      claudeAdapter,
-      {
-        config: fakeProviderConfig("claude", "claude", script),
-        cwd: dir,
-        prompt: "Initial prompt",
-        model: "claude-sonnet-5-5",
-      },
-      "tok-claude",
-      "th-1",
-    );
+    const result = await claudeAdapter.runTurn({
+      config: fakeProviderConfig("claude", "claude", script),
+      cwd: dir,
+      prompt: "Initial prompt",
+      model: "claude-sonnet-5-5",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      mcpServer: mcpFor("tok-claude", "th-1"),
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
 
-    await waitUntil(() => turn.events.some((e) => e.kind === "assistant.delta"));
-    expect(
-      await turn.steer!({
-        prompt: "Focus on tests",
-        attachments: [
-          {
-            id: "att-1",
-            name: "shot.png",
-            mimeType: "image/png",
-            path: "/tmp/shot.png",
-            bytes: pngBytes,
-          },
-        ],
-      }),
-    ).toBe(true);
-
-    const result = await turn.result;
-    expect(result.finalText).toBe("Steered done.");
+    expect(result.finalText).toBe("Done.");
     expect(result.firstTokenMs).toBeGreaterThanOrEqual(0);
-    expect(await turn.steer!({ prompt: "Too late" })).toBe(false);
-
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       argv: string[];
       mcpFileContents: string | null;
-      messages: Array<Record<string, unknown>>;
     };
     const mcpPath = captured.argv[captured.argv.indexOf("--mcp-config") + 1]!;
     expect(mcpPath.endsWith(".json")).toBe(true);
@@ -183,28 +125,12 @@ rl.on("line", (line) => {
       url: "http://127.0.0.1:4310/mcp",
       headers: { Authorization: "Bearer tok-claude" },
     });
-    expect(captured.messages[1]?.priority).toBe("next");
-    expect(typeof captured.messages[1]?.uuid).toBe("string");
-    expect(captured.messages[1]?.message).toEqual({
-      role: "user",
-      content: [
-        {
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: "image/png",
-            data: Buffer.from(pngBytes).toString("base64"),
-          },
-        },
-        { type: "text", text: "Focus on tests" },
-      ],
-    });
   });
 });
 
-describe("codexAdapter steer + MCP injection", () => {
-  it("passes mcp_servers.scuttle config, calls turn/steer with nativeTurnId, and emits firstTokenMs", async () => {
-    const dir = temp.make("scuttle-codex-steer-");
+describe("codexAdapter MCP wiring", () => {
+  it("passes mcp_servers.scuttle config and emits firstTokenMs", async () => {
+    const dir = temp.make("scuttle-codex-mcp-");
     const capturePath = NodePath.join(dir, "captured.json");
 
     const script = writeFakeScript(
@@ -212,7 +138,7 @@ describe("codexAdapter steer + MCP injection", () => {
       "fake-codex.ts",
       `import * as NodeFS from "node:fs";
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
-const captured = { threadStart: null, turnSteer: null };
+const captured = { threadStart: null };
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -223,42 +149,31 @@ rl.on("line", (line) => {
   } else if (msg.method === "turn/start") {
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: "codex-turn-1" } } }) + "\\n");
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "item/agentMessage/delta", params: { delta: "Thinking..." } }) + "\\n");
-  } else if (msg.method === "turn/steer") {
-    captured.turnSteer = msg.params;
     NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(captured));
-    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: {} }) + "\\n");
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "item/completed", params: { item: { id: "m1", type: "agentMessage", text: "Codex done." } } }) + "\\n");
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "turn/completed", params: { turn: { id: "codex-turn-1", status: "completed" } } }) + "\\n");
   }
 });`,
     );
 
-    const turn = startSteerableTurn(
-      codexAdapter,
-      {
-        config: fakeProviderConfig("codex", "codex", script),
-        cwd: dir,
-        prompt: "Initial codex prompt",
-        model: "gpt-6.1-sol",
-      },
-      "tok-codex",
-      "th-codex",
-    );
+    const result = await codexAdapter.runTurn({
+      config: fakeProviderConfig("codex", "codex", script),
+      cwd: dir,
+      prompt: "Initial codex prompt",
+      model: "gpt-6.1-sol",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      mcpServer: mcpFor("tok-codex", "th-codex"),
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
 
-    await waitUntil(
-      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "assistant.delta"),
-    );
-    expect(await turn.steer!({ prompt: "Switch target" })).toBe(true);
-
-    const result = await turn.result;
     expect(result.finalText).toBe("Codex done.");
     expect(result.providerSessionId).toBe("codex-th-1");
     expect(result.firstTokenMs).toBeGreaterThanOrEqual(0);
-    expect(await turn.steer!({ prompt: "After end" })).toBe(false);
 
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       threadStart: Record<string, unknown>;
-      turnSteer: Record<string, unknown>;
     };
     expect(captured.threadStart.config).toEqual({
       "mcp_servers.scuttle": {
@@ -267,23 +182,17 @@ rl.on("line", (line) => {
         tool_timeout_sec: 3900,
       },
     });
-    expect(captured.turnSteer).toEqual({
-      threadId: "codex-th-1",
-      expectedTurnId: "codex-turn-1",
-      input: [{ type: "text", text: "Switch target" }],
-    });
   });
 });
 
-describe("acpAdapter HTTP vs stdio bridge MCP + steer", () => {
+describe("acpAdapter HTTP vs stdio bridge MCP", () => {
   const makeFakeAcpScript = (dir: string, name: string, httpCap: boolean, capturePath: string) =>
     writeFakeScript(
       dir,
       name,
       `import * as NodeFS from "node:fs";
 const rl = (await import("node:readline")).createInterface({ input: process.stdin });
-const captured = { sessionNew: null, prompts: [] };
-let mainPromptId = null;
+const captured = { sessionNew: null };
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
@@ -293,40 +202,30 @@ rl.on("line", (line) => {
     captured.sessionNew = msg.params;
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { sessionId: "acp-sess-1" } }) + "\\n");
   } else if (msg.method === "session/prompt") {
-    captured.prompts.push(msg.params);
-    if (captured.prompts.length === 1) {
-      mainPromptId = msg.id;
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "acp-sess-1", update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Reading..." } } } }) + "\\n");
-    } else {
-      NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(captured));
-      process.stdout.write(JSON.stringify(${httpCap ? '{ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } }' : '{ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: "Busy" } }'}) + "\\n");
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: mainPromptId, result: { stopReason: "end_turn" } }) + "\\n");
-    }
+    NodeFS.writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify(captured));
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "acp-sess-1", update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Reading..." } } } }) + "\\n");
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } }) + "\\n");
   }
 });`,
     );
 
-  it("uses HTTP MCP when agentCapabilities.mcpCapabilities.http is true and steers via session/prompt", async () => {
+  it("uses HTTP MCP when agentCapabilities.mcpCapabilities.http is true", async () => {
     const dir = temp.make("scuttle-acp-http-");
     const capturePath = NodePath.join(dir, "acp-http.json");
     const script = makeFakeAcpScript(dir, "acp-http.ts", true, capturePath);
-    const turn = startSteerableTurn(
-      createAcpAdapter("opencode"),
-      {
-        config: fakeProviderConfig("opencode", "opencode", script),
-        cwd: dir,
-        prompt: "Main task",
-        model: "default",
-      },
-      "tok-acp-http",
-      "th-acp-1",
-    );
+    const turnPromise = createAcpAdapter("opencode").runTurn({
+      config: fakeProviderConfig("opencode", "opencode", script),
+      cwd: dir,
+      prompt: "Main task",
+      model: "default",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      mcpServer: mcpFor("tok-acp-http", "th-acp-1"),
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
 
-    await waitUntil(
-      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "thinking.delta"),
-    );
-    expect(await turn.steer!({ prompt: "Steer ACP" })).toBe(true);
-    expect((await turn.result).firstTokenMs).toBeGreaterThanOrEqual(0);
+    expect((await turnPromise).firstTokenMs).toBeGreaterThanOrEqual(0);
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       sessionNew: { mcpServers: Array<Record<string, unknown>> };
     };
@@ -340,27 +239,23 @@ rl.on("line", (line) => {
     ]);
   });
 
-  it("falls back to stdioBridge when http MCP capability is false and returns false when busy", async () => {
+  it("falls back to stdioBridge when http MCP capability is false", async () => {
     const dir = temp.make("scuttle-acp-stdio-");
     const capturePath = NodePath.join(dir, "acp-stdio.json");
     const script = makeFakeAcpScript(dir, "acp-stdio.ts", false, capturePath);
-    const turn = startSteerableTurn(
-      createAcpAdapter("acp-registry"),
-      {
-        config: fakeProviderConfig("acp-demo", "acp-registry", script, "demo"),
-        cwd: dir,
-        prompt: "Main task",
-        model: "default",
-      },
-      "tok-acp-stdio",
-      "th-acp-2",
-    );
+    const turnPromise = createAcpAdapter("acp-registry").runTurn({
+      config: fakeProviderConfig("acp-demo", "acp-registry", script, "demo"),
+      cwd: dir,
+      prompt: "Main task",
+      model: "default",
+      runtimeMode: "auto",
+      interactionMode: "default",
+      mcpServer: mcpFor("tok-acp-stdio", "th-acp-2"),
+      signal: new AbortController().signal,
+      emit: () => {},
+    });
 
-    await waitUntil(
-      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "thinking.delta"),
-    );
-    expect(await turn.steer!({ prompt: "Steer while busy" })).toBe(false);
-    await turn.result;
+    await turnPromise;
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       sessionNew: { mcpServers: Array<Record<string, unknown>> };
     };

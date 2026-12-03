@@ -17,6 +17,7 @@ import { handlePreviewApiRequest } from "../../src/previewRoutes.ts";
 import { CdpBrowserEngine } from "../../src/services/browser/CdpBrowserEngine.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as PreviewService from "../../src/services/PreviewService.ts";
+import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 
 const decodeTab = Schema.decodeUnknownSync(PreviewTab);
 const decodeSnapshot = Schema.decodeUnknownSync(PreviewSnapshot);
@@ -103,212 +104,225 @@ describe("PreviewService integration", () => {
     NodeFS.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("opens, snapshots, interacts, resizes, toggles dark mode, captures diagnostics & PNG, and closes cleanly", async () => {
-    const events: Array<ServerPushEvent> = [];
-    const screenshotPath = NodePath.join(tmpDir, "snap.png");
+  it(
+    "opens, snapshots, interacts, resizes, toggles dark mode, captures diagnostics & PNG, and closes cleanly",
+    async () => {
+      const events: Array<ServerPushEvent> = [];
+      const screenshotPath = NodePath.join(tmpDir, "snap.png");
 
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const bus = yield* EventBus.EventBus;
-        const preview = yield* PreviewService.PreviewService;
-        const unsubscribe = bus.subscribe((ev) => {
-          events.push(ev);
-        });
-
-        try {
-          const threadId = ThreadId.make("thread-preview-1");
-          const opened = yield* preview.openTab({ threadId, port, path: "/app" });
-          expect(opened.url).toBe(`http://127.0.0.1:${port}/app`);
-          expect(opened.title).toBe("Preview Test Page");
-          expect(opened.width).toBe(1440);
-          expect(opened.height).toBe(900);
-          expect(opened.colorScheme).toBe("system");
-
-          const snap1 = yield* preview.snapshot(opened.id);
-          expect(snap1.text).toContain("Scuttle Preview Fixture");
-          const nameNode = snap1.elements.find((el) => el.name === "Name");
-          const greetNode = snap1.elements.find((el) => el.name === "Greet");
-          const errorNode = snap1.elements.find((el) => el.name === "Trigger Errors");
-          expect(nameNode).toBeDefined();
-          expect(greetNode).toBeDefined();
-          expect(errorNode).toBeDefined();
-
-          yield* preview.performAction(opened.id, {
-            kind: "fill",
-            locator: `aria-ref=${nameNode!.ref}`,
-            value: "Scuttle",
-          });
-          yield* preview.performAction(opened.id, {
-            kind: "click",
-            locator: `aria-ref=${greetNode!.ref}`,
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const bus = yield* EventBus.EventBus;
+          const preview = yield* PreviewService.PreviewService;
+          const unsubscribe = bus.subscribe((ev) => {
+            events.push(ev);
           });
 
-          const greeted = yield* preview.evaluate(opened.id, {
-            expression: "document.getElementById('greeting').textContent",
-          });
-          expect(greeted.value).toBe("Hello, Scuttle!");
+          try {
+            const threadId = ThreadId.make("thread-preview-1");
+            const opened = yield* preview.openTab({ threadId, port, path: "/app" });
+            expect(opened.url).toBe(`http://127.0.0.1:${port}/app`);
+            expect(opened.title).toBe("Preview Test Page");
+            expect(opened.width).toBe(1440);
+            expect(opened.height).toBe(900);
+            expect(opened.colorScheme).toBe("system");
 
-          const resized = yield* preview.resize(opened.id, { preset: "iphone-14-pro" });
-          expect(resized.width).toBe(393);
-          expect(resized.height).toBe(852);
-          expect(resized.mobile).toBe(true);
-          expect(resized.preset).toBe("iphone-14-pro");
+            const snap1 = yield* preview.snapshot(opened.id);
+            expect(snap1.text).toContain("Scuttle Preview Fixture");
+            const nameNode = snap1.elements.find((el) => el.name === "Name");
+            const greetNode = snap1.elements.find((el) => el.name === "Greet");
+            const errorNode = snap1.elements.find((el) => el.name === "Trigger Errors");
+            expect(nameNode).toBeDefined();
+            expect(greetNode).toBeDefined();
+            expect(errorNode).toBeDefined();
 
-          const darkTab = yield* preview.setAppearance(opened.id, { colorScheme: "dark" });
-          expect(darkTab.colorScheme).toBe("dark");
-          const isDarkMedia = yield* preview.evaluate(opened.id, {
-            expression: "window.matchMedia('(prefers-color-scheme: dark)').matches",
-          });
-          expect(isDarkMedia.value).toBe(true);
+            yield* preview.performAction(opened.id, {
+              kind: "fill",
+              locator: `aria-ref=${nameNode!.ref}`,
+              value: "Scuttle",
+            });
+            yield* preview.performAction(opened.id, {
+              kind: "click",
+              locator: `aria-ref=${greetNode!.ref}`,
+            });
 
-          yield* preview.performAction(opened.id, {
-            kind: "click",
-            locator: `aria-ref=${errorNode!.ref}`,
-          });
-          yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 250)));
+            const greeted = yield* preview.evaluate(opened.id, {
+              expression: "document.getElementById('greeting').textContent",
+            });
+            expect(greeted.value).toBe("Hello, Scuttle!");
 
-          const snap2 = yield* preview.snapshot(opened.id, {
-            includeImage: true,
-            savePath: screenshotPath,
-          });
-          expect(snap2.screenshotBase64).toBeDefined();
-          expect(snap2.screenshotBase64!.length).toBeGreaterThan(100);
-          expect(snap2.screenshotPath).toBe(screenshotPath);
-          expect(NodeFS.existsSync(screenshotPath)).toBe(true);
-          const pngBytes = yield* preview.captureScreenshot(opened.id);
-          expect(pngBytes.subarray(0, 4)).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+            const resized = yield* preview.resize(opened.id, { preset: "iphone-14-pro" });
+            expect(resized.width).toBe(393);
+            expect(resized.height).toBe(852);
+            expect(resized.mobile).toBe(true);
+            expect(resized.preset).toBe("iphone-14-pro");
 
-          expect(snap2.consoleErrors.some((e) => e.text.includes("Preview console boom"))).toBe(
-            true,
+            const darkTab = yield* preview.setAppearance(opened.id, { colorScheme: "dark" });
+            expect(darkTab.colorScheme).toBe("dark");
+            const isDarkMedia = yield* preview.evaluate(opened.id, {
+              expression: "window.matchMedia('(prefers-color-scheme: dark)').matches",
+            });
+            expect(isDarkMedia.value).toBe(true);
+
+            yield* preview.performAction(opened.id, {
+              kind: "click",
+              locator: `aria-ref=${errorNode!.ref}`,
+            });
+            yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 250)));
+
+            const snap2 = yield* preview.snapshot(opened.id, {
+              includeImage: true,
+              savePath: screenshotPath,
+            });
+            expect(snap2.screenshotBase64).toBeDefined();
+            expect(snap2.screenshotBase64!.length).toBeGreaterThan(100);
+            expect(snap2.screenshotPath).toBe(screenshotPath);
+            expect(NodeFS.existsSync(screenshotPath)).toBe(true);
+            const pngBytes = yield* preview.captureScreenshot(opened.id);
+            expect(pngBytes.subarray(0, 4)).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+
+            expect(snap2.consoleErrors.some((e) => e.text.includes("Preview console boom"))).toBe(
+              true,
+            );
+            expect(
+              snap2.networkErrors.some(
+                (e) => e.status === 404 && e.url.includes("/missing-endpoint"),
+              ),
+            ).toBe(true);
+
+            yield* preview.navigate(opened.id, { url: `127.0.0.1:${port}/second` });
+            const waited = yield* preview.waitFor(opened.id, {
+              selector: "#second-view",
+              text: "Arrived at second page",
+              urlIncludes: "/second",
+              timeoutMs: 5000,
+            });
+            expect(waited.title).toBe("Second Route");
+
+            yield* preview.closeTab(opened.id);
+            expect(yield* preview.listTabs(threadId)).toHaveLength(0);
+            expect(events.some((ev) => ev.kind === "preview.updated")).toBe(true);
+            expect(
+              events.some((ev) => ev.kind === "preview.closed" && ev.tabId === opened.id),
+            ).toBe(true);
+          } finally {
+            unsubscribe();
+          }
+        }).pipe(Effect.provide(previewLayer)),
+      );
+    },
+    CHROMIUM_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "handles HTTP preview routes and MCP preview tools",
+    async () => {
+      expect(PREVIEW_MCP_TOOLS.length).toBe(11);
+      expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_open");
+      expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_snapshot");
+
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const preview = yield* PreviewService.PreviewService;
+          const ctx: McpSessionContext = {
+            threadId: "thread-mcp-1",
+            projectId: "proj-1",
+            createdAt: Date.now(),
+            lastSeenAt: Date.now(),
+          };
+
+          const openRes = yield* handlePreviewApiRequest(
+            new Request("http://127.0.0.1/api/preview/tabs", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ threadId: "thread-http-1", port, path: "/app" }),
+            }),
+            new URL("http://127.0.0.1/api/preview/tabs"),
           );
-          expect(
-            snap2.networkErrors.some(
-              (e) => e.status === 404 && e.url.includes("/missing-endpoint"),
+          expect(openRes?.status).toBe(201);
+          const httpTab = decodeTab(yield* Effect.promise(() => openRes!.json()));
+          expect(httpTab.url).toBe(`http://127.0.0.1:${port}/app`);
+
+          const pngRes = yield* handlePreviewApiRequest(
+            new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/screenshot`, {
+              method: "GET",
+            }),
+            new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/screenshot`),
+          );
+          expect(pngRes?.status).toBe(200);
+          expect(pngRes?.headers.get("Content-Type")).toBe("image/png");
+          expect(pngRes?.headers.get("Cache-Control")).toBe("no-store");
+
+          const snapRes = yield* handlePreviewApiRequest(
+            new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/snapshot`, {
+              method: "POST",
+            }),
+            new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/snapshot`),
+          );
+          expect(snapRes?.status).toBe(200);
+
+          const delRes = yield* handlePreviewApiRequest(
+            new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}`, { method: "DELETE" }),
+            new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}`),
+          );
+          expect(delRes?.status).toBe(204);
+
+          const mcpTab = decodeTab(
+            yield* Effect.promise(() =>
+              dispatchPreviewMcpTool(
+                "scuttle_preview_open",
+                { port, path: "/app", preset: "laptop" },
+                ctx,
+                preview,
+              ),
             ),
-          ).toBe(true);
-
-          yield* preview.navigate(opened.id, { url: `127.0.0.1:${port}/second` });
-          const waited = yield* preview.waitFor(opened.id, {
-            selector: "#second-view",
-            text: "Arrived at second page",
-            urlIncludes: "/second",
-            timeoutMs: 5000,
-          });
-          expect(waited.title).toBe("Second Route");
-
-          yield* preview.closeTab(opened.id);
-          expect(yield* preview.listTabs(threadId)).toHaveLength(0);
-          expect(events.some((ev) => ev.kind === "preview.updated")).toBe(true);
-          expect(events.some((ev) => ev.kind === "preview.closed" && ev.tabId === opened.id)).toBe(
-            true,
           );
-        } finally {
-          unsubscribe();
-        }
-      }).pipe(Effect.provide(previewLayer)),
-    );
-  }, 60_000);
+          expect(mcpTab.width).toBe(1280);
 
-  it("handles HTTP preview routes and MCP preview tools", async () => {
-    expect(PREVIEW_MCP_TOOLS.length).toBe(11);
-    expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_open");
-    expect(PREVIEW_MCP_TOOL_NAMES).toContain("scuttle_preview_snapshot");
+          const mcpSnap = decodeSnapshot(
+            yield* Effect.promise(() =>
+              dispatchPreviewMcpTool(
+                "scuttle_preview_snapshot",
+                { tabId: mcpTab.id },
+                ctx,
+                preview,
+              ),
+            ),
+          );
+          const greetRef = mcpSnap.elements.find((e) => e.name === "Greet")?.ref;
+          expect(greetRef).toBeDefined();
 
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const preview = yield* PreviewService.PreviewService;
-        const ctx: McpSessionContext = {
-          threadId: "thread-mcp-1",
-          projectId: "proj-1",
-          createdAt: Date.now(),
-          lastSeenAt: Date.now(),
-        };
-
-        const openRes = yield* handlePreviewApiRequest(
-          new Request("http://127.0.0.1/api/preview/tabs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ threadId: "thread-http-1", port, path: "/app" }),
-          }),
-          new URL("http://127.0.0.1/api/preview/tabs"),
-        );
-        expect(openRes?.status).toBe(201);
-        const httpTab = decodeTab(yield* Effect.promise(() => openRes!.json()));
-        expect(httpTab.url).toBe(`http://127.0.0.1:${port}/app`);
-
-        const pngRes = yield* handlePreviewApiRequest(
-          new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/screenshot`, {
-            method: "GET",
-          }),
-          new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/screenshot`),
-        );
-        expect(pngRes?.status).toBe(200);
-        expect(pngRes?.headers.get("Content-Type")).toBe("image/png");
-        expect(pngRes?.headers.get("Cache-Control")).toBe("no-store");
-
-        const snapRes = yield* handlePreviewApiRequest(
-          new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/snapshot`, {
-            method: "POST",
-          }),
-          new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}/snapshot`),
-        );
-        expect(snapRes?.status).toBe(200);
-
-        const delRes = yield* handlePreviewApiRequest(
-          new Request(`http://127.0.0.1/api/preview/tabs/${httpTab.id}`, { method: "DELETE" }),
-          new URL(`http://127.0.0.1/api/preview/tabs/${httpTab.id}`),
-        );
-        expect(delRes?.status).toBe(204);
-
-        const mcpTab = decodeTab(
           yield* Effect.promise(() =>
             dispatchPreviewMcpTool(
-              "scuttle_preview_open",
-              { port, path: "/app", preset: "laptop" },
+              "scuttle_preview_click",
+              { tabId: mcpTab.id, locator: `aria-ref=${greetRef}` },
               ctx,
               preview,
             ),
-          ),
-        );
-        expect(mcpTab.width).toBe(1280);
-
-        const mcpSnap = decodeSnapshot(
-          yield* Effect.promise(() =>
-            dispatchPreviewMcpTool("scuttle_preview_snapshot", { tabId: mcpTab.id }, ctx, preview),
-          ),
-        );
-        const greetRef = mcpSnap.elements.find((e) => e.name === "Greet")?.ref;
-        expect(greetRef).toBeDefined();
-
-        yield* Effect.promise(() =>
-          dispatchPreviewMcpTool(
-            "scuttle_preview_click",
-            { tabId: mcpTab.id, locator: `aria-ref=${greetRef}` },
-            ctx,
-            preview,
-          ),
-        );
-        const evalResult = decodeEvalResult(
-          yield* Effect.promise(() =>
-            dispatchPreviewMcpTool(
-              "scuttle_preview_evaluate",
-              { tabId: mcpTab.id, expression: "document.getElementById('greeting').textContent" },
-              ctx,
-              preview,
+          );
+          const evalResult = decodeEvalResult(
+            yield* Effect.promise(() =>
+              dispatchPreviewMcpTool(
+                "scuttle_preview_evaluate",
+                { tabId: mcpTab.id, expression: "document.getElementById('greeting').textContent" },
+                ctx,
+                preview,
+              ),
             ),
-          ),
-        );
-        expect(evalResult.value).toBe("Hello, World!");
+          );
+          expect(evalResult.value).toBe("Hello, World!");
 
-        const closed = decodeCloseResult(
-          yield* Effect.promise(() =>
-            dispatchPreviewMcpTool("scuttle_preview_close", { tabId: mcpTab.id }, ctx, preview),
-          ),
-        );
-        expect(closed.closed).toBe(true);
-        expect(yield* preview.listTabs(ThreadId.make(ctx.threadId))).toHaveLength(0);
-        expect(PreviewTabId.make(httpTab.id)).toBe(httpTab.id);
-      }).pipe(Effect.provide(previewLayer)),
-    );
-  }, 60_000);
+          const closed = decodeCloseResult(
+            yield* Effect.promise(() =>
+              dispatchPreviewMcpTool("scuttle_preview_close", { tabId: mcpTab.id }, ctx, preview),
+            ),
+          );
+          expect(closed.closed).toBe(true);
+          expect(yield* preview.listTabs(ThreadId.make(ctx.threadId))).toHaveLength(0);
+          expect(PreviewTabId.make(httpTab.id)).toBe(httpTab.id);
+        }).pipe(Effect.provide(previewLayer)),
+      );
+    },
+    CHROMIUM_TEST_TIMEOUT_MS,
+  );
 });

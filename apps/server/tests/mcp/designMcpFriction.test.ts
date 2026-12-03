@@ -10,6 +10,7 @@ import {
   seedThread,
   withTestLayer as withLayer,
 } from "../services/design/designTestLayer.ts";
+import { CHROMIUM_TEST_TIMEOUT_MS } from "../support/chromium.ts";
 
 const ctx = makeCtx("thread-1", "proj-1");
 
@@ -194,7 +195,7 @@ describe("design MCP rendering", () => {
         });
       });
     },
-    60_000,
+    CHROMIUM_TEST_TIMEOUT_MS,
   );
 
   itWithChromium(
@@ -215,6 +216,6 @@ describe("design MCP rendering", () => {
         expect(await shoot(svc, { artboardId: id })).toMatchObject({ width: 320, height: 1200 });
       });
     },
-    60_000,
+    CHROMIUM_TEST_TIMEOUT_MS,
   );
 });

@@ -65,6 +65,24 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
       required: ["delegationId", "message"],
     },
   },
+  {
+    name: "scuttle_task_steer",
+    title: "Steer A Running Worker",
+    description:
+      "Redirect a worker you delegated while it runs, without waiting for it to settle: a changed requirement, a wrong path to stop, a finding it needs now. Scuttle stops the worker's current turn and starts a new one in the same session with your message, shown in the worker's thread as a message from you. Returns the task's scuttle_task_status. Then end your turn: Scuttle wakes you when the worker settles. Rejected for a worker that is not running (use scuttle_task_message), blocked on a question (use scuttle_task_answer), or out of budget.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        delegationId: { type: "string", minLength: 1 },
+        message: {
+          type: "string",
+          minLength: 1,
+          description: "Self-contained direction: what to change now, and why.",
+        },
+      },
+      required: ["delegationId", "message"],
+    },
+  },
 ];
 
 export const DELEGATION_MCP_TOOL_NAMES = DELEGATION_MCP_TOOLS.map((tool) => tool.name);
@@ -73,6 +91,7 @@ interface DelegationToolDeps {
   readonly guard: Pick<AntigravityGuard, "assertDelegation">;
   readonly status: (delegationId: string) => Promise<TaskStatusMcpResult>;
   readonly message: (delegationId: string, message: string) => Promise<unknown>;
+  readonly steer: (delegationId: string, message: string) => Promise<unknown>;
   readonly answer: (delegationId: string, answer: string) => Promise<unknown>;
   readonly ask: (input: AskDelegationParentInput) => Promise<unknown>;
 }
@@ -95,6 +114,12 @@ export const dispatchDelegationMcpTool = async (
       const input = Schema.decodeUnknownSync(MessageArgs)(args);
       deps.guard.assertDelegation(input.delegationId, "messaging a worker");
       await deps.message(input.delegationId, input.message);
+      return await deps.status(input.delegationId);
+    }
+    case "scuttle_task_steer": {
+      const input = Schema.decodeUnknownSync(MessageArgs)(args);
+      deps.guard.assertDelegation(input.delegationId, "steering a worker");
+      await deps.steer(input.delegationId, input.message);
       return await deps.status(input.delegationId);
     }
     default:

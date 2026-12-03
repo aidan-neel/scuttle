@@ -23,6 +23,33 @@ import type * as WorktreeService from "./WorktreeService.ts";
 export const hasPendingThreadLocation = (db: Database, threadId: string): boolean =>
   readThreadActiveRuntime(db, threadId) !== null;
 
+export const refreshLocalThreadBranch = Effect.fn("threadLocationUpdate.refreshLocalThreadBranch")(
+  function* (
+    deps: Pick<PendingLocationDeps, "db" | "eventBus" | "git" | "projects">,
+    threadId: ThreadId,
+  ) {
+    const { db, eventBus, git, projects } = deps;
+    const thread = readThreadById(db, threadId);
+    if (thread?.runtime !== "local" || hasPendingThreadLocation(db, threadId)) return;
+
+    const branch =
+      (yield* git.currentBranch(thread.cwd)) ??
+      (yield* projects.get(thread.projectId)).defaultBranch;
+    if (branch === thread.branch) return;
+
+    const { changes } = db
+      .query(
+        `UPDATE threads SET branch = ?
+       WHERE id = ? AND runtime = 'local' AND active_runtime IS NULL AND cwd = ? AND branch = ?`,
+      )
+      .run(branch, thread.id, thread.cwd, thread.branch);
+    if (changes === 0) return;
+
+    const updated = readThreadById(db, threadId);
+    if (updated) eventBus.publishSync({ kind: "thread.upserted", thread: updated });
+  },
+);
+
 const normalizeCompactAt = (value: number | null | undefined, current: number | undefined) =>
   value === undefined
     ? (current ?? null)

@@ -349,7 +349,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
     );
   });
 
-  it("recovers waiting_parent delegations and pending questions across a real SQLite file restart", async () => {
+  it("queues a waiting_parent worker to resume and cancels its question across a real SQLite file restart", async () => {
     const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
     const dbPath = NodePath.join(root, "scuttle.sqlite");
 
@@ -415,7 +415,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
           yield* AgentService.AgentService;
-          expect(readDelegationById(db, agentId, delId)?.status).toBe("canceled");
+          expect(readDelegationById(db, agentId, delId)?.status).toBe("queued");
           const questions = listQuestionsByDelegationId(db, delId);
           expect(questions).toHaveLength(1);
           expect(questions[0]?.agentId).toBe(agentId);

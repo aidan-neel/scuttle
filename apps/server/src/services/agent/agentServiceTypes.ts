@@ -17,6 +17,7 @@ import type {
   CreateMemoryInput,
   CreateThreadDelegationInput,
   DelegateAgentTaskInput,
+  CrewApproval,
   DelegationLink,
   MultiSeatRole,
   ProviderKind,
@@ -203,7 +204,21 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
-  readonly wakeOwedCoordinators: () => Effect.Effect<void>;
+  readonly stopThread: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
+  readonly steerDelegation: (
+    delegationId: AgentDelegationId,
+    message: string,
+  ) => Effect.Effect<
+    {
+      readonly delegation: AgentDelegation;
+      readonly turnId: TurnId;
+    },
+    AgentServiceError
+  >;
+  readonly listCrewApprovals: (threadId: ThreadId) => Effect.Effect<ReadonlyArray<CrewApproval>>;
+  readonly resumeAfterRestart: () => Effect.Effect<void>;
   readonly messagePeer: (
     callerThreadId: ThreadId,
     target: string,

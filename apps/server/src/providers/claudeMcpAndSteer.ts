@@ -92,19 +92,6 @@ export const buildClaudeUserContent = (
   ];
 };
 
-export const buildClaudeSteerMessage = (
-  prompt: string,
-  resolvedAttachments: ReadonlyArray<ResolvedAttachment> | undefined,
-) => ({
-  type: "user" as const,
-  uuid: crypto.randomUUID(),
-  priority: "next" as const,
-  message: {
-    role: "user" as const,
-    content: buildClaudeUserContent(prompt, resolvedAttachments),
-  },
-});
-
 export const hasClaudeAuthHints = (runtime: ResolvedProviderRuntime): boolean => {
   if (runtime.env.ANTHROPIC_API_KEY || runtime.env.ANTHROPIC_AUTH_TOKEN) return true;
   const configuredDir = runtime.env.CLAUDE_CONFIG_DIR?.trim();

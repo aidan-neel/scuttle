@@ -17,6 +17,7 @@ import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/compo
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
+import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
@@ -98,17 +99,13 @@ export function ThreadList({
     void loadDelegationLinks();
   }, [syncEpoch, loadDelegationLinks]);
 
-  const delegatedIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
-  const open = sortThreads(
-    threads.filter(
-      (thread) =>
-        thread.settledAt === undefined &&
-        !agentThreadIds.has(thread.id) &&
-        !delegatedIds.has(thread.id) &&
-        (filterProjectId === null || thread.projectId === filterProjectId),
-    ),
-    sort,
+  const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
+  const { hasOpenThreads, visible } = selectSidebarThreads(
+    threads,
+    { agentThreadIds, delegatedThreadIds },
+    filterProjectId,
   );
+  const open = sortThreads(visible, sort);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -184,7 +181,7 @@ export function ThreadList({
     (menuThread.status.kind === "running" || menuThread.status.kind === "needs-input");
 
   return (
-    <section aria-labelledby="threads-heading">
+    <section aria-labelledby="threads-heading" hidden={!hasOpenThreads && !showSkeleton}>
       <SectionHeader
         id="threads-heading"
         title="Threads"
