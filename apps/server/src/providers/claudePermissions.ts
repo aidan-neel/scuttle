@@ -1,6 +1,7 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { UserInputQuestion } from "@scuttle/contracts";
 import { asString, isObject, parseQuestionOptions } from "./guards.ts";
+import { describeScuttleToolApproval, isAskModeAllowedScuttleTool } from "./scuttleToolApproval.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
@@ -117,11 +118,14 @@ export const handleClaudeControlRequest = async (deps: {
   const command = toolName === "Bash" ? asString(toolInput.command) : undefined;
   const isAskUserQuestion = toolName === "AskUserQuestion";
 
+  const allowedByMode =
+    input.interactionMode !== "plan" &&
+    (input.runtimeMode === "full-access" ||
+      input.runtimeMode === "auto" ||
+      isAskModeAllowedScuttleTool(toolName));
   const autoApprove =
     !isAskUserQuestion &&
-    ((input.interactionMode !== "plan" &&
-      (input.runtimeMode === "full-access" || input.runtimeMode === "auto")) ||
-      isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));
+    (allowedByMode || isScuttleBridgeCurl(toolName, command, input.extraEnv?.SCUTTLE_API_URL));
 
   if (autoApprove) {
     writeStdin({
@@ -162,12 +166,18 @@ export const handleClaudeControlRequest = async (deps: {
       });
       return;
     }
+    const scuttleTool = describeScuttleToolApproval(toolName, toolInput);
     input.emit({
       kind: "approval.requested",
       requestId,
       approvalKind: "permission",
-      title: toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`,
-      ...omitUndefined({ description: description || undefined, command: command || undefined }),
+      title:
+        scuttleTool?.title ??
+        (toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`),
+      ...omitUndefined({
+        description: (scuttleTool ? scuttleTool.description : description) || undefined,
+        command: command || undefined,
+      }),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },
