@@ -97,6 +97,6 @@ export const exhaustedCrewBudget = (
   if (limits.crewMaxCostUsd === null) return null;
   const spent = readCrewSpend(db, threadId);
   return spent >= limits.crewMaxCostUsd
-    ? `the workers for this request spent ${dollars(spent)} of the ${dollars(limits.crewMaxCostUsd)} crew cap. Finish with what you have, or ask the user; they can raise SCUTTLE_CREW_MAX_COST_USD and restart Scuttle`
+    ? `the workers for this request spent ${dollars(spent)} of the ${dollars(limits.crewMaxCostUsd)} crew cap. Finish with what you have, or ask the user. Their next message starts a fresh crew budget, and SCUTTLE_CREW_MAX_COST_USD sets the cap for every request from the next time Scuttle starts`
     : null;
 };
