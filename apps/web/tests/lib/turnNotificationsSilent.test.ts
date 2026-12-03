@@ -163,10 +163,16 @@ describe("turn notifications make no sound", () => {
   });
 
   it("keeps the notification silent inside the desktop app", () => {
-    fakeWindow["scuttleDesktop"] = { getDesktopInfo: async () => ({}) };
+    const bridged: string[] = [];
+    fakeWindow["scuttleDesktop"] = {
+      showNotification: async (input: { readonly title: string }) => {
+        bridged.push(input.title);
+      },
+    };
 
     notify([turnEvent("captain", "running")], [turnEvent("captain", "completed")]);
 
+    expect(bridged).toEqual([]);
     expect(shown.map((n) => [n.title, n.options.silent])).toEqual([["Captain finished", true]]);
     expect(audioAccess).toEqual([]);
   });
