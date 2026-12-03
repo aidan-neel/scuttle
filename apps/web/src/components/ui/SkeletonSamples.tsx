@@ -114,17 +114,6 @@ export function RoutePendingSkeleton() {
   );
 }
 
-const SAMPLE_PINNED_AGENTS = [
-  "Architect",
-  "Reviewer",
-  "Builder",
-  "Researcher",
-  "Planner",
-  "Designer",
-  "Debugger",
-  "Tester",
-] as const;
-
 const SAMPLE_AGENT_ROWS = [
   { name: "Architect", age: "2m", summary: "Refining API boundaries and schema contracts" },
   { name: "Reviewer", age: "18m", summary: "Checking edge cases in streaming state updates" },
@@ -136,33 +125,14 @@ const SAMPLE_AGENT_ROWS = [
   { name: "Scout", age: "4d", summary: "Indexing workspace routes and module boundaries" },
 ] as const;
 
-export function SidebarAgentListSkeleton({
-  pinnedCount = 0,
-  unpinnedCount = 2,
-}: {
-  readonly pinnedCount?: number;
-  readonly unpinnedCount?: number;
-}) {
-  const pinned = repeatSamples(SAMPLE_PINNED_AGENTS, pinnedCount);
-  const unpinned = repeatSamples(SAMPLE_AGENT_ROWS, unpinnedCount);
+export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: number }) {
+  const rows = repeatSamples(SAMPLE_AGENT_ROWS, count);
 
   return (
     <div aria-hidden>
       <SkulletSampleMarker />
-      {pinned.length > 0 && (
-        <ul className="mt-1.5 mb-2 flex flex-wrap justify-center gap-2">
-          {pinned.map((name, index) => (
-            <li key={index}>
-              <div className="flex w-21 flex-col items-center gap-1.5 rounded-card bg-fg/4 p-2 text-center">
-                <span skullet-block="" className="size-14 shrink-0 rounded-canvas" />
-                <span className="w-full truncate text-label font-semibold text-fg">{name}</span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
       <ul className="mt-0.5 flex flex-col gap-px">
-        {unpinned.map((item, index) => (
+        {rows.map((item, index) => (
           <li key={index} className="flex items-center gap-2.5 rounded-row p-2">
             <span skullet-block="" className="size-8 shrink-0 rounded-row" />
             <span className="flex min-w-0 flex-1 flex-col">
