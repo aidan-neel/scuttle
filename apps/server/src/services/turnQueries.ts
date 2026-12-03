@@ -17,10 +17,15 @@ import {
 import { ActivityId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { parseAssistantAttachments } from "./assistantAttachments.ts";
-import { lookupEnum, parseModelSelection, parseTurnUsage, safeJsonParse } from "./rowDecoders.ts";
+import {
+  lookupEnum,
+  parseModelSelection,
+  parseThreadAttachments,
+  parseTurnUsage,
+  safeJsonParse,
+  TURN_ORIGINS,
+} from "./rowDecoders.ts";
 import type { TitleTurn } from "./threadTitle.ts";
-
-export { lookupEnum, safeJsonParse };
 
 export interface TurnRow {
   readonly id: string;
@@ -38,6 +43,7 @@ export interface TurnRow {
   readonly cost_usd: number;
   readonly usage_json?: string | null;
   readonly assistant_attachments_json?: string | null;
+  readonly attachments_json?: string | null;
   readonly error: string | null;
   readonly model_selection_json: string;
   readonly answers_worker?: number;
@@ -74,13 +80,6 @@ export interface ApprovalRow {
   readonly dismissed?: number | null;
   readonly created_at: string;
 }
-
-const TURN_ORIGINS = {
-  user: "user",
-  system: "system",
-  agent: "agent",
-  bounce: "bounce",
-} as const satisfies Record<TurnOrigin, TurnOrigin>;
 
 /** Scuttle started the turn itself, so it must not interrupt a run or bypass automation policy. */
 export const isAutomatedOrigin = (origin: TurnOrigin | undefined): boolean =>
@@ -178,6 +177,8 @@ export const rowToTurn = (
     parseModelSelection(row.model_selection_json, fallbackModelSelection);
   const usage = parseTurnUsage(row.usage_json);
   const assistantAttachments = parseAssistantAttachments(row.assistant_attachments_json);
+  const attachments = parseThreadAttachments(row.attachments_json);
+
   return {
     id: TurnId.make(row.id),
     threadId: ThreadId.make(row.thread_id),
@@ -198,7 +199,21 @@ export const rowToTurn = (
     ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     activities,
     approvals,
+    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
   };
+};
+
+const groupByTurn = <Row extends { readonly turn_id: string }, Item>(
+  rows: ReadonlyArray<Row>,
+  toItem: (row: Row) => Item,
+): Map<string, Item[]> => {
+  const grouped = new Map<string, Item[]>();
+  for (const row of rows) {
+    const items = grouped.get(row.turn_id);
+    if (items) items.push(toItem(row));
+    else grouped.set(row.turn_id, [toItem(row)]);
+  }
+  return grouped;
 };
 
 export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<ThreadTurn> => {
@@ -214,19 +229,8 @@ export const readTurnsForThread = (db: Database, thread: Thread): ReadonlyArray<
     )
     .all(thread.id);
 
-  const activitiesByTurn = new Map<string, ActivityItem[]>();
-  for (const row of activityRows) {
-    const list = activitiesByTurn.get(row.turn_id) ?? [];
-    list.push(rowToActivity(row));
-    activitiesByTurn.set(row.turn_id, list);
-  }
-
-  const approvalsByTurn = new Map<string, PendingApproval[]>();
-  for (const row of approvalRows) {
-    const list = approvalsByTurn.get(row.turn_id) ?? [];
-    list.push(rowToApproval(row));
-    approvalsByTurn.set(row.turn_id, list);
-  }
+  const activitiesByTurn = groupByTurn(activityRows, rowToActivity);
+  const approvalsByTurn = groupByTurn(approvalRows, rowToApproval);
 
   let lastModelSelectionJson: string | null = null;
   let lastModelSelection = thread.modelSelection;
@@ -345,10 +349,12 @@ export const hasCompletedTurnInEpoch = (
 };
 
 export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void => {
+  const attachmentsJson =
+    turn.attachments && turn.attachments.length > 0 ? JSON.stringify(turn.attachments) : null;
   db.query(
     `INSERT INTO turns
-       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json)
-     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?)`,
+       (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, model_selection_json, attachments_json)
+     VALUES (?, ?, ?, ?, ?, ?, '', '', 'running', ?, ?, ?)`,
   ).run(
     turn.id,
     turn.threadId,
@@ -358,6 +364,7 @@ export const insertTurnRow = (db: Database, seq: number, turn: ThreadTurn): void
     turn.userMessage,
     turn.startedAt,
     JSON.stringify(turn.modelSelection),
+    attachmentsJson,
   );
 };
 
