@@ -32,6 +32,18 @@ import { AgentServiceError } from "./errors.ts";
 
 export const STEER_PREFIX = "Message from your parent while you work:";
 
+export const STOP_ALL_REASON = "The user stopped these workers with Stop all.";
+
+const workerLabel = (worker: AgentDelegation) =>
+  worker.key === undefined ? `"${worker.title}"` : `${worker.key} ("${worker.title}")`;
+
+export const stopAllNote = (stopped: ReadonlyArray<AgentDelegation>): string =>
+  [
+    `Scuttle note: the user pressed Stop all, which canceled ${stopped.map(workerLabel).join(", ")}. The user did not stop you.`,
+    "Leave their work unless the user asks for it again. To pick one back up, resume it with scuttle_task_message instead of delegating a new worker.",
+    "Tell the user in one short line which workers stopped.",
+  ].join("\n");
+
 type WorkerEnd =
   | { readonly status: "canceled"; readonly reason?: string | undefined }
   | { readonly status: "failed"; readonly reason: string };
@@ -52,6 +64,7 @@ export const makeCrewControl = (deps: {
   readonly limits: CrewLimits;
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
   readonly silenceWakeup: (threadId: ThreadId) => void;
+  readonly noteStoppedWorkers: (threadId: ThreadId, note: string) => void;
 }) => {
   const { db, eventBus, threads, bounceOps, limits, delegationLeftActive } = deps;
 
@@ -120,6 +133,14 @@ export const makeCrewControl = (deps: {
       stopped.push(yield* endOne(worker, { status: "canceled", reason }));
     deps.silenceWakeup(threadId);
     yield* threads.interrupt(threadId).pipe(Effect.mapError((err) => rejected(err.message)));
+    return stopped;
+  });
+
+  const stopWorkers = Effect.fn("AgentService.stopWorkers")(function* (threadId: ThreadId) {
+    const stopped: AgentDelegation[] = [];
+    for (const worker of listActiveDescendants(db, threadId))
+      stopped.push(yield* endOne(worker, { status: "canceled", reason: STOP_ALL_REASON }));
+    if (stopped.length > 0) deps.noteStoppedWorkers(threadId, stopAllNote(stopped));
     return stopped;
   });
 
@@ -205,6 +226,7 @@ export const makeCrewControl = (deps: {
     cancelExisting,
     cancelById,
     stopThread,
+    stopWorkers,
     admitRun,
     stopForBudget,
     handleActivity,

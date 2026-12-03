@@ -169,6 +169,7 @@ export const persistSettledTurn = (
     readonly durationMs: number;
     readonly costUsd?: number | undefined;
     readonly usage?: TurnUsage | undefined;
+    readonly finalizedUsage: TurnUsage | undefined;
     readonly errorMessage?: string | undefined;
   },
 ): ThreadTurn => {
@@ -181,10 +182,10 @@ export const persistSettledTurn = (
     completedAt: outcome.completedAt,
     durationMs: outcome.durationMs,
     ...(outcome.costUsd !== undefined && outcome.costUsd > 0 ? { costUsd: outcome.costUsd } : {}),
-    ...omitUndefined({ usage: outcome.usage, error: outcome.errorMessage }),
+    ...omitUndefined({ usage: outcome.finalizedUsage, error: outcome.errorMessage }),
     ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     ...readTurnChildren(db, turn.id),
   };
-  updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled);
+  updateTurnOutcomeRow(db, turn.threadId, turnEpoch, settled, { lastUsage: outcome.usage });
   return settled;
 };

@@ -45,6 +45,7 @@ import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { readLimitsContext } from "./limitsContext.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { hashContext, toShownItems } from "./turnContextItems.ts";
+import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
@@ -145,7 +146,7 @@ const buildStableContextWithIds = (input: {
           `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
           `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
-          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
+          `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,
           `- REST fallback for issues and memories (always send "actor":"agent" / "source":"agent"): GET/POST ${agentBase}/issues, PATCH/DELETE ${agentBase}/issues/<issueId>, POST ${agentBase}/issues/<issueId>/comments, GET ${agentBase}/issues/<issueId>/activities (comments and state history; <issueId> is the id, not the key), GET ${agentBase}/memories?q=<query>, scratchpad GET/PUT ${agentBase}/scratchpad with '{"content":"...","mode":"replace"}'`,
           `- Trigger check-in: POST "${agentBase}/checkins"`,
         ]
@@ -331,6 +332,9 @@ export const wrapPromptForThread = (input: {
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
+  const interruption = isResumedSession
+    ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
+    : "";
   // A resumed system prompt holds only what this turn appends; other providers keep it in history.
   const needsAllNotes = isFreshProviderSession || useSystemAppend;
 
@@ -347,6 +351,7 @@ export const wrapPromptForThread = (input: {
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
       ...(needsAllNotes ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
+      ...ifPresent(interruption),
     ];
     const freshCtxSections = [
       ...ifPresent(childContext),
@@ -400,6 +405,7 @@ export const wrapPromptForThread = (input: {
         : []),
     ...(needsAllNotes ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
+    ...ifPresent(interruption),
   ];
   const freshCtxSections = [
     checkout,

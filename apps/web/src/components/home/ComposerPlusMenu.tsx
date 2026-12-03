@@ -13,9 +13,11 @@ import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
 
-const ATTACH_SHORTCUT_LABEL = "Ctrl+/";
+const ATTACH_SHORTCUT_LABEL = formatShortcut(IS_MAC, ["mod"], "/");
 
 interface ComposerPlusMenuProps {
   readonly editorRef: RefObject<HTMLElement | null>;

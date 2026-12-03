@@ -136,7 +136,7 @@ function ThreadView({
   readonly crewDelegation: AgentDelegation | undefined;
 }) {
   const providers = useWorkspaceSelector((s) => s.providers);
-  const { sendTurn, interruptTurn, updateThread, compactThread, respondApproval } =
+  const { sendTurn, interruptTurn, stopWorkers, updateThread, compactThread, respondApproval } =
     useWorkspaceActions();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
@@ -221,6 +221,10 @@ function ThreadView({
     void interruptTurn(thread.id);
   };
 
+  const handleStopWorkers = () => {
+    void stopWorkers(thread.id);
+  };
+
   const handleInteractionModeChange = (interactionMode: InteractionMode) => {
     void updateThread(thread.id, { interactionMode });
   };
@@ -266,7 +270,7 @@ function ThreadView({
                   hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                   agentPromptAuthor={crewParent?.name}
                   endContent={
-                    waiting !== null && <WaitingLine waiting={waiting} onStop={handleStop} />
+                    waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
                   }
                   onRespondApproval={respondApproval}
                 />

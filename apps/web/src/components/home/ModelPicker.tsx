@@ -223,10 +223,22 @@ export function ModelPicker({
       return next;
     });
 
-  const selectEntry = (entry: ModelEntry, effortOverride?: EffortLevel, closeAfter = false) => {
-    onChange(selectionForEntry(entry, effortOverride ?? effortFor(entry, selection?.effort)));
+  const changeOpen = (next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setQuery("");
+      resetFilterState();
+    }
+  };
+
+  const pickEntry = (entry: ModelEntry) => {
+    onChange(selectionForEntry(entry, effortFor(entry, selection?.effort)));
+    changeOpen(false);
+  };
+
+  const changeEffort = (entry: ModelEntry, effort: EffortLevel) => {
+    onChange(selectionForEntry(entry, effort));
     setInspectedKey(entry.key);
-    if (closeAfter) setOpen(false);
   };
 
   const detailEffort =
@@ -244,7 +256,7 @@ export function ModelPicker({
         type="button"
         onMouseEnter={() => setInspectedKey(entry.key)}
         onFocus={() => setInspectedKey(entry.key)}
-        onClick={() => selectEntry(entry, undefined, entry.model.efforts.length === 0)}
+        onClick={() => pickEntry(entry)}
         className={`flex h-7 w-full cursor-pointer items-center gap-2 rounded-chip px-2 text-left text-label outline-none transition-colors duration-100 ${
           inspected ? "bg-fg/[0.08] text-fg" : "text-fg-secondary hover:bg-(--wash) hover:text-fg"
         }`}
@@ -300,16 +312,7 @@ export function ModelPicker({
   };
 
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setQuery("");
-          resetFilterState();
-        }
-      }}
-    >
+    <Popover.Root open={open} onOpenChange={changeOpen}>
       <Popover.Trigger
         className={pillTriggerClass(cn("max-w-full", variant === "ghost" && "gap-1.5"), variant)}
       >
@@ -454,7 +457,7 @@ export function ModelPicker({
                   entry={detailEntry}
                   effort={detailEffort}
                   favorited={isFavorite(detailEntry.key)}
-                  onEffortChange={(effort) => selectEntry(detailEntry, effort, false)}
+                  onEffortChange={(effort) => changeEffort(detailEntry, effort)}
                   onToggleFavorite={() => toggle(detailEntry.key)}
                 />
               )}
