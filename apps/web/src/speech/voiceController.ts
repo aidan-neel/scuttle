@@ -40,7 +40,6 @@ import { createVoiceLiveStore, type VoiceLiveStore } from "./voiceLiveStore.ts";
 import { type MicrophoneOpened, startVoiceSession, type VoiceSession } from "./voiceSession.ts";
 import { createVoiceTargets } from "./voiceTargets.ts";
 import type { GlobalShortcutState, VoiceSnapshot, VoiceWorkspace } from "./voiceSnapshot.ts";
-import { playVoiceCue, type VoiceCue } from "./voiceSounds.ts";
 
 export type VoiceSpeechApi = Pick<
   ScuttleSpeechApi,
@@ -147,17 +146,12 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     }, ms);
   };
 
-  const cue = (name: VoiceCue) => {
-    if (snapshot.settings.soundCuesEnabled) playVoiceCue(name);
-  };
-
   const targetOf = (phase: VoicePhase) => (phase.kind === "idle" ? null : phase.targetId);
 
   const fail = (next: VoiceProblem, targetId = targetOf(snapshot.phase)) => {
     session?.cancel();
     session = null;
     settle();
-    cue("error");
     emit({ phase: { kind: "error", problem: next, targetId }, fallback: null });
     scheduleClear("phase", ERROR_CLEAR_MS);
   };
@@ -276,7 +270,6 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     }
     if (promoted.text.length > 0 || promoted.skill !== null) {
       target.insert(promoted.text, promoted.skill);
-      cue("inserted");
       emit({ outcome: "inserted" });
       pushHud({
         phase: "inserted",
@@ -367,7 +360,6 @@ export function createVoiceController(deps: VoiceControllerDeps) {
         return;
       }
       session = next;
-      cue("start");
       emit({
         phase: {
           kind: "recording",
@@ -394,7 +386,6 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     const current = session;
     session = null;
     const runId = generation;
-    cue("stop");
     emit({ phase: { kind: "transcribing", origin: phase.origin, targetId: phase.targetId } });
     try {
       const text = await current.finish();
@@ -432,7 +423,6 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     session?.cancel();
     session = null;
     settle();
-    cue("cancel");
     emit({ phase: IDLE_PHASE, fallback: null, outcome: "canceled" });
     pushHud({ phase: "idle" });
   };

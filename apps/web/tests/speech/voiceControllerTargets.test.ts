@@ -36,7 +36,7 @@ function rig(
   let onMicrophone: (opened: { microphoneId: string; lost: boolean }) => void = () => undefined;
   const api: VoiceSpeechApi = {
     getStatus: async () => READY,
-    getSettings: async () => ({ ...DEFAULT_SPEECH_SETTINGS, soundCuesEnabled: false }),
+    getSettings: async () => DEFAULT_SPEECH_SETTINGS,
     prepare: async () => undefined,
     updateSettings: async () => DEFAULT_SPEECH_SETTINGS,
     getProjectDictionary: async (projectId) => ({ projectId, words: [] }),

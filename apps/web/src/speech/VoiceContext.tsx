@@ -13,7 +13,6 @@ import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.
 import { createVoiceController, type VoiceController } from "./voiceController.ts";
 import { appendDictationToDraft } from "./voiceDraft.ts";
 import type { VoiceSnapshot } from "./voiceSnapshot.ts";
-import { primeVoiceAudio } from "./voiceSounds.ts";
 
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -58,14 +57,7 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
 
   useEffect(() => {
     void controller.refresh().catch(() => undefined);
-    const prime = () => primeVoiceAudio();
-    window.addEventListener("pointerdown", prime, { once: true, capture: true });
-    window.addEventListener("keydown", prime, { once: true, capture: true });
-    return () => {
-      window.removeEventListener("pointerdown", prime, { capture: true });
-      window.removeEventListener("keydown", prime, { capture: true });
-      controller.cancel();
-    };
+    return () => controller.cancel();
   }, [controller]);
 
   useVoiceShortcuts(controller, snapshot.settings, IS_MAC);

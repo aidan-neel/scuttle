@@ -274,8 +274,11 @@ export async function startMicMonitor(input: {
   }
   const analyser = context.createAnalyser();
   analyser.fftSize = 2048;
+  const sink = context.createGain();
+  sink.gain.value = 0;
   source.connect(analyser);
-  analyser.connect(context.destination);
+  analyser.connect(sink);
+  sink.connect(context.destination);
   void context.resume().catch(() => undefined);
 
   const samples = new Float32Array(analyser.fftSize);
@@ -297,6 +300,7 @@ export async function startMicMonitor(input: {
       cancelAnimationFrame(frame);
       source.disconnect();
       analyser.disconnect();
+      sink.disconnect();
       for (const track of stream.getTracks()) track.stop();
       void context.close().catch(() => undefined);
     },
