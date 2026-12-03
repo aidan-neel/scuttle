@@ -12,13 +12,9 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { summarizeTurnOutput } from "../../src/services/agent/agentBounceDispatcher.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-
-const waitUntil = async (fn: () => boolean, ms = 4_000) => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) if (fn()) return;
-  throw new Error("Timed out waiting for condition.");
-};
+import { waitUntil } from "../support/wait.ts";
+import { createProjectAgent } from "../support/appRun.ts";
 
 const turnWith = (assistantMessage: string): ThreadTurn =>
   ({ assistantMessage, status: "completed" }) as unknown as ThreadTurn;
@@ -63,11 +59,9 @@ describe("delegation follow-ups", () => {
       await runtime.runPromise(
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
-          const proj = yield* projects.create({ path: root, name: "scuttle" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(root, "scuttle");
           const d = yield* agents.delegateTask(agent.id, {
             role: "medium",
             kind: "task",
@@ -120,10 +114,8 @@ describe("delegation follow-ups", () => {
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
-          const proj = yield* projects.create({ path: root, name: "scuttle" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(root, "scuttle");
           const d = yield* agents.delegateTask(agent.id, {
             role: "medium",
             kind: "task",

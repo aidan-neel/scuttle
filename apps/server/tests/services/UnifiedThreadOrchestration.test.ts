@@ -1,8 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it, spyOn } from "bun:test";
 import {
   Agent,
   AgentDelegation,
@@ -32,28 +29,8 @@ import {
   listUnnotifiedSettledDelegationsByParentThread,
   readDelegationByChildThreadId,
 } from "../../src/services/agent/agentWorkStore.ts";
-
-const makeGitRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-unified-orch-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean | Promise<boolean>, timeoutMs = 4_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
 
 const jsonReq = (method: string, body?: unknown): RequestInit => ({
   method,
@@ -63,13 +40,7 @@ const jsonReq = (method: string, body?: unknown): RequestInit => ({
 });
 
 describe("Unified thread orchestration", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
 
   it("migrates legacy NOT NULL agent_id delegation tables cleanly while preserving rows", () => {
     const db = new Database(":memory:");
@@ -134,8 +105,7 @@ describe("Unified thread orchestration", () => {
   });
 
   it("lets a regular thread delegate, handles askParent bounce-back, injects <scuttle_thread_delta>, and preserves agent delegations", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-unified-orch-");
 
     const recordedTurns: HarnessTurnInput[] = [];
     let sessionSeq = 0;
@@ -329,8 +299,7 @@ describe("Unified thread orchestration", () => {
   });
 
   it("supports service-level thread delegation, cancelDelegationById, and model tier resolution", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-unified-orch-");
 
     const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {

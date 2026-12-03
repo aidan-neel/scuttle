@@ -1,8 +1,6 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
 import type { ServerPushEvent } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -16,24 +14,11 @@ import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { purgeOrphanedAgentRows } from "../../src/services/agent/agentMaintenanceStore.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
+import { createProjectAgent } from "../support/appRun.ts";
 
-const makeGitRepo = () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-agent-rm-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "t@e.co"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "T"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "app.txt"), "v0\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, ms = 4_000) => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) if (fn()) return;
-  throw new Error("Timed out waiting for condition.");
-};
+const APP_FILES = { "app.txt": "v0\n" };
 
 const checkpointRefs = (repo: string, threadId: string) =>
   Bun.spawnSync(
@@ -68,14 +53,10 @@ const countWhere = (db: Database, table: string, column: string, value: string) 
     .get(value)?.n ?? 0;
 
 describe("agent removal", () => {
-  const tempRoots: string[] = [];
-  afterEach(() => {
-    while (tempRoots.length > 0) NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-  });
+  const temp = useTempDirs();
 
   it("purges the agent's threads, workers, worktrees, notes, issues, schedules, watches, and tier overrides while keeping other agents and user threads", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-agent-rm-", APP_FILES);
     const runningChildren = new Set<string>();
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
@@ -92,11 +73,9 @@ describe("agent removal", () => {
         Effect.gen(function* () {
           const unsub = (yield* EventBus.EventBus).subscribe((e) => events.push(e));
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
-          const proj = yield* projects.create({ path: repo, name: "scuttle" });
-          const doomed = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { project: proj, agent: doomed } = yield* createProjectAgent(repo, "scuttle");
           const keeper = yield* agents.create({ projectId: proj.id, name: "Keeper" });
           const userThread = yield* threads.createIdle({
             projectId: proj.id,
@@ -196,8 +175,7 @@ describe("agent removal", () => {
   });
 
   it("does not reseed a project whose last agent was removed until the user adds one again", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-agent-rm-", APP_FILES);
     const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
     try {
       await runtime.runPromise(

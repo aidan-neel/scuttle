@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -10,8 +10,9 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import { formatPrLink, formatThreadLink } from "../../src/services/agent/agentLinks.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { createProjectAgent } from "../support/appRun.ts";
 
 const decodeThreadList = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -58,14 +59,10 @@ describe("agent link formatting", () => {
 });
 
 describe("scuttle MCP delegation links", () => {
-  const tempRoots: string[] = [];
-  afterEach(() => {
-    while (tempRoots.length > 0) NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-  });
+  const temp = useTempDirs();
 
   it("returns short-key subagent links from delegate_task, task_status, and thread_list", async () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-mcp-links-"));
-    tempRoots.push(root);
+    const root = temp.make("scuttle-mcp-links-");
     const repo = NodePath.join(root, "repo");
     NodeFS.mkdirSync(repo, { recursive: true });
     Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
@@ -78,11 +75,8 @@ describe("scuttle MCP delegation links", () => {
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
-          const agents = yield* AgentService.AgentService;
           const deps = yield* buildScuttleMcpDeps;
-          const proj = yield* projects.create({ path: repo, name: "links" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { project: proj, agent } = yield* createProjectAgent(repo, "links");
           const ctx = {
             threadId: agent.primaryThreadId,
             projectId: proj.id,
@@ -159,11 +153,9 @@ describe("scuttle MCP task status report", () => {
     try {
       await runtime.runPromise(
         Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const deps = yield* buildScuttleMcpDeps;
-          const proj = yield* projects.create({ path: root, name: "report" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { project: proj, agent } = yield* createProjectAgent(root, "report");
           const ctx = {
             threadId: agent.primaryThreadId,
             projectId: proj.id,

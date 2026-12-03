@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { ServerPushEvent } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
@@ -17,25 +15,12 @@ import { makeAppLayer } from "../../src/server.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-
-const waitUntil = async (fn: () => boolean, timeoutMs = 2_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
+import { SONNET_4_5 } from "../support/appRun.ts";
 
 describe("provider usage parsing and turnRunner persistence", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      const dir = tempRoots.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
 
   it("parses Claude result usage preferring usage.iterations[], falling back to top-level iterations[] and aggregate usage", () => {
     const nestedIterations = parseClaudeUsage(
@@ -205,8 +190,7 @@ describe("provider usage parsing and turnRunner persistence", () => {
   });
 
   it("persists turns.usage_json and threads.last_usage_json in turnRunner and publishes updates", async () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-usage-test-"));
-    tempRoots.push(root);
+    const root = temp.make("scuttle-usage-test-");
     const repo = NodePath.join(root, "repo");
     NodeFS.mkdirSync(repo, { recursive: true });
 
@@ -241,11 +225,7 @@ describe("provider usage parsing and turnRunner persistence", () => {
             prompt: "Measure usage",
             runtime: "local",
             branch: "main",
-            modelSelection: {
-              providerId: ProviderId.make("claude"),
-              providerKind: "claude",
-              model: "claude-sonnet-4-5",
-            },
+            modelSelection: SONNET_4_5,
           });
 
           yield* Effect.promise(() =>

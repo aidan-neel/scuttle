@@ -7,7 +7,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { CreateIssueInput } from "@scuttle/contracts";
 import type { AgentId } from "@scuttle/shared/ids";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import type { HarnessTurnInput } from "../../src/providers/types.ts";
+import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as AttachmentService from "../../src/services/AttachmentService.ts";
@@ -15,11 +15,25 @@ import { type AppRuntime, type AppServices, createProjectAgent } from "./appRun.
 import { makeTempGitRepo } from "./gitRepo.ts";
 import { PNG_BYTES } from "./imageBytes.ts";
 
+type ClaudeTurn = (input: HarnessTurnInput) => Promise<HarnessTurnResult>;
+
+/** Answers every Claude turn in the file with `claudeTurn`. */
+export const mockClaudeForFile = (claudeTurn: ClaudeTurn) => {
+  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
+  beforeAll(() => {
+    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(claudeTurn);
+  });
+  afterAll(() => spy.mockRestore());
+};
+
 /**
  * One app for every test in the file, rooted in a real temp dir that is removed after them.
  * The database is a file under the root unless `inMemoryDb` is set.
  */
-export const useSharedApp = (prefix: string, options: { readonly inMemoryDb?: boolean } = {}) => {
+export const useSharedApp = (
+  prefix: string,
+  options: { readonly inMemoryDb?: boolean; readonly claudeTurn?: ClaudeTurn } = {},
+) => {
   let root = "";
   let runtime: AppRuntime;
   let repoCount = 0;
@@ -40,6 +54,8 @@ export const useSharedApp = (prefix: string, options: { readonly inMemoryDb?: bo
     await runtime.dispose();
     NodeFS.rmSync(root, { recursive: true, force: true });
   });
+
+  if (options.claudeTurn) mockClaudeForFile(options.claudeTurn);
 
   const run = <A, E>(effect: Effect.Effect<A, E, AppServices>) => runtime.runPromise(effect);
 
@@ -77,14 +93,10 @@ export const issueImageOps = ({ run, root }: SharedApp) => ({
 /** Answers every Claude turn in the file with "ok" and records its input. */
 export const recordClaudeTurns = () => {
   const turns: HarnessTurnInput[] = [];
-  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
-  beforeAll(() => {
-    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
-      turns.push(input);
-      return { finalText: "ok", usage: { inputTokens: 1, outputTokens: 1 } };
-    });
+  mockClaudeForFile(async (input) => {
+    turns.push(input);
+    return { finalText: "ok", usage: { inputTokens: 1, outputTokens: 1 } };
   });
-  afterAll(() => spy.mockRestore());
   return {
     turns,
     /** The turn at index `from`, once it starts. */

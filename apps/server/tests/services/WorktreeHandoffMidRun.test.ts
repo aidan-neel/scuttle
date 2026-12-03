@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { ServerPushEvent } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
@@ -16,17 +15,10 @@ import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as ThreadWorktreeService from "../../src/services/ThreadWorktreeService.ts";
 import { readThreadActiveRuntime, readThreadById } from "../../src/services/threadStore.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
+import { waitUntil } from "../support/wait.ts";
+import { SONNET_4_5 } from "../support/appRun.ts";
 
-const MODEL = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude" as const,
-  model: "claude-sonnet-4-5",
-};
-
-const waitUntil = async (fn: () => boolean, ms = 4_000) => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) if (fn()) return;
-  throw new Error("Timed out waiting for condition.");
-};
+const MODEL = SONNET_4_5;
 
 interface Run {
   readonly cwd: string;

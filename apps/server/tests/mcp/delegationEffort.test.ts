@@ -1,54 +1,28 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it } from "bun:test";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
-import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
+import { useSharedApp } from "../support/sharedApp.ts";
 
 describe("effort on a delegation with no model", () => {
-  let root = "";
-  let runtime: ManagedRuntime.ManagedRuntime<Layer.Success<AppLayer>, Layer.Error<AppLayer>>;
-  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
-
-  beforeAll(() => {
-    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-eff-")));
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: ":memory:",
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({ finalText: "Done." }));
-  });
-
-  afterAll(async () => {
-    spy.mockRestore();
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+  const app = useSharedApp("scuttle-eff-", {
+    inMemoryDb: true,
+    claudeTurn: async () => ({ finalText: "Done." }),
   });
 
   const delegate = (name: string, from: "agent" | "thread", role?: "small") =>
-    runtime.runPromise(
+    app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
         const agents = yield* AgentService.AgentService;
         const threads = yield* ThreadService.ThreadService;
         const projects = yield* ProjectService.ProjectService;
-        const project = yield* projects.create({ path: makeTempGitRepo(root, name), name });
+        const project = yield* projects.create({ path: makeTempGitRepo(app.root(), name), name });
         const agent = (yield* agents.list()).find((a) => a.projectId === project.id)!;
         const plain =
           from === "thread"
