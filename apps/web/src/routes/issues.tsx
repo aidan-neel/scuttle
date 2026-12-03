@@ -9,7 +9,7 @@ import {
 import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@scuttle/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
@@ -155,6 +155,11 @@ function IssuesPage() {
     void updateIssue(moving.agentId, moving.id, { state: targetState, actor: "user" });
   };
 
+  const closeSearch = () => {
+    setQuery("");
+    setSearchOpen(false);
+  };
+
   const filterAgent = filterAgentId ? agentMap.get(filterAgentId) : undefined;
 
   return (
@@ -179,10 +184,7 @@ function IssuesPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  setQuery("");
-                  setSearchOpen(false);
-                }
+                if (e.key === "Escape") closeSearch();
               }}
               placeholder="Search issues…"
               className="w-44 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint"
@@ -190,10 +192,7 @@ function IssuesPage() {
             <button
               type="button"
               aria-label="Clear search"
-              onClick={() => {
-                setQuery("");
-                setSearchOpen(false);
-              }}
+              onClick={closeSearch}
               className="text-fg-muted hover:text-fg"
             >
               <Icon icon={XIcon} className="size-[0.8125rem]" />
@@ -266,45 +265,42 @@ function IssuesPage() {
             </Menu.Trigger>
             <MenuPopup label="Filter issues" align="end" className="min-w-52">
               <MenuGroup label="Bot">
-                <Menu.Item
+                <FilterMenuItem
+                  selected={filterAgentId === null}
                   onClick={() => setFilterAgentId(null)}
-                  className={cn(MENU_ITEM_CLASS, filterAgentId === null && "bg-selected text-fg")}
                 >
                   All bots
-                </Menu.Item>
+                </FilterMenuItem>
                 {agents.map((agent) => (
-                  <Menu.Item
+                  <FilterMenuItem
                     key={agent.id}
+                    selected={filterAgentId === agent.id}
                     onClick={() => setFilterAgentId(agent.id)}
-                    className={cn(
-                      MENU_ITEM_CLASS,
-                      filterAgentId === agent.id && "bg-selected text-fg",
-                    )}
                   >
                     <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
                     <span className="truncate">{agent.name}</span>
-                  </Menu.Item>
+                  </FilterMenuItem>
                 ))}
               </MenuGroup>
               <MenuSeparator />
               <MenuGroup label="Priority">
-                <Menu.Item
+                <FilterMenuItem
+                  selected={filterPriority === null}
                   onClick={() => setFilterPriority(null)}
-                  className={cn(MENU_ITEM_CLASS, filterPriority === null && "bg-selected text-fg")}
                 >
                   Any priority
-                </Menu.Item>
+                </FilterMenuItem>
                 {ISSUE_PRIORITY_ORDER.map((p) => {
                   const meta = ISSUE_PRIORITY_META[p];
                   return (
-                    <Menu.Item
+                    <FilterMenuItem
                       key={p}
+                      selected={filterPriority === p}
                       onClick={() => setFilterPriority(p)}
-                      className={cn(MENU_ITEM_CLASS, filterPriority === p && "bg-selected text-fg")}
                     >
                       <Icon icon={meta.icon} className={cn("size-[0.9375rem]", meta.iconClass)} />
                       <span>{meta.label}</span>
-                    </Menu.Item>
+                    </FilterMenuItem>
                   );
                 })}
               </MenuGroup>
@@ -329,44 +325,20 @@ function IssuesPage() {
         {hasActiveFilters && (
           <div className="flex flex-wrap items-center gap-1.5 text-meta">
             {filterAgent && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
-                <span className="text-fg-muted">Bot</span>
+              <FilterChip label="Bot" onClear={() => setFilterAgentId(null)}>
                 <Identicon name={filterAgent.name} style={filterAgent.identiconStyle} size="sm" />
                 <span className="text-fg">{filterAgent.name}</span>
-                <button
-                  type="button"
-                  onClick={() => setFilterAgentId(null)}
-                  className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
-                >
-                  <Icon icon={XIcon} className="size-[0.6875rem]" />
-                </button>
-              </span>
+              </FilterChip>
             )}
             {filterPriority && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
-                <span className="text-fg-muted">Priority</span>
+              <FilterChip label="Priority" onClear={() => setFilterPriority(null)}>
                 <span className="text-fg">{ISSUE_PRIORITY_META[filterPriority].label}</span>
-                <button
-                  type="button"
-                  onClick={() => setFilterPriority(null)}
-                  className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
-                >
-                  <Icon icon={XIcon} className="size-[0.6875rem]" />
-                </button>
-              </span>
+              </FilterChip>
             )}
             {query.trim().length > 0 && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
-                <span className="text-fg-muted">Search</span>
+              <FilterChip label="Search" onClear={() => setQuery("")}>
                 <span className="text-fg">{query.trim()}</span>
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
-                >
-                  <Icon icon={XIcon} className="size-[0.6875rem]" />
-                </button>
-              </span>
+              </FilterChip>
             )}
             <button
               type="button"
@@ -451,5 +423,45 @@ function IssuesPage() {
         />
       )}
     </section>
+  );
+}
+
+function FilterChip({
+  label,
+  onClear,
+  children,
+}: {
+  readonly label: string;
+  readonly onClear: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex h-6 items-center gap-1.5 rounded-chip border border-edge bg-panel pr-1 pl-2 text-fg-secondary">
+      <span className="text-fg-muted">{label}</span>
+      {children}
+      <button
+        type="button"
+        onClick={onClear}
+        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
+      >
+        <Icon icon={XIcon} className="size-[0.6875rem]" />
+      </button>
+    </span>
+  );
+}
+
+function FilterMenuItem({
+  selected,
+  onClick,
+  children,
+}: {
+  readonly selected: boolean;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Menu.Item onClick={onClick} className={cn(MENU_ITEM_CLASS, selected && "bg-selected text-fg")}>
+      {children}
+    </Menu.Item>
   );
 }

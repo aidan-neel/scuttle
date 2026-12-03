@@ -50,7 +50,7 @@ export interface GithubIssueSyncOptions {
   readonly maxConcurrent?: number;
 }
 
-export interface GithubIssueSyncShape {
+interface GithubIssueSyncShape {
   readonly list: () => Effect.Effect<ReadonlyArray<ProjectGithubSync>>;
   readonly get: (projectId: ProjectId) => Effect.Effect<ProjectGithubSync, GithubSyncError>;
   readonly setEnabled: (
@@ -84,7 +84,7 @@ const repoKeyOf = (repo: RepoKey): string => `${repo.host}/${repo.owner}/${repo.
 const sameRepo = (a: RepoKey | null, b: RepoKey): boolean =>
   a !== null && a.host === b.host && a.owner === b.owner && a.repo === b.repo;
 
-export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
+const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {}) =>
   Effect.gen(function* () {
     const { db } = yield* Sqlite.SqliteDatabase;
     const eventBus = yield* EventBus.EventBus;
@@ -109,9 +109,9 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
     );
 
     const publishStatus = (projectId: string): void => {
-      const rec = readSync(db, projectId);
-      if (rec !== null) {
-        eventBus.publishSync({ kind: "github.sync.updated", sync: toProjectSync(db, rec) });
+      const record = readSync(db, projectId);
+      if (record !== null) {
+        eventBus.publishSync({ kind: "github.sync.updated", sync: toProjectSync(db, record) });
       }
     };
 
@@ -149,12 +149,36 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       );
     };
 
-    const afterSuccess = (rec: SyncRecord, result: RunResult): void => {
+    const afterSuccess = (record: SyncRecord, result: RunResult): void => {
       const at = now();
-      const active = projectHasRecentActivity(db, rec.projectId, iso(at - ACTIVE_WINDOW_MS));
+      const active = projectHasRecentActivity(db, record.projectId, iso(at - ACTIVE_WINDOW_MS));
       const interval = active ? activeIntervalMs : idleIntervalMs;
-      setSync(rec.projectId, successPatch(rec, result, interval, { at, random }));
+      setSync(record.projectId, successPatch(record, result, interval, { at, random }));
     };
+
+    const recordPassFailure = Effect.fn("GithubIssueSync.recordPassFailure")(function* (
+      latest: SyncRecord,
+      cause: Cause.Cause<unknown>,
+    ) {
+      const failure = cause.reasons
+        .map((reason) => (reason._tag === "Fail" ? reason.error : null))
+        .find((error) => error instanceof SyncFailure);
+      if (failure === undefined) {
+        yield* Effect.logWarning(
+          `GitHub issue sync failed for project ${latest.projectId}: ${Cause.pretty(cause)}`,
+        );
+      }
+
+      const reported =
+        failure ??
+        new SyncFailure({
+          code: "server",
+          detail: "GitHub sync hit an unexpected error. It retries by itself.",
+          loginExpired: false,
+          retryAtMs: null,
+        });
+      setSync(latest.projectId, failurePatch(latest, reported, { at: now(), random }));
+    });
 
     const runPass = Effect.fn("GithubIssueSync.runPass")(function* (
       projectId: string,
@@ -181,7 +205,8 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         });
         return;
       }
-      const ctx: RunContext = {
+
+      const runContext: RunContext = {
         db,
         transport,
         nowMs: now,
@@ -193,8 +218,9 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         shouldContinue: () => !disposed && readSync(db, projectId)?.enabled === true,
       };
       const exit = yield* Effect.exit(
-        runSyncPass(ctx, readSync(db, projectId)!, { forceFull: manual }),
+        runSyncPass(runContext, readSync(db, projectId)!, { forceFull: manual }),
       );
+
       const latest = readSync(db, projectId);
       if (latest === null) return;
       if (!latest.enabled) {
@@ -206,23 +232,7 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         return;
       }
       if (Cause.hasInterruptsOnly(exit.cause)) return;
-      const failure = exit.cause.reasons
-        .map((reason) => (reason._tag === "Fail" ? reason.error : null))
-        .find((error) => error instanceof SyncFailure);
-      if (failure === undefined) {
-        yield* Effect.logWarning(
-          `GitHub issue sync failed for project ${projectId}: ${Cause.pretty(exit.cause)}`,
-        );
-      }
-      const reported =
-        failure ??
-        new SyncFailure({
-          code: "server",
-          detail: "GitHub sync hit an unexpected error. It retries by itself.",
-          loginExpired: false,
-          retryAtMs: null,
-        });
-      setSync(projectId, failurePatch(latest, reported, { at: now(), random }));
+      yield* recordPassFailure(latest, exit.cause);
     });
 
     const syncProject = Effect.fn("GithubIssueSync.syncProject")(function* (
@@ -233,8 +243,8 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         .query<{ readonly path: string }, [string]>("SELECT path FROM projects WHERE id = ?")
         .get(projectId);
       if (project === null) return;
-      const rec = requireSync(db, projectId, iso(now()));
-      if (!rec.enabled) return;
+      const record = requireSync(db, projectId, iso(now()));
+      if (!record.enabled) return;
       const known = {
         github: accounts
           .list()
@@ -255,7 +265,7 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       }
       const repo = resolved.repo;
       const agentId = primaryAgentId(db, projectId);
-      if (!sameRepo(rec.repo, repo) || (agentId !== null && rec.agentId !== agentId)) {
+      if (!sameRepo(record.repo, repo) || (agentId !== null && record.agentId !== agentId)) {
         resetCursor(projectId, { repo, agentId });
       }
       if (agentId === null) {
@@ -346,11 +356,11 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       const due = listDueSync(db, iso(now()), maxConcurrent * 2);
       yield* Effect.forEach(
         due,
-        (rec) =>
-          syncProject(rec.projectId, false).pipe(
+        (record) =>
+          syncProject(record.projectId, false).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning(
-                `GitHub issue sync failed for project ${rec.projectId}: ${Cause.pretty(cause)}`,
+                `GitHub issue sync failed for project ${record.projectId}: ${Cause.pretty(cause)}`,
               ),
             ),
           ),

@@ -1,60 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  Agent,
-  AgentDelegation,
-  DelegationLink,
-  ModelSelection,
-  ThreadDetail,
-} from "@scuttle/contracts";
-import { AgentDelegationId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
+import type { AgentDelegation } from "@scuttle/contracts";
+import { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
 } from "../../src/lib/workspaceReducer.ts";
-
-const DEFAULT_SELECTION: ModelSelection = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude",
-  model: "claude-opus-5-5",
-  effort: "high",
-};
-
-const makeDetail = (threadId: string): ThreadDetail => ({
-  thread: {
-    id: ThreadId.make(threadId),
-    projectId: ProjectId.make("proj-1"),
-    projectName: "Scuttle",
-    title: `Thread ${threadId}`,
-    runtime: "local",
-    branch: "main",
-    cwd: "/tmp/scuttle",
-    modelSelection: DEFAULT_SELECTION,
-    runtimeMode: "auto",
-    interactionMode: "default",
-    status: { kind: "idle" },
-    createdAt: "2026-11-26T00:00:00.000Z",
-    updatedAt: "2026-11-26T00:00:00.000Z",
-  },
-  turns: [],
-});
-
-const makeAgent = (id: string, primaryThreadId: string): Agent => ({
-  id: AgentId.make(id),
-  projectId: ProjectId.make("proj-1"),
-  projectName: "Scuttle",
-  projectPath: "/tmp/scuttle",
-  name: `Agent ${id}`,
-  purpose: "Testing",
-  primaryThreadId: ThreadId.make(primaryThreadId),
-  runtime: "local",
-  modelSelection: DEFAULT_SELECTION,
-  modelStack: {},
-  instructionsMd: "",
-  pinned: false,
-  needsAttention: false,
-  createdAt: "2026-11-26T00:00:00.000Z",
-  updatedAt: "2026-11-26T00:00:00.000Z",
-});
+import {
+  linkOf,
+  makeAgent,
+  makeDelegation,
+  makeDetail,
+  TEST_TIME,
+} from "../support/workspaceFixtures.ts";
 
 describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
   test("discards stale syncEpoch responses after wsReconnected", () => {
@@ -114,32 +71,16 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
   });
 
   test("late running delegation HTTP snapshot cannot regress completed push and project.deleted prunes branchesByProject", () => {
-    const runningDel: AgentDelegation = {
-      id: AgentDelegationId.make("del-1"),
-      parentThreadId: ThreadId.make("t-parent"),
-      childThreadId: ThreadId.make("t-child-1"),
-      role: "medium",
-      kind: "task",
-      title: "Task 1",
-      brief: "Do work",
-      modelSelection: DEFAULT_SELECTION,
-      status: "running",
-      bounceCount: 0,
-      maxBounces: 3,
-      createdAt: "2026-11-26T00:00:00.000Z",
-    };
-    const completedDel: AgentDelegation = {
-      ...runningDel,
+    const runningDel = makeDelegation("del-1");
+    const completedDel = makeDelegation("del-1", {
       status: "completed",
       completedAt: "2026-11-26T00:01:00.000Z",
-    };
-    const newerPushedDel: AgentDelegation = {
-      ...runningDel,
-      id: AgentDelegationId.make("del-2"),
+    });
+    const newerPushedDel = makeDelegation("del-2", {
       childThreadId: ThreadId.make("t-child-2"),
       title: "Task 2",
       createdAt: "2026-11-26T00:02:00.000Z",
-    };
+    });
 
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "pushBatch",
@@ -160,19 +101,9 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
       [completedDel.id, "completed"],
     ]);
 
-    const runningLink: DelegationLink = {
-      delegationId: runningDel.id,
-      parentThreadId: runningDel.parentThreadId,
-      childThreadId: runningDel.childThreadId,
-      status: "running",
-      title: runningDel.title,
-      role: runningDel.role,
-      providerId: runningDel.modelSelection.providerId,
-      model: runningDel.modelSelection.model,
-    };
     state = reduceWorkspaceState(state, {
       kind: "delegationLinksLoaded",
-      links: [runningLink],
+      links: [linkOf(runningDel)],
       syncEpoch: 0,
     });
     expect(state.delegationLinks.map((l) => [l.delegationId, l.status])).toEqual([
@@ -189,8 +120,8 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
           path: "/tmp/scuttle",
           isGitRepo: true,
           defaultBranch: "main",
-          createdAt: "2026-11-26T00:00:00.000Z",
-          updatedAt: "2026-11-26T00:00:00.000Z",
+          createdAt: TEST_TIME,
+          updatedAt: TEST_TIME,
         },
       ],
       threads: [],
@@ -217,31 +148,8 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
   });
 
   test("reconnect snapshot updates waiting_parent to running at equal bounceCount and clears deleted delegations", () => {
-    const waitingDel: AgentDelegation = {
-      id: AgentDelegationId.make("del-1"),
-      parentThreadId: ThreadId.make("t-parent"),
-      childThreadId: ThreadId.make("t-child-1"),
-      role: "medium",
-      kind: "task",
-      title: "Task 1",
-      brief: "Do work",
-      modelSelection: DEFAULT_SELECTION,
-      status: "waiting_parent",
-      bounceCount: 1,
-      maxBounces: 3,
-      createdAt: "2026-11-26T00:00:00.000Z",
-    };
-    const resumedDel: AgentDelegation = { ...waitingDel, status: "running" };
-    const resumedLink: DelegationLink = {
-      delegationId: resumedDel.id,
-      parentThreadId: resumedDel.parentThreadId,
-      childThreadId: resumedDel.childThreadId,
-      status: "running",
-      title: resumedDel.title,
-      role: resumedDel.role,
-      providerId: resumedDel.modelSelection.providerId,
-      model: resumedDel.modelSelection.model,
-    };
+    const waitingDel = makeDelegation("del-1", { status: "waiting_parent", bounceCount: 1 });
+    const resumedDel = makeDelegation("del-1", { bounceCount: 1 });
 
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "push",
@@ -256,7 +164,7 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
     });
     state = reduceWorkspaceState(state, {
       kind: "delegationLinksLoaded",
-      links: [resumedLink],
+      links: [linkOf(resumedDel)],
       syncEpoch: 1,
     });
     expect(state.threadDelegations["t-parent"]?.[0]?.status).toBe("running");
@@ -280,32 +188,12 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
   });
 
   test("same-epoch late delegation links preserve live WS transitions and thread.deleted blocks resurrection", () => {
-    const runningDel: AgentDelegation = {
-      id: AgentDelegationId.make("del-live"),
-      parentThreadId: ThreadId.make("t-parent"),
+    const runningDel = makeDelegation("del-live", {
       childThreadId: ThreadId.make("t-child-live"),
-      role: "medium",
-      kind: "task",
       title: "Live task",
-      brief: "Do work",
-      modelSelection: DEFAULT_SELECTION,
-      status: "running",
-      bounceCount: 0,
-      maxBounces: 3,
-      createdAt: "2026-11-26T00:00:00.000Z",
-    };
+    });
     const waitingDel: AgentDelegation = { ...runningDel, status: "waiting_parent", bounceCount: 1 };
     const resumedDel: AgentDelegation = { ...waitingDel, status: "running" };
-    const makeLink = (status: AgentDelegation["status"]): DelegationLink => ({
-      delegationId: runningDel.id,
-      parentThreadId: runningDel.parentThreadId,
-      childThreadId: runningDel.childThreadId,
-      status,
-      title: runningDel.title,
-      role: runningDel.role,
-      providerId: runningDel.modelSelection.providerId,
-      model: runningDel.modelSelection.model,
-    });
 
     // WS pushed waiting_parent, then a late same-epoch HTTP snapshot reports older running.
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
@@ -314,7 +202,7 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
     });
     state = reduceWorkspaceState(state, {
       kind: "delegationLinksLoaded",
-      links: [makeLink("running")],
+      links: [linkOf(runningDel, "running")],
       syncEpoch: 0,
     });
     expect(state.delegationLinks[0]?.status).toBe("waiting_parent");
@@ -326,7 +214,7 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
     });
     state = reduceWorkspaceState(state, {
       kind: "delegationLinksLoaded",
-      links: [makeLink("waiting_parent")],
+      links: [linkOf(runningDel, "waiting_parent")],
       syncEpoch: 0,
     });
     expect(state.delegationLinks[0]?.status).toBe("running");
@@ -341,7 +229,7 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
 
     state = reduceWorkspaceState(state, {
       kind: "delegationLinksLoaded",
-      links: [makeLink("running")],
+      links: [linkOf(runningDel, "running")],
       syncEpoch: 0,
     });
     state = reduceWorkspaceState(state, {

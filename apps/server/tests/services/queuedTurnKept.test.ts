@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import {
-  blockedRun,
-  disposeQueuedRun,
-  erroredRunWithQueue,
-  waitUntil,
-} from "../support/queuedRunHarness.ts";
+import { blockedRun, disposeQueuedRun, erroredRunWithQueue } from "../support/queuedRunHarness.ts";
+import { waitUntil } from "../support/wait.ts";
 
 afterEach(() => disposeQueuedRun());
 

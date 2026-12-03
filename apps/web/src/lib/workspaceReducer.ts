@@ -147,6 +147,9 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   perfRevision: 0,
 });
 
+const isStaleEpoch = (state: WorkspaceState, syncEpoch: number | undefined): boolean =>
+  syncEpoch !== undefined && syncEpoch !== state.syncEpoch;
+
 const computeAgentThreadIds = (agents: ReadonlyArray<Agent>): ReadonlySet<string> =>
   new Set(agents.map((agent) => agent.primaryThreadId));
 
@@ -281,13 +284,8 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
           ? removeKey(state.threadDetailEpochs, event.threadId)
           : state.threadDetailEpochs;
       const detail = threadId === null ? undefined : state.threadDetails[threadId];
-      if (threadId === null || detail === undefined) {
-        return threadDetailEpochs === state.threadDetailEpochs
-          ? state
-          : { ...state, threadDetailEpochs };
-      }
-      const next = applyThreadExtrasEvent(detail, event);
-      if (next === detail) {
+      const next = detail === undefined ? detail : applyThreadExtrasEvent(detail, event);
+      if (threadId === null || next === undefined || next === detail) {
         return threadDetailEpochs === state.threadDetailEpochs
           ? state
           : { ...state, threadDetailEpochs };
@@ -327,25 +325,9 @@ const applyPushBatch = (
 
   for (const event of events) {
     if (event.kind === "turn.delta") {
-      if (
-        !queuePendingDelta(
-          pendingByThread,
-          event.threadId,
-          event.turnId,
-          event.channel,
-          event.delta,
-          event.offset,
-        )
-      ) {
+      if (!queuePendingDelta(pendingByThread, event)) {
         nextState = flushPendingDeltas(nextState, pendingByThread);
-        queuePendingDelta(
-          pendingByThread,
-          event.threadId,
-          event.turnId,
-          event.channel,
-          event.delta,
-          event.offset,
-        );
+        queuePendingDelta(pendingByThread, event);
       }
       continue;
     }
@@ -449,13 +431,10 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         branchesByProject: { ...state.branchesByProject, [action.projectId]: action.branches },
       };
     case "delegationLinksLoaded":
-      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
+      if (isStaleEpoch(state, action.syncEpoch)) return state;
       return { ...state, ...delegationLinksLoaded(state, action.links, state.syncEpoch) };
     case "threadDelegationsLoaded":
-      if (
-        (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) ||
-        state.deletedThreadIds.has(action.threadId)
-      ) {
+      if (isStaleEpoch(state, action.syncEpoch) || state.deletedThreadIds.has(action.threadId)) {
         return state;
       }
       return {
@@ -464,14 +443,14 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
       };
     case "threadDetailLoaded":
       if (
-        (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) ||
+        isStaleEpoch(state, action.syncEpoch) ||
         state.deletedThreadIds.has(action.detail.thread.id)
       ) {
         return state;
       }
       return withLoadedThreadDetail(state, action.detail);
     case "agentDetailLoaded": {
-      if (action.syncEpoch !== undefined && action.syncEpoch !== state.syncEpoch) return state;
+      if (isStaleEpoch(state, action.syncEpoch)) return state;
       const agentSlice = agentDetailLoaded(state, action.detail, state.syncEpoch);
       return withLoadedThreadDetail(state, action.detail.primaryThread, {
         ...agentSlice,

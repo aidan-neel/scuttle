@@ -24,7 +24,13 @@ import {
   ThreadId,
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  jsonError,
+  makeResponders,
+  matchRoute,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import type { AgentErrorReason } from "./services/agent/errors.ts";
 import * as AgentService from "./services/AgentService.ts";
 
@@ -40,14 +46,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
     error instanceof AgentService.AgentServiceError ? ERROR_STATUS[error.reason] : 400,
   );
 
-const respond = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-  status = 200,
-) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
 export const handleAgentApiRequest = (
   request: Request,
@@ -177,10 +176,7 @@ export const handleAgentApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* agents.remove(id).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-        );
+        return yield* respondEmpty(agents.remove(id));
       }
     }
 
@@ -248,10 +244,7 @@ export const handleAgentApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* agents.deleteMemory(id, memoryId).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-        );
+        return yield* respondEmpty(agents.deleteMemory(id, memoryId));
       }
     }
 
@@ -326,10 +319,7 @@ export const handleAgentApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* agents.deleteIssue(id, issueId).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-        );
+        return yield* respondEmpty(agents.deleteIssue(id, issueId));
       }
     }
 

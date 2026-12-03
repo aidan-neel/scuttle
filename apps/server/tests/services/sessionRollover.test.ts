@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { ServerPushEvent, TurnUsage } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -16,28 +13,10 @@ import { ModelTierService } from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const makeRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-rollover-test-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, timeoutMs = 3_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+const waitUntil = makeWaitUntil(3_000);
 
 const SEMANTIC_NOTE = [
   "## Goal / Focus",
@@ -62,14 +41,10 @@ const isSummarizer = (input: HarnessTurnInput) =>
   input.prompt.includes("You write the handoff note");
 
 describe("Bot session rollover", () => {
-  const roots: string[] = [];
-  afterEach(() => {
-    for (const dir of roots.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
-  });
+  const temp = useTempDirs();
 
   it("flushes memories, writes a fast-tier handoff, and resets the session once a turn fills the budget", async () => {
-    const { root, repo } = makeRepo();
-    roots.push(root);
+    const { repo } = temp.gitRepo("scuttle-rollover-test-");
     const calls: Calls = { flush: [], summarizer: [], turns: [] };
     const usageByPrompt = new Map<string, TurnUsage>([
       [
@@ -192,8 +167,7 @@ describe("Bot session rollover", () => {
   });
 
   it("stops the reset when the person interrupts the thread, then runs their queued message", async () => {
-    const { root, repo } = makeRepo();
-    roots.push(root);
+    const { repo } = temp.gitRepo("scuttle-rollover-test-");
     const flushStarted = Promise.withResolvers<void>();
     const resumedSessions: Array<string | undefined> = [];
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
@@ -252,8 +226,7 @@ describe("Bot session rollover", () => {
   });
 
   it("falls back to the built-in handoff when the summarizer reply is unusable", async () => {
-    const { root, repo } = makeRepo();
-    roots.push(root);
+    const { repo } = temp.gitRepo("scuttle-rollover-test-");
     const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (isSummarizer(input)) return { finalText: "Sure! Here is a summary without sections." };

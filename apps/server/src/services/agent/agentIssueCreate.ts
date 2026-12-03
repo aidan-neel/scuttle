@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -19,7 +20,7 @@ import {
 } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
-export type NewIssue =
+type NewIssue =
   | { readonly kind: "rejected"; readonly error: AgentServiceError }
   | {
       readonly kind: "inserted";
@@ -49,6 +50,7 @@ export const insertNewIssue = (
   }
   const resolved = resolveIssueAttachments(db, input.attachmentIds ?? [], unreferenced);
   if (resolved.kind === "invalid") return rejected("invalid", resolved.detail);
+
   const actor: IssueActorKind = input.actor ?? "user";
   const now = new Date().toISOString();
   const id = AgentIssueId.make(crypto.randomUUID());
@@ -66,13 +68,16 @@ export const insertNewIssue = (
     labels: [...(input.labels ?? [])],
     ...(input.dueDate ? { dueDate: input.dueDate } : {}),
     ...(resolved.attachments.length > 0 ? { attachments: resolved.attachments } : {}),
-    ...(input.relatedIssueId ? { relatedIssueId: input.relatedIssueId } : {}),
-    ...(input.externalUrl ? { externalUrl: input.externalUrl } : {}),
-    ...(input.prNumber !== undefined ? { prNumber: input.prNumber } : {}),
-    ...(input.prUrl ? { prUrl: input.prUrl } : {}),
+    ...omitUndefined({
+      relatedIssueId: input.relatedIssueId || undefined,
+      externalUrl: input.externalUrl || undefined,
+      prNumber: input.prNumber,
+      prUrl: input.prUrl || undefined,
+    }),
     createdAt: now,
     updatedAt: now,
   };
+
   const activity: AgentIssueActivity = {
     id: AgentIssueActivityId.make(crypto.randomUUID()),
     issueId: id,
@@ -83,6 +88,7 @@ export const insertNewIssue = (
     body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
     createdAt: now,
   };
+
   insertIssue(db, issue);
   insertIssueActivity(db, activity);
   return { kind: "inserted", agent, issue, actor, activity };

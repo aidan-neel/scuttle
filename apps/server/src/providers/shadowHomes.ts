@@ -6,8 +6,9 @@ import type { AntigravityAuthMethod } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { antigravityAuthStripKeys } from "./antigravityPolicy.ts";
+import { errorMessage } from "./guards.ts";
 
-export type ProviderIsolationKind =
+type ProviderIsolationKind =
   | "claude"
   | "codex"
   | "antigravity"
@@ -15,7 +16,7 @@ export type ProviderIsolationKind =
   | "copilot"
   | "acp-registry";
 
-export interface ProviderIsolationConfig {
+interface ProviderIsolationConfig {
   readonly instanceId: string;
   readonly kind: ProviderIsolationKind;
   readonly dataDir: string;
@@ -32,7 +33,7 @@ export interface ResolvedProviderRuntime {
   readonly authDir?: string;
 }
 
-export interface ResolveProviderRuntimeOptions {
+interface ResolveProviderRuntimeOptions {
   readonly baseEnv?: Readonly<Record<string, string | undefined>>;
   readonly userHome?: string;
   readonly platform?: NodeJS.Platform;
@@ -100,18 +101,20 @@ const buildMergedEnv = (
   platform: NodeJS.Platform,
 ): Record<string, string> => {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(baseEnv)) {
-    if (v !== undefined && !stripKeys.has(k) && !stripKeys.has(k.toUpperCase())) env[k] = v;
+  for (const [key, value] of Object.entries(baseEnv)) {
+    if (value !== undefined && !stripKeys.has(key) && !stripKeys.has(key.toUpperCase())) {
+      env[key] = value;
+    }
   }
   if (!instanceEnv) return env;
-  for (const [k, v] of Object.entries(instanceEnv)) {
+  for (const [key, value] of Object.entries(instanceEnv)) {
     if (platform === "win32") {
-      const upper = k.toUpperCase();
+      const upper = key.toUpperCase();
       for (const existing of Object.keys(env)) {
         if (existing.toUpperCase() === upper) delete env[existing];
       }
     }
-    env[k] = expandHomePath(v, userHome);
+    env[key] = expandHomePath(value, userHome);
   }
   return env;
 };
@@ -123,12 +126,12 @@ const inspectPath = (targetPath: string): "missing" | "symlink" | "dir" | "file"
   } catch (cause) {
     const code =
       typeof cause === "object" && cause !== null && "code" in cause
-        ? String((cause as { code: unknown }).code)
+        ? String(cause.code)
         : undefined;
     if (code === "ENOENT") return "missing";
     return failShadow(
       "filesystem_error",
-      `Failed to inspect '${targetPath}': ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Failed to inspect '${targetPath}': ${errorMessage(cause)}`,
       targetPath,
     );
   }
@@ -164,7 +167,9 @@ const ensureCodexSymlink = (
     if (
       entryName === "thread-writer-locks" &&
       kind === "dir" &&
-      NodeFS.readdirSync(link).some((n) => n.endsWith(".lock") && n !== ".coordination.lock")
+      NodeFS.readdirSync(link).some(
+        (name) => name.endsWith(".lock") && name !== ".coordination.lock",
+      )
     ) {
       return;
     }
@@ -213,8 +218,8 @@ const materializeCodexShadowHome = (
   }
   for (const name of CODEX_PRIVATE) {
     if (name === "auth.json") continue;
-    const p = NodePath.join(shadowHome, name);
-    if (inspectPath(p) === "symlink") NodeFS.rmSync(p, { force: true });
+    const privatePath = NodePath.join(shadowHome, name);
+    if (inspectPath(privatePath) === "symlink") NodeFS.rmSync(privatePath, { force: true });
   }
   for (const name of entries) {
     if (!CODEX_PRIVATE.has(name)) ensureCodexSymlink(sharedHome, shadowHome, name, platform);
@@ -452,7 +457,7 @@ export const resolveProviderRuntime = Effect.fn("ShadowHomes.resolveProviderRunt
         ? cause
         : new ShadowHomeError({
             reason: "filesystem_error",
-            detail: cause instanceof Error ? cause.message : String(cause),
+            detail: errorMessage(cause),
           }),
   });
 });

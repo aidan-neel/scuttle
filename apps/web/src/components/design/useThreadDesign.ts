@@ -18,7 +18,7 @@ type LoadedDetail =
   | { readonly kind: "ready"; readonly detail: DesignFileDetail }
   | { readonly kind: "error"; readonly fileId: DesignFileId; readonly message: string };
 
-export type DesignDetailState = LoadedDetail | { readonly kind: "loading" };
+type DesignDetailState = LoadedDetail | { readonly kind: "loading" };
 
 const IDLE: LoadedDetail = { kind: "idle" };
 const LOADING: DesignDetailState = { kind: "loading" };
@@ -45,7 +45,7 @@ const mapDetail = (
     ? { ...state, detail: { kind: "ready", detail: update(state.detail.detail) } }
     : state;
 
-export interface ThreadDesignOptions {
+interface ThreadDesignOptions {
   readonly threadId: string;
   readonly preferredFileId: DesignFileId | null;
   readonly active: boolean;

@@ -1,11 +1,11 @@
 import type { ServerPushEvent } from "@scuttle/contracts";
 
-export const WORKSPACE_FALLBACK_DELAY_MS = 250;
-export const WORKSPACE_RETRY_BASE_MS = 1_000;
-export const WORKSPACE_RETRY_MAX_MS = 8_000;
-export const WORKSPACE_MAX_BUFFERED_EVENTS = 500;
+const WORKSPACE_FALLBACK_DELAY_MS = 250;
+const WORKSPACE_RETRY_BASE_MS = 1_000;
+const WORKSPACE_RETRY_MAX_MS = 8_000;
+const WORKSPACE_MAX_BUFFERED_EVENTS = 500;
 
-export interface WorkspaceSyncOptions {
+interface WorkspaceSyncOptions {
   readonly fetchWorkspace: (options?: { readonly allowPrefetch?: boolean }) => Promise<boolean>;
   readonly onDispatchBatch: (events: ReadonlyArray<ServerPushEvent>) => void;
   readonly startImmediately?: boolean;

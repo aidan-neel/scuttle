@@ -35,7 +35,13 @@ const SINGLE_PATH_BRANDS: Record<"claude" | "codex" | "copilot", SinglePathBrand
   },
 };
 
-export function BrandLogo({ brand, className }: { brand: Brand; className?: string }) {
+export function BrandLogo({
+  brand,
+  className,
+}: {
+  readonly brand: Brand;
+  readonly className?: string | undefined;
+}) {
   if (brand === "antigravity") {
     return (
       <img

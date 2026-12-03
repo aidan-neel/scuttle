@@ -6,7 +6,7 @@ import type { GlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { parseVoiceHudState, type VoiceHudController } from "./voiceHud.ts";
 import { applyDesktopWindowIcon } from "./windowIcon.ts";
 
-export interface WindowControlsWebview {
+interface WindowControlsWebview {
   readonly on: (event: "dom-ready", listener: () => void) => void;
   readonly executeJavascript: (code: string) => void;
 }
@@ -33,7 +33,7 @@ export interface WindowControlsHost {
   ) => void;
 }
 
-export interface DesktopRuntimeBridgeController {
+interface DesktopRuntimeBridgeController {
   readonly getState: () => DesktopRuntimeState;
   readonly subscribe: (listener: (state: DesktopRuntimeState) => void) => () => void;
   readonly setPreference: (input: {
@@ -67,21 +67,21 @@ type HostCommand =
     }
   | { readonly kind: "voice.hud"; readonly state: VoiceHudState };
 
-export interface WindowInsets {
+interface WindowInsets {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
 }
 
-export interface WindowRect {
+interface WindowRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface MaximizedWorkAreaInsetsInput {
+interface MaximizedWorkAreaInsetsInput {
   readonly platform: string;
   readonly maximized: boolean;
   readonly fullScreen: boolean;

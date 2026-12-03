@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   CreateScheduledTaskInput,
   ModelSelection,
@@ -7,7 +8,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 
-export interface CronPreset {
+interface CronPreset {
   readonly label: string;
   readonly cron: string;
 }
@@ -68,7 +69,7 @@ export const describeCron = (expression: string): string => {
   return `Cron ${fields.join(" ")}`;
 };
 
-export const formatInstant = (iso: string, timeZone: string): string => {
+const formatInstant = (iso: string, timeZone: string): string => {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     month: "short",
@@ -149,14 +150,6 @@ export const fromDateTimeLocal = (value: string): string | null => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
-
-export const upsertById = <T extends { readonly id: string }>(
-  items: ReadonlyArray<T>,
-  item: T,
-): ReadonlyArray<T> =>
-  items.some((entry) => entry.id === item.id)
-    ? items.map((entry) => (entry.id === item.id ? item : entry))
-    : [item, ...items];
 
 export type ScheduleKind = "recurring" | "once";
 
@@ -244,9 +237,11 @@ export const buildCreateInput = (
       timezone,
       exactTiming: draft.exactTiming,
       runtime: draft.runtime,
-      ...(timing.cronExpression !== null ? { cronExpression: timing.cronExpression } : {}),
-      ...(timing.runAt !== null ? { runAt: timing.runAt } : {}),
-      ...(draft.modelSelection !== null ? { modelSelection: draft.modelSelection } : {}),
+      ...omitUndefined({
+        cronExpression: timing.cronExpression ?? undefined,
+        runAt: timing.runAt ?? undefined,
+        modelSelection: draft.modelSelection ?? undefined,
+      }),
     },
   };
 };

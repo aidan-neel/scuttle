@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as Crypto from "node:crypto";
 import * as Context from "effect/Context";
@@ -30,8 +31,7 @@ export type { RunLookup };
 
 const PERF_TRACKING_META_KEY = "performance.tracking_enabled";
 
-export const ModelPerformanceErrorReason = Schema.Literals(["invalid", "not-found", "database"]);
-export type ModelPerformanceErrorReason = typeof ModelPerformanceErrorReason.Type;
+const ModelPerformanceErrorReason = Schema.Literals(["invalid", "not-found", "database"]);
 
 export class ModelPerformanceServiceError extends Schema.TaggedError<ModelPerformanceServiceError>()(
   "ModelPerformanceServiceError",
@@ -108,73 +108,80 @@ const writePerformanceTrackingEnabled = (db: Database, enabled: boolean): boolea
   return enabled;
 };
 
-const rowToRun = (r: DbPerfRow): ModelPerfRun => {
-  const outcome = VALID_OUTCOMES.has(r.outcome as PerfOutcome)
-    ? (r.outcome as PerfOutcome)
+const rowToRun = (row: DbPerfRow): ModelPerfRun => {
+  const outcome = VALID_OUTCOMES.has(row.outcome as PerfOutcome)
+    ? (row.outcome as PerfOutcome)
     : undefined;
-  const rework = VALID_REWORKS.has(r.rework as PerfRework) ? (r.rework as PerfRework) : undefined;
+  const rework = VALID_REWORKS.has(row.rework as PerfRework)
+    ? (row.rework as PerfRework)
+    : undefined;
   return {
-    id: r.id,
-    providerId: r.providerId,
-    model: r.model,
-    durationMs: r.durationMs,
-    inputTokens: r.inputTokens,
-    outputTokens: r.outputTokens,
-    cacheReadTokens: r.cacheReadTokens,
-    tokensPerSecond: computeTokensPerSecond(r.outputTokens, r.durationMs),
-    costUsd: r.costUsd,
-    createdAt: r.createdAt,
-    ...(r.effort !== null ? { effort: r.effort } : {}),
-    ...(r.threadId !== null ? { threadId: r.threadId } : {}),
-    ...(r.turnId !== null ? { turnId: r.turnId } : {}),
-    ...(r.delegationId !== null ? { delegationId: r.delegationId } : {}),
-    ...(r.firstTokenMs !== null ? { firstTokenMs: r.firstTokenMs } : {}),
-    ...(r.category !== null ? { category: r.category } : {}),
-    ...(r.score !== null ? { score: r.score } : {}),
-    ...(outcome !== undefined ? { outcome } : {}),
-    ...(rework !== undefined ? { rework } : {}),
-    ...(r.notes !== null ? { notes: r.notes } : {}),
-    ...(r.ratedAt !== null ? { ratedAt: r.ratedAt } : {}),
+    id: row.id,
+    providerId: row.providerId,
+    model: row.model,
+    durationMs: row.durationMs,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    cacheReadTokens: row.cacheReadTokens,
+    tokensPerSecond: computeTokensPerSecond(row.outputTokens, row.durationMs),
+    costUsd: row.costUsd,
+    createdAt: row.createdAt,
+    ...omitUndefined({
+      effort: row.effort ?? undefined,
+      threadId: row.threadId ?? undefined,
+      turnId: row.turnId ?? undefined,
+      delegationId: row.delegationId ?? undefined,
+      firstTokenMs: row.firstTokenMs ?? undefined,
+      category: row.category ?? undefined,
+      score: row.score ?? undefined,
+      outcome,
+      rework,
+      notes: row.notes ?? undefined,
+      ratedAt: row.ratedAt ?? undefined,
+    }),
   };
 };
 
 const aggregateStats = (key: string, runs: ReadonlyArray<ModelPerfRun>): ModelCategoryStats => {
   const [providerId = "", model = "", category = "all"] = key.split("\0");
-  const c = { rated: 0, pass: 0, partial: 0, fail: 0, score: 0, cost: 0, dur: 0 };
+  const totals = { rated: 0, pass: 0, partial: 0, fail: 0, score: 0, cost: 0, dur: 0 };
   const reworkCounts = { none: 0, minor: 0, major: 0 };
-  const tps: number[] = [];
+  const tokenRates: number[] = [];
   let lastRunAt = runs[0]?.createdAt ?? "";
-  for (const r of runs) {
-    c.cost += r.costUsd;
-    if (r.createdAt > lastRunAt) lastRunAt = r.createdAt;
-    if (r.durationMs > 0) {
-      tps.push(r.tokensPerSecond);
-      c.dur += r.durationMs;
+  for (const run of runs) {
+    totals.cost += run.costUsd;
+    if (run.createdAt > lastRunAt) lastRunAt = run.createdAt;
+    if (run.durationMs > 0) {
+      tokenRates.push(run.tokensPerSecond);
+      totals.dur += run.durationMs;
     }
-    if (r.outcome !== undefined && r.score !== undefined) {
-      c.rated += 1;
-      c.score += r.score;
-      c[r.outcome] += 1;
-      reworkCounts[r.rework ?? "none"] += 1;
+    if (run.outcome !== undefined && run.score !== undefined) {
+      totals.rated += 1;
+      totals.score += run.score;
+      totals[run.outcome] += 1;
+      reworkCounts[run.rework ?? "none"] += 1;
     }
   }
-  const m = tps.length;
+  const timedRuns = tokenRates.length;
   return {
     providerId,
     model,
     category,
     attempts: runs.length,
-    ratedCount: c.rated,
-    passCount: c.pass,
-    partialCount: c.partial,
-    failCount: c.fail,
-    passRate: c.rated > 0 ? c.pass / c.rated : 0,
-    avgScore: c.rated > 0 ? c.score / c.rated : 0,
-    avgTokensPerSecond: m > 0 ? Math.round((tps.reduce((s, v) => s + v, 0) / m) * 10) / 10 : 0,
-    medianTokensPerSecond: Math.round(median(tps) * 10) / 10,
-    avgDurationMs: m > 0 ? c.dur / m : 0,
-    avgCostUsd: runs.length > 0 ? c.cost / runs.length : 0,
-    totalCostUsd: c.cost,
+    ratedCount: totals.rated,
+    passCount: totals.pass,
+    partialCount: totals.partial,
+    failCount: totals.fail,
+    passRate: totals.rated > 0 ? totals.pass / totals.rated : 0,
+    avgScore: totals.rated > 0 ? totals.score / totals.rated : 0,
+    avgTokensPerSecond:
+      timedRuns > 0
+        ? Math.round((tokenRates.reduce((sum, rate) => sum + rate, 0) / timedRuns) * 10) / 10
+        : 0,
+    medianTokensPerSecond: Math.round(median(tokenRates) * 10) / 10,
+    avgDurationMs: timedRuns > 0 ? totals.dur / timedRuns : 0,
+    avgCostUsd: runs.length > 0 ? totals.cost / runs.length : 0,
+    totalCostUsd: totals.cost,
     reworkCounts,
     lastRunAt,
   };
@@ -209,13 +216,16 @@ const findTargetRow = (
   lookup: RunLookup & { readonly runId?: string },
   unratedThreadOnly: boolean,
 ): DbPerfRow | null => {
-  const q = (where: string, val?: string) =>
-    val ? (selectRows(db, where, [val])[0] ?? null) : null;
+  const firstMatch = (where: string, value?: string) =>
+    value ? (selectRows(db, where, [value])[0] ?? null) : null;
   return (
-    q("id = ? LIMIT 1", lookup.runId) ??
-    q("turn_id = ? LIMIT 1", lookup.turnId) ??
-    q("delegation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", lookup.delegationId) ??
-    q(
+    firstMatch("id = ? LIMIT 1", lookup.runId) ??
+    firstMatch("turn_id = ? LIMIT 1", lookup.turnId) ??
+    firstMatch(
+      "delegation_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+      lookup.delegationId,
+    ) ??
+    firstMatch(
       `thread_id = ? ${unratedThreadOnly ? "AND rated_at IS NULL " : ""}ORDER BY created_at DESC, rowid DESC LIMIT 1`,
       lookup.threadId,
     )
@@ -341,17 +351,17 @@ const buildSummarySync = (
   const categories = new Set<string>();
   const overallMap = new Map<string, ModelPerfRun[]>();
   const catMap = new Map<string, ModelPerfRun[]>();
-  const add = (m: Map<string, ModelPerfRun[]>, k: string, r: ModelPerfRun) => {
-    const a = m.get(k);
-    if (a) a.push(r);
-    else m.set(k, [r]);
+  const addRun = (groups: Map<string, ModelPerfRun[]>, key: string, run: ModelPerfRun) => {
+    const group = groups.get(key);
+    if (group) group.push(run);
+    else groups.set(key, [run]);
   };
   for (const run of runs) {
-    const mk = `${run.providerId}\0${run.model}`;
-    add(overallMap, mk, run);
+    const modelKey = `${run.providerId}\0${run.model}`;
+    addRun(overallMap, modelKey, run);
     if (run.category) {
       categories.add(run.category);
-      add(catMap, `${mk}\0${run.category}`, run);
+      addRun(catMap, `${modelKey}\0${run.category}`, run);
     }
   }
   const base: ModelPerformanceSummary = {
@@ -359,8 +369,10 @@ const buildSummarySync = (
     days,
     trackingEnabled,
     categories: [...categories].sort((a, b) => a.localeCompare(b)),
-    overall: [...overallMap].map(([k, g]) => aggregateStats(`${k}\0all`, g)).sort(compareStats),
-    byCategory: [...catMap].map(([k, g]) => aggregateStats(k, g)).sort(compareStats),
+    overall: [...overallMap]
+      .map(([key, group]) => aggregateStats(`${key}\0all`, group))
+      .sort(compareStats),
+    byCategory: [...catMap].map(([key, group]) => aggregateStats(key, group)).sort(compareStats),
     recentRuns: runs.slice(0, limit),
   };
   return { ...base, summaryLines: formatPerformanceSummaryLines(base) };
@@ -382,8 +394,13 @@ export const makeModelPerformanceService = (
     op: string,
     schema: Schema.Decoder<A, I>,
     raw: unknown,
-    f: (a: A) => R,
-  ) => Effect.flatMap(decodeInput(schema, raw), (a) => tryDb(op, () => f(a)));
+    f: (decoded: A) => R,
+  ) => Effect.flatMap(decodeInput(schema, raw), (decoded) => tryDb(op, () => f(decoded)));
+  const recordMeasuredRun = (raw: RecordMeasuredRunInput) =>
+    runWith("recordMeasuredRun", RecordMeasuredRunInput, raw, (input) =>
+      upsertMeasuredRunSync(db, input, new Date(nowFn()).toISOString()),
+    );
+
   return {
     isTrackingEnabledSync: () => trackingEnabled,
     getSettings: Effect.fn("ModelPerformanceService.getSettings")(() =>
@@ -400,20 +417,13 @@ export const makeModelPerformanceService = (
           return { trackingEnabled };
         }),
     ),
-    recordMeasuredRun: Effect.fn("ModelPerformanceService.recordMeasuredRun")(
-      (raw: RecordMeasuredRunInput) =>
-        runWith("recordMeasuredRun", RecordMeasuredRunInput, raw, (i) =>
-          upsertMeasuredRunSync(db, i, new Date(nowFn()).toISOString()),
-        ),
-    ),
+    recordMeasuredRun: Effect.fn("ModelPerformanceService.recordMeasuredRun")(recordMeasuredRun),
     recordMeasuredRunIfEnabled: Effect.fn("ModelPerformanceService.recordMeasuredRunIfEnabled")(
       function* (
         raw: RecordMeasuredRunInput,
       ): Effect.fn.Return<ModelPerfRun | null, ModelPerformanceServiceError> {
         if (!trackingEnabled) return null;
-        return yield* runWith("recordMeasuredRun", RecordMeasuredRunInput, raw, (i) =>
-          upsertMeasuredRunSync(db, i, new Date(nowFn()).toISOString()),
-        );
+        return yield* recordMeasuredRun(raw);
       },
     ),
     rateRun: Effect.fn("ModelPerformanceService.rateRun")(function* (rawInput: RateModelRunInput) {
@@ -436,13 +446,13 @@ export const makeModelPerformanceService = (
       );
     }),
     querySummary: Effect.fn("ModelPerformanceService.querySummary")((raw?: ModelPerfQueryInput) =>
-      runWith("querySummary", ModelPerfQueryInput, raw ?? {}, (q) =>
-        buildSummarySync(db, q, nowFn(), trackingEnabled),
+      runWith("querySummary", ModelPerfQueryInput, raw ?? {}, (query) =>
+        buildSummarySync(db, query, nowFn(), trackingEnabled),
       ),
     ),
     getRunByTurnOrDelegation: fnDb("getRunByTurnOrDelegation", (lookup: RunLookup) => {
-      const r = findTargetRow(db, lookup, false);
-      return r ? rowToRun(r) : null;
+      const row = findTargetRow(db, lookup, false);
+      return row ? rowToRun(row) : null;
     }),
     deleteRun: fnDb(
       "deleteRun",
@@ -455,12 +465,12 @@ export const makeModelPerformanceService = (
           "SELECT DISTINCT category FROM model_performance_runs WHERE category IS NOT NULL ORDER BY category ASC",
         )
         .all()
-        .map((r) => r.category),
+        .map((row) => row.category),
     ),
   };
 };
 
-export type ModelPerformanceServiceShape = ReturnType<typeof makeModelPerformanceService>;
+type ModelPerformanceServiceShape = ReturnType<typeof makeModelPerformanceService>;
 export class ModelPerformanceService extends Context.Service<
   ModelPerformanceService,
   ModelPerformanceServiceShape
@@ -474,4 +484,3 @@ export const layer = (options?: { readonly now?: () => number }) =>
       return makeModelPerformanceService(db, { ...options, eventBus });
     }),
   );
-export const liveLayer = layer();

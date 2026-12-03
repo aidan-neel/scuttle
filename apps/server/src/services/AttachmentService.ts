@@ -31,7 +31,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const dbAttachmentDirs = new WeakMap<Database, string>();
 
-export const AttachmentErrorReason = Schema.Literals([
+const AttachmentErrorReason = Schema.Literals([
   "invalid_id",
   "invalid_mime",
   "invalid_payload",
@@ -40,7 +40,6 @@ export const AttachmentErrorReason = Schema.Literals([
   "in_use",
   "io",
 ]);
-export type AttachmentErrorReason = typeof AttachmentErrorReason.Type;
 
 export class AttachmentServiceError extends Schema.TaggedError<AttachmentServiceError>()(
   "AttachmentServiceError",
@@ -77,7 +76,7 @@ export interface SaveUploadInput {
   readonly bytes: Uint8Array;
 }
 
-export interface ReadAttachmentResult {
+interface ReadAttachmentResult {
   readonly id: string;
   readonly path: string;
   readonly bytes: Uint8Array;
@@ -200,7 +199,7 @@ const findAttachmentPathOnDisk = (
   return null;
 };
 
-export const resolveAttachmentDirForDb = (db: Database): string | null => {
+const resolveAttachmentDirForDb = (db: Database): string | null => {
   const registered = dbAttachmentDirs.get(db);
   if (registered) return registered;
   try {
@@ -217,7 +216,7 @@ export const resolveAttachmentDirForDb = (db: Database): string | null => {
   return null;
 };
 
-export interface StoredAttachment {
+interface StoredAttachment {
   readonly attachment: UploadedAttachment;
   readonly path: string;
 }

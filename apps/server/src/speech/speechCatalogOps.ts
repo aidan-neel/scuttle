@@ -11,8 +11,8 @@ import { getSpeechModel, SPEECH_MODELS, type SpeechModel } from "./model.ts";
 import {
   type SpeechError,
   SpeechModelNotFoundError,
-  SpeechOperationError,
   toSpeechError,
+  trySpeechOperation,
 } from "./speechErrors.ts";
 import type * as SpeechModelStore from "./SpeechModelStore.ts";
 import { updateSpeechSettings as writeSpeechSettings } from "./SpeechSettingsStore.ts";
@@ -128,10 +128,9 @@ export const selectInstalledSpeechModel = (input: {
       try: () => input.disposeModel(),
       catch: (cause) => toSpeechError("model selection", cause),
     });
-    yield* Effect.try({
-      try: () => writeSpeechSettings(input.db, { modelId: input.modelId }),
-      catch: (cause) => new SpeechOperationError({ operation: "model selection", cause }),
-    });
+    yield* trySpeechOperation("model selection", () =>
+      writeSpeechSettings(input.db, { modelId: input.modelId }),
+    );
   });
 
 export const removeInstalledSpeechModel = (input: {
@@ -160,9 +159,8 @@ export const removeInstalledSpeechModel = (input: {
     );
     const replacement = candidates.find(({ ready }) => ready)?.candidate;
     if (replacement) {
-      yield* Effect.try({
-        try: () => writeSpeechSettings(input.db, { modelId: replacement.id }),
-        catch: (cause) => new SpeechOperationError({ operation: "model removal", cause }),
-      });
+      yield* trySpeechOperation("model removal", () =>
+        writeSpeechSettings(input.db, { modelId: replacement.id }),
+      );
     }
   });

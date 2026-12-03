@@ -6,7 +6,7 @@ const CHANGE_EVENT = "scuttle:favorites-changed";
 export const modelFavoriteKey = (providerId: string, slug: string): string =>
   `${providerId}::${slug}`;
 
-export const readFavoriteModels = (): ReadonlyArray<string> => {
+const readFavoriteModels = (): ReadonlyArray<string> => {
   try {
     const raw = localStorage.getItem(FAVORITES_KEY);
     if (!raw) return [];
@@ -18,7 +18,7 @@ export const readFavoriteModels = (): ReadonlyArray<string> => {
   }
 };
 
-export const toggleFavoriteModel = (key: string): ReadonlyArray<string> => {
+const toggleFavoriteModel = (key: string): ReadonlyArray<string> => {
   const current = readFavoriteModels();
   const next = current.includes(key) ? current.filter((item) => item !== key) : [key, ...current];
   try {

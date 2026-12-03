@@ -16,18 +16,17 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
 import { formatElapsedSeconds } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { OUTCOME_TONE, PerformanceRunRow } from "./PerformanceRunRow.tsx";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { SAMPLE_PERFORMANCE_SUMMARY } from "./SettingsSkeletons.tsx";
 import { formatUsd } from "./usage/usageFormat.ts";
 
 const performanceCache = new Map<number, ModelPerformanceSummary>();
 
-export const PERF_TIMEFRAMES = [
+const PERF_TIMEFRAMES = [
   { label: "7d", days: 7 },
   { label: "14d", days: 14 },
   { label: "30d", days: 30 },
@@ -37,7 +36,7 @@ export const PERF_TIMEFRAMES = [
 type Timeframe = (typeof PERF_TIMEFRAMES)[number]["label"];
 const ALL_CATEGORIES = "all";
 
-export interface PerformanceKpis {
+interface PerformanceKpis {
   readonly measuredRuns: number;
   readonly ratedRuns: number;
   readonly topRated: ModelCategoryStats | null;
@@ -116,7 +115,15 @@ function Pills<T extends string>({
   );
 }
 
-function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
+function Kpi({
+  label,
+  value,
+  note,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly note?: string | undefined;
+}) {
   return (
     <div className="min-w-0 px-4 py-3">
       <div className="text-meta text-fg-muted">{label}</div>
@@ -295,16 +302,11 @@ export function PerformanceSection() {
   return (
     <div className="space-y-6">
       <SettingsGroup>
-        <SettingsRow
+        <SwitchRow
           title="Track model performance"
-          control={
-            <Switch
-              checked={trackingEnabled}
-              disabled={savingTracking || summary === null}
-              aria-label="Track model performance"
-              onCheckedChange={(checked) => void toggleTracking(checked)}
-            />
-          }
+          checked={trackingEnabled}
+          disabled={savingTracking || summary === null}
+          onCheckedChange={(checked) => void toggleTracking(checked)}
         />
       </SettingsGroup>
 
@@ -342,12 +344,12 @@ export function PerformanceSection() {
             <Kpi
               label="Top rated"
               value={kpis.topRated ? `${kpis.topRated.avgScore.toFixed(1)}/10` : "—"}
-              {...(kpis.topRated ? { note: kpis.topRated.model } : {})}
+              note={kpis.topRated?.model}
             />
             <Kpi
               label="Fastest median"
               value={kpis.fastest ? `${kpis.fastest.medianTokensPerSecond.toFixed(1)} tok/s` : "—"}
-              {...(kpis.fastest ? { note: kpis.fastest.model } : {})}
+              note={kpis.fastest?.model}
             />
           </SettingsGroup>
 

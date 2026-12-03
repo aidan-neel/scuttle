@@ -14,12 +14,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { upsertById } from "@/lib/collections.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { EditMcpServerDialog } from "./EditMcpServerDialog.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
-import { upsertById } from "./schedulesModel.ts";
 import { McpServersSkeleton } from "./SettingsSkeletons.tsx";
 
 let cachedMcpServers: ReadonlyArray<ExternalMcpServer> | null = null;
@@ -181,23 +181,33 @@ export function McpServersSection() {
     };
   }, [reloadKey]);
 
+  const updateServers = (
+    transform: (servers: ReadonlyArray<ExternalMcpServer>) => ReadonlyArray<ExternalMcpServer>,
+  ) =>
+    setState((prev) => {
+      if (prev.kind !== "ready") return prev;
+      const servers = transform(prev.servers);
+      cachedMcpServers = servers;
+      return { kind: "ready", servers };
+    });
+
   usePlatformEvents((event) => {
     if (event.kind === "mcpServer.upserted") {
-      setState((prev) => {
-        if (prev.kind !== "ready") return prev;
-        const servers = upsertById(prev.servers, event.server);
-        cachedMcpServers = servers;
-        return { kind: "ready", servers };
-      });
+      updateServers((servers) => upsertById(servers, event.server));
     } else if (event.kind === "mcpServer.deleted") {
-      setState((prev) => {
-        if (prev.kind !== "ready") return prev;
-        const servers = prev.servers.filter((s) => s.id !== event.serverId);
-        cachedMcpServers = servers;
-        return { kind: "ready", servers };
-      });
+      updateServers((servers) => servers.filter((server) => server.id !== event.serverId));
     }
   });
+
+  const toggleServer = async (server: ExternalMcpServer, enabled: boolean) => {
+    updateServers((servers) => upsertById(servers, { ...server, enabled }));
+    try {
+      const updated = await (await getPlatformApi()).updateMcpServer(server.id, { enabled });
+      updateServers((servers) => upsertById(servers, updated));
+    } catch {
+      updateServers((servers) => upsertById(servers, server));
+    }
+  };
 
   const projectNames = new Map(projects.map((p) => [p.id, p.name] as const));
 
@@ -271,32 +281,7 @@ export function McpServersSection() {
                     }
                     onEdit={() => openEdit(server)}
                     onDelete={() => setDeleting(server)}
-                    onToggle={async (enabled) => {
-                      setState((prev) => {
-                        if (prev.kind !== "ready") return prev;
-                        const optimistic = upsertById(prev.servers, { ...server, enabled });
-                        cachedMcpServers = optimistic;
-                        return { kind: "ready", servers: optimistic };
-                      });
-                      try {
-                        const updated = await (
-                          await getPlatformApi()
-                        ).updateMcpServer(server.id, { enabled });
-                        setState((prev) => {
-                          if (prev.kind !== "ready") return prev;
-                          const servers = upsertById(prev.servers, updated);
-                          cachedMcpServers = servers;
-                          return { kind: "ready", servers };
-                        });
-                      } catch {
-                        setState((prev) => {
-                          if (prev.kind !== "ready") return prev;
-                          const reverted = upsertById(prev.servers, server);
-                          cachedMcpServers = reverted;
-                          return { kind: "ready", servers: reverted };
-                        });
-                      }
-                    }}
+                    onToggle={(enabled) => toggleServer(server, enabled)}
                   />
                 ))}
               </div>

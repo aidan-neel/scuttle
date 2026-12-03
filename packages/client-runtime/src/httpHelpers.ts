@@ -37,34 +37,36 @@ const buildHeaders = (init: RequestInit | undefined): Headers => {
   return headers;
 };
 
+const send = (baseUrl: string | undefined, path: string, init: RequestInit | undefined) =>
+  Effect.gen(function* () {
+    const endpoint = `${resolveBaseHttpUrl(baseUrl)}${path}`;
+    const response = yield* Effect.tryPromise({
+      try: () => fetch(endpoint, { ...init, headers: buildHeaders(init) }),
+      catch: (cause) => new ServerFetchError({ endpoint, cause }),
+    });
+    return { endpoint, response };
+  });
+
+const readPayload = (response: Response): Effect.Effect<unknown> =>
+  Effect.tryPromise(() => response.json()).pipe(Effect.orElseSucceed(() => null));
+
+const statusError = (endpoint: string, response: Response, payload: unknown) =>
+  new ServerFetchError({
+    endpoint,
+    status: response.status,
+    cause: new Error(extractErrorMessage(payload, `HTTP ${response.status}`)),
+  });
+
 const fetchJsonPayload = (
   baseUrl: string | undefined,
   path: string,
   init: RequestInit | undefined,
 ) =>
   Effect.gen(function* () {
-    const endpoint = `${resolveBaseHttpUrl(baseUrl)}${path}`;
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(endpoint, {
-          ...init,
-          headers: buildHeaders(init),
-        }),
-      catch: (cause) => new ServerFetchError({ endpoint, cause }),
-    });
-    const payload: unknown = yield* Effect.tryPromise({
-      try: () => response.json(),
-      catch: () => null,
-    }).pipe(Effect.catch(() => Effect.succeed(null)));
+    const { endpoint, response } = yield* send(baseUrl, path, init);
+    const payload = yield* readPayload(response);
 
-    if (!response.ok) {
-      const msg = extractErrorMessage(payload, `HTTP ${response.status}`);
-      return yield* new ServerFetchError({
-        endpoint,
-        status: response.status,
-        cause: new Error(msg),
-      });
-    }
+    if (!response.ok) return yield* statusError(endpoint, response, payload);
     return { endpoint, payload };
   });
 
@@ -101,28 +103,21 @@ export const requestVoid = (
   init: RequestInit | undefined,
 ) =>
   Effect.gen(function* () {
-    const endpoint = `${resolveBaseHttpUrl(baseUrl)}${path}`;
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        fetch(endpoint, {
-          ...init,
-          headers: buildHeaders(init),
-        }),
-      catch: (cause) => new ServerFetchError({ endpoint, cause }),
-    });
+    const { endpoint, response } = yield* send(baseUrl, path, init);
     if (!response.ok) {
-      const payload: unknown = yield* Effect.tryPromise({
-        try: () => response.json(),
-        catch: () => null,
-      }).pipe(Effect.catch(() => Effect.succeed(null)));
-      const msg = extractErrorMessage(payload, `HTTP ${response.status}`);
-      return yield* new ServerFetchError({
-        endpoint,
-        status: response.status,
-        cause: new Error(msg),
-      });
+      return yield* statusError(endpoint, response, yield* readPayload(response));
     }
   });
 
 export const postJson = (body?: unknown): RequestInit =>
   body === undefined ? { method: "POST" } : { method: "POST", body: JSON.stringify(body) };
+
+export const patchJson = (body: unknown): RequestInit => ({
+  method: "PATCH",
+  body: JSON.stringify(body),
+});
+
+export const putJson = (body: unknown): RequestInit => ({
+  method: "PUT",
+  body: JSON.stringify(body),
+});

@@ -222,14 +222,7 @@ const renderBlock = (token: Token, key: string, streaming = false, openEnd = fal
     }
     case "code": {
       const c = token as Tokens.Code;
-      return (
-        <CodeBlock
-          key={key}
-          code={c.text}
-          streaming={streaming}
-          {...(c.lang ? { lang: c.lang } : {})}
-        />
-      );
+      return <CodeBlock key={key} code={c.text} streaming={streaming} lang={c.lang || undefined} />;
     }
     case "blockquote":
       return (

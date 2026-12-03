@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 interface SwitchProps {
   readonly checked: boolean;
   readonly onCheckedChange: (checked: boolean) => void;
-  readonly disabled?: boolean;
+  readonly disabled?: boolean | undefined;
   readonly "aria-label": string;
   readonly className?: string;
 }

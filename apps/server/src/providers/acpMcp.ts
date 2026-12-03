@@ -10,13 +10,9 @@ import type {
 import serverPkg from "../../package.json";
 import { buildClientCapabilitiesMeta } from "./acpQuirks.ts";
 import { explicitAcpAuthMethod } from "./antigravityPolicy.ts";
+import { asString, errorMessage, isObject } from "./guards.ts";
 import type { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import type { HarnessTurnInput } from "./types.ts";
-
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const asString = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
 const STDIO_BRIDGE_CANDIDATES = [
   "../mcp/stdioBridge.ts",
@@ -141,15 +137,15 @@ export const openAcpSession = async (
   let sessionResult: unknown = null;
   let fellBackToFresh = false;
   if (sessionId) {
-    const p = {
+    const resumeParams = {
       sessionId,
       cwd: input.cwd,
       mcpServers,
       ...antigravitySessionMeta(input.config.kind, input.systemPromptAppend),
     };
     sessionResult = await rpc
-      .request("session/resume", p, 20_000)
-      .catch(() => rpc.request("session/load", p, 20_000).catch(() => null));
+      .request("session/resume", resumeParams, 20_000)
+      .catch(() => rpc.request("session/load", resumeParams, 20_000).catch(() => null));
     if (sessionResult === null) {
       sessionId = undefined;
       fellBackToFresh = true;
@@ -176,36 +172,6 @@ export const openAcpSession = async (
   return { sessionId, sessionResult, turnPrompt };
 };
 
-export const runAcpProbeCommand = async (
-  cmd: string,
-  args: ReadonlyArray<string>,
-  env: Record<string, string>,
-) => {
-  const proc = Bun.spawn([cmd, ...args], {
-    stdout: "pipe",
-    stderr: "pipe",
-    env,
-    windowsHide: true,
-  });
-  const timer = setTimeout(() => {
-    try {
-      proc.kill("SIGKILL");
-    } catch {}
-  }, 5_000);
-  try {
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    return { ok: code === 0, stdout: stdout.trim(), stderr: stderr.trim() };
-  } catch (err) {
-    return { ok: false, stdout: "", stderr: err instanceof Error ? err.message : String(err) };
-  } finally {
-    clearTimeout(timer);
-  }
-};
-
 export const runAcpSessionProbe = async (
   rpc: StdioJsonRpcProcess,
   agentId: string,
@@ -226,7 +192,7 @@ export const runAcpSessionProbe = async (
     if (config && explicitAcpAuthMethod(config)) {
       const authErr = await authenticateAcpIfNeeded(rpc, config, 7_000)
         .then(() => null)
-        .catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
+        .catch(errorMessage);
       if (authErr !== null) {
         status = "unauthenticated";
         message = authErr;
@@ -236,7 +202,7 @@ export const runAcpSessionProbe = async (
     const sessionRes = await rpc
       .request("session/new", { cwd, mcpServers: [] }, 7_000)
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = errorMessage(err);
         if (/auth|sign\s*in|login|unauthenticated/i.test(msg)) {
           status = "unauthenticated";
           message = msg;

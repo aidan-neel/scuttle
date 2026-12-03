@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -38,7 +39,7 @@ import {
   updateDelegationRow,
   updateThreadQuestionRow,
 } from "./agentWorkStore.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 
 export const DEFAULT_ASK_PARENT_TIMEOUT_MS = 300_000;
 
@@ -152,14 +153,10 @@ export const makeAgentBounceOps = (deps: {
       waiter?.question.parentThreadId ??
       options.fallbackParentThreadId;
     if (parentThreadId) removeFromQueue(parentThreadId, questionId);
-    if (!persisted) {
-      if (!waiter) return null;
-      const fallback = applyQuestionPatch(waiter.question, patch);
-      resolveWaiter(questionId, fallback);
-      return fallback;
-    }
-    resolveWaiter(questionId, persisted);
-    return persisted;
+
+    const settled = persisted ?? (waiter ? applyQuestionPatch(waiter.question, patch) : null);
+    if (settled) resolveWaiter(questionId, settled);
+    return settled;
   };
 
   const settleParentTurnQuestion = (
@@ -247,10 +244,7 @@ export const makeAgentBounceOps = (deps: {
       ? readDelegationById(db, agentId, delegationId)
       : readDelegationByDelegationId(db, delegationId);
     if (!delegation) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Delegation "${delegationId}" was not found.`,
-      });
+      return yield* notFound("Delegation", delegationId);
     }
     return delegation;
   });
@@ -293,13 +287,15 @@ export const makeAgentBounceOps = (deps: {
     const question: AgentDelegationQuestion = {
       id: AgentDelegationQuestionId.make(crypto.randomUUID()),
       delegationId: delegation.id,
-      ...(delegation.agentId !== undefined ? { agentId: delegation.agentId } : {}),
+      ...omitUndefined({ agentId: delegation.agentId }),
       childThreadId: delegation.childThreadId,
       parentThreadId: delegation.parentThreadId,
       kind: input.kind ?? "other",
       question: input.question.trim(),
-      ...(trimmedAttempted ? { attempted: trimmedAttempted } : {}),
-      ...(trimmedContext ? { context: trimmedContext } : {}),
+      ...omitUndefined({
+        attempted: trimmedAttempted || undefined,
+        context: trimmedContext || undefined,
+      }),
       status: "pending",
       bounceNumber: delegation.bounceCount + 1,
       createdAt: now,

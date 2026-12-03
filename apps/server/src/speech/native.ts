@@ -1,5 +1,6 @@
 import * as NodeChildProcess from "node:child_process";
-import type { SpeechStreamText } from "@scuttle/contracts";
+import { SpeechGpuDevice, type SpeechStreamText } from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { createSpeechAudio } from "./audio.ts";
 
 const entry = `
@@ -234,47 +235,35 @@ function speechWorkerArgs(mode: "discover" | "model", moduleUrl?: string): strin
   ];
 }
 
+const isGpuDeviceList = Schema.is(Schema.Array(SpeechGpuDevice));
+
 export async function listNativeSpeechGpuDevices(
   moduleUrl?: string,
-): Promise<Array<{ readonly id: string; readonly name: string }>> {
+): Promise<ReadonlyArray<SpeechGpuDevice>> {
   const child = NodeChildProcess.spawn(process.execPath, speechWorkerArgs("discover", moduleUrl), {
     stdio: ["ignore", "ignore", "inherit", "ipc"],
   });
-  return await new Promise<Array<{ readonly id: string; readonly name: string }>>(
-    (resolve, reject) => {
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error("Speech device discovery timed out."));
-      }, 10_000);
-      child.on("message", (devices: unknown) => {
-        if (
-          Array.isArray(devices) &&
-          devices.every(
-            (device: unknown) =>
-              typeof device === "object" &&
-              device !== null &&
-              "id" in device &&
-              typeof device.id === "string" &&
-              "name" in device &&
-              typeof device.name === "string",
-          )
-        ) {
-          clearTimeout(timer);
-          resolve(devices as Array<{ readonly id: string; readonly name: string }>);
-          child.kill("SIGKILL");
-        }
-      });
-      child.once("error", (error) => {
-        clearTimeout(timer);
-        child.kill("SIGKILL");
-        reject(error);
-      });
-      child.once("exit", (code) => {
-        clearTimeout(timer);
-        reject(new Error(`Speech device discovery exited (${code}).`));
-      });
-    },
-  );
+  return await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("Speech device discovery timed out."));
+    }, 10_000);
+    child.on("message", (devices: unknown) => {
+      if (!isGpuDeviceList(devices)) return;
+      clearTimeout(timer);
+      resolve(devices);
+      child.kill("SIGKILL");
+    });
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      child.kill("SIGKILL");
+      reject(error);
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Speech device discovery exited (${code}).`));
+    });
+  });
 }
 
 export interface NativeSpeechOptions {

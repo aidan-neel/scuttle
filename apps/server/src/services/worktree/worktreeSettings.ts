@@ -8,8 +8,8 @@ const ROOT_KEY = "worktree.root";
 const PREFIX_KEY = "worktree.branch_prefix";
 const ORIGIN_KEY = "worktree.start_from_origin";
 
-export const DEFAULT_BRANCH_PREFIX = "scuttle/";
-export const LEGACY_WORKTREE_ROOT = NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees");
+const DEFAULT_BRANCH_PREFIX = "scuttle/";
+const LEGACY_WORKTREE_ROOT = NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees");
 
 const readMeta = (db: Database, key: string): string | null =>
   db
@@ -62,7 +62,7 @@ export const writeWorktreeSettings = (
   })();
 };
 
-export interface CreatedBranch {
+interface CreatedBranch {
   readonly branch: string;
   readonly startSha: string;
 }

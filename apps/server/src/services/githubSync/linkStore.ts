@@ -198,7 +198,7 @@ export const listUnseenOpenLinks = (
     .all(projectId, repo.host, repo.owner, repo.repo, seenSince, limit)
     .map(toLink);
 
-export interface LinkCounts {
+interface LinkCounts {
   readonly open: number;
   readonly gone: number;
 }

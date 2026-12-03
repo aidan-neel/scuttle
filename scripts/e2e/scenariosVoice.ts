@@ -18,6 +18,7 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
   within,
 } from "./scenarioKit.ts";
@@ -349,10 +350,9 @@ const microphoneChoice: Scenario = {
     await plug(page, [DEFAULT_YETI, YETI, HEADSET]);
     check(
       "Plugging it back in restores the choice",
-      await page
-        .waitForSelector(`[aria-label=${js(`Microphone: ${HEADSET.label}`)}]`, 5_000)
-        .then(() => true)
-        .catch(() => false),
+      await succeeds(
+        page.waitForSelector(`[aria-label=${js(`Microphone: ${HEADSET.label}`)}]`, 5_000),
+      ),
     );
 
     await record(page);

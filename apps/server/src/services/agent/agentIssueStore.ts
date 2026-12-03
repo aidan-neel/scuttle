@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type AgentIssue,
@@ -20,7 +21,7 @@ import {
 } from "./agentIssueGithub.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 
-interface IssueRow extends Partial<GithubLinkColumns> {
+interface IssueRow extends GithubLinkColumns {
   readonly id: string;
   readonly agent_id: string;
   readonly key: string;
@@ -39,7 +40,7 @@ interface IssueRow extends Partial<GithubLinkColumns> {
   readonly assigned_thread_id: string | null;
   readonly pr_number: number | null;
   readonly pr_url: string | null;
-  readonly comment_count?: number;
+  readonly comment_count: number;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -127,31 +128,11 @@ const parseAttachments = (raw: string | null): Pick<AgentIssue, "attachments"> =
 };
 
 const githubOf = (row: IssueRow): Pick<AgentIssue, "github"> => {
-  const github = githubLinkFromRow({
-    title: row.title,
-    description: row.description,
-    labels_json: row.labels_json,
-    gl_host: row.gl_host ?? null,
-    gl_owner: row.gl_owner ?? null,
-    gl_repo: row.gl_repo ?? null,
-    gl_number: row.gl_number ?? null,
-    gl_node_id: row.gl_node_id ?? null,
-    gl_remote_state: row.gl_remote_state ?? null,
-    gl_reason: row.gl_reason ?? null,
-    gl_remote_title: row.gl_remote_title ?? null,
-    gl_remote_body: row.gl_remote_body ?? null,
-    gl_remote_labels: row.gl_remote_labels ?? null,
-    gl_base_title: row.gl_base_title ?? null,
-    gl_base_body: row.gl_base_body ?? null,
-    gl_base_labels: row.gl_base_labels ?? null,
-    gl_last_seen: row.gl_last_seen ?? null,
-    gl_gone_at: row.gl_gone_at ?? null,
-    gl_gone_reason: row.gl_gone_reason ?? null,
-  });
+  const github = githubLinkFromRow(row);
   return github === undefined ? {} : { github };
 };
 
-export const rowToIssue = (row: IssueRow): AgentIssue => ({
+const rowToIssue = (row: IssueRow): AgentIssue => ({
   id: AgentIssueId.make(row.id),
   agentId: AgentId.make(row.agent_id),
   key: row.key,
@@ -168,16 +149,13 @@ export const rowToIssue = (row: IssueRow): AgentIssue => ({
   ...(row.related_issue_id !== null
     ? { relatedIssueId: AgentIssueId.make(row.related_issue_id) }
     : {}),
-  ...(typeof row.comment_count === "number" && row.comment_count > 0
-    ? { commentCount: row.comment_count }
-    : {}),
+  ...(row.comment_count > 0 ? { commentCount: row.comment_count } : {}),
   ...(row.external_url !== null ? { externalUrl: row.external_url } : {}),
   ...githubOf(row),
   ...(row.assigned_thread_id !== null
     ? { assignedThreadId: ThreadId.make(row.assigned_thread_id) }
     : {}),
-  ...(row.pr_number !== null ? { prNumber: row.pr_number } : {}),
-  ...(row.pr_url !== null ? { prUrl: row.pr_url } : {}),
+  ...omitUndefined({ prNumber: row.pr_number ?? undefined, prUrl: row.pr_url ?? undefined }),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -403,7 +381,7 @@ export const listRecentUserIssueActivities = (
       issueTitle: row.issue_title,
     }));
 
-export interface IssueWorker {
+interface IssueWorker {
   readonly status: string;
   readonly completedAt: string | null;
 }

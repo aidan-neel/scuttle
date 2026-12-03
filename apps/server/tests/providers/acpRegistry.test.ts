@@ -13,14 +13,16 @@ import {
   AcpRegistryError,
   clearRegistryCache,
   fetchRegistry,
-  installRegistryAgent,
   parseRegistryJson,
   resolveDistribution,
   resolvePlatformTarget,
   resolvePlatformTargetCandidates,
-  validateArchiveEntries,
   type AcpRegistryAgent,
 } from "../../src/providers/acpRegistry.ts";
+import {
+  installRegistryAgent,
+  validateArchiveEntries,
+} from "../../src/providers/acpRegistryInstall.ts";
 
 const tempDirs: string[] = [];
 

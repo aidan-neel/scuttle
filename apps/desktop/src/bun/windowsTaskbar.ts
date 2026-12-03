@@ -11,7 +11,7 @@ export interface DesktopAppIdentity {
   readonly relaunchIconResource?: string | null;
 }
 
-export interface ResolveWindowsRelaunchOptions {
+interface ResolveWindowsRelaunchOptions {
   readonly execPath: string;
   readonly appUserModelId: string;
   readonly displayName: string;

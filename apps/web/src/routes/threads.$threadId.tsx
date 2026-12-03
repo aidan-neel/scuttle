@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { describeApiError } from "@scuttle/client-runtime";
 import type {
   AgentDelegation,
@@ -163,9 +164,9 @@ function ThreadView({
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
-    ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
-    ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
-    ...(thread.activeSummary ? { activeSummary: thread.activeSummary } : {}),
+    lastUsage: thread.lastUsage,
+    sessionEpoch: thread.sessionEpoch,
+    activeSummary: thread.activeSummary,
   });
 
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateThread(thread.id, { runtime });
@@ -193,7 +194,7 @@ function ThreadView({
       const result = await sendTurn(thread.id, {
         prompt: payload.prompt,
         modelSelection: payload.modelSelection,
-        ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
+        ...omitUndefined({ mode: payload.mode }),
         ...(payload.attachments.length > 0 ? { attachments: [...payload.attachments] } : {}),
       });
       return toSubmitOutcome(result, queue.tray.items);

@@ -27,7 +27,7 @@ export interface ComposerSubmitPayload {
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
-  readonly mode?: ActiveDispatchMode;
+  readonly mode?: ActiveDispatchMode | undefined;
 }
 
 interface ComposerProps {
@@ -84,8 +84,8 @@ export function Composer({
         {...surface}
         running={running}
         disabled={disabled}
-        {...(interactionMode !== undefined ? { interactionMode } : {})}
-        {...(onInteractionModeChange !== undefined ? { onInteractionModeChange } : {})}
+        interactionMode={interactionMode}
+        onInteractionModeChange={onInteractionModeChange}
         slash={{
           providers,
           modelSelection,

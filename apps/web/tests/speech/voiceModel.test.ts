@@ -17,23 +17,14 @@ import {
   shouldAutoSubmitAfterDictation,
   shouldHandleBridgeTrigger,
 } from "@/speech/voiceModel.ts";
+import { READY_SPEECH_STATUS } from "../support/voiceFixtures.ts";
 
 const STATUS: Extract<SpeechStatus, { supported: true }> = {
-  supported: true,
-  state: "ready",
-  modelId: "m",
-  model: "Model",
-  size: 1,
+  ...READY_SPEECH_STATUS,
   supportsStreaming: true,
   supportsBufferedStreaming: true,
-  supportsModelLinking: false,
-  supportsTranslation: false,
   languages: ["en", "de"],
   supportsLanguageDetection: true,
-  acceleration: "auto",
-  benchmarkTier: "cpu",
-  modelUnloadTimeout: "min_15",
-  gpuDevices: [],
 };
 
 describe("shortcut decisions", () => {

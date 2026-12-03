@@ -5,7 +5,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { ModelEntry } from "@/lib/modelGrouping.ts";
-import { spring } from "@/lib/motion.ts";
+import { heightReveal } from "@/lib/motion.ts";
 import { ReasoningSlider } from "./ReasoningSlider.tsx";
 
 const STATUS_DOT: Record<ProviderStatusKind, string> = {
@@ -71,14 +71,7 @@ export function ModelDetailCard({
 
         <AnimatePresence initial={false}>
           {showReasoning && (
-            <motion.div
-              key="reasoning"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={spring.snappy}
-              className="overflow-hidden"
-            >
+            <motion.div key="reasoning" {...heightReveal} className="overflow-hidden">
               <div className="border-t border-edge pt-3">
                 <ReasoningSlider
                   efforts={entry.model.efforts}

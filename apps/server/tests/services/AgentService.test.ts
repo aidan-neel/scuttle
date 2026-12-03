@@ -20,19 +20,11 @@ import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
+import { awaitDelegation } from "../support/appRun.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 
-const waitUntil = async (
-  predicate: () => boolean | Promise<boolean>,
-  timeoutMs = 2_000,
-): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await predicate()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+const waitUntil = makeWaitUntil(2_000);
 
 const offlineWorktrees = Effect.flatMap(WorktreeService.WorktreeService, (worktrees) =>
   worktrees.updateSettings({ startFromOrigin: false }),
@@ -354,16 +346,7 @@ describe("AgentService", () => {
           expect(assigned.issue.assignedThreadId).toBe(assigned.delegation.childThreadId);
           expect(assigned.delegation.status).toBe("running");
 
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "agent.delegation.upserted" &&
-                  e.delegation.id === assigned.delegation.id &&
-                  e.delegation.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitDelegation(events, assigned.delegation.id);
 
           const detailAfter = yield* agents.getDetail(primaryAgent.id);
           const delegatedThread = yield* threads.getDetail(assigned.delegation.childThreadId);

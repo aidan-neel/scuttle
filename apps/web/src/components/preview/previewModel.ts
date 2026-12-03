@@ -6,7 +6,7 @@ import {
   type PreviewViewportPreset,
 } from "@scuttle/contracts";
 
-export interface ElementRect {
+interface ElementRect {
   readonly left: number;
   readonly top: number;
   readonly width: number;
@@ -80,12 +80,10 @@ const PRESET_LABELS: ReadonlyArray<readonly [PreviewViewportPreset, string]> = [
   ["pixel-7", "Pixel 7"],
 ];
 
-export const PREVIEW_PRESET_OPTIONS: ReadonlyArray<PresetOption> = PRESET_LABELS.map(
-  ([value, label]) => ({ value, label }),
-);
-
-export const isMobilePreset = (preset: PresetOption["value"]): boolean =>
-  preset !== "custom" && PREVIEW_PRESET_DIMENSIONS[preset].mobile;
+const PREVIEW_PRESET_OPTIONS: ReadonlyArray<PresetOption> = PRESET_LABELS.map(([value, label]) => ({
+  value,
+  label,
+}));
 
 const matchListedPreset = (
   tab: Pick<PreviewTab, "width" | "height" | "mobile" | "preset">,
@@ -153,7 +151,7 @@ const PRESS_KEYS = new Set([
   "ArrowDown",
 ]);
 
-export interface KeyInput {
+interface KeyInput {
   readonly key: string;
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;

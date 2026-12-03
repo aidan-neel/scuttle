@@ -15,11 +15,8 @@ import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { startScuttleServer } from "../../src/server.ts";
-import { listNativeSpeechGpuDevices } from "../../src/speech/native.ts";
-import {
-  DEFAULT_SPEECH_MODEL_ID as CATALOG_DEFAULT_ID,
-  getSpeechModel,
-} from "../../src/speech/model.ts";
+import { listNativeSpeechGpuDevices, loadNativeSpeechModel } from "../../src/speech/native.ts";
+import { getSpeechModel } from "../../src/speech/model.ts";
 import * as SpeechModelStore from "../../src/speech/SpeechModelStore.ts";
 import * as SpeechService from "../../src/speech/SpeechService.ts";
 import { createVoiceSocketSession } from "../../src/speech/speechStream.ts";
@@ -37,6 +34,34 @@ afterEach(() => {
     NodeFS.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+const fakeSpeechLayer = (loadNativeModel: typeof loadNativeSpeechModel) => {
+  const dataDir = makeTempDir();
+  const defaultModel = getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
+  const modelDir = NodePath.join(dataDir, "speech", "models");
+  NodeFS.mkdirSync(modelDir, { recursive: true });
+  const configLayer = ServerConfig.layer({ dbPath: ":memory:", dataDir, port: 0 });
+  const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
+  const storeLayer = Layer.succeed(SpeechModelStore.SpeechModelStore, {
+    isReady: (model) => Effect.succeed(model.id === defaultModel.id),
+    installedPath: (model) =>
+      Effect.succeed(
+        model.id === defaultModel.id ? NodePath.join(modelDir, model.filename) : undefined,
+      ),
+    download: () => Effect.succeed(NodePath.join(modelDir, "vad.gguf")),
+    link: () => Effect.succeed([]),
+    linkedFrom: () => Effect.succeed(undefined),
+    remove: () => Effect.void,
+  });
+  const speechLayer = SpeechService.makeLayer({
+    platform: "linux",
+    architecture: "x64",
+    libc: "gnu",
+    listGpuDevices: async () => [{ id: "gpu", name: "Test GPU" }],
+    loadNativeModel,
+  }).pipe(Layer.provide(sqliteLayer), Layer.provide(storeLayer));
+  return Layer.mergeAll(configLayer, sqliteLayer, storeLayer, speechLayer);
+};
 
 describe("SpeechService and speechRoutes", () => {
   test("serves status, models, settings round-trip, and project dictionary round-trip via HTTP", async () => {
@@ -118,50 +143,23 @@ describe("SpeechService and speechRoutes", () => {
   });
 
   test("applies customWords and fillerWords to batch transcription and streaming previews", async () => {
-    const dataDir = makeTempDir();
-    const defaultModel = getSpeechModel(CATALOG_DEFAULT_ID)!;
-    const modelDir = NodePath.join(dataDir, "speech", "models");
-    NodeFS.mkdirSync(modelDir, { recursive: true });
-    // Install a zero-byte-or-fake placeholder via custom SpeechModelStore mock below.
-    const configLayer = ServerConfig.layer({ dbPath: ":memory:", dataDir, port: 0 });
-    const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
-    const storeLayer = Layer.succeed(SpeechModelStore.SpeechModelStore, {
-      isReady: (model) => Effect.succeed(model.id === defaultModel.id),
-      installedPath: (model) =>
-        Effect.succeed(
-          model.id === defaultModel.id ? NodePath.join(modelDir, model.filename) : undefined,
-        ),
-      download: () => Effect.succeed(NodePath.join(modelDir, "vad.gguf")),
-      link: () => Effect.succeed([]),
-      linkedFrom: () => Effect.succeed(undefined),
-      remove: () => Effect.void,
-    });
-
-    const speechLayer = SpeechService.makeLayer({
-      platform: "linux",
-      architecture: "x64",
-      libc: "gnu",
-      listGpuDevices: async () => [],
-      loadNativeModel: async () => ({
-        backend: "cpu",
-        languages: ["en"],
-        supportsStreaming: true,
-        supportsLongForm: true,
-        supportsTranslation: false,
-        supportsVocabulary: false,
-        begin: async () => undefined,
-        feed: async () => ({
-          revision: 1,
-          text: { committed: "Um open TJ Joat", tentative: " uh now" },
-        }),
-        finish: async () => "Um open TJ Joat, uh, please.",
-        reset: async () => undefined,
-        transcribe: async () => ({ text: "Uh, ask TJ Joat about, um, this." }),
-        dispose: async () => undefined,
+    const testLayer = fakeSpeechLayer(async () => ({
+      backend: "cpu",
+      languages: ["en"],
+      supportsStreaming: true,
+      supportsLongForm: true,
+      supportsTranslation: false,
+      supportsVocabulary: false,
+      begin: async () => undefined,
+      feed: async () => ({
+        revision: 1,
+        text: { committed: "Um open TJ Joat", tentative: " uh now" },
       }),
-    }).pipe(Layer.provide(sqliteLayer), Layer.provide(storeLayer));
-
-    const testLayer = Layer.mergeAll(configLayer, sqliteLayer, storeLayer, speechLayer);
+      finish: async () => "Um open TJ Joat, uh, please.",
+      reset: async () => undefined,
+      transcribe: async () => ({ text: "Uh, ask TJ Joat about, um, this." }),
+      dispose: async () => undefined,
+    }));
 
     const pcm = new Float32Array(1600);
     const pcmBytes = new Uint8Array(pcm.buffer);
@@ -194,6 +192,58 @@ describe("SpeechService and speechRoutes", () => {
       tentative: " now",
     });
     expect(result.streamed.final).toBe("open T3 Code, please.");
+  });
+
+  test("retries a failed GPU batch transcription on the CPU with the vocabulary and language hint", async () => {
+    const loads: string[] = [];
+    const disposed: string[] = [];
+    const transcribeOptions: unknown[] = [];
+    const testLayer = fakeSpeechLayer(async (_path, _signal, _moduleUrl, acceleration = "auto") => {
+      loads.push(acceleration);
+      const backend = acceleration === "cpu" ? "cpu" : "Metal";
+      return {
+        backend,
+        languages: ["en-US"],
+        supportsStreaming: false,
+        supportsLongForm: true,
+        supportsTranslation: false,
+        supportsVocabulary: true,
+        begin: async () => undefined,
+        feed: async () => ({ revision: 1, text: null }),
+        finish: async () => "",
+        reset: async () => undefined,
+        transcribe: async (_pcm, options) => {
+          if (backend !== "cpu") throw new Error("GPU inference failed");
+          transcribeOptions.push(options);
+          return { text: "Ask TJ Joat about Skuttle." };
+        },
+        dispose: async () => {
+          disposed.push(backend);
+        },
+      };
+    });
+
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const speech = yield* SpeechService.SpeechService;
+        const text = yield* speech.transcribe(new Uint8Array(new Float32Array(1600).buffer), {
+          ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
+          speechLanguage: "en",
+          speechHints: ["Scuttle"],
+          speechCustomWords: [{ term: "T3 Code", aliases: ["TJ Joat"] }],
+        });
+        const status = yield* speech.status;
+        return { text, status };
+      }).pipe(Effect.provide(testLayer)),
+    );
+
+    expect(loads).toEqual(["auto", "cpu"]);
+    expect(disposed).toContain("Metal");
+    expect(transcribeOptions).toEqual([
+      { timestamps: "none", language: "en-US", vocabulary: ["Scuttle", "T3 Code"] },
+    ]);
+    expect(result.text).toBe("Ask T3 Code about Skuttle.");
+    expect(result.status).toMatchObject({ state: "ready", benchmarkTier: "cpu" });
   });
 
   test("handles /ws/voice streaming WebSocket protocol and errors cleanly", async () => {

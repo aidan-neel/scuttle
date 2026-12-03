@@ -2,7 +2,13 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createThread, threadOf, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString, optString, records } from "./json.ts";
-import { js, type Scenario } from "./scenarioKit.ts";
+import {
+  js,
+  openProjectSetup,
+  PROJECT_CODE_INPUT,
+  type Scenario,
+  succeeds,
+} from "./scenarioKit.ts";
 
 const PREFIX_INPUT = '[aria-label="Branch prefix"]';
 const SETUP_MARKER = ".e2e-setup-ran";
@@ -31,10 +37,9 @@ const worktreeAndProjectSettings: Scenario = {
       const save = await page.pick("button", { text: "Save", exact: true });
       check("Editing the prefix reveals a Save button", save !== null);
       if (save !== null) await page.click(save);
-      const saved = await page
-        .waitFor(`!document.body.innerText.includes("Saving…")`, 8_000)
-        .then(() => true)
-        .catch(() => false);
+      const saved = await succeeds(
+        page.waitFor(`!document.body.innerText.includes("Saving…")`, 8_000),
+      );
       const after = asRecord(await h.apiOk("GET", "/api/worktree-settings"), "worktreeSettings");
       check(
         "Branch prefix persisted to the server",
@@ -43,10 +48,9 @@ const worktreeAndProjectSettings: Scenario = {
       );
       await page.goto(ctx.url("/settings/git"));
       await page.waitForSelector(PREFIX_INPUT, 20_000);
-      const reloaded = await page
-        .waitFor(`document.querySelector(${js(PREFIX_INPUT)})?.value === "e2e-pre/"`, 8_000)
-        .then(() => true)
-        .catch(() => false);
+      const reloaded = await succeeds(
+        page.waitFor(`document.querySelector(${js(PREFIX_INPUT)})?.value === "e2e-pre/"`, 8_000),
+      );
       check("Branch prefix survives a reload", reloaded);
       await ctx.shot("worktree-settings");
       const prefixed = await createThread(h, fx, "Prefixed worktree", { runtime: "worktree" });
@@ -61,21 +65,11 @@ const worktreeAndProjectSettings: Scenario = {
     }
 
     try {
-      await page.goto(ctx.url("/settings/projects"));
-      await page.waitFor(
-        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Setup")`,
-        20_000,
-      );
-      const setup = await page.pick("button", { text: "Setup", exact: true });
-      if (setup === null) throw new Error("Project Setup button not found");
-      await page.click(setup);
-      await page.waitForSelector('[role="dialog"] input[placeholder="SCUT"]', 5_000);
-      await page.focus('[role="dialog"] input[placeholder="SCUT"]');
+      await openProjectSetup(ctx);
+      await page.focus(PROJECT_CODE_INPUT);
       await page.press("a", ["Control"]);
       await page.type("qae");
-      const codeValue = await page.eval(
-        `document.querySelector('[role="dialog"] input[placeholder="SCUT"]')?.value`,
-      );
+      const codeValue = await page.eval(`document.querySelector(${js(PROJECT_CODE_INPUT)})?.value`);
       check("Thread code input normalizes to uppercase", codeValue === "QAE", codeValue);
       await page.focus('[role="dialog"] textarea');
       await page.type(`echo ran > ${SETUP_MARKER}`);
@@ -86,10 +80,7 @@ const worktreeAndProjectSettings: Scenario = {
       });
       if (submit === null) throw new Error("Project Setup Save button not found");
       await page.click(submit);
-      const closed = await page
-        .waitForGone('[role="dialog"] input[placeholder="SCUT"]', 8_000)
-        .then(() => true)
-        .catch(() => false);
+      const closed = await succeeds(page.waitForGone(PROJECT_CODE_INPUT, 8_000));
       check("Project Setup dialog closes after Save", closed);
       const projects = records(await h.apiOk("GET", "/api/projects"), "projects");
       const project = projects.find((p) => p.id === fx.projectId);
@@ -99,10 +90,7 @@ const worktreeAndProjectSettings: Scenario = {
           project.worktreeSetupScript === `echo ran > ${SETUP_MARKER}`,
         { threadCode: project?.threadCode, script: project?.worktreeSetupScript },
       );
-      const listed = await page
-        .waitFor(`document.body.innerText.includes("QAE")`, 5_000)
-        .then(() => true)
-        .catch(() => false);
+      const listed = await succeeds(page.waitFor(`document.body.innerText.includes("QAE")`, 5_000));
       check("Projects list shows the thread code", listed);
 
       const scripted = await createThread(h, fx, "Setup script worktree", { runtime: "worktree" });

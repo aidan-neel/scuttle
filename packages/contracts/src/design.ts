@@ -75,20 +75,16 @@ export const DesignPresence = Schema.Struct({
 });
 export type DesignPresence = typeof DesignPresence.Type;
 
-export const DesignCommentOpenState = Schema.Struct({
+const DesignCommentOpenState = Schema.Struct({
   kind: Schema.Literals(["open"]),
 });
 
-export const DesignCommentResolvedState = Schema.Struct({
+const DesignCommentResolvedState = Schema.Struct({
   kind: Schema.Literals(["resolved"]),
   resolvedAt: Schema.String,
 });
 
-export const DesignCommentState = Schema.Union([
-  DesignCommentOpenState,
-  DesignCommentResolvedState,
-]);
-export type DesignCommentState = typeof DesignCommentState.Type;
+const DesignCommentState = Schema.Union([DesignCommentOpenState, DesignCommentResolvedState]);
 
 export const DesignComment = Schema.Struct({
   id: DesignCommentId,

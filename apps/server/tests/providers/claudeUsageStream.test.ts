@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { carryContextWindow } from "../../src/services/turnCost.ts";
-import { makeClaudeConfig, writeFakeClaudeScript } from "./fakeClaude.ts";
+import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 
 const callEnd = (
   input: number,
@@ -55,7 +55,7 @@ describe("claudeAdapter per-call usage", () => {
   const runFake = async (lines: ReadonlyArray<unknown>, abortOnUsage = false) => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-usage-"));
     tempDirs.push(dir);
-    const binary = writeFakeClaudeScript(
+    const binary = writeFakeScript(
       dir,
       "fake-claude",
       `const rl = (await import("node:readline")).createInterface({ input: process.stdin });

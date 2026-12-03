@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type { ForgeKind, PrWatch } from "@scuttle/contracts";
 import {
@@ -54,9 +55,11 @@ export const rowToWatch = (row: PrWatchRow): PrWatch => {
     status: decodeOpt(PrWatchStatusSchema, row.status, "watching"),
     ...(row.last_head_sha !== null ? { lastHeadSha: row.last_head_sha } : {}),
     ...(snap && snap._tag === "Some" ? { lastSnapshot: snap.value } : {}),
-    ...(row.last_wake_reason !== null ? { lastWakeReason: row.last_wake_reason } : {}),
-    ...(row.last_error !== null ? { lastError: row.last_error } : {}),
-    ...(row.last_checked_at !== null ? { lastCheckedAt: row.last_checked_at } : {}),
+    ...omitUndefined({
+      lastWakeReason: row.last_wake_reason ?? undefined,
+      lastError: row.last_error ?? undefined,
+      lastCheckedAt: row.last_checked_at ?? undefined,
+    }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

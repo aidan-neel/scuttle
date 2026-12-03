@@ -2,6 +2,8 @@ import { Search as SearchIcon } from "@mynaui/icons-react";
 import type { ProviderSnapshot } from "@scuttle/contracts";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
+import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
 
 export function SettingsHeader({ title }: { readonly title: string }) {
@@ -11,6 +13,21 @@ export function SettingsHeader({ title }: { readonly title: string }) {
         {title}
       </h1>
     </header>
+  );
+}
+
+export function SettingsGroupHeading({
+  title,
+  action,
+}: {
+  readonly title?: string | undefined;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
+      {title !== undefined && <h2 className="text-label font-medium text-fg-secondary">{title}</h2>}
+      {action}
+    </div>
   );
 }
 
@@ -28,12 +45,7 @@ export function SettingsGroup({
   return (
     <section className="space-y-2">
       {(title !== undefined || action !== undefined) && (
-        <div className="flex min-h-6 items-center justify-between gap-2 px-0.5">
-          {title !== undefined && (
-            <h2 className="text-label font-medium text-fg-secondary">{title}</h2>
-          )}
-          {action}
-        </div>
+        <SettingsGroupHeading title={title} action={action} />
       )}
       <div
         className={cn(
@@ -69,6 +81,52 @@ export function SettingsRow({
   );
 }
 
+export function SwitchRow({
+  title,
+  description,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly checked: boolean;
+  readonly disabled?: boolean | undefined;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      control={
+        <Switch
+          checked={checked}
+          disabled={disabled}
+          aria-label={title}
+          onCheckedChange={onCheckedChange}
+        />
+      }
+    />
+  );
+}
+
+export function PickerRow<Value extends string>({
+  title,
+  description,
+  ...picker
+}: Omit<PickerProps<Value>, "label"> & {
+  readonly title: string;
+  readonly description?: ReactNode;
+}) {
+  return (
+    <SettingsRow
+      title={title}
+      description={description}
+      control={<Picker label={title} {...picker} />}
+    />
+  );
+}
+
 export function TextField({
   value,
   onChange,
@@ -82,7 +140,7 @@ export function TextField({
   readonly onChange: (value: string) => void;
   readonly placeholder: string;
   readonly label: string;
-  readonly onEnter?: () => void;
+  readonly onEnter?: (() => void) | undefined;
   readonly mono?: boolean;
   readonly className?: string;
 }) {

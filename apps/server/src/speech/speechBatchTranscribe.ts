@@ -5,18 +5,20 @@ import type {
 } from "@scuttle/contracts";
 import { effectiveSpeechLanguage } from "@scuttle/shared/speech";
 import * as Effect from "effect/Effect";
-import {
-  makeSpeechTextCorrector,
-  normalizeSpeechCustomWords,
-  speechRecognitionWords,
-} from "./customWords.ts";
 import type { SpeechModel } from "./model.ts";
 import type { LoadedNativeSpeechModel } from "./native.ts";
-import { nativeSpeechLanguage } from "./nativeLanguage.ts";
 import { decodeSpeechPcm, type SpeechError, toSpeechError } from "./speechErrors.ts";
-import { finalizeSpeechTranscript } from "./speechStreamSession.ts";
+import {
+  finalizeSpeechTranscript,
+  modelVocabulary,
+  nativeSpeechOptions,
+  type SpeechVocabulary,
+  speechTextCorrector,
+  speechVocabulary,
+  transcriptLanguage,
+} from "./speechTranscription.ts";
 
-export interface BatchTranscribeContext {
+interface BatchTranscriptionDeps {
   readonly settings: SpeechSettings;
   readonly definition: SpeechModel;
   readonly modelPath: string;
@@ -41,103 +43,119 @@ export interface BatchTranscribeContext {
   readonly onActiveChange: (delta: number) => void;
 }
 
-export const runBatchTranscription = (
-  ctx: BatchTranscribeContext,
-  pcmBytes: Uint8Array,
-  txOptions: SpeechTranscriptionOptions,
-): Effect.Effect<string, SpeechError> =>
-  Effect.gen(function* () {
-    const pcm = yield* Effect.try({
-      try: () => decodeSpeechPcm(pcmBytes),
-      catch: (cause) => toSpeechError("transcription", cause),
-    });
-    if (pcm.length === 0) return "";
-    ctx.onActiveChange(1);
-    return yield* Effect.gen(function* () {
-      const language = effectiveSpeechLanguage(ctx.definition, txOptions.speechLanguage);
-      const translateToEnglish =
-        txOptions.speechTranslateToEnglish &&
-        ctx.definition.supportsTranslation &&
-        language !== "en";
-      const loaded = yield* Effect.tryPromise({
-        try: (signal) =>
-          ctx.loadModel(
-            ctx.modelPath,
-            ctx.definition,
-            AbortSignal.any([signal, ctx.lifetimeSignal]),
-            ctx.settings.acceleration,
-          ),
-        catch: (cause) => toSpeechError("model preparation", cause),
-      });
-      const vadPath = yield* ctx.silenceModelPath(loaded, txOptions, false);
-      const dictionary = normalizeSpeechCustomWords(txOptions.speechCustomWords);
-      const customWords = dictionary.map(({ term }) => term);
-      const recognitionWords = speechRecognitionWords(txOptions.speechHints, customWords);
-      const vocabularyFor = (inference: LoadedNativeSpeechModel) =>
-        inference.supportsVocabulary && !translateToEnglish ? recognitionWords : [];
+interface TranscriptionRequest {
+  readonly pcm: Float32Array;
+  readonly language: string;
+  readonly translateToEnglish: boolean;
+  readonly vocabulary: SpeechVocabulary;
+  readonly filterSilence: boolean;
+  readonly vadPath: string | undefined;
+}
 
-      const transcribeWith = (inference: LoadedNativeSpeechModel) =>
-        Effect.tryPromise({
-          try: (signal) => {
-            signal.addEventListener("abort", () => ctx.dropModel(inference), { once: true });
-            const hint = nativeSpeechLanguage(inference.languages, language);
-            return inference.transcribe(
-              pcm,
-              {
-                timestamps: "none",
-                ...(hint ? { language: hint } : {}),
-                ...(translateToEnglish
-                  ? { task: "translate" as const, targetLanguage: "en" as const }
-                  : {}),
-                ...(vocabularyFor(inference).length > 0 ? { vocabulary: recognitionWords } : {}),
-              },
-              txOptions.speechSilenceFiltering,
-              vadPath,
-            );
-          },
-          catch: (cause) => {
-            ctx.dropModel(inference);
-            return toSpeechError("inference", cause);
-          },
-        });
+interface Transcript {
+  readonly model: LoadedNativeSpeechModel;
+  readonly text: string;
+}
 
-      let inference = loaded;
-      const result = yield* transcribeWith(loaded).pipe(
-        Effect.catch((error) => {
-          if (!ctx.canRetryOnCpu(ctx.settings.acceleration, loaded)) return Effect.fail(error);
-          return Effect.tryPromise({
-            try: (signal) =>
-              ctx.loadModel(
-                ctx.modelPath,
-                ctx.definition,
-                AbortSignal.any([signal, ctx.lifetimeSignal]),
-                "cpu",
-              ),
-            catch: (cause) => toSpeechError("model preparation", cause),
-          }).pipe(
-            Effect.flatMap((cpu) => {
-              ctx.markAutoCpu(ctx.definition.id);
-              inference = cpu;
-              return transcribeWith(cpu);
-            }),
-          );
-        }),
-      );
-
-      const correct = makeSpeechTextCorrector(
-        vocabularyFor(inference).length > 0 ? [] : customWords,
-        dictionary,
-      );
-      return finalizeSpeechTranscript(
-        correct(result.text),
-        txOptions.speechRemoveFillerWords,
-        translateToEnglish ? "en" : language === "auto" ? undefined : language,
-      );
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          ctx.onActiveChange(-1);
-        }),
+const loadSpeechModel = (deps: BatchTranscriptionDeps, acceleration: SpeechAcceleration) =>
+  Effect.tryPromise({
+    try: (signal) =>
+      deps.loadModel(
+        deps.modelPath,
+        deps.definition,
+        AbortSignal.any([signal, deps.lifetimeSignal]),
+        acceleration,
       ),
-    );
+    catch: (cause) => toSpeechError("model preparation", cause),
   });
+
+/** An interrupted or failed run can leave the worker mid-request, so the model is dropped. */
+const transcribeOnModel = (
+  deps: BatchTranscriptionDeps,
+  model: LoadedNativeSpeechModel,
+  request: TranscriptionRequest,
+): Effect.Effect<Transcript, SpeechError> =>
+  Effect.tryPromise({
+    try: (signal) => {
+      signal.addEventListener("abort", () => deps.dropModel(model), { once: true });
+
+      const options = nativeSpeechOptions(
+        model,
+        request.language,
+        request.translateToEnglish,
+        modelVocabulary(model, request.vocabulary, request.translateToEnglish),
+      );
+      return model.transcribe(request.pcm, options, request.filterSilence, request.vadPath);
+    },
+    catch: (cause) => {
+      deps.dropModel(model);
+      return toSpeechError("inference", cause);
+    },
+  }).pipe(Effect.map(({ text }) => ({ model, text })));
+
+const transcribeWithCpuFallback = (
+  deps: BatchTranscriptionDeps,
+  loaded: LoadedNativeSpeechModel,
+  request: TranscriptionRequest,
+) =>
+  transcribeOnModel(deps, loaded, request).pipe(
+    Effect.catch((error) => {
+      if (!deps.canRetryOnCpu(deps.settings.acceleration, loaded)) return Effect.fail(error);
+
+      return loadSpeechModel(deps, "cpu").pipe(
+        Effect.flatMap((cpu) => {
+          deps.markAutoCpu(deps.definition.id);
+          return transcribeOnModel(deps, cpu, request);
+        }),
+      );
+    }),
+  );
+
+const transcribePcm = Effect.fn("SpeechService.transcribePcm")(function* (
+  deps: BatchTranscriptionDeps,
+  pcm: Float32Array,
+  options: SpeechTranscriptionOptions,
+) {
+  const language = effectiveSpeechLanguage(deps.definition, options.speechLanguage);
+  const translateToEnglish =
+    options.speechTranslateToEnglish && deps.definition.supportsTranslation && language !== "en";
+
+  const loaded = yield* loadSpeechModel(deps, deps.settings.acceleration);
+  const vadPath = yield* deps.silenceModelPath(loaded, options, false);
+  const vocabulary = speechVocabulary(options);
+
+  const { model, text } = yield* transcribeWithCpuFallback(deps, loaded, {
+    pcm,
+    language,
+    translateToEnglish,
+    vocabulary,
+    filterSilence: options.speechSilenceFiltering,
+    vadPath,
+  });
+
+  const correct = speechTextCorrector(
+    vocabulary,
+    modelVocabulary(model, vocabulary, translateToEnglish),
+  );
+  return finalizeSpeechTranscript(
+    correct(text),
+    options.speechRemoveFillerWords,
+    transcriptLanguage(language, translateToEnglish),
+  );
+});
+
+export const runBatchTranscription = Effect.fn("SpeechService.runBatchTranscription")(function* (
+  deps: BatchTranscriptionDeps,
+  pcmBytes: Uint8Array,
+  options: SpeechTranscriptionOptions,
+) {
+  const pcm = yield* Effect.try({
+    try: () => decodeSpeechPcm(pcmBytes),
+    catch: (cause) => toSpeechError("transcription", cause),
+  });
+
+  deps.onActiveChange(1);
+  return yield* transcribePcm(deps, pcm, options).pipe(
+    Effect.ensuring(Effect.sync(() => deps.onActiveChange(-1))),
+  );
+});

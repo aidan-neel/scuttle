@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { claudeAdapter, isScuttleBridgeCurl } from "../../src/providers/claudeAdapter.ts";
+import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
+import { isScuttleBridgeCurl } from "../../src/providers/claudePermissions.ts";
 import { writeClaudeMcpConfigFile } from "../../src/providers/claudeMcpAndSteer.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
-import { makeClaudeConfig, writeFakeClaudeScript } from "./fakeClaude.ts";
+import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 
 describe("isScuttleBridgeCurl", () => {
   const apiUrl = "http://127.0.0.1:4310";
@@ -57,7 +58,7 @@ describe("claudeAdapter stdio permission control protocol", () => {
     tempDirs.push(dir);
     const capturePath = NodePath.join(dir, "captured.json");
 
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude",
       `
@@ -140,7 +141,7 @@ rl.on("line", (line) => {
     tempDirs.push(dir);
     const capturePath = NodePath.join(dir, "captured-ask.json");
 
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude-ask",
       `
@@ -231,7 +232,7 @@ rl.on("line", (line) => {
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const pngB64 = Buffer.from(pngBytes).toString("base64");
 
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude-img",
       `
@@ -296,7 +297,7 @@ rl.on("line", (line) => {
   it("rejects Claude image attachments exceeding 20 MB total raw size", async () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-big-"));
     tempDirs.push(dir);
-    const scriptPath = writeFakeClaudeScript(dir, "fake-claude-big", "");
+    const scriptPath = writeFakeScript(dir, "fake-claude-big", "");
 
     await expect(
       claudeAdapter.runTurn({
@@ -351,7 +352,7 @@ rl.on("line", (line) => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-mcp-abort-"));
     tempDirs.push(dir);
     const capturePath = NodePath.join(dir, "captured-mcp-path.txt");
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude-wait",
       `import * as NodeFS from "node:fs";

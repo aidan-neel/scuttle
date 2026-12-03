@@ -21,7 +21,7 @@ const EMPTY_VIZ_MAP: ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> = n
 const EMPTY_CHECKPOINT_MAP: ReadonlyMap<string, ThreadCheckpoint> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
-export const groupVisualizationsByTurn = (
+const groupVisualizationsByTurn = (
   visualizations: ReadonlyArray<ThreadVisualization>,
 ): ReadonlyMap<string, ReadonlyArray<ThreadVisualization>> => {
   if (visualizations.length === 0) return EMPTY_VIZ_MAP;
@@ -72,7 +72,7 @@ export const turnTimestamp = (
 
 type GroupableTurn = Pick<ThreadTurn, "id" | "origin">;
 
-export interface TurnGroup<T extends GroupableTurn> {
+interface TurnGroup<T extends GroupableTurn> {
   readonly id: string;
   readonly turns: ReadonlyArray<{ readonly turn: T; readonly index: number }>;
 }

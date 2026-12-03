@@ -2,7 +2,7 @@ import { AskDelegationParentInput } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import type { AntigravityGuard } from "./antigravityGuard.ts";
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
-import type { TaskStatusMcpResult } from "./ScuttleMcpServer.ts";
+import type { TaskStatusMcpResult } from "./delegationMcpTypes.ts";
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 
@@ -87,7 +87,7 @@ export const DELEGATION_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 
 export const DELEGATION_MCP_TOOL_NAMES = DELEGATION_MCP_TOOLS.map((tool) => tool.name);
 
-export interface DelegationToolDeps {
+interface DelegationToolDeps {
   readonly guard: Pick<AntigravityGuard, "assertDelegation">;
   readonly status: (delegationId: string) => Promise<TaskStatusMcpResult>;
   readonly message: (delegationId: string, message: string) => Promise<unknown>;

@@ -188,7 +188,7 @@ export const updateThreadState = Effect.fn("threadLocationUpdate.updateThreadSta
   },
 );
 
-export interface PendingLocationDeps {
+interface PendingLocationDeps {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly git: GitService.GitService["Service"];

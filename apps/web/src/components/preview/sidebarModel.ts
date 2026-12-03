@@ -107,7 +107,7 @@ export interface SidebarKeyEvent {
   readonly defaultPrevented: boolean;
 }
 
-export type SidebarKeyAction =
+type SidebarKeyAction =
   | { readonly kind: "show"; readonly surface: LaunchableSurface }
   | { readonly kind: "close" };
 

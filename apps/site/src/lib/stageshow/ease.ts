@@ -1,4 +1,4 @@
-export type Bezier = readonly [number, number, number, number];
+type Bezier = readonly [number, number, number, number];
 
 export const EASE = {
   arrive: [0.25, 0.8, 0.25, 1],

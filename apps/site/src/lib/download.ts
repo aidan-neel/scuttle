@@ -1,13 +1,13 @@
 export const REPO_URL = "https://github.com/aidan-neel/scuttle";
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
-export const SITE_ORIGIN = "https://scuttle.dev";
+const SITE_ORIGIN = "https://scuttle.dev";
 
 export const PLATFORMS = ["windows", "macos", "linux"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
-export const DEFAULT_PLATFORM: Platform = "windows";
+const DEFAULT_PLATFORM: Platform = "windows";
 
-export interface PlatformHints {
+interface PlatformHints {
   readonly userAgent: string;
   readonly uaPlatform?: string;
   readonly maxTouchPoints?: number;
@@ -46,7 +46,7 @@ export const DOWNLOAD_LABELS: Readonly<Record<Platform, string>> = {
 export const INSTALL_TARGETS = ["windows", "unix"] as const;
 export type InstallTarget = (typeof INSTALL_TARGETS)[number];
 
-export interface InstallCommand {
+interface InstallCommand {
   readonly label: string;
   readonly prompt: string;
   readonly command: string;

@@ -10,7 +10,7 @@ export const RELEASE_BUMPS = [
   "prerelease",
 ] as const;
 
-export type ReleaseBump = (typeof RELEASE_BUMPS)[number];
+type ReleaseBump = (typeof RELEASE_BUMPS)[number];
 
 export interface WorkspaceManifest {
   readonly path: string;

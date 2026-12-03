@@ -1,12 +1,11 @@
 import { createAgent } from "./fixtures.ts";
 import { asRecord, getString } from "./json.ts";
-import { js, type Scenario } from "./scenarioKit.ts";
+import { COMPOSER_HISTORY_KEY, js, type Scenario, succeeds } from "./scenarioKit.ts";
 
 const SHEET = "[data-issue-sheet]";
 const COMMENT = `${SHEET} [data-composer-input]`;
 const FAIL_KEY = "e2eFailActivities";
 const FAIL_COMMENT_KEY = "e2eFailComments";
-const HISTORY_KEY = "scuttle.composerHistory.v1";
 
 const failRequestsWhileFlagged = `(() => {
   const real = window.fetch.bind(window);
@@ -63,10 +62,9 @@ const issueSheet: Scenario = {
 
     await page.addInitScript(failRequestsWhileFlagged);
     await page.goto(ctx.url("/issues?issue=NOPE-99"));
-    const missing = await page
-      .waitFor(`(${sheetText}).includes("No issue named NOPE-99")`, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const missing = await succeeds(
+      page.waitFor(`(${sheetText}).includes("No issue named NOPE-99")`, 10_000),
+    );
     check("An unknown issue link says the issue was not found", missing);
     await ctx.shot("not-found");
 
@@ -105,24 +103,22 @@ const issueSheet: Scenario = {
     check("Clicking a card while the sheet is open moves focus into it", cardFocus);
     const backToFirst = await page.pick("[data-issue-card]", { text: "First in review" });
     if (backToFirst !== null) await page.click(backToFirst);
-    const draftKept = await page
-      .waitFor(
+    const draftKept = await succeeds(
+      page.waitFor(
         `(document.querySelector(${js(COMMENT)})?.textContent ?? "").includes("Draft for SH-1")`,
         5_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("The comment draft survives switching issues", draftKept);
 
     await page.focus(COMMENT);
     await page.press("Enter");
-    const posted = await page
-      .waitFor(
+    const posted = await succeeds(
+      page.waitFor(
         `[...document.querySelectorAll(${js(`${SHEET} [data-activity-id]`)})].some((el) => el.textContent.includes("Draft for SH-1"))`,
         8_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Enter sends the comment", posted);
     const commentVisible = await page.eval(`(() => {
       const el = [...document.querySelectorAll(${js(`${SHEET} [data-activity-id]`)})].find((node) => node.textContent.includes("Draft for SH-1"));
@@ -136,7 +132,9 @@ const issueSheet: Scenario = {
     await page.press("ArrowUp");
     await Bun.sleep(200);
     const recalled = String(await page.eval(commentText));
-    const history = String(await page.eval(`localStorage.getItem(${js(HISTORY_KEY)}) ?? ""`));
+    const history = String(
+      await page.eval(`localStorage.getItem(${js(COMPOSER_HISTORY_KEY)}) ?? ""`),
+    );
     check(
       "Comments stay out of the thread prompt history",
       !recalled.includes("Draft for SH-1") && !history.includes("Draft for SH-1"),
@@ -170,10 +168,12 @@ const issueSheet: Scenario = {
     await page.focus(`${SHEET} textarea[aria-label="Description"]`);
     await page.type(" plus my edit");
     await h.apiOk("PATCH", issuePath, { description: "Agent rewrote it", actor: "agent" });
-    const conflict = await page
-      .waitFor(`(${sheetText}).includes("changed the description while you were writing")`, 6_000)
-      .then(() => true)
-      .catch(() => false);
+    const conflict = await succeeds(
+      page.waitFor(
+        `(${sheetText}).includes("changed the description while you were writing")`,
+        6_000,
+      ),
+    );
     check("An agent's newer description shows a conflict instead of being overwritten", conflict);
     await ctx.shot("conflict");
     const keepMine = await page.pick(`${SHEET} button`, { text: "Save mine", exact: true });
@@ -194,10 +194,9 @@ const issueSheet: Scenario = {
 
     await page.focus(SHEET);
     await page.press("ArrowDown");
-    const stepped = await page
-      .waitFor(`(${sheetText}).includes("2 of 2 in In review")`, 4_000)
-      .then(() => true)
-      .catch(() => false);
+    const stepped = await succeeds(
+      page.waitFor(`(${sheetText}).includes("2 of 2 in In review")`, 4_000),
+    );
     check("ArrowDown steps to the next issue in the column", stepped);
     await page.press("Escape");
     await page.waitForGone(SHEET, 4_000).catch(() => undefined);
@@ -208,10 +207,9 @@ const issueSheet: Scenario = {
 
     const dupCard = await page.pick(`[data-issue-card=${js(getString(harborDup, "id", "issue"))}]`);
     if (dupCard !== null) await page.click(dupCard);
-    const rightDup = await page
-      .waitFor(`(${sheetText}).includes("Harbor duplicate")`, 5_000)
-      .then(() => true)
-      .catch(() => false);
+    const rightDup = await succeeds(
+      page.waitFor(`(${sheetText}).includes("Harbor duplicate")`, 5_000),
+    );
     check("A shared key opens the issue that was clicked", rightDup);
 
     const titleButton = await page.pick(`${SHEET} h2 button`);
@@ -232,10 +230,9 @@ const issueSheet: Scenario = {
     const run = await page.pick(`${SHEET} button`, { text: "Run with Quill Sheet" });
     check("Run with agent targets the assignee", run !== null);
     if (run !== null) await page.click(run);
-    const ran = await page
-      .waitFor(`location.pathname === ${js(`/bots/${quill.agentId}`)}`, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const ran = await succeeds(
+      page.waitFor(`location.pathname === ${js(`/bots/${quill.agentId}`)}`, 8_000),
+    );
     check("Running another agent's assigned issue opens that agent", ran);
 
     await page.emulatePhone(390, 844);

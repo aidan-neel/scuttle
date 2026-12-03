@@ -56,6 +56,12 @@ function getCachedHaystack<T extends object>(
   return computed;
 }
 
+const MATCH_ROLE_LABEL: Record<ThreadSearchMatch["role"], string> = {
+  user: "You",
+  assistant: "Assistant",
+  title: "Thread",
+};
+
 interface SearchDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -217,6 +223,11 @@ function SearchDialogContent({
   const projectOffset = messageOffset + filteredMessages.length;
 
   const rowId = (index: number) => `${baseId}-row-${index}`;
+  const rowProps = (index: number) => ({
+    id: rowId(index),
+    active: index === active,
+    onHover: () => setActiveIndex(index),
+  });
   const moveTo = (index: number) => {
     setActiveIndex(index);
     document.getElementById(rowId(index))?.scrollIntoView({ block: "nearest" });
@@ -300,16 +311,11 @@ function SearchDialogContent({
         ) : (
           <>
             {matchedAgents.length > 0 && (
-              <div role="group" aria-label="Bots">
-                <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">
-                  Bots
-                </div>
+              <ResultGroup label="Bots" spaced={false}>
                 {matchedAgents.map((agent, index) => (
                   <ResultRow
                     key={agent.id}
-                    id={rowId(index)}
-                    active={index === active}
-                    onHover={() => setActiveIndex(index)}
+                    {...rowProps(index)}
                     onChoose={() => choose({ kind: "agent", agent })}
                   >
                     <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
@@ -321,24 +327,15 @@ function SearchDialogContent({
                     </span>
                   </ResultRow>
                 ))}
-              </div>
+              </ResultGroup>
             )}
 
             {matchedThreads.length > 0 && (
-              <div
-                role="group"
-                aria-label="Threads"
-                className={cn(matchedAgents.length > 0 && "mt-1.5")}
-              >
-                <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">
-                  Threads
-                </div>
+              <ResultGroup label="Threads" spaced={threadOffset > 0}>
                 {matchedThreads.map((thread, index) => (
                   <ResultRow
                     key={thread.id}
-                    id={rowId(threadOffset + index)}
-                    active={threadOffset + index === active}
-                    onHover={() => setActiveIndex(threadOffset + index)}
+                    {...rowProps(threadOffset + index)}
                     onChoose={() => choose({ kind: "thread", thread })}
                   >
                     <Identicon name={thread.projectName} size="sm" />
@@ -354,24 +351,19 @@ function SearchDialogContent({
                     </span>
                   </ResultRow>
                 ))}
-              </div>
+              </ResultGroup>
             )}
 
             {(filteredMessages.length > 0 || showMessageSkeleton) && (
-              <div role="group" aria-label="Messages" className={cn(messageOffset > 0 && "mt-1.5")}>
-                <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">
-                  Messages
-                </div>
+              <ResultGroup label="Messages" spaced={messageOffset > 0}>
                 {showMessageSkeleton ? (
                   <SearchMessagesSkeleton />
                 ) : (
                   filteredMessages.map((match, index) => (
                     <ResultRow
                       key={`${match.threadId}-${match.turnId ?? "title"}`}
-                      id={rowId(messageOffset + index)}
-                      active={messageOffset + index === active}
+                      {...rowProps(messageOffset + index)}
                       tall
-                      onHover={() => setActiveIndex(messageOffset + index)}
                       onChoose={() => choose({ kind: "message", match })}
                     >
                       <Identicon name={match.projectName} size="sm" />
@@ -381,11 +373,7 @@ function SearchDialogContent({
                             {match.threadTitle}
                           </span>
                           <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 text-[0.6875rem] leading-4 text-fg-muted">
-                            {match.role === "user"
-                              ? "You"
-                              : match.role === "assistant"
-                                ? "Assistant"
-                                : "Thread"}
+                            {MATCH_ROLE_LABEL[match.role]}
                           </span>
                         </div>
                         <p className="truncate text-meta text-fg-muted">
@@ -399,20 +387,15 @@ function SearchDialogContent({
                     </ResultRow>
                   ))
                 )}
-              </div>
+              </ResultGroup>
             )}
 
             {matchedProjects.length > 0 && (
-              <div role="group" aria-label="Projects" className={cn(projectOffset > 0 && "mt-1.5")}>
-                <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">
-                  Projects
-                </div>
+              <ResultGroup label="Projects" spaced={projectOffset > 0}>
                 {matchedProjects.map((project, index) => (
                   <ResultRow
                     key={project.id}
-                    id={rowId(projectOffset + index)}
-                    active={projectOffset + index === active}
-                    onHover={() => setActiveIndex(projectOffset + index)}
+                    {...rowProps(projectOffset + index)}
                     onChoose={() => choose({ kind: "project", project })}
                   >
                     <Identicon name={project.name} size="sm" />
@@ -426,7 +409,7 @@ function SearchDialogContent({
                     )}
                   </ResultRow>
                 ))}
-              </div>
+              </ResultGroup>
             )}
 
             {results.length === 0 && !searching && (
@@ -440,6 +423,23 @@ function SearchDialogContent({
         )}
       </div>
     </>
+  );
+}
+
+function ResultGroup({
+  label,
+  spaced,
+  children,
+}: {
+  readonly label: string;
+  readonly spaced: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={label} className={spaced ? "mt-1.5" : undefined}>
+      <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">{label}</div>
+      {children}
+    </div>
   );
 }
 

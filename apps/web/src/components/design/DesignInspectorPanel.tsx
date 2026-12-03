@@ -1,29 +1,16 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import { Tabs } from "@base-ui/react/tabs";
-import {
-  Copy as CopyIcon,
-  TrashTwo as TrashTwoIcon,
-  Download as DownloadIcon,
-  Check as CheckIcon,
-  X as XIcon,
-} from "@mynaui/icons-react";
-import type {
-  DesignArtboard,
-  DesignFile,
-  DesignJsxFormat,
-  UpdateDesignArtboardInput,
-} from "@scuttle/contracts";
+import { X as XIcon } from "@mynaui/icons-react";
+import type { DesignArtboard, DesignFile, UpdateDesignArtboardInput } from "@scuttle/contracts";
 import type { DesignArtboardId } from "@scuttle/shared/ids";
-import { type ReactNode, useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils.ts";
-import { downloadArtboardPng } from "./designActions.ts";
+import { ExportPanel, JsxPanel, TAB } from "./DesignArtboardPanels.tsx";
 import { parseDimension } from "./designCanvasModel.ts";
 
 interface DesignInspectorPanelProps {
@@ -38,8 +25,6 @@ const FIELD =
   "h-7 w-full min-w-0 rounded-control bg-canvas px-2 text-label text-fg shadow-[inset_0_0_0_1px_var(--color-edge)] outline-none placeholder:text-fg-faint focus:shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-focus)] aria-invalid:shadow-[inset_0_0_0_1px_var(--color-danger)]";
 const CODE =
   "w-full resize-y rounded-row bg-canvas p-2.5 font-mono text-[0.75rem] leading-[1.15rem] text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)] outline-none focus:shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-focus)]";
-const TAB =
-  "relative h-6 flex-1 cursor-pointer whitespace-nowrap rounded-chip px-2 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg-secondary focus-visible:shadow-focus data-active:text-fg";
 
 const INSPECTOR_TABS = [
   { id: "code", label: "HTML/CSS" },
@@ -88,6 +73,13 @@ export function DesignInspectorPanel({
   );
 }
 
+interface ArtboardDraft {
+  readonly name?: string;
+  readonly width?: string;
+  readonly height?: string;
+  readonly background?: string;
+}
+
 const saveArtboard = async (artboardId: DesignArtboardId, patch: UpdateDesignArtboardInput) =>
   (await getPlatformApi()).updateDesignArtboard(artboardId, patch);
 
@@ -100,17 +92,18 @@ function ArtboardInspector({
   readonly onArtboardChange: (artboard: DesignArtboard) => void;
   readonly onDeleteArtboard: (artboardId: DesignArtboardId) => Promise<void>;
 }) {
-  const [name, setName] = useState<string | null>(null);
-  const [width, setWidth] = useState<string | null>(null);
-  const [height, setHeight] = useState<string | null>(null);
-  const [background, setBackground] = useState<string | null>(null);
+  const [draft, setDraft] = useState<ArtboardDraft>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<"code" | "jsx" | "export">("code");
 
-  const parsedWidth = width === null ? artboard.width : parseDimension(width);
-  const parsedHeight = height === null ? artboard.height : parseDimension(height);
-  const dirty = name !== null || width !== null || height !== null || background !== null;
+  const parsedWidth = draft.width === undefined ? artboard.width : parseDimension(draft.width);
+  const parsedHeight = draft.height === undefined ? artboard.height : parseDimension(draft.height);
+  const dirty = Object.keys(draft).length > 0;
+  const background = draft.background ?? artboard.background;
+
+  const edit = (patch: ArtboardDraft) => setDraft((current) => ({ ...current, ...patch }));
+  const resetDraft = () => setDraft({});
 
   const apply = async (patch: UpdateDesignArtboardInput) => {
     setSaving(true);
@@ -130,18 +123,16 @@ function ArtboardInspector({
     if (parsedWidth === null || parsedHeight === null) {
       return setError("Width and height must be whole numbers from 1 to 10000.");
     }
-    const trimmedName = name?.trim();
+    const trimmedName = draft.name?.trim();
     const saved = await apply({
       ...(trimmedName ? { name: trimmedName } : {}),
       width: parsedWidth,
       height: parsedHeight,
-      ...(background !== null ? { background: background.trim() || "transparent" } : {}),
+      ...(draft.background !== undefined
+        ? { background: draft.background.trim() || "transparent" }
+        : {}),
     });
-    if (!saved) return;
-    setName(null);
-    setWidth(null);
-    setHeight(null);
-    setBackground(null);
+    if (saved) resetDraft();
   };
 
   return (
@@ -155,8 +146,8 @@ function ArtboardInspector({
       >
         <Field label="Name">
           <input
-            value={name ?? artboard.name}
-            onChange={(e) => setName(e.target.value)}
+            value={draft.name ?? artboard.name}
+            onChange={(e) => edit({ name: e.target.value })}
             maxLength={200}
             className={FIELD}
           />
@@ -165,18 +156,18 @@ function ArtboardInspector({
           <Field label="Width">
             <input
               inputMode="numeric"
-              value={width ?? String(artboard.width)}
+              value={draft.width ?? String(artboard.width)}
               aria-invalid={parsedWidth === null}
-              onChange={(e) => setWidth(e.target.value)}
+              onChange={(e) => edit({ width: e.target.value })}
               className={cn(FIELD, "font-mono tabular-nums")}
             />
           </Field>
           <Field label="Height">
             <input
               inputMode="numeric"
-              value={height ?? String(artboard.height)}
+              value={draft.height ?? String(artboard.height)}
               aria-invalid={parsedHeight === null}
-              onChange={(e) => setHeight(e.target.value)}
+              onChange={(e) => edit({ height: e.target.value })}
               className={cn(FIELD, "font-mono tabular-nums")}
             />
           </Field>
@@ -186,11 +177,11 @@ function ArtboardInspector({
             <span
               aria-hidden
               className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 rounded-[3px] shadow-[inset_0_0_0_1px_var(--color-edge)]"
-              style={{ background: background ?? artboard.background }}
+              style={{ background }}
             />
             <input
-              value={background ?? artboard.background}
-              onChange={(e) => setBackground(e.target.value)}
+              value={background}
+              onChange={(e) => edit({ background: e.target.value })}
               className={cn(FIELD, "pl-7 font-mono")}
             />
           </div>
@@ -216,10 +207,7 @@ function ArtboardInspector({
               variant="ghost"
               size="md"
               onClick={() => {
-                setName(null);
-                setWidth(null);
-                setHeight(null);
-                setBackground(null);
+                resetDraft();
                 setError(null);
               }}
             >
@@ -287,10 +275,7 @@ function CodePanel({
 
   const save = async () => {
     setSaving(true);
-    const saved = await onSave({
-      ...(html !== null ? { html } : {}),
-      ...(css !== null ? { css } : {}),
-    });
+    const saved = await onSave(omitUndefined({ html: html ?? undefined, css: css ?? undefined }));
     setSaving(false);
     if (!saved) return;
     setHtml(null);
@@ -335,159 +320,6 @@ function CodePanel({
           Save code
         </Button>
       </div>
-    </div>
-  );
-}
-
-const COPY_LABEL = { idle: "Copy", copied: "Copied", failed: "Copy failed" } as const;
-
-type JsxState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "error" }
-  | { readonly kind: "ready"; readonly code: string };
-
-function JsxPanel({ artboard }: { readonly artboard: DesignArtboard }) {
-  const [format, setFormat] = useState<DesignJsxFormat>("tailwind");
-  const [state, setState] = useState<JsxState>({ kind: "loading" });
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ kind: "loading" });
-    getPlatformApi()
-      .then((api) => api.getDesignJsx(artboard.id, { format }))
-      .then((result) => !cancelled && setState({ kind: "ready", code: result.code }))
-      .catch(() => !cancelled && setState({ kind: "error" }));
-    return () => {
-      cancelled = true;
-    };
-  }, [artboard.id, artboard.updatedAt, format]);
-
-  const copy = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopyState("copied");
-    } catch {
-      setCopyState("failed");
-    }
-    window.setTimeout(() => setCopyState("idle"), 1500);
-  };
-
-  return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2">
-        <div
-          role="radiogroup"
-          aria-label="JSX format"
-          className="flex flex-1 gap-0.5 rounded-control bg-panel p-0.5 shadow-[inset_0_0_0_1px_var(--color-edge)]"
-        >
-          {(["tailwind", "inline-styles"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={format === option}
-              onClick={() => setFormat(option)}
-              data-active={format === option ? "" : undefined}
-              className={TAB}
-            >
-              {option === "tailwind" ? "Tailwind" : "Inline"}
-            </button>
-          ))}
-        </div>
-        <Button
-          variant="secondary"
-          size="md"
-          aria-label={copyState === "idle" ? "Copy JSX" : COPY_LABEL[copyState]}
-          disabled={state.kind !== "ready"}
-          onClick={() => state.kind === "ready" && void copy(state.code)}
-        >
-          <Icon icon={copyState === "copied" ? CheckIcon : CopyIcon} />
-          {COPY_LABEL[copyState]}
-        </Button>
-      </div>
-      {state.kind === "error" ? (
-        <p role="alert" className="rounded-row bg-canvas p-3 text-meta text-danger">
-          Couldn't generate JSX for this artboard. Check its HTML, then switch tabs to retry.
-        </p>
-      ) : (
-        <Skeleton loading={state.kind === "loading"} label="Generating JSX">
-          <pre className="max-h-96 overflow-auto rounded-row bg-canvas p-2.5 font-mono text-[0.75rem] leading-[1.15rem] text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">
-            {state.kind === "loading" && <span skullet-own="" hidden />}
-            <code>
-              {state.kind === "ready"
-                ? state.code
-                : `export function Artboard() {\n  return (\n    <section className="flex flex-col gap-3 p-6">\n      <h1 className="text-lg font-medium">Heading</h1>\n    </section>\n  );\n}`}
-            </code>
-          </pre>
-        </Skeleton>
-      )}
-    </div>
-  );
-}
-
-function ExportPanel({
-  artboard,
-  onDelete,
-}: {
-  readonly artboard: DesignArtboard;
-  readonly onDelete: () => Promise<void>;
-}) {
-  const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
-  const exportPng = async () => {
-    setPending(true);
-    setFailed(false);
-    setResult(null);
-    try {
-      const exported = await downloadArtboardPng(artboard);
-      setResult(
-        exported.filePath === null
-          ? `Downloaded ${exported.width * exported.scale}×${exported.height * exported.scale} PNG`
-          : `Saved to ${exported.filePath}`,
-      );
-    } catch {
-      setFailed(true);
-    }
-    setPending(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <p className="text-meta leading-5 text-fg-muted">
-        Renders {artboard.name} at {artboard.width * 2}px wide on the server, with your tokens.
-      </p>
-      <Button variant="primary" size="lg" disabled={pending} onClick={() => void exportPng()}>
-        {pending ? (
-          <DotSpinner variant="working" label="Exporting" />
-        ) : (
-          <Icon icon={DownloadIcon} />
-        )}
-        Export 2x PNG
-      </Button>
-      {result !== null && <p className="text-meta break-all text-fg-secondary">{result}</p>}
-      {failed && (
-        <p role="alert" className="text-meta text-danger">
-          Export failed. Check that the server can render this artboard, then try again.
-        </p>
-      )}
-      <div className="mt-2 border-t border-line pt-3">
-        <Button variant="destructive" size="md" onClick={() => setConfirmOpen(true)}>
-          <Icon icon={TrashTwoIcon} />
-          Delete artboard
-        </Button>
-      </div>
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Delete artboard?"
-        description={`“${artboard.name}” will be removed from this page. This can't be undone.`}
-        confirmLabel="Delete artboard"
-        onConfirm={onDelete}
-      />
     </div>
   );
 }

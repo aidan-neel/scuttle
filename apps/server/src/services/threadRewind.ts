@@ -19,7 +19,7 @@ import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 
-export const findConflictingLocalCwdThread = (
+const findConflictingLocalCwdThread = (
   db: Database,
   thread: Thread,
   activeRuns: ReadonlyMap<string, unknown>,
@@ -53,10 +53,7 @@ export const findConflictingLocalCwdThread = (
   return null;
 };
 
-export const deleteGitCheckpointRefs = async (
-  cwd: string,
-  refs: ReadonlyArray<string>,
-): Promise<void> => {
+const deleteGitCheckpointRefs = async (cwd: string, refs: ReadonlyArray<string>): Promise<void> => {
   for (const ref of refs) {
     try {
       const proc = Bun.spawn(["git", "update-ref", "-d", ref], {
@@ -72,7 +69,7 @@ export const deleteGitCheckpointRefs = async (
   }
 };
 
-export const executeRewindDbState = (input: {
+const executeRewindDbState = (input: {
   readonly db: Database;
   readonly thread: Thread;
   readonly checkpoint: ThreadCheckpoint;

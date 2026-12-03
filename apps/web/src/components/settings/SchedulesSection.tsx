@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import { upsertById } from "@/lib/collections.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -27,21 +28,17 @@ import {
   formatRunDuration,
   formatScheduleSummary,
   isScheduleFinished,
-  upsertById,
 } from "./schedulesModel.ts";
 
 let cachedSchedules: ReadonlyArray<ScheduledTask> | null = null;
 const cachedScheduleRuns = new Map<string, ReadonlyArray<ScheduledTaskRun>>();
 
-type ListState =
+type LoadState<T> =
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly tasks: ReadonlyArray<ScheduledTask> }
+  | { readonly kind: "ready"; readonly items: ReadonlyArray<T> }
   | { readonly kind: "error"; readonly message: string };
 
-type RunsState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly runs: ReadonlyArray<ScheduledTaskRun> }
-  | { readonly kind: "error"; readonly message: string };
+type RunsState = LoadState<ScheduledTaskRun>;
 
 const RUN_DOT: Record<ScheduledTaskRunStatus, string> = {
   running: "bg-warning",
@@ -59,6 +56,17 @@ const nextRunLabel = (task: ScheduledTask, now: number): string => {
   if (task.lastStatus === "running") return "Running now";
   if (isScheduleFinished(task)) return "Finished";
   return formatNextRun(task.nextRunAt, { enabled: task.enabled, now });
+};
+
+const withMember = (
+  ids: ReadonlySet<string>,
+  id: string,
+  present: boolean,
+): ReadonlySet<string> => {
+  const next = new Set(ids);
+  if (present) next.add(id);
+  else next.delete(id);
+  return next;
 };
 
 const RUN_HISTORY_LIMIT = 8;
@@ -96,11 +104,11 @@ function RunHistory({ state, now }: { readonly state: RunsState; readonly now: n
           <span skullet-own="" hidden />
           <ScheduleRunsSkeleton />
         </div>
-      ) : state.runs.length === 0 ? (
+      ) : state.items.length === 0 ? (
         <p className="py-2 text-label text-fg-muted">No runs yet.</p>
       ) : (
         <ul aria-label="Run history" className="space-y-0.5 py-1">
-          {state.runs.slice(0, RUN_HISTORY_LIMIT).map((run) => (
+          {state.items.slice(0, RUN_HISTORY_LIMIT).map((run) => (
             <li key={run.id} className="flex min-w-0 items-center gap-2 py-1 text-label">
               <StatusDot status={run.status} />
               <span className="w-20 shrink-0 text-fg-secondary">{RUN_LABEL[run.status]}</span>
@@ -267,8 +275,8 @@ function EmptyState({ onCreate }: { readonly onCreate: () => void }) {
 export function SchedulesSection() {
   const projects = useWorkspaceSelector((state) => state.projects);
   const now = useNow();
-  const [list, setList] = useState<ListState>(() =>
-    cachedSchedules !== null ? { kind: "ready", tasks: cachedSchedules } : { kind: "loading" },
+  const [list, setList] = useState<LoadState<ScheduledTask>>(() =>
+    cachedSchedules !== null ? { kind: "ready", items: cachedSchedules } : { kind: "loading" },
   );
   const [reloadKey, setReloadKey] = useState(0);
   const [runs, setRuns] = useState<Readonly<Record<string, RunsState>>>({});
@@ -286,7 +294,7 @@ export function SchedulesSection() {
       .then((api) => api.listScheduledTasks())
       .then((tasks) => {
         cachedSchedules = tasks;
-        if (active) setList({ kind: "ready", tasks });
+        if (active) setList({ kind: "ready", items: tasks });
       })
       .catch((cause: unknown) => {
         if (active && cachedSchedules === null) {
@@ -298,29 +306,26 @@ export function SchedulesSection() {
     };
   }, [reloadKey]);
 
-  const upsertTask = (task: ScheduledTask) =>
+  const updateTasks = (
+    transform: (tasks: ReadonlyArray<ScheduledTask>) => ReadonlyArray<ScheduledTask>,
+  ) =>
     setList((current) => {
       if (current.kind !== "ready") return current;
-      const tasks = upsertById(current.tasks, task);
+      const tasks = transform(current.items);
       cachedSchedules = tasks;
-      return { kind: "ready", tasks };
+      return { kind: "ready", items: tasks };
     });
-
+  const upsertTask = (task: ScheduledTask) => updateTasks((tasks) => upsertById(tasks, task));
   const removeTask = (taskId: string) =>
-    setList((current) => {
-      if (current.kind !== "ready") return current;
-      const tasks = current.tasks.filter((task) => task.id !== taskId);
-      cachedSchedules = tasks;
-      return { kind: "ready", tasks };
-    });
+    updateTasks((tasks) => tasks.filter((task) => task.id !== taskId));
 
   const upsertRun = (run: ScheduledTaskRun) =>
     setRuns((current) => {
       const existing = current[run.taskId];
       if (existing?.kind !== "ready") return current;
-      const nextRuns = upsertById(existing.runs, run);
+      const nextRuns = upsertById(existing.items, run);
       cachedScheduleRuns.set(run.taskId, nextRuns);
-      return { ...current, [run.taskId]: { kind: "ready", runs: nextRuns } };
+      return { ...current, [run.taskId]: { kind: "ready", items: nextRuns } };
     });
 
   usePlatformEvents((event) => {
@@ -330,12 +335,7 @@ export function SchedulesSection() {
   });
 
   const setFlag = (taskId: string, on: boolean) =>
-    setBusy((current) => {
-      const next = new Set(current);
-      if (on) next.add(taskId);
-      else next.delete(taskId);
-      return next;
-    });
+    setBusy((current) => withMember(current, taskId, on));
   const setError = (taskId: string, message: string | undefined) =>
     setErrors((current) => {
       const { [taskId]: _previous, ...rest } = current;
@@ -345,13 +345,13 @@ export function SchedulesSection() {
     const cached = cachedScheduleRuns.get(taskId);
     setRuns((current) => ({
       ...current,
-      [taskId]: cached !== undefined ? { kind: "ready", runs: cached } : { kind: "loading" },
+      [taskId]: cached !== undefined ? { kind: "ready", items: cached } : { kind: "loading" },
     }));
     void getPlatformApi()
       .then((api) => api.listScheduledTaskRuns(taskId))
       .then((items) => {
         cachedScheduleRuns.set(taskId, items);
-        setRuns((current) => ({ ...current, [taskId]: { kind: "ready", runs: items } }));
+        setRuns((current) => ({ ...current, [taskId]: { kind: "ready", items } }));
       })
       .catch((cause: unknown) => {
         if (!cachedScheduleRuns.has(taskId)) {
@@ -364,12 +364,7 @@ export function SchedulesSection() {
   };
   const toggleHistory = (taskId: string) => {
     const opening = !expanded.has(taskId);
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (opening) next.add(taskId);
-      else next.delete(taskId);
-      return next;
-    });
+    setExpanded((current) => withMember(current, taskId, opening));
     if (opening) loadRuns(taskId);
   };
   const mutate = async (task: ScheduledTask, action: () => Promise<void>, fallback: string) => {
@@ -416,7 +411,7 @@ export function SchedulesSection() {
       <SettingsGroup
         title="Schedules"
         action={
-          list.kind === "ready" && list.tasks.length > 0 ? (
+          list.kind === "ready" && list.items.length > 0 ? (
             <Button variant="ghost" size="sm" onClick={openCreate}>
               <Icon icon={PlusIcon} />
               New schedule
@@ -441,11 +436,11 @@ export function SchedulesSection() {
           >
             {list.kind === "loading" ? (
               <SchedulesListSkeleton />
-            ) : list.tasks.length === 0 ? (
+            ) : list.items.length === 0 ? (
               <EmptyState onCreate={openCreate} />
             ) : (
               <div className="divide-y divide-line">
-                {list.tasks.map((task) => (
+                {list.items.map((task) => (
                   <ScheduleRow
                     key={task.id}
                     task={task}

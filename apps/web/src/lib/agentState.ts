@@ -12,7 +12,7 @@ import type {
 } from "@scuttle/contracts";
 import { upsertById } from "./collections.ts";
 
-export interface AgentWork {
+interface AgentWork {
   readonly memories: ReadonlyArray<AgentMemory>;
   readonly issues: ReadonlyArray<AgentIssue>;
   readonly delegations: ReadonlyArray<AgentDelegation>;
@@ -86,7 +86,7 @@ const toDelegationLink = (delegation: AgentDelegation): DelegationLink => ({
 const isTerminalDelegationStatus = (status: AgentDelegation["status"]): boolean =>
   status === "completed" || status === "failed" || status === "canceled";
 
-export const mergeDelegation = (
+const mergeDelegation = (
   existing: AgentDelegation | undefined,
   incoming: AgentDelegation,
 ): AgentDelegation => {
@@ -96,13 +96,9 @@ export const mergeDelegation = (
   if (existingTerminal && !incomingTerminal) return existing;
   if (incomingTerminal && !existingTerminal) return incoming;
   if (existingTerminal && incomingTerminal) {
-    if (existing.completedAt !== undefined && incoming.completedAt !== undefined) {
-      return existing.completedAt > incoming.completedAt ? existing : incoming;
-    }
-    if (existing.completedAt !== undefined && incoming.completedAt === undefined) {
-      return existing;
-    }
-    return incoming;
+    if (existing.completedAt === undefined) return incoming;
+    if (incoming.completedAt === undefined) return existing;
+    return existing.completedAt > incoming.completedAt ? existing : incoming;
   }
   if (existing.bounceCount > incoming.bounceCount) return existing;
   if (incoming.bounceCount > existing.bounceCount) return incoming;
@@ -110,7 +106,7 @@ export const mergeDelegation = (
   return incoming;
 };
 
-export const mergeDelegationLink = (
+const mergeDelegationLink = (
   existing: DelegationLink | undefined,
   incoming: DelegationLink,
 ): DelegationLink => {
@@ -121,67 +117,43 @@ export const mergeDelegationLink = (
   return existing;
 };
 
-export const mergeThreadDelegations = (
-  existing: ReadonlyArray<AgentDelegation> | undefined,
-  incoming: ReadonlyArray<AgentDelegation>,
-  pushedDelegationIds: ReadonlySet<string>,
-  deletedThreadIds: ReadonlySet<string>,
-): ReadonlyArray<AgentDelegation> => {
-  const filteredIncoming =
-    deletedThreadIds.size === 0
-      ? incoming
-      : incoming.filter(
-          (item) =>
-            !deletedThreadIds.has(item.parentThreadId) && !deletedThreadIds.has(item.childThreadId),
-        );
-  if (existing === undefined || existing.length === 0 || pushedDelegationIds.size === 0) {
-    return filteredIncoming;
-  }
-  const existingById = new Map(existing.map((item) => [item.id, item]));
-  const incomingIds = new Set<string>();
-  const mergedIncoming = filteredIncoming.map((item) => {
-    incomingIds.add(item.id);
-    if (!pushedDelegationIds.has(item.id)) return item;
-    return mergeDelegation(existingById.get(item.id), item);
-  });
-  const preservedPushed = existing.filter(
-    (item) =>
-      !incomingIds.has(item.id) &&
-      pushedDelegationIds.has(item.id) &&
-      !deletedThreadIds.has(item.parentThreadId) &&
-      !deletedThreadIds.has(item.childThreadId),
-  );
-  return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
-};
+interface ThreadPair {
+  readonly parentThreadId: string;
+  readonly childThreadId: string;
+}
 
-export const mergeDelegationLinks = (
-  existing: ReadonlyArray<DelegationLink>,
-  incoming: ReadonlyArray<DelegationLink>,
-  pushedDelegationIds: ReadonlySet<string>,
-  deletedThreadIds: ReadonlySet<string>,
-): ReadonlyArray<DelegationLink> => {
-  const filteredIncoming =
+const touchesDeletedThread = (item: ThreadPair, deletedThreadIds: ReadonlySet<string>) =>
+  deletedThreadIds.has(item.parentThreadId) || deletedThreadIds.has(item.childThreadId);
+
+const mergeWithPushed = <T extends ThreadPair>(
+  existing: ReadonlyArray<T>,
+  incoming: ReadonlyArray<T>,
+  slice: Pick<AgentSlice, "pushedDelegationIds" | "deletedThreadIds">,
+  idOf: (item: T) => string,
+  merge: (existing: T | undefined, incoming: T) => T,
+): ReadonlyArray<T> => {
+  const { pushedDelegationIds, deletedThreadIds } = slice;
+  const keptIncoming =
     deletedThreadIds.size === 0
       ? incoming
-      : incoming.filter(
-          (link) =>
-            !deletedThreadIds.has(link.parentThreadId) && !deletedThreadIds.has(link.childThreadId),
-        );
-  if (existing.length === 0 || pushedDelegationIds.size === 0) return filteredIncoming;
-  const existingById = new Map(existing.map((link) => [link.delegationId, link]));
+      : incoming.filter((item) => !touchesDeletedThread(item, deletedThreadIds));
+  if (existing.length === 0 || pushedDelegationIds.size === 0) return keptIncoming;
+
+  const existingById = new Map(existing.map((item) => [idOf(item), item]));
   const incomingIds = new Set<string>();
-  const mergedIncoming = filteredIncoming.map((link) => {
-    incomingIds.add(link.delegationId);
-    if (!pushedDelegationIds.has(link.delegationId)) return link;
-    return mergeDelegationLink(existingById.get(link.delegationId), link);
+  const mergedIncoming = keptIncoming.map((item) => {
+    const id = idOf(item);
+    incomingIds.add(id);
+    return pushedDelegationIds.has(id) ? merge(existingById.get(id), item) : item;
   });
-  const preservedPushed = existing.filter(
-    (link) =>
-      !incomingIds.has(link.delegationId) &&
-      pushedDelegationIds.has(link.delegationId) &&
-      !deletedThreadIds.has(link.parentThreadId) &&
-      !deletedThreadIds.has(link.childThreadId),
-  );
+  const preservedPushed = existing.filter((item) => {
+    const id = idOf(item);
+    return (
+      !incomingIds.has(id) &&
+      pushedDelegationIds.has(id) &&
+      !touchesDeletedThread(item, deletedThreadIds)
+    );
+  });
   return preservedPushed.length > 0 ? [...preservedPushed, ...mergedIncoming] : mergedIncoming;
 };
 
@@ -214,10 +186,7 @@ const pruneThreadDelegationsForThread = (
   return changed ? next : record;
 };
 
-export const removeAgents = (
-  slice: AgentSlice,
-  predicate: (agent: Agent) => boolean,
-): AgentSlice => {
+const removeAgents = (slice: AgentSlice, predicate: (agent: Agent) => boolean): AgentSlice => {
   const removed = slice.agents.filter(predicate).map((agent) => agent.id);
   if (removed.length === 0) return slice;
   const removedIssueIds = slice.issues
@@ -261,11 +230,12 @@ export const delegationLinksLoaded = (
   AgentSlice,
   "delegationLinks" | "delegationLinksEpoch" | "threadDelegations" | "agentWork"
 > => {
-  const delegationLinks = mergeDelegationLinks(
+  const delegationLinks = mergeWithPushed(
     slice.delegationLinks,
     links,
-    slice.pushedDelegationIds,
-    slice.deletedThreadIds,
+    slice,
+    (link) => link.delegationId,
+    mergeDelegationLink,
   );
   const statuses = new Map<string, AgentDelegation["status"]>(
     delegationLinks.map((link) => [link.delegationId, link.status]),
@@ -296,11 +266,12 @@ export const threadDelegationsLoaded = (
 ): Pick<AgentSlice, "threadDelegations" | "threadDelegationEpochs"> => ({
   threadDelegations: {
     ...slice.threadDelegations,
-    [threadId]: mergeThreadDelegations(
-      slice.threadDelegations[threadId],
+    [threadId]: mergeWithPushed(
+      slice.threadDelegations[threadId] ?? [],
       delegations,
-      slice.pushedDelegationIds,
-      slice.deletedThreadIds,
+      slice,
+      (delegation) => delegation.id,
+      mergeDelegation,
     ),
   },
   threadDelegationEpochs: {

@@ -1,6 +1,6 @@
 import type { DesktopRuntimeState } from "@scuttle/contracts";
 
-export interface BridgePreloadOptions {
+interface BridgePreloadOptions {
   readonly platform: "darwin" | "linux" | "win32";
   readonly appVersion: string;
   readonly serverUrl: string;

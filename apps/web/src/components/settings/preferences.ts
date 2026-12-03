@@ -42,19 +42,7 @@ const StoredPreferences = Schema.Struct({
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
 });
 
-export interface Preferences {
-  readonly enterBehavior: EnterBehavior;
-  readonly activeTurnDispatch: ActiveTurnDispatch;
-  readonly microphone: MicrophoneChoice | null;
-  readonly ditherBackground: boolean;
-  readonly theme: ThemeId;
-  readonly sansFont: SansFontId;
-  readonly displayFont: DisplayFontId;
-  readonly monoFont: MonoFontId;
-  readonly compactAtByWindow: Readonly<Record<string, number>>;
-  readonly notifyOnTurnComplete: boolean;
-  readonly notifyOnlyWhenUnfocused: boolean;
-}
+type Preferences = Required<typeof StoredPreferences.Type>;
 
 const DEFAULTS: Preferences = {
   enterBehavior: "enter",
@@ -128,9 +116,7 @@ export const initTheme = (): void => {
 
 const subscribe = (onChange: () => void) => {
   const handleStorage = () => {
-    const prefs = readPreferences();
-    applyTheme(prefs.theme);
-    applyFonts(prefs);
+    initTheme();
     onChange();
   };
   window.addEventListener(CHANGE_EVENT, onChange);
@@ -164,7 +150,7 @@ export const writeCompactAtOverride = (windowTokens: number, tokens: number | nu
   writePreference("compactAtByWindow", current);
 };
 
-export interface SubmitKeyEvent {
+interface SubmitKeyEvent {
   readonly key: string;
   readonly shiftKey: boolean;
   readonly metaKey: boolean;

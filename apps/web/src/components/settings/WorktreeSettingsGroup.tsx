@@ -3,9 +3,8 @@ import type { UpdateWorktreeSettingsInput, WorktreeSettings } from "@scuttle/con
 import { useEffect, useState } from "react";
 import { FeedbackLine } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { SettingsGroup, SettingsRow, TextField } from "./primitives.tsx";
+import { SettingsGroup, SettingsRow, SwitchRow, TextField } from "./primitives.tsx";
 
 const BRANCH_PREFIX_PATTERN = /^[A-Za-z0-9._/-]{0,40}$/;
 
@@ -91,7 +90,7 @@ export function WorktreeSettingsGroup() {
             value={root}
             onChange={setRoot}
             placeholder="~/.scuttle/worktrees"
-            {...(patch !== null ? { onEnter: () => void save(patch) } : {})}
+            onEnter={patch === null ? undefined : () => void save(patch)}
           />
         }
       />
@@ -100,7 +99,7 @@ export function WorktreeSettingsGroup() {
         description={
           prefixInvalid
             ? "Letters, digits, and . _ / - only."
-            : `New branches look like ${prefix.trim() || ""}add-composer-history.`
+            : `New branches look like ${prefix.trim()}add-composer-history.`
         }
         control={
           <TextField
@@ -109,21 +108,16 @@ export function WorktreeSettingsGroup() {
             onChange={setPrefix}
             placeholder="scuttle/"
             className="sm:w-40"
-            {...(patch !== null ? { onEnter: () => void save(patch) } : {})}
+            onEnter={patch === null ? undefined : () => void save(patch)}
           />
         }
       />
-      <SettingsRow
+      <SwitchRow
         title="Start new worktrees from origin"
         description="Fetch the base branch and branch from the remote copy, not your local one."
-        control={
-          <Switch
-            aria-label="Start new worktrees from origin"
-            checked={saved?.startFromOrigin ?? false}
-            disabled={saved === null || saving}
-            onCheckedChange={(startFromOrigin) => void save({ startFromOrigin })}
-          />
-        }
+        checked={saved?.startFromOrigin ?? false}
+        disabled={saved === null || saving}
+        onCheckedChange={(startFromOrigin) => void save({ startFromOrigin })}
       />
       {error !== null && (
         <div className="px-4 py-2">

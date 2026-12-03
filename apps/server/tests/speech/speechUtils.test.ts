@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { createSpeechAudio } from "../../src/speech/audio.ts";
 import {
-  applySpeechAliases,
   makeSpeechTextCorrector,
   normalizeSpeechCustomWords,
   speechRecognitionWords,
 } from "../../src/speech/customWords.ts";
 import { removeSpeechFillerWords } from "../../src/speech/fillerWords.ts";
+import { DEFAULT_SPEECH_MODEL_ID } from "@scuttle/contracts";
 import {
-  DEFAULT_SPEECH_MODEL_ID,
   getSpeechModel,
   isSpeechPlatformSupported,
   SPEECH_MODELS,
@@ -22,7 +21,9 @@ describe("speech customWords", () => {
     expect(correct("Open TJ Joat and check tj joat now.")).toBe(
       "Open T3 Code and check T3 Code now.",
     );
-    expect(applySpeechAliases("Try tea tree code today", dictionary)).toBe("Try T3 Code today");
+    expect(makeSpeechTextCorrector([], dictionary)("Try tea tree code today")).toBe(
+      "Try T3 Code today",
+    );
   });
 
   test("fuzzy-matches preferred terms using Soundex/Levenshtein and preserves case", () => {

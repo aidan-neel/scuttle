@@ -9,8 +9,8 @@ export interface ServerLimits {
   readonly maxTurnMs: number | null;
 }
 
-export const DEFAULT_MAX_ACTIVE_WORKERS = 12;
-export const DEFAULT_MAX_TURN_MINUTES = 240;
+const DEFAULT_MAX_ACTIVE_WORKERS = 12;
+const DEFAULT_MAX_TURN_MINUTES = 240;
 
 const MINUTE_MS = 60_000;
 const MAX_WORKERS = 1_000;

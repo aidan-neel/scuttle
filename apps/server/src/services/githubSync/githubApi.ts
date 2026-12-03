@@ -115,7 +115,7 @@ export const issueLocation = (
   return match === null ? null : { slug: match[1]!, number: Number(match[2]) };
 };
 
-export type FailureCode =
+type FailureCode =
   | "rate-limited"
   | "not-found"
   | "forbidden"
@@ -137,10 +137,7 @@ const num = (raw: string | undefined): number | null => {
   return Number.isFinite(value) ? value : null;
 };
 
-export const rateRetryAtMs = (
-  headers: Readonly<Record<string, string>>,
-  nowMs: number,
-): number | null => {
+const rateRetryAtMs = (headers: Readonly<Record<string, string>>, nowMs: number): number | null => {
   const retryAfter = num(headers["retry-after"]);
   if (retryAfter !== null) return nowMs + Math.max(1, retryAfter) * 1_000;
   const reset = num(headers["x-ratelimit-reset"]);

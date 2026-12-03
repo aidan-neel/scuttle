@@ -7,7 +7,7 @@ import type {
   UserInputQuestion,
 } from "@scuttle/contracts";
 
-export interface QuestionDraft {
+interface QuestionDraft {
   readonly selected: ReadonlyArray<string>;
   readonly customText: string;
   readonly usingCustom: boolean;
@@ -18,7 +18,7 @@ export interface QuestionFlow {
   readonly drafts: ReadonlyArray<QuestionDraft>;
 }
 
-export interface ResolvedAnswer {
+interface ResolvedAnswer {
   readonly text: string;
   readonly custom: boolean;
 }
@@ -30,14 +30,14 @@ export interface ResolvedQuestionItem {
   readonly answers: ReadonlyArray<ResolvedAnswer>;
 }
 
-export interface ResolvedSummary {
+interface ResolvedSummary {
   readonly kind: "answered" | "skipped";
   readonly items: ReadonlyArray<ResolvedQuestionItem>;
 }
 
 const EMPTY_DRAFT: QuestionDraft = { selected: [], customText: "", usingCustom: false };
 
-export const LEGACY_QUESTION_ID = "answer";
+const LEGACY_QUESTION_ID = "answer";
 
 export const isQuestionApproval = (approval: PendingApproval): boolean =>
   approval.kind === "question" || (approval.questions?.length ?? 0) > 0;
@@ -123,7 +123,7 @@ export const setCustomAnswer = (
   };
 };
 
-export const resolveQuestionAnswer = (
+const resolveQuestionAnswer = (
   question: UserInputQuestion,
   draft: QuestionDraft,
 ): UserInputAnswerValue | null => {
@@ -196,10 +196,7 @@ export const formatResolvedSummary = (approval: PendingApproval): ResolvedSummar
   const questions = normalizeApprovalQuestions(approval);
   const recorded: UserInputAnswers = approval.answers ?? {};
   const items = questions.map((question): ResolvedQuestionItem => {
-    const fallback =
-      question.id === LEGACY_QUESTION_ID && approval.selectedOptionId !== undefined
-        ? approval.selectedOptionId
-        : undefined;
+    const fallback = question.id === LEGACY_QUESTION_ID ? approval.selectedOptionId : undefined;
     const values = toAnswerList(recorded[question.id] ?? fallback);
     return {
       id: question.id,

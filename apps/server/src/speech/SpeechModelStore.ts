@@ -12,7 +12,7 @@ import type { SpeechModel } from "./model.ts";
 
 export type ModelFile = Pick<SpeechModel, "id" | "filename" | "revision" | "size" | "sha256">;
 
-export class SpeechModelDownloadError extends Schema.TaggedError<SpeechModelDownloadError>()(
+class SpeechModelDownloadError extends Schema.TaggedError<SpeechModelDownloadError>()(
   "SpeechModelDownloadError",
   {
     modelId: Schema.String,
@@ -26,7 +26,7 @@ export class SpeechModelDownloadError extends Schema.TaggedError<SpeechModelDown
   }
 }
 
-export interface SpeechModelDownloadProgress {
+interface SpeechModelDownloadProgress {
   readonly onProgress?: (downloaded: number) => void;
   readonly onVerificationStart?: () => void;
 }
@@ -148,6 +148,16 @@ const writePrivateFile = async (file: string, content: string): Promise<void> =>
   await NodeFSPromises.writeFile(file, content, { mode: 0o600 }).catch(() => undefined);
 };
 
+const removeQuietly = (file: string) =>
+  NodeFSPromises.rm(file, { force: true }).catch(() => undefined);
+
+const ioError = (modelId: string, cause: unknown) =>
+  new SpeechModelDownloadError({
+    modelId,
+    reason: "io",
+    detail: cause instanceof Error ? cause.message : String(cause),
+  });
+
 const make = (options: SpeechModelStoreOptions = {}) =>
   Effect.gen(function* () {
     const config = yield* ServerConfig.ServerConfig;
@@ -156,7 +166,6 @@ const make = (options: SpeechModelStoreOptions = {}) =>
     const platform = options.platform ?? process.platform;
     const directory = NodePath.join(config.dataDir, "speech", "models");
 
-    // Clean orphaned partial files left by interrupted runs.
     try {
       for (const name of NodeFS.readdirSync(directory)) {
         if (PARTIAL_FILENAME.test(name)) {
@@ -249,7 +258,7 @@ const make = (options: SpeechModelStoreOptions = {}) =>
           if (hardLinked) {
             await writePrivateFile(`${finalPath}.source`, file);
           } else {
-            await NodeFSPromises.rm(`${finalPath}.source`, { force: true }).catch(() => undefined);
+            await removeQuietly(`${finalPath}.source`);
           }
           await writePrivateFile(`${finalPath}.verified`, marker);
           linked.push(model.id);
@@ -331,70 +340,75 @@ const make = (options: SpeechModelStoreOptions = {}) =>
       return downloaded;
     };
 
+    const fetchFromHub = async (
+      model: ModelFile,
+      finalPath: string,
+      signal: AbortSignal,
+      progress: SpeechModelDownloadProgress,
+    ): Promise<string> => {
+      const url = `https://huggingface.co/${model.id}/resolve/${model.revision}/${model.filename}`;
+      const partialPath = `${finalPath}.${crypto.randomUUID()}.part`;
+      try {
+        for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
+          signal.throwIfAborted();
+          const offset = (await statSafe(partialPath))?.size ?? 0;
+          if (offset === model.size) break;
+          try {
+            const downloaded = await fetchInto(
+              model,
+              url,
+              partialPath,
+              offset,
+              signal,
+              progress.onProgress,
+            );
+            if (downloaded === model.size) break;
+          } catch (error) {
+            const retryable =
+              !signal.aborted &&
+              attempt < DOWNLOAD_ATTEMPTS &&
+              !(error instanceof SpeechModelDownloadError);
+            if (!retryable) throw error;
+          }
+        }
+
+        progress.onVerificationStart?.();
+        const complete = await expectedFile(model, partialPath);
+        if (!complete || !(await digestMatches(model, partialPath))) {
+          throw new SpeechModelDownloadError({ modelId: model.id, reason: "verification" });
+        }
+
+        await NodeFSPromises.rename(partialPath, finalPath);
+        await removeQuietly(`${finalPath}.source`);
+        const info = await NodeFSPromises.stat(finalPath);
+        await writePrivateFile(`${finalPath}.verified`, fileIdentity(model, info));
+        return finalPath;
+      } catch (error) {
+        await removeQuietly(partialPath);
+        throw error;
+      }
+    };
+
     const download = Effect.fn("SpeechModelStore.download")(function* (
       model: ModelFile,
       progress: SpeechModelDownloadProgress = {},
     ) {
       const finalPath = modelPath(model);
-      const partialPath = `${finalPath}.${crypto.randomUUID()}.part`;
       return yield* Effect.tryPromise({
         try: async (signal) => {
           await NodeFSPromises.mkdir(directory, { recursive: true });
           const existing = await verifiedPath(model, finalPath, progress.onVerificationStart);
           if (existing) return existing;
+
           for (const copy of knownCopies(model)) {
             const linked = await linkModelsImpl([model], copy).catch(() => []);
             if (linked.length > 0) return finalPath;
           }
-          const url = `https://huggingface.co/${model.id}/resolve/${model.revision}/${model.filename}`;
-          try {
-            for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
-              signal.throwIfAborted();
-              const offset = (await statSafe(partialPath))?.size ?? 0;
-              if (offset === model.size) break;
-              try {
-                const downloaded = await fetchInto(
-                  model,
-                  url,
-                  partialPath,
-                  offset,
-                  signal,
-                  progress.onProgress,
-                );
-                if (downloaded === model.size) break;
-              } catch (error) {
-                if (
-                  signal.aborted ||
-                  attempt >= DOWNLOAD_ATTEMPTS ||
-                  error instanceof SpeechModelDownloadError
-                ) {
-                  throw error;
-                }
-              }
-            }
-            progress.onVerificationStart?.();
-            const complete = await expectedFile(model, partialPath);
-            if (!complete || !(await digestMatches(model, partialPath))) {
-              throw new SpeechModelDownloadError({ modelId: model.id, reason: "verification" });
-            }
-            await NodeFSPromises.rename(partialPath, finalPath);
-            await NodeFSPromises.rm(`${finalPath}.source`, { force: true }).catch(() => undefined);
-            const info = await NodeFSPromises.stat(finalPath);
-            await writePrivateFile(`${finalPath}.verified`, fileIdentity(model, info));
-            return finalPath;
-          } catch (error) {
-            await NodeFSPromises.rm(partialPath, { force: true }).catch(() => undefined);
-            throw error;
-          }
+
+          return await fetchFromHub(model, finalPath, signal, progress);
         },
         catch: (cause) =>
-          cause instanceof SpeechModelDownloadError
-            ? cause
-            : new SpeechModelDownloadError({
-                modelId: model.id,
-                reason: "io",
-                detail: cause instanceof Error ? cause.message : String(cause),
-              }),
+          cause instanceof SpeechModelDownloadError ? cause : ioError(model.id, cause),
       });
     });
 
@@ -402,12 +416,7 @@ const make = (options: SpeechModelStoreOptions = {}) =>
       link: Effect.fn("SpeechModelStore.link")((models, source) =>
         Effect.tryPromise({
           try: () => linkModelsImpl(models, source),
-          catch: (cause) =>
-            new SpeechModelDownloadError({
-              modelId: source,
-              reason: "io",
-              detail: cause instanceof Error ? cause.message : String(cause),
-            }),
+          catch: (cause) => ioError(source, cause),
         }),
       ),
       linkedFrom: Effect.fn("SpeechModelStore.linkedFrom")((model) =>
@@ -439,12 +448,7 @@ const make = (options: SpeechModelStoreOptions = {}) =>
             await NodeFSPromises.rm(`${file}.verified`, { force: true });
             await NodeFSPromises.rm(`${file}.source`, { force: true });
           },
-          catch: (cause) =>
-            new SpeechModelDownloadError({
-              modelId: model.id,
-              reason: "io",
-              detail: cause instanceof Error ? cause.message : String(cause),
-            }),
+          catch: (cause) => ioError(model.id, cause),
         }),
       ),
     });

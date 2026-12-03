@@ -26,7 +26,7 @@ const EMPTY_TEXT: Readonly<Record<ActivityFilter, string>> = {
   updates: "No updates yet.",
 };
 
-export const matchesActivityFilter = (item: AgentIssueActivity, filter: ActivityFilter) =>
+const matchesActivityFilter = (item: AgentIssueActivity, filter: ActivityFilter) =>
   filter === "all" || (filter === "comments") === (item.kind === "comment");
 
 function ActorMark({
@@ -42,7 +42,7 @@ function ActorMark({
         name={agent.name}
         style={agent.identiconStyle}
         size="sm"
-        {...(small ? { className: "size-3.5" } : {})}
+        className={small ? "size-3.5" : undefined}
       />
     );
   }

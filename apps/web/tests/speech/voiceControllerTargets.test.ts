@@ -1,57 +1,31 @@
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_SPEECH_SETTINGS, type SpeechStatus } from "@scuttle/contracts";
-import { createVoiceController, type VoiceSpeechApi } from "@/speech/voiceController.ts";
 import { ownsVoicePhase } from "@/speech/voiceModel.ts";
 import type { VoiceSession } from "@/speech/voiceSession.ts";
-
-const READY: SpeechStatus = {
-  supported: true,
-  state: "ready",
-  modelId: "m",
-  model: "Model",
-  size: 1,
-  supportsStreaming: false,
-  supportsBufferedStreaming: false,
-  supportsModelLinking: false,
-  supportsTranslation: false,
-  languages: ["en"],
-  supportsLanguageDetection: false,
-  acceleration: "auto",
-  benchmarkTier: "cpu",
-  modelUnloadTimeout: "min_15",
-  gpuDevices: [],
-};
+import { createTestVoiceController, fakeSpeechApi } from "../support/voiceFixtures.ts";
 
 const A = "thread:a";
 const B = "thread:b";
 
-function rig(
-  transcript: () => Promise<string> = async () => "hello",
-  switchMicrophone: () => Promise<void> = async () => undefined,
+function rig({
+  transcript = async () => "hello",
+  switchMicrophone = async () => undefined,
   draftsSaved = true,
-) {
+}: {
+  readonly transcript?: () => Promise<string>;
+  readonly switchMicrophone?: () => Promise<void>;
+  readonly draftsSaved?: boolean;
+} = {}) {
   const log: string[] = [];
   const drafts: Array<{ id: string; text: string }> = [];
   const copied: string[] = [];
   let onMicrophone: (opened: { microphoneId: string; lost: boolean }) => void = () => undefined;
-  const api: VoiceSpeechApi = {
-    getStatus: async () => READY,
-    getSettings: async () => DEFAULT_SPEECH_SETTINGS,
-    prepare: async () => undefined,
-    updateSettings: async () => DEFAULT_SPEECH_SETTINGS,
-    getProjectDictionary: async (projectId) => ({ projectId, words: [] }),
-    updateProjectDictionary: async (projectId, words) => ({ projectId, words }),
-  };
-  const controller = createVoiceController({
-    hasFocus: () => true,
-    setHud: () => undefined,
+  const api = fakeSpeechApi();
+  const controller = createTestVoiceController({
     copyText: async (text) => void copied.push(text),
     saveDraft: (id, text) => {
       drafts.push({ id, text });
       return draftsSaved;
     },
-    selectedMicrophone: () => ({ kind: "default", id: "default", label: null }),
-    refreshMicrophones: async () => undefined,
     speechApi: async () => api,
     startSession: async (options): Promise<VoiceSession> => {
       onMicrophone = options.onMicrophone;
@@ -73,9 +47,6 @@ function rig(
   return { controller, mount, log, drafts, copied, opened };
 }
 
-const rigWithSwitch = (switchMicrophone: () => Promise<void>) =>
-  rig(async () => "hello", switchMicrophone);
-
 describe("a dictation stays with the composer where it started", () => {
   test("sends only to the composer that dictated, never to the one on screen now", async () => {
     const { controller, mount, log, drafts } = rig();
@@ -92,7 +63,7 @@ describe("a dictation stays with the composer where it started", () => {
   });
 
   test("does not send another composer's draft when nothing was heard", async () => {
-    const { controller, mount, log, drafts } = rig(async () => "  ");
+    const { controller, mount, log, drafts } = rig({ transcript: async () => "  " });
     const unmountA = mount(A);
     await controller.start("inline", A);
     controller.requestSubmit(A);
@@ -132,11 +103,7 @@ describe("a dictation stays with the composer where it started", () => {
   });
 
   test("copies the transcript instead of claiming a draft when the draft could not be saved", async () => {
-    const { controller, mount, copied } = rig(
-      async () => "hello",
-      async () => undefined,
-      false,
-    );
+    const { controller, mount, copied } = rig({ draftsSaved: false });
     const unmountA = mount(A);
     await controller.start("inline", A);
     unmountA();
@@ -217,7 +184,9 @@ describe("notices belong to the dictation's composer", () => {
 
 describe("switching microphones", () => {
   test("says so while the new microphone opens, and stops once it has", async () => {
-    const { controller, mount, opened } = rigWithSwitch(() => new Promise<void>(() => undefined));
+    const { controller, mount, opened } = rig({
+      switchMicrophone: () => new Promise<void>(() => undefined),
+    });
     mount(A);
     await controller.start("inline", A);
     expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", switching: false });

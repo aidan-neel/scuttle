@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   type AgentIssue,
   type AgentIssueAssignee,
@@ -176,23 +177,99 @@ const toAssignee = (value: typeof AssigneeShorthand.Type, agentId: AgentId): Age
   value === "self" ? { kind: "agent", agentId } : { kind: value };
 
 const issueFieldsInput = (args: typeof IssueFieldArgs.Type, agentId: AgentId) => ({
-  ...(args.description !== undefined ? { description: args.description } : {}),
-  ...(args.state !== undefined ? { state: args.state } : {}),
-  ...(args.priority !== undefined ? { priority: args.priority } : {}),
+  ...omitUndefined({ description: args.description, state: args.state, priority: args.priority }),
   ...(args.assignee !== undefined ? { assignee: toAssignee(args.assignee, agentId) } : {}),
-  ...(args.labels !== undefined ? { labels: args.labels } : {}),
+  ...omitUndefined({ labels: args.labels }),
 });
 
 const matchIssue = (issues: ReadonlyArray<AgentIssue>, ref: string): AgentIssue | undefined => {
   const needle = ref.trim();
-  return issues.find((i) => i.id === needle || i.key.toUpperCase() === needle.toUpperCase());
+  return issues.find(
+    (issue) => issue.id === needle || issue.key.toUpperCase() === needle.toUpperCase(),
+  );
+};
+
+type AgentServiceShape = AgentService.AgentService["Service"];
+
+const run = Effect.runPromise;
+
+const requireIssue = async (agents: AgentServiceShape, agentId: AgentId, ref: string) => {
+  const issues = await run(agents.listIssues(agentId));
+  const target = matchIssue(issues, ref);
+  if (target) return target;
+  const delegations = await run(agents.listDelegations(agentId));
+  throw new Error(unknownIssueMessage(ref, delegations, issues));
+};
+
+const listIssues = async (
+  agents: AgentServiceShape,
+  agentId: AgentId,
+  parsed: typeof IssueListArgs.Type,
+) => {
+  if (parsed.issue !== undefined) {
+    const target = await requireIssue(agents, agentId, parsed.issue);
+    const attachmentFiles = await run(agents.listIssueAttachmentFiles(agentId, target.id));
+    return {
+      scope: "agent",
+      agentId,
+      issue: target,
+      ...(attachmentFiles.length > 0 ? { attachmentFiles } : {}),
+      activities: await run(agents.listIssueActivities(agentId, target.id)),
+    };
+  }
+
+  const all = await run(
+    parsed.scope === "workspace" ? agents.listAllIssues() : agents.listIssues(agentId),
+  );
+  const issues = all.filter((issue) => parsed.state === undefined || issue.state === parsed.state);
+  const scope = parsed.scope ?? "agent";
+  return {
+    scope,
+    ...(scope === "agent" ? { agentId } : {}),
+    total: issues.length,
+    issues: issues.slice(0, parsed.limit ?? 50),
+  };
+};
+
+const updateIssue = async (
+  agents: AgentServiceShape,
+  agentId: AgentId,
+  { issue: ref, title, comment, ...rest }: typeof IssueUpdateArgs.Type,
+) => {
+  const target = await requireIssue(agents, agentId, ref);
+
+  const fields = {
+    ...omitUndefined({ title }),
+    ...issueFieldsInput(rest, agentId),
+  };
+  const updated =
+    Object.keys(fields).length > 0
+      ? await run(agents.updateIssue(agentId, target.id, { ...fields, actor: "agent" }))
+      : target;
+  const added =
+    comment === undefined
+      ? undefined
+      : await run(
+          agents.addIssueComment(agentId, target.id, {
+            body: comment,
+            actor: "agent",
+            actorAgentId: agentId,
+          }),
+        );
+
+  const saved = matchIssue(await run(agents.listIssues(agentId)), target.id);
+  return {
+    ...updated,
+    commentCount: saved?.commentCount ?? 0,
+    ...(added !== undefined ? { comment: { id: added.id, body: added.body } } : {}),
+  };
 };
 
 export const dispatchAgentResourceMcpTool = async (
   name: string,
   args: Record<string, unknown>,
   agentIdRaw: string | null,
-  agents: AgentService.AgentService["Service"],
+  agents: AgentServiceShape,
 ): Promise<unknown> => {
   if (agentIdRaw === null) {
     throw new Error(
@@ -200,40 +277,10 @@ export const dispatchAgentResourceMcpTool = async (
     );
   }
   const agentId = AgentId.make(agentIdRaw);
-  const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
+
   switch (name) {
-    case "scuttle_issue_list": {
-      const parsed = Schema.decodeUnknownSync(IssueListArgs)(args);
-      if (parsed.issue !== undefined) {
-        const issues = await run(agents.listIssues(agentId));
-        const target = matchIssue(issues, parsed.issue);
-        if (!target) {
-          throw new Error(
-            unknownIssueMessage(parsed.issue, await run(agents.listDelegations(agentId)), issues),
-          );
-        }
-        const attachmentFiles = await run(agents.listIssueAttachmentFiles(agentId, target.id));
-        return {
-          scope: "agent",
-          agentId,
-          issue: target,
-          ...(attachmentFiles.length > 0 ? { attachmentFiles } : {}),
-          activities: await run(agents.listIssueActivities(agentId, target.id)),
-        };
-      }
-      const all = await run(
-        parsed.scope === "workspace" ? agents.listAllIssues() : agents.listIssues(agentId),
-      );
-      const issues = all.filter((i) => parsed.state === undefined || i.state === parsed.state);
-      const limit = parsed.limit ?? 50;
-      const scope = parsed.scope ?? "agent";
-      return {
-        scope,
-        ...(scope === "agent" ? { agentId } : {}),
-        total: issues.length,
-        issues: issues.slice(0, limit),
-      };
-    }
+    case "scuttle_issue_list":
+      return await listIssues(agents, agentId, Schema.decodeUnknownSync(IssueListArgs)(args));
     case "scuttle_issue_create": {
       const parsed = Schema.decodeUnknownSync(IssueCreateArgs)(args);
       return await run(
@@ -245,50 +292,8 @@ export const dispatchAgentResourceMcpTool = async (
         }),
       );
     }
-    case "scuttle_issue_update": {
-      const {
-        issue: ref,
-        title,
-        comment,
-        ...rest
-      } = Schema.decodeUnknownSync(IssueUpdateArgs)(args);
-      const issues = await run(agents.listIssues(agentId));
-      const target = matchIssue(issues, ref);
-      if (!target) {
-        throw new Error(
-          unknownIssueMessage(ref, await run(agents.listDelegations(agentId)), issues),
-        );
-      }
-      const fields = {
-        ...(title !== undefined ? { title } : {}),
-        ...issueFieldsInput(rest, agentId),
-      };
-      const updated =
-        Object.keys(fields).length > 0
-          ? await run(
-              agents.updateIssue(agentId, target.id, {
-                ...fields,
-                actor: "agent",
-              }),
-            )
-          : target;
-      const added =
-        comment === undefined
-          ? undefined
-          : await run(
-              agents.addIssueComment(agentId, target.id, {
-                body: comment,
-                actor: "agent",
-                actorAgentId: agentId,
-              }),
-            );
-      const saved = matchIssue(await run(agents.listIssues(agentId)), target.id);
-      return {
-        ...updated,
-        commentCount: saved?.commentCount ?? 0,
-        ...(added !== undefined ? { comment: { id: added.id, body: added.body } } : {}),
-      };
-    }
+    case "scuttle_issue_update":
+      return await updateIssue(agents, agentId, Schema.decodeUnknownSync(IssueUpdateArgs)(args));
     case "scuttle_memory_list": {
       const parsed = Schema.decodeUnknownSync(MemoryListArgs)(args);
       const memories = await run(agents.listMemories(agentId, parsed.query));

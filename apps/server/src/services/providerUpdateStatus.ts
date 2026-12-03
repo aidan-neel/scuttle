@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   AcpRegistryAgentSummary,
   ProviderSnapshot,
@@ -31,8 +32,10 @@ export const acpProviderStatus = (
     providerId: snap.id,
     providerKind: snap.kind,
     providerName: snap.name,
-    ...(snap.acpAgentId ? { acpAgentId: snap.acpAgentId } : {}),
-    ...(currentVersion ? { currentVersion } : {}),
+    ...omitUndefined({
+      acpAgentId: snap.acpAgentId || undefined,
+      currentVersion: currentVersion || undefined,
+    }),
     updateMethod: "acp-registry" as const,
     checkedAt,
   };
@@ -110,8 +113,10 @@ export const versionedBuiltInProviderStatus = (
     providerId: snap.id,
     providerKind: snap.kind,
     providerName: snap.name,
-    ...(snap.version ? { currentVersion: snap.version } : {}),
-    ...(latestVersion ? { latestVersion } : {}),
+    ...omitUndefined({
+      currentVersion: snap.version || undefined,
+      latestVersion: latestVersion || undefined,
+    }),
     status,
     canSelfUpdate: plan.canSelfUpdate,
     updateMethod: plan.method,

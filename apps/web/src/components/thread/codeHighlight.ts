@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createHighlighterCore, type HighlighterCore, type ThemedToken } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
-export type HighlightThemeMode = "dark" | "light";
+type HighlightThemeMode = "dark" | "light";
 
 const THEME_BY_MODE: Record<HighlightThemeMode, string> = {
   dark: "github-dark-default",

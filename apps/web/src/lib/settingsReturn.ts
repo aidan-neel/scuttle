@@ -1,6 +1,6 @@
 import { tabFromPathname } from "./workspaceTabs.ts";
 
-export const SETTINGS_RETURN_KEY = "scuttle.settingsReturn.v1";
+const SETTINGS_RETURN_KEY = "scuttle.settingsReturn.v1";
 const FALLBACK = "/";
 const IN_APP_ORIGIN = "http://app.invalid";
 

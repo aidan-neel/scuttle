@@ -75,8 +75,6 @@ export const THEMES: readonly ThemeDefinition[] = [
   },
 ];
 
-export const isThemeId = (value: string): value is ThemeId => THEME_IDS.some((id) => id === value);
-
 export const getTheme = (id: ThemeId): ThemeDefinition => {
   const theme = THEMES.find((candidate) => candidate.id === id);
   if (!theme) {
@@ -85,7 +83,7 @@ export const getTheme = (id: ThemeId): ThemeDefinition => {
   return theme;
 };
 
-export interface ThemeTarget {
+interface ThemeTarget {
   readonly dataset: DOMStringMap;
   readonly style: { colorScheme: string };
 }

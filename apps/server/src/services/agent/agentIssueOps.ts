@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
@@ -40,7 +41,7 @@ import { insertNewIssue } from "./agentIssueCreate.ts";
 import { describeStateMove } from "./agentIssueTransitions.ts";
 import { buildIssueUpdatePrompt } from "./agentIssueUpdatePrompt.ts";
 import { formatIssueLink } from "./agentLinks.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 import { dismissLinkForIssue } from "../githubSync/linkStore.ts";
 import { syncForgeIssuesForAgent } from "./forgeIssues.ts";
 import { type IssueDetails, summarizeIssueDetailChanges } from "./issueChangeSummary.ts";
@@ -87,7 +88,7 @@ export const makeAgentIssueOps = (deps: {
     readonly issueId: AgentIssueId;
     readonly agentId: AgentId;
     readonly actorKind: IssueActorKind;
-    readonly actorAgentId?: AgentId;
+    readonly actorAgentId?: AgentId | undefined;
     readonly kind: AgentIssueActivityKind;
     readonly body: string;
     readonly createdAt: string;
@@ -97,7 +98,7 @@ export const makeAgentIssueOps = (deps: {
       issueId: input.issueId,
       agentId: input.agentId,
       actorKind: input.actorKind,
-      ...(input.actorAgentId !== undefined ? { actorAgentId: input.actorAgentId } : {}),
+      ...omitUndefined({ actorAgentId: input.actorAgentId }),
       kind: input.kind,
       body: input.body,
       createdAt: input.createdAt,
@@ -133,6 +134,11 @@ export const makeAgentIssueOps = (deps: {
   const notifyAgent = (targetAgentId: AgentId, input: SendTurnInput) =>
     sendAgentTurn(targetAgentId, input, { origin: "system" }).pipe(Effect.ignore);
 
+  const requireIssue = (agentId: AgentId, issueId: AgentIssueId) => {
+    const issue = readIssueById(db, agentId, issueId);
+    return issue ? Effect.succeed(issue) : Effect.fail(notFound("Issue", issueId));
+  };
+
   const listAll = () => Effect.sync(() => listAllIssues(db));
 
   const list = Effect.fn("AgentService.listIssues")(function* (agentId: AgentId) {
@@ -145,13 +151,7 @@ export const makeAgentIssueOps = (deps: {
     issueId: AgentIssueId,
   ) {
     yield* requireAgent(agentId);
-    const existing = readIssueById(db, agentId, issueId);
-    if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Issue "${issueId}" was not found.`,
-      });
-    }
+    yield* requireIssue(agentId, issueId);
     return listIssueActivities(db, issueId);
   });
 
@@ -194,13 +194,7 @@ export const makeAgentIssueOps = (deps: {
     input: UpdateIssueInput,
   ) {
     const agent = yield* requireAgent(agentId);
-    const existing = readIssueById(db, agentId, issueId);
-    if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Issue "${issueId}" was not found.`,
-      });
-    }
+    const existing = yield* requireIssue(agentId, issueId);
     const resolveOptional = <T>(incoming: T | null | undefined, current: T | undefined) =>
       incoming === undefined ? current : incoming === null ? undefined : incoming;
 
@@ -230,79 +224,53 @@ export const makeAgentIssueOps = (deps: {
       assignee: nextAssignee,
       createdBy: existing.createdBy,
       labels: input.labels ? [...input.labels] : existing.labels,
-      ...(nextDueDate !== undefined ? { dueDate: nextDueDate } : {}),
-      ...(existing.attachments !== undefined ? { attachments: existing.attachments } : {}),
-      ...(nextRelated !== undefined ? { relatedIssueId: nextRelated } : {}),
-      ...(existing.commentCount !== undefined ? { commentCount: existing.commentCount } : {}),
-      ...(nextExternal !== undefined ? { externalUrl: nextExternal } : {}),
-      ...(nextThread !== undefined ? { assignedThreadId: nextThread } : {}),
-      ...(nextPrNum !== undefined ? { prNumber: nextPrNum } : {}),
-      ...(nextPrUrl !== undefined ? { prUrl: nextPrUrl } : {}),
+      ...omitUndefined({
+        dueDate: nextDueDate,
+        attachments: existing.attachments,
+        relatedIssueId: nextRelated,
+        commentCount: existing.commentCount,
+        externalUrl: nextExternal,
+        assignedThreadId: nextThread,
+        prNumber: nextPrNum,
+        prUrl: nextPrUrl,
+      }),
       createdAt: existing.createdAt,
       updatedAt: now,
     };
     updateIssueRow(db, updated);
 
     const actor: IssueActorKind = input.actor ?? "user";
-    const actorAgentId = actor === "agent" ? agent.id : undefined;
     const changes: string[] = [];
+    const recordChange = (kind: AgentIssueActivityKind, lines: ReadonlyArray<string>) => {
+      changes.push(...lines);
+      recordActivity({
+        issueId: updated.id,
+        agentId: agent.id,
+        actorKind: actor,
+        actorAgentId: actor === "agent" ? agent.id : undefined,
+        kind,
+        body: lines.join(" "),
+        createdAt: now,
+      });
+    };
 
     if (nextState !== existing.state) {
-      const msg = describeStateMove(existing.state, nextState);
-      changes.push(msg);
-      recordActivity({
-        issueId: updated.id,
-        agentId: agent.id,
-        actorKind: actor,
-        ...(actorAgentId !== undefined ? { actorAgentId } : {}),
-        kind: "state_changed",
-        body: msg,
-        createdAt: now,
-      });
+      recordChange("state_changed", [describeStateMove(existing.state, nextState)]);
     }
     if (!assigneeEquals(existing.assignee, nextAssignee)) {
-      const msg = `Assigned to ${describeAssignee(db, nextAssignee)}.`;
-      changes.push(msg);
-      recordActivity({
-        issueId: updated.id,
-        agentId: agent.id,
-        actorKind: actor,
-        ...(actorAgentId !== undefined ? { actorAgentId } : {}),
-        kind: "assignee_changed",
-        body: msg,
-        createdAt: now,
-      });
+      recordChange("assignee_changed", [`Assigned to ${describeAssignee(db, nextAssignee)}.`]);
     }
     if (nextPriority !== existing.priority) {
-      const msg = `Changed priority from ${existing.priority} to ${nextPriority}.`;
-      changes.push(msg);
-      recordActivity({
-        issueId: updated.id,
-        agentId: agent.id,
-        actorKind: actor,
-        ...(actorAgentId !== undefined ? { actorAgentId } : {}),
-        kind: "priority_changed",
-        body: msg,
-        createdAt: now,
-      });
+      recordChange("priority_changed", [
+        `Changed priority from ${existing.priority} to ${nextPriority}.`,
+      ]);
     }
     const detailChanges = summarizeIssueDetailChanges(
       issueDetails(existing),
       issueDetails(updated),
       (relatedId) => readIssueById(db, existing.agentId, relatedId)?.key,
     );
-    if (detailChanges.length > 0) {
-      changes.push(...detailChanges);
-      recordActivity({
-        issueId: updated.id,
-        agentId: agent.id,
-        actorKind: actor,
-        ...(actorAgentId !== undefined ? { actorAgentId } : {}),
-        kind: "updated",
-        body: detailChanges.join(" "),
-        createdAt: now,
-      });
-    }
+    if (detailChanges.length > 0) recordChange("updated", detailChanges);
 
     eventBus.publishSync({ kind: "agent.issue.upserted", issue: updated });
 
@@ -348,15 +316,8 @@ export const makeAgentIssueOps = (deps: {
     input: CreateIssueCommentInput,
   ) {
     const agent = yield* requireAgent(agentId);
-    const existing = readIssueById(db, agentId, issueId);
-    if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Issue "${issueId}" was not found.`,
-      });
-    }
+    const existing = yield* requireIssue(agentId, issueId);
     const actor: IssueActorKind = input.actor ?? "user";
-    const actorAgentId = actor === "agent" ? (input.actorAgentId ?? agent.id) : undefined;
     const body = input.body.trim();
     const now = new Date().toISOString();
 
@@ -364,7 +325,7 @@ export const makeAgentIssueOps = (deps: {
       issueId: existing.id,
       agentId: existing.agentId,
       actorKind: actor,
-      ...(actorAgentId !== undefined ? { actorAgentId } : {}),
+      actorAgentId: actor === "agent" ? (input.actorAgentId ?? agent.id) : undefined,
       kind: "comment",
       body,
       createdAt: now,
@@ -412,13 +373,8 @@ export const makeAgentIssueOps = (deps: {
     issueId: AgentIssueId,
   ) {
     yield* requireAgent(agentId);
-    const existing = readIssueById(db, agentId, issueId);
-    if (!existing) {
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Issue "${issueId}" was not found.`,
-      });
-    }
+    const existing = yield* requireIssue(agentId, issueId);
+
     dismissLinkForIssue(db, issueId, new Date().toISOString());
     deleteIssueRow(db, agentId, issueId);
     eventBus.publishSync({ kind: "agent.issue.deleted", agentId, issueId });
@@ -436,13 +392,7 @@ export const makeAgentIssueOps = (deps: {
 
   const sync = Effect.fn("AgentService.syncIssues")(function* (agentId: AgentId) {
     const agent = yield* requireAgent(agentId);
-    const result = yield* syncForgeIssuesForAgent({
-      db,
-      git,
-      runner,
-      fetch,
-      agent,
-    });
+    const result = yield* syncForgeIssuesForAgent({ db, git, runner, fetch, agent });
     for (const issue of result.upserted) {
       eventBus.publishSync({ kind: "agent.issue.upserted", issue });
     }

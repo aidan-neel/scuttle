@@ -37,20 +37,6 @@ const FIT_PADDING = 96;
 export const DEFAULT_VIEWPORT: Viewport = { x: FIT_PADDING, y: FIT_PADDING, zoom: 1 };
 const ZOOM_STEPS = [0.05, 0.1, 0.25, 0.33, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4] as const;
 
-export interface ArtboardPreset {
-  readonly id: "desktop" | "mobile" | "tablet" | "card";
-  readonly label: string;
-  readonly width: number;
-  readonly height: number;
-}
-
-export const ARTBOARD_PRESETS: ReadonlyArray<ArtboardPreset> = [
-  { id: "desktop", label: "Desktop", width: 1440, height: 900 },
-  { id: "mobile", label: "Mobile", width: 390, height: 844 },
-  { id: "tablet", label: "Tablet", width: 820, height: 1180 },
-  { id: "card", label: "Card", width: 480, height: 360 },
-];
-
 export const clampZoom = (zoom: number): number =>
   Number.isFinite(zoom) ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)) : 1;
 

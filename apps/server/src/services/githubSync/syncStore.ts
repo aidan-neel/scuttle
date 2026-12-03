@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { lookupEnum } from "../rowDecoders.ts";
 import type { RepoKey } from "./linkStore.ts";
 
-export type SyncStatusKind =
+type SyncStatusKind =
   | "pending"
   | "not-github"
   | "off"
@@ -57,19 +58,16 @@ interface SyncRow {
   readonly consecutive_failures: number;
 }
 
-const KINDS: ReadonlySet<string> = new Set<SyncStatusKind>([
-  "pending",
-  "not-github",
-  "off",
-  "no-agent",
-  "waiting-login",
-  "importing",
-  "synced",
-  "error",
-]);
-
-const kindOf = (raw: string): SyncStatusKind =>
-  KINDS.has(raw) ? (raw as SyncStatusKind) : "pending";
+const SYNC_STATUS_KINDS = {
+  pending: "pending",
+  "not-github": "not-github",
+  off: "off",
+  "no-agent": "no-agent",
+  "waiting-login": "waiting-login",
+  importing: "importing",
+  synced: "synced",
+  error: "error",
+} as const satisfies Record<SyncStatusKind, SyncStatusKind>;
 
 const toRecord = (row: SyncRow): SyncRecord => ({
   projectId: row.project_id,
@@ -87,7 +85,7 @@ const toRecord = (row: SyncRow): SyncRecord => ({
   lastFullAt: row.last_full_at,
   since: row.since,
   probeEtag: row.probe_etag,
-  statusKind: kindOf(row.status_kind),
+  statusKind: lookupEnum(SYNC_STATUS_KINDS, row.status_kind) ?? "pending",
   statusDetail: row.status_detail,
   statusCode: row.status_code,
   lastSyncedAt: row.last_synced_at,

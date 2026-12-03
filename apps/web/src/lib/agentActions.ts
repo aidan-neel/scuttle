@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { ScuttleApiClient } from "@scuttle/client-runtime";
 import type {
   Agent,
@@ -74,7 +75,7 @@ export interface AgentActions {
 }
 
 interface AgentActionSinks {
-  readonly getIssues?: () => ReadonlyArray<AgentIssue>;
+  readonly getIssues: () => ReadonlyArray<AgentIssue>;
   readonly onEvent: (event: ServerPushEvent) => void;
   readonly onDetail: (detail: AgentDetail) => void;
   readonly onIssueActivities: (
@@ -139,24 +140,20 @@ export const createAgentActions = (
     createIssue: async (agentId, input) =>
       upsertIssue(await api().createAgentIssue(agentId, input)),
     updateIssue: async (agentId, issueId, input) => {
-      const previous = getIssues?.().find((candidate) => candidate.id === issueId);
+      const previous = getIssues().find((candidate) => candidate.id === issueId);
       if (previous !== undefined) {
-        const { dueDate: _prevDue, ...rest } = previous;
-        const nextDue =
-          input.dueDate === null
-            ? undefined
-            : input.dueDate !== undefined
-              ? input.dueDate
-              : previous.dueDate;
+        const { dueDate: previousDue, ...rest } = previous;
         upsertIssue({
           ...rest,
-          ...(input.title !== undefined ? { title: input.title } : {}),
-          ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.state !== undefined ? { state: input.state } : {}),
-          ...(input.priority !== undefined ? { priority: input.priority } : {}),
-          ...(input.assignee !== undefined ? { assignee: input.assignee } : {}),
-          ...(input.labels !== undefined ? { labels: input.labels } : {}),
-          ...(nextDue !== undefined ? { dueDate: nextDue } : {}),
+          ...omitUndefined({
+            title: input.title,
+            description: input.description,
+            state: input.state,
+            priority: input.priority,
+            assignee: input.assignee,
+            labels: input.labels,
+            dueDate: input.dueDate === null ? undefined : (input.dueDate ?? previousDue),
+          }),
           updatedAt: new Date().toISOString(),
         });
       }

@@ -30,9 +30,12 @@ export const emptyMcpDraft = (): McpServerDraft => ({
   enabled: true,
 });
 
-const formatPairs = (record: Readonly<Record<string, string>>, sep: "=" | ": "): string =>
+export const formatKeyValueLines = (
+  record: Readonly<Record<string, string>>,
+  separator: "=" | ": ",
+): string =>
   Object.entries(record)
-    .map(([k, v]) => `${k}${sep}${v}`)
+    .map(([key, value]) => `${key}${separator}${value}`)
     .join("\n");
 
 export const draftFromMcpServer = (server: ExternalMcpServer): McpServerDraft => ({
@@ -40,9 +43,9 @@ export const draftFromMcpServer = (server: ExternalMcpServer): McpServerDraft =>
   transport: server.transport,
   command: server.command ?? "",
   argsText: server.args.join(" "),
-  envText: formatPairs(server.env, "="),
+  envText: formatKeyValueLines(server.env, "="),
   url: server.url ?? "",
-  headersText: formatPairs(server.headers, ": "),
+  headersText: formatKeyValueLines(server.headers, ": "),
   projectId: server.projectId ?? null,
   enabled: server.enabled,
 });
@@ -88,7 +91,7 @@ export const parseKeyValueLines = (text: string, separator: "=" | ":"): Record<s
   return out;
 };
 
-export type McpDraftResult<T> =
+type McpDraftResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly message: string };
 
@@ -139,19 +142,19 @@ export const buildMcpUpdateInput = (
 ): McpDraftResult<UpdateExternalMcpServerInput> => {
   const built = buildMcpCreateInput(draft);
   if (!built.ok) return built;
-  const v = built.value;
+  const input = built.value;
   return {
     ok: true,
     value: {
-      name: v.name,
-      transport: v.transport,
-      command: v.transport === "stdio" ? (v.command ?? null) : null,
-      args: v.args ?? [],
-      env: v.env ?? {},
-      url: v.transport === "http" ? (v.url ?? null) : null,
-      headers: v.headers ?? {},
-      enabled: v.enabled ?? true,
-      projectId: v.projectId ?? null,
+      name: input.name,
+      transport: input.transport,
+      command: input.transport === "stdio" ? (input.command ?? null) : null,
+      args: input.args ?? [],
+      env: input.env ?? {},
+      url: input.transport === "http" ? (input.url ?? null) : null,
+      headers: input.headers ?? {},
+      enabled: input.enabled ?? true,
+      projectId: input.projectId ?? null,
     },
   };
 };
@@ -198,7 +201,7 @@ export const parseMcpServersJson = (
         transport: "http",
         url,
         headers: toStringMap(cfg.headers ?? cfg.http_headers),
-        enabled: cfg.disabled === true ? false : true,
+        enabled: cfg.disabled !== true,
         projectId,
       });
     } else if (command.length > 0) {
@@ -211,7 +214,7 @@ export const parseMcpServersJson = (
         command,
         args,
         env: toStringMap(cfg.env),
-        enabled: cfg.disabled === true ? false : true,
+        enabled: cfg.disabled !== true,
         projectId,
       });
     }

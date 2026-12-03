@@ -3,13 +3,13 @@ import * as NodePath from "node:path";
 import type { Harness } from "./harness.ts";
 import { asRecord, getArray, getString, optString, records } from "./json.ts";
 
-export interface OwnedWorktree {
+interface OwnedWorktree {
   readonly threadId: string;
   readonly path: string;
   readonly branch: string | null;
 }
 
-export interface AgentFootprint {
+interface AgentFootprint {
   readonly agentId: string;
   readonly threadIds: ReadonlyArray<string>;
   readonly delegationIds: ReadonlyArray<string>;
@@ -38,7 +38,7 @@ const checkpointRefsOf = (repo: string, threadIds: ReadonlyArray<string>) =>
   );
 
 // Every column of every table, so a new table that forgets the purge is caught without edits here.
-export const sqliteReferences = (h: Harness, ids: ReadonlyArray<string>): ReadonlyArray<string> => {
+const sqliteReferences = (h: Harness, ids: ReadonlyArray<string>): ReadonlyArray<string> => {
   const db = h.sqlite();
   try {
     const tables = db

@@ -1,13 +1,12 @@
-export type CdpEventListener = (params: Record<string, unknown>) => void;
+import { isRecord } from "../rowDecoders.ts";
+
+type CdpEventListener = (params: Record<string, unknown>) => void;
 
 interface PendingCall {
   readonly resolve: (value: Record<string, unknown>) => void;
   readonly reject: (error: Error) => void;
   readonly timer: ReturnType<typeof setTimeout>;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export class CdpClient {
   private readonly ws: WebSocket;

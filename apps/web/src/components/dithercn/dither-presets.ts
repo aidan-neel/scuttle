@@ -1,8 +1,8 @@
 import type { DitherMatrix } from "@/lib/dither";
 
-export type DitherPresetMatrix = Extract<DitherMatrix, "blue-noise" | "bayer4" | "bayer8">;
+type DitherPresetMatrix = Extract<DitherMatrix, "blue-noise" | "bayer4" | "bayer8">;
 
-export const DITHER_PRESET_IDS = [
+const DITHER_PRESET_IDS = [
   "tide-horizon",
   "aurora-curtains",
   "caustic-ripples",
@@ -254,7 +254,7 @@ const PRESET_BY_ID: Readonly<Record<DitherPresetId, DitherPreset>> = {
 
 const LAST_PRESET_KEY = "scuttle:dither-horizon:last-preset";
 
-export function isDitherPresetId(value: string): value is DitherPresetId {
+function isDitherPresetId(value: string): value is DitherPresetId {
   return Object.hasOwn(PRESET_BY_ID, value);
 }
 

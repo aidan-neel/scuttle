@@ -7,7 +7,7 @@ import { targetProviderKind } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
 import { crewMemberLabel, crewRoot } from "./agentCrew.ts";
 import { type CrewFinding, listFindings, saveFinding } from "./crewFindingStore.ts";
-import { AgentServiceError } from "./errors.ts";
+import { AgentServiceError, notFound } from "./errors.ts";
 import { type ContextItem, hashContext } from "./turnContextItems.ts";
 
 export const MAX_FINDING_CHARS = 400;
@@ -67,11 +67,7 @@ export const makeCrewFindingOps = (db: Database) => {
     callerProviderKind?: ProviderKind,
   ) {
     const thread = readThreadById(db, callerThreadId);
-    if (!thread)
-      return yield* new AgentServiceError({
-        reason: "not-found",
-        detail: `Thread "${callerThreadId}" was not found.`,
-      });
+    if (!thread) return yield* notFound("Thread", callerThreadId);
     const content = share.trim().replace(/\s+/g, " ");
     if (content.length > MAX_FINDING_CHARS)
       return yield* new AgentServiceError({

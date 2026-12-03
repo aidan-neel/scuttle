@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodePath from "node:path";
 import {
   type AcpRegistryAgentSummary,
@@ -15,10 +16,12 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import {
+  type AcpRegistryAgent,
+  type AcpRegistryDistributionPreference,
   fetchRegistry,
-  installRegistryAgent,
   resolveDistribution,
 } from "../providers/acpRegistry.ts";
+import { installRegistryAgent } from "../providers/acpRegistryInstall.ts";
 import { fetchAcpRegistryIconSvg } from "../providers/acpRegistryIcons.ts";
 import { defaultProviderConfigs, getBuiltInProviderSpec } from "../providers/catalog.ts";
 import { probeHarnessAdapter } from "../providers/registry.ts";
@@ -36,7 +39,7 @@ import {
   slugifyProviderId,
 } from "./providerConfigHelpers.ts";
 
-export class ProviderServiceError extends Schema.TaggedError<ProviderServiceError>()(
+class ProviderServiceError extends Schema.TaggedError<ProviderServiceError>()(
   "ProviderServiceError",
   { detail: Schema.String },
 ) {
@@ -101,10 +104,7 @@ const make = (options: ProviderServiceOptions = {}) =>
           `SELECT ${SELECT_PROVIDER_COLUMNS} FROM provider_configs ORDER BY rowid ASC`,
         )
         .all()
-        .flatMap((row) => {
-          const p = rowToConfig(row);
-          return p ? [p] : [];
-        });
+        .flatMap((row) => rowToConfig(row) ?? []);
 
     let configs = readConfigs();
     const existingIds = new Set(configs.map((c) => c.id));
@@ -190,40 +190,37 @@ const make = (options: ProviderServiceOptions = {}) =>
       patch: ProviderConfigPatch,
     ) {
       const cur = yield* getConfig(id);
-      const {
-        defaultModel: _m,
-        defaultEffort: _e,
-        homePath: _h,
-        shadowHomePath: _s,
-        env: _v,
-        authMethod: _a,
-        ...base
-      } = cur;
-      const nextModel = patch.defaultModel === undefined ? _m : (patch.defaultModel ?? undefined);
+      const { defaultModel, defaultEffort, homePath, shadowHomePath, env, authMethod, ...base } =
+        cur;
+      const nextModel =
+        patch.defaultModel === null ? undefined : (patch.defaultModel ?? defaultModel);
       const nextEffort =
-        patch.defaultEffort === undefined ? _e : (patch.defaultEffort ?? undefined);
-      const nextHome = resolveOptionalText(patch.homePath, _h);
-      const nextShadow = resolveOptionalText(patch.shadowHomePath, _s);
+        patch.defaultEffort === null ? undefined : (patch.defaultEffort ?? defaultEffort);
+      const nextHome = resolveOptionalText(patch.homePath, homePath);
+      const nextShadow = resolveOptionalText(patch.shadowHomePath, shadowHomePath);
       const nextEnv =
-        patch.env === undefined ? _v : patch.env === null ? undefined : cleanEnvRecord(patch.env);
+        patch.env === undefined ? env : patch.env === null ? undefined : cleanEnvRecord(patch.env);
       const nextAuth =
         cur.kind !== "antigravity"
           ? undefined
-          : patch.authMethod === undefined
-            ? _a
-            : (patch.authMethod ?? undefined);
+          : patch.authMethod === null
+            ? undefined
+            : (patch.authMethod ?? authMethod);
+
       const updated: ProviderConfig = {
         ...base,
         name: patch.name?.trim() || cur.name,
         enabled: patch.enabled ?? cur.enabled,
         binaryPath: patch.binaryPath ?? cur.binaryPath,
         launchArgs: patch.launchArgs ?? cur.launchArgs,
-        ...(nextModel ? { defaultModel: nextModel } : {}),
-        ...(nextEffort ? { defaultEffort: nextEffort } : {}),
-        ...(nextHome ? { homePath: nextHome } : {}),
-        ...(nextShadow ? { shadowHomePath: nextShadow } : {}),
-        ...(nextEnv ? { env: nextEnv } : {}),
-        ...(nextAuth ? { authMethod: nextAuth } : {}),
+        ...omitUndefined({
+          defaultModel: nextModel || undefined,
+          defaultEffort: nextEffort,
+          homePath: nextHome || undefined,
+          shadowHomePath: nextShadow || undefined,
+          env: nextEnv,
+          authMethod: nextAuth,
+        }),
       };
       db.prepare(
         `UPDATE provider_configs SET name = ?, enabled = ?, binary_path = ?, launch_args = ?, default_model = ?, default_effort = ?, home_path = ?, shadow_home_path = ?, env_json = ?, auth_method = ?, updated_at = ? WHERE id = ?`,
@@ -272,10 +269,12 @@ const make = (options: ProviderServiceOptions = {}) =>
         launchArgs: input.launchArgs?.trim() ?? "",
         isBuiltIn: false,
         ...(defModel ? { defaultModel: defModel.slug } : {}),
-        ...(defModel?.defaultEffort ? { defaultEffort: defModel.defaultEffort } : {}),
-        ...(explicitHome ? { homePath: explicitHome } : {}),
-        ...(shadowHomePath ? { shadowHomePath } : {}),
-        ...(env ? { env } : {}),
+        ...omitUndefined({
+          defaultEffort: defModel?.defaultEffort,
+          homePath: explicitHome || undefined,
+          shadowHomePath: shadowHomePath || undefined,
+          env,
+        }),
         ...(input.kind === "antigravity" && input.authMethod
           ? { authMethod: input.authMethod }
           : {}),
@@ -293,15 +292,29 @@ const make = (options: ProviderServiceOptions = {}) =>
       snapshots.delete(id);
     });
 
-    const fetchReg = (forceRefresh?: boolean) =>
+    const fetchRegistryIndex = (forceRefresh?: boolean) =>
       runRegistryOp(() =>
         fetchRegistry({ dataDir, ...options, ...(forceRefresh ? { forceRefresh: true } : {}) }),
       );
 
-    const listAcpRegistry = Effect.fn("ProviderService.listAcpRegistry")(function* (opts?: {
+    const installAgent = (agent: AcpRegistryAgent, preference: AcpRegistryDistributionPreference) =>
+      runRegistryOp(() =>
+        installRegistryAgent({
+          agent,
+          dataDir,
+          preference,
+          ...omitUndefined({
+            fetchFn: options.fetchFn,
+            platform: options.registryPlatform,
+            arch: options.registryArch,
+          }),
+        }),
+      );
+
+    const listAcpRegistry = Effect.fn("ProviderService.listAcpRegistry")(function* (listOptions?: {
       readonly refresh?: boolean;
     }) {
-      const index = yield* fetchReg(opts?.refresh);
+      const index = yield* fetchRegistryIndex(listOptions?.refresh);
       const installed = new Map<string, ProviderConfig>();
       for (const c of readConfigs()) {
         if (c.kind === "acp-registry" && c.acpAgentId && !installed.has(c.acpAgentId))
@@ -319,9 +332,11 @@ const make = (options: ProviderServiceOptions = {}) =>
           name: agent.name,
           version: agent.version,
           description: agent.description,
-          ...(agent.icon ? { icon: agent.icon } : {}),
-          ...(agent.website ? { website: agent.website } : {}),
-          ...(agent.repository ? { repository: agent.repository } : {}),
+          ...omitUndefined({
+            icon: agent.icon || undefined,
+            website: agent.website || undefined,
+            repository: agent.repository || undefined,
+          }),
           distributions,
           installed: match !== undefined,
           ...(match ? { installedInstanceId: match.id } : {}),
@@ -334,8 +349,10 @@ const make = (options: ProviderServiceOptions = {}) =>
         fetchAcpRegistryIconSvg({
           agentId,
           dataDir,
-          ...(options.registryUrl ? { registryUrl: options.registryUrl } : {}),
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+          ...omitUndefined({
+            registryUrl: options.registryUrl || undefined,
+            fetchFn: options.fetchFn,
+          }),
         }),
       ),
     );
@@ -345,22 +362,13 @@ const make = (options: ProviderServiceOptions = {}) =>
     ) {
       const agentId = input.agentId.trim();
       const targetAgent =
-        (yield* fetchReg(false)).agents.find((e) => e.id === agentId) ??
-        (yield* fetchReg(true)).agents.find((e) => e.id === agentId);
+        (yield* fetchRegistryIndex(false)).agents.find((agent) => agent.id === agentId) ??
+        (yield* fetchRegistryIndex(true)).agents.find((agent) => agent.id === agentId);
       if (!targetAgent)
         return yield* new ProviderServiceError({
           detail: `ACP Registry agent "${agentId}" was not found.`,
         });
-      const installed = yield* runRegistryOp(() =>
-        installRegistryAgent({
-          agent: targetAgent,
-          dataDir,
-          preference: input.distribution ?? "auto",
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-          ...(options.registryPlatform ? { platform: options.registryPlatform } : {}),
-          ...(options.registryArch ? { arch: options.registryArch } : {}),
-        }),
-      );
+      const installed = yield* installAgent(targetAgent, input.distribution ?? "auto");
       const id = allocateUniqueId(
         "acp",
         input.name?.trim() ? `${targetAgent.id}-${input.name}` : targetAgent.id,
@@ -378,7 +386,7 @@ const make = (options: ProviderServiceOptions = {}) =>
         launchArgs: formatLaunchArgs(installed.args),
         isBuiltIn: false,
         shadowHomePath,
-        ...(env ? { env } : {}),
+        ...omitUndefined({ env }),
         acpAgentId: targetAgent.id,
         acpVersion: installed.version,
         acpDistribution: installed.distributionKind,
@@ -394,28 +402,21 @@ const make = (options: ProviderServiceOptions = {}) =>
           detail: `Provider "${id}" is not an ACP Registry agent.`,
         });
       }
-      const targetAgent = (yield* fetchReg(true)).agents.find((e) => e.id === cur.acpAgentId);
+      const targetAgent = (yield* fetchRegistryIndex(true)).agents.find(
+        (agent) => agent.id === cur.acpAgentId,
+      );
       if (!targetAgent) {
         return yield* new ProviderServiceError({
           detail: `ACP Registry agent "${cur.acpAgentId}" was not found.`,
         });
       }
-      const installed = yield* runRegistryOp(() =>
-        installRegistryAgent({
-          agent: targetAgent,
-          dataDir,
-          preference: cur.acpDistribution ?? "auto",
-          ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-          ...(options.registryPlatform ? { platform: options.registryPlatform } : {}),
-          ...(options.registryArch ? { arch: options.registryArch } : {}),
-        }),
-      );
+      const installed = yield* installAgent(targetAgent, cur.acpDistribution ?? "auto");
       const mergedEnv = cleanEnvRecord({ ...cur.env, ...installed.env });
       const updated: ProviderConfig = {
         ...cur,
         binaryPath: installed.command,
         launchArgs: formatLaunchArgs(installed.args),
-        ...(mergedEnv ? { env: mergedEnv } : {}),
+        ...omitUndefined({ env: mergedEnv }),
         acpVersion: installed.version,
         acpDistribution: installed.distributionKind,
       };

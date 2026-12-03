@@ -10,9 +10,9 @@ const WEB_DIR = NodePath.join(REPO_ROOT, "apps/web");
 const SERVER_MAIN = NodePath.join(REPO_ROOT, "apps/server/src/main.ts");
 
 export type WebMode = "vite" | "dist" | "none" | DesktopBundleLayout;
-export type HomeMode = "isolated" | "linked";
+type HomeMode = "isolated" | "linked";
 
-export interface HarnessOptions {
+interface HarnessOptions {
   readonly web: WebMode;
   readonly home: HomeMode;
   readonly startupProbes: boolean;
@@ -20,12 +20,12 @@ export interface HarnessOptions {
   readonly log: (line: string) => void;
 }
 
-export interface ApiResult {
+interface ApiResult {
   readonly status: number;
   readonly body: unknown;
 }
 
-export interface EventStream {
+interface EventStream {
   readonly events: ReadonlyArray<JsonRecord>;
   readonly waitFor: (
     predicate: (event: JsonRecord) => boolean,
@@ -103,7 +103,7 @@ const inheritedEnv = (): Record<string, string> => {
   return env;
 };
 
-export const freePort = (): number => {
+const freePort = (): number => {
   const listener = Bun.listen({
     hostname: "127.0.0.1",
     port: 0,

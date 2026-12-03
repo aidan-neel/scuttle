@@ -61,7 +61,7 @@ export class WorktreeServiceError extends Schema.TaggedError<WorktreeServiceErro
   }
 }
 
-export interface ProvisionWorktreeInput {
+interface ProvisionWorktreeInput {
   readonly project: Project;
   readonly baseBranch: string;
   readonly titleHint: string;
@@ -73,7 +73,7 @@ export interface ProvisionWorktreeInput {
   readonly runSetupScript?: boolean;
 }
 
-export interface ProvisionedWorktree {
+interface ProvisionedWorktree {
   readonly worktreePath: string;
   readonly branch: string;
   readonly startedFromOrigin: boolean;
@@ -81,12 +81,12 @@ export interface ProvisionedWorktree {
   readonly setup?: WorktreeSetupResult;
 }
 
-export interface AttachedWorktree {
+interface AttachedWorktree {
   readonly path: string;
   readonly branch: string;
 }
 
-export interface WorktreeServiceShape {
+interface WorktreeServiceShape {
   readonly getSettings: () => Effect.Effect<WorktreeSettings>;
   readonly updateSettings: (
     input: UpdateWorktreeSettingsInput,
@@ -144,9 +144,9 @@ const make = Effect.gen(function* () {
   const requireRepoRoot = Effect.fn("WorktreeService.requireRepoRoot")(function* (
     project: Project,
   ) {
-    const res = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
-    if (res.exitCode !== 0) return yield* invalid(`${project.path} is not a Git repository.`);
-    return res.stdout.trim() || project.path;
+    const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
+    if (topLevel.exitCode !== 0) return yield* invalid(`${project.path} is not a Git repository.`);
+    return topLevel.stdout.trim() || project.path;
   });
 
   const projectWorktrees = (project: Project) =>

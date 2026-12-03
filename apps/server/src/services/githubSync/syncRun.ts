@@ -3,7 +3,7 @@ import type { AgentIssue } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { forgeGetRaw, type RawForgeResponse } from "../gitForge/forgeRaw.ts";
-import type { ForgeTransport } from "../gitForge/pullRequests.ts";
+import { type ForgeTransport, forgeRepoPath } from "../gitForge/pullRequests.ts";
 import { applyRemoteIssue, type ApplyContext, markLinkGone } from "./applyIssue.ts";
 import {
   classifyFailure,
@@ -36,11 +36,11 @@ export class SyncFailure extends Schema.TaggedError<SyncFailure>()("SyncFailure"
   }
 }
 
-export const PAGE_SIZE = 100;
-export const MAX_PAGES_PER_RUN = 25;
-export const MAX_VERIFY_PER_RUN = 40;
-export const OVERLAP_MS = 5 * 60_000;
-export const FULL_PASS_EVERY_MS = 6 * 60 * 60_000;
+const PAGE_SIZE = 100;
+const MAX_PAGES_PER_RUN = 25;
+const MAX_VERIFY_PER_RUN = 40;
+const OVERLAP_MS = 5 * 60_000;
+const FULL_PASS_EVERY_MS = 6 * 60 * 60_000;
 
 export interface RunContext {
   readonly db: Database;
@@ -63,8 +63,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 
 const slugOf = (repo: RepoKey): string => `${repo.owner}/${repo.repo}`;
 
-const basePath = (repo: RepoKey): string =>
-  `repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`;
+const basePath = (repo: RepoKey): string => forgeRepoPath("github", repo.owner, repo.repo);
 
 const request = (ctx: RunContext, path: string, etag?: string) =>
   forgeGetRaw(ctx.transport, path, etag !== undefined ? { etag } : undefined).pipe(

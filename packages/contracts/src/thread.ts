@@ -21,7 +21,7 @@ export const Project = Schema.Struct({
 });
 export type Project = typeof Project.Type;
 
-export const ProjectThreadCode = Schema.String.check(
+const ProjectThreadCode = Schema.String.check(
   Schema.isPattern(/^[A-Z0-9]{2,8}$/, {
     message: "Thread code must be 2–8 uppercase letters or digits (A–Z, 0–9).",
   }),
@@ -50,22 +50,22 @@ export const DirectoryListing = Schema.Struct({
 });
 export type DirectoryListing = typeof DirectoryListing.Type;
 
-export const ThreadStatusIdle = Schema.Struct({
+const ThreadStatusIdle = Schema.Struct({
   kind: Schema.Literals(["idle"]),
 });
 
-export const ThreadStatusRunning = Schema.Struct({
+const ThreadStatusRunning = Schema.Struct({
   kind: Schema.Literals(["running"]),
   startedAt: Schema.String,
   phase: Schema.Literals(["thinking", "working"]),
 });
 
-export const ThreadStatusNeedsInput = Schema.Struct({
+const ThreadStatusNeedsInput = Schema.Struct({
   kind: Schema.Literals(["needs-input"]),
   approvalId: ApprovalId,
 });
 
-export const ThreadStatusError = Schema.Struct({
+const ThreadStatusError = Schema.Struct({
   kind: Schema.Literals(["error"]),
   message: Schema.String,
 });
@@ -188,8 +188,7 @@ export type TurnStatus = typeof TurnStatus.Type;
 export const TurnOrigin = Schema.Literals(["user", "system", "agent", "bounce"]);
 export type TurnOrigin = typeof TurnOrigin.Type;
 
-export const AttachmentKind = Schema.Literals(["image", "file"]);
-export type AttachmentKind = typeof AttachmentKind.Type;
+const AttachmentKind = Schema.Literals(["image", "file"]);
 
 export const ThreadAttachment = Schema.Struct({
   id: Schema.optionalKey(Schema.String),
@@ -338,9 +337,6 @@ export const SendTurnInput = Schema.Struct({
   attachments: Schema.optionalKey(Schema.Array(ThreadAttachment)),
 }).check(requirePromptOrAttachment);
 export type SendTurnInput = typeof SendTurnInput.Type;
-
-export const SendTurnDisposition = Schema.Literals(["started", "steered", "queued"]);
-export type SendTurnDisposition = typeof SendTurnDisposition.Type;
 
 export const SendTurnResult = Schema.Union([
   Schema.Struct({

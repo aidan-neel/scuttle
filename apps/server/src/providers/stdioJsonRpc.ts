@@ -1,18 +1,19 @@
 import type { Subprocess } from "bun";
+import { errorMessage, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
 
-export interface JsonRpcNotification {
+interface JsonRpcNotification {
   readonly method: string;
   readonly params: unknown;
 }
 
-export interface JsonRpcIncomingRequest {
+interface JsonRpcIncomingRequest {
   readonly id: string | number;
   readonly method: string;
   readonly params: unknown;
 }
 
-export interface StdioJsonRpcOptions {
+interface StdioJsonRpcOptions {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly cwd: string;
@@ -29,8 +30,31 @@ interface PendingRpcCall {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export const readLines = async (
+  reader: {
+    readonly read: () => Promise<{
+      readonly done: boolean;
+      readonly value?: Uint8Array | undefined;
+    }>;
+  },
+  onLine: (line: string) => void,
+): Promise<string> => {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return buffer.trim();
+
+    buffer += decoder.decode(value, { stream: true });
+    let newlineIdx = buffer.indexOf("\n");
+    while (newlineIdx !== -1) {
+      const line = buffer.slice(0, newlineIdx).replace(/\r$/, "").trim();
+      buffer = buffer.slice(newlineIdx + 1);
+      if (line.length > 0) onLine(line);
+      newlineIdx = buffer.indexOf("\n");
+    }
+  }
+};
 
 export class StdioJsonRpcProcess {
   private readonly proc: Subprocess<"pipe", "pipe", "pipe">;
@@ -133,28 +157,11 @@ export class StdioJsonRpcProcess {
   }
 
   private async readStdout(): Promise<void> {
-    const reader = this.proc.stdout.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let newlineIdx = buffer.indexOf("\n");
-        while (newlineIdx !== -1) {
-          const line = buffer.slice(0, newlineIdx).replace(/\r$/, "").trim();
-          buffer = buffer.slice(newlineIdx + 1);
-          if (line.length > 0) {
-            this.handleLine(line);
-          }
-          newlineIdx = buffer.indexOf("\n");
-        }
-      }
-      const trailing = buffer.trim();
-      if (trailing.length > 0) {
-        this.handleLine(trailing);
-      }
+      const trailing = await readLines(this.proc.stdout.getReader(), (line) =>
+        this.handleLine(line),
+      );
+      if (trailing.length > 0) this.handleLine(trailing);
     } catch {
       // Stream ended.
     }
@@ -185,11 +192,11 @@ export class StdioJsonRpcProcess {
     }
     if (!isObject(parsed)) return;
 
-    const hasId = typeof parsed.id === "string" || typeof parsed.id === "number";
-    const hasMethod = typeof parsed.method === "string";
+    const id = typeof parsed.id === "string" || typeof parsed.id === "number" ? parsed.id : null;
+    const method = typeof parsed.method === "string" ? parsed.method : null;
 
-    if (hasId && !hasMethod) {
-      const key = String(parsed.id);
+    if (id !== null && method === null) {
+      const key = String(id);
       const call = this.pending.get(key);
       if (!call) return;
       clearTimeout(call.timer);
@@ -205,40 +212,33 @@ export class StdioJsonRpcProcess {
       return;
     }
 
-    if (hasMethod && hasId) {
-      const reqId = parsed.id;
-      const method = parsed.method;
-      if (typeof method !== "string" || (typeof reqId !== "string" && typeof reqId !== "number")) {
-        return;
-      }
-      if (!this.options.onRequest) {
-        this.writeJson({
-          jsonrpc: "2.0",
-          id: reqId,
-          error: { code: -32601, message: `Method not handled: ${method}` },
-        });
-        return;
-      }
-      void this.options
-        .onRequest({ id: reqId, method, params: parsed.params })
-        .then((result) => {
-          this.writeJson({ jsonrpc: "2.0", id: reqId, result });
-        })
-        .catch((error: unknown) => {
-          this.writeJson({
-            jsonrpc: "2.0",
-            id: reqId,
-            error: {
-              code: -32000,
-              message: error instanceof Error ? error.message : String(error),
-            },
-          });
-        });
+    if (method === null) return;
+
+    if (id === null) {
+      this.options.onNotification?.({ method, params: parsed.params });
       return;
     }
 
-    if (hasMethod && typeof parsed.method === "string") {
-      this.options.onNotification?.({ method: parsed.method, params: parsed.params });
+    if (!this.options.onRequest) {
+      this.writeJson({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not handled: ${method}` },
+      });
+      return;
     }
+
+    void this.options
+      .onRequest({ id, method, params: parsed.params })
+      .then((result) => {
+        this.writeJson({ jsonrpc: "2.0", id, result });
+      })
+      .catch((error: unknown) => {
+        this.writeJson({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32000, message: errorMessage(error) },
+        });
+      });
   }
 }

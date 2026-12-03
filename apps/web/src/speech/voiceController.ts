@@ -51,7 +51,7 @@ export type VoiceSpeechApi = Pick<
   | "updateProjectDictionary"
 >;
 
-export interface VoiceControllerDeps {
+interface VoiceControllerDeps {
   readonly hasFocus: () => boolean;
   readonly setHud: (state: VoiceHudState) => void;
   readonly copyText: (text: string) => Promise<void>;

@@ -28,7 +28,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentCostPopover } from "./AgentCostPopover.tsx";
 import { summarizeAgentCost } from "./agentCost.ts";
 
-export interface AgentMenuHandlers {
+interface AgentMenuHandlers {
   readonly onOpenProfile: () => void;
   readonly onRequestRemove: () => void;
   readonly isFiltered?: boolean;
@@ -46,55 +46,57 @@ type ActionEntry =
     }
   | { readonly kind: "separator"; readonly id: string };
 
-const buildAgentMenuEntries = (
+function useAgentMenuEntries(
   agent: Agent,
-  togglePin: () => void,
   handlers: AgentMenuHandlers,
-): ReadonlyArray<ActionEntry> => [
-  {
-    kind: "item",
-    id: "pin",
-    label: agent.pinned ? "Unpin" : "Pin",
-    icon: agent.pinned ? MapPinOffIcon : PinIcon,
-    onSelect: togglePin,
-  },
-  {
-    kind: "item",
-    id: "profile",
-    label: "Profile",
-    icon: UserCircleIcon,
-    onSelect: handlers.onOpenProfile,
-  },
-  ...(handlers.onToggleFilter !== undefined
-    ? [
-        {
-          kind: "item" as const,
-          id: "filter",
-          label: handlers.isFiltered ? "Clear thread filter" : "Filter threads",
-          icon: FilterIcon,
-          onSelect: handlers.onToggleFilter,
-        },
-      ]
-    : []),
-  {
-    kind: "item",
-    id: "copy-path",
-    label: "Copy path",
-    icon: CopyIcon,
-    onSelect: () => {
-      void navigator.clipboard?.writeText(agent.projectPath);
+): ReadonlyArray<ActionEntry> {
+  const { updateAgent } = useWorkspaceActions();
+  return [
+    {
+      kind: "item",
+      id: "pin",
+      label: agent.pinned ? "Unpin" : "Pin",
+      icon: agent.pinned ? MapPinOffIcon : PinIcon,
+      onSelect: () => void updateAgent(agent.id, { pinned: !agent.pinned }),
     },
-  },
-  { kind: "separator", id: "sep-danger" },
-  {
-    kind: "item",
-    id: "remove",
-    label: "Remove bot",
-    icon: TrashTwoIcon,
-    danger: true,
-    onSelect: handlers.onRequestRemove,
-  },
-];
+    {
+      kind: "item",
+      id: "profile",
+      label: "Profile",
+      icon: UserCircleIcon,
+      onSelect: handlers.onOpenProfile,
+    },
+    ...(handlers.onToggleFilter !== undefined
+      ? [
+          {
+            kind: "item" as const,
+            id: "filter",
+            label: handlers.isFiltered ? "Clear thread filter" : "Filter threads",
+            icon: FilterIcon,
+            onSelect: handlers.onToggleFilter,
+          },
+        ]
+      : []),
+    {
+      kind: "item",
+      id: "copy-path",
+      label: "Copy path",
+      icon: CopyIcon,
+      onSelect: () => {
+        void navigator.clipboard?.writeText(agent.projectPath);
+      },
+    },
+    { kind: "separator", id: "sep-danger" },
+    {
+      kind: "item",
+      id: "remove",
+      label: "Remove bot",
+      icon: TrashTwoIcon,
+      danger: true,
+      onSelect: handlers.onRequestRemove,
+    },
+  ];
+}
 
 export function AgentContextMenuContent({
   agent,
@@ -103,12 +105,7 @@ export function AgentContextMenuContent({
   readonly agent: Agent;
   readonly handlers: AgentMenuHandlers;
 }) {
-  const { updateAgent } = useWorkspaceActions();
-  const entries = buildAgentMenuEntries(
-    agent,
-    () => void updateAgent(agent.id, { pinned: !agent.pinned }),
-    handlers,
-  );
+  const entries = useAgentMenuEntries(agent, handlers);
 
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
@@ -137,7 +134,6 @@ export function AgentHeaderMenu({
   readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly handlers: AgentMenuHandlers;
 }) {
-  const { updateAgent } = useWorkspaceActions();
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const providers = useWorkspaceSelector((s) => s.providers);
@@ -151,11 +147,7 @@ export function AgentHeaderMenu({
     threads,
     providers,
   });
-  const entries = buildAgentMenuEntries(
-    agent,
-    () => void updateAgent(agent.id, { pinned: !agent.pinned }),
-    handlers,
-  );
+  const entries = useAgentMenuEntries(agent, handlers);
 
   return (
     <>

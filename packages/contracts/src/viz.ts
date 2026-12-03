@@ -33,7 +33,7 @@ export const VizKpiBlock = Schema.Struct({
 });
 export type VizKpiBlock = typeof VizKpiBlock.Type;
 
-export const VizChartType = Schema.Literals([
+const VizChartType = Schema.Literals([
   "bar",
   "horizontal-bar",
   "stacked-bar",
@@ -41,15 +41,13 @@ export const VizChartType = Schema.Literals([
   "area",
   "donut",
 ]);
-export type VizChartType = typeof VizChartType.Type;
 
-export const VizChartSeries = Schema.Struct({
+const VizChartSeries = Schema.Struct({
   id: Key,
   label: Label,
   tone: Schema.optionalKey(Tone),
   values: Bounded(Schema.Finite, 500),
 });
-export type VizChartSeries = typeof VizChartSeries.Type;
 
 export const VizChartBlock = Schema.Struct({
   kind: Schema.Literal("chart"),
@@ -64,11 +62,9 @@ export const VizChartBlock = Schema.Struct({
 });
 export type VizChartBlock = typeof VizChartBlock.Type;
 
-export const VizColumnAlign = Schema.Literals(["left", "right"]);
-export type VizColumnAlign = typeof VizColumnAlign.Type;
+const VizColumnAlign = Schema.Literals(["left", "right"]);
 
-export const VizColumnKind = Schema.Literals(["text", "number", "badge", "bar", "code"]);
-export type VizColumnKind = typeof VizColumnKind.Type;
+const VizColumnKind = Schema.Literals(["text", "number", "badge", "bar", "code"]);
 
 export const VizTableColumn = Schema.Struct({
   key: Key,
@@ -81,8 +77,7 @@ export type VizTableColumn = typeof VizTableColumn.Type;
 export const VizCell = Schema.Union([Schema.Finite, Text(2_000)]);
 export type VizCell = typeof VizCell.Type;
 
-export const VizFilterTags = Schema.Record(Key, Label);
-export type VizFilterTags = typeof VizFilterTags.Type;
+const VizFilterTags = Schema.Record(Key, Label);
 
 export const VizTableRow = Schema.Struct({
   id: Key,
@@ -123,8 +118,7 @@ export const VizComparisonBlock = Schema.Struct({
 });
 export type VizComparisonBlock = typeof VizComparisonBlock.Type;
 
-export const VizFlowDirection = Schema.Literals(["horizontal", "vertical"]);
-export type VizFlowDirection = typeof VizFlowDirection.Type;
+const VizFlowDirection = Schema.Literals(["horizontal", "vertical"]);
 
 export const VizFlowNode = Schema.Struct({
   id: Key,
@@ -172,15 +166,14 @@ export const VizBlock = Schema.Union([
 ]);
 export type VizBlock = typeof VizBlock.Type;
 
-export const VizTab = Schema.Struct({
+const VizTab = Schema.Struct({
   id: Key,
   label: Label,
   badge: Schema.optionalKey(Text(40)),
   blocks: Bounded(VizBlock, 24),
 });
-export type VizTab = typeof VizTab.Type;
 
-export const VizStructuredSpec = Schema.Struct({
+const VizStructuredSpec = Schema.Struct({
   mode: Schema.Literal("structured"),
   title: Label,
   subtitle: Schema.optionalKey(Label),
@@ -188,9 +181,8 @@ export const VizStructuredSpec = Schema.Struct({
   tabs: Schema.optionalKey(Bounded(VizTab, 8)),
   blocks: Schema.optionalKey(Bounded(VizBlock, 24)),
 });
-export type VizStructuredSpec = typeof VizStructuredSpec.Type;
 
-export const VizSandboxSpec = Schema.Struct({
+const VizSandboxSpec = Schema.Struct({
   mode: Schema.Literal("sandbox"),
   title: Label,
   subtitle: Schema.optionalKey(Label),
@@ -199,7 +191,6 @@ export const VizSandboxSpec = Schema.Struct({
     Schema.Finite.check(Schema.isBetween({ minimum: 80, maximum: 1_600 })),
   ),
 });
-export type VizSandboxSpec = typeof VizSandboxSpec.Type;
 
 export const ScuttleVizSpec = Schema.Union([VizStructuredSpec, VizSandboxSpec]);
 export type ScuttleVizSpec = typeof ScuttleVizSpec.Type;

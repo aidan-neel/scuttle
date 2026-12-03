@@ -10,7 +10,13 @@ import {
 import { PreviewTabId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  jsonError,
+  makeResponders,
+  matchRoute,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import * as PreviewService from "./services/PreviewService.ts";
 
 const SnapshotBodySchema = Schema.Struct({
@@ -32,14 +38,7 @@ const toErrorResponse = (error: { readonly message: string }): Response =>
     error instanceof PreviewService.PreviewServiceError ? ERROR_STATUS[error.reason] : 400,
   );
 
-const respondJson = <A, E extends { readonly message: string }, R>(
-  effect: Effect.Effect<A, E, R>,
-  status = 200,
-) =>
-  effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-  );
+const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
 export const handlePreviewApiRequest = (
   request: Request,
@@ -62,12 +61,12 @@ export const handlePreviewApiRequest = (
           if (parsedThreadId._tag === "None") {
             return jsonError("Invalid threadId query parameter.", 400);
           }
-          return yield* respondJson(preview.listTabs(parsedThreadId.value));
+          return yield* respond(preview.listTabs(parsedThreadId.value));
         }
-        return yield* respondJson(preview.listTabs());
+        return yield* respond(preview.listTabs());
       }
       if (method === "POST") {
-        return yield* respondJson(
+        return yield* respond(
           readAndDecode(request, PreviewOpenInput).pipe(
             Effect.flatMap((input) => preview.openTab(input)),
           ),
@@ -80,13 +79,10 @@ export const handlePreviewApiRequest = (
     if (tabById !== null) {
       const tabId = PreviewTabId.make(tabById[0]!);
       if (method === "GET") {
-        return yield* respondJson(preview.getTab(tabId));
+        return yield* respond(preview.getTab(tabId));
       }
       if (method === "DELETE") {
-        return yield* preview.closeTab(tabId).pipe(
-          Effect.map(() => new Response(null, { status: 204 })),
-          Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
-        );
+        return yield* respondEmpty(preview.closeTab(tabId));
       }
     }
 
@@ -117,43 +113,43 @@ export const handlePreviewApiRequest = (
       if (method === "POST") {
         switch (action) {
           case "navigate":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewNavigateInput).pipe(
                 Effect.flatMap((input) => preview.navigate(tabId, input)),
               ),
             );
           case "resize":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewResizeInput).pipe(
                 Effect.flatMap((input) => preview.resize(tabId, input)),
               ),
             );
           case "appearance":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewAppearanceInput).pipe(
                 Effect.flatMap((input) => preview.setAppearance(tabId, input)),
               ),
             );
           case "snapshot":
-            return yield* respondJson(
+            return yield* respond(
               readOptionalAndDecode(request, SnapshotBodySchema, {}).pipe(
-                Effect.flatMap((opts) => preview.snapshot(tabId, opts)),
+                Effect.flatMap((options) => preview.snapshot(tabId, options)),
               ),
             );
           case "action":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewActionInput).pipe(
                 Effect.flatMap((input) => preview.performAction(tabId, input)),
               ),
             );
           case "evaluate":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewEvaluateInput).pipe(
                 Effect.flatMap((input) => preview.evaluate(tabId, input)),
               ),
             );
           case "wait":
-            return yield* respondJson(
+            return yield* respond(
               readAndDecode(request, PreviewWaitForInput).pipe(
                 Effect.flatMap((input) => preview.waitFor(tabId, input)),
               ),

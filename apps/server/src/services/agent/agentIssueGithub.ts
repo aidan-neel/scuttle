@@ -42,7 +42,7 @@ const GONE_REASONS = {
   replaced: "replaced",
 } as const;
 
-const sameLabels = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
+export const sameLabels = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
   a.length === b.length && a.every((label, index) => label === b[index]);
 
 export const githubLinkFromRow = (

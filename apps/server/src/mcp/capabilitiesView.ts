@@ -6,7 +6,7 @@ import {
 
 export const DEFAULT_MODEL_CAP = 8;
 
-export interface CapabilitiesViewArgs {
+interface CapabilitiesViewArgs {
   readonly providerId?: string | undefined;
   readonly modelQuery?: string | undefined;
   readonly includeUnavailable?: boolean | undefined;
@@ -20,7 +20,7 @@ type HostLocalField =
   | "homePath"
   | "shadowHomePath";
 
-export type CapabilitiesProviderView = Omit<ProviderSnapshot, HostLocalField> & {
+type CapabilitiesProviderView = Omit<ProviderSnapshot, HostLocalField> & {
   readonly delegatable: boolean;
   readonly delegationBlockedReason?: string;
   readonly modelCount?: number;

@@ -1,4 +1,4 @@
-export interface PcmResampler {
+interface PcmResampler {
   readonly push: (input: Float32Array) => Float32Array<ArrayBuffer>;
   readonly flush: () => Float32Array<ArrayBuffer>;
 }

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type Agent,
@@ -98,18 +99,18 @@ const rowToAgent = (row: AgentJoinRow): Agent => {
     projectName: row.project_name,
     projectPath: row.project_path,
     name: row.name,
-    ...(identiconStyle !== undefined ? { identiconStyle } : {}),
+    ...omitUndefined({ identiconStyle }),
     purpose: row.purpose,
     primaryThreadId: ThreadId.make(row.primary_thread_id),
     runtime: lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local",
     modelSelection: parseModelSelection(row.model_selection_json, FALLBACK_MODEL),
     modelStack: parseModelStack(row.model_stack_json),
     instructionsMd: row.instructions_md,
-    ...(row.check_in_interval_minutes !== null
-      ? { checkInIntervalMinutes: row.check_in_interval_minutes }
-      : {}),
-    ...(row.last_check_in_at !== null ? { lastCheckInAt: row.last_check_in_at } : {}),
-    ...(row.last_summary !== null ? { lastSummary: row.last_summary } : {}),
+    ...omitUndefined({
+      checkInIntervalMinutes: row.check_in_interval_minutes ?? undefined,
+      lastCheckInAt: row.last_check_in_at ?? undefined,
+      lastSummary: row.last_summary ?? undefined,
+    }),
     pinned: row.pinned === 1,
     needsAttention: row.needs_attention === 1,
     ...(typeof row.active_delegation_count === "number" && row.active_delegation_count > 0
@@ -310,7 +311,7 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
     projectName: existing.projectName,
     projectPath: existing.projectPath,
     name: nextName,
-    ...(nextIdenticonStyle !== undefined ? { identiconStyle: nextIdenticonStyle } : {}),
+    ...omitUndefined({ identiconStyle: nextIdenticonStyle }),
     purpose: input.purpose !== undefined ? input.purpose : existing.purpose,
     primaryThreadId: existing.primaryThreadId,
     runtime: input.runtime ?? existing.runtime,
@@ -318,14 +319,14 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
     modelStack: input.modelStack ?? existing.modelStack,
     instructionsMd:
       input.instructionsMd !== undefined ? input.instructionsMd : existing.instructionsMd,
-    ...(nextInterval !== undefined ? { checkInIntervalMinutes: nextInterval } : {}),
-    ...(existing.lastCheckInAt !== undefined ? { lastCheckInAt: existing.lastCheckInAt } : {}),
-    ...(existing.lastSummary !== undefined ? { lastSummary: existing.lastSummary } : {}),
+    ...omitUndefined({
+      checkInIntervalMinutes: nextInterval,
+      lastCheckInAt: existing.lastCheckInAt,
+      lastSummary: existing.lastSummary,
+    }),
     pinned: input.pinned ?? existing.pinned,
     needsAttention: input.needsAttention ?? existing.needsAttention,
-    ...(existing.activeDelegationCount !== undefined
-      ? { activeDelegationCount: existing.activeDelegationCount }
-      : {}),
+    ...omitUndefined({ activeDelegationCount: existing.activeDelegationCount }),
     createdAt: existing.createdAt,
     updatedAt: new Date().toISOString(),
   };

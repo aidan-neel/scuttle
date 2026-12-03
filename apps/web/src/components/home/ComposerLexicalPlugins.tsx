@@ -52,7 +52,7 @@ export interface EditorCaret {
   readonly offset: number;
 }
 
-export interface PlacedEmbed {
+interface PlacedEmbed {
   readonly nodeKey: NodeKey;
   readonly embed: ComposerEmbed;
 }
@@ -215,7 +215,7 @@ export function $clearComposer(): void {
   root.selectEnd();
 }
 
-export type CaretEdge = "first" | "last";
+type CaretEdge = "first" | "last";
 
 function $isSelectionOnEdgeLine(edge: CaretEdge): boolean {
   const selection = $getSelection();
@@ -258,7 +258,7 @@ function isCaretOnEdgeVisualLine(root: HTMLElement, edge: CaretEdge): boolean {
   return Math.max(...rects.map((r) => r.bottom)) - caret.bottom < tolerance;
 }
 
-export function isCaretOnEdgeLine(editor: LexicalEditor, edge: CaretEdge): boolean {
+function isCaretOnEdgeLine(editor: LexicalEditor, edge: CaretEdge): boolean {
   const logical = editor.getEditorState().read(() => $isSelectionOnEdgeLine(edge));
   if (!logical) return false;
   const root = editor.getRootElement();
@@ -298,7 +298,7 @@ export function stepComposerHistory(
   return step.browse;
 }
 
-export type ComposerPaste =
+type ComposerPaste =
   | { readonly kind: "files"; readonly files: ReadonlyArray<File> }
   | { readonly kind: "snippet"; readonly text: string };
 

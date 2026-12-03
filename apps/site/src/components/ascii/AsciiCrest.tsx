@@ -16,7 +16,7 @@ const hash = (a: number, b: number) => {
   return value - Math.floor(value);
 };
 
-export const crestDots = (
+const crestDots = (
   width: number,
   height: number,
   t: number,

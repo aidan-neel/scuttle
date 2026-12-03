@@ -1,6 +1,6 @@
 import { calendarDateAfter } from "./calendarDate.ts";
 
-export interface DueDatePreset {
+interface DueDatePreset {
   readonly label: string;
   readonly date: string;
 }

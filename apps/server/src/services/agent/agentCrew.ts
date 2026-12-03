@@ -72,7 +72,7 @@ export const listActiveDescendants = (
   return found;
 };
 
-export type CrewTarget =
+type CrewTarget =
   | { readonly kind: "found"; readonly delegation: AgentDelegation }
   | { readonly kind: "missing"; readonly detail: string };
 
@@ -95,7 +95,7 @@ export const findCrewmate = (
       };
 };
 
-export type SharedWorktree =
+type SharedWorktree =
   | {
       readonly kind: "shared";
       readonly worktreePath: string;

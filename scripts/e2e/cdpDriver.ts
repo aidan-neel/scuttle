@@ -8,9 +8,9 @@ import { findChromiumExecutable } from "../../apps/server/src/services/browser/f
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
 
-export type MouseButton = "left" | "right" | "middle";
+type MouseButton = "left" | "right" | "middle";
 
-export interface RectSamples {
+interface RectSamples {
   readonly samples: number;
   readonly minY: number;
   readonly maxY: number;

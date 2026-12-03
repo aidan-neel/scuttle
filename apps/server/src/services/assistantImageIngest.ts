@@ -24,7 +24,7 @@ export interface AssistantImageIngestInput {
   readonly findStored?: (image: SaveUploadInput) => string | undefined;
 }
 
-export interface AssistantImageIngestResult {
+interface AssistantImageIngestResult {
   readonly markdown: string;
   readonly replacements: ReadonlyMap<string, string>;
 }

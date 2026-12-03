@@ -172,7 +172,7 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   },
 ];
 
-export type PrWatchServiceInstance = PrWatchService.PrWatchService["Service"];
+type PrWatchServiceInstance = PrWatchService.PrWatchService["Service"];
 
 const withSessionTarget = (
   args: {
@@ -182,17 +182,17 @@ const withSessionTarget = (
     readonly repo?: string | undefined;
     readonly number?: number | undefined;
   },
-  ctx: McpSessionContext,
+  session: McpSessionContext,
 ) => ({
   ...args,
-  threadId: args.threadId ? ThreadId.make(args.threadId) : ThreadId.make(ctx.threadId),
-  projectId: args.projectId ? ProjectId.make(args.projectId) : ProjectId.make(ctx.projectId),
+  threadId: args.threadId ? ThreadId.make(args.threadId) : ThreadId.make(session.threadId),
+  projectId: args.projectId ? ProjectId.make(args.projectId) : ProjectId.make(session.projectId),
 });
 
 export const dispatchPrWatchMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: PrWatchServiceInstance,
   guard: Pick<AntigravityGuard, "assertThread">,
 ): Promise<unknown> => {
@@ -201,14 +201,14 @@ export const dispatchPrWatchMcpTool = async (
       const parsed = Schema.decodeUnknownSync(WatchArgsSchema)(args);
       const input = Schema.decodeUnknownSync(WatchPrInput)({
         ...parsed,
-        threadId: parsed.threadId ?? ctx.threadId,
+        threadId: parsed.threadId ?? session.threadId,
       });
       guard.assertThread(input.threadId, "watching a pull request");
       return await Effect.runPromise(service.watch(input));
     }
     case "scuttle_pr_unwatch": {
       const parsed = Schema.decodeUnknownSync(UnwatchArgsSchema)(args);
-      const threadId = ThreadId.make(parsed.threadId ?? ctx.threadId);
+      const threadId = ThreadId.make(parsed.threadId ?? session.threadId);
       if (parsed.watchId) {
         const watches = await Effect.runPromise(service.listWatches(threadId));
         if (!watches.some((watch) => watch.id === parsed.watchId)) {
@@ -228,23 +228,23 @@ export const dispatchPrWatchMcpTool = async (
       const parsed = Schema.decodeUnknownSync(ListWatchesArgsSchema)(args);
       const threadId = parsed.allThreads
         ? undefined
-        : ThreadId.make(parsed.threadId ?? ctx.threadId);
+        : ThreadId.make(parsed.threadId ?? session.threadId);
       const watches = await Effect.runPromise(service.listWatches(threadId));
       return { watches };
     }
     case "scuttle_pr_read": {
       const parsed = Schema.decodeUnknownSync(ReadPrArgsSchema)(args);
-      const input = Schema.decodeUnknownSync(PrReadInput)(withSessionTarget(parsed, ctx));
+      const input = Schema.decodeUnknownSync(PrReadInput)(withSessionTarget(parsed, session));
       return await Effect.runPromise(service.readPr(input));
     }
     case "scuttle_pr_ci_logs": {
       const parsed = Schema.decodeUnknownSync(CiArgsSchema)(args);
-      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, ctx));
+      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, session));
       return await Effect.runPromise(service.getCiLogs(input));
     }
     case "scuttle_pr_ci_rerun": {
       const parsed = Schema.decodeUnknownSync(CiArgsSchema)(args);
-      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, ctx));
+      const input = Schema.decodeUnknownSync(PrCiLogsInput)(withSessionTarget(parsed, session));
       return await Effect.runPromise(service.rerunCi(input));
     }
     default:

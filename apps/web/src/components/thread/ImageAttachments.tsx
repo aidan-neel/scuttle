@@ -8,7 +8,7 @@ import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
 import { uploadedToImage } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
-export type ImageAttachment = ThreadAttachment & { readonly id: string };
+type ImageAttachment = ThreadAttachment & { readonly id: string };
 
 export const isImageAttachment = (att: ThreadAttachment): att is ImageAttachment =>
   typeof att.id === "string" &&

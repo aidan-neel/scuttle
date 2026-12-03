@@ -21,7 +21,7 @@ const isAbout = (candidate: MemoryCandidate, tokenCount: number): boolean => {
   return candidate.matchedWords >= 2 || candidate.longTitleHit;
 };
 
-export interface MemoryQuery {
+interface MemoryQuery {
   readonly agentId: string;
   readonly message: string;
   readonly excludedIds: ReadonlyArray<string>;

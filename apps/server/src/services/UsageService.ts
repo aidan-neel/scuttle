@@ -19,7 +19,7 @@ import {
   writeScannedUsageBatch,
 } from "./usage/usageStore.ts";
 
-export interface UsageSourcePaths {
+interface UsageSourcePaths {
   readonly claudeDirs: ReadonlyArray<string>;
   readonly codexDirs: ReadonlyArray<string>;
   readonly openCodeDbPath: string | null;
@@ -27,13 +27,13 @@ export interface UsageSourcePaths {
   readonly disableNative?: boolean;
 }
 
-export interface UsageQueryInput {
+interface UsageQueryInput {
   readonly range: UsageRange;
   readonly provider: UsageProviderFilter;
   readonly refresh?: boolean;
 }
 
-export interface UsageServiceShape {
+interface UsageServiceShape {
   readonly getReport: (input: UsageQueryInput) => Effect.Effect<UsageReport>;
 }
 
@@ -120,7 +120,7 @@ export const layer = (options?: {
       let activeSync: Promise<void> | null = null;
       let activeSyncTargetDays = 0;
 
-      const syncWindow = async (days: number, pruneStale: boolean): Promise<boolean> => {
+      const syncWindow = async (days: number, pruneStale: boolean): Promise<void> => {
         const nowMs = nowFn();
         const cutoffMs = nowMs - (days + 1) * 86_400_000;
         const cached: Map<string, CachedSourceMeta> = readCachedSourceMeta(sqlite.db);
@@ -183,14 +183,12 @@ export const layer = (options?: {
         writeScannedUsageBatch(sqlite.db, updated, pruneKeys);
         lastSyncedCutoffDays = Math.max(lastSyncedCutoffDays, days);
         lastSyncFinishedMs = nowFn();
-        return changedJobs.length > 0 || updated.length > 0;
       };
 
       const startSingleFlightSync = (targetDays: number): Promise<void> => {
         if (activeSync !== null) return activeSync;
         activeSyncTargetDays = targetDays;
         activeSync = syncWindow(targetDays, targetDays >= MAX_HISTORY_DAYS)
-          .then(() => undefined)
           .catch(() => undefined)
           .finally(() => {
             activeSync = null;
@@ -207,25 +205,18 @@ export const layer = (options?: {
         return true;
       };
 
+      const needsSync = (input: UsageQueryInput, requestedDays: number) =>
+        input.refresh === true ||
+        lastSyncedCutoffDays < requestedDays ||
+        nowFn() - lastSyncFinishedMs >= FRESHNESS_TTL_MS;
+
       const getReport = Effect.fn("UsageService.getReport")(function* (input: UsageQueryInput) {
         return yield* Effect.promise(async () => {
-          const t0 = performance.now();
+          const startedMs = performance.now();
           const requestedDays = RANGE_DAYS[input.range];
-          const nowMs = nowFn();
-          const needsRefresh =
-            input.refresh === true ||
-            lastSyncedCutoffDays < requestedDays ||
-            nowMs - lastSyncFinishedMs >= FRESHNESS_TTL_MS;
-
-          if (needsRefresh) {
-            if (activeSync !== null) {
-              await activeSync;
-            }
-            const stillNeedsSync =
-              input.refresh === true ||
-              lastSyncedCutoffDays < requestedDays ||
-              nowFn() - lastSyncFinishedMs >= FRESHNESS_TTL_MS;
-            if (stillNeedsSync) {
+          if (needsSync(input, requestedDays)) {
+            if (activeSync !== null) await activeSync;
+            if (needsSync(input, requestedDays)) {
               const targetDays =
                 input.refresh === true
                   ? Math.max(requestedDays, lastSyncedCutoffDays)
@@ -235,7 +226,7 @@ export const layer = (options?: {
           }
 
           const indexing = ensureBackfill(requestedDays);
-          const scanMs = performance.now() - t0;
+          const scanMs = performance.now() - startedMs;
           return queryUsageReport(sqlite.db, {
             range: input.range,
             provider: input.provider,

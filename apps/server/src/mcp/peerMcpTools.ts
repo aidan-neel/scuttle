@@ -75,27 +75,27 @@ export const PEER_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
 
 export const PEER_MCP_TOOL_NAMES = PEER_MCP_TOOLS.map((tool) => tool.name);
 
-const describeWorker = (db: Database, d: AgentDelegation) => ({
-  ...(d.key !== undefined ? { key: d.key } : {}),
-  delegationId: d.id,
-  childThreadId: d.childThreadId,
-  title: d.title,
-  role: d.role,
-  status: d.status,
-  ...threadLocation(db, d.childThreadId),
+const describeWorker = (db: Database, worker: AgentDelegation) => ({
+  ...(worker.key !== undefined ? { key: worker.key } : {}),
+  delegationId: worker.id,
+  childThreadId: worker.childThreadId,
+  title: worker.title,
+  role: worker.role,
+  status: worker.status,
+  ...threadLocation(db, worker.childThreadId),
   summary:
-    d.resultSummary !== undefined && d.resultSummary.length > SUMMARY_LIMIT
-      ? `${d.resultSummary.slice(0, SUMMARY_LIMIT)}...`
-      : (d.resultSummary ?? null),
+    worker.resultSummary !== undefined && worker.resultSummary.length > SUMMARY_LIMIT
+      ? `${worker.resultSummary.slice(0, SUMMARY_LIMIT)}...`
+      : (worker.resultSummary ?? null),
 });
 
 const describeWorkers = (db: Database, workers: ReadonlyArray<AgentDelegation>) => {
   const ordered = [
     ...workers.filter(isActiveDelegation),
-    ...workers.filter((d) => !isActiveDelegation(d)),
+    ...workers.filter((worker) => !isActiveDelegation(worker)),
   ];
   return {
-    shown: ordered.slice(0, MEMBER_LIMIT).map((d) => describeWorker(db, d)),
+    shown: ordered.slice(0, MEMBER_LIMIT).map((worker) => describeWorker(db, worker)),
     more: Math.max(0, ordered.length - MEMBER_LIMIT),
   };
 };
@@ -115,16 +115,21 @@ const describeParent = (db: Database, parentThreadId: ThreadId) => {
   };
 };
 
-export const listTeam = (db: Database, callerThreadId: string) => {
+const listTeam = (db: Database, callerThreadId: string) => {
   const threadId = ThreadId.make(callerThreadId);
   const own = readDelegationByChildThreadId(db, threadId);
   const children = listDelegationsByParentThread(db, threadId, SCAN_LIMIT);
   const siblings = own ? listDelegationsByParentThread(db, own.parentThreadId, SCAN_LIMIT) : [];
   const sameIssue = own?.issueId ? listDelegationsByIssue(db, own.issueId) : [];
-  const notPeers = new Set<string>([...(own ? [own.id] : []), ...children.map((d) => d.id)]);
-  const peers = [...new Map([...siblings, ...sameIssue].map((d) => [d.id, d])).values()].filter(
-    (d) => !notPeers.has(d.id) && d.childThreadId !== threadId,
+  const notPeers = new Set<string>([
+    ...(own ? [own.id] : []),
+    ...children.map((child) => child.id),
+  ]);
+  const candidates = new Map([...siblings, ...sameIssue].map((worker) => [worker.id, worker]));
+  const peers = [...candidates.values()].filter(
+    (worker) => !notPeers.has(worker.id) && worker.childThreadId !== threadId,
   );
+
   const shownPeers = describeWorkers(db, peers);
   const shownChildren = describeWorkers(db, children);
   return {
@@ -145,28 +150,32 @@ export const listTeam = (db: Database, callerThreadId: string) => {
 export const dispatchPeerMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   services: {
     readonly db: Database;
     readonly agents: Pick<AgentService.AgentService["Service"], "messagePeer" | "crewFindings">;
   },
 ): Promise<unknown> => {
   const { db, agents } = services;
-  if (name === "scuttle_team_list") return listTeam(db, ctx.threadId);
+  if (name === "scuttle_team_list") return listTeam(db, session.threadId);
   if (name === "scuttle_findings") {
     const { share = "" } = Schema.decodeUnknownSync(FindingsArgs)(args);
     const findings = await Effect.runPromise(
-      agents.crewFindings(ThreadId.make(ctx.threadId), share, readCallerProviderKind(db, ctx)),
+      agents.crewFindings(
+        ThreadId.make(session.threadId),
+        share,
+        readCallerProviderKind(db, session),
+      ),
     );
     return { findings };
   }
   const input = Schema.decodeUnknownSync(PeerMessageArgs)(args);
   const { delivery, delegation } = await Effect.runPromise(
     agents.messagePeer(
-      ThreadId.make(ctx.threadId),
+      ThreadId.make(session.threadId),
       input.target,
       input.message.trim(),
-      readCallerProviderKind(db, ctx),
+      readCallerProviderKind(db, session),
     ),
   );
   return {

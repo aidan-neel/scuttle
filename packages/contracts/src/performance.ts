@@ -10,15 +10,13 @@ export type PerfOutcome = typeof PerfOutcome.Type;
 export const PerfRework = Schema.Literals(["none", "minor", "major"]);
 export type PerfRework = typeof PerfRework.Type;
 
-export const PerfScore = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10 }));
-export type PerfScore = typeof PerfScore.Type;
+const PerfScore = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 10 }));
 
-export const PerfReworkCounts = Schema.Struct({
+const PerfReworkCounts = Schema.Struct({
   none: Schema.Number,
   minor: Schema.Number,
   major: Schema.Number,
 });
-export type PerfReworkCounts = typeof PerfReworkCounts.Type;
 
 export const ModelPerfRun = Schema.Struct({
   id: Schema.String,

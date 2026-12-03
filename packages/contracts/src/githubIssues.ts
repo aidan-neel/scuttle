@@ -1,12 +1,11 @@
 import { ProjectId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 
-export const GithubRepoRef = Schema.Struct({
+const GithubRepoRef = Schema.Struct({
   host: Schema.String,
   owner: Schema.String,
   repo: Schema.String,
 });
-export type GithubRepoRef = typeof GithubRepoRef.Type;
 
 export const GithubIssueField = Schema.Literals(["title", "description", "labels"]);
 export type GithubIssueField = typeof GithubIssueField.Type;
@@ -14,12 +13,11 @@ export type GithubIssueField = typeof GithubIssueField.Type;
 export const GithubIssueGoneReason = Schema.Literals(["deleted", "transferred", "replaced"]);
 export type GithubIssueGoneReason = typeof GithubIssueGoneReason.Type;
 
-export const GithubIssueRemoteVersion = Schema.Struct({
+const GithubIssueRemoteVersion = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
   labels: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-export type GithubIssueRemoteVersion = typeof GithubIssueRemoteVersion.Type;
 
 export const GithubIssueLink = Schema.Struct({
   host: Schema.String,

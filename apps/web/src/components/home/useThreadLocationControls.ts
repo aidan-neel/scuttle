@@ -31,7 +31,7 @@ export interface ThreadLocationControl {
   readonly onDismissSetupFailure: () => void;
 }
 
-export type BranchChangePlan = "skip" | "defer" | "checkout";
+type BranchChangePlan = "skip" | "defer" | "checkout";
 
 export const planBranchChange = (
   thread: Pick<Thread, "branch" | "status">,

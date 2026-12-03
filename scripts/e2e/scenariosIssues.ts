@@ -1,8 +1,14 @@
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString } from "./json.ts";
-import { js, POPUP_OPEN, type Scenario, stubPrRead } from "./scenarioKit.ts";
+import {
+  FIXTURE_PR_URL,
+  js,
+  POPUP_OPEN,
+  type Scenario,
+  stubPrRead,
+  succeeds,
+} from "./scenarioKit.ts";
 
-const PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
 const DRAWER = "[data-issue-sheet]";
 const DESCRIPTION_EDITOR = 'textarea[placeholder^="Write a description"]';
 
@@ -22,7 +28,7 @@ const drawerLinks: Scenario = {
       await h.apiOk("POST", base, {
         key: "QA-20",
         title: "Drawer link host",
-        description: `Tracked in [the pull request](${PR_URL}).`,
+        description: `Tracked in [the pull request](${FIXTURE_PR_URL}).`,
       }),
       "issue",
     );
@@ -33,7 +39,7 @@ const drawerLinks: Scenario = {
         "Blocked by QA-21.",
         `Same as [the other one](${targetUri}) and ${targetUri}`,
         `Worker: scuttle-thread://${worker}`,
-        `PR: ${PR_URL}`,
+        `PR: ${FIXTURE_PR_URL}`,
       ].join("\n\n"),
     });
 
@@ -50,27 +56,24 @@ const drawerLinks: Scenario = {
     });
     const threadLink = `${DRAWER} a[href=${js(`/threads/${worker}`)}]`;
     check("Comment thread URI renders as a thread link", await page.exists(threadLink));
-    const prLinks = await page.count(`${DRAWER} a[href=${js(PR_URL)}]`);
+    const prLinks = await page.count(`${DRAWER} a[href=${js(FIXTURE_PR_URL)}]`);
     check("PR links render in description and comment", prLinks === 2, { prLinks });
 
     for (const [label, selector] of [
       ["issue", issueLink],
       ["thread", threadLink],
-      ["PR", `${DRAWER} a[href=${js(PR_URL)}]`],
+      ["PR", `${DRAWER} a[href=${js(FIXTURE_PR_URL)}]`],
     ] as const) {
       if (!(await page.exists(selector))) continue;
       await page.hover(selector);
-      const open = await page
-        .waitFor(POPUP_OPEN, 3_000)
-        .then(() => true)
-        .catch(() => false);
+      const open = await succeeds(page.waitFor(POPUP_OPEN, 3_000));
       check(`Hovering the drawer ${label} link opens a HoverCard`, open);
       if (label === "PR") await ctx.shot("drawer-comment-links");
       await page.moveAway();
       await Bun.sleep(400);
     }
 
-    await page.domClick(`${DRAWER} a[href=${js(PR_URL)}]`);
+    await page.domClick(`${DRAWER} a[href=${js(FIXTURE_PR_URL)}]`);
     await Bun.sleep(300);
     check(
       "Clicking a description link does not open the editor",
@@ -79,13 +82,12 @@ const drawerLinks: Scenario = {
 
     if (!(await page.exists(issueLink))) return;
     await page.click(issueLink);
-    const switched = await page
-      .waitFor(
+    const switched = await succeeds(
+      page.waitFor(
         `new URLSearchParams(location.search).get("issue") === "QA-21" && (document.querySelector("[data-issue-sheet]")?.textContent ?? "").includes("Drawer link target")`,
         5_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Clicking a comment issue link switches the drawer", switched);
   },
 };

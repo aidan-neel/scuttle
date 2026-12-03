@@ -5,8 +5,7 @@ import { SettingsVoiceNotice } from "@/components/speech/VoiceNotice.tsx";
 import { VoiceLevelBars } from "@/components/speech/VoiceLevelBars.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { type MicMonitor, startMicMonitor, VoiceCaptureError } from "@/speech/browserPcmCapture.ts";
 import { languageName } from "@/speech/modelFormat.ts";
 import {
@@ -21,7 +20,7 @@ import {
 import { refreshMicrophones, saveMicrophone, useSelectedMicrophone } from "@/speech/microphones.ts";
 import type { VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
 import { captureProblem, LEVEL_HISTORY, problem, type VoiceProblem } from "@/speech/voiceModel.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 
 const MISSING = "missing";
 
@@ -158,83 +157,53 @@ export function VoiceMicrophoneGroup({
 
   return (
     <SettingsGroup title="Microphone and recognition">
-      <SettingsRow
+      <PickerRow
         title="Microphone"
         description={microphoneHint(inventory, selected)}
-        control={
-          <Picker
-            label="Microphone"
-            value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
-            options={micOptions}
-            onValueChange={(next) => {
-              const choice = choiceFor(next, inventory);
-              if (choice !== null) saveMicrophone(choice);
-            }}
-            className="max-w-full"
-          />
-        }
+        value={selected.kind === "missing" ? MISSING : listedIdOf(selected)}
+        options={micOptions}
+        onValueChange={(next) => {
+          const choice = choiceFor(next, inventory);
+          if (choice !== null) saveMicrophone(choice);
+        }}
+        className="max-w-full"
       />
       <MicrophoneTest microphoneId={captureIdOf(selected)} />
       {languageOptions.length > 0 && (
-        <SettingsRow
+        <PickerRow
           title="Language"
-          control={
-            <Picker
-              label="Language"
-              value={
-                languageOptions.some((option) => option.value === settings.language)
-                  ? settings.language
-                  : languageOptions[0]!.value
-              }
-              options={languageOptions}
-              onValueChange={(language) => patch({ language })}
-            />
+          value={
+            languageOptions.some((option) => option.value === settings.language)
+              ? settings.language
+              : languageOptions[0]!.value
           }
+          options={languageOptions}
+          onValueChange={(language) => patch({ language })}
         />
       )}
       {supported?.supportsTranslation && (
-        <SettingsRow
+        <SwitchRow
           title="Translate to English"
-          control={
-            <Switch
-              checked={settings.translateToEnglish}
-              aria-label="Translate to English"
-              onCheckedChange={(translateToEnglish) => patch({ translateToEnglish })}
-            />
-          }
+          checked={settings.translateToEnglish}
+          onCheckedChange={(translateToEnglish) => patch({ translateToEnglish })}
         />
       )}
-      <SettingsRow
+      <SwitchRow
         title="Silence filtering"
-        control={
-          <Switch
-            checked={settings.silenceFiltering}
-            aria-label="Silence filtering"
-            onCheckedChange={(silenceFiltering) => patch({ silenceFiltering })}
-          />
-        }
+        checked={settings.silenceFiltering}
+        onCheckedChange={(silenceFiltering) => patch({ silenceFiltering })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Remove filler words"
-        control={
-          <Switch
-            checked={settings.removeFillerWords}
-            aria-label="Remove filler words"
-            onCheckedChange={(removeFillerWords) => patch({ removeFillerWords })}
-          />
-        }
+        checked={settings.removeFillerWords}
+        onCheckedChange={(removeFillerWords) => patch({ removeFillerWords })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Live preview"
         description={streamingAvailable ? undefined : "Unavailable for this model."}
-        control={
-          <Switch
-            checked={streamingAvailable && settings.streamingEnabled}
-            disabled={!streamingAvailable}
-            aria-label="Live preview"
-            onCheckedChange={(streamingEnabled) => patch({ streamingEnabled })}
-          />
-        }
+        checked={streamingAvailable && settings.streamingEnabled}
+        disabled={!streamingAvailable}
+        onCheckedChange={(streamingEnabled) => patch({ streamingEnabled })}
       />
     </SettingsGroup>
   );

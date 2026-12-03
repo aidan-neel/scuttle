@@ -3,7 +3,7 @@ import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { saveBlob } from "@/lib/saveBlob.ts";
 import { base64ToBytes, buildPreviewSrcDoc, downloadFileName } from "./designCanvasModel.ts";
 
-export interface PngExport {
+interface PngExport {
   readonly width: number;
   readonly height: number;
   readonly scale: number;

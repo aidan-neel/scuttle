@@ -7,7 +7,7 @@ import type {
 } from "@scuttle/contracts";
 import { redactUrlCredentials } from "./redact.ts";
 
-export interface ParsedRemoteUrl {
+interface ParsedRemoteUrl {
   readonly host: string;
   readonly owner: string;
   readonly repo: string;
@@ -80,7 +80,7 @@ export const describeRemote = (name: string, rawUrl: string, known: KnownForgeHo
   };
 };
 
-export interface ParsedPorcelain {
+interface ParsedPorcelain {
   readonly branch: string | null;
   readonly upstream: string | null;
   readonly ahead: number;
@@ -171,7 +171,7 @@ export const parsePorcelainV2 = (output: string): ParsedPorcelain => {
   return { branch, upstream, ahead, behind, hasCommits, files };
 };
 
-export interface LineDelta {
+interface LineDelta {
   readonly additions: number;
   readonly deletions: number;
 }

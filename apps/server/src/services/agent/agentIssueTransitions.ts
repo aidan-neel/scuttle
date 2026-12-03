@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type AgentDelegation,
@@ -57,7 +58,7 @@ export const saveAutomaticIssueUpdate = (
   eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
 };
 
-export interface SettledPr {
+interface SettledPr {
   readonly url?: string | undefined;
   readonly number?: number | undefined;
 }
@@ -86,8 +87,7 @@ export const advanceLinkedIssue = (
   const next: AgentIssue = {
     ...issue,
     state: isWorkable && someWorkerCompleted && allSettled ? "in_review" : issue.state,
-    ...(pr.url ? { prUrl: pr.url } : {}),
-    ...(pr.number !== undefined ? { prNumber: pr.number } : {}),
+    ...omitUndefined({ prUrl: pr.url || undefined, prNumber: pr.number }),
     updatedAt: settled.completedAt ?? new Date().toISOString(),
   };
   saveAutomaticIssueUpdate(

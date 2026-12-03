@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   createScuttleApiClient,
   describeApiError,
@@ -7,7 +8,7 @@ import type { ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttl
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
-export type ContextTarget = "agent" | "thread" | "folder" | "file";
+type ContextTarget = "agent" | "thread" | "folder" | "file";
 
 export type ComposerEmbed =
   | {
@@ -59,21 +60,21 @@ export type ComposerEmbed =
       readonly lineCount: number;
     };
 
-export type ComposerEmbedKind = ComposerEmbed["kind"];
+type ComposerEmbedKind = ComposerEmbed["kind"];
 export type EmbedOf<K extends ComposerEmbedKind> = Extract<ComposerEmbed, { kind: K }>;
 
 export type ComposerSegment =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "embed"; readonly embed: ComposerEmbed };
 
-export interface ComposerDraft {
+interface ComposerDraft {
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
 }
 
 export type FileBadgeTone = "ts" | "js" | "rust" | "md" | "json" | "css" | "py" | "shell" | "data";
 
-export interface FileBadge {
+interface FileBadge {
   readonly code: string;
   readonly tone: FileBadgeTone;
 }
@@ -225,7 +226,7 @@ export const reconcileTrackedBlobUrls = (
   }
 };
 
-export interface LoadFileEmbedsOptions {
+interface LoadFileEmbedsOptions {
   readonly uploadAttachment?: (file: File) => Promise<UploadedAttachment>;
   readonly onError?: (message: string, file: File) => void;
 }
@@ -279,7 +280,7 @@ export async function loadFileEmbeds(
       name: file.name,
       ...mime,
       sizeBytes: file.size,
-      attachment: { name: file.name, ...(content !== undefined ? { content } : {}), ...mime },
+      attachment: { name: file.name, ...omitUndefined({ content }), ...mime },
     });
   }
   return loaded;
@@ -330,8 +331,7 @@ export const createContextEmbed = (input: {
     target: input.target,
     key: `${input.target}:${input.ref}`,
     label,
-    ...(input.path ? { path: input.path } : {}),
-    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
+    ...omitUndefined({ path: input.path || undefined, subtitle: input.subtitle || undefined }),
     token:
       input.target === "file" ? `[${label}](${input.path ?? input.label})` : formatMention(label),
   };

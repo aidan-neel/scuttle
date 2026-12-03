@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils.ts";
 import { buildPreviewSrcDoc, type Viewport } from "./designCanvasModel.ts";
 
-export const ARTBOARD_LABEL_HEIGHT = 24;
+const ARTBOARD_LABEL_HEIGHT = 24;
 const MIN_LABEL_WIDTH = 64;
 const MIN_SIZE_CHIP_WIDTH = 180;
 

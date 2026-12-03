@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeClaudeCompactionTracker } from "../../src/providers/claudeCompaction.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
-import { makeClaudeConfig, writeFakeClaudeScript } from "./fakeClaude.ts";
+import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 
 const status = (value: string | null, extra: Record<string, unknown> = {}) => ({
   type: "system",
@@ -157,7 +157,7 @@ describe("claudeAdapter compaction", () => {
       boundary({ trigger: "auto", pre_tokens: 150_000 }),
       status(null),
     ];
-    const binary = writeFakeClaudeScript(
+    const binary = writeFakeScript(
       dir,
       "fake-claude",
       `const rl = (await import("node:readline")).createInterface({ input: process.stdin });

@@ -9,7 +9,6 @@ import type {
   ProviderKind,
   ProviderSnapshot,
   RuntimeMode,
-  ThreadAttachment,
   TurnUsage,
   UserInputAnswers,
   UserInputQuestion,
@@ -29,12 +28,7 @@ export interface ResolvedAttachment {
 
 export const MAX_IMAGE_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
-export const SUPPORTED_IMAGE_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-]);
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 export const filterImageAttachments = (
   resolved: ReadonlyArray<ResolvedAttachment> | undefined,
@@ -106,32 +100,33 @@ export type HarnessEvent =
 
 export interface ApprovalDecision {
   readonly optionId: string;
-  readonly customText?: string;
-  readonly answers?: UserInputAnswers;
-  readonly dismissed?: boolean;
+  readonly customText?: string | undefined;
+  readonly answers?: UserInputAnswers | undefined;
+  readonly dismissed?: boolean | undefined;
 }
 
 export interface HarnessTurnInput {
   readonly config: ProviderConfig;
   readonly cwd: string;
   readonly prompt: string;
-  readonly freshSessionPrompt?: string;
-  readonly systemPromptAppend?: string;
-  readonly freshSystemPromptAppend?: string;
+  readonly freshSessionPrompt?: string | undefined;
+  readonly systemPromptAppend?: string | undefined;
+  readonly freshSystemPromptAppend?: string | undefined;
   readonly model: string;
-  readonly effort?: EffortLevel;
+  readonly effort?: EffortLevel | undefined;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: InteractionMode;
-  readonly providerSessionId?: string;
-  readonly attachments?: ReadonlyArray<ThreadAttachment>;
-  readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment>;
-  readonly extraEnv?: Readonly<Record<string, string>>;
-  readonly mcpServer?: {
-    readonly url: string;
-    readonly authorizationHeader: string;
-    readonly threadId: string;
-  };
-  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
+  readonly providerSessionId?: string | undefined;
+  readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment> | undefined;
+  readonly extraEnv?: Readonly<Record<string, string>> | undefined;
+  readonly mcpServer?:
+    | {
+        readonly url: string;
+        readonly authorizationHeader: string;
+        readonly threadId: string;
+      }
+    | undefined;
+  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer> | undefined;
   readonly signal: AbortSignal;
   readonly emit: (event: HarnessEvent) => void;
 }

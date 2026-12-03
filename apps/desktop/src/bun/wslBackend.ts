@@ -9,12 +9,12 @@ import {
 
 export type { RunningDesktopServer };
 
-export interface DesktopRuntimePreference {
+interface DesktopRuntimePreference {
   readonly mode: DesktopBackendMode;
   readonly wslDistro: string | null;
 }
 
-export interface DesktopRuntimeController {
+interface DesktopRuntimeController {
   readonly getState: () => DesktopRuntimeState;
   readonly getServerUrl: () => string;
   readonly subscribe: (listener: (state: DesktopRuntimeState) => void) => () => void;
@@ -138,7 +138,7 @@ export const resolveDesiredRuntimeMode = (input: {
   return { mode: "local", wslDistro: envDistro ?? defaultAvailable };
 };
 
-export const resolveWslChannelFolder = (channel: string): string =>
+const resolveWslChannelFolder = (channel: string): string =>
   channel === "dev" ? "scuttle-dev" : channel === "canary" ? "scuttle-canary" : "scuttle";
 
 const shQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
@@ -199,7 +199,7 @@ export const buildWslSpawnArgs = (distro: string, script: string): ReadonlyArray
   ];
 };
 
-export const listWslDistros = async (): Promise<ReadonlyArray<DesktopWslDistro>> => {
+const listWslDistros = async (): Promise<ReadonlyArray<DesktopWslDistro>> => {
   if (process.platform !== "win32") return [];
   try {
     const proc = Bun.spawn(["wsl.exe", "-l", "-v"], {

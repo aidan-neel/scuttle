@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   CreateDesignArtboardInput,
   CreateDesignCommentInput,
@@ -21,7 +22,13 @@ import {
 } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { jsonError, matchRoute, readAndDecode, readOptionalAndDecode } from "./httpHelpers.ts";
+import {
+  jsonError,
+  makeResponders,
+  matchRoute,
+  readAndDecode,
+  readOptionalAndDecode,
+} from "./httpHelpers.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import { DesignCanvasError } from "./services/design/designErrors.ts";
 
@@ -39,12 +46,10 @@ const ComputedStylesRequestSchema = Schema.Struct({
 
 const decodeJsxFormat = Schema.decodeUnknownOption(DesignJsxFormat);
 
-const errStatus = (err: unknown): number =>
-  err instanceof DesignCanvasError ? err.httpStatus : 400;
+const toErrorResponse = (err: { readonly message: string }): Response =>
+  jsonError(err.message, err instanceof DesignCanvasError ? err.httpStatus : 400);
 
-const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-const mapError = (err: unknown) => Effect.succeed(jsonError(errMessage(err), errStatus(err)));
+const { respond, respondEmpty } = makeResponders(toErrorResponse);
 
 export const handleDesignRoute = (
   req: Request,
@@ -62,10 +67,7 @@ export const handleDesignRoute = (
       ...(rawProjectId ? { projectId: ProjectId.make(rawProjectId) } : {}),
       ...(rawThreadId ? { threadId: ThreadId.make(rawThreadId) } : {}),
     };
-    return design.listFiles(filter).pipe(
-      Effect.map((files) => Response.json(files)),
-      Effect.catch(mapError),
-    );
+    return respond(design.listFiles(filter));
   }
 
   if (upperMethod === "GET" && pathname === "/api/design/presence") {
@@ -73,57 +75,57 @@ export const handleDesignRoute = (
     if (!rawThreadId) {
       return Effect.succeed(jsonError("threadId query parameter is required.", 400));
     }
-    return design.getPresence(ThreadId.make(rawThreadId)).pipe(
-      Effect.map((presence) => Response.json(presence)),
-      Effect.catch(mapError),
-    );
+    return respond(design.getPresence(ThreadId.make(rawThreadId)));
   }
 
   if (upperMethod === "POST" && pathname === "/api/design/files") {
-    return readAndDecode(req, CreateDesignFileInput).pipe(
-      Effect.flatMap((input) => design.createFile(input)),
-      Effect.map((created) => Response.json(created, { status: 201 })),
-      Effect.catch(mapError),
+    return respond(
+      readAndDecode(req, CreateDesignFileInput).pipe(
+        Effect.flatMap((input) => design.createFile(input)),
+      ),
+      201,
     );
   }
 
   const filePages = matchRoute(pathname, /^\/api\/design\/files\/([^/]+)\/pages$/);
   if (upperMethod === "POST" && filePages !== null) {
     const fileId = DesignFileId.make(filePages[0]!);
-    return readAndDecode(req, CreateDesignPageInput).pipe(
-      Effect.flatMap((input) => design.createPage(fileId, input)),
-      Effect.map((page) => Response.json(page, { status: 201 })),
-      Effect.catch(mapError),
+    return respond(
+      readAndDecode(req, CreateDesignPageInput).pipe(
+        Effect.flatMap((input) => design.createPage(fileId, input)),
+      ),
+      201,
     );
   }
 
   const fileTokens = matchRoute(pathname, /^\/api\/design\/files\/([^/]+)\/tokens$/);
   if (upperMethod === "PUT" && fileTokens !== null) {
     const fileId = DesignFileId.make(fileTokens[0]!);
-    return readAndDecode(req, UpsertDesignTokensInput).pipe(
-      Effect.flatMap((input) => design.upsertTokens(fileId, input)),
-      Effect.map((tokens) => Response.json(tokens)),
-      Effect.catch(mapError),
+    return respond(
+      readAndDecode(req, UpsertDesignTokensInput).pipe(
+        Effect.flatMap((input) => design.upsertTokens(fileId, input)),
+      ),
     );
   }
 
   const fileSelection = matchRoute(pathname, /^\/api\/design\/files\/([^/]+)\/selection$/);
   if (upperMethod === "PUT" && fileSelection !== null) {
     const fileId = DesignFileId.make(fileSelection[0]!);
-    return readAndDecode(req, UpdateDesignSelectionInput).pipe(
-      Effect.flatMap((input) => design.setSelection(fileId, input)),
-      Effect.map((selection) => Response.json(selection)),
-      Effect.catch(mapError),
+    return respond(
+      readAndDecode(req, UpdateDesignSelectionInput).pipe(
+        Effect.flatMap((input) => design.setSelection(fileId, input)),
+      ),
     );
   }
 
   const fileArtboards = matchRoute(pathname, /^\/api\/design\/files\/([^/]+)\/artboards$/);
   if (upperMethod === "POST" && fileArtboards !== null) {
     const fileId = DesignFileId.make(fileArtboards[0]!);
-    return readAndDecode(req, CreateDesignArtboardInput).pipe(
-      Effect.flatMap((input) => design.createArtboard(fileId, input)),
-      Effect.map((artboard) => Response.json(artboard, { status: 201 })),
-      Effect.catch(mapError),
+    return respond(
+      readAndDecode(req, CreateDesignArtboardInput).pipe(
+        Effect.flatMap((input) => design.createArtboard(fileId, input)),
+      ),
+      201,
     );
   }
 
@@ -132,16 +134,14 @@ export const handleDesignRoute = (
     const fileId = DesignFileId.make(fileComments[0]!);
     if (upperMethod === "GET") {
       const includeResolved = url.searchParams.get("includeResolved") === "true";
-      return design.listComments(fileId, { includeResolved }).pipe(
-        Effect.map((comments) => Response.json(comments)),
-        Effect.catch(mapError),
-      );
+      return respond(design.listComments(fileId, { includeResolved }));
     }
     if (upperMethod === "POST") {
-      return readAndDecode(req, CreateDesignCommentInput).pipe(
-        Effect.flatMap((input) => design.createComment(fileId, input)),
-        Effect.map((comment) => Response.json(comment, { status: 201 })),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, CreateDesignCommentInput).pipe(
+          Effect.flatMap((input) => design.createComment(fileId, input)),
+        ),
+        201,
       );
     }
   }
@@ -150,17 +150,14 @@ export const handleDesignRoute = (
   if (commentById !== null) {
     const commentId = DesignCommentId.make(commentById[0]!);
     if (upperMethod === "PATCH") {
-      return readAndDecode(req, UpdateDesignCommentInput).pipe(
-        Effect.flatMap((input) => design.updateComment(commentId, input)),
-        Effect.map((comment) => Response.json(comment)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, UpdateDesignCommentInput).pipe(
+          Effect.flatMap((input) => design.updateComment(commentId, input)),
+        ),
       );
     }
     if (upperMethod === "DELETE") {
-      return design.deleteComment(commentId).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch(mapError),
-      );
+      return respondEmpty(design.deleteComment(commentId));
     }
   }
 
@@ -168,16 +165,10 @@ export const handleDesignRoute = (
   if (fileById !== null) {
     const fileId = DesignFileId.make(fileById[0]!);
     if (upperMethod === "GET") {
-      return design.getFileDetail(fileId).pipe(
-        Effect.map((detail) => Response.json(detail)),
-        Effect.catch(mapError),
-      );
+      return respond(design.getFileDetail(fileId));
     }
     if (upperMethod === "DELETE") {
-      return design.deleteFile(fileId).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch(mapError),
-      );
+      return respondEmpty(design.deleteFile(fileId));
     }
   }
 
@@ -190,26 +181,26 @@ export const handleDesignRoute = (
     const action = artboardAction[1]!;
 
     if (upperMethod === "POST" && action === "write-html") {
-      return readAndDecode(req, WriteDesignHtmlInput).pipe(
-        Effect.flatMap((input) => design.writeHtml(artboardId, input)),
-        Effect.map((result) => Response.json(result)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, WriteDesignHtmlInput).pipe(
+          Effect.flatMap((input) => design.writeHtml(artboardId, input)),
+        ),
       );
     }
 
     if (upperMethod === "POST" && action === "styles") {
-      return readAndDecode(req, UpdateDesignStylesInput).pipe(
-        Effect.flatMap((input) => design.updateStyles(artboardId, input)),
-        Effect.map((artboard) => Response.json(artboard)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, UpdateDesignStylesInput).pipe(
+          Effect.flatMap((input) => design.updateStyles(artboardId, input)),
+        ),
       );
     }
 
     if (upperMethod === "POST" && action === "text") {
-      return readAndDecode(req, SetDesignTextInput).pipe(
-        Effect.flatMap((input) => design.setTextContent(artboardId, input)),
-        Effect.map((artboard) => Response.json(artboard)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, SetDesignTextInput).pipe(
+          Effect.flatMap((input) => design.setTextContent(artboardId, input)),
+        ),
       );
     }
 
@@ -218,10 +209,7 @@ export const handleDesignRoute = (
       const parsedDepth = rawDepth !== null ? Number.parseInt(rawDepth, 10) : undefined;
       const maxDepth =
         parsedDepth !== undefined && Number.isFinite(parsedDepth) ? parsedDepth : undefined;
-      return design.getTreeSummary(artboardId, maxDepth).pipe(
-        Effect.map((summary) => Response.json(summary)),
-        Effect.catch(mapError),
-      );
+      return respond(design.getTreeSummary(artboardId, maxDepth));
     }
 
     if (upperMethod === "GET" && action === "jsx") {
@@ -230,17 +218,16 @@ export const handleDesignRoute = (
       const includeNodeIds = url.searchParams.get("includeNodeIds") === "true";
       const nodeId = url.searchParams.get("nodeId") ?? undefined;
       const componentName = url.searchParams.get("componentName") ?? undefined;
-      return design
-        .getJsx(artboardId, {
+      return respond(
+        design.getJsx(artboardId, {
           format,
           includeNodeIds,
-          ...(nodeId ? { nodeId } : {}),
-          ...(componentName ? { componentName } : {}),
-        })
-        .pipe(
-          Effect.map((res) => Response.json(res)),
-          Effect.catch(mapError),
-        );
+          ...omitUndefined({
+            nodeId: nodeId || undefined,
+            componentName: componentName || undefined,
+          }),
+        }),
+      );
     }
 
     if (upperMethod === "GET" && action === "screenshot") {
@@ -259,23 +246,23 @@ export const handleDesignRoute = (
               },
             }),
         ),
-        Effect.catch(mapError),
+        Effect.catch((err) => Effect.succeed(toErrorResponse(err))),
       );
     }
 
     if (upperMethod === "POST" && action === "export") {
-      return readOptionalAndDecode(req, ExportRequestSchema, {}).pipe(
-        Effect.flatMap((opts) => design.exportArtboard(artboardId, opts)),
-        Effect.map((exported) => Response.json(exported)),
-        Effect.catch(mapError),
+      return respond(
+        readOptionalAndDecode(req, ExportRequestSchema, {}).pipe(
+          Effect.flatMap((opts) => design.exportArtboard(artboardId, opts)),
+        ),
       );
     }
 
     if (upperMethod === "POST" && action === "computed-styles") {
-      return readAndDecode(req, ComputedStylesRequestSchema).pipe(
-        Effect.flatMap((body) => design.getComputedStyles(artboardId, body.nodeIds)),
-        Effect.map((styles) => Response.json(styles)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, ComputedStylesRequestSchema).pipe(
+          Effect.flatMap((body) => design.getComputedStyles(artboardId, body.nodeIds)),
+        ),
       );
     }
   }
@@ -284,17 +271,14 @@ export const handleDesignRoute = (
   if (artboardById !== null) {
     const artboardId = DesignArtboardId.make(artboardById[0]!);
     if (upperMethod === "PATCH") {
-      return readAndDecode(req, UpdateDesignArtboardInput).pipe(
-        Effect.flatMap((input) => design.updateArtboard(artboardId, input)),
-        Effect.map((artboard) => Response.json(artboard)),
-        Effect.catch(mapError),
+      return respond(
+        readAndDecode(req, UpdateDesignArtboardInput).pipe(
+          Effect.flatMap((input) => design.updateArtboard(artboardId, input)),
+        ),
       );
     }
     if (upperMethod === "DELETE") {
-      return design.deleteArtboard(artboardId).pipe(
-        Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch(mapError),
-      );
+      return respondEmpty(design.deleteArtboard(artboardId));
     }
   }
 

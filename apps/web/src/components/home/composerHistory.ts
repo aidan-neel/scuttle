@@ -1,10 +1,7 @@
+import { browserStorage, type DraftStorage } from "./composerDrafts.ts";
+
 export const COMPOSER_HISTORY_KEY = "scuttle.composerHistory.v1";
 export const COMPOSER_HISTORY_LIMIT = 100;
-
-export interface HistoryStorage {
-  readonly getItem: (key: string) => string | null;
-  readonly setItem: (key: string, value: string) => void;
-}
 
 export type HistoryBrowse<Stash> =
   | { readonly kind: "idle" }
@@ -15,7 +12,7 @@ export type HistoryBrowse<Stash> =
       readonly stash: Stash;
     };
 
-export type HistoryStep<Stash> =
+type HistoryStep<Stash> =
   | {
       readonly kind: "recall";
       readonly browse: HistoryBrowse<Stash>;
@@ -25,14 +22,6 @@ export type HistoryStep<Stash> =
   | { readonly kind: "restore"; readonly browse: HistoryBrowse<Stash>; readonly stash: Stash };
 
 export const IDLE_HISTORY = { kind: "idle" } as const satisfies HistoryBrowse<never>;
-
-const defaultStorage = (): HistoryStorage | null => {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage;
-  } catch {
-    return null;
-  }
-};
 
 export const parseComposerHistory = (raw: string | null): ReadonlyArray<string> => {
   if (raw === null) return [];
@@ -56,7 +45,7 @@ export const appendHistoryEntry = (
 };
 
 export const readComposerHistory = (
-  storage: HistoryStorage | null = defaultStorage(),
+  storage: DraftStorage | null = browserStorage(),
 ): ReadonlyArray<string> => {
   if (storage === null) return [];
   try {
@@ -68,7 +57,7 @@ export const readComposerHistory = (
 
 export const recordHistoryPrompt = (
   prompt: string,
-  storage: HistoryStorage | null = defaultStorage(),
+  storage: DraftStorage | null = browserStorage(),
 ): ReadonlyArray<string> => {
   const current = readComposerHistory(storage);
   const next = appendHistoryEntry(current, prompt);

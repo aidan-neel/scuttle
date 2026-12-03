@@ -2,11 +2,16 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createAgent, threadOf, waitForIdle } from "./fixtures.ts";
 import { asRecord, optString, records } from "./json.ts";
-import { COMPOSER, js, type Scenario, typeInComposer } from "./scenarioKit.ts";
-
-const CHECKOUT = '[aria-label^="Checkout:"]';
-const LOCATION = '[aria-label^="Location:"]';
-const CODE_INPUT = '[role="dialog"] input[placeholder="SCUT"]';
+import {
+  CHECKOUT,
+  COMPOSER,
+  js,
+  LOCATION,
+  openProjectSetup,
+  PROJECT_CODE_INPUT,
+  type Scenario,
+  typeInComposer,
+} from "./scenarioKit.ts";
 
 const nonGitProject: Scenario = {
   id: 29,
@@ -120,14 +125,14 @@ const nonGitProject: Scenario = {
 const INVALID_CODES = ["ab", "A", "ABCDEFGHI", "AB-1"] as const;
 
 const typeCode = async (page: Parameters<Scenario["run"]>[0]["page"], text: string) => {
-  await page.focus(CODE_INPUT);
+  await page.focus(PROJECT_CODE_INPUT);
   await page.press("a", ["Control"]);
   await page.press("Backspace");
   await page.type(text);
   await Bun.sleep(150);
-  const value = await page.eval(`document.querySelector(${js(CODE_INPUT)})?.value ?? ""`);
+  const value = await page.eval(`document.querySelector(${js(PROJECT_CODE_INPUT)})?.value ?? ""`);
   const invalid = await page.eval(
-    `document.querySelector(${js(CODE_INPUT)})?.getAttribute("aria-invalid") === "true"`,
+    `document.querySelector(${js(PROJECT_CODE_INPUT)})?.getAttribute("aria-invalid") === "true"`,
   );
   const saveDisabled = await page.eval(
     `[...document.querySelectorAll('[role="dialog"] button[type="submit"]')].find((b) => b.textContent.trim() === "Save")?.disabled === true`,
@@ -155,15 +160,7 @@ const threadCodeValidation: Scenario = {
       projects.find((p) => p.id === fx.projectId)?.threadCode === undefined,
     );
 
-    await page.goto(ctx.url("/settings/projects"));
-    await page.waitFor(
-      `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Setup")`,
-      20_000,
-    );
-    const setup = await page.pick("button", { text: "Setup", exact: true });
-    if (setup === null) throw new Error("Project Setup button not found");
-    await page.click(setup);
-    await page.waitForSelector(CODE_INPUT, 5_000);
+    await openProjectSetup(ctx);
 
     const lower = await typeCode(page, "ab");
     check(
@@ -187,7 +184,7 @@ const threadCodeValidation: Scenario = {
     const symbols = await typeCode(page, "AB-1");
     check("Symbols are stripped from the code", symbols.value === "AB1", symbols);
     await page.press("Escape");
-    await page.waitForGone(CODE_INPUT, 5_000).catch(() => undefined);
+    await page.waitForGone(PROJECT_CODE_INPUT, 5_000).catch(() => undefined);
     const after = records(await h.apiOk("GET", "/api/projects"), "projects");
     check(
       "Cancelling the dialog persisted nothing",

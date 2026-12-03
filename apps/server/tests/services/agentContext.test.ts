@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it, spyOn } from "bun:test";
 import type { Agent, ServerPushEvent } from "@scuttle/contracts";
 import { AgentCheckInId, AgentId, ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -14,47 +11,21 @@ import * as ServerConfig from "../../src/config.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { isCheckInDue, runDueCheckIns } from "../../src/services/agent/agentCheckInScheduler.ts";
 import { listMemories } from "../../src/services/agent/agentStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+import { awaitDelegation, createProjectAgent } from "../support/appRun.ts";
 
-const makeGitRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-ctx-test-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, timeoutMs = 2_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+const waitUntil = makeWaitUntil(2_000);
 
 describe("agentContext & check-in scheduler", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      const dir = tempRoots.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
 
   it("injects stable context once, sends delta-only or unwrapped prompts on resume, re-injects on hash change, and notifies settled delegations once", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-ctx-test-");
 
     const recordedPrompts: { threadId?: string; prompt: string }[] = [];
     let sessionSeq = 0;
@@ -98,11 +69,9 @@ describe("agentContext & check-in scheduler", () => {
           const unsub = eventBus.subscribe((e) => events.push(e));
           const config = yield* ServerConfig.ServerConfig;
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
 
-          const proj = yield* projects.create({ path: repo, name: "repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "repo");
           const pinnedMemory = yield* agents.createMemory(agent.id, {
             category: "fact",
             title: "Pinned cache invariant",
@@ -188,16 +157,7 @@ describe("agentContext & check-in scheduler", () => {
             brief: "Check prompt caching",
             runtime: "local",
           });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "agent.delegation.upserted" &&
-                  e.delegation.id === del.id &&
-                  e.delegation.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitDelegation(events, del.id);
 
           const deltaOnlyWrapped = wrapPromptForThread({
             db,

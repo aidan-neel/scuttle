@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   Agent,
   AgentDetail,
@@ -92,6 +93,8 @@ const toRejectedError = (err: { readonly message: string }) =>
 const toNotFoundError = (err: { readonly message: string }) =>
   new AgentServiceError({ reason: "not-found", detail: err.message });
 
+const notFound = (detail: string) => new AgentServiceError({ reason: "not-found", detail });
+
 export class AgentService extends Context.Service<AgentService, UnifiedAgentServiceShape>()(
   "scuttle/server/AgentService",
 ) {}
@@ -118,12 +121,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         Effect.flatMap((agent) =>
           agent !== null
             ? Effect.succeed(agent)
-            : Effect.fail(
-                new AgentServiceError({
-                  reason: "not-found",
-                  detail: `Agent "${agentId}" was not found.`,
-                }),
-              ),
+            : Effect.fail(notFound(`Agent "${agentId}" was not found.`)),
         ),
       );
 
@@ -163,7 +161,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           projectName: input.project.name,
           projectPath: input.project.path,
           name: input.name,
-          ...(input.identiconStyle !== undefined ? { identiconStyle: input.identiconStyle } : {}),
+          ...omitUndefined({ identiconStyle: input.identiconStyle }),
           purpose: input.purpose?.trim() ?? "",
           primaryThreadId: primaryThread.id,
           runtime,
@@ -173,9 +171,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             input.instructionsMd !== undefined
               ? input.instructionsMd
               : defaultInstructionsMd(input.name, input.project.name, input.project.path),
-          ...(input.checkInIntervalMinutes !== undefined
-            ? { checkInIntervalMinutes: input.checkInIntervalMinutes }
-            : {}),
+          ...omitUndefined({ checkInIntervalMinutes: input.checkInIntervalMinutes }),
           pinned: false,
           needsAttention: false,
           createdAt: now,
@@ -236,9 +232,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       requireAgent,
       sendThreadTurn,
       interruptThreadTurn: threads.interrupt,
-      ...(options.askParentTimeoutMs !== undefined
-        ? { askParentTimeoutMs: options.askParentTimeoutMs }
-        : {}),
+      ...omitUndefined({ askParentTimeoutMs: options.askParentTimeoutMs }),
     });
     const delegationOps = makeAgentDelegationOps({
       db,
@@ -255,17 +249,13 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       maxActiveWorkers: config.limits.maxActiveWorkers,
       crewLimits: config.crewLimits,
       completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
-      ...(options.wakeupDebounceMs !== undefined
-        ? { wakeupDebounceMs: options.wakeupDebounceMs }
-        : {}),
+      ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
 
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         eventBus.subscribe((event) => {
-          if (event.kind === "turn.upserted") {
-            delegationOps.handleTurnSettled(event.turn);
-          }
+          if (event.kind === "turn.upserted") delegationOps.handleTurnSettled(event.turn);
           if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
@@ -331,15 +321,15 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       const created = yield* createAgentForProject({
         project,
         name: input.name.trim(),
-        ...(input.identiconStyle !== undefined ? { identiconStyle: input.identiconStyle } : {}),
-        ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
-        ...(input.runtime !== undefined ? { runtime: input.runtime } : {}),
-        ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
-        ...(input.modelStack !== undefined ? { modelStack: input.modelStack } : {}),
-        ...(input.instructionsMd !== undefined ? { instructionsMd: input.instructionsMd } : {}),
-        ...(input.checkInIntervalMinutes !== undefined
-          ? { checkInIntervalMinutes: input.checkInIntervalMinutes }
-          : {}),
+        ...omitUndefined({
+          identiconStyle: input.identiconStyle,
+          purpose: input.purpose,
+          runtime: input.runtime,
+          modelSelection: input.modelSelection,
+          modelStack: input.modelStack,
+          instructionsMd: input.instructionsMd,
+          checkInIntervalMinutes: input.checkInIntervalMinutes,
+        }),
       });
       if (input.startOnboarding === true) {
         yield* startSetup(created.id).pipe(Effect.ignore);
@@ -450,24 +440,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       listThreadDelegations: (parentThreadId) =>
         readThreadById(db, parentThreadId)
           ? Effect.sync(() => listDelegationsByParentThread(db, parentThreadId))
-          : Effect.fail(
-              new AgentServiceError({
-                reason: "not-found",
-                detail: `Thread "${parentThreadId}" was not found.`,
-              }),
-            ),
+          : Effect.fail(notFound(`Thread "${parentThreadId}" was not found.`)),
       delegateFromThread: delegationOps.delegateFromThread,
       delegateSeats: delegationOps.delegateSeats,
       getDelegation: (delegationId) => {
         const delegation = readDelegationByDelegationId(db, delegationId);
         return delegation
           ? Effect.succeed(delegation)
-          : Effect.fail(
-              new AgentServiceError({
-                reason: "not-found",
-                detail: `Delegation "${delegationId}" was not found.`,
-              }),
-            );
+          : Effect.fail(notFound(`Delegation "${delegationId}" was not found.`));
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
       stopThread: delegationOps.stopThread,

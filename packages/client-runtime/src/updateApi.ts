@@ -6,7 +6,7 @@ const decodeUpdateOverview = lazyDecode(UpdateOverview);
 const decodeProviderUpdateStatus = lazyDecode(ProviderUpdateStatus);
 const decodeApplyUpdateResult = lazyDecode(ApplyUpdateResult);
 
-export interface ScuttleUpdateApi {
+interface ScuttleUpdateApi {
   readonly getOverview: (options?: {
     readonly refresh?: boolean;
     readonly clientBuildId?: string;

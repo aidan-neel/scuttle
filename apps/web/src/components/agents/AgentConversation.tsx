@@ -93,9 +93,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
-    ...(thread.lastUsage ? { lastUsage: thread.lastUsage } : {}),
-    ...(thread.sessionEpoch !== undefined ? { sessionEpoch: thread.sessionEpoch } : {}),
-    ...(thread.activeSummary ? { activeSummary: thread.activeSummary } : {}),
+    lastUsage: thread.lastUsage,
+    sessionEpoch: thread.sessionEpoch,
+    activeSummary: thread.activeSummary,
   });
   const handleRuntimeUpdate = (runtime: ThreadRuntime) => updateAgent(agent.id, { runtime });
   const status = useThreadLocationControls({
@@ -192,17 +192,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                   {detail.turns.length === 0 && !isRunning && (
                     <button
                       type="button"
-                      disabled={introTask.busy !== null}
+                      disabled={introTask.busy}
                       onClick={() =>
                         void introTask.run(
-                          "intro",
                           () => startAgentSetup(agent.id),
                           "Could not start introduction.",
                         )
                       }
                       className="inline-flex cursor-pointer items-center gap-1.5 text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
                     >
-                      {introTask.busy !== null && (
+                      {introTask.busy && (
                         <DotSpinner variant="working" label="Starting introduction" />
                       )}
                       Introduce

@@ -12,15 +12,16 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { SpeechOperationError, type SpeechError } from "./speechErrors.ts";
 import * as SpeechService from "./SpeechService.ts";
 
-const DEFAULT_IDLE_TIMEOUT_MS = 15_000;
+const IDLE_TIMEOUT_MS = 15_000;
 const MAX_SESSION_TIMEOUT_MS = 10 * 60_000;
+const INVALID_COMMAND = "Invalid speech stream command.";
+const GENERIC_FAILURE = "Live transcription failed. Please try recording again.";
 
 const decodeCommand = Schema.decodeUnknownEffect(Schema.fromJsonString(SpeechStreamCommand));
 
-export interface SpeechSocketRuntime {
+interface SpeechSocketRuntime {
   readonly runFork: <A, E>(
     effect: Effect.Effect<A, E, SpeechService.SpeechService>,
   ) => Fiber.Fiber<A, unknown>;
@@ -32,38 +33,24 @@ export interface VoiceSocketSession {
   readonly close: () => void;
 }
 
-export interface VoiceSocketSessionOptions {
-  readonly idleTimeoutMs?: number;
-}
-
-const formatStreamError = (cause: unknown): string => {
-  if (cause instanceof SpeechOperationError) {
-    return "Live transcription failed. Please try recording again.";
-  }
-  if (cause instanceof Error && cause.message.length > 0) {
-    const tagged = cause as Partial<SpeechError>;
-    if (tagged._tag && tagged._tag.startsWith("Speech")) {
-      return cause.message;
-    }
-  }
-  return "Live transcription failed. Please try recording again.";
+/** Speech errors carry user-facing messages; anything else gets a generic one. */
+const streamErrorMessage = (cause: unknown): string => {
+  if (!(cause instanceof Error) || cause.message.length === 0) return GENERIC_FAILURE;
+  const isSpeechTagged =
+    "_tag" in cause && typeof cause._tag === "string" && cause._tag.startsWith("Speech");
+  return cause.message === INVALID_COMMAND || cause.message.startsWith("Speech") || isSpeechTagged
+    ? cause.message
+    : GENERIC_FAILURE;
 };
 
-export const createVoiceSocketSession = (
-  runtime: SpeechSocketRuntime,
-  options?: VoiceSocketSessionOptions,
-): VoiceSocketSession => {
-  const idleTimeoutMs = options?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+export const createVoiceSocketSession = (runtime: SpeechSocketRuntime): VoiceSocketSession => {
   let fiber: Fiber.Fiber<void, unknown> | undefined;
   let enqueue: ((frame: string | Uint8Array) => void) | undefined;
   const earlyFrames: Array<string | Uint8Array> = [];
   let closed = false;
 
-  const normalizeFrame = (raw: string | ArrayBuffer | Uint8Array): string | Uint8Array => {
-    if (typeof raw === "string") return raw;
-    if (raw instanceof Uint8Array) return new Uint8Array(raw);
-    return new Uint8Array(raw);
-  };
+  const normalizeFrame = (raw: string | ArrayBuffer | Uint8Array): string | Uint8Array =>
+    typeof raw === "string" ? raw : new Uint8Array(raw);
 
   return {
     open: (ws) => {
@@ -110,11 +97,11 @@ export const createVoiceSocketSession = (
             return Effect.gen(function* () {
               if (typeof data === "string") {
                 if (Buffer.byteLength(data, "utf8") > SPEECH_MAX_OPTIONS_BYTES) {
-                  fail("Invalid speech stream command.");
+                  fail(INVALID_COMMAND);
                   return;
                 }
                 const command = yield* decodeCommand(data).pipe(
-                  Effect.mapError(() => new Error("Invalid speech stream command.")),
+                  Effect.mapError(() => new Error(INVALID_COMMAND)),
                 );
                 if (command.type === "start") {
                   if (stream) {
@@ -149,17 +136,7 @@ export const createVoiceSocketSession = (
             }).pipe(
               Effect.catch((cause) =>
                 Effect.logError("live transcription operation failed", { cause }).pipe(
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      const msg =
-                        cause instanceof Error &&
-                        (cause.message === "Invalid speech stream command." ||
-                          cause.message.startsWith("Speech"))
-                          ? cause.message
-                          : formatStreamError(cause);
-                      fail(msg);
-                    }),
-                  ),
+                  Effect.andThen(Effect.sync(() => fail(streamErrorMessage(cause)))),
                 ),
               ),
             );
@@ -178,7 +155,7 @@ export const createVoiceSocketSession = (
           const idle = Effect.gen(function* () {
             while (true) {
               const heard = yield* Queue.take(activity).pipe(
-                Effect.timeoutOption(Duration.millis(idleTimeoutMs)),
+                Effect.timeoutOption(Duration.millis(IDLE_TIMEOUT_MS)),
               );
               if (Option.isNone(heard) && unanswered === 0) return;
             }

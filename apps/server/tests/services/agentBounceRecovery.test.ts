@@ -1,6 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import * as NodePath from "node:path";
 import { AgentDelegationId, AgentDelegationQuestionId, AgentId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -10,51 +8,23 @@ import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import {
-  insertQuestion,
-  listQuestionsForDelegation,
-  readPendingQuestionForDelegation,
-} from "../../src/services/agent/agentQuestionStore.ts";
 import { readAgentById } from "../../src/services/agent/agentStore.ts";
 import {
   insertDelegation,
+  insertThreadQuestion,
+  listQuestionsByDelegationId,
   listUnnotifiedSettledDelegations,
   readDelegationById,
+  readPendingThreadQuestionForDelegation,
 } from "../../src/services/agent/agentWorkStore.ts";
 import { buildCompactionSummary } from "../../src/services/compactionSummary.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { createProjectAgent, runApp } from "../support/appRun.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 
-const makeGitRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bounce-rec-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean | Promise<boolean>, timeoutMs = 4_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
-
-const deferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
+const waitUntil = makeWaitUntil(4_000);
 
 const abortableWait = (signal: AbortSignal): Promise<HarnessTurnResult> =>
   new Promise((resolve) => {
@@ -117,22 +87,16 @@ const spyGatedTurns = (childGate: Promise<void>, parentStarted: () => void) =>
   );
 
 describe("Agent delegation bounce-back recovery and edge cases", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
+  afterEach(() => mock.restore());
 
   it("handles timeout interrupt, cancelDelegation, parent turn failure, and compaction", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
     let mode: "block-parent" | "fail-parent" = "block-parent";
-    let blockedParentStarted = deferred();
+    let blockedParentStarted = Promise.withResolvers<void>();
 
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("You are a delegated")) {
           await Bun.sleep(10);
@@ -147,18 +111,14 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeBounceLayer(60));
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (_events, runtime) =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          const proj = yield* projects.create({ path: repo, name: "edge-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "edge-repo");
 
           const dTimeout = yield* delegateCompletedToRunning(
             db,
@@ -176,7 +136,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(readDelegationById(db, agent.id, dTimeout.id)?.status).toBe("running");
 
           yield* waitThreadIdle(db, agent.primaryThreadId);
-          blockedParentStarted = deferred();
+          blockedParentStarted = Promise.withResolvers<void>();
 
           const askWaitPromise = runtime.runPromise(
             agents.askParent(agent.id, dTimeout.id, { question: "Cancel while waiting" }),
@@ -222,32 +182,24 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(readDelegationById(db, agent.id, dFail.id)?.status).toBe("running");
           expect(readAgentById(db, agent.id)?.needsAttention).toBe(true);
         }),
-      );
-    } finally {
-      runSpy.mockRestore();
-      await runtime.dispose();
-    }
+      makeBounceLayer(60),
+    );
   });
 
   it("cancels pending question and interrupts parent turn when child settles while waiting_parent", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
-    const childGate = deferred();
-    const parentStarted = deferred();
-    const runSpy = spyGatedTurns(childGate.promise, parentStarted.resolve);
+    const childGate = Promise.withResolvers<void>();
+    const parentStarted = Promise.withResolvers<void>();
+    spyGatedTurns(childGate.promise, parentStarted.resolve);
 
-    const runtime = ManagedRuntime.make(makeBounceLayer(5_000));
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (_events, runtime) =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
 
-          const proj = yield* projects.create({ path: repo, name: "child-settle-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "child-settle-repo");
 
           const del = yield* delegateLocal(agents, agent.id, "Early exit worker");
 
@@ -267,25 +219,21 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           );
           yield* waitThreadIdle(db, agent.primaryThreadId);
         }),
-      );
-    } finally {
-      runSpy.mockRestore();
-      await runtime.dispose();
-    }
+      makeBounceLayer(5_000),
+    );
   });
 
   it("interrupts only the canceled worker parent turn and unblocks queued worker B immediately", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
-    const parentAStarted = deferred();
-    const childAGate = deferred();
+    const parentAStarted = Promise.withResolvers<void>();
+    const childAGate = Promise.withResolvers<void>();
     let parentAAborted = false;
     let answerForB = "";
 
     const runtime = ManagedRuntime.make(makeBounceLayer(5_000));
 
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("You are a delegated") && input.prompt.includes("Worker A")) {
           await childAGate.promise;
@@ -325,11 +273,9 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
       await runtime.runPromise(
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
 
-          const proj = yield* projects.create({ path: repo, name: "concurrent-cancel" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "concurrent-cancel");
 
           const [dA, dB] = yield* Effect.all([
             delegateLocal(agents, agent.id, "Worker A"),
@@ -341,7 +287,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           );
           yield* Effect.promise(() => parentAStarted.promise);
           yield* Effect.promise(() =>
-            waitUntil(() => readPendingQuestionForDelegation(db, dB.id) !== null),
+            waitUntil(() => readPendingThreadQuestionForDelegation(db, dB.id) !== null),
           );
 
           const canceledA = yield* agents.cancelDelegation(agent.id, dA.id);
@@ -358,30 +304,24 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
         }),
       );
     } finally {
-      runSpy.mockRestore();
       await runtime.dispose();
     }
   });
 
   it("immediately unblocks awaiting /ask with canceled status when agent is deleted", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-rec-");
 
-    const parentStarted = deferred();
-    const childGate = deferred();
-    const runSpy = spyGatedTurns(childGate.promise, parentStarted.resolve);
+    const parentStarted = Promise.withResolvers<void>();
+    const childGate = Promise.withResolvers<void>();
+    spyGatedTurns(childGate.promise, parentStarted.resolve);
 
-    const runtime = ManagedRuntime.make(makeBounceLayer(30_000));
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (_events, runtime) =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
 
-          const proj = yield* projects.create({ path: repo, name: "delete-agent-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "delete-agent-repo");
 
           const del = yield* delegateLocal(agents, agent.id, "Blocked worker");
 
@@ -405,33 +345,25 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           expect(remaining?.count).toBe(0);
           childGate.resolve();
         }),
-      );
-    } finally {
-      runSpy.mockRestore();
-      await runtime.dispose();
-    }
+      makeBounceLayer(30_000),
+    );
   });
 
   it("queues a waiting_parent worker to resume and cancels its question across a real SQLite file restart", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { root, repo } = temp.gitRepo("scuttle-bounce-rec-");
     const dbPath = NodePath.join(root, "scuttle.sqlite");
 
     const delId = AgentDelegationId.make("del-file-crash");
     const qId = AgentDelegationQuestionId.make("q-file-crash");
     let agentId!: AgentId;
 
-    const runtime1 = ManagedRuntime.make(makeBounceLayer(5_000, dbPath));
-    try {
-      await runtime1.runPromise(
+    await runApp(
+      () =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
-          const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          const proj = yield* projects.create({ path: repo, name: "restart-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { project: proj, agent } = yield* createProjectAgent(repo, "restart-repo");
           agentId = agent.id;
 
           const child = yield* threads.createIdle({
@@ -444,8 +376,8 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
           const now = new Date().toISOString();
           db.prepare(
             `INSERT INTO turns
-               (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, cost_usd, model_selection_json)
-             VALUES (?, ?, 1, 'user', 0, 'work', '', '', 'running', ?, 0, ?)`,
+             (id, thread_id, seq, origin, session_epoch, user_message, assistant_message, thinking_text, status, started_at, cost_usd, model_selection_json)
+           VALUES (?, ?, 1, 'user', 0, 'work', '', '', 'running', ?, 0, ?)`,
           ).run(TurnId.make("turn-crash-1"), child.id, now, JSON.stringify(agent.modelSelection));
           insertDelegation(db, {
             id: delId,
@@ -462,7 +394,7 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             maxBounces: 3,
             createdAt: now,
           });
-          insertQuestion(db, {
+          insertThreadQuestion(db, {
             id: qId,
             delegationId: delId,
             agentId: agent.id,
@@ -475,25 +407,21 @@ describe("Agent delegation bounce-back recovery and edge cases", () => {
             createdAt: now,
           });
         }),
-      );
-    } finally {
-      await runtime1.dispose();
-    }
+      makeBounceLayer(5_000, dbPath),
+    );
 
-    const runtime2 = ManagedRuntime.make(makeBounceLayer(5_000, dbPath));
-    try {
-      await runtime2.runPromise(
+    await runApp(
+      () =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
           yield* AgentService.AgentService;
           expect(readDelegationById(db, agentId, delId)?.status).toBe("queued");
-          const questions = listQuestionsForDelegation(db, agentId, delId);
+          const questions = listQuestionsByDelegationId(db, delId);
           expect(questions).toHaveLength(1);
+          expect(questions[0]?.agentId).toBe(agentId);
           expect(questions[0]?.status).toBe("canceled");
         }),
-      );
-    } finally {
-      await runtime2.dispose();
-    }
+      makeBounceLayer(5_000, dbPath),
+    );
   });
 });

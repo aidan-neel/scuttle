@@ -44,28 +44,20 @@ import {
   WorkspaceTabButton,
 } from "./WorkspaceTabParts.tsx";
 
-const agentMapCache = new WeakMap<ReadonlyArray<Agent>, Map<string, Agent>>();
-const threadMapCache = new WeakMap<ReadonlyArray<Thread>, Map<string, Thread>>();
-
-const getAgentMap = (agents: ReadonlyArray<Agent>): Map<string, Agent> => {
-  let map = agentMapCache.get(agents);
-  if (map === undefined) {
-    map = new Map<string, Agent>();
-    for (const agent of agents) map.set(agent.id, agent);
-    agentMapCache.set(agents, map);
-  }
-  return map;
+const cachedIndexById = <T extends { readonly id: string }>() => {
+  const cache = new WeakMap<ReadonlyArray<T>, ReadonlyMap<string, T>>();
+  return (items: ReadonlyArray<T>): ReadonlyMap<string, T> => {
+    let map = cache.get(items);
+    if (map === undefined) {
+      map = new Map(items.map((item) => [item.id, item]));
+      cache.set(items, map);
+    }
+    return map;
+  };
 };
 
-const getThreadMap = (threads: ReadonlyArray<Thread>): Map<string, Thread> => {
-  let map = threadMapCache.get(threads);
-  if (map === undefined) {
-    map = new Map<string, Thread>();
-    for (const thread of threads) map.set(thread.id, thread);
-    threadMapCache.set(threads, map);
-  }
-  return map;
-};
+const getAgentMap = cachedIndexById<Agent>();
+const getThreadMap = cachedIndexById<Thread>();
 
 export interface WorkspaceTabActions {
   readonly closeActiveTab: () => void;
@@ -76,8 +68,8 @@ export interface WorkspaceTabActions {
 interface WorkspaceTabBarProps {
   readonly pathname: string;
   readonly onNewThread: () => void;
-  readonly onVisibilityChange?: (visible: boolean) => void;
-  readonly tabActionsRef?: RefObject<WorkspaceTabActions | null>;
+  readonly onVisibilityChange: (visible: boolean) => void;
+  readonly tabActionsRef: RefObject<WorkspaceTabActions | null>;
 }
 
 export function WorkspaceTabBar({
@@ -123,10 +115,8 @@ export function WorkspaceTabBar({
 
   useEffect(() => {
     if (loading || error !== null) return;
-    const agentLabels = new Map<string, string>();
-    for (const agent of agents) agentLabels.set(agent.id, agent.name);
-    const threadLabels = new Map<string, string>();
-    for (const thread of threads) threadLabels.set(thread.id, thread.title);
+    const agentLabels = new Map(agents.map((agent) => [agent.id, agent.name]));
+    const threadLabels = new Map(threads.map((thread) => [thread.id, thread.title]));
     const agentIds = new Set(agentLabels.keys());
     const threadIds = threadTabIds(threads, agents);
 
@@ -165,7 +155,6 @@ export function WorkspaceTabBar({
   });
 
   useEffect(() => {
-    if (tabActionsRef === undefined) return;
     tabActionsRef.current = {
       closeActiveTab: () => {
         if (activeKey !== null) handleCloseTab(activeKey);
@@ -193,7 +182,7 @@ export function WorkspaceTabBar({
   });
 
   useEffect(() => {
-    onVisibilityChange?.(visible);
+    onVisibilityChange(visible);
   }, [visible, onVisibilityChange]);
 
   if (!visible) return null;

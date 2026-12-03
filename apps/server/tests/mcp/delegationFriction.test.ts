@@ -1,22 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler, type ScuttleMcpDeps } from "../../src/mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
-import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
+import { useSharedApp } from "../support/sharedApp.ts";
 
 const decodeToolResponse = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -38,39 +32,21 @@ const decodeTurns = Schema.decodeUnknownSync(
 );
 
 describe("delegation friction fixes", () => {
-  let root = "";
-  let runtime: ManagedRuntime.ManagedRuntime<Layer.Success<AppLayer>, Layer.Error<AppLayer>>;
-  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
   const advisorSettings: Array<string | undefined> = [];
-
-  beforeAll(() => {
-    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-dfx-")));
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: ":memory:",
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
+  const app = useSharedApp("scuttle-dfx-", {
+    inMemoryDb: true,
+    claudeTurn: async (input) => {
       advisorSettings.push(input.extraEnv?.CLAUDE_CODE_DISABLE_ADVISOR_TOOL);
       return { finalText: "done" };
-    });
-  });
-
-  afterAll(async () => {
-    spy.mockRestore();
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+    },
   });
 
   it("warns about the delegator's own dirty checkout only, and records issue moves", async () => {
-    const result = await runtime.runPromise(
+    const result = await app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
         const agents = yield* AgentService.AgentService;
-        const repo = makeTempGitRepo(root, "friction");
+        const repo = makeTempGitRepo(app.root(), "friction");
         // Sorts ahead of main on the same commit, so the warning must not just take the first ref.
         gitSync(repo, "branch", "aaa-same-commit");
         const project = yield* Effect.flatMap(ProjectService.ProjectService, (p) =>
@@ -180,11 +156,11 @@ describe("delegation friction fixes", () => {
   it("passes helperModels, includeUnavailable, and includeActivities through MCP decoding", async () => {
     advisorSettings.length = 0;
     const capabilityInputs: Array<Parameters<ScuttleMcpDeps["getCapabilities"]>[1]> = [];
-    const { deps, projectId, threadId } = await runtime.runPromise(
+    const { deps, projectId, threadId } = await app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
         const agents = yield* AgentService.AgentService;
-        const repo = makeTempGitRepo(root, "decoding");
+        const repo = makeTempGitRepo(app.root(), "decoding");
         const project = yield* Effect.flatMap(ProjectService.ProjectService, (p) =>
           p.create({ path: repo, name: "decoding" }),
         );
@@ -230,7 +206,7 @@ describe("delegation friction fixes", () => {
         })
       ).structuredContent,
     );
-    await runtime.runPromise(
+    await app.run(
       waitForTaskStatus(
         deps,
         { threadId, projectId, createdAt: Date.now(), lastSeenAt: Date.now() },

@@ -16,7 +16,7 @@ const SIDEBAR_HINTS_KEY = "scuttle.sidebar-layout.v1";
 
 const MAX_SIDEBAR_ROWS = 200;
 
-export interface SidebarSkeletonHints {
+interface SidebarSkeletonHints {
   readonly pinnedAgents: number;
   readonly unpinnedAgents: number;
   readonly openThreads: number;
@@ -79,17 +79,8 @@ export const readSidebarSkeletonHints = (): SidebarSkeletonHints => {
   }
 };
 
-export const writeSidebarSkeletonHints = (hints: SidebarSkeletonHints): void => {
-  if (typeof window === "undefined") return;
-  const normalized = normalizeSidebarSkeletonHints(hints);
-  try {
-    window.localStorage.setItem(SIDEBAR_HINTS_KEY, JSON.stringify(normalized));
-  } catch {
-    return;
-  }
-};
-
 export const patchSidebarSkeletonHints = (patch: Partial<SidebarSkeletonHints>): void => {
+  if (typeof window === "undefined") return;
   const current = readSidebarSkeletonHints();
   const next = normalizeSidebarSkeletonHints({ ...current, ...patch });
   if (
@@ -100,7 +91,11 @@ export const patchSidebarSkeletonHints = (patch: Partial<SidebarSkeletonHints>):
   ) {
     return;
   }
-  writeSidebarSkeletonHints(next);
+  try {
+    window.localStorage.setItem(SIDEBAR_HINTS_KEY, JSON.stringify(next));
+  } catch {
+    return;
+  }
 };
 
 export const clearStaleSkulletShapes = (): void => {

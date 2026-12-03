@@ -17,6 +17,7 @@ import {
   repoFileExists,
   repoGrep,
   type Scenario,
+  succeeds,
   TAB,
   tabCount,
   TABLIST,
@@ -111,13 +112,12 @@ const tabsCloseAffordances: Scenario = {
     const lastTab = await page.pick(TAB, { nth: beforeMenu - 1 });
     if (lastTab === null) throw new Error("No tab to right-click");
     await page.click(lastTab, "right");
-    const menuItem = await page
-      .waitFor(
+    const menuItem = await succeeds(
+      page.waitFor(
         `[...document.querySelectorAll('[role="menuitem"]')].some((el) => el.textContent.trim() === "Close tab")`,
         3_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Right-click opens tab context menu with Close tab", menuItem);
     if (menuItem) {
       await ctx.shot("context-menu");
@@ -314,10 +314,7 @@ const checkmarkConfirmations: Scenario = {
     await waitForIdle(h, id);
     await openThread(ctx, id);
     const trigger = '[aria-label^="Context window:"]';
-    const hasTrigger = await page
-      .waitForSelector(trigger, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const hasTrigger = await succeeds(page.waitForSelector(trigger, 8_000));
     check("Context window ring visible after a turn with usage", hasTrigger);
     if (hasTrigger) {
       await page.hover(trigger);
@@ -330,14 +327,13 @@ const checkmarkConfirmations: Scenario = {
       const save = await page.pick('[role="dialog"] button', { text: "Save", exact: true });
       if (save === null) throw new Error("Compact-at Save button not found");
       await page.click(save);
-      const mark = await page
-        .waitFor(
+      const mark = await succeeds(
+        page.waitFor(
           `document.querySelector('[role="dialog"] .animate-check-pop, [role="dialog"] [class*="check-pop"]') !== null || [...document.querySelectorAll(${js(`${trigger} svg`)})].some((el) => el.getAttribute("class")?.includes("opacity-100"))`,
           1_500,
           20,
-        )
-        .then(() => true)
-        .catch(() => false);
+        ),
+      );
       check("Compact-At save shows a checkmark confirmation", mark);
       await ctx.shot("compact-saved");
       await Bun.sleep(1_200);
@@ -354,14 +350,13 @@ const checkmarkConfirmations: Scenario = {
     const create = await page.pick('[role="dialog"] button', { text: "Create Bot" });
     if (create === null) throw new Error("Create Bot button not found");
     await page.click(create);
-    const created = await page
-      .waitFor(
+    const created = await succeeds(
+      page.waitFor(
         `[...document.querySelectorAll('[role="dialog"] button')].some((b) => b.textContent.includes("Created") && b.querySelector('[class*="check-pop"]'))`,
         3_000,
         20,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Create Bot button flips to checkmark + Created", created);
     await ctx.shot("agent-created");
     const agents = records(await h.apiOk("GET", "/api/agents"), "agents");
@@ -381,10 +376,7 @@ const voicePill: Scenario = {
     await waitForIdle(h, id);
     await openThread(ctx, id);
     const mic = '[aria-label="Dictate"]';
-    const hasMic = await page
-      .waitForSelector(mic, 5_000)
-      .then(() => true)
-      .catch(() => false);
+    const hasMic = await succeeds(page.waitForSelector(mic, 5_000));
     check("Dictate button rendered in composer toolbar", hasMic);
     if (!hasMic) return;
     const composerBox = await page.eval(

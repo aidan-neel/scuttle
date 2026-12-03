@@ -5,31 +5,15 @@ import {
   type SpeechStatus,
 } from "@scuttle/contracts";
 import type { SelectedMicrophone } from "@/speech/microphoneModel.ts";
-import {
-  createVoiceController,
-  isSpeechModelReady,
-  type VoiceSpeechApi,
-} from "@/speech/voiceController.ts";
+import { isSpeechModelReady } from "@/speech/voiceController.ts";
 import type { VoiceOrigin } from "@/speech/voiceModel.ts";
 import type { VoiceSession, VoiceSessionInput } from "@/speech/voiceSession.ts";
+import {
+  createTestVoiceController,
+  fakeSpeechApi,
+  READY_SPEECH_STATUS as READY,
+} from "../support/voiceFixtures.ts";
 
-const READY: Extract<SpeechStatus, { supported: true }> = {
-  supported: true,
-  state: "ready",
-  modelId: "m",
-  model: "Model",
-  size: 1,
-  supportsStreaming: false,
-  supportsBufferedStreaming: false,
-  supportsModelLinking: false,
-  supportsTranslation: false,
-  languages: ["en"],
-  supportsLanguageDetection: false,
-  acceleration: "auto",
-  benchmarkTier: "cpu",
-  modelUnloadTimeout: "min_15",
-  gpuDevices: [],
-};
 const MISSING: SpeechStatus = { ...READY, state: "missing-model" };
 const TARGET = "composer";
 
@@ -45,7 +29,7 @@ function harness(input: {
   let sessionsStarted = 0;
   let submitted = 0;
   const inserted: string[] = [];
-  const api: VoiceSpeechApi = {
+  const api = fakeSpeechApi({
     getStatus: async () => {
       current = statuses.shift() ?? current;
       return current;
@@ -55,17 +39,9 @@ function harness(input: {
       ...input.settings,
     }),
     prepare: input.prepare ?? (async () => undefined),
-    updateSettings: async () => DEFAULT_SPEECH_SETTINGS,
-    getProjectDictionary: async (projectId) => ({ projectId, words: [] }),
-    updateProjectDictionary: async (projectId, words) => ({ projectId, words }),
-  };
-  const controller = createVoiceController({
-    hasFocus: () => true,
-    setHud: () => undefined,
-    copyText: async () => undefined,
-    saveDraft: () => true,
+  });
+  const controller = createTestVoiceController({
     selectedMicrophone: () => input.microphone ?? { kind: "default", id: "default", label: null },
-    refreshMicrophones: async () => undefined,
     speechApi: async () => api,
     startSession: async (options) => {
       sessionsStarted += 1;

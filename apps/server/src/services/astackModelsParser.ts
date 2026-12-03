@@ -13,16 +13,16 @@ import { isAntigravityInstance } from "../providers/antigravityPolicy.ts";
 import { getBuiltInProviderSpec } from "../providers/catalog.ts";
 import { slugifyProviderId } from "./providerConfigHelpers.ts";
 
-export const ASTACK_SECTIONS = ["scuttle", "t3-code", "claude-code"] as const;
+const ASTACK_SECTIONS = ["scuttle", "t3-code", "claude-code"] as const;
 type AstackSection = (typeof ASTACK_SECTIONS)[number];
 
-export interface AstackModelRef {
+interface AstackModelRef {
   readonly provider: string;
   readonly model: string;
   readonly effort?: EffortLevel;
 }
 
-export interface AstackModels {
+interface AstackModels {
   readonly section: AstackSection | null;
   readonly budget?: ReasoningBudget;
   readonly sizes: Partial<Record<ModelTierSize, AstackModelRef>>;

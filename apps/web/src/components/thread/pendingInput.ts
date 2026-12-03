@@ -2,7 +2,7 @@ import type { ThreadTurn } from "@scuttle/contracts";
 import type { ApprovalId } from "@scuttle/shared/ids";
 import { findPendingQuestion, isQuestionApproval } from "./questionModel.ts";
 
-export interface PendingInput {
+interface PendingInput {
   readonly permissionId: ApprovalId | null;
   readonly questionId: ApprovalId | null;
 }

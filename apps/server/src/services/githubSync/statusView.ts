@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type { GithubSyncStatus, ProjectGithubSync } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
@@ -25,7 +26,7 @@ const asErrorCode = (raw: string | null): ErrorCode =>
 const asNotGithubReason = (raw: string | null) =>
   NOT_GITHUB_REASONS.find((reason) => reason === raw) ?? "no-remote";
 
-export const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => {
+const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => {
   if (rec.statusKind === "not-github") {
     return { kind: "not-github", reason: asNotGithubReason(rec.statusCode) };
   }
@@ -52,8 +53,10 @@ export const buildStatus = (db: Database, rec: SyncRecord): GithubSyncStatus => 
         repo: rec.repo,
         code: asErrorCode(rec.statusCode),
         detail: rec.statusDetail ?? "GitHub sync failed.",
-        ...(rec.nextAttemptAt !== null ? { retryAt: rec.nextAttemptAt } : {}),
-        ...(rec.lastSyncedAt !== null ? { lastSyncedAt: rec.lastSyncedAt } : {}),
+        ...omitUndefined({
+          retryAt: rec.nextAttemptAt ?? undefined,
+          lastSyncedAt: rec.lastSyncedAt ?? undefined,
+        }),
       };
     case "synced": {
       const counts = countLinks(db, rec.projectId, rec.repo);

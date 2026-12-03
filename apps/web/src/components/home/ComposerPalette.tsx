@@ -19,12 +19,12 @@ const SAMPLE_PALETTE_ITEMS: ReadonlyArray<PaletteItem> = [
 export interface PaletteItem {
   readonly id: string;
   readonly label: string;
-  readonly description?: string;
-  readonly hint?: string;
+  readonly description?: string | undefined;
+  readonly hint?: string | undefined;
   readonly icon?: UiIcon;
   readonly leading?: ReactNode;
   readonly drill?: boolean;
-  readonly badge?: string;
+  readonly badge?: string | undefined;
   readonly onSelect: () => void;
 }
 

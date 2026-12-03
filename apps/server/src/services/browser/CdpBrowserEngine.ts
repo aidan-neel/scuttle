@@ -30,14 +30,14 @@ export interface CdpPageHandle {
   readonly close: () => Promise<void>;
 }
 
-export interface RenderedPngResult {
+interface RenderedPngResult {
   readonly bytes: Uint8Array;
   readonly base64: string;
   readonly width: number;
   readonly height: number;
 }
 
-export interface ComputedNodeStyleResult {
+interface ComputedNodeStyleResult {
   readonly nodeId: string;
   readonly tag: string;
   readonly rect: {

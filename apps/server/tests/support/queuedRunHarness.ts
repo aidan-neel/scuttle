@@ -6,7 +6,6 @@ import type { SendTurnInput, ThreadRuntime, TurnOrigin } from "@scuttle/contract
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import { handleApiRequest } from "../../src/httpRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeAppLayer } from "../../src/server.ts";
@@ -16,15 +15,12 @@ import * as threadLocation from "../../src/services/threadLocationUpdate.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { apiRequest } from "./appRun.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
+import { waitUntil } from "./wait.ts";
 
 const CLAUDE = ProviderId.make("claude");
 const prepareLocation = threadLocation.applyPendingThreadLocation;
-
-export const waitUntil = async (fn: () => boolean, ms = 6_000) => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(10)) if (fn()) return;
-  throw new Error("Timed out waiting for condition.");
-};
 
 let cleanup: () => Promise<void> = async () => undefined;
 export const disposeQueuedRun = () => cleanup();
@@ -108,14 +104,10 @@ export const blockedRun = async () => {
           runtime.runPromise(threads.editQueuedTurn(thread.id, queuedId, { prompt })),
         sendNext: (queuedId: string) =>
           runtime.runPromise(threads.promoteQueuedTurn(thread.id, queuedId)),
-        postPromote: (queuedId: string) => {
-          const url = new URL(
-            `http://127.0.0.1/api/threads/${thread.id}/queue/${queuedId}/promote`,
-          );
-          return runtime.runPromise(
-            handleApiRequest(new Request(url.href, { method: "POST" }), url),
-          );
-        },
+        postPromote: (queuedId: string) =>
+          runtime.runPromise(
+            apiRequest("POST", `/api/threads/${thread.id}/queue/${queuedId}/promote`),
+          ),
         setRuntime: (next: ThreadRuntime) =>
           runtime.runPromise(threads.update(thread.id, { runtime: next })),
         setEnabled: (enabled: boolean) =>

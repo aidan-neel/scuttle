@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   AcpDistributionKind,
   AntigravityAuthMethod,
@@ -90,9 +91,11 @@ export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
     isBuiltIn: kind.value !== "acp-registry" && row.id === kind.value,
     ...(row.default_model ? { defaultModel: row.default_model } : {}),
     ...(effort?._tag === "Some" ? { defaultEffort: effort.value } : {}),
-    ...(row.home_path ? { homePath: row.home_path } : {}),
-    ...(row.shadow_home_path ? { shadowHomePath: row.shadow_home_path } : {}),
-    ...(env ? { env } : {}),
+    ...omitUndefined({
+      homePath: row.home_path || undefined,
+      shadowHomePath: row.shadow_home_path || undefined,
+      env,
+    }),
     ...(auth?._tag === "Some" ? { authMethod: auth.value } : {}),
     ...acpVal,
   };

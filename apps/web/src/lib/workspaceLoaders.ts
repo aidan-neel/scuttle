@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import {
   AgentDelegation,
   type AgentDetail,
@@ -38,9 +39,9 @@ export async function fetchDecodedJson<A>(
 ): Promise<A | null> {
   try {
     const base = await resolveBaseUrl();
-    const res = await fetch(`${base}${path}`, init);
-    if (!res.ok) return null;
-    const decoded = decode(await res.json());
+    const response = await fetch(`${base}${path}`, init);
+    if (!response.ok) return null;
+    const decoded = decode(await response.json());
     return decoded._tag === "Some" ? decoded.value : null;
   } catch {
     return null;
@@ -166,19 +167,15 @@ export const sendTurnWithOptimism = async (params: {
   }
 };
 
-export const settleThreadOptimistic = async (params: {
-  readonly store: WorkspaceStore;
-  readonly threadId: string;
-  readonly settled: boolean;
-  readonly pushThread: (thread: Thread) => void;
-  readonly run: () => Promise<Thread>;
-}): Promise<Thread> => {
-  const { store, threadId, settled, pushThread, run } = params;
+const pushThreadOptimistically = async (
+  store: WorkspaceStore,
+  threadId: string,
+  pushThread: (thread: Thread) => void,
+  optimistic: (previous: Thread) => Thread,
+  run: () => Promise<Thread>,
+): Promise<Thread> => {
   const previous = store.getState().threads.find((t) => t.id === threadId);
-  if (previous !== undefined) {
-    const { settledAt: _prevSettled, ...rest } = previous;
-    pushThread(settled ? { ...rest, settledAt: new Date().toISOString() } : rest);
-  }
+  if (previous !== undefined) pushThread(optimistic(previous));
   try {
     const thread = await run();
     pushThread(thread);
@@ -189,7 +186,25 @@ export const settleThreadOptimistic = async (params: {
   }
 };
 
-export const updateThreadOptimistic = async (params: {
+export const settleThreadOptimistic = (params: {
+  readonly store: WorkspaceStore;
+  readonly threadId: string;
+  readonly settled: boolean;
+  readonly pushThread: (thread: Thread) => void;
+  readonly run: () => Promise<Thread>;
+}): Promise<Thread> => {
+  const { store, threadId, settled, pushThread, run } = params;
+  return pushThreadOptimistically(
+    store,
+    threadId,
+    pushThread,
+    ({ settledAt: _previousSettledAt, ...rest }) =>
+      settled ? { ...rest, settledAt: new Date().toISOString() } : rest,
+    run,
+  );
+};
+
+export const updateThreadOptimistic = (params: {
   readonly store: WorkspaceStore;
   readonly threadId: string;
   readonly input: UpdateThreadInput;
@@ -197,34 +212,25 @@ export const updateThreadOptimistic = async (params: {
   readonly run: () => Promise<Thread>;
 }): Promise<Thread> => {
   const { store, threadId, input, pushThread, run } = params;
-  const previous = store.getState().threads.find((t) => t.id === threadId);
-  if (previous !== undefined) {
-    const { compactAtTokens: _prevCompact, ...rest } = previous;
-    const nextCompact =
-      input.compactAtTokens === null
-        ? undefined
-        : input.compactAtTokens !== undefined
-          ? input.compactAtTokens
-          : previous.compactAtTokens;
-    pushThread({
+  return pushThreadOptimistically(
+    store,
+    threadId,
+    pushThread,
+    ({ compactAtTokens, ...rest }) => ({
       ...rest,
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      ...(input.runtime !== undefined ? { runtime: input.runtime } : {}),
-      ...(input.branch !== undefined ? { branch: input.branch } : {}),
-      ...(input.modelSelection !== undefined ? { modelSelection: input.modelSelection } : {}),
-      ...(input.runtimeMode !== undefined ? { runtimeMode: input.runtimeMode } : {}),
-      ...(input.interactionMode !== undefined ? { interactionMode: input.interactionMode } : {}),
-      ...(nextCompact !== undefined ? { compactAtTokens: nextCompact } : {}),
-    });
-  }
-  try {
-    const thread = await run();
-    pushThread(thread);
-    return thread;
-  } catch (error) {
-    if (previous !== undefined) pushThread(previous);
-    throw error;
-  }
+      ...omitUndefined({
+        title: input.title,
+        runtime: input.runtime,
+        branch: input.branch,
+        modelSelection: input.modelSelection,
+        runtimeMode: input.runtimeMode,
+        interactionMode: input.interactionMode,
+        compactAtTokens:
+          input.compactAtTokens === null ? undefined : (input.compactAtTokens ?? compactAtTokens),
+      }),
+    }),
+    run,
+  );
 };
 
 export const updateProviderOptimistic = async (params: {

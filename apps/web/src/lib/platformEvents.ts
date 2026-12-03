@@ -19,7 +19,7 @@ export const emitPlatformEvents = (events: ReadonlyArray<ServerPushEvent>): void
   }
 };
 
-export const subscribePlatformEvents = (listener: Listener): (() => void) => {
+const subscribePlatformEvents = (listener: Listener): (() => void) => {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);

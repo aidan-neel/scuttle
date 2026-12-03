@@ -3,7 +3,7 @@ export interface TextDraft {
   readonly text: string;
 }
 
-export type DraftSave =
+type DraftSave =
   | { readonly kind: "unchanged" }
   | { readonly kind: "save"; readonly text: string }
   | { readonly kind: "conflict"; readonly theirs: string; readonly mine: string };
@@ -24,7 +24,7 @@ export const rebaseDraft = (draft: TextDraft, current: string): TextDraft => ({
   text: draft.text,
 });
 
-export interface DraftStore {
+interface DraftStore {
   readonly get: (id: string) => TextDraft | undefined;
   readonly set: (id: string, draft: TextDraft) => void;
   readonly delete: (id: string) => void;

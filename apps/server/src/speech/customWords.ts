@@ -1,4 +1,5 @@
 import type { SpeechCustomWords } from "@scuttle/contracts";
+import { escapeRegex } from "./fillerWords.ts";
 
 const UNSPACED_SCRIPTS = "\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}";
 const LETTER = `[[\\p{L}\\p{M}\\p{N}]--[${UNSPACED_SCRIPTS}]]`;
@@ -119,8 +120,6 @@ const bestMatch = (phrase: string, keys: ReadonlyArray<CustomWordKey>): FuzzyMat
   return best;
 };
 
-const escapePattern = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 /** Fuzzy-matches preferred terms and rewrites aliases to their preferred spelling. */
 export function makeSpeechTextCorrector(
   words: ReadonlyArray<string>,
@@ -187,7 +186,7 @@ export function makeSpeechTextCorrector(
     spellings.map(({ spelling, term }) => [spelling.toLocaleLowerCase(), term]),
   );
   const pattern = new RegExp(
-    `(?<!${WORD_CHARACTER})(?:${spellings.map(({ spelling }) => escapePattern(spelling)).join("|")})(?!${WORD_CHARACTER})`,
+    `(?<!${WORD_CHARACTER})(?:${spellings.map(({ spelling }) => escapeRegex(spelling)).join("|")})(?!${WORD_CHARACTER})`,
     "giv",
   );
   return (text: string) => {
@@ -200,10 +199,6 @@ export function makeSpeechTextCorrector(
     }
     return output + apply(text.slice(cursor));
   };
-}
-
-export function applySpeechAliases(text: string, words: SpeechCustomWords): string {
-  return makeSpeechTextCorrector([], words)(text);
 }
 
 export const speechRecognitionWords = (

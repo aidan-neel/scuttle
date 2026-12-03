@@ -25,7 +25,7 @@ const DELEGATION_COLS =
 const QUESTION_COLS =
   "id, delegation_id, agent_id, child_thread_id, parent_thread_id, parent_turn_id, kind, question, attempted, context, status, answer, error, bounce_number, created_at, answered_at";
 
-export const rebuildDelegationTablesInTx = (
+const rebuildDelegationTablesInTx = (
   db: Database,
   migrateDelegations: boolean,
   migrateQuestions: boolean,

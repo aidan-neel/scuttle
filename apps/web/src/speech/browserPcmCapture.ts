@@ -6,7 +6,7 @@ import { PCM_WORKLET_PROCESSOR, pcmWorkletUrl } from "./pcmWorklet.ts";
 export const MAX_DICTATION_MS = 5 * 60_000 - 2_000;
 const FLUSH_TIMEOUT_MS = 250;
 
-export type VoiceCaptureErrorKind = "unsupported" | "permission-denied" | "no-device" | "failed";
+type VoiceCaptureErrorKind = "unsupported" | "permission-denied" | "no-device" | "failed";
 
 export class VoiceCaptureError extends Error {
   override readonly name = "VoiceCaptureError";
@@ -22,8 +22,8 @@ export class VoiceCaptureError extends Error {
 export interface PcmCaptureOptions {
   readonly microphoneId: string;
   readonly onChunk: (pcm: Float32Array<ArrayBuffer>) => void;
-  readonly onLevel?: (level: number, elapsedMs: number) => void;
-  readonly onLimit?: () => void;
+  readonly onLevel?: ((level: number, elapsedMs: number) => void) | undefined;
+  readonly onLimit?: (() => void) | undefined;
   readonly onDisconnect?: () => void;
   readonly maxDurationMs?: number;
 }
@@ -237,8 +237,8 @@ export async function recordPcmClip(input: {
     microphoneId: input.microphoneId,
     maxDurationMs: input.maxDurationMs,
     onChunk: (pcm) => chunks.push(pcm),
-    ...(input.onLevel ? { onLevel: input.onLevel } : {}),
-    ...(input.onLimit ? { onLimit: input.onLimit } : {}),
+    onLevel: input.onLevel,
+    onLimit: input.onLimit,
   });
   return {
     stop: async () => {

@@ -19,7 +19,7 @@ import {
   workSummary,
 } from "./steerProbes.ts";
 
-export interface SteerLiveOptions {
+interface SteerLiveOptions {
   readonly model: string;
   readonly effort: string;
   readonly outDir: string;

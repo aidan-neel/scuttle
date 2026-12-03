@@ -1,6 +1,8 @@
+import { isObject } from "./guards.ts";
+
 const COPILOT_META_KEY = "github.com/copilot";
 
-export const COPILOT_CLIENT_EVENTS = [
+const COPILOT_CLIENT_EVENTS = [
   "subagent.started",
   "subagent.completed",
   "subagent.failed",
@@ -12,17 +14,14 @@ export const COPILOT_CLIENT_EVENTS = [
   "tool.execution_start",
 ] as const;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const normalizeAgentId = (agentId: string): string => agentId.trim().toLowerCase();
 
-export const isDevinAgent = (agentId: string): boolean => {
+const isDevinAgent = (agentId: string): boolean => {
   const normalized = normalizeAgentId(agentId);
   return normalized === "devin" || normalized.startsWith("devin-");
 };
 
-export const isCopilotAgent = (agentId: string): boolean => {
+const isCopilotAgent = (agentId: string): boolean => {
   const normalized = normalizeAgentId(agentId);
   return (
     normalized === "copilot" ||
@@ -48,7 +47,7 @@ export const buildClientCapabilitiesMeta = (agentId: string): Record<string, unk
   return {};
 };
 
-export interface PermissionOptionLike {
+interface PermissionOptionLike {
   readonly optionId?: string;
   readonly id?: string;
 }
@@ -63,13 +62,13 @@ export const filterPermissionOptions = <T extends PermissionOptionLike>(
 };
 
 export const extractQuirkToolTitle = (agentId: string, update: unknown): string | undefined => {
-  if (!isDevinAgent(agentId) || !isRecord(update)) return undefined;
-  const data = isRecord(update.data) ? update.data : undefined;
-  const meta = isRecord(update._meta)
+  if (!isDevinAgent(agentId) || !isObject(update)) return undefined;
+  const data = isObject(update.data) ? update.data : undefined;
+  const meta = isObject(update._meta)
     ? update._meta
-    : isRecord(update.meta)
+    : isObject(update.meta)
       ? update.meta
-      : isRecord(data?.meta)
+      : isObject(data?.meta)
         ? data.meta
         : undefined;
   const toolName = meta?.["cognition.ai/inferenceToolName"];

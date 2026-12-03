@@ -1,11 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-export const SpeechModelId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160));
-export type SpeechModelId = typeof SpeechModelId.Type;
+const SpeechModelId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160));
 
-export const SpeechLanguage = Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16));
-export type SpeechLanguage = typeof SpeechLanguage.Type;
+const SpeechLanguage = Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16));
 
 export const SpeechAcceleration = Schema.Union([
   Schema.Literal("auto"),
@@ -28,18 +26,11 @@ export type SpeechModelUnloadTimeout = typeof SpeechModelUnloadTimeout.Type;
 export const SpeechShortcutMode = Schema.Literals(["auto", "hold", "toggle"]);
 export type SpeechShortcutMode = typeof SpeechShortcutMode.Type;
 
-export const SpeechBenchmarkTier = Schema.Literals(["cpu", "accelerated"]);
-export type SpeechBenchmarkTier = typeof SpeechBenchmarkTier.Type;
+const SpeechBenchmarkTier = Schema.Literals(["cpu", "accelerated"]);
 
-export const SpeechModelState = Schema.Literals([
-  "downloadable",
-  "downloading",
-  "verifying",
-  "installed",
-]);
-export type SpeechModelState = typeof SpeechModelState.Type;
+const SpeechModelState = Schema.Literals(["downloadable", "downloading", "verifying", "installed"]);
 
-export const SpeechCustomWord = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50));
+const SpeechCustomWord = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50));
 
 export const SpeechCustomWordEntry = Schema.Struct({
   term: SpeechCustomWord,
@@ -65,7 +56,7 @@ export const SpeechGpuDevice = Schema.Struct({
 });
 export type SpeechGpuDevice = typeof SpeechGpuDevice.Type;
 
-export const SpeechBenchmarkAccuracy = Schema.Record(
+const SpeechBenchmarkAccuracy = Schema.Record(
   Schema.String,
   Schema.Struct({
     grade: Schema.String,
@@ -111,8 +102,7 @@ export const SpeechModelDownloadResponse = Schema.Struct({
 });
 export type SpeechModelDownloadResponse = typeof SpeechModelDownloadResponse.Type;
 
-export const SpeechState = Schema.Literals(["missing-model", "ready", "transcribing"]);
-export type SpeechState = typeof SpeechState.Type;
+const SpeechState = Schema.Literals(["missing-model", "ready", "transcribing"]);
 
 export const SpeechStatus = Schema.Union([
   Schema.Struct({

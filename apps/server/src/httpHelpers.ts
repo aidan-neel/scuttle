@@ -4,6 +4,32 @@ import * as Schema from "effect/Schema";
 export const jsonError = (message: string, status: number): Response =>
   Response.json({ error: message }, { status });
 
+type ErrorWithMessage = { readonly message: string };
+
+/** Builds a route module's JSON and 204 responders around its error-to-status mapping. */
+export const makeResponders = (toErrorResponse: (error: ErrorWithMessage) => Response) => ({
+  respond: <A, E extends ErrorWithMessage, R>(effect: Effect.Effect<A, E, R>, status = 200) =>
+    effect.pipe(
+      Effect.map((body) => Response.json(body, { status })),
+      Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+    ),
+  respondEmpty: <A, E extends ErrorWithMessage, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.map(() => new Response(null, { status: 204 })),
+      Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+    ),
+});
+
+export const badRequest = makeResponders((error) => jsonError(error.message, 400));
+
+export const notFound = makeResponders((error) => jsonError(error.message, 404));
+
+/** 404 when the service reports a missing entity, 400 for anything else. */
+export const notFoundOrBadRequest = (error: ErrorWithMessage): Response =>
+  jsonError(error.message, error.message.includes("was not found") ? 404 : 400);
+
+export const notFoundByMessage = makeResponders(notFoundOrBadRequest);
+
 const MAX_SCHEMA_DETAIL = 200;
 
 export const describeSchemaError = (error: { readonly message: string }): Error => {

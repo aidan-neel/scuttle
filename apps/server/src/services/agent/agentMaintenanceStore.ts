@@ -59,7 +59,7 @@ export const recoverStaleDelegations = (db: Database): RecoveredDelegations => {
   return { queued, canceled };
 };
 
-export interface AgentOwnedWork {
+interface AgentOwnedWork {
   readonly childThreadIds: ReadonlyArray<ThreadId>;
   readonly delegationIds: ReadonlyArray<AgentDelegationId>;
   readonly scheduledTaskIds: ReadonlyArray<ScheduledTaskId>;

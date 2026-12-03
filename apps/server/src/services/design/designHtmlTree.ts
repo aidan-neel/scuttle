@@ -18,7 +18,7 @@ export const RAW_TEXT_TAGS = new Set(["script", "style", "textarea", "title"]);
 export const parsePairs = (spec: string): Record<string, string> =>
   Object.fromEntries(spec.split(",").map((pair) => pair.split(":") as [string, string]));
 
-export const escapeAttr = (v: string): string =>
+const escapeAttr = (v: string): string =>
   v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 export const escapeText = (v: string): string =>
   v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

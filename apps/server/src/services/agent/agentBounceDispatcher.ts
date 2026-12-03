@@ -178,10 +178,10 @@ export const resolveDelegationModelSelection = (input: {
   readonly projectId: Project["id"];
   readonly agent: Agent | null;
   readonly role: AgentModelRole;
-  readonly explicitSelection?: ModelSelection;
-  readonly providerId?: CreateThreadDelegationInput["providerId"];
-  readonly model?: string;
-  readonly effort?: CreateThreadDelegationInput["effort"];
+  readonly explicitSelection?: ModelSelection | undefined;
+  readonly providerId?: CreateThreadDelegationInput["providerId"] | undefined;
+  readonly model?: string | undefined;
+  readonly effort?: CreateThreadDelegationInput["effort"] | undefined;
 }): ModelSelection | { readonly missingProviderId: string } => {
   if (input.explicitSelection) return input.explicitSelection;
   if (input.providerId || input.model) {

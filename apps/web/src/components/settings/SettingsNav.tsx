@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SearchField } from "./primitives.tsx";
-import { filterSettingsGroups, SETTINGS_GROUPS, type SectionId } from "./sections.ts";
+import { ALL_SECTIONS, filterSettingsGroups, type SectionId } from "./sections.ts";
 
 const ITEM =
   "relative flex h-8 items-center gap-2.5 rounded-row px-2 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
@@ -91,7 +91,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
         className="scrollbar-none relative flex gap-1 overflow-x-auto px-0.5 pb-0.5"
       >
         <HorizontalSlidingIndicator activeKey={active} className="rounded-chip bg-fg/7" />
-        {SETTINGS_GROUPS.flatMap((group) => group.sections).map((section) => {
+        {ALL_SECTIONS.map((section) => {
           const selected = section.id === active;
           return (
             <Link

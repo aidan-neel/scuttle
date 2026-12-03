@@ -1,4 +1,4 @@
-import { DEFAULT_SPEECH_MODEL_ID, SpeechBenchmark } from "@scuttle/contracts";
+import { SpeechBenchmark } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import catalog from "./catalog.json" with { type: "json" };
 
@@ -24,8 +24,6 @@ export const SPEECH_MODELS: ReadonlyArray<SpeechModel> = Schema.decodeUnknownSyn
   Schema.Array(SpeechCatalogModel),
 )(catalog.models);
 
-export { DEFAULT_SPEECH_MODEL_ID };
-
 export const getSpeechModel = (modelId: string): SpeechModel | undefined =>
   SPEECH_MODELS.find((model) => model.id === modelId);
 
@@ -42,8 +40,6 @@ export function isSpeechPlatformSupported(
   arch: string,
   libc?: "gnu" | "musl",
 ): boolean {
-  if (platform === "linux" && libc !== undefined && libc !== "gnu") {
-    return false;
-  }
+  if (platform === "linux" && libc === "musl") return false;
   return SUPPORTED_PLATFORMS.has(`${platform}-${arch}`);
 }

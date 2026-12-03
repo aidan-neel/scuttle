@@ -2,7 +2,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
-export const MORPH_HEIGHT_TRANSITION = "height 220ms cubic-bezier(0.23, 1, 0.32, 1)";
+const MORPH_HEIGHT_TRANSITION = "height 220ms cubic-bezier(0.23, 1, 0.32, 1)";
 
 const morphAllowed = () =>
   !isSoftwareRenderer() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;

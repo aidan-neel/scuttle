@@ -3,13 +3,12 @@ import {
   type SpeechSettingsPatch,
   type SpeechShortcutMode,
 } from "@scuttle/contracts";
-import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
-import { Switch } from "@/components/ui/Switch.tsx";
+import type { PickerOption } from "@/components/ui/Picker.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import type { GlobalShortcutState, VoiceSnapshot } from "@/speech/voiceSnapshot.ts";
-import { SettingsGroup, SettingsRow } from "./primitives.tsx";
+import { PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
 import { ShortcutRecorder } from "./ShortcutRecorder.tsx";
 
 const MODE_OPTIONS: ReadonlyArray<PickerOption<SpeechShortcutMode>> = [
@@ -64,63 +63,38 @@ export function VoiceShortcutGroup({
           />
         }
       />
-      <SettingsRow
+      <PickerRow
         title="Shortcut mode"
         description={MODE_HINT[settings.shortcutMode]}
-        control={
-          <Picker
-            label="Shortcut mode"
-            value={settings.shortcutMode}
-            options={MODE_OPTIONS}
-            onValueChange={(shortcutMode) => patch({ shortcutMode })}
-          />
-        }
+        value={settings.shortcutMode}
+        options={MODE_OPTIONS}
+        onValueChange={(shortcutMode) => patch({ shortcutMode })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Background shortcut"
         description={
           settings.globalHotkeyEnabled || !desktop ? hotkeyHint(globalShortcut) : undefined
         }
-        control={
-          <Switch
-            checked={desktop && settings.globalHotkeyEnabled}
-            disabled={!desktop}
-            aria-label="Background shortcut"
-            onCheckedChange={(globalHotkeyEnabled) => patch({ globalHotkeyEnabled })}
-          />
-        }
+        checked={desktop && settings.globalHotkeyEnabled}
+        disabled={!desktop}
+        onCheckedChange={(globalHotkeyEnabled) => patch({ globalHotkeyEnabled })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Floating indicator"
-        control={
-          <Switch
-            checked={desktop && settings.backgroundHudEnabled}
-            disabled={!desktop}
-            aria-label="Floating indicator"
-            onCheckedChange={(backgroundHudEnabled) => patch({ backgroundHudEnabled })}
-          />
-        }
+        checked={desktop && settings.backgroundHudEnabled}
+        disabled={!desktop}
+        onCheckedChange={(backgroundHudEnabled) => patch({ backgroundHudEnabled })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Auto-send after background dictation"
-        control={
-          <Switch
-            checked={settings.backgroundAutoSend}
-            aria-label="Auto-send after background dictation"
-            onCheckedChange={(backgroundAutoSend) => patch({ backgroundAutoSend })}
-          />
-        }
+        checked={settings.backgroundAutoSend}
+        onCheckedChange={(backgroundAutoSend) => patch({ backgroundAutoSend })}
       />
-      <SettingsRow
+      <SwitchRow
         title="Spoken skill commands"
         description={`"slash ${skillId} …" → ${skillCommand}`}
-        control={
-          <Switch
-            checked={settings.skillCommandsEnabled}
-            aria-label="Spoken skill commands"
-            onCheckedChange={(skillCommandsEnabled) => patch({ skillCommandsEnabled })}
-          />
-        }
+        checked={settings.skillCommandsEnabled}
+        onCheckedChange={(skillCommandsEnabled) => patch({ skillCommandsEnabled })}
       />
     </SettingsGroup>
   );

@@ -12,9 +12,9 @@ import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import { BranchPicker } from "./ComposerContextBar.tsx";
 import { attachableWorktrees } from "./WorktreeLocationViews.tsx";
 
-export type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
+type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
 
-export const CHECKOUT_MODES = [
+const CHECKOUT_MODES = [
   { value: "new-worktree", label: "New worktree", icon: <Icon icon={GitBranchIcon} /> },
   { value: "existing-worktree", label: "Existing worktree", icon: <Icon icon={FolderIcon} /> },
   { value: "local", label: "Local checkout", icon: <Icon icon={MonitorIcon} /> },
@@ -23,7 +23,7 @@ export const CHECKOUT_MODES = [
 export const defaultCheckoutMode = (project: Pick<Project, "isGitRepo"> | null): CheckoutMode =>
   project?.isGitRepo === true ? "new-worktree" : "local";
 
-export type CheckoutFields = Pick<CreateThreadInput, "runtime" | "branch"> &
+type CheckoutFields = Pick<CreateThreadInput, "runtime" | "branch"> &
   Partial<Pick<CreateThreadInput, "worktreePath">>;
 
 export const checkoutCreateFields = (
@@ -85,7 +85,7 @@ export function useNewThreadCheckout(project: Project | null) {
   };
 }
 
-export type NewThreadCheckoutState = ReturnType<typeof useNewThreadCheckout>;
+type NewThreadCheckoutState = ReturnType<typeof useNewThreadCheckout>;
 
 export function NewThreadCheckoutControls({
   checkout,

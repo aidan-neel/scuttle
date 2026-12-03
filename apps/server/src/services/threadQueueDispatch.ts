@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   EditQueuedTurnInput,
@@ -33,7 +34,7 @@ import { readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
-export type SteeringTurnInput = Pick<
+type SteeringTurnInput = Pick<
   SendTurnInput,
   "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
 > & { readonly origin?: TurnOrigin };
@@ -118,10 +119,12 @@ export const queueTurn = (input: {
   const queuedTurn = enqueueTurn(db, {
     threadId: input.threadId,
     prompt: turnInput.prompt,
-    ...(turnInput.attachments ? { attachments: turnInput.attachments } : {}),
-    ...(turnInput.modelSelection ? { modelSelection: turnInput.modelSelection } : {}),
-    ...(turnInput.runtimeMode ? { runtimeMode: turnInput.runtimeMode } : {}),
-    ...(turnInput.interactionMode ? { interactionMode: turnInput.interactionMode } : {}),
+    ...omitUndefined({
+      attachments: turnInput.attachments,
+      modelSelection: turnInput.modelSelection,
+      runtimeMode: turnInput.runtimeMode,
+      interactionMode: turnInput.interactionMode,
+    }),
     ...(origin === "user" ? {} : { origin }),
   });
   publishQueue(db, input.eventBus, input.threadId);
@@ -175,11 +178,13 @@ export const dispatchMidRunTurn = (input: {
 
 const queuedTurnInput = (item: QueuedTurn): SteeringTurnInput => ({
   prompt: item.prompt,
-  ...(item.attachments ? { attachments: item.attachments } : {}),
-  ...(item.modelSelection ? { modelSelection: item.modelSelection } : {}),
-  ...(item.runtimeMode ? { runtimeMode: item.runtimeMode } : {}),
-  ...(item.interactionMode ? { interactionMode: item.interactionMode } : {}),
-  ...(item.origin ? { origin: item.origin } : {}),
+  ...omitUndefined({
+    attachments: item.attachments,
+    modelSelection: item.modelSelection,
+    runtimeMode: item.runtimeMode,
+    interactionMode: item.interactionMode,
+    origin: item.origin,
+  }),
 });
 
 export const promoteQueuedTurnOnThread = (input: {

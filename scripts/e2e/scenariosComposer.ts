@@ -3,6 +3,7 @@ import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import {
   clickSidebarThread,
   COMPOSER,
+  COMPOSER_HISTORY_KEY,
   composerText,
   js,
   openThread,
@@ -10,8 +11,6 @@ import {
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
-
-const HISTORY_KEY = "scuttle.composerHistory.v1";
 
 const clearComposer = async (page: Page) => {
   await page.click(COMPOSER);
@@ -50,7 +49,7 @@ const historyCycling: Scenario = {
     const id = await createThread(h, fx, "History cycling");
     await waitForIdle(h, id);
     await openThread(ctx, id);
-    await page.eval(`localStorage.removeItem(${js(HISTORY_KEY)})`);
+    await page.eval(`localStorage.removeItem(${js(COMPOSER_HISTORY_KEY)})`);
     for (const prompt of ["alpha prompt", "bravo prompt", "charlie prompt"])
       await send(ctx, id, prompt);
 

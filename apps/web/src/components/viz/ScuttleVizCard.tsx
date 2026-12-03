@@ -23,13 +23,13 @@ import { VizSandboxFrame } from "./VizSandboxFrame.tsx";
 import { VizTable } from "./VizTable.tsx";
 import { isSameFilter, TONE_TEXT, type VizFilter, vizToMarkdown } from "./vizModel.ts";
 
-export interface VizCardState {
+interface VizCardState {
   readonly tabId: string | null;
   readonly filter: VizFilter | null;
   readonly expanded: boolean;
 }
 
-export type VizCardAction =
+type VizCardAction =
   | { readonly _tag: "SelectTab"; readonly tabId: string }
   | { readonly _tag: "SetFilter"; readonly filter: VizFilter | null }
   | { readonly _tag: "SetExpanded"; readonly expanded: boolean };

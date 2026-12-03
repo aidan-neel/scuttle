@@ -20,29 +20,6 @@ export {
 export type { DitherColor, DitherColorName, DitherPalette, Rgba } from "@/lib/dither/tokens";
 
 export {
-  BLOOM_LEVELS,
-  BLOOMS,
-  bloomFilter,
-  bloomLayerStyle,
-  bloomStyle,
-  ditherRamp,
-  FILL_VARIANTS,
-  fillStyle,
-  fillTile,
-  SERIES_COLORS,
-  seriesColor,
-} from "@/lib/dither/style";
-export type {
-  Bloom,
-  FillEdge,
-  FillStyleOptions,
-  FillTile,
-  FillVariant,
-  RampOptions,
-  RampTile,
-} from "@/lib/dither/style";
-
-export {
   readDitherCell,
   resolveColor,
   subscribeToTheme,
@@ -64,26 +41,3 @@ export type {
   DitherUniforms,
   ShaderUniformValue,
 } from "@/lib/dither/shader";
-
-export { BloomBox, BloomGroup, FillPattern } from "@/lib/dither/fill";
-export type { BloomBoxProps, BloomGroupProps, FillPatternProps, FillRamp } from "@/lib/dither/fill";
-
-export { DitherPattern, ditherMask, ditherMaskStyle, ditherPath } from "@/lib/dither/pattern";
-export type {
-  DitherMaskOptions,
-  DitherMaskStyleOptions,
-  DitherPatternProps,
-} from "@/lib/dither/pattern";
-
-export { DITHER_METHODS, ditherImage } from "@/lib/dither/diffuse";
-export type {
-  DiffuseOptions,
-  DiffusionMethod,
-  DiffusionOptions,
-  DitherMethod,
-  ImagePalette,
-  OrderedMethod,
-  OrderedOptions,
-  PaletteColor,
-  PixelBuffer,
-} from "@/lib/dither/diffuse";

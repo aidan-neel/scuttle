@@ -16,12 +16,12 @@ import {
   type VizFilter,
 } from "./vizModel.ts";
 
-export type SortDir = "asc" | "desc";
-export interface TableSort {
+type SortDir = "asc" | "desc";
+interface TableSort {
   readonly key: string;
   readonly dir: SortDir;
 }
-export interface TableControls {
+interface TableControls {
   readonly query: string;
   readonly sort: TableSort | null;
   readonly pill: string | null;
@@ -76,7 +76,7 @@ function VizTablePills({
   );
 }
 
-export const rowTag = (row: VizTableRow, key: string): VizCell | undefined =>
+const rowTag = (row: VizTableRow, key: string): VizCell | undefined =>
   row.filterTags?.[key] ?? row.cells[key];
 
 export const nextSort = (current: TableSort | null, key: string): TableSort | null => {
@@ -90,13 +90,13 @@ const compareCells = (a: VizCell | undefined, b: VizCell | undefined): number =>
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
 };
 
-export const sortRows = (rows: ReadonlyArray<VizTableRow>, sort: TableSort | null) => {
+const sortRows = (rows: ReadonlyArray<VizTableRow>, sort: TableSort | null) => {
   if (sort === null) return rows;
   const sign = sort.dir === "asc" ? 1 : -1;
   return rows.toSorted((a, b) => sign * compareCells(a.cells[sort.key], b.cells[sort.key]));
 };
 
-export const searchRows = (rows: ReadonlyArray<VizTableRow>, query: string) => {
+const searchRows = (rows: ReadonlyArray<VizTableRow>, query: string) => {
   const needle = query.trim().toLowerCase();
   if (needle === "") return rows;
   return rows.filter((row) =>

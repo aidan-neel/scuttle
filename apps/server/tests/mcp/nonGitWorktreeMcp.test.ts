@@ -1,23 +1,17 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { describeSchemaError } from "../../src/httpHelpers.ts";
 import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "../../src/mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
-import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
+import { useSharedApp } from "../support/sharedApp.ts";
 
 const decodeToolResponse = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -30,31 +24,13 @@ const decodeToolResponse = Schema.decodeUnknownSync(
 );
 
 describe("worktree MCP tools on unusual projects", () => {
-  let root = "";
-  let runtime: ManagedRuntime.ManagedRuntime<Layer.Success<AppLayer>, Layer.Error<AppLayer>>;
-  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
-
-  beforeAll(() => {
-    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-ngw-")));
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: ":memory:",
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async () => ({ finalText: "done" }));
-  });
-
-  afterAll(async () => {
-    spy.mockRestore();
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
+  const app = useSharedApp("scuttle-ngw-", {
+    inMemoryDb: true,
+    claudeTurn: async () => ({ finalText: "done" }),
   });
 
   const toolCaller = async (path: string, name: string, worktreeSetupScript?: string) => {
-    const { deps, projectId, threadId } = await runtime.runPromise(
+    const { deps, projectId, threadId } = await app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
         const agents = yield* AgentService.AgentService;
@@ -90,7 +66,7 @@ describe("worktree MCP tools on unusual projects", () => {
   };
 
   it("degrades worktree status, delegation and handoff in a non-git folder", async () => {
-    const dir = NodePath.join(root, "plain");
+    const dir = NodePath.join(app.root(), "plain");
     NodeFS.mkdirSync(dir, { recursive: true });
     NodeFS.writeFileSync(NodePath.join(dir, "notes.txt"), "plain\n");
     const call = await toolCaller(dir, "plain");
@@ -113,7 +89,7 @@ describe("worktree MCP tools on unusual projects", () => {
   }, 20_000);
 
   it("falls back to the local branch when origin is unreachable", async () => {
-    const repo = makeTempGitRepo(root, "offline");
+    const repo = makeTempGitRepo(app.root(), "offline");
     gitSync(repo, "remote", "add", "origin", "file:///nonexistent/scuttle-missing-origin.git");
     const call = await toolCaller(repo, "offline");
     const started = Date.now();
@@ -124,7 +100,7 @@ describe("worktree MCP tools on unusual projects", () => {
   }, 20_000);
 
   it("flags a failing setup script on handoff and delegation, and reads issue history back", async () => {
-    const repo = makeTempGitRepo(root, "failing-setup");
+    const repo = makeTempGitRepo(app.root(), "failing-setup");
     const call = await toolCaller(repo, "failing-setup", "echo out; echo err >&2; exit 3");
     NodeFS.writeFileSync(NodePath.join(repo, "scratch.txt"), "wip\n");
     const handoff = await call("scuttle_worktree_handoff", {});
@@ -136,7 +112,7 @@ describe("worktree MCP tools on unusual projects", () => {
       warnings: [{ code: "setup_failed", message: expect.stringContaining("exited with code 3") }],
     });
     // Simulate a mid-turn handoff: the thread's cwd catches up only at the next turn.
-    await runtime.runPromise(
+    await app.run(
       Effect.flatMap(Sqlite.SqliteDatabase, ({ db }) =>
         Effect.sync(() =>
           db.prepare("UPDATE threads SET cwd = ? WHERE id = ?").run(repo, call.threadId),

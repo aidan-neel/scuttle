@@ -12,7 +12,11 @@ export const gitSync = (cwd: string, ...args: string[]): string => {
 export const makeTempGitRepo = (
   rootDir: string,
   name: string,
-  options: { readonly withCommit?: boolean; readonly origin?: string } = {},
+  options: {
+    readonly withCommit?: boolean;
+    readonly origin?: string;
+    readonly files?: Readonly<Record<string, string>>;
+  } = {},
 ): string => {
   const repo = NodePath.join(rootDir, name);
   NodeFS.mkdirSync(repo, { recursive: true });
@@ -20,7 +24,10 @@ export const makeTempGitRepo = (
   gitSync(repo, "config", "user.email", "agent@example.com");
   gitSync(repo, "config", "user.name", "Agent");
   if (options.withCommit ?? true) {
-    NodeFS.writeFileSync(NodePath.join(repo, "README.md"), `# ${name}\n`);
+    const files = options.files ?? { "README.md": `# ${name}\n` };
+    for (const [file, content] of Object.entries(files)) {
+      NodeFS.writeFileSync(NodePath.join(repo, file), content);
+    }
     gitSync(repo, "add", ".");
     gitSync(repo, "commit", "-qm", "init");
     if (options.origin !== undefined) gitSync(repo, "remote", "add", "origin", options.origin);

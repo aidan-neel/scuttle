@@ -14,3 +14,6 @@ export class AgentServiceError extends Schema.TaggedError<AgentServiceError>()(
     return this.detail;
   }
 }
+
+export const notFound = (entity: string, id: string): AgentServiceError =>
+  new AgentServiceError({ reason: "not-found", detail: `${entity} "${id}" was not found.` });

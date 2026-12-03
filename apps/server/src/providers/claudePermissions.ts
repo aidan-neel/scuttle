@@ -1,11 +1,7 @@
-import type { ApprovalOption, UserInputQuestion } from "@scuttle/contracts";
+import { omitUndefined } from "@scuttle/shared/object";
+import type { UserInputQuestion } from "@scuttle/contracts";
+import { asString, isObject, parseQuestionOptions } from "./guards.ts";
 import type { ApprovalDecision, HarnessTurnInput } from "./types.ts";
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asString = (value: unknown): string | undefined =>
-  typeof value === "string" && value.length > 0 ? value : undefined;
 
 const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> => {
   if (!Array.isArray(raw)) return [];
@@ -15,20 +11,11 @@ const parseClaudeQuestions = (raw: unknown): ReadonlyArray<UserInputQuestion> =>
     const question = asString(entry.question);
     if (!question) continue;
     const header = asString(entry.header);
-    const options: ApprovalOption[] = (Array.isArray(entry.options) ? entry.options : []).flatMap(
-      (opt) => {
-        if (!isObject(opt)) return [];
-        const label = asString(opt.label);
-        if (!label) return [];
-        const desc = asString(opt.description);
-        return [{ id: label, label, ...(desc !== undefined ? { description: desc } : {}) }];
-      },
-    );
     questions.push({
       id: question,
-      ...(header !== undefined ? { header } : {}),
+      ...omitUndefined({ header }),
       question,
-      options,
+      options: parseQuestionOptions(entry.options),
       ...(typeof entry.multiSelect === "boolean" ? { multiSelect: entry.multiSelect } : {}),
       allowCustom: true,
     });
@@ -168,7 +155,7 @@ export const handleClaudeControlRequest = async (deps: {
         requestId,
         approvalKind: "question",
         title: firstQuestion?.header ?? "Claude has a question",
-        ...(questionDesc !== undefined ? { description: questionDesc } : {}),
+        ...omitUndefined({ description: questionDesc }),
         options: firstQuestion?.options ?? [],
         questions,
         resolve: settle,
@@ -180,8 +167,7 @@ export const handleClaudeControlRequest = async (deps: {
       requestId,
       approvalKind: "permission",
       title: toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`,
-      ...(description ? { description } : {}),
-      ...(command ? { command } : {}),
+      ...omitUndefined({ description: description || undefined, command: command || undefined }),
       options: [
         { id: "allow", label: "Allow" },
         { id: "deny", label: "Deny" },

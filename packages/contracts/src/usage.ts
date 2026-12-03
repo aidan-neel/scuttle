@@ -10,7 +10,7 @@ export type UsageProviderFilter = typeof UsageProviderFilter.Type;
 export const UsageGranularity = Schema.Literals(["hour", "day"]);
 export type UsageGranularity = typeof UsageGranularity.Type;
 
-export const UsageTotals = Schema.Struct({
+const UsageTotals = Schema.Struct({
   processedTokens: Schema.Number,
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
@@ -19,7 +19,6 @@ export const UsageTotals = Schema.Struct({
   costUsd: Schema.Number,
   cacheSavingsUsd: Schema.Number,
 });
-export type UsageTotals = typeof UsageTotals.Type;
 
 export const UsageProviderSummary = Schema.Struct({
   providerKind: ProviderKind,
@@ -48,11 +47,10 @@ export const UsageModelSummary = Schema.Struct({
 });
 export type UsageModelSummary = typeof UsageModelSummary.Type;
 
-export const UsageProviderBucket = Schema.Struct({
+const UsageProviderBucket = Schema.Struct({
   providerKind: ProviderKind,
   processedTokens: Schema.Number,
 });
-export type UsageProviderBucket = typeof UsageProviderBucket.Type;
 
 export const UsageTimePoint = Schema.Struct({
   bucket: Schema.String,

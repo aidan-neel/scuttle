@@ -28,9 +28,7 @@ export const SCRATCHPAD_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   },
 ];
 
-export const SCRATCHPAD_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
-  SCRATCHPAD_MCP_TOOLS.map((tool) => tool.name),
-);
+export const SCRATCHPAD_MCP_TOOL_NAMES = SCRATCHPAD_MCP_TOOLS.map((tool) => tool.name);
 
 export const dispatchScratchpadMcpTool = async (
   name: string,

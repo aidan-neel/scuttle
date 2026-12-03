@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type * as C from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
@@ -35,21 +36,27 @@ const latestParagraph = (text: string | undefined): string | undefined => {
   return paragraphs.filter((p) => p.length > 0).at(-1);
 };
 
-const parseSel = (
-  raw?: string,
-): { model?: string; providerId?: string; effort?: string; helperModels?: "off" } => {
+interface StoredModelSelection {
+  readonly model?: string | undefined;
+  readonly providerId?: string | undefined;
+  readonly effort?: string | undefined;
+  readonly helperModels?: "off" | undefined;
+}
+
+const stringField = (value: object, key: string): string | undefined => {
+  const field: unknown = Reflect.get(value, key);
+  return typeof field === "string" ? field : undefined;
+};
+
+const parseModelSelection = (raw?: string): StoredModelSelection => {
   try {
-    const v: unknown = raw ? JSON.parse(raw) : null;
-    if (typeof v !== "object" || v === null) return {};
-    const m = Reflect.get(v, "model"),
-      p = Reflect.get(v, "providerId"),
-      e = Reflect.get(v, "effort"),
-      h = Reflect.get(v, "helperModels");
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    if (typeof parsed !== "object" || parsed === null) return {};
     return {
-      ...(typeof m === "string" ? { model: m } : {}),
-      ...(typeof p === "string" ? { providerId: p } : {}),
-      ...(typeof e === "string" ? { effort: e } : {}),
-      ...(h === "off" ? { helperModels: "off" as const } : {}),
+      model: stringField(parsed, "model"),
+      providerId: stringField(parsed, "providerId"),
+      effort: stringField(parsed, "effort"),
+      helperModels: Reflect.get(parsed, "helperModels") === "off" ? "off" : undefined,
     };
   } catch {
     return {};
@@ -80,38 +87,77 @@ export const makeDelegationMcpHandlers = (deps: {
     return roundUsd(costs.reduce((sum, cost) => sum + cost, 0));
   };
 
-  const getTaskStatus: ScuttleMcpDeps["getTaskStatus"] = async (_ctx, input) => {
-    const aRow = findDel(db, input.delegationId, input.childThreadId);
-    const childId = aRow?.child_thread_id ?? input.childThreadId;
-    if (!childId) throw new Error("Delegation or child thread not found.");
-    const delId = aRow?.id ?? input.delegationId ?? childId;
-    const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(childId))).catch(() => null);
+  const measuredRunTelemetry = async (
+    measuredRun: C.ModelPerfRun,
+    turns: ReadonlyArray<C.ThreadTurn> | undefined,
+    workerModel: string | undefined,
+    blockedFor: (runTurn: C.ThreadTurn) => number,
+  ) => {
+    const costDetail = measuredRun.turnId ? readTurnCostDetail(db, measuredRun.turnId) : undefined;
+    const helpers = helperModelCost(costDetail, workerModel);
+    const measuredTurn = turns?.find((t) => t.id === measuredRun.turnId);
+
+    return {
+      scope: "latestRun" as const,
+      turnId: measuredRun.turnId,
+      tokensPerSecond: measuredRun.tokensPerSecond,
+      durationMs: measuredRun.durationMs,
+      ...(measuredTurn
+        ? {
+            blockedOnParentMs: blockedFor(measuredTurn),
+            ...compactionTelemetry(measuredTurn.activities, Date.now()),
+          }
+        : {}),
+      costUsd: roundUsd(measuredRun.costUsd),
+      inputTokens: measuredRun.inputTokens,
+      outputTokens: measuredRun.outputTokens,
+      cacheReadTokens: measuredRun.cacheReadTokens,
+      firstTokenMs: measuredRun.firstTokenMs,
+      runCount: turns?.length ?? 1,
+      totalCostUsd: await totalCostUsd(turns ?? [], measuredRun.costUsd),
+      ...costDetail,
+      ...helpers,
+      ...helperCostWarning(helpers?.helperCostUsd, measuredRun.costUsd),
+    };
+  };
+
+  const getTaskStatus: ScuttleMcpDeps["getTaskStatus"] = async (_session, input) => {
+    const delegation = findDel(db, input.delegationId, input.childThreadId);
+    const childThreadId = delegation?.child_thread_id ?? input.childThreadId;
+    if (!childThreadId) throw new Error("Delegation or child thread not found.");
+    const delegationId = delegation?.id ?? input.delegationId ?? childThreadId;
+
+    const detail = await run(threadSvc.getDetail(Ids.ThreadId.make(childThreadId))).catch(
+      () => null,
+    );
     const turn = detail?.turns.at(-1);
     const workerRunning = detail?.thread.status.kind === "running";
-    const r =
+    const measuredRun =
       perfSvc.isTrackingEnabledSync() && !workerRunning
         ? await run(
             perfSvc.getRunByTurnOrDelegation({
-              ...(aRow ? { delegationId: delId } : {}),
+              ...(delegation ? { delegationId } : {}),
               ...(turn ? { turnId: turn.id } : {}),
-              threadId: childId,
+              threadId: childThreadId,
             }),
           )
         : null;
-    const sel = aRow ? parseSel(aRow.model_selection_json) : detail?.thread.modelSelection;
-    const costDetail = r?.turnId ? readTurnCostDetail(db, r.turnId) : undefined;
-    const questions = aRow ? listQuestionsByDelegationId(db, aRow.id) : [];
+    const selection = delegation
+      ? parseModelSelection(delegation.model_selection_json)
+      : detail?.thread.modelSelection;
+
+    const questions = delegation ? listQuestionsByDelegationId(db, delegation.id) : [];
     // The worker's turn stays running while it blocks on a question, so the question wins.
     const question =
-      aRow?.status === "waiting_parent"
+      delegation?.status === "waiting_parent"
         ? questions.findLast((q) => q.status === "pending")
         : undefined;
     const status = question
       ? "waiting_parent"
       : workerRunning
         ? "running"
-        : (aRow?.status ?? detail?.thread.status.kind ?? "unknown");
-    const title = aRow?.title ?? detail?.thread.title;
+        : (delegation?.status ?? detail?.thread.status.kind ?? "unknown");
+    const title = delegation?.title ?? detail?.thread.title;
     const currentActivity = workerRunning
       ? turn
         ? describeWorkerActivity(
@@ -128,28 +174,35 @@ export const makeDelegationMcpHandlers = (deps: {
       ? (progress ?? null)
       : finalText
         ? finalReportTail(finalText, FULL_REPORT_LIMIT)
-        : (aRow?.result_summary ?? (turn?.error?.trim() || undefined));
+        : (delegation?.result_summary ?? (turn?.error?.trim() || undefined));
+
     const blockedFor = (runTurn: C.ThreadTurn) =>
       blockedOnParentMs(questions, {
         startedAt: runTurn.startedAt,
         endedAt: runTurn.completedAt ?? new Date().toISOString(),
       });
-    const measuredTurn = detail?.turns.find((t) => t.id === r?.turnId);
-    const helpers = helperModelCost(costDetail, sel?.model);
-    const issue = linkedIssueRef(db, aRow?.agent_id, aRow?.issue_id);
-    const budget = aRow ? describeTaskBudget(db, aRow.id, childId) : undefined;
-    const approvals = listTaskApprovals(db, childId);
+    const telemetry =
+      workerRunning && turn
+        ? describeRunningRun(turn, blockedFor(turn), Date.now())
+        : measuredRun
+          ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
+          : undefined;
+    const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
+    const budget = delegation ? describeTaskBudget(db, delegation.id, childThreadId) : undefined;
+    const approvals = listTaskApprovals(db, childThreadId);
     return {
-      delegationId: delId,
-      childThreadId: childId,
-      ...(aRow?.key ? { key: aRow.key } : {}),
+      delegationId,
+      childThreadId,
+      ...(delegation?.key ? { key: delegation.key } : {}),
       status,
       title,
-      link: formatThreadLink(aRow?.key ?? title ?? "Subagent", childId),
-      model: sel?.model,
-      providerId: sel?.providerId,
-      ...(sel?.effort ? { effort: sel.effort } : {}),
-      ...(sel?.helperModels ? { helperModels: sel.helperModels } : {}),
+      link: formatThreadLink(delegation?.key ?? title ?? "Subagent", childThreadId),
+      model: selection?.model,
+      providerId: selection?.providerId,
+      ...omitUndefined({
+        effort: selection?.effort || undefined,
+        helperModels: selection?.helperModels,
+      }),
       summary,
       ...(summary === null
         ? {
@@ -171,39 +224,12 @@ export const makeDelegationMcpHandlers = (deps: {
         : {}),
       ...(detail?.turns[0] ? { startedAt: detail.turns[0].startedAt } : {}),
       ...(turn ? { runStartedAt: turn.startedAt } : {}),
-      ...(issue ? { issue } : {}),
-      ...(budget ? { budget } : {}),
+      ...omitUndefined({ issue, budget }),
       ...(approvals.length > 0
         ? { pendingApprovals: approvals, pendingApprovalsNote: APPROVALS_NOTE }
         : {}),
-      ...threadLocation(db, childId),
-      telemetry:
-        workerRunning && turn
-          ? describeRunningRun(turn, blockedFor(turn), Date.now())
-          : r
-            ? {
-                scope: "latestRun",
-                turnId: r.turnId,
-                tokensPerSecond: r.tokensPerSecond,
-                durationMs: r.durationMs,
-                ...(measuredTurn
-                  ? {
-                      blockedOnParentMs: blockedFor(measuredTurn),
-                      ...compactionTelemetry(measuredTurn.activities, Date.now()),
-                    }
-                  : {}),
-                costUsd: roundUsd(r.costUsd),
-                inputTokens: r.inputTokens,
-                outputTokens: r.outputTokens,
-                cacheReadTokens: r.cacheReadTokens,
-                firstTokenMs: r.firstTokenMs,
-                runCount: detail?.turns.length ?? 1,
-                totalCostUsd: await totalCostUsd(detail?.turns ?? [], r.costUsd),
-                ...costDetail,
-                ...helpers,
-                ...helperCostWarning(helpers?.helperCostUsd, r.costUsd),
-              }
-            : undefined,
+      ...threadLocation(db, childThreadId),
+      telemetry,
     };
   };
 

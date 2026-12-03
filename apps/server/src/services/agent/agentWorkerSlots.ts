@@ -8,7 +8,7 @@ export interface WorkerSlot {
   readonly release: () => void;
 }
 
-export interface WorkerClaim<T> {
+interface WorkerClaim<T> {
   readonly item: T;
   readonly slot: WorkerSlot;
 }

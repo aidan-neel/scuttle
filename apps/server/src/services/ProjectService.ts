@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -58,10 +59,12 @@ const rowToProject = (row: ProjectRow): Project => ({
   defaultBranch: row.default_branch,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
-  ...(row.last_message ? { lastMessage: row.last_message } : {}),
-  ...(row.last_activity_at ? { lastActivityAt: row.last_activity_at } : {}),
-  ...(row.worktree_setup_script ? { worktreeSetupScript: row.worktree_setup_script } : {}),
-  ...(row.thread_code ? { threadCode: row.thread_code } : {}),
+  ...omitUndefined({
+    lastMessage: row.last_message || undefined,
+    lastActivityAt: row.last_activity_at || undefined,
+    worktreeSetupScript: row.worktree_setup_script || undefined,
+    threadCode: row.thread_code || undefined,
+  }),
 });
 
 export class ProjectService extends Context.Service<

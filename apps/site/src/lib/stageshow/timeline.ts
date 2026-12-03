@@ -5,7 +5,7 @@ export interface Point {
 
 export type Target = string | { readonly at: string; readonly x?: number; readonly y?: number };
 
-export type TextKey<S> = { [K in keyof S]: S[K] extends string ? K : never }[keyof S];
+type TextKey<S> = { [K in keyof S]: S[K] extends string ? K : never }[keyof S];
 
 export type Step<S> =
   | { readonly kind: "mark"; readonly beat: string }
@@ -28,9 +28,9 @@ export interface Story<S> {
 
 export const CLICK_PRESS_MS = 90;
 export const CLICK_RELEASE_MS = 110;
-export const CLICK_MS = CLICK_PRESS_MS + CLICK_RELEASE_MS;
+const CLICK_MS = CLICK_PRESS_MS + CLICK_RELEASE_MS;
 
-export const stepDuration = <S>(step: Step<S>): number => {
+const stepDuration = <S>(step: Step<S>): number => {
   switch (step.kind) {
     case "wait":
     case "move":

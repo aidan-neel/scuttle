@@ -19,6 +19,7 @@ import {
   type Scenario,
   STUB_PR_TITLE,
   stubPrRead,
+  succeeds,
   TAB,
   typeInComposer,
 } from "./scenarioKit.ts";
@@ -199,16 +200,11 @@ const inlineLinks: Scenario = {
     check("PR URL renders as compact #42 link", prText !== null && prText.includes("#42"), prText);
     if (prText !== null) {
       await page.hover(pr);
-      const popup = await page
-        .waitFor(POPUP_OPEN, 3_000)
-        .then(() => true)
-        .catch(() => false);
+      const popup = await succeeds(page.waitFor(POPUP_OPEN, 3_000));
       check("Hovering PR link opens HoverCard", popup);
       check(
         "PR HoverCard shows the PR title",
-        await bodyIncludes(page, STUB_PR_TITLE, 3_000)
-          .then(() => true)
-          .catch(() => false),
+        await succeeds(bodyIncludes(page, STUB_PR_TITLE, 3_000)),
       );
       await ctx.shot("pr-hover");
       await page.moveAway();
@@ -218,10 +214,7 @@ const inlineLinks: Scenario = {
     check("Subagent thread link renders inline", await page.exists(threadLink));
     if (await page.exists(threadLink)) {
       await page.hover(threadLink);
-      const popup = await page
-        .waitFor(POPUP_OPEN, 3_000)
-        .then(() => true)
-        .catch(() => false);
+      const popup = await succeeds(page.waitFor(POPUP_OPEN, 3_000));
       check("Hovering subagent link opens HoverCard", popup);
       await page.moveAway();
       await Bun.sleep(400);
@@ -230,34 +223,25 @@ const inlineLinks: Scenario = {
     check("Issue key renders as ?issue= link", await page.exists(issue));
     if (!(await page.exists(issue))) return;
     await page.hover(issue);
-    const issuePopup = await page
-      .waitFor(POPUP_OPEN, 3_000)
-      .then(() => true)
-      .catch(() => false);
+    const issuePopup = await succeeds(page.waitFor(POPUP_OPEN, 3_000));
     check("Hovering issue link opens HoverCard", issuePopup);
     await page.click(issue);
-    const navigated = await page
-      .waitFor(
+    const navigated = await succeeds(
+      page.waitFor(
         `location.pathname === "/issues" && new URLSearchParams(location.search).get("issue") === "QA-7"`,
         8_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check(
       "Clicking issue link navigates to /issues?issue=QA-7",
       navigated,
       await page.eval("location.href"),
     );
-    const drawer = await page
-      .waitForSelector('[aria-label="Close issue"]', 5_000)
-      .then(() => true)
-      .catch(() => false);
+    const drawer = await succeeds(page.waitForSelector('[aria-label="Close issue"]', 5_000));
     check("Issue detail drawer opens", drawer);
     check(
       "Drawer shows the issue title",
-      await bodyIncludes(page, "Linked fixture issue", 3_000)
-        .then(() => true)
-        .catch(() => false),
+      await succeeds(bodyIncludes(page, "Linked fixture issue", 3_000)),
     );
     await ctx.shot("issue-drawer");
   },
@@ -276,9 +260,7 @@ const midRunSteering: Scenario = {
     await bodyIncludes(page, "long running work");
     await typeInComposer(page, "steer via ui");
     await page.press("Enter");
-    const visible = await bodyIncludes(page, "steer via ui", 5_000)
-      .then(() => true)
-      .catch(() => false);
+    const visible = await succeeds(bodyIncludes(page, "steer via ui", 5_000));
     check("Steer message shows as a user turn immediately", visible);
     await ctx.shot("steered");
     const detail = await waitForIdle(h, id, 30_000);

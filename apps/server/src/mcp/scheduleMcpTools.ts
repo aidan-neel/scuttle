@@ -1,10 +1,5 @@
-import {
-  EffortLevel,
-  ModelSelection,
-  ProviderKind,
-  type ScheduledTask,
-  ThreadRuntime,
-} from "@scuttle/contracts";
+import { omitUndefined } from "@scuttle/shared/object";
+import { EffortLevel, ModelSelection, ProviderKind, ThreadRuntime } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -71,7 +66,7 @@ const toModelSelection = (input: typeof ModelSelectionInputSchema.Type): ModelSe
     providerId: ProviderId.make(input.providerId),
     providerKind: input.providerKind,
     model: input.model,
-    ...(input.effort !== undefined ? { effort: input.effort } : {}),
+    ...omitUndefined({ effort: input.effort }),
   });
 
 const MODEL_SELECTION_SCHEMA = {
@@ -183,7 +178,8 @@ export const SCHEDULE_MCP_TOOL_NAMES = SCHEDULE_MCP_TOOLS.map((tool) => tool.nam
 
 const assertTaskTarget = (
   guard: AntigravityGuard,
-  task: Pick<ScheduledTask, "threadId"> & {
+  task: {
+    readonly threadId?: ThreadId | undefined;
     readonly modelSelection?: ModelSelection | null | undefined;
   },
   actionLabel: string,
@@ -195,7 +191,7 @@ const assertTaskTarget = (
 export const dispatchScheduleMcpTool = async (
   name: string,
   args: Record<string, unknown>,
-  ctx: McpSessionContext,
+  session: McpSessionContext,
   service: ScheduledTaskServiceShape,
   guard: AntigravityGuard,
 ): Promise<unknown> => {
@@ -205,29 +201,27 @@ export const dispatchScheduleMcpTool = async (
       const threadId = parsed.threadId
         ? ThreadId.make(parsed.threadId)
         : parsed.useCurrentThread
-          ? ThreadId.make(ctx.threadId)
+          ? ThreadId.make(session.threadId)
           : undefined;
       const modelSelection = parsed.modelSelection && toModelSelection(parsed.modelSelection);
-      assertTaskTarget(
-        guard,
-        { ...(threadId ? { threadId } : {}), modelSelection },
-        "scheduling a task",
-      );
+      assertTaskTarget(guard, { threadId, modelSelection }, "scheduling a task");
       return await Effect.runPromise(
         service.create({
-          projectId: ProjectId.make(parsed.projectId ?? ctx.projectId),
+          projectId: ProjectId.make(parsed.projectId ?? session.projectId),
           ...(threadId ? { threadId } : {}),
           name: parsed.name,
           prompt: parsed.prompt,
-          ...(parsed.cronExpression !== undefined ? { cronExpression: parsed.cronExpression } : {}),
-          ...(parsed.runAt !== undefined ? { runAt: parsed.runAt } : {}),
-          ...(parsed.timezone !== undefined ? { timezone: parsed.timezone } : {}),
-          ...(parsed.enabled !== undefined ? { enabled: parsed.enabled } : {}),
-          ...(parsed.exactTiming !== undefined ? { exactTiming: parsed.exactTiming } : {}),
-          ...(parsed.maxIterations !== undefined ? { maxIterations: parsed.maxIterations } : {}),
-          ...(parsed.runtime !== undefined ? { runtime: parsed.runtime } : {}),
-          ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
-          ...(modelSelection !== undefined ? { modelSelection } : {}),
+          ...omitUndefined({
+            cronExpression: parsed.cronExpression,
+            runAt: parsed.runAt,
+            timezone: parsed.timezone,
+            enabled: parsed.enabled,
+            exactTiming: parsed.exactTiming,
+            maxIterations: parsed.maxIterations,
+            runtime: parsed.runtime,
+            branch: parsed.branch,
+            modelSelection,
+          }),
         }),
       );
     }
@@ -235,7 +229,7 @@ export const dispatchScheduleMcpTool = async (
       const parsed = Schema.decodeUnknownSync(ListScheduledTasksArgsSchema)(args);
       const projectId = parsed.allProjects
         ? undefined
-        : ProjectId.make(parsed.projectId ?? ctx.projectId);
+        : ProjectId.make(parsed.projectId ?? session.projectId);
       const tasks = await Effect.runPromise(service.list(projectId));
       return { projectId: projectId ?? null, tasks };
     }
@@ -256,17 +250,19 @@ export const dispatchScheduleMcpTool = async (
       );
       return await Effect.runPromise(
         service.update(taskId, {
-          ...(parsed.name !== undefined ? { name: parsed.name } : {}),
-          ...(parsed.prompt !== undefined ? { prompt: parsed.prompt } : {}),
-          ...(parsed.cronExpression !== undefined ? { cronExpression: parsed.cronExpression } : {}),
-          ...(parsed.runAt !== undefined ? { runAt: parsed.runAt } : {}),
-          ...(parsed.timezone !== undefined ? { timezone: parsed.timezone } : {}),
-          ...(parsed.enabled !== undefined ? { enabled: parsed.enabled } : {}),
-          ...(parsed.exactTiming !== undefined ? { exactTiming: parsed.exactTiming } : {}),
-          ...(parsed.maxIterations !== undefined ? { maxIterations: parsed.maxIterations } : {}),
-          ...(parsed.runtime !== undefined ? { runtime: parsed.runtime } : {}),
-          ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
-          ...(modelSelection !== undefined ? { modelSelection } : {}),
+          ...omitUndefined({
+            name: parsed.name,
+            prompt: parsed.prompt,
+            cronExpression: parsed.cronExpression,
+            runAt: parsed.runAt,
+            timezone: parsed.timezone,
+            enabled: parsed.enabled,
+            exactTiming: parsed.exactTiming,
+            maxIterations: parsed.maxIterations,
+            runtime: parsed.runtime,
+            branch: parsed.branch,
+            modelSelection,
+          }),
         }),
       );
     }

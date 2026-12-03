@@ -4,7 +4,6 @@ import {
   type ModelTierConfig,
   type ModelTierScope,
   type ModelTierSize,
-  type ModelTierSource,
   resolveEffectiveModelTiers,
 } from "@scuttle/contracts";
 import { useState } from "react";
@@ -17,7 +16,7 @@ import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
-import { ReviewPanelsGroup } from "./ReviewPanelsGroup.tsx";
+import { inheritedSourceLabel, SeatGroupRow } from "./SeatGroupRow.tsx";
 
 export type StackScopeKind = "global" | "project" | "agent";
 
@@ -37,17 +36,16 @@ const SIZE_INFO: Record<ModelTierSize, { readonly label: string; readonly descri
   design: { label: "Design", description: "UI and visual design" },
 };
 
-const sourceLabel = (
-  source: ModelTierSource,
-  currentScope: StackScopeKind,
-  projectName?: string,
-): string | null => {
-  if (source === currentScope || source === "inherit") return null;
-  if (source === "global") return "Global";
-  if (source === "astack") return "models.md";
-  if (source === "project") return projectName ?? "Project";
-  return "Bot";
-};
+const SCOPE_OPTIONS: ReadonlyArray<{ readonly kind: StackScopeKind; readonly label: string }> = [
+  { kind: "global", label: "Global" },
+  { kind: "project", label: "Project" },
+  { kind: "agent", label: "Bot" },
+];
+
+const REVIEW_GROUPS = [
+  { key: "panel", title: "Panel", description: "2+ providers" },
+  { key: "council", title: "Council", description: "3 providers · /scuttle:council" },
+] as const;
 
 export function ModelStackSection({
   initialScope = "global",
@@ -119,13 +117,8 @@ export function ModelStackSection({
     key: K,
     value: ModelTierConfig[K] | undefined,
   ) => {
-    const next: Record<string, unknown> = { ...currentLayer };
-    if (value === undefined) {
-      delete next[key];
-    } else {
-      next[key] = value;
-    }
-    persist(next as ModelTierConfig);
+    const { [key]: _previous, ...rest } = currentLayer;
+    persist(value === undefined ? rest : { ...currentLayer, [key]: value });
   };
 
   return (
@@ -140,9 +133,8 @@ export function ModelStackSection({
             activeKey={scopeKind}
             className="rounded-control bg-panel shadow-raised"
           />
-          {(["global", "project", "agent"] as const).map((kind) => {
+          {SCOPE_OPTIONS.map(({ kind, label }) => {
             const active = scopeKind === kind;
-            const label = kind === "global" ? "Global" : kind === "project" ? "Project" : "Bot";
             return (
               <button
                 key={kind}
@@ -221,7 +213,11 @@ export function ModelStackSection({
               const info = SIZE_INFO[size];
               const slot = resolved.sizes[size];
               const isExplicit = currentLayer[size] !== undefined;
-              const inheritedTag = sourceLabel(slot.source, scopeKind, effectiveProjectName);
+              const inheritedTag = inheritedSourceLabel(
+                slot.source,
+                scopeKind,
+                effectiveProjectName,
+              );
               return (
                 <div
                   key={size}
@@ -265,25 +261,27 @@ export function ModelStackSection({
             })}
           </SettingsGroup>
 
-          <ReviewPanelsGroup
+          <SettingsGroup
             key={`${scopeKind}-${activeProject?.id ?? ""}-${activeAgent?.id ?? ""}`}
-            scopeKind={scopeKind}
-            projectName={effectiveProjectName}
-            providers={providers}
-            fallbackSelection={defaultModelSelection}
-            panelSeats={resolved.panel.value ?? []}
-            panelSource={resolved.panel.source}
-            panelOverridden={currentLayer.panel !== undefined}
-            onPanelChange={(next) => patchLayer("panel", next.length > 0 ? [...next] : undefined)}
-            onPanelReset={() => patchLayer("panel", undefined)}
-            councilSeats={resolved.council.value ?? []}
-            councilSource={resolved.council.source}
-            councilOverridden={currentLayer.council !== undefined}
-            onCouncilChange={(next) =>
-              patchLayer("council", next.length > 0 ? [...next] : undefined)
-            }
-            onCouncilReset={() => patchLayer("council", undefined)}
-          />
+            title="Review panels"
+          >
+            {REVIEW_GROUPS.map((group) => (
+              <SeatGroupRow
+                key={group.key}
+                title={group.title}
+                description={group.description}
+                seats={resolved[group.key].value ?? []}
+                source={resolved[group.key].source}
+                scopeKind={scopeKind}
+                projectName={effectiveProjectName}
+                overridden={currentLayer[group.key] !== undefined}
+                providers={providers}
+                fallbackSelection={defaultModelSelection}
+                onChange={(next) => patchLayer(group.key, next.length > 0 ? [...next] : undefined)}
+                onReset={() => patchLayer(group.key, undefined)}
+              />
+            ))}
+          </SettingsGroup>
         </>
       )}
     </div>

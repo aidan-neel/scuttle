@@ -34,84 +34,95 @@ export const makeAgentCheckInOp = (deps: {
   const { db, eventBus, git, gitForge, requireAgent, sendAgentTurn } = deps;
   const inFlightCheckIns = new Set<AgentId>();
 
+  const countOpenPullRequests = Effect.fn("AgentService.countOpenPullRequests")(function* (
+    agent: Agent,
+  ) {
+    const prList = yield* gitForge
+      .listPullRequests({ projectId: agent.projectId, threadId: null })
+      .pipe(Effect.option);
+    return prList._tag === "Some" ? prList.value.items.length : 0;
+  });
+
+  const performCheckIn = Effect.fn("AgentService.performCheckIn")(function* (
+    agentId: AgentId,
+    input: TriggerCheckInInput | undefined,
+  ) {
+    const agent = yield* requireAgent(agentId);
+    const promptAgent = input?.promptAgent === true;
+    if (promptAgent) {
+      const blocked = checkAntigravityAutomationByProviderId(
+        db,
+        agent.modelSelection.providerId,
+        agent.modelSelection.providerKind,
+        "automated agent check-ins",
+      );
+      if (blocked !== null) {
+        return yield* new AgentServiceError({ reason: "rejected", detail: blocked });
+      }
+    }
+
+    const activeDelegations = listDelegations(db, agent.id, 50).filter((d) =>
+      isActiveDelegationStatus(d.status),
+    ).length;
+    const openIssues = listAgentWorkIssues(db, agent.id).filter(
+      (i) => i.state !== "done" && i.state !== "canceled",
+    ).length;
+    const repoStatus = yield* git.status(agent.projectPath, { github: [], gitlab: [] });
+    const openPrs = yield* countOpenPullRequests(agent);
+    const counts = { activeDelegations, openPrs, openIssues };
+    const latest = readAgentById(db, agent.id) ?? agent;
+    const summary = formatCheckInSummary({
+      agentName: latest.name,
+      gitSummary:
+        repoStatus.kind === "repo"
+          ? `branch ${repoStatus.branch ?? "detached"}, ${repoStatus.summary.changed} dirty file(s)`
+          : "not a git repo",
+      ...counts,
+      focus: input?.focus,
+    });
+
+    const now = new Date().toISOString();
+    const checkIn: AgentCheckIn = {
+      id: AgentCheckInId.make(crypto.randomUUID()),
+      agentId: agent.id,
+      summary,
+      ...counts,
+      createdAt: now,
+    };
+    insertCheckIn(db, checkIn);
+    updateAgentCheckInMeta(db, agent.id, {
+      lastCheckInAt: now,
+      lastSummary: summary,
+      updatedAt: now,
+    });
+
+    const refreshed = readAgentById(db, agent.id);
+    eventBus.publishSync({ kind: "agent.checkin.created", checkIn });
+    if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
+    if (promptAgent) {
+      yield* sendAgentTurn(
+        agent.id,
+        { prompt: buildCheckInPrompt(checkIn, input?.focus) },
+        { origin: "system" },
+      );
+    }
+    return checkIn;
+  });
+
   return Effect.fn("AgentService.runCheckIn")(function* (
     agentId: AgentId,
     input?: TriggerCheckInInput,
   ) {
-    if (inFlightCheckIns.has(agentId))
+    if (inFlightCheckIns.has(agentId)) {
       return yield* new AgentServiceError({
         reason: "rejected",
         detail: "A check-in is already running for this agent.",
       });
+    }
+
     inFlightCheckIns.add(agentId);
-    return yield* Effect.gen(function* () {
-      const agent = yield* requireAgent(agentId);
-      if (input?.promptAgent === true) {
-        const blocked = checkAntigravityAutomationByProviderId(
-          db,
-          agent.modelSelection.providerId,
-          agent.modelSelection.providerKind,
-          "automated agent check-ins",
-        );
-        if (blocked !== null)
-          return yield* new AgentServiceError({ reason: "rejected", detail: blocked });
-      }
-      const activeDelegations = listDelegations(db, agent.id, 50).filter((d) =>
-        isActiveDelegationStatus(d.status),
-      ).length;
-      const openIssues = listAgentWorkIssues(db, agent.id).filter(
-        (i) => i.state !== "done" && i.state !== "canceled",
-      ).length;
-      const repoStatus = yield* git.status(agent.projectPath, { github: [], gitlab: [] });
-      const prList = yield* gitForge
-        .listPullRequests({ projectId: agent.projectId, threadId: null })
-        .pipe(Effect.option);
-      const openPrs = prList._tag === "Some" ? prList.value.items.length : 0;
-      const latest = readAgentById(db, agent.id) ?? agent;
-      const summary = formatCheckInSummary({
-        agentName: latest.name,
-        gitSummary:
-          repoStatus.kind === "repo"
-            ? `branch ${repoStatus.branch ?? "detached"}, ${repoStatus.summary.changed} dirty file(s)`
-            : "not a git repo",
-        activeDelegations,
-        openPrs,
-        openIssues,
-        ...(input?.focus ? { focus: input.focus } : {}),
-      });
-      const now = new Date().toISOString();
-      const checkIn: AgentCheckIn = {
-        id: AgentCheckInId.make(crypto.randomUUID()),
-        agentId: agent.id,
-        summary,
-        activeDelegations,
-        openPrs,
-        openIssues,
-        createdAt: now,
-      };
-      insertCheckIn(db, checkIn);
-      updateAgentCheckInMeta(db, agent.id, {
-        lastCheckInAt: now,
-        lastSummary: summary,
-        updatedAt: now,
-      });
-      const refreshed = readAgentById(db, agent.id);
-      eventBus.publishSync({ kind: "agent.checkin.created", checkIn });
-      if (refreshed) eventBus.publishSync({ kind: "agent.upserted", agent: refreshed });
-      if (input?.promptAgent === true) {
-        yield* sendAgentTurn(
-          agent.id,
-          { prompt: buildCheckInPrompt(checkIn, input.focus) },
-          { origin: "system" },
-        );
-      }
-      return checkIn;
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          inFlightCheckIns.delete(agentId);
-        }),
-      ),
+    return yield* performCheckIn(agentId, input).pipe(
+      Effect.ensuring(Effect.sync(() => inFlightCheckIns.delete(agentId))),
     );
   });
 };

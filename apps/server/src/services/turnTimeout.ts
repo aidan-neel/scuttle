@@ -21,7 +21,7 @@ export class TurnTimeoutError extends Schema.TaggedError<TurnTimeoutError>()("Tu
   }
 }
 
-export interface TurnClock {
+interface TurnClock {
   readonly workedMs: number;
   readonly sampledAt: number;
 }

@@ -175,7 +175,7 @@ function PrCardBody({ pr, entry }: { readonly pr: PrRef; readonly entry: PrEntry
   );
 }
 
-export function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: ReactNode }) {
+function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: ReactNode }) {
   const entry = usePrEntry(pr.canonicalUrl);
   const snapshot = entry?.status === "ready" ? entry.snapshot : null;
   const meta = snapshot === null ? null : PR_STATE_META[prVisualState(snapshot)];
@@ -209,13 +209,13 @@ const issueIcon = (issue: AgentIssue | undefined): { icon: UiIcon; className: st
   return { icon: meta.icon, className: meta.iconClass };
 };
 
-export function IssueInlineLink({
+function IssueInlineLink({
   issueKey: refKey,
   issueId,
   label,
 }: {
   readonly issueKey: string | null;
-  readonly issueId?: string;
+  readonly issueId?: string | undefined;
   readonly label?: ReactNode;
 }) {
   const navigate = useNavigate();
@@ -291,13 +291,7 @@ export function EntityLink({
     case "thread":
       return <SubagentInlineLink threadId={entity.threadId} label={label} />;
     case "issue":
-      return (
-        <IssueInlineLink
-          issueKey={entity.key}
-          label={label}
-          {...(entity.issueId !== undefined ? { issueId: entity.issueId } : {})}
-        />
-      );
+      return <IssueInlineLink issueKey={entity.key} label={label} issueId={entity.issueId} />;
   }
 }
 

@@ -1,4 +1,4 @@
-import type { EffortLevel, InteractionMode, RuntimeMode } from "@scuttle/contracts";
+import type { EffortLevel, RuntimeMode } from "@scuttle/contracts";
 
 export const EFFORT_LABELS: Record<EffortLevel, string> = {
   low: "Low",
@@ -12,11 +12,6 @@ export const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
   auto: "Auto",
   "approval-required": "Ask",
   "full-access": "Full Access",
-};
-
-export const INTERACTION_MODE_LABELS: Record<InteractionMode, string> = {
-  default: "Build",
-  plan: "Plan",
 };
 
 export const formatRelativeAge = (iso: string | undefined, nowMs = Date.now()): string => {

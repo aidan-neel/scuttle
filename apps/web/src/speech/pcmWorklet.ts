@@ -1,7 +1,7 @@
 export const PCM_WORKLET_PROCESSOR = "scuttle-pcm-capture";
-export const PCM_WORKLET_FRAMES = 2048;
+const PCM_WORKLET_FRAMES = 2048;
 
-export const PCM_WORKLET_SOURCE = `
+const PCM_WORKLET_SOURCE = `
 class ScuttlePcmCapture extends AudioWorkletProcessor {
   constructor() {
     super();

@@ -1,58 +1,26 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
   Agent,
   AgentDelegation,
   AgentDelegationQuestion,
   AgentDetail,
   Project,
-  type ServerPushEvent,
 } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
-import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { startScuttleServer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { listDelegations } from "../../src/services/agent/agentWorkStore.ts";
+import { awaitDelegation, createProjectAgent, runApp } from "../support/appRun.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { makeWaitUntil } from "../support/wait.ts";
 
-const makeGitRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-bounce-test-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean | Promise<boolean>, timeoutMs = 4_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
-
-const deferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
+const waitUntil = makeWaitUntil(4_000);
 
 const jsonPost = (body: unknown): RequestInit => ({
   method: "POST",
@@ -85,126 +53,96 @@ const waitHttpDelegationDone = (baseUrl: string, agentId: string, delegationId: 
     return data.delegations.find((d) => d.id === delegationId)?.status === "completed";
   });
 
-const waitDelegationDone = (events: ServerPushEvent[], delegationId: string) =>
-  waitUntil(() =>
-    events.some(
-      (e) =>
-        e.kind === "agent.delegation.upserted" &&
-        e.delegation.id === delegationId &&
-        e.delegation.status === "completed",
-    ),
-  );
-
 describe("Agent delegation bounce-back", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
+  afterEach(() => mock.restore());
 
   it("injects SCUTTLE_DELEGATION_ID on turn 1, formats briefs by maxBounces, and cleans up if turn 1 fails", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-test-");
 
     const recordedInputs: HarnessTurnInput[] = [];
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         recordedInputs.push(input);
         return { finalText: "Done." };
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
-    const events: ServerPushEvent[] = [];
+    await runApp((events) =>
+      Effect.gen(function* () {
+        const { db } = yield* Sqlite.SqliteDatabase;
+        const agents = yield* AgentService.AgentService;
+        const providers = yield* ProviderService.ProviderService;
 
-    try {
-      await runtime.runPromise(
-        Effect.gen(function* () {
-          const eventBus = yield* EventBus.EventBus;
-          const unsub = eventBus.subscribe((e) => events.push(e));
-          const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
-          const agents = yield* AgentService.AgentService;
-          const providers = yield* ProviderService.ProviderService;
+        const { agent } = yield* createProjectAgent(repo, "env-repo");
 
-          const proj = yield* projects.create({ path: repo, name: "env-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
-
-          const runLocal = (title: string, maxBounces: number) =>
-            Effect.gen(function* () {
-              const del = yield* agents.delegateTask(agent.id, {
-                role: "workhorse",
-                kind: "task",
-                title,
-                brief: title,
-                runtime: "local",
-                maxBounces,
-              });
-              yield* Effect.promise(() => waitDelegationDone(events, del.id));
-              return del;
-            });
-
-          const delWithBudget = yield* runLocal("Task with bounce", 2);
-          expect(delWithBudget.bounceCount).toBe(0);
-          expect(delWithBudget.maxBounces).toBe(2);
-
-          const turn1Input = recordedInputs.find(
-            (i) => i.extraEnv?.SCUTTLE_DELEGATION_ID === delWithBudget.id,
-          );
-          expect(turn1Input).toBeDefined();
-          expect(turn1Input!.extraEnv?.SCUTTLE_AGENT_ID).toBe(agent.id);
-          expect(turn1Input!.extraEnv?.SCUTTLE_API_URL).toContain("http://");
-          expect(turn1Input!.prompt).toContain(`Delegation ID: ${delWithBudget.id}`);
-          expect(turn1Input!.prompt).toContain("## Asking Your Parent Agent");
-          expect(turn1Input!.prompt).toContain("--max-time 300");
-          expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/ask");
-          expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/questions");
-
-          const delZero = yield* runLocal("Task zero bounce", 0);
-          expect(delZero.maxBounces).toBe(0);
-
-          const zeroInput = recordedInputs.find(
-            (i) => i.extraEnv?.SCUTTLE_DELEGATION_ID === delZero.id,
-          );
-          expect(zeroInput!.prompt).not.toContain("## Asking Your Parent Agent");
-
-          yield* providers.updateConfig(ProviderId.make("claude"), { enabled: false });
-          const failedDelegate = yield* agents
-            .delegateTask(agent.id, {
-              role: "fast",
+        const runLocal = (title: string, maxBounces: number) =>
+          Effect.gen(function* () {
+            const del = yield* agents.delegateTask(agent.id, {
+              role: "workhorse",
               kind: "task",
-              title: "Disabled provider task",
-              brief: "Should clean up",
+              title,
+              brief: title,
               runtime: "local",
-            })
-            .pipe(Effect.flip);
-          expect(failedDelegate.message).toContain("disabled");
+              maxBounces,
+            });
+            yield* awaitDelegation(events, del.id);
+            return del;
+          });
 
-          const activeAfterFailure = listDelegations(db, agent.id, 20).filter(
-            (d) => d.status === "running" || d.status === "waiting_parent",
-          );
-          expect(activeAfterFailure).toHaveLength(0);
-          unsub();
-        }),
-      );
-    } finally {
-      runSpy.mockRestore();
-      await runtime.dispose();
-    }
+        const delWithBudget = yield* runLocal("Task with bounce", 2);
+        expect(delWithBudget.bounceCount).toBe(0);
+        expect(delWithBudget.maxBounces).toBe(2);
+
+        const turn1Input = recordedInputs.find(
+          (i) => i.extraEnv?.SCUTTLE_DELEGATION_ID === delWithBudget.id,
+        );
+        expect(turn1Input).toBeDefined();
+        expect(turn1Input!.extraEnv?.SCUTTLE_AGENT_ID).toBe(agent.id);
+        expect(turn1Input!.extraEnv?.SCUTTLE_API_URL).toContain("http://");
+        expect(turn1Input!.prompt).toContain(`Delegation ID: ${delWithBudget.id}`);
+        expect(turn1Input!.prompt).toContain("## Asking Your Parent Agent");
+        expect(turn1Input!.prompt).toContain("--max-time 300");
+        expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/ask");
+        expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/questions");
+
+        const delZero = yield* runLocal("Task zero bounce", 0);
+        expect(delZero.maxBounces).toBe(0);
+
+        const zeroInput = recordedInputs.find(
+          (i) => i.extraEnv?.SCUTTLE_DELEGATION_ID === delZero.id,
+        );
+        expect(zeroInput!.prompt).not.toContain("## Asking Your Parent Agent");
+
+        yield* providers.updateConfig(ProviderId.make("claude"), { enabled: false });
+        const failedDelegate = yield* agents
+          .delegateTask(agent.id, {
+            role: "fast",
+            kind: "task",
+            title: "Disabled provider task",
+            brief: "Should clean up",
+            runtime: "local",
+          })
+          .pipe(Effect.flip);
+        expect(failedDelegate.message).toContain("disabled");
+
+        const activeAfterFailure = listDelegations(db, agent.id, 20).filter(
+          (d) => d.status === "running" || d.status === "waiting_parent",
+        );
+        expect(activeAfterFailure).toHaveLength(0);
+      }),
+    );
   });
 
   it("completes HTTP /ask round-trip, rejects blank/oversized inputs with 400, enforces budget, and persists questions", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-test-");
 
     const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
     let capturedParentPrompt = "";
     let parentTurnCount = 0;
     const observedStatusesDuringAsk: string[] = [];
 
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("You are a delegated")) {
           const apiUrl = input.extraEnv!.SCUTTLE_API_URL!;
@@ -306,22 +244,20 @@ describe("Agent delegation bounce-back", () => {
       );
       expect(notFoundRes.status).toBe(404);
     } finally {
-      runSpy.mockRestore();
       await server.stop();
     }
   });
 
   it("queues behind an active user turn and serializes concurrent worker asks FIFO", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-test-");
 
-    const userTurnGate = deferred();
-    const userTurnStarted = deferred();
+    const userTurnGate = Promise.withResolvers<void>();
+    const userTurnStarted = Promise.withResolvers<void>();
     let activePrimaryCount = 0;
     let maxPrimaryConcurrency = 0;
     const parentDispatchOrder: string[] = [];
 
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("Slow user turn")) {
           activePrimaryCount += 1;
@@ -345,87 +281,76 @@ describe("Agent delegation bounce-back", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
+    await runApp((_events, runtime) =>
+      Effect.gen(function* () {
+        const { db } = yield* Sqlite.SqliteDatabase;
+        const agents = yield* AgentService.AgentService;
 
-    try {
-      await runtime.runPromise(
-        Effect.gen(function* () {
-          const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
-          const agents = yield* AgentService.AgentService;
+        const { agent } = yield* createProjectAgent(repo, "queue-repo");
 
-          const proj = yield* projects.create({ path: repo, name: "queue-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
-
-          const mkTask = (title: string) =>
-            agents.delegateTask(agent.id, {
-              role: "workhorse",
-              kind: "task",
-              title,
-              brief: title,
-              runtime: "local",
-            });
-          const [d1, d2] = yield* Effect.all([mkTask("Worker 1"), mkTask("Worker 2")]);
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              [d1.id, d2.id].every(
-                (id) =>
-                  listDelegations(db, agent.id, 10).find((d) => d.id === id)?.status ===
-                  "completed",
-              ),
+        const mkTask = (title: string) =>
+          agents.delegateTask(agent.id, {
+            role: "workhorse",
+            kind: "task",
+            title,
+            brief: title,
+            runtime: "local",
+          });
+        const [d1, d2] = yield* Effect.all([mkTask("Worker 1"), mkTask("Worker 2")]);
+        yield* Effect.promise(() =>
+          waitUntil(() =>
+            [d1.id, d2.id].every(
+              (id) =>
+                listDelegations(db, agent.id, 10).find((d) => d.id === id)?.status === "completed",
             ),
-          );
+          ),
+        );
 
-          db.prepare(
-            "UPDATE agent_delegations SET status = 'running', completed_at = NULL WHERE id IN (?, ?)",
-          ).run(d1.id, d2.id);
+        db.prepare(
+          "UPDATE agent_delegations SET status = 'running', completed_at = NULL WHERE id IN (?, ?)",
+        ).run(d1.id, d2.id);
 
-          yield* agents.sendTurn(agent.id, { prompt: "Slow user turn" });
-          yield* Effect.promise(() => userTurnStarted.promise);
+        yield* agents.sendTurn(agent.id, { prompt: "Slow user turn" });
+        yield* Effect.promise(() => userTurnStarted.promise);
 
-          const ask1Promise = runtime.runPromise(
-            agents.askParent(agent.id, d1.id, { kind: "plan_conflict", question: "Q-ONE" }),
-          );
-          yield* Effect.promise(() => Bun.sleep(15));
-          const ask2Promise = runtime.runPromise(
-            agents.askParent(agent.id, d2.id, { kind: "test_failure", question: "Q-TWO" }),
-          );
+        const ask1Promise = runtime.runPromise(
+          agents.askParent(agent.id, d1.id, { kind: "plan_conflict", question: "Q-ONE" }),
+        );
+        yield* Effect.promise(() => Bun.sleep(15));
+        const ask2Promise = runtime.runPromise(
+          agents.askParent(agent.id, d2.id, { kind: "test_failure", question: "Q-TWO" }),
+        );
 
-          yield* Effect.promise(() => Bun.sleep(25));
-          expect(parentDispatchOrder).toEqual([]);
+        yield* Effect.promise(() => Bun.sleep(25));
+        expect(parentDispatchOrder).toEqual([]);
 
-          const dupErr = yield* agents
-            .askParent(agent.id, d1.id, { question: "Dup?" })
-            .pipe(Effect.flip);
-          expect(dupErr.reason).toBe("rejected");
+        const dupErr = yield* agents
+          .askParent(agent.id, d1.id, { question: "Dup?" })
+          .pipe(Effect.flip);
+        expect(dupErr.reason).toBe("rejected");
 
-          userTurnGate.resolve();
+        userTurnGate.resolve();
 
-          const [ans1, ans2] = yield* Effect.promise(() => Promise.all([ask1Promise, ask2Promise]));
-          expect(ans1.status).toBe("answered");
-          expect(ans1.answer).toBe("Answer for Q-ONE");
-          expect(ans2.status).toBe("answered");
-          expect(ans2.answer).toBe("Answer for Q-TWO");
-          expect(parentDispatchOrder).toEqual(["Q-ONE", "Q-TWO"]);
-          expect(maxPrimaryConcurrency).toBe(1);
-        }),
-      );
-    } finally {
-      runSpy.mockRestore();
-      await runtime.dispose();
-    }
+        const [ans1, ans2] = yield* Effect.promise(() => Promise.all([ask1Promise, ask2Promise]));
+        expect(ans1.status).toBe("answered");
+        expect(ans1.answer).toBe("Answer for Q-ONE");
+        expect(ans2.status).toBe("answered");
+        expect(ans2.answer).toBe("Answer for Q-TWO");
+        expect(parentDispatchOrder).toEqual(["Q-ONE", "Q-TWO"]);
+        expect(maxPrimaryConcurrency).toBe(1);
+      }),
+    );
   });
 
   it("keeps pending question alive when HTTP client disconnects mid-wait and persists parent answer", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-bounce-test-");
 
     const server = await startScuttleServer({ port: 0, dbPath: ":memory:" });
-    const parentStarted = deferred();
-    const parentGate = deferred();
-    const childGate = deferred();
+    const parentStarted = Promise.withResolvers<void>();
+    const parentGate = Promise.withResolvers<void>();
+    const childGate = Promise.withResolvers<void>();
 
-    const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("You are a delegated")) {
           const apiUrl = input.extraEnv!.SCUTTLE_API_URL!;
@@ -490,7 +415,6 @@ describe("Agent delegation bounce-back", () => {
       childGate.resolve();
       await waitHttpDelegationDone(server.url, agent.id, delegation.id);
     } finally {
-      runSpy.mockRestore();
       await server.stop();
     }
   });

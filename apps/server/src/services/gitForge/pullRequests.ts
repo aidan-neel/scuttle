@@ -5,6 +5,7 @@ import { CLI_BINARY } from "./forgeCli.ts";
 import { type FetchFn, ForgeHttpError, forgeErrorMessage, forgeRequest } from "./forgeHttp.ts";
 import { commandFailure, type CommandRunner } from "./processRunner.ts";
 import { redactSecrets } from "./redact.ts";
+import { safeJsonParse } from "../rowDecoders.ts";
 
 export type ForgeTransport =
   | {
@@ -43,14 +44,6 @@ export const cliApiArgs = (
   return [CLI_BINARY[forge], "api", "--hostname", host, "-X", method, path, ...fields];
 };
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
 export const forgeCall = (
   transport: ForgeTransport,
   method: "GET" | "POST",
@@ -71,7 +64,7 @@ export const forgeCall = (
   const argv = cliApiArgs(transport.forge, transport.host, method, path, body);
   return transport.runner(argv, { cwd: transport.cwd, timeoutMs: 30_000 }).pipe(
     Effect.flatMap((result) => {
-      const payload = parseJson(result.stdout);
+      const payload = safeJsonParse(result.stdout);
       if (result.exitCode === 0 && payload !== null) return Effect.succeed(payload);
       const detail =
         forgeErrorMessage(payload) ??
@@ -110,7 +103,7 @@ const GitlabMergeRequest = Schema.Struct({
 
 const RepoInfo = Schema.Struct({ default_branch: Schema.String });
 
-export const githubPullToPullRequest = (pull: typeof GithubPull.Type): PullRequest => ({
+const githubPullToPullRequest = (pull: typeof GithubPull.Type): PullRequest => ({
   number: pull.number,
   title: pull.title,
   url: pull.html_url,
@@ -127,9 +120,7 @@ export const githubPullToPullRequest = (pull: typeof GithubPull.Type): PullReque
   updatedAt: pull.updated_at,
 });
 
-export const gitlabMergeRequestToPullRequest = (
-  mr: typeof GitlabMergeRequest.Type,
-): PullRequest => ({
+const gitlabMergeRequestToPullRequest = (mr: typeof GitlabMergeRequest.Type): PullRequest => ({
   number: mr.iid,
   title: mr.title,
   url: mr.web_url,
@@ -148,14 +139,14 @@ const decodeOrFail = <A>(schema: Schema.Decoder<A>, payload: unknown) =>
     ),
   );
 
-const repoPath = (forge: ForgeKind, owner: string, repo: string): string =>
+export const forgeRepoPath = (forge: ForgeKind, owner: string, repo: string): string =>
   forge === "github"
     ? `repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
     : `projects/${encodeURIComponent(`${owner}/${repo}`)}`;
 
 export const listOpenPullRequests = (transport: ForgeTransport, owner: string, repo: string) =>
   Effect.gen(function* () {
-    const base = repoPath(transport.forge, owner, repo);
+    const base = forgeRepoPath(transport.forge, owner, repo);
     if (transport.forge === "github") {
       const payload = yield* forgeCall(transport, "GET", `${base}/pulls?state=open&per_page=30`);
       const pulls = yield* decodeOrFail(Schema.Array(GithubPull), payload);
@@ -171,12 +162,12 @@ export const listOpenPullRequests = (transport: ForgeTransport, owner: string, r
   });
 
 export const fetchDefaultBranch = (transport: ForgeTransport, owner: string, repo: string) =>
-  forgeCall(transport, "GET", repoPath(transport.forge, owner, repo)).pipe(
+  forgeCall(transport, "GET", forgeRepoPath(transport.forge, owner, repo)).pipe(
     Effect.flatMap((payload) => decodeOrFail(RepoInfo, payload)),
     Effect.map((info) => info.default_branch),
   );
 
-export interface NewPullRequest {
+interface NewPullRequest {
   readonly title: string;
   readonly body: string;
   readonly head: string;
@@ -191,7 +182,7 @@ export const openPullRequest = (
   input: NewPullRequest,
 ) =>
   Effect.gen(function* () {
-    const base = repoPath(transport.forge, owner, repo);
+    const base = forgeRepoPath(transport.forge, owner, repo);
     if (transport.forge === "github") {
       const payload = yield* forgeCall(transport, "POST", `${base}/pulls`, {
         title: input.title,

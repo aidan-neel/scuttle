@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as NodeOS from "node:os";
 import type {
@@ -172,9 +173,9 @@ export const persistSettledTurn = (
     readonly thinkingText: string;
     readonly completedAt: string;
     readonly durationMs: number;
-    readonly costUsd?: number;
-    readonly usage?: TurnUsage;
-    readonly errorMessage?: string;
+    readonly costUsd?: number | undefined;
+    readonly usage?: TurnUsage | undefined;
+    readonly errorMessage?: string | undefined;
   },
 ): ThreadTurn => {
   const assistantAttachments = readAssistantAttachments(db, turn.id);
@@ -186,8 +187,7 @@ export const persistSettledTurn = (
     completedAt: outcome.completedAt,
     durationMs: outcome.durationMs,
     ...(outcome.costUsd !== undefined && outcome.costUsd > 0 ? { costUsd: outcome.costUsd } : {}),
-    ...(outcome.usage ? { usage: outcome.usage } : {}),
-    ...(outcome.errorMessage !== undefined ? { error: outcome.errorMessage } : {}),
+    ...omitUndefined({ usage: outcome.usage, error: outcome.errorMessage }),
     ...(assistantAttachments.length > 0 ? { assistantAttachments } : {}),
     ...readTurnChildren(db, turn.id),
   };
@@ -206,10 +206,10 @@ export const emitMeasuredTurnPerformance = async (input: {
   readonly turnId: TurnId;
   readonly durationMs: number;
   readonly metrics: {
-    readonly costUsd?: number;
-    readonly usage?: TurnUsage;
-    readonly perfUsage?: TurnUsage;
-    readonly firstTokenMs?: number;
+    readonly costUsd?: number | undefined;
+    readonly usage?: TurnUsage | undefined;
+    readonly perfUsage?: TurnUsage | undefined;
+    readonly firstTokenMs?: number | undefined;
   };
   readonly fallbackFirstTokenMs: number | undefined;
 }): Promise<void> => {
@@ -221,17 +221,15 @@ export const emitMeasuredTurnPerformance = async (input: {
     const run = await input.recordPerformance({
       providerId: input.thread.modelSelection.providerId,
       model: input.thread.modelSelection.model,
-      ...(input.thread.modelSelection.effort !== undefined
-        ? { effort: input.thread.modelSelection.effort }
-        : {}),
+      ...omitUndefined({ effort: input.thread.modelSelection.effort }),
       threadId: input.thread.id,
       turnId: input.turnId,
       durationMs: input.durationMs,
-      ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
+      ...omitUndefined({ firstTokenMs }),
       ...(usage !== undefined
         ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens }
         : {}),
-      ...(usage?.cacheReadTokens !== undefined ? { cacheReadTokens: usage.cacheReadTokens } : {}),
+      ...omitUndefined({ cacheReadTokens: usage?.cacheReadTokens }),
       ...(costUsd !== undefined && costUsd > 0 ? { costUsd } : {}),
     });
     if (run && !input.isClosed()) input.eventBus.publishSync({ kind: "perf.recorded", run });

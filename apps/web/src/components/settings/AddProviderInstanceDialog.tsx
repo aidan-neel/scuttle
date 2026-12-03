@@ -1,4 +1,4 @@
-import { Dialog } from "@base-ui/react/dialog";
+import { omitUndefined } from "@scuttle/shared/object";
 import { createScuttleApiClient, describeApiError } from "@scuttle/client-runtime";
 import type { AntigravityAuthMethod, ProviderKind, ProviderSnapshot } from "@scuttle/contracts";
 import { useRef, useState } from "react";
@@ -11,9 +11,12 @@ import {
   DialogSettingRow,
   DialogSettings,
   DialogShell,
+  DialogTitle,
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
+import { cn } from "@/lib/utils";
+import { parseKeyValueLines } from "./mcpServersModel.ts";
 
 const apiClient = createScuttleApiClient();
 
@@ -54,26 +57,31 @@ export const ANTIGRAVITY_AUTH_OPTIONS: ReadonlyArray<PickerOption<AntigravityAut
   { value: "oauth-business", label: "Gemini Enterprise (oauth-business)" },
 ];
 
-export const parseEnvLines = (raw: string): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const line of raw.split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq <= 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const val = trimmed.slice(eq + 1).trim();
-    if (key) out[key] = val;
-  }
-  return out;
+interface AccountDraft {
+  readonly kind: AccountProviderKind;
+  readonly name: string;
+  readonly homePath: string;
+  readonly shadowHomePath: string;
+  readonly authMethod: AntigravityAuthMethod;
+  readonly envText: string;
+}
+
+const EMPTY_ACCOUNT: AccountDraft = {
+  kind: "claude",
+  name: "",
+  homePath: "",
+  shadowHomePath: "",
+  authMethod: "oauth-personal",
+  envText: "",
 };
 
-export const formatEnvLines = (env: Readonly<Record<string, string>> | undefined): string =>
-  env
-    ? Object.entries(env)
-        .map(([k, v]) => `${k}=${v}`)
-        .join("\n")
-    : "";
+const PATH_FIELDS = [
+  { key: "homePath", label: "Home path", placeholder: "Optional (e.g. ~/.claude-work)" },
+  { key: "shadowHomePath", label: "Shadow home", placeholder: "Auto-isolated in Scuttle data dir" },
+] as const;
+
+const INPUT =
+  "h-8 w-56 rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus";
 
 interface AddProviderInstanceDialogProps {
   readonly open: boolean;
@@ -87,39 +95,34 @@ export function AddProviderInstanceDialog({
   onCreated,
 }: AddProviderInstanceDialogProps) {
   const nameRef = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState<AccountProviderKind>("claude");
-  const [name, setName] = useState("");
-  const [homePath, setHomePath] = useState("");
-  const [shadowHomePath, setShadowHomePath] = useState("");
-  const [authMethod, setAuthMethod] = useState<AntigravityAuthMethod>("oauth-personal");
-  const [envText, setEnvText] = useState("");
+  const [draft, setDraft] = useState(EMPTY_ACCOUNT);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const edit = (patch: Partial<AccountDraft>) => setDraft((current) => ({ ...current, ...patch }));
 
   const reset = () => {
-    setKind("claude");
-    setName("");
-    setHomePath("");
-    setShadowHomePath("");
-    setAuthMethod("oauth-personal");
-    setEnvText("");
+    setDraft(EMPTY_ACCOUNT);
     setSaving(false);
     setError(null);
   };
 
   const submit = async () => {
-    const trimmedName = name.trim();
+    const trimmedName = draft.name.trim();
     if (!trimmedName || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const env = parseEnvLines(envText);
+      const env = parseKeyValueLines(draft.envText, "=");
+      const homePath = draft.homePath.trim();
+      const shadowHomePath = draft.shadowHomePath.trim();
       const snapshot = await apiClient.createProviderInstance({
-        kind,
+        kind: draft.kind,
         name: trimmedName,
-        ...(homePath.trim() ? { homePath: homePath.trim() } : {}),
-        ...(shadowHomePath.trim() ? { shadowHomePath: shadowHomePath.trim() } : {}),
-        ...(kind === "antigravity" ? { authMethod } : {}),
+        ...omitUndefined({
+          homePath: homePath || undefined,
+          shadowHomePath: shadowHomePath || undefined,
+        }),
+        ...(draft.kind === "antigravity" ? { authMethod: draft.authMethod } : {}),
         ...(Object.keys(env).length > 0 ? { env } : {}),
       });
       await onCreated(snapshot);
@@ -143,18 +146,16 @@ export function AddProviderInstanceDialog({
     >
       <DialogCloseButton />
       <div className="px-5 pt-5 pb-3">
-        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
-          Add isolated account
-        </Dialog.Title>
+        <DialogTitle>Add isolated account</DialogTitle>
       </div>
 
       <DialogSettings>
         <DialogSettingRow label="Harness">
           <Picker
             label="Harness"
-            value={kind}
+            value={draft.kind}
             options={KIND_OPTIONS}
-            onValueChange={setKind}
+            onValueChange={(kind) => edit({ kind })}
             variant="field"
           />
         </DialogSettingRow>
@@ -163,24 +164,24 @@ export function AddProviderInstanceDialog({
           <input
             ref={nameRef}
             type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submit();
+            value={draft.name}
+            onChange={(event) => edit({ name: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit();
             }}
             placeholder="e.g. Claude Work"
-            className="h-8 w-56 rounded-control bg-chrome px-2.5 text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
+            className={INPUT}
           />
         </DialogSettingRow>
 
-        {kind === "antigravity" && (
+        {draft.kind === "antigravity" && (
           <>
             <DialogSettingRow label="Auth method">
               <Picker
                 label="Auth method"
-                value={authMethod}
+                value={draft.authMethod}
                 options={ANTIGRAVITY_AUTH_OPTIONS}
-                onValueChange={setAuthMethod}
+                onValueChange={(authMethod) => edit({ authMethod })}
                 variant="field"
               />
             </DialogSettingRow>
@@ -191,34 +192,25 @@ export function AddProviderInstanceDialog({
           </>
         )}
 
-        <DialogSettingRow label="Home path">
-          <input
-            type="text"
-            value={homePath}
-            onChange={(e) => setHomePath(e.target.value)}
-            placeholder="Optional (e.g. ~/.claude-work)"
-            spellCheck={false}
-            className="h-8 w-56 rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-          />
-        </DialogSettingRow>
-
-        <DialogSettingRow label="Shadow home">
-          <input
-            type="text"
-            value={shadowHomePath}
-            onChange={(e) => setShadowHomePath(e.target.value)}
-            placeholder="Auto-isolated in Scuttle data dir"
-            spellCheck={false}
-            className="h-8 w-56 rounded-control bg-chrome px-2.5 font-mono text-label text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
-          />
-        </DialogSettingRow>
+        {PATH_FIELDS.map((field) => (
+          <DialogSettingRow key={field.key} label={field.label}>
+            <input
+              type="text"
+              value={draft[field.key]}
+              onChange={(event) => edit({ [field.key]: event.target.value })}
+              placeholder={field.placeholder}
+              spellCheck={false}
+              className={cn(INPUT, "font-mono")}
+            />
+          </DialogSettingRow>
+        ))}
 
         <div className="relative flex flex-col gap-1.5 py-3 before:absolute before:top-0 before:right-1.5 before:left-0 before:h-px before:bg-dialog-line">
           <span className="text-label text-fg-muted">Environment variables (KEY=VALUE)</span>
           <textarea
             rows={3}
-            value={envText}
-            onChange={(e) => setEnvText(e.target.value)}
+            value={draft.envText}
+            onChange={(event) => edit({ envText: event.target.value })}
             placeholder={"ANTHROPIC_BASE_URL=https://...\nCUSTOM_VAR=value"}
             spellCheck={false}
             className="w-full resize-none rounded-control bg-chrome p-2.5 font-mono text-meta text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
@@ -241,7 +233,7 @@ export function AddProviderInstanceDialog({
           type="button"
           variant="primary"
           size="dialog"
-          disabled={!name.trim() || saving}
+          disabled={!draft.name.trim() || saving}
           onClick={() => void submit()}
         >
           {saving && <DotSpinner variant="working" label="Creating" />}

@@ -1,5 +1,7 @@
-import type { ProviderConfig, Thread } from "@scuttle/contracts";
-import type { HarnessTurnInput } from "../providers/types.ts";
+import type { Database } from "bun:sqlite";
+import type { ProviderConfig, Thread, ThreadAttachment } from "@scuttle/contracts";
+import type { HarnessTurnInput, ResolvedAttachment } from "../providers/types.ts";
+import { tryReadStoredAttachment } from "./AttachmentService.ts";
 import type { TurnLaunchOptions } from "./turnRunner.ts";
 
 export const buildHarnessTurnInput = (input: {
@@ -10,25 +12,62 @@ export const buildHarnessTurnInput = (input: {
   readonly extraEnv: Readonly<Record<string, string>> | undefined;
   readonly launchOptions: TurnLaunchOptions | undefined;
 }): Omit<HarnessTurnInput, "signal" | "emit"> => {
-  const { thread, launchOptions: opts } = input;
+  const { thread, launchOptions } = input;
   return {
     config: input.providerConfig,
     cwd: thread.cwd,
     prompt: input.prompt,
-    ...(opts?.freshSessionPrompt ? { freshSessionPrompt: opts.freshSessionPrompt } : {}),
-    ...(opts?.systemPromptAppend ? { systemPromptAppend: opts.systemPromptAppend } : {}),
-    ...(opts?.freshSystemPromptAppend
-      ? { freshSystemPromptAppend: opts.freshSystemPromptAppend }
-      : {}),
+    freshSessionPrompt: launchOptions?.freshSessionPrompt || undefined,
+    systemPromptAppend: launchOptions?.systemPromptAppend,
+    freshSystemPromptAppend: launchOptions?.freshSystemPromptAppend || undefined,
     model: thread.modelSelection.model,
-    ...(thread.modelSelection.effort ? { effort: thread.modelSelection.effort } : {}),
+    effort: thread.modelSelection.effort,
     runtimeMode: thread.runtimeMode,
     interactionMode: thread.interactionMode,
-    ...(input.providerSessionId ? { providerSessionId: input.providerSessionId } : {}),
-    ...(opts?.attachments ? { attachments: opts.attachments } : {}),
-    ...(opts?.resolvedAttachments ? { resolvedAttachments: opts.resolvedAttachments } : {}),
-    ...(opts?.mcpServer ? { mcpServer: opts.mcpServer } : {}),
-    ...(opts?.externalMcpServers ? { externalMcpServers: opts.externalMcpServers } : {}),
-    ...(input.extraEnv ? { extraEnv: input.extraEnv } : {}),
+    providerSessionId: input.providerSessionId,
+    resolvedAttachments: launchOptions?.resolvedAttachments,
+    mcpServer: launchOptions?.mcpServer,
+    externalMcpServers: launchOptions?.externalMcpServers,
+    extraEnv: input.extraEnv,
   };
+};
+
+interface ResolvedTurnAttachments {
+  readonly persisted: ReadonlyArray<ThreadAttachment>;
+  readonly images: ReadonlyArray<ResolvedAttachment>;
+  readonly textOnly: ReadonlyArray<ThreadAttachment>;
+}
+
+export const resolveTurnAttachments = (
+  db: Database,
+  attachments: ReadonlyArray<ThreadAttachment>,
+): ResolvedTurnAttachments => {
+  const persisted: ThreadAttachment[] = [];
+  const images: ResolvedAttachment[] = [];
+  const textOnly: ThreadAttachment[] = [];
+  for (const attachment of attachments) {
+    const stored = attachment.id !== undefined ? tryReadStoredAttachment(db, attachment.id) : null;
+    if (stored) {
+      images.push(stored);
+      persisted.push({
+        id: stored.id,
+        kind: "image",
+        name: stored.name,
+        mimeType: stored.mimeType,
+        sizeBytes: stored.bytes.byteLength,
+      });
+      continue;
+    }
+
+    const kept: ThreadAttachment =
+      attachment.id === undefined
+        ? attachment
+        : {
+            name: attachment.name,
+            ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),
+          };
+    persisted.push(kept);
+    textOnly.push(kept);
+  }
+  return { persisted, images, textOnly };
 };

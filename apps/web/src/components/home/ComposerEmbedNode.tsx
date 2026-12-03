@@ -32,10 +32,7 @@ import {
   getFileBadge,
 } from "./composerEmbeds.ts";
 
-export type SerializedComposerEmbedNode = Spread<
-  { readonly embed: ComposerEmbed },
-  SerializedLexicalNode
->;
+type SerializedComposerEmbedNode = Spread<{ readonly embed: ComposerEmbed }, SerializedLexicalNode>;
 
 export class ComposerEmbedNode extends DecoratorNode<ReactElement> {
   __embed: ComposerEmbed;

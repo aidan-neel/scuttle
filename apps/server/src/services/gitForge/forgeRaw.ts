@@ -4,6 +4,7 @@ import { authHeaders, ForgeHttpError } from "./forgeHttp.ts";
 import type { ForgeTransport } from "./pullRequests.ts";
 import { commandFailure } from "./processRunner.ts";
 import { redactSecrets } from "./redact.ts";
+import { safeJsonParse } from "../rowDecoders.ts";
 
 export interface RawForgeResponse {
   readonly status: number;
@@ -14,16 +15,7 @@ export interface RawForgeResponse {
 const MAX_BODY_BYTES = 20_000_000;
 const STATUS_LINE = /^HTTP\/[\d.]+\s+(\d{3})/;
 
-const parseJson = (text: string): unknown => {
-  if (text.trim().length === 0) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
-export const parseCliHttpOutput = (stdout: string): RawForgeResponse | null => {
+const parseCliHttpOutput = (stdout: string): RawForgeResponse | null => {
   const text = stdout.replace(/^\s+/, "");
   const match = STATUS_LINE.exec(text);
   if (match === null) return null;
@@ -36,7 +28,7 @@ export const parseCliHttpOutput = (stdout: string): RawForgeResponse | null => {
     if (colon <= 0) continue;
     headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
   }
-  return { status: Number(match[1]), headers, body: parseJson(bodyText) };
+  return { status: Number(match[1]), headers, body: safeJsonParse(bodyText) };
 };
 
 export const forgeGetRaw = (
@@ -80,7 +72,7 @@ export const forgeGetRaw = (
       response.headers.forEach((value, key) => {
         headers[key.toLowerCase()] = value;
       });
-      return { status: response.status, headers, body: parseJson(text) };
+      return { status: response.status, headers, body: safeJsonParse(text) };
     });
   }
   const argv = [

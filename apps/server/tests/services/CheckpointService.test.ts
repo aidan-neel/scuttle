@@ -7,7 +7,7 @@ import {
   buildCheckpointRef,
   CheckpointError,
   CheckpointService,
-  Live,
+  layer,
   sanitizeThreadId,
 } from "../../src/services/CheckpointService.ts";
 
@@ -47,7 +47,7 @@ const initRepo = (options?: { readonly withCommit?: boolean }): string => {
 };
 
 const runWithService = <A, E>(eff: Effect.Effect<A, E, CheckpointService>): Promise<A> =>
-  Effect.runPromise(eff.pipe(Effect.provide(Live)));
+  Effect.runPromise(eff.pipe(Effect.provide(layer)));
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -300,7 +300,7 @@ describe("CheckpointService", () => {
           cwd: unbornRepo,
           ref: "refs/scuttle/checkpoints/thread-unborn/99",
         });
-      }).pipe(Effect.provide(Live), Effect.flip),
+      }).pipe(Effect.provide(layer), Effect.flip),
     );
     expect(missingRestore).toBeInstanceOf(CheckpointError);
   });

@@ -12,7 +12,7 @@ import {
   toBase64,
 } from "./types.ts";
 
-export interface ClaudeMcpConfigFile {
+interface ClaudeMcpConfigFile {
   readonly filePath: string;
   readonly cleanup: () => void;
 }
@@ -90,40 +90,6 @@ export const buildClaudeUserContent = (
     })),
     { type: "text" as const, text: prompt },
   ];
-};
-
-export const runClaudeProbeWithEnv = async (
-  command: string,
-  args: ReadonlyArray<string>,
-  env: Record<string, string>,
-  timeoutMs = 5_000,
-): Promise<{ readonly ok: boolean; readonly stdout: string; readonly stderr: string }> => {
-  try {
-    const proc = Bun.spawn([command, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      env,
-      windowsHide: true,
-    });
-    const timer = setTimeout(() => {
-      try {
-        proc.kill("SIGKILL");
-      } catch {}
-    }, timeoutMs);
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    clearTimeout(timer);
-    return { ok: exitCode === 0, stdout: stdout.trim(), stderr: stderr.trim() };
-  } catch (error) {
-    return {
-      ok: false,
-      stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
-    };
-  }
 };
 
 export const hasClaudeAuthHints = (runtime: ResolvedProviderRuntime): boolean => {

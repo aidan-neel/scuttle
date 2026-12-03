@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { paletteIndex } from "../src/lib/dither/canvas2d.ts";
 import { parseHex } from "../src/lib/dither/color.ts";
 import { fieldTime, HORIZON, horizonTone, revealProgress } from "../src/lib/dither/horizon.ts";
-import { applyTheme, getTheme, isThemeId, THEME_IDS, THEMES } from "../src/lib/themes.ts";
+import { applyTheme, getTheme, THEME_IDS, THEMES } from "../src/lib/themes.ts";
 
 describe("themes", () => {
   test("ships the six Scuttle themes with Obsidian first", () => {
@@ -26,8 +26,7 @@ describe("themes", () => {
     expect(root.style.colorScheme).toBe("light");
   });
 
-  test("rejects ids that are not themes", () => {
-    expect(isThemeId("solarized")).toBe(false);
+  test("looks up a theme's appearance by id", () => {
     expect(getTheme("paper").appearance).toBe("light");
   });
 });

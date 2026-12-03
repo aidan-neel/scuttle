@@ -1,7 +1,8 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
-import { validateArchiveEntries } from "../providers/acpRegistry.ts";
+import { validateArchiveEntries } from "../providers/acpRegistryInstall.ts";
 import {
   type CommandRunner,
   compareSemver,
@@ -38,8 +39,10 @@ export const buildDesktopReleaseStatus = (
     canSelfUpdate: false,
     source: "github-release",
     releaseUrl: release.releaseUrl,
-    ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
-    ...(release.publishedAt ? { publishedAt: release.publishedAt } : {}),
+    ...omitUndefined({
+      releaseNotes: release.releaseNotes || undefined,
+      publishedAt: release.publishedAt || undefined,
+    }),
     message: available
       ? `Scuttle ${release.tagName} is available.`
       : `Running latest version (${currentVersion}).`,
@@ -103,8 +106,10 @@ export const buildWebUpdateStatus = async (opts: {
         currentBuildId: clientBuildId ?? serverBuildId,
         latestBuildId: serverBuildId,
         releaseUrl: release.releaseUrl,
-        ...(release.releaseNotes ? { releaseNotes: release.releaseNotes } : {}),
-        ...(release.publishedAt ? { publishedAt: release.publishedAt } : {}),
+        ...omitUndefined({
+          releaseNotes: release.releaseNotes || undefined,
+          publishedAt: release.publishedAt || undefined,
+        }),
         message: release.webAssetUrl
           ? `Web app ${release.tagName} can be installed directly.`
           : `Release ${release.tagName} is available on GitHub.`,
@@ -166,9 +171,9 @@ export const installWebBundleArchive = async (opts: {
   const extractDir = NodePath.join(stagingDir, "extract");
   NodeFS.mkdirSync(extractDir, { recursive: true });
   try {
-    const res = await fetchFn(assetUrl, { signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) throw new Error(`Web bundle download failed (HTTP ${res.status}).`);
-    const buf = new Uint8Array(await res.arrayBuffer());
+    const response = await fetchFn(assetUrl, { signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`Web bundle download failed (HTTP ${response.status}).`);
+    const buf = new Uint8Array(await response.arrayBuffer());
     if (buf.byteLength > MAX_WEB_ARCHIVE_BYTES) throw new Error("Web bundle archive too large.");
     const archivePath = NodePath.join(stagingDir, "web.archive");
     NodeFS.writeFileSync(archivePath, buf);

@@ -10,16 +10,16 @@ export interface PickerOption<Value extends string> {
   readonly value: Value;
   readonly label: string;
   readonly icon?: ReactNode;
-  readonly fontFamily?: string;
+  readonly fontFamily?: string | undefined;
 }
 
-export interface PickerAction {
+interface PickerAction {
   readonly label: string;
   readonly icon: UiIcon;
   readonly onSelect: () => void;
 }
 
-export type PickerVariant = "ghost" | "pill" | "field";
+type PickerVariant = "ghost" | "pill" | "field";
 
 export const pillTriggerClass = (className?: string, variant: PickerVariant = "pill") =>
   cn(
@@ -74,7 +74,7 @@ export function PillChevron() {
   );
 }
 
-interface PickerProps<Value extends string> {
+export interface PickerProps<Value extends string> {
   label: string;
   value: Value;
   options: ReadonlyArray<PickerOption<Value>>;

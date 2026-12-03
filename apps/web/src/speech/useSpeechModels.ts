@@ -6,7 +6,7 @@ import type { VoiceController } from "./voiceController.ts";
 
 const POLL_MS = 1_000;
 
-export type SpeechModelsState =
+type SpeechModelsState =
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly models: ReadonlyArray<SpeechModelInfo> };

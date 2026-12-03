@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 const FADE_PX = 32;
 
-export interface ScrollEdges {
+interface ScrollEdges {
   readonly up: boolean;
   readonly down: boolean;
 }

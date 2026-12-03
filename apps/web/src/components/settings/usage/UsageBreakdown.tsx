@@ -6,7 +6,7 @@ import type {
   UsageProviderSummary,
   UsageTimePoint,
 } from "@scuttle/contracts";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
@@ -111,6 +111,16 @@ function SortHeaderButton({
   readonly onToggle: (column: SortColumn) => void;
 }) {
   const active = activeColumn === column;
+  const chevron = (
+    <Icon
+      icon={ChevronDownIcon}
+      className={cn(
+        "size-[0.8125rem] shrink-0 transition-[transform,opacity] duration-150 ease-out",
+        active ? "opacity-100" : "opacity-0 group-hover:opacity-45",
+        active && direction === "asc" && "rotate-180",
+      )}
+    />
+  );
   return (
     <button
       type="button"
@@ -123,30 +133,93 @@ function SortHeaderButton({
         className,
       )}
     >
-      {align === "right" && (
-        <Icon
-          icon={ChevronDownIcon}
-          className={cn(
-            "size-[0.8125rem] shrink-0 transition-[transform,opacity] duration-150 ease-out",
-            active ? "opacity-100" : "opacity-0 group-hover:opacity-45",
-            active && direction === "asc" && "rotate-180",
-          )}
-        />
-      )}
+      {align === "right" && chevron}
       <span>{label}</span>
-      {align === "left" && (
-        <Icon
-          icon={ChevronDownIcon}
-          className={cn(
-            "size-[0.8125rem] shrink-0 transition-[transform,opacity] duration-150 ease-out",
-            active ? "opacity-100" : "opacity-0 group-hover:opacity-45",
-            active && direction === "asc" && "rotate-180",
-          )}
-        />
-      )}
+      {align === "left" && chevron}
     </button>
   );
 }
+
+const BREAKDOWN_GRID =
+  "grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-2 px-4 sm:grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.5rem_4.5rem]";
+
+function BreakdownRow({
+  rank,
+  label,
+  barPct,
+  barColor,
+  costUsd,
+  share,
+  tokens,
+}: {
+  readonly rank: number;
+  readonly label: ReactNode;
+  readonly barPct: number;
+  readonly barColor: string;
+  readonly costUsd: number;
+  readonly share: number;
+  readonly tokens: number;
+}) {
+  return (
+    <div
+      className={cn(
+        BREAKDOWN_GRID,
+        "py-2.5 transition-colors duration-(--dur-hover) hover:bg-white/[0.02]",
+      )}
+    >
+      <span className="text-meta text-fg-faint tabular-nums">{rank}</span>
+      <div className="min-w-0">
+        {label}
+        <div
+          skullet-block=""
+          className="mt-1.5 h-[2px] w-full max-w-[13.75rem] overflow-hidden rounded-full bg-white/[0.05]"
+        >
+          <div
+            style={{ width: `${barPct}%`, backgroundColor: barColor }}
+            className="h-full rounded-full opacity-80 transition-[width] duration-200 ease-out-quint"
+          />
+        </div>
+      </div>
+      <span className="hidden text-right text-label text-fg-secondary tabular-nums sm:block">
+        {formatUsd(costUsd)}
+      </span>
+      <span className="text-right text-meta text-fg-muted tabular-nums">{formatShare(share)}</span>
+      <span className="text-right text-label font-medium text-fg tabular-nums">
+        {formatTokens(tokens)}
+      </span>
+    </div>
+  );
+}
+
+function EmptyBreakdown({ children }: { readonly children: string }) {
+  return <div className="px-4 py-6 text-center text-label text-fg-muted">{children}</div>;
+}
+
+interface SortableRow {
+  readonly costUsd: number;
+  readonly processedTokens: number;
+}
+
+const compareBy =
+  <Row extends SortableRow>(
+    column: SortColumn,
+    direction: SortDirection,
+    nameOf: (row: Row) => string,
+    shareOf: (row: Row) => number,
+  ) =>
+  (a: Row, b: Row): number => {
+    const sign = direction === "asc" ? 1 : -1;
+    switch (column) {
+      case "name":
+        return nameOf(a).localeCompare(nameOf(b)) * sign;
+      case "cost":
+        return (a.costUsd - b.costUsd) * sign || b.processedTokens - a.processedTokens;
+      case "share":
+        return (shareOf(a) - shareOf(b)) * sign;
+      case "tokens":
+        return (a.processedTokens - b.processedTokens) * sign;
+    }
+  };
 
 export function UsageBreakdownCard({
   models,
@@ -165,13 +238,8 @@ export function UsageBreakdownCard({
 
   const handleTabChange = (nextTab: BreakdownTab) => {
     setTab(nextTab);
-    if (nextTab === "time") {
-      setSortColumn("name");
-      setSortDirection("desc");
-    } else {
-      setSortColumn("tokens");
-      setSortDirection("desc");
-    }
+    setSortColumn(nextTab === "time" ? "name" : "tokens");
+    setSortDirection("desc");
   };
 
   const handleSort = (column: SortColumn) => {
@@ -183,45 +251,30 @@ export function UsageBreakdownCard({
     }
   };
 
-  const dirMul = sortDirection === "asc" ? 1 : -1;
-
-  const sortedModels = models.toSorted((a, b) => {
-    switch (sortColumn) {
-      case "name":
-        return a.model.localeCompare(b.model) * dirMul;
-      case "cost":
-        return (a.costUsd - b.costUsd) * dirMul || b.processedTokens - a.processedTokens;
-      case "share":
-        return (a.share - b.share) * dirMul;
-      case "tokens":
-        return (a.processedTokens - b.processedTokens) * dirMul;
-    }
-  });
-  const maxModelTokens = Math.max(
-    1,
-    models.reduce((max, item) => Math.max(max, item.processedTokens), 0),
+  const sortedModels = models.toSorted(
+    compareBy(
+      sortColumn,
+      sortDirection,
+      (entry) => entry.model,
+      (entry) => entry.share,
+    ),
   );
+  const maxModelTokens = Math.max(1, ...models.map((item) => item.processedTokens));
 
-  const activeSeries = series.filter((s) => s.processedTokens > 0);
+  const activeSeries = series.filter((point) => point.processedTokens > 0);
   const totalSeriesTokens = Math.max(
     1,
     activeSeries.reduce((sum, item) => sum + item.processedTokens, 0),
   );
-  const maxSeriesTokens = Math.max(
-    1,
-    activeSeries.reduce((max, item) => Math.max(max, item.processedTokens), 0),
+  const maxSeriesTokens = Math.max(1, ...activeSeries.map((item) => item.processedTokens));
+  const sortedSeries = activeSeries.toSorted(
+    compareBy(
+      sortColumn,
+      sortDirection,
+      (point) => point.bucket,
+      (point) => point.processedTokens,
+    ),
   );
-  const sortedSeries = activeSeries.toSorted((a, b) => {
-    switch (sortColumn) {
-      case "name":
-        return a.bucket.localeCompare(b.bucket) * dirMul;
-      case "cost":
-        return (a.costUsd - b.costUsd) * dirMul || b.processedTokens - a.processedTokens;
-      case "share":
-      case "tokens":
-        return (a.processedTokens - b.processedTokens) * dirMul;
-    }
-  });
 
   const timeLabel = granularity === "hour" ? "Hour" : "Day";
 
@@ -265,113 +318,68 @@ export function UsageBreakdownCard({
         </div>
       }
     >
-      <div className="grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-2 bg-white/[0.02] px-4 py-2 sm:grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.5rem_4.5rem]">
+      <div className={cn(BREAKDOWN_GRID, "bg-white/[0.02] py-2")}>
         <span className="text-meta font-medium text-fg-faint">#</span>
-        <SortHeaderButton
-          label={tab === "model" ? "Model" : timeLabel}
-          column="name"
-          activeColumn={sortColumn}
-          direction={sortDirection}
-          align="left"
-          onToggle={handleSort}
-        />
-        <SortHeaderButton
-          label="Cost"
-          column="cost"
-          activeColumn={sortColumn}
-          direction={sortDirection}
-          className="hidden sm:inline-flex"
-          onToggle={handleSort}
-        />
-        <SortHeaderButton
-          label="Share"
-          column="share"
-          activeColumn={sortColumn}
-          direction={sortDirection}
-          onToggle={handleSort}
-        />
-        <SortHeaderButton
-          label="Tokens"
-          column="tokens"
-          activeColumn={sortColumn}
-          direction={sortDirection}
-          onToggle={handleSort}
-        />
+        {(
+          [
+            { column: "name", label: tab === "model" ? "Model" : timeLabel, align: "left" },
+            { column: "cost", label: "Cost", className: "hidden sm:inline-flex" },
+            { column: "share", label: "Share" },
+            { column: "tokens", label: "Tokens" },
+          ] as const
+        ).map((header) => (
+          <SortHeaderButton
+            key={header.column}
+            {...header}
+            activeColumn={sortColumn}
+            direction={sortDirection}
+            onToggle={handleSort}
+          />
+        ))}
       </div>
 
       {tab === "model" ? (
         sortedModels.length === 0 ? (
-          <div className="px-4 py-6 text-center text-label text-fg-muted">
-            No model activity in this period.
-          </div>
+          <EmptyBreakdown>No model activity in this period.</EmptyBreakdown>
         ) : (
           <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
-            {sortedModels.map((entry, idx) => {
-              const meta = PROVIDER_META[entry.providerKind];
-              const barPct = Math.max(1, (entry.processedTokens / maxModelTokens) * 100);
-              return (
-                <div
-                  key={`${entry.providerKind}:${entry.model}`}
-                  className="grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-2 px-4 py-2.5 transition-colors duration-(--dur-hover) hover:bg-white/[0.02] sm:grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.5rem_4.5rem]"
-                >
-                  <span className="text-meta text-fg-faint tabular-nums">{idx + 1}</span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        skullet-block=""
-                        className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px]"
-                      >
-                        <BrandLogo
-                          brand={entry.providerKind}
-                          className="size-[0.9375rem] shrink-0"
-                        />
-                      </span>
-                      <span title={entry.model} className="truncate font-mono text-label text-fg">
-                        {entry.model}
-                      </span>
-                    </div>
-                    <div
+            {sortedModels.map((entry, idx) => (
+              <BreakdownRow
+                key={`${entry.providerKind}:${entry.model}`}
+                rank={idx + 1}
+                label={
+                  <div className="flex items-center gap-2">
+                    <span
                       skullet-block=""
-                      className="mt-1.5 h-[2px] w-full max-w-[13.75rem] overflow-hidden rounded-full bg-white/[0.05]"
+                      className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-[3px]"
                     >
-                      <div
-                        style={{ width: `${barPct}%`, backgroundColor: meta.color }}
-                        className="h-full rounded-full opacity-80 transition-[width] duration-200 ease-out-quint"
-                      />
-                    </div>
+                      <BrandLogo brand={entry.providerKind} className="size-[0.9375rem] shrink-0" />
+                    </span>
+                    <span title={entry.model} className="truncate font-mono text-label text-fg">
+                      {entry.model}
+                    </span>
                   </div>
-                  <span className="hidden text-right text-label text-fg-secondary tabular-nums sm:block">
-                    {formatUsd(entry.costUsd)}
-                  </span>
-                  <span className="text-right text-meta text-fg-muted tabular-nums">
-                    {formatShare(entry.share)}
-                  </span>
-                  <span className="text-right text-label font-medium text-fg tabular-nums">
-                    {formatTokens(entry.processedTokens)}
-                  </span>
-                </div>
-              );
-            })}
+                }
+                barPct={Math.max(1, (entry.processedTokens / maxModelTokens) * 100)}
+                barColor={PROVIDER_META[entry.providerKind].color}
+                costUsd={entry.costUsd}
+                share={entry.share}
+                tokens={entry.processedTokens}
+              />
+            ))}
           </ScrollFadeArea>
         )
       ) : sortedSeries.length === 0 ? (
-        <div className="px-4 py-6 text-center text-label text-fg-muted">
-          No activity in this period.
-        </div>
+        <EmptyBreakdown>No activity in this period.</EmptyBreakdown>
       ) : (
         <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
           {sortedSeries.map((point, idx) => {
-            const share = point.processedTokens / totalSeriesTokens;
-            const barPct = Math.max(1, (point.processedTokens / maxSeriesTokens) * 100);
             const leadProvider = point.byProvider[0]?.providerKind;
-            const barColor = leadProvider ? PROVIDER_META[leadProvider].color : "#d97757";
             return (
-              <div
+              <BreakdownRow
                 key={point.bucket}
-                className="grid grid-cols-[1.25rem_minmax(0,1fr)_3.5rem_4.5rem] items-center gap-2 px-4 py-2.5 transition-colors duration-(--dur-hover) hover:bg-white/[0.02] sm:grid-cols-[1.25rem_minmax(0,1fr)_4.75rem_3.5rem_4.5rem]"
-              >
-                <span className="text-meta text-fg-faint tabular-nums">{idx + 1}</span>
-                <div className="min-w-0">
+                rank={idx + 1}
+                label={
                   <div className="flex items-baseline gap-2">
                     <span className="text-label font-medium text-fg tabular-nums">
                       {point.label}
@@ -380,26 +388,13 @@ export function UsageBreakdownCard({
                       {formatSessions(point.sessions)}
                     </span>
                   </div>
-                  <div
-                    skullet-block=""
-                    className="mt-1.5 h-[2px] w-full max-w-[13.75rem] overflow-hidden rounded-full bg-white/[0.05]"
-                  >
-                    <div
-                      style={{ width: `${barPct}%`, backgroundColor: barColor }}
-                      className="h-full rounded-full opacity-80 transition-[width] duration-200 ease-out-quint"
-                    />
-                  </div>
-                </div>
-                <span className="hidden text-right text-label text-fg-secondary tabular-nums sm:block">
-                  {formatUsd(point.costUsd)}
-                </span>
-                <span className="text-right text-meta text-fg-muted tabular-nums">
-                  {formatShare(share)}
-                </span>
-                <span className="text-right text-label font-medium text-fg tabular-nums">
-                  {formatTokens(point.processedTokens)}
-                </span>
-              </div>
+                }
+                barPct={Math.max(1, (point.processedTokens / maxSeriesTokens) * 100)}
+                barColor={leadProvider ? PROVIDER_META[leadProvider].color : "#d97757"}
+                costUsd={point.costUsd}
+                share={point.processedTokens / totalSeriesTokens}
+                tokens={point.processedTokens}
+              />
             );
           })}
         </ScrollFadeArea>

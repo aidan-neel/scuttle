@@ -1,8 +1,8 @@
 import type { SpeechCustomWordEntry } from "@scuttle/contracts";
 
-export const MAX_DICTIONARY_ENTRIES = 100;
-export const MAX_ALIASES = 8;
-export const MAX_TERM_LENGTH = 50;
+const MAX_DICTIONARY_ENTRIES = 100;
+const MAX_ALIASES = 8;
+const MAX_TERM_LENGTH = 50;
 
 const keyOf = (value: string): string => value.trim().normalize("NFC").toLocaleLowerCase();
 const clean = (value: string): string => value.replace(/\s+/g, " ").trim();

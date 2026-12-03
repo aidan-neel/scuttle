@@ -10,7 +10,7 @@ export function CodeBlock({
   streaming = false,
 }: {
   readonly code: string;
-  readonly lang?: string;
+  readonly lang?: string | undefined;
   readonly streaming?: boolean;
 }) {
   const [copied, setCopied] = useState(false);

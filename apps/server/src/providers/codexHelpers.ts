@@ -1,11 +1,13 @@
 import type {
-  ApprovalOption,
   EffortLevel,
   ExternalMcpServer,
   ProviderModel,
   RuntimeMode,
   UserInputQuestion,
 } from "@scuttle/contracts";
+import { ALL_EFFORT_LEVELS, tokenizeLaunchArgs } from "./catalog.ts";
+import { asString, isObject, parseQuestionOptions } from "./guards.ts";
+import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import { presentToolActivity } from "./toolLabel.ts";
 import {
   type ApprovalDecision,
@@ -16,15 +18,7 @@ import {
   toBase64,
 } from "./types.ts";
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const asString = (value: unknown): string | undefined =>
-  typeof value === "string" && value.length > 0 ? value : undefined;
-
-const VALID_EFFORTS = new Set<EffortLevel>(["low", "medium", "high", "xhigh", "max"]);
-const toEffort = (v: unknown): EffortLevel | undefined =>
-  typeof v === "string" && VALID_EFFORTS.has(v as EffortLevel) ? (v as EffortLevel) : undefined;
+const toEffort = (value: unknown) => ALL_EFFORT_LEVELS.find((level) => level === value);
 
 export const parseCodexModels = (raw: unknown): ReadonlyArray<ProviderModel> => {
   if (!isObject(raw)) return [];
@@ -54,6 +48,19 @@ export const parseCodexModels = (raw: unknown): ReadonlyArray<ProviderModel> => 
   return models;
 };
 
+export const CODEX_INITIALIZE_PARAMS = {
+  clientInfo: { name: "Scuttle", title: "Scuttle", version: "0.1.0" },
+  capabilities: { experimentalApi: true },
+};
+
+export const codexAppServerArgs = (runtime: ResolvedProviderRuntime, launchArgs: string) => [
+  "app-server",
+  "-c",
+  "thread_unload_delay_secs=0",
+  ...runtime.extraLaunchArgs,
+  ...tokenizeLaunchArgs(launchArgs),
+];
+
 export const mapApprovalPolicy = (mode: RuntimeMode): string =>
   mode === "full-access" ? "never" : mode === "auto" ? "on-request" : "untrusted";
 
@@ -81,39 +88,6 @@ export const describeCodexItem = (item: Record<string, unknown>) => {
     return presentToolActivity("web_search", { query: asString(item.query) });
   }
   return presentToolActivity(itemType, item);
-};
-
-export const runCodexProbeWithEnv = async (
-  command: string,
-  args: ReadonlyArray<string>,
-  env: Record<string, string>,
-) => {
-  try {
-    const proc = Bun.spawn([command, ...args], {
-      stdout: "pipe",
-      stderr: "pipe",
-      env,
-      windowsHide: true,
-    });
-    const timer = setTimeout(() => {
-      try {
-        proc.kill("SIGKILL");
-      } catch {}
-    }, 5_000);
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    clearTimeout(timer);
-    return { ok: exitCode === 0, stdout: stdout.trim(), stderr: stderr.trim() };
-  } catch (error) {
-    return {
-      ok: false,
-      stdout: "",
-      stderr: error instanceof Error ? error.message : String(error),
-    };
-  }
 };
 
 export const buildCodexTurnInput = (
@@ -167,20 +141,11 @@ export const parseCodexUserInputQuestions = (raw: unknown): ReadonlyArray<UserIn
     const id = asString(entry.id) ?? `q${i + 1}`;
     const header = asString(entry.header);
     const question = asString(entry.question) ?? header ?? id;
-    const options: ApprovalOption[] = (Array.isArray(entry.options) ? entry.options : []).flatMap(
-      (opt) => {
-        if (!isObject(opt)) return [];
-        const label = asString(opt.label);
-        if (!label) return [];
-        const description = asString(opt.description);
-        return [{ id: label, label, ...(description !== undefined ? { description } : {}) }];
-      },
-    );
     questions.push({
       id,
       ...(header !== undefined ? { header } : {}),
       question,
-      options,
+      options: parseQuestionOptions(entry.options),
       multiSelect: Boolean(entry.multiSelect || entry.isMultiSelect),
       allowCustom: entry.isOther !== false,
     });

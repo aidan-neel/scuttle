@@ -72,10 +72,10 @@ import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./com
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
 import { type PaletteEditorOps, useComposerPalette } from "./useComposerPalette.ts";
 
-export interface ComposerDraftPayload {
+interface ComposerDraftPayload {
   readonly prompt: string;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
-  readonly mode?: ActiveDispatchMode;
+  readonly mode?: ActiveDispatchMode | undefined;
 }
 
 export interface ComposerHandle {
@@ -83,7 +83,7 @@ export interface ComposerHandle {
   readonly focus: () => void;
 }
 
-export interface ComposerSurfaceProps {
+interface ComposerSurfaceProps {
   readonly ref?: Ref<ComposerHandle>;
   readonly id?: string;
   readonly draftKey?: string;
@@ -97,8 +97,8 @@ export interface ComposerSurfaceProps {
     payload: ComposerDraftPayload,
   ) => Promise<ComposerSubmitOutcome | void> | ComposerSubmitOutcome | void;
   readonly onStop?: () => void;
-  readonly onInteractionModeChange?: (mode: InteractionMode) => void;
-  readonly interactionMode?: InteractionMode;
+  readonly onInteractionModeChange?: ((mode: InteractionMode) => void) | undefined;
+  readonly interactionMode?: InteractionMode | undefined;
   readonly filesRoot?: string | undefined;
   readonly screenFiles?: (files: ReadonlyArray<File>) => ScreenedFiles;
   readonly compact?: boolean;
@@ -138,7 +138,6 @@ export function ComposerSurface({
   const editorRef = useRef<LexicalEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const blobUrlsRef = useRef(new Set<string>());
   const planNodeRef = useRef(false);
   const snippetCountRef = useRef(0);
   const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
@@ -148,13 +147,6 @@ export function ComposerSurface({
     draftKeyRef.current = draftKey;
   }, [draftKey]);
 
-  const revokeBlobUrls = () => {
-    for (const url of blobUrlsRef.current) URL.revokeObjectURL(url);
-    blobUrlsRef.current.clear();
-  };
-
-  useEffect(() => () => revokeBlobUrls(), []);
-
   const edit = (fn: () => void) => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -162,12 +154,18 @@ export function ComposerSurface({
     editor.focus();
   };
 
-  const { dragging, uploadingCount, uploadError, clearUploadError, addFiles, ...ingest } =
-    useComposerFileIngest({
-      blobUrlsRef,
-      insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
-      ...(screenFiles ? { screenFiles } : {}),
-    });
+  const {
+    blobUrlsRef,
+    dragging,
+    uploadingCount,
+    uploadError,
+    clearUploadError,
+    addFiles,
+    ...ingest
+  } = useComposerFileIngest({
+    insertEmbeds: (embeds) => edit(() => $insertEmbedsAtSelection(embeds)),
+    screenFiles,
+  });
 
   useImperativeHandle(ref, () => ({
     setDraft: (text) => edit(() => $setComposerPlainText(text)),
@@ -267,7 +265,7 @@ export function ComposerSurface({
       const outcome = await onSubmit({
         prompt: submittedDraft.prompt,
         attachments: submittedDraft.attachments,
-        ...(mode !== undefined ? { mode } : {}),
+        mode,
       });
       if (outcome?.kind === "failed") {
         if (draftKeyRef.current !== submittedKey) {

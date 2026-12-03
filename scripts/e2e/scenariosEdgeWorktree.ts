@@ -1,31 +1,27 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { Page } from "./cdpDriver.ts";
-import { createThread, getThreadDetail, initGitRepo, threadOf, waitForIdle } from "./fixtures.ts";
+import {
+  addWorktree,
+  createThread,
+  getThreadDetail,
+  initGitRepo,
+  threadOf,
+  waitForIdle,
+} from "./fixtures.ts";
 import { asRecord, getRecord, type JsonRecord, optString } from "./json.ts";
-import { js, openThread, type Scenario } from "./scenarioKit.ts";
-import { addWorktree } from "./scenariosWorktree.ts";
+import {
+  clickPopupButton,
+  js,
+  LOCATION_POPUP,
+  moveToNewWorktree,
+  openLocation,
+  openThread,
+  type Scenario,
+  succeeds,
+} from "./scenarioKit.ts";
 
-const LOCATION = '[aria-label^="Location:"]';
-const LOCATION_POPUP = '[aria-label="Thread location"]';
 const SETUP_NOTICE = "[data-worktree-setup-notice]";
-
-const openLocation = async (page: Page) => {
-  await page.waitForGone(LOCATION_POPUP, 10_000);
-  await page.click(LOCATION);
-  await page.waitForSelector(LOCATION_POPUP, 5_000);
-  await Bun.sleep(250);
-};
-
-const clickPopupButton = async (page: Page, text: string) => {
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].some((b) => b.textContent.includes(${js(text)}) && !b.disabled)`,
-    8_000,
-  );
-  const button = await page.pick(`${LOCATION_POPUP} button`, { text });
-  if (button === null) throw new Error(`Popup button "${text}" not found`);
-  await page.click(button);
-};
 
 const rowText = async (page: Page, needle: string): Promise<string> => {
   const value = await page.eval(`(() => {
@@ -155,20 +151,8 @@ const failingSetupScript: Scenario = {
       await waitForIdle(h, id);
       await openThread(ctx, id);
       await openLocation(page);
-      await clickPopupButton(page, "Move to new worktree");
-      await page.waitForSelector(`${LOCATION_POPUP} input`, 5_000);
-      await page.focus(`${LOCATION_POPUP} input`);
-      await page.type("e2e/setup-ui-28");
-      const origin = `${LOCATION_POPUP} [aria-label="Start from origin"]`;
-      const originOn = await page.eval(
-        `document.querySelector(${js(origin)})?.getAttribute("aria-checked") === "true"`,
-      );
-      if (originOn === true) await page.click(origin);
-      await clickPopupButton(page, "Create and move");
-      const shown = await page
-        .waitForSelector(SETUP_NOTICE, 15_000)
-        .then(() => true)
-        .catch(() => false);
+      await moveToNewWorktree(page, "e2e/setup-ui-28");
+      const shown = await succeeds(page.waitForSelector(SETUP_NOTICE, 15_000));
       const notice = shown ? ((await page.text(SETUP_NOTICE)) ?? "") : "";
       check(
         "UI shows a setup-script warning with the exit code and output excerpt",
@@ -187,10 +171,7 @@ const failingSetupScript: Scenario = {
       await ctx.shot("setup-warning");
       const dismiss = `${SETUP_NOTICE} [aria-label="Dismiss setup warning"]`;
       if (await page.exists(dismiss)) await page.click(dismiss);
-      const dismissed = await page
-        .waitForGone(SETUP_NOTICE, 5_000)
-        .then(() => true)
-        .catch(() => false);
+      const dismissed = await succeeds(page.waitForGone(SETUP_NOTICE, 5_000));
       check("Setup warning can be dismissed", dismissed);
     } finally {
       await h.apiOk("PATCH", `/api/projects/${fx.projectId}`, { worktreeSetupScript: null });

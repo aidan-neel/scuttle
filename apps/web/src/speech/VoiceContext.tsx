@@ -66,10 +66,6 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
   return <VoiceControllerContext value={controller}>{children}</VoiceControllerContext>;
 }
 
-export function useVoiceController(): VoiceController | null {
-  return use(VoiceControllerContext);
-}
-
 export function useVoice(): {
   readonly controller: VoiceController;
   readonly snapshot: VoiceSnapshot;

@@ -1,4 +1,4 @@
-export interface WindowsHostEnv {
+interface WindowsHostEnv {
   readonly localAppDataWin: string;
   readonly appDataWin: string;
   readonly desktopWin: string;
@@ -6,7 +6,7 @@ export interface WindowsHostEnv {
   readonly nodeExeExecPath: string;
 }
 
-export interface WindowsShortcutOptions {
+interface WindowsShortcutOptions {
   readonly shortcutPathWin: string;
   readonly targetPathWin: string;
   readonly workingDirectoryWin: string;
@@ -32,9 +32,11 @@ export const withWslEnv = (keys: readonly string[]): Record<string, string | und
   };
 };
 
-export const readWindowsCommandOutput = async (command: string): Promise<string> => {
-  const proc = Bun.spawn(["cmd.exe", "/c", command], {
-    ...(process.platform === "win32" ? {} : { cwd: "/mnt/c" }),
+const WINDOWS_CWD = process.platform === "win32" ? undefined : "/mnt/c";
+
+const capture = async (argv: ReadonlyArray<string>, cwd?: string) => {
+  const proc = Bun.spawn([...argv], {
+    ...(cwd === undefined ? {} : { cwd }),
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -44,72 +46,45 @@ export const readWindowsCommandOutput = async (command: string): Promise<string>
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  if (exitCode !== 0) {
-    throw new Error(`Windows command failed (${exitCode}): ${stderr.trim() || command}`);
-  }
-  return stdout.trim();
+  return { stdout: stdout.trim(), stderr: stderr.trim(), exitCode };
 };
 
-export const runPowerShell = async (script: string): Promise<string> => {
-  const encoded = Buffer.from(script, "utf16le").toString("base64");
-  const proc = Bun.spawn(
-    ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-    {
-      ...(process.platform === "win32" ? {} : { cwd: "/mnt/c" }),
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+const readWindowsCommandOutput = async (command: string): Promise<string> => {
+  const { stdout, stderr, exitCode } = await capture(["cmd.exe", "/c", command], WINDOWS_CWD);
   if (exitCode !== 0) {
-    throw new Error(`PowerShell failed (${exitCode}): ${stderr.trim() || stdout.trim()}`);
+    throw new Error(`Windows command failed (${exitCode}): ${stderr || command}`);
   }
-  return stdout.trim();
+  return stdout;
+};
+
+const runPowerShell = async (script: string): Promise<string> => {
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  const { stdout, stderr, exitCode } = await capture(
+    ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+    WINDOWS_CWD,
+  );
+  if (exitCode !== 0) throw new Error(`PowerShell failed (${exitCode}): ${stderr || stdout}`);
+  return stdout;
 };
 
 export const toHostFsPath = async (windowsPath: string): Promise<string> => {
-  if (process.platform === "win32") {
-    return windowsPath;
-  }
-  const proc = Bun.spawn(["wslpath", "-u", windowsPath], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  if (process.platform === "win32") return windowsPath;
+  const { stdout, stderr, exitCode } = await capture(["wslpath", "-u", windowsPath]);
   if (exitCode !== 0) {
-    throw new Error(`Failed to convert Windows path "${windowsPath}": ${stderr.trim()}`);
+    throw new Error(`Failed to convert Windows path "${windowsPath}": ${stderr}`);
   }
-  return stdout.trim();
+  return stdout;
 };
 
 export const toWindowsPath = async (fsPath: string): Promise<string> => {
   if (process.platform === "win32" || /^[a-zA-Z]:[\\/]/.test(fsPath) || fsPath.startsWith("\\\\")) {
     return fsPath.replace(/\//g, "\\");
   }
-  const proc = Bun.spawn(["wslpath", "-w", fsPath], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]);
+  const { stdout, stderr, exitCode } = await capture(["wslpath", "-w", fsPath]);
   if (exitCode !== 0) {
-    throw new Error(`Failed to convert path "${fsPath}" to Windows path: ${stderr.trim()}`);
+    throw new Error(`Failed to convert path "${fsPath}" to Windows path: ${stderr}`);
   }
-  return stdout.trim();
+  return stdout;
 };
 
 export const readWindowsHostEnv = async (): Promise<WindowsHostEnv> => {

@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   ForgeKind,
   PrCiLogsInput,
@@ -53,7 +54,7 @@ export class PrWatchError extends Schema.TaggedError<PrWatchError>()("PrWatchErr
   }
 }
 
-export interface PrWatchServiceOptions {
+interface PrWatchServiceOptions {
   readonly runner?: CommandRunner;
   readonly pollIntervalMs?: number;
   readonly enablePolling?: boolean;
@@ -85,7 +86,7 @@ export class PrWatchService extends Context.Service<PrWatchService, PrWatchServi
   "scuttle/server/PrWatchService",
 ) {}
 
-export const makePrWatchService = (options?: PrWatchServiceOptions) =>
+const makePrWatchService = (options?: PrWatchServiceOptions) =>
   Effect.gen(function* () {
     const { db } = yield* Sqlite.SqliteDatabase;
     const eventBus = yield* EventBus.EventBus;
@@ -181,15 +182,15 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
           return ok(forge, repo, input.number, defaultPrUrl(forge, repo, input.number));
         }
         if (cwd && inferred) {
-          const res = yield* runner(
+          const prView = yield* runner(
             inferred.forge === "gitlab"
               ? ["glab", "mr", "view", "-F", "json"]
               : ["gh", "pr", "view", "--json", "url,number"],
             { cwd, timeoutMs: 20_000 },
           );
-          if (res.exitCode === 0) {
+          if (prView.exitCode === 0) {
             try {
-              const raw: unknown = JSON.parse(res.stdout);
+              const raw: unknown = JSON.parse(prView.stdout);
               const url =
                 typeof raw === "object" && raw !== null
                   ? (Reflect.get(raw, "url") ?? Reflect.get(raw, "web_url"))
@@ -437,8 +438,7 @@ export const makePrWatchService = (options?: PrWatchServiceOptions) =>
       getCiLogs: (input: PrCiLogsInput) =>
         resolveAndRun(input, (t) =>
           fetchCiLogs(runner, t, {
-            ...(input.check !== undefined ? { check: input.check } : {}),
-            ...(input.tailLines !== undefined ? { tailLines: input.tailLines } : {}),
+            ...omitUndefined({ check: input.check, tailLines: input.tailLines }),
           }),
         ),
       rerunCi: (input: PrCiLogsInput) =>

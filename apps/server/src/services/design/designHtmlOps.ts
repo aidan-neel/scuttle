@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type {
   DesignArtboard,
   DesignNodeInfo,
@@ -58,7 +59,11 @@ export const assertNodesExist = (html: string, nodeIds: ReadonlyArray<string>): 
 
 export const applyWriteHtml = (
   existingHtml: string,
-  input: { readonly targetNodeId?: string; readonly mode?: DesignWriteMode; readonly html: string },
+  input: {
+    readonly targetNodeId?: string | undefined;
+    readonly mode?: DesignWriteMode | undefined;
+    readonly html: string;
+  },
 ): {
   readonly html: string;
   readonly assignedIds: ReadonlyArray<string>;
@@ -242,8 +247,7 @@ export const getNodeInfo = (
     nodeId,
     artboardId,
     tag: el.tag,
-    ...(name ? { name } : {}),
-    ...(text ? { text } : {}),
+    ...omitUndefined({ name: name || undefined, text: text || undefined }),
     classes: (el.attrs.class ?? "").split(/\s+/).filter(Boolean),
     inlineStyles: parseInlineStyles(el.attrs.style),
     childCount: el.children.filter((c) => c.kind === "element").length,

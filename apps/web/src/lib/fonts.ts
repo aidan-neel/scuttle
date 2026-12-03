@@ -43,7 +43,7 @@ export const DEFAULT_SANS_FONT: SansFontId = "inter";
 export const DEFAULT_DISPLAY_FONT: DisplayFontId = "same";
 export const DEFAULT_MONO_FONT: MonoFontId = "geist-mono";
 
-export interface FontOption<Id extends string> {
+interface FontOption<Id extends string> {
   readonly id: Id;
   readonly label: string;
   readonly stack: string;

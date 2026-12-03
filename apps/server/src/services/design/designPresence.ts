@@ -3,9 +3,9 @@ import type { DesignArtboardId, DesignFileId, ThreadId } from "@scuttle/shared/i
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 
-export type SetDesignPresenceInput = Omit<DesignPresence, "updatedAt">;
+type SetDesignPresenceInput = Omit<DesignPresence, "updatedAt">;
 
-export interface DesignPresenceStore {
+interface DesignPresenceStore {
   readonly set: (presence: DesignPresence) => DesignPresence;
   readonly clearThread: (threadId: ThreadId) => boolean;
   readonly clearArtboards: (

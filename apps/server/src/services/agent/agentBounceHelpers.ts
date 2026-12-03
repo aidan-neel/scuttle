@@ -1,25 +1,19 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   Agent,
-  AgentDelegation,
   AgentDelegationQuestion,
   AskDelegationParentInput,
   ThreadTurn,
 } from "@scuttle/contracts";
-import type { AgentDelegationId, AgentId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import type { AgentId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import type * as EventBus from "../EventBus.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
-import { readQuestionById, updateQuestionRow } from "./agentQuestionStore.ts";
 import { readAgentById, updateAgentRow } from "./agentStore.ts";
-import {
-  readDelegationByDelegationId,
-  readDelegationById,
-  updateDelegationRow,
-} from "./agentWorkStore.ts";
 
-export const MAX_QUESTION_CHARS = 4_000;
-export const MAX_ATTEMPTED_CHARS = 4_000;
-export const MAX_CONTEXT_CHARS = 8_000;
+const MAX_QUESTION_CHARS = 4_000;
+const MAX_ATTEMPTED_CHARS = 4_000;
+const MAX_CONTEXT_CHARS = 8_000;
 
 export interface QuestionSettlementPatch {
   readonly status: "answered" | "failed" | "canceled";
@@ -67,25 +61,9 @@ export const applyQuestionPatch = (
 ): AgentDelegationQuestion => ({
   ...question,
   status: patch.status,
-  ...(patch.answer !== undefined ? { answer: patch.answer } : {}),
-  ...(patch.error !== undefined ? { error: patch.error } : {}),
+  ...omitUndefined({ answer: patch.answer, error: patch.error }),
   answeredAt: patch.answeredAt,
 });
-
-export const restoreDelegationIfWaiting = (
-  db: Database,
-  eventBus: EventBus.EventBus["Service"],
-  agentId: AgentId | undefined,
-  delegationId: AgentDelegationId,
-): void => {
-  const delegation = agentId
-    ? readDelegationById(db, agentId, delegationId)
-    : readDelegationByDelegationId(db, delegationId);
-  if (!delegation || delegation.status !== "waiting_parent") return;
-  const restored: AgentDelegation = { ...delegation, status: "running" };
-  updateDelegationRow(db, restored);
-  eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: restored });
-};
 
 export const markParentNeedsAttention = (
   db: Database,
@@ -126,23 +104,4 @@ export const buildParentTurnOutcomePatch = (
     completedAt,
     patch: { status: "failed", error: turn.error?.trim() || emptyReason, answeredAt: completedAt },
   };
-};
-
-export const persistPendingQuestionPatch = (
-  db: Database,
-  eventBus: EventBus.EventBus["Service"],
-  questionId: string,
-  patch: QuestionSettlementPatch,
-  restoreDelegation: boolean,
-): AgentDelegationQuestion | null => {
-  const current = readQuestionById(db, questionId);
-  if (!current) return null;
-  if (current.status !== "pending") return current;
-  const updated = applyQuestionPatch(current, patch);
-  updateQuestionRow(db, updated);
-  if (restoreDelegation) {
-    restoreDelegationIfWaiting(db, eventBus, current.agentId, current.delegationId);
-  }
-  eventBus.publishSync({ kind: "agent.delegation.question.upserted", question: updated });
-  return updated;
 };

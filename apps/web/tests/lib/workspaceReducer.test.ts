@@ -1,81 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  ActivityItem,
-  Agent,
-  ModelSelection,
-  Thread,
-  ThreadDetail,
-  ThreadTurn,
-} from "@scuttle/contracts";
-import { ActivityId, AgentId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
+import { ActivityId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import {
   createInitialWorkspaceState,
   reduceWorkspaceState,
 } from "../../src/lib/workspaceReducer.ts";
 import { createWorkspaceStore } from "../../src/lib/workspaceStore.ts";
+import { makeAgent, makeDetail, makeThread, makeTurn } from "../support/workspaceFixtures.ts";
 
-const DEFAULT_SELECTION: ModelSelection = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude",
-  model: "claude-opus-5-5",
-  effort: "high",
-};
+const detailWithTurn = (threadId: string) => makeDetail(threadId, [makeTurn(threadId, "turn-1")]);
 
-const makeThread = (id: string, updatedAt: string, projectId = "proj-1"): Thread => ({
-  id: ThreadId.make(id),
-  projectId: ProjectId.make(projectId),
-  projectName: "Scuttle",
-  title: `Thread ${id}`,
-  runtime: "local",
-  branch: "main",
-  cwd: "/tmp/scuttle",
-  modelSelection: DEFAULT_SELECTION,
-  runtimeMode: "auto",
-  interactionMode: "default",
-  status: { kind: "idle" },
-  createdAt: "2026-11-26T00:00:00.000Z",
-  updatedAt,
-});
-
-const makeTurn = (threadId: string, turnId: string, assistantMessage = ""): ThreadTurn => ({
-  id: TurnId.make(turnId),
-  threadId: ThreadId.make(threadId),
-  userMessage: "hi",
-  assistantMessage,
-  thinkingText: "",
-  status: "running",
-  startedAt: "2026-11-26T00:00:00.000Z",
-  modelSelection: DEFAULT_SELECTION,
-  activities: [],
-  approvals: [],
-});
-
-const makeDetail = (
-  threadId: string,
-  updatedAt = "2026-11-26T00:00:00.000Z",
-  turns: ReadonlyArray<ThreadTurn> = [makeTurn(threadId, "turn-1")],
-): ThreadDetail => ({
-  thread: makeThread(threadId, updatedAt),
-  turns,
-});
-
-const makeAgent = (id: string, primaryThreadId: string, projectId = "proj-1"): Agent => ({
-  id: AgentId.make(id),
-  projectId: ProjectId.make(projectId),
-  projectName: "Scuttle",
-  projectPath: "/tmp/scuttle",
-  name: `Agent ${id}`,
-  purpose: "Testing",
-  primaryThreadId: ThreadId.make(primaryThreadId),
-  runtime: "local",
-  modelSelection: DEFAULT_SELECTION,
-  modelStack: {},
-  instructionsMd: "",
-  pinned: false,
-  needsAttention: false,
-  createdAt: "2026-11-26T00:00:00.000Z",
-  updatedAt: "2026-11-26T00:00:00.000Z",
-});
+const snapshotAt = (updatedAt: string, turn: Partial<ThreadTurn>) =>
+  makeDetail("thread-1", [makeTurn("thread-1", "turn-1", turn)], { updatedAt });
 
 const makeActivity = (threadId: string, turnId: string, id: string): ActivityItem => ({
   id: ActivityId.make(id),
@@ -94,7 +30,7 @@ describe("workspaceReducer", () => {
     const turnId = TurnId.make("turn-1");
     const initial = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1"),
+      detail: detailWithTurn("thread-1"),
     });
 
     const next = reduceWorkspaceState(initial, {
@@ -108,11 +44,11 @@ describe("workspaceReducer", () => {
         { kind: "turn.delta", threadId: tId, turnId, channel: "assistant", delta: "!" },
         {
           kind: "turn.upserted",
-          turn: {
-            ...makeTurn("thread-1", "turn-1", "authoritative"),
+          turn: makeTurn("thread-1", "turn-1", {
+            assistantMessage: "authoritative",
             thinkingText: "final thought",
             status: "completed",
-          },
+          }),
         },
         { kind: "turn.delta", threadId: tId, turnId, channel: "assistant", delta: " tail" },
       ],
@@ -130,7 +66,7 @@ describe("workspaceReducer", () => {
     const turnId = TurnId.make("turn-1");
     const initial = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1"),
+      detail: detailWithTurn("thread-1"),
     });
 
     const next = reduceWorkspaceState(initial, {
@@ -149,9 +85,9 @@ describe("workspaceReducer", () => {
   });
 
   test("thread.upserted sorts descending by updatedAt matching ISO chronological order", () => {
-    const t1 = makeThread("t1", "2026-11-26T10:00:00.000Z");
-    const t2 = makeThread("t2", "2026-11-26T12:00:00.000Z");
-    const t3 = makeThread("t3", "2026-11-26T11:00:00.000Z");
+    const t1 = makeThread("t1", { updatedAt: "2026-11-26T10:00:00.000Z" });
+    const t2 = makeThread("t2", { updatedAt: "2026-11-26T12:00:00.000Z" });
+    const t3 = makeThread("t3", { updatedAt: "2026-11-26T11:00:00.000Z" });
 
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "loaded",
@@ -171,7 +107,7 @@ describe("workspaceReducer", () => {
       ThreadId.make("t1"),
     ]);
 
-    const t1Updated = makeThread("t1", "2026-11-26T13:00:00.000Z");
+    const t1Updated = makeThread("t1", { updatedAt: "2026-11-26T13:00:00.000Z" });
     state = reduceWorkspaceState(state, {
       kind: "push",
       event: { kind: "thread.upserted", thread: t1Updated },
@@ -196,8 +132,8 @@ describe("workspaceReducer", () => {
   });
 
   test("agentThreadIds stays in sync across loaded, agent.upserted, agent.deleted, thread.deleted, and project.deleted", () => {
-    const a1 = makeAgent("a1", "thr-a1", "proj-1");
-    const a2 = makeAgent("a2", "thr-a2", "proj-2");
+    const a1 = makeAgent("a1", "thr-a1");
+    const a2 = makeAgent("a2", "thr-a2", { projectId: ProjectId.make("proj-2") });
 
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "loaded",
@@ -215,7 +151,7 @@ describe("workspaceReducer", () => {
     expect(state.agentThreadIds.has("thr-a1")).toBe(true);
     expect(state.agentThreadIds.has("thr-a2")).toBe(true);
 
-    const a3 = makeAgent("a3", "thr-a3", "proj-2");
+    const a3 = makeAgent("a3", "thr-a3", { projectId: ProjectId.make("proj-2") });
     state = reduceWorkspaceState(state, {
       kind: "push",
       event: { kind: "agent.upserted", agent: a3 },
@@ -248,7 +184,7 @@ describe("workspaceReducer", () => {
     for (let i = 1; i <= 12; i++) {
       state = reduceWorkspaceState(state, {
         kind: "threadDetailLoaded",
-        detail: makeDetail(`t-${i}`),
+        detail: detailWithTurn(`t-${i}`),
       });
     }
     expect(Object.keys(state.threadDetails)).toHaveLength(12);
@@ -266,7 +202,7 @@ describe("workspaceReducer", () => {
 
     state = reduceWorkspaceState(state, {
       kind: "threadDetailLoaded",
-      detail: makeDetail("t-13"),
+      detail: detailWithTurn("t-13"),
     });
 
     expect(Object.keys(state.threadDetails)).toHaveLength(12);
@@ -284,7 +220,7 @@ describe("workspaceReducer", () => {
     for (let i = 1; i <= 15; i++) {
       state = reduceWorkspaceState(state, {
         kind: "threadDetailLoaded",
-        detail: makeDetail(`t-${i}`),
+        detail: detailWithTurn(`t-${i}`),
       });
     }
 
@@ -298,7 +234,7 @@ describe("workspaceReducer", () => {
     state = reduceWorkspaceState(state, { kind: "setActiveThread", threadId: null });
     state = reduceWorkspaceState(state, {
       kind: "threadDetailLoaded",
-      detail: makeDetail("t-16"),
+      detail: detailWithTurn("t-16"),
     });
     expect(state.threadDetails["t-1"]).toBeUndefined();
     expect(state.threadDetails["t-16"]).toBeDefined();
@@ -339,9 +275,10 @@ describe("workspaceReducer", () => {
 
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1", "2026-11-26T00:00:00.000Z", [
-        { ...makeTurn("thread-1", "turn-1", "AB"), thinkingText: "XY" },
-      ]),
+      detail: snapshotAt("2026-11-26T00:00:00.000Z", {
+        assistantMessage: "AB",
+        thinkingText: "XY",
+      }),
     });
 
     state = reduceWorkspaceState(state, {
@@ -399,27 +336,29 @@ describe("workspaceReducer", () => {
 
     state = reduceWorkspaceState(state, {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1", "2026-11-26T00:00:01.000Z", [
-        { ...makeTurn("thread-1", "turn-1", "AB"), thinkingText: "X" },
-      ]),
+      detail: snapshotAt("2026-11-26T00:00:01.000Z", { assistantMessage: "AB", thinkingText: "X" }),
     });
     expect(state.threadDetails["thread-1"]?.turns[0]?.assistantMessage).toBe("ABCD");
     expect(state.threadDetails["thread-1"]?.turns[0]?.thinkingText).toBe("XYZ");
 
     state = reduceWorkspaceState(state, {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1", "2026-11-26T00:00:02.000Z", [
-        { ...makeTurn("thread-1", "turn-1", "Final"), status: "completed", thinkingText: "Done" },
-      ]),
+      detail: snapshotAt("2026-11-26T00:00:02.000Z", {
+        assistantMessage: "Final",
+        status: "completed",
+        thinkingText: "Done",
+      }),
     });
     expect(state.threadDetails["thread-1"]?.turns[0]?.assistantMessage).toBe("Final");
     expect(state.threadDetails["thread-1"]?.turns[0]?.thinkingText).toBe("Done");
 
     state = reduceWorkspaceState(state, {
       kind: "threadDetailLoaded",
-      detail: makeDetail("thread-1", "2026-11-26T00:00:01.000Z", [
-        { ...makeTurn("thread-1", "turn-1", "prefix"), status: "running", thinkingText: "" },
-      ]),
+      detail: snapshotAt("2026-11-26T00:00:01.000Z", {
+        assistantMessage: "prefix",
+        status: "running",
+        thinkingText: "",
+      }),
     });
     expect(state.threadDetails["thread-1"]?.turns[0]?.status).toBe("completed");
     expect(state.threadDetails["thread-1"]?.turns[0]?.assistantMessage).toBe("Final");
@@ -430,13 +369,13 @@ describe("workspaceReducer", () => {
     const agent = makeAgent("a-1", "t-agent");
     let state = reduceWorkspaceState(createInitialWorkspaceState(), {
       kind: "threadDetailLoaded",
-      detail: makeDetail("t-1"),
+      detail: detailWithTurn("t-1"),
     });
     state = reduceWorkspaceState(state, {
       kind: "agentDetailLoaded",
       detail: {
         agent,
-        primaryThread: makeDetail("t-agent"),
+        primaryThread: detailWithTurn("t-agent"),
         memories: [],
         issues: [],
         delegations: [],
@@ -459,7 +398,10 @@ describe("workspaceReducer", () => {
     expect(state.syncEpoch).toBe(1);
     expect(state.threadDetailEpochs["t-1"]).toBe(0);
 
-    state = reduceWorkspaceState(state, { kind: "threadDetailLoaded", detail: makeDetail("t-1") });
+    state = reduceWorkspaceState(state, {
+      kind: "threadDetailLoaded",
+      detail: detailWithTurn("t-1"),
+    });
     expect(state.threadDetailEpochs["t-1"]).toBe(1);
 
     state = reduceWorkspaceState(state, {

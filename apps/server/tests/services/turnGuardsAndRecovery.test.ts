@@ -1,73 +1,44 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-import type { ServerPushEvent } from "@scuttle/contracts";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { readAgentById } from "../../src/services/agent/agentStore.ts";
 import { listDelegations } from "../../src/services/agent/agentWorkStore.ts";
 import { readThreadById, readThreadContextHash } from "../../src/services/threadStore.ts";
+import {
+  awaitDelegation,
+  awaitTurn,
+  createProjectAgent,
+  GPT_5_CODEX,
+  runApp,
+  SONNET_4_5,
+  startThread,
+} from "../support/appRun.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const makeGitRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-guard-test-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, timeoutMs = 2_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+const quietWakeups = () =>
+  makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 });
 
 describe("turn guards and deferred commit", () => {
-  const tempRoots: string[] = [];
-
-  afterEach(() => {
-    while (tempRoots.length > 0) {
-      const dir = tempRoots.pop()!;
-      NodeFS.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  const temp = useTempDirs();
+  afterEach(() => mock.restore());
 
   it("defers mid-run model updates without rollover and guards stale epoch writes in turnRunner", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-guard-test-");
 
-    let releaseTurn0!: () => void;
-    const turn0Gate = new Promise<void>((resolve) => {
-      releaseTurn0 = resolve;
-    });
-    let resolveTurn0Started!: () => void;
-    const turn0Started = new Promise<void>((resolve) => {
-      resolveTurn0Started = resolve;
-    });
+    const turn0Gate = Promise.withResolvers<void>();
+    const turn0Started = Promise.withResolvers<void>();
 
-    const claudeSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
-        resolveTurn0Started();
-        await turn0Gate;
+        turn0Started.resolve();
+        await turn0Gate.promise;
         input.emit({ kind: "session", providerSessionId: "late-epoch0-sess" });
         input.emit({ kind: "usage", usage: { inputTokens: 999, outputTokens: 111 } });
         return {
@@ -78,50 +49,24 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
-    );
-    const events: ServerPushEvent[] = [];
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (events) =>
         Effect.gen(function* () {
-          const eventBus = yield* EventBus.EventBus;
-          const unsub = eventBus.subscribe((e) => events.push(e));
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const providers = yield* ProviderService.ProviderService;
           const threads = yield* ThreadService.ThreadService;
 
-          const proj = yield* projects.create({ path: repo, name: "guards-repo" });
-          const created = yield* threads.create({
-            projectId: proj.id,
-            prompt: "Initial running turn",
-            runtime: "local",
-            branch: "main",
-            modelSelection: {
-              providerId: ProviderId.make("claude"),
-              providerKind: "claude",
-              model: "claude-sonnet-4-5",
-            },
+          const created = yield* startThread(repo, "guards-repo", "Initial running turn");
+
+          yield* Effect.promise(() => turn0Started.promise);
+
+          const midRunUpdate = yield* threads.update(created.thread.id, {
+            modelSelection: GPT_5_CODEX,
           });
-
-          yield* Effect.promise(() => turn0Started);
-
-          const codex = {
-            providerId: ProviderId.make("codex"),
-            providerKind: "codex" as const,
-            model: "gpt-5-codex",
-          };
-          const midRunUpdate = yield* threads.update(created.thread.id, { modelSelection: codex });
           expect(midRunUpdate.modelSelection.model).toBe("gpt-5-codex");
           expect(midRunUpdate.sessionEpoch ?? 0).toBe(0);
           yield* threads.update(created.thread.id, {
-            modelSelection: {
-              providerId: ProviderId.make("claude"),
-              providerKind: "claude",
-              model: "claude-sonnet-4-5",
-            },
+            modelSelection: SONNET_4_5,
           });
 
           const stillRunning = readThreadById(db, created.thread.id)!;
@@ -132,18 +77,9 @@ describe("turn guards and deferred commit", () => {
           db.prepare(
             "UPDATE threads SET session_epoch = 1, provider_session_id = NULL, last_usage_json = NULL WHERE id = ?",
           ).run(created.thread.id);
-          releaseTurn0();
+          turn0Gate.resolve();
 
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === created.turns[0]!.id &&
-                  e.turn.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: created.turns[0]!.id });
 
           const afterLateFinish = readThreadById(db, created.thread.id)!;
           expect(afterLateFinish.sessionEpoch).toBe(1);
@@ -154,11 +90,7 @@ describe("turn guards and deferred commit", () => {
           const disabledErr = yield* threads
             .sendTurn(created.thread.id, {
               prompt: "Should reject before rollover",
-              modelSelection: {
-                providerId: ProviderId.make("codex"),
-                providerKind: "codex",
-                model: "gpt-5-codex",
-              },
+              modelSelection: GPT_5_CODEX,
             })
             .pipe(Effect.flip);
           expect(disabledErr.message).toContain("disabled");
@@ -166,82 +98,50 @@ describe("turn guards and deferred commit", () => {
           const afterDisabled = readThreadById(db, created.thread.id)!;
           expect(afterDisabled.sessionEpoch).toBe(1);
           expect(afterDisabled.modelSelection.providerId).toBe(ProviderId.make("claude"));
-          unsub();
         }),
-      );
-    } finally {
-      claudeSpy.mockRestore();
-      await runtime.dispose();
-    }
+      quietWakeups(),
+    );
   });
 
   it("applies AgentService.update model and runtime changes while the primary thread is running without interrupting the turn", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-guard-test-");
 
-    let releaseTurn!: () => void;
-    const turnGate = new Promise<void>((resolve) => {
-      releaseTurn = resolve;
+    const turnGate = Promise.withResolvers<void>();
+    const turnStarted = Promise.withResolvers<void>();
+
+    spyOn(claudeAdapter, "runTurn").mockImplementation(async (): Promise<HarnessTurnResult> => {
+      turnStarted.resolve();
+      await turnGate.promise;
+      return {
+        finalText: "Agent turn completed",
+        providerSessionId: "agent-running-sess",
+      };
     });
-    let resolveTurnStarted!: () => void;
-    const turnStarted = new Promise<void>((resolve) => {
-      resolveTurnStarted = resolve;
-    });
 
-    const claudeSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
-      async (): Promise<HarnessTurnResult> => {
-        resolveTurnStarted();
-        await turnGate;
-        return {
-          finalText: "Agent turn completed",
-          providerSessionId: "agent-running-sess",
-        };
-      },
-    );
-
-    const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
-    );
-    const events: ServerPushEvent[] = [];
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (events) =>
         Effect.gen(function* () {
-          const eventBus = yield* EventBus.EventBus;
-          const unsub = eventBus.subscribe((e) => events.push(e));
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
 
-          const proj = yield* projects.create({ path: repo, name: "agent-guards-repo" });
-          const seeded = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
-          const originalSelection = {
-            providerId: ProviderId.make("claude"),
-            providerKind: "claude" as const,
-            model: "claude-sonnet-4-5",
-          };
-          yield* agents.update(seeded.id, { modelSelection: originalSelection });
+          const { agent: seeded } = yield* createProjectAgent(repo, "agent-guards-repo");
+          yield* agents.update(seeded.id, { modelSelection: SONNET_4_5 });
 
           const runningTurn = yield* agents.sendTurn(seeded.id, {
             prompt: "Active agent turn",
           });
-          yield* Effect.promise(() => turnStarted);
+          yield* Effect.promise(() => turnStarted.promise);
 
-          const codex = {
-            providerId: ProviderId.make("codex"),
-            providerKind: "codex" as const,
-            model: "gpt-5-codex",
-          };
           const updated = yield* agents.update(seeded.id, {
-            modelSelection: codex,
+            modelSelection: GPT_5_CODEX,
             runtime: "worktree",
           });
-          expect(updated.modelSelection).toEqual(codex);
+          expect(updated.modelSelection).toEqual(GPT_5_CODEX);
           expect(updated.runtime).toBe("worktree");
 
           const agentRow = readAgentById(db, seeded.id)!;
           const threadRow = readThreadById(db, seeded.primaryThreadId)!;
-          expect(agentRow.modelSelection).toEqual(codex);
+          expect(agentRow.modelSelection).toEqual(GPT_5_CODEX);
           expect(threadRow.modelSelection.providerId).toBe(ProviderId.make("codex"));
           expect(threadRow.modelSelection.model).toBe("gpt-5-codex");
           expect(threadRow.sessionEpoch ?? 0).toBe(0);
@@ -250,33 +150,19 @@ describe("turn guards and deferred commit", () => {
           expect(threadRow.cwd).toBe(repo);
           expect(threadRow.worktreePath).toBeUndefined();
 
-          releaseTurn();
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === runningTurn.id &&
-                  e.turn.status === "completed",
-              ),
-            ),
-          );
-          unsub();
+          turnGate.resolve();
+          yield* awaitTurn(events, { id: runningTurn.id });
         }),
-      );
-    } finally {
-      claudeSpy.mockRestore();
-      await runtime.dispose();
-    }
+      quietWakeups(),
+    );
   });
 
   it("defers context hash and delegation notification until completion, retries post-compact handoff, and caps unnotified delegations at 10", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-guard-test-");
 
     let failPrimary = true;
     const prompts: string[] = [];
-    const claudeSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("You are a delegated")) {
           return { finalText: "Child done", providerSessionId: "child-sess" };
@@ -291,23 +177,14 @@ describe("turn guards and deferred commit", () => {
       },
     );
 
-    const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
-    );
-    const events: ServerPushEvent[] = [];
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      (events) =>
         Effect.gen(function* () {
-          const eventBus = yield* EventBus.EventBus;
-          const unsub = eventBus.subscribe((e) => events.push(e));
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          const proj = yield* projects.create({ path: repo, name: "retry-repo" });
-          const agent = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
+          const { agent } = yield* createProjectAgent(repo, "retry-repo");
 
           for (let i = 0; i < 12; i += 1) {
             const del = yield* agents.delegateTask(agent.id, {
@@ -317,29 +194,11 @@ describe("turn guards and deferred commit", () => {
               brief: `Run batch ${i}`,
               runtime: "local",
             });
-            yield* Effect.promise(() =>
-              waitUntil(() =>
-                events.some(
-                  (e) =>
-                    e.kind === "agent.delegation.upserted" &&
-                    e.delegation.id === del.id &&
-                    e.delegation.status === "completed",
-                ),
-              ),
-            );
+            yield* awaitDelegation(events, del.id);
           }
 
           const failedTurn = yield* agents.sendTurn(agent.id, { prompt: "First attempt fails" });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === failedTurn.id &&
-                  e.turn.status === "failed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: failedTurn.id }, "failed");
 
           expect(readThreadContextHash(db, agent.primaryThreadId)).toBeNull();
           expect(
@@ -348,16 +207,7 @@ describe("turn guards and deferred commit", () => {
 
           failPrimary = false;
           const retryTurn = yield* agents.sendTurn(agent.id, { prompt: "Retry succeeds" });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === retryTurn.id &&
-                  e.turn.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: retryTurn.id });
 
           const retryPrompt = prompts[1]!;
           expect(retryPrompt).toContain("<scuttle_agent_context>");
@@ -372,16 +222,7 @@ describe("turn guards and deferred commit", () => {
           expect(notifiedAfterFirst).toHaveLength(10);
 
           const overflowTurn = yield* agents.sendTurn(agent.id, { prompt: "Drain remaining 2" });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === overflowTurn.id &&
-                  e.turn.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: overflowTurn.id });
           expect(prompts[2]!).toContain("BatchTask-10");
           expect(prompts[2]!).toContain("BatchTask-11");
 
@@ -390,16 +231,7 @@ describe("turn guards and deferred commit", () => {
           const postCompactFail = yield* agents.sendTurn(agent.id, {
             prompt: "Post-compact first attempt crashes",
           });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === postCompactFail.id &&
-                  e.turn.status === "failed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: postCompactFail.id }, "failed");
 
           expect(readThreadById(db, agent.primaryThreadId)?.providerSessionId).toBe(
             "partial-sess-id",
@@ -409,64 +241,33 @@ describe("turn guards and deferred commit", () => {
           const postCompactRetry = yield* agents.sendTurn(agent.id, {
             prompt: "Post-compact retry",
           });
-          yield* Effect.promise(() =>
-            waitUntil(() =>
-              events.some(
-                (e) =>
-                  e.kind === "turn.upserted" &&
-                  e.turn.id === postCompactRetry.id &&
-                  e.turn.status === "completed",
-              ),
-            ),
-          );
+          yield* awaitTurn(events, { id: postCompactRetry.id });
           const postCompactRetryPrompt = prompts[prompts.length - 1]!;
           expect(postCompactRetryPrompt).toContain("<scuttle_agent_context>");
           expect(postCompactRetryPrompt).toContain("<scuttle_session_handoff>");
           expect(postCompactRetryPrompt).toContain("Preserve after crash");
-          unsub();
         }),
-      );
-    } finally {
-      claudeSpy.mockRestore();
-      await runtime.dispose();
-    }
+      quietWakeups(),
+    );
   });
 
   it("re-syncs a diverged primary thread model when AgentService.update receives the agent's stored modelSelection", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
+    const { repo } = temp.gitRepo("scuttle-guard-test-");
 
-    const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
-    );
-
-    try {
-      await runtime.runPromise(
+    await runApp(
+      () =>
         Effect.gen(function* () {
           const { db } = yield* Sqlite.SqliteDatabase;
-          const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
 
-          const proj = yield* projects.create({ path: repo, name: "resync-repo" });
-          const seeded = (yield* agents.list()).find((a) => a.projectId === proj.id)!;
-          const storedSelection = {
-            providerId: ProviderId.make("claude"),
-            providerKind: "claude" as const,
-            model: "claude-sonnet-4-5",
-          };
-          yield* agents.update(seeded.id, { modelSelection: storedSelection });
-
-          const divergedSelection = {
-            providerId: ProviderId.make("codex"),
-            providerKind: "codex" as const,
-            model: "gpt-5-codex",
-          };
-          yield* threads.update(seeded.primaryThreadId, { modelSelection: divergedSelection });
+          const { agent: seeded } = yield* createProjectAgent(repo, "resync-repo");
+          yield* agents.update(seeded.id, { modelSelection: SONNET_4_5 });
+          yield* threads.update(seeded.primaryThreadId, { modelSelection: GPT_5_CODEX });
 
           const agentBefore = readAgentById(db, seeded.id)!;
           const threadBefore = readThreadById(db, seeded.primaryThreadId)!;
-          expect(agentBefore.modelSelection).toEqual(storedSelection);
+          expect(agentBefore.modelSelection).toEqual(SONNET_4_5);
           expect(threadBefore.modelSelection.providerId).toBe(ProviderId.make("codex"));
           expect(threadBefore.modelSelection.model).toBe("gpt-5-codex");
 
@@ -474,14 +275,12 @@ describe("turn guards and deferred commit", () => {
 
           const agentAfter = readAgentById(db, seeded.id)!;
           const threadAfter = readThreadById(db, seeded.primaryThreadId)!;
-          expect(agentAfter.modelSelection).toEqual(storedSelection);
+          expect(agentAfter.modelSelection).toEqual(SONNET_4_5);
           expect(threadAfter.modelSelection.providerId).toBe(ProviderId.make("claude"));
           expect(threadAfter.modelSelection.providerKind).toBe("claude");
           expect(threadAfter.modelSelection.model).toBe("claude-sonnet-4-5");
         }),
-      );
-    } finally {
-      await runtime.dispose();
-    }
+      quietWakeups(),
+    );
   });
 });

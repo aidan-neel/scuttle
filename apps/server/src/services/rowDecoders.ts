@@ -1,12 +1,18 @@
-import type {
-  EffortLevel,
-  ModelSelection,
-  ProviderKind,
-  ThreadRuntime,
-  ThreadStatus,
-  TurnUsage,
+import { omitUndefined } from "@scuttle/shared/object";
+import {
+  type EffortLevel,
+  type InteractionMode,
+  type ModelSelection,
+  type ProviderKind,
+  type RuntimeMode,
+  ThreadAttachment,
+  type ThreadRuntime,
+  type ThreadStatus,
+  type TurnOrigin,
+  type TurnUsage,
 } from "@scuttle/contracts";
 import { ApprovalId, ProviderId } from "@scuttle/shared/ids";
+import * as Schema from "effect/Schema";
 
 export const lookupEnum = <T>(
   table: Readonly<Record<string, T>>,
@@ -46,6 +52,34 @@ export const EFFORT_LEVELS = {
   xhigh: "xhigh",
   max: "max",
 } as const satisfies Record<EffortLevel, EffortLevel>;
+
+export const RUNTIME_MODES = {
+  auto: "auto",
+  "approval-required": "approval-required",
+  "full-access": "full-access",
+} as const satisfies Record<RuntimeMode, RuntimeMode>;
+
+export const INTERACTION_MODES = {
+  default: "default",
+  plan: "plan",
+} as const satisfies Record<InteractionMode, InteractionMode>;
+
+export const TURN_ORIGINS = {
+  user: "user",
+  system: "system",
+  agent: "agent",
+  bounce: "bounce",
+} as const satisfies Record<TurnOrigin, TurnOrigin>;
+
+const decodeThreadAttachments = Schema.decodeUnknownOption(Schema.Array(ThreadAttachment));
+
+export const parseThreadAttachments = (
+  raw: string | null | undefined,
+): ReadonlyArray<ThreadAttachment> => {
+  if (!raw) return [];
+  const decoded = decodeThreadAttachments(safeJsonParse(raw));
+  return decoded._tag === "Some" ? decoded.value : [];
+};
 
 export const FALLBACK_MODEL: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -109,9 +143,7 @@ export const parseTurnUsage = (raw: string | null | undefined): TurnUsage | unde
   return {
     inputTokens,
     outputTokens,
-    ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
-    ...(cacheCreationTokens !== undefined ? { cacheCreationTokens } : {}),
-    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+    ...omitUndefined({ cacheReadTokens, cacheCreationTokens, contextWindowTokens }),
   };
 };
 

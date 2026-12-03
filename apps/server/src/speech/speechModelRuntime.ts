@@ -31,7 +31,7 @@ const UNLOAD_MILLISECONDS: Record<Exclude<SpeechModelUnloadTimeout, "never">, nu
   hour_1: 60 * 60_000,
 };
 
-export interface SpeechRuntimeConfig {
+interface SpeechRuntimeConfig {
   readonly store: SpeechModelStore.SpeechModelStore["Service"];
   readonly loadNativeModel: typeof loadNativeSpeechModel;
   readonly moduleUrl?: string | undefined;

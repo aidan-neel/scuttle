@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type {
   CreateScheduledTaskInput,
   ModelSelection,
+  ProviderSnapshot,
   ScheduledTask,
   ScheduledTaskRun,
   UpdateScheduledTaskInput,
@@ -36,16 +37,15 @@ import {
 } from "./schedule/taskHelpers.ts";
 import * as ThreadService from "./ThreadService.ts";
 
-export class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()(
-  "ScheduledTaskError",
-  { detail: Schema.String },
-) {
+class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()("ScheduledTaskError", {
+  detail: Schema.String,
+}) {
   override get message(): string {
     return this.detail;
   }
 }
 
-export interface ScheduledTaskServiceOptions {
+interface ScheduledTaskServiceOptions {
   readonly tickIntervalMs?: number;
   readonly enableScheduler?: boolean;
   readonly now?: () => Date;
@@ -82,6 +82,29 @@ const readRunRow = (db: Database, id: string) =>
   db.query<ScheduledTaskRunRow, [string]>("SELECT * FROM scheduled_task_runs WHERE id = ?").get(id);
 
 const failTask = (detail: string) => Effect.fail(new ScheduledTaskError({ detail }));
+
+const pickScheduledModel = (snapshots: ReadonlyArray<ProviderSnapshot>): ModelSelection | null => {
+  const candidates = snapshots.filter((snapshot) => !isAntigravityInstance(snapshot));
+  const provider =
+    candidates.find(
+      (snapshot) => snapshot.enabled && snapshot.status === "ready" && snapshot.models.length > 0,
+    ) ?? candidates.find((snapshot) => snapshot.enabled);
+  if (!provider) return null;
+  const model =
+    provider.models.find((entry) => entry.slug === provider.defaultModel) ??
+    provider.models.find((entry) => entry.isDefault) ??
+    provider.models[0];
+  const effort =
+    provider.defaultEffort && model?.efforts.includes(provider.defaultEffort)
+      ? provider.defaultEffort
+      : (model?.defaultEffort ?? model?.efforts[0]);
+  return {
+    providerId: provider.id,
+    providerKind: provider.kind,
+    model: model?.slug ?? provider.defaultModel ?? "default",
+    ...(effort ? { effort } : {}),
+  };
+};
 
 const SQL = {
   insertTask:
@@ -236,31 +259,11 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           }
         }
         const project = yield* projects.get(task.projectId);
-        let picked = task.modelSelection;
-        if (!picked) {
-          const snaps = (yield* providers.listSnapshots()).filter((s) => !isAntigravityInstance(s));
-          const p =
-            snaps.find((s) => s.enabled && s.status === "ready" && s.models.length > 0) ??
-            snaps.find((s) => s.enabled);
-          if (!p)
-            return yield* failTask(
-              "No enabled non-Antigravity provider was found for this scheduled task. Choose a model for the task, or enable another provider in Settings > Providers.",
-            );
-          const m =
-            p.models.find((x) => x.slug === p.defaultModel) ??
-            p.models.find((x) => x.isDefault) ??
-            p.models[0];
-          const effort =
-            p.defaultEffort && m?.efforts.includes(p.defaultEffort)
-              ? p.defaultEffort
-              : (m?.defaultEffort ?? m?.efforts[0]);
-          picked = {
-            providerId: p.id,
-            providerKind: p.kind,
-            model: m?.slug ?? p.defaultModel ?? "default",
-            ...(effort ? { effort } : {}),
-          };
-        }
+        const picked = task.modelSelection ?? pickScheduledModel(yield* providers.listSnapshots());
+        if (!picked)
+          return yield* failTask(
+            "No enabled non-Antigravity provider was found for this scheduled task. Choose a model for the task, or enable another provider in Settings > Providers.",
+          );
         yield* checkSelection(picked);
         return (yield* threads.create({
           projectId: project.id,

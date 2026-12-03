@@ -1,60 +1,25 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ProviderConfig } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { DEFAULT_ACP_STDIO_BRIDGE_PATH } from "../../src/providers/acpMcp.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import { StdioJsonRpcProcess } from "../../src/providers/stdioJsonRpc.ts";
 import { startScuttleServer } from "../../src/server.ts";
+import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const tempDirs: string[] = [];
-
-const makeTempDir = (prefix: string): string => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-const writeFakeScript = (dir: string, filename: string, body: string): string => {
-  const scriptPath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
-  return scriptPath;
-};
-
-const makeCfg = (
-  id: string,
-  kind: ProviderConfig["kind"],
-  binaryPath: string,
-  acpAgentId?: string,
-): ProviderConfig => ({
-  id: ProviderId.make(id),
-  kind,
-  name: id,
-  enabled: true,
-  binaryPath,
-  launchArgs: "",
-  ...(acpAgentId ? { acpAgentId } : {}),
-});
+const temp = useTempDirs();
 
 const mcpFor = (tok: string, threadId: string) => ({
   url: "http://127.0.0.1:4310/mcp",
   authorizationHeader: `Bearer ${tok}`,
   threadId,
 });
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
-
 describe("StdioJsonRpcProcess env stripping", () => {
   it("does not leak stripped process.env keys when replaceEnv is true", async () => {
-    const dir = makeTempDir("scuttle-rpc-env-");
+    const dir = temp.make("scuttle-rpc-env-");
     const prevKey = process.env.OPENAI_API_KEY;
     const prevKeep = process.env.SCUTTLE_KEEP_ENV_TEST;
     process.env.OPENAI_API_KEY = "leaked-ambient-key";
@@ -115,7 +80,7 @@ rl.on("line", (line) => {
 
 describe("claudeAdapter MCP wiring", () => {
   it("passes --mcp-config, emits firstTokenMs, and removes the config file after the turn", async () => {
-    const dir = makeTempDir("scuttle-claude-mcp-");
+    const dir = temp.make("scuttle-claude-mcp-");
     const capturePath = NodePath.join(dir, "captured.json");
 
     const script = writeFakeScript(
@@ -135,7 +100,7 @@ rl.on("line", (line) => {
     );
 
     const result = await claudeAdapter.runTurn({
-      config: makeCfg("claude", "claude", script),
+      config: fakeProviderConfig("claude", "claude", script),
       cwd: dir,
       prompt: "Initial prompt",
       model: "claude-sonnet-5-5",
@@ -165,7 +130,7 @@ rl.on("line", (line) => {
 
 describe("codexAdapter MCP wiring", () => {
   it("passes mcp_servers.scuttle config and emits firstTokenMs", async () => {
-    const dir = makeTempDir("scuttle-codex-mcp-");
+    const dir = temp.make("scuttle-codex-mcp-");
     const capturePath = NodePath.join(dir, "captured.json");
 
     const script = writeFakeScript(
@@ -192,7 +157,7 @@ rl.on("line", (line) => {
     );
 
     const result = await codexAdapter.runTurn({
-      config: makeCfg("codex", "codex", script),
+      config: fakeProviderConfig("codex", "codex", script),
       cwd: dir,
       prompt: "Initial codex prompt",
       model: "gpt-6.1-sol",
@@ -245,11 +210,11 @@ rl.on("line", (line) => {
     );
 
   it("uses HTTP MCP when agentCapabilities.mcpCapabilities.http is true", async () => {
-    const dir = makeTempDir("scuttle-acp-http-");
+    const dir = temp.make("scuttle-acp-http-");
     const capturePath = NodePath.join(dir, "acp-http.json");
     const script = makeFakeAcpScript(dir, "acp-http.ts", true, capturePath);
     const turnPromise = createAcpAdapter("opencode").runTurn({
-      config: makeCfg("opencode", "opencode", script),
+      config: fakeProviderConfig("opencode", "opencode", script),
       cwd: dir,
       prompt: "Main task",
       model: "default",
@@ -275,11 +240,11 @@ rl.on("line", (line) => {
   });
 
   it("falls back to stdioBridge when http MCP capability is false", async () => {
-    const dir = makeTempDir("scuttle-acp-stdio-");
+    const dir = temp.make("scuttle-acp-stdio-");
     const capturePath = NodePath.join(dir, "acp-stdio.json");
     const script = makeFakeAcpScript(dir, "acp-stdio.ts", false, capturePath);
     const turnPromise = createAcpAdapter("acp-registry").runTurn({
-      config: makeCfg("acp-demo", "acp-registry", script, "demo"),
+      config: fakeProviderConfig("acp-demo", "acp-registry", script, "demo"),
       cwd: dir,
       prompt: "Main task",
       model: "default",
@@ -310,8 +275,8 @@ rl.on("line", (line) => {
 
 describe("server /mcp + /api/providers wiring", () => {
   it("mounts /mcp, routes /api/providers, and mints per-thread MCP tokens on turn dispatch", async () => {
-    const dir = makeTempDir("scuttle-server-mcp-");
-    const projectDir = makeTempDir("scuttle-proj-mcp-");
+    const dir = temp.make("scuttle-server-mcp-");
+    const projectDir = temp.make("scuttle-proj-mcp-");
     const prevDisableProbes = process.env.SCUTTLE_DISABLE_STARTUP_PROBES;
     process.env.SCUTTLE_DISABLE_STARTUP_PROBES = "1";
 

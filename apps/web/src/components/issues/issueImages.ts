@@ -26,7 +26,7 @@ export function screenIssueImages(
   };
 }
 
-export interface IssueImageDraft {
+interface IssueImageDraft {
   readonly upload: (file: File) => Promise<UploadedAttachment>;
   readonly submit: <T>(keptIds: ReadonlyArray<string>, create: () => Promise<T>) => Promise<T>;
   readonly open: () => void;

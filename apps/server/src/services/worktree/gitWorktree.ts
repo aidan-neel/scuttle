@@ -3,6 +3,7 @@ import * as NodePath from "node:path";
 import type { WorktreeInfo, WorktreeSetupResult } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
+import type * as Types from "effect/Types";
 import { commandFailure, runCommand } from "../gitForge/processRunner.ts";
 
 const FETCH_TIMEOUT_MS = 20_000;
@@ -38,19 +39,11 @@ export const sanitizeSlug = (raw: string): string => {
 
 type ParsedWorktree = Omit<WorktreeInfo, "isMain" | "isDirty">;
 
-export const parseWorktreePorcelain = (stdout: string): ReadonlyArray<ParsedWorktree> => {
+const parseWorktreePorcelain = (stdout: string): ReadonlyArray<ParsedWorktree> => {
   const entries: ParsedWorktree[] = [];
-  let current: { path: string; head: string | null; branch: string | null; bare: boolean } | null =
-    null;
+  let current: Types.Mutable<ParsedWorktree> | null = null;
   const flush = () => {
-    if (current !== null) {
-      entries.push({
-        path: current.path,
-        head: current.head,
-        branch: current.branch,
-        isBare: current.bare,
-      });
-    }
+    if (current !== null) entries.push(current);
     current = null;
   };
   for (const line of stdout.split(/\r?\n/)) {
@@ -63,11 +56,11 @@ export const parseWorktreePorcelain = (stdout: string): ReadonlyArray<ParsedWork
     const value = space < 0 ? "" : line.slice(space + 1);
     if (key === "worktree") {
       flush();
-      current = { path: value, head: null, branch: null, bare: false };
+      current = { path: value, head: null, branch: null, isBare: false };
     } else if (current !== null) {
       if (key === "HEAD") current.head = value;
       else if (key === "branch") current.branch = value.replace(/^refs\/heads\//, "");
-      else if (key === "bare") current.bare = true;
+      else if (key === "bare") current.isBare = true;
     }
   }
   flush();

@@ -1,7 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it, spyOn } from "bun:test";
 import { SCRATCHPAD_MAX_CHARS, type ServerPushEvent } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -13,28 +10,10 @@ import * as AgentService from "../../src/services/AgentService.ts";
 import { nextScratchpadContent } from "../../src/services/agent/agentScratchpadStore.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
+import { makeWaitUntil } from "../support/wait.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const makeRepo = (): { root: string; repo: string } => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-pad-test-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "test@example.com"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "Test"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "README.md"), "# repo\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, timeoutMs = 2_000) => {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (fn()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error("Timed out waiting for condition.");
-};
+const waitUntil = makeWaitUntil(2_000);
 
 describe("nextScratchpadContent", () => {
   it("replaces by default and appends a line in append mode", () => {
@@ -60,14 +39,10 @@ describe("nextScratchpadContent", () => {
 });
 
 describe("Bot scratchpad context", () => {
-  const roots: string[] = [];
-  afterEach(() => {
-    for (const dir of roots.splice(0)) NodeFS.rmSync(dir, { recursive: true, force: true });
-  });
+  const temp = useTempDirs();
 
   it("shows the pad to each fresh session, skips it while unchanged, and skips the Bot's own edits", async () => {
-    const { root, repo } = makeRepo();
-    roots.push(root);
+    const { repo } = temp.gitRepo("scuttle-pad-test-");
     const prompts: string[] = [];
     const runSpy = spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {

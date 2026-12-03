@@ -2,7 +2,7 @@ import type { ApprovalId } from "@scuttle/shared/ids";
 import { createContext, type RefObject, useContext } from "react";
 import type { PanelLayout } from "./panelLayout.ts";
 
-export interface ThreadPanelState {
+interface ThreadPanelState {
   readonly layout: PanelLayout;
   /** The open panel hides the thread, which is inert until the panel closes. */
   readonly covered: boolean;

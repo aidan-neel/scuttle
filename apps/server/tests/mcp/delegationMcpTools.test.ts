@@ -4,7 +4,7 @@ import {
   dispatchDelegationMcpTool,
 } from "../../src/mcp/delegationMcpTools.ts";
 import { SCUTTLE_MCP_TOOL_NAMES } from "../../src/mcp/mcpToolDefs.ts";
-import type { TaskStatusMcpResult } from "../../src/mcp/ScuttleMcpServer.ts";
+import type { TaskStatusMcpResult } from "../../src/mcp/delegationMcpTypes.ts";
 
 const statusOf = (delegationId: string, status: string): TaskStatusMcpResult => ({
   delegationId,

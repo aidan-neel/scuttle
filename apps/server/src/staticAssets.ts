@@ -5,7 +5,7 @@ const INDEX_CACHE_MAX_BYTES = 256 * 1024;
 
 interface StaticAssetEntry {
   readonly filePath: string;
-  readonly cacheControl?: string;
+  readonly cacheControl?: string | undefined;
 }
 
 export interface StaticAssetCache {
@@ -66,12 +66,7 @@ export const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | nu
           : rel === "/index.html"
             ? "no-cache"
             : undefined;
-        manifest.set(
-          rel,
-          cacheControl !== undefined
-            ? { filePath: realPath, cacheControl }
-            : { filePath: realPath },
-        );
+        manifest.set(rel, { filePath: realPath, cacheControl });
       }
     }
   };

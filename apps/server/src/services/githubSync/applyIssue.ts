@@ -27,7 +27,7 @@ export interface ApplyContext {
   readonly publish: (issue: AgentIssue) => void;
 }
 
-export type ApplyOutcome = "imported" | "updated" | "unchanged" | "skipped";
+type ApplyOutcome = "imported" | "updated" | "unchanged" | "skipped";
 
 const MAX_KEY_ATTEMPTS = 50;
 

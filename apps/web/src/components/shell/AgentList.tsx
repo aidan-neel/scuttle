@@ -4,7 +4,7 @@ import {
   Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -106,9 +106,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const { deleteAgent, loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
   const navigate = useNavigate();
 
-  const prefetchAgent = (agent: Agent) => {
-    void loadAgentDetail(agent.id).catch(() => undefined);
-  };
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
@@ -117,20 +114,17 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [workersExpanded, setWorkersExpanded] = useState<Readonly<Record<string, boolean>>>({});
   const [workersShowAll, setWorkersShowAll] = useState<ReadonlySet<string>>(new Set());
 
+  const prefetchAgent = (agent: Agent) => {
+    void loadAgentDetail(agent.id).catch(() => undefined);
+  };
+
   const openProfile = (agent: Agent) => {
     prefetchAgent(agent);
     setProfileMounted(true);
     setProfileAgent(agent);
   };
 
-  const requestRemove = (agent: Agent) => {
-    setRemoving(agent);
-  };
-
-  const threadsById = new Map<string, Thread>();
-  for (const thread of threads) {
-    threadsById.set(thread.id, thread);
-  }
+  const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
 
   const statusForAgent = (agent: Agent): AgentActivityStatus =>
     resolveAgentActivityStatus(
@@ -278,7 +272,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       agent={agent}
                       handlers={{
                         onOpenProfile: () => openProfile(agent),
-                        onRequestRemove: () => requestRemove(agent),
+                        onRequestRemove: () => setRemoving(agent),
                         isFiltered,
                         onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
                       }}
@@ -317,9 +311,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           agent={liveProfileAgent}
           open={liveProfileAgent !== null}
           onOpenChange={(next) => !next && setProfileAgent(null)}
-          {...(liveProfileAgent !== null
-            ? { onRequestRemove: () => requestRemove(liveProfileAgent) }
-            : {})}
+          onRequestRemove={
+            liveProfileAgent === null ? undefined : () => setRemoving(liveProfileAgent)
+          }
         />
       )}
 

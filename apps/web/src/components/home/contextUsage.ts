@@ -7,7 +7,7 @@ import {
 
 export type ContextSegmentKey = "system" | "tools" | "conversation";
 
-export interface ContextSegment {
+interface ContextSegment {
   readonly key: ContextSegmentKey;
   readonly label: string;
   readonly tokens: number;
@@ -38,9 +38,9 @@ interface EstimateContextUsageInput {
   readonly turns: ReadonlyArray<ContextTurn>;
   readonly systemChars?: number;
   readonly model: string;
-  readonly lastUsage?: TurnUsage;
-  readonly sessionEpoch?: number;
-  readonly activeSummary?: string;
+  readonly lastUsage?: TurnUsage | undefined;
+  readonly sessionEpoch?: number | undefined;
+  readonly activeSummary?: string | undefined;
 }
 
 const CHARS_PER_TOKEN = 4;

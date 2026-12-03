@@ -2,12 +2,6 @@ import * as Schema from "effect/Schema";
 
 const NonEmptyString = Schema.String.check(Schema.isMinLength(1));
 
-export const WorkspaceId = NonEmptyString.pipe(Schema.brand("WorkspaceId"));
-export type WorkspaceId = typeof WorkspaceId.Type;
-
-export const SessionId = NonEmptyString.pipe(Schema.brand("SessionId"));
-export type SessionId = typeof SessionId.Type;
-
 export const ProjectId = NonEmptyString.pipe(Schema.brand("ProjectId"));
 export type ProjectId = typeof ProjectId.Type;
 
@@ -76,27 +70,6 @@ export type DesignCommentId = typeof DesignCommentId.Type;
 export const McpServerId = NonEmptyString.pipe(Schema.brand("McpServerId"));
 export type McpServerId = typeof McpServerId.Type;
 
-export const isWorkspaceId = Schema.is(WorkspaceId);
-export const isSessionId = Schema.is(SessionId);
 export const isProjectId = Schema.is(ProjectId);
 export const isThreadId = Schema.is(ThreadId);
-export const isTurnId = Schema.is(TurnId);
-export const isActivityId = Schema.is(ActivityId);
-export const isApprovalId = Schema.is(ApprovalId);
-export const isProviderId = Schema.is(ProviderId);
 export const isAgentId = Schema.is(AgentId);
-export const isAgentMemoryId = Schema.is(AgentMemoryId);
-export const isAgentIssueId = Schema.is(AgentIssueId);
-export const isAgentIssueActivityId = Schema.is(AgentIssueActivityId);
-export const isAgentDelegationId = Schema.is(AgentDelegationId);
-export const isAgentDelegationQuestionId = Schema.is(AgentDelegationQuestionId);
-export const isAgentCheckInId = Schema.is(AgentCheckInId);
-export const isPreviewTabId = Schema.is(PreviewTabId);
-export const isPrWatchId = Schema.is(PrWatchId);
-export const isScheduledTaskId = Schema.is(ScheduledTaskId);
-export const isScheduledTaskRunId = Schema.is(ScheduledTaskRunId);
-export const isDesignFileId = Schema.is(DesignFileId);
-export const isDesignPageId = Schema.is(DesignPageId);
-export const isDesignArtboardId = Schema.is(DesignArtboardId);
-export const isDesignCommentId = Schema.is(DesignCommentId);
-export const isMcpServerId = Schema.is(McpServerId);

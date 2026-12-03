@@ -1,6 +1,13 @@
 import { createThread, getThreadDetail, threadOf, turnsOf, waitForIdle } from "./fixtures.ts";
 import { getNumber, getString, records } from "./json.ts";
-import { js, openThreadsAsTabs, type Scenario, type ScenarioContext, TAB } from "./scenarioKit.ts";
+import {
+  js,
+  openThreadsAsTabs,
+  type Scenario,
+  type ScenarioContext,
+  succeeds,
+  TAB,
+} from "./scenarioKit.ts";
 import { SCROLLER, scrollState, tallPrompt } from "./scenariosAutoScroll.ts";
 
 const FIRST_WINDOW_TURNS = 24;
@@ -146,13 +153,12 @@ const progressiveTurnFill: Scenario = {
         true,
     );
     await page.eval(`${SCROLLER}.scrollTop = 300`);
-    const loaded = await page
-      .waitFor(
+    const loaded = await succeeds(
+      page.waitFor(
         `document.querySelectorAll("article[data-turn-id]").length === ${tall.turnIds.length}`,
         2_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Scrolling to the top loads the earlier turns", loaded);
 
     // WebKit has no requestIdleCallback either, so the rest runs the fill on its timer.

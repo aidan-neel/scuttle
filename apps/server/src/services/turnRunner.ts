@@ -1,11 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type {
-  ExternalMcpServer,
   ModelPerfRun,
   ProviderConfig,
   RecordMeasuredRunInput,
   Thread,
-  ThreadAttachment,
   ThreadStatus,
   ThreadTurn,
   TurnOrigin,
@@ -15,11 +13,7 @@ import type {
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
-import type {
-  ApprovalDecision,
-  HarnessTurnResult,
-  ResolvedAttachment,
-} from "../providers/types.ts";
+import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -73,21 +67,17 @@ export interface TurnRunnerDeps {
   readonly isDisposed?: () => boolean;
 }
 
-export interface TurnLaunchOptions {
-  readonly freshSessionPrompt?: string;
-  readonly systemPromptAppend?: string;
-  readonly freshSystemPromptAppend?: string;
-  readonly attachments?: ReadonlyArray<ThreadAttachment>;
-  readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment>;
-  readonly mcpServer?: {
-    readonly url: string;
-    readonly authorizationHeader: string;
-    readonly threadId: string;
-  };
-  readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer>;
-  readonly agentId?: string;
-  readonly pendingEffects?: PendingContextEffects;
-  readonly waitBeforeStart?: Promise<void>;
+export interface TurnLaunchOptions extends Pick<
+  HarnessTurnInput,
+  | "freshSessionPrompt"
+  | "systemPromptAppend"
+  | "freshSystemPromptAppend"
+  | "resolvedAttachments"
+  | "mcpServer"
+  | "externalMcpServers"
+> {
+  readonly pendingEffects?: PendingContextEffects | undefined;
+  readonly waitBeforeStart?: Promise<void> | undefined;
 }
 
 export const launchTurnExecution = (
@@ -146,11 +136,11 @@ export const launchTurnExecution = (
   const settleTurn = async (outcome: {
     readonly status: TurnStatus;
     readonly finalMessage: string;
-    readonly costUsd?: number;
-    readonly usage?: TurnUsage;
-    readonly perfUsage?: TurnUsage;
-    readonly firstTokenMs?: number;
-    readonly errorMessage?: string;
+    readonly costUsd?: number | undefined;
+    readonly usage?: TurnUsage | undefined;
+    readonly perfUsage?: TurnUsage | undefined;
+    readonly firstTokenMs?: number | undefined;
+    readonly errorMessage?: string | undefined;
     readonly commitEffects: boolean;
   }) => {
     if (isClosed()) return;
@@ -178,8 +168,9 @@ export const launchTurnExecution = (
       durationMs,
     });
     liveTurnBuffer.delete(turn.id);
+
     if (outcome.commitEffects) {
-      if (launchOptions?.pendingEffects)
+      if (launchOptions?.pendingEffects) {
         commitTurnContextEffects({
           db,
           eventBus,
@@ -188,6 +179,7 @@ export const launchTurnExecution = (
           completedAt,
           effects: launchOptions.pendingEffects,
         });
+      }
       if (turn.origin !== "bounce") refreshThreadTitleOnSettle(db, eventBus, thread.id);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({
@@ -199,6 +191,7 @@ export const launchTurnExecution = (
         });
       }
     }
+
     await emitMeasuredTurnPerformance({
       recordPerformance: deps.recordPerformance,
       eventBus,
@@ -209,6 +202,7 @@ export const launchTurnExecution = (
       metrics: outcome,
       fallbackFirstTokenMs: recorder.output().firstTokenMs,
     });
+
     const ownsThread = !activeRun.superseded && activeRuns.get(thread.id)?.turnId === turn.id;
     releaseRun();
     if (ownsThread) {
@@ -278,16 +272,16 @@ export const launchTurnExecution = (
       const { assistantText, latestUsage } = recorder.output();
       const settledUsage = result.usage ?? latestUsage;
       const costUsd = recordHarnessResult(db, thread.id, turn.id, result);
+      const completedStatus = isInterrupted ? "interrupted" : "completed";
       return settleTurn({
-        ...(timeout
-          ? { status: "failed", errorMessage: timeout.message }
-          : { status: isInterrupted ? "interrupted" : "completed" }),
+        status: timeout ? "failed" : completedStatus,
+        errorMessage: timeout?.message,
         finalMessage:
           assistantText.length > 0 ? assistantText : (result.finalText ?? assistantText),
-        ...(costUsd !== undefined ? { costUsd } : {}),
-        ...(settledUsage !== undefined ? { usage: settledUsage } : {}),
-        ...(result.turnTotals !== undefined ? { perfUsage: result.turnTotals } : {}),
-        ...(result.firstTokenMs !== undefined ? { firstTokenMs: result.firstTokenMs } : {}),
+        costUsd,
+        usage: settledUsage,
+        perfUsage: result.turnTotals,
+        firstTokenMs: result.firstTokenMs,
         commitEffects: !isInterrupted,
       });
     })
@@ -297,11 +291,13 @@ export const launchTurnExecution = (
       const { assistantText, latestUsage } = recorder.output();
       return settleTurn({
         status: isInterrupted ? "interrupted" : "failed",
+        errorMessage: isInterrupted
+          ? undefined
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
         finalMessage: assistantText,
-        ...(latestUsage ? { usage: latestUsage } : {}),
-        ...(isInterrupted
-          ? {}
-          : { errorMessage: cause instanceof Error ? cause.message : String(cause) }),
+        usage: latestUsage,
         commitEffects: false,
       });
     })

@@ -9,7 +9,7 @@ const IDENTICON_SIZES = {
   sm: { box: 16, radius: 4 },
 } as const;
 
-export const identiconPath = (name: string, box: number) => {
+const identiconPath = (name: string, box: number) => {
   const { cells } = identicon(name);
   const pad = box * 0.18;
   const cell = (box - pad * 2) / IDENTICON_GRID;

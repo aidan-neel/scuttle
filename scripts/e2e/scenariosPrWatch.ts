@@ -1,8 +1,7 @@
 import { createAgent } from "./fixtures.ts";
-import type { Scenario } from "./scenarioKit.ts";
+import { FIXTURE_PR_URL, type Scenario, succeeds } from "./scenarioKit.ts";
 
 const REMOTE = "https://github.com/scuttle-e2e/fixture.git";
-const PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
 const REQUEST_DOOR = 'header button[aria-label^="Pull request #42"]';
 const WATCH_ROW = 'section[aria-label="Watched pull requests"] li';
 // The isolated HOME has no forge login, so the real listing would answer 401.
@@ -26,26 +25,22 @@ const agentPrWatch: Scenario = {
       const { agentId, primaryThreadId } = await createAgent(h, fx, "Watcher Agent");
       await h.apiOk("POST", "/api/pr-watches", {
         threadId: primaryThreadId,
-        url: PR_URL,
+        url: FIXTURE_PR_URL,
         until: "merged",
       });
 
       await page.goto(ctx.url(`/bots/${agentId}`));
-      const hasDoor = await page
-        .waitForSelector(REQUEST_DOOR, 10_000)
-        .then(() => true)
-        .catch(() => false);
+      const hasDoor = await succeeds(page.waitForSelector(REQUEST_DOOR, 10_000));
       check("Agent header's pull request door names the watched PR", hasDoor);
       if (!hasDoor) return;
       await page.eval(STUB_PR_LIST);
       await page.click(REQUEST_DOOR);
-      const listed = await page
-        .waitFor(
+      const listed = await succeeds(
+        page.waitFor(
           `[...document.querySelectorAll('${WATCH_ROW}')].some((el) => el.textContent.includes("#42") && el.textContent.includes("Until merged"))`,
           8_000,
-        )
-        .then(() => true)
-        .catch(() => false);
+        ),
+      );
       check("Pull request panel lists the agent's watch", listed);
       await ctx.shot("agent-pr-watch");
       await page.press("Escape");

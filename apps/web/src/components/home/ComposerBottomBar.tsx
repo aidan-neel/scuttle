@@ -15,6 +15,7 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import type { ComponentProps, ReactNode } from "react";
+import { formatLocation } from "@/components/agents/crewModel.ts";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -172,8 +173,6 @@ export interface ComposerStatus {
   readonly locationSlot?: ReactNode;
 }
 
-const RUNTIME_LABEL: Record<ThreadRuntime, string> = { local: "Local", worktree: "Worktree" };
-
 interface ComposerBottomBarProps {
   readonly project: ComposerProjectControl | undefined;
   readonly status: ComposerStatus | undefined;
@@ -248,7 +247,7 @@ export function ComposerBottomBar({
                   icon={status.runtime === "local" ? MonitorIcon : GitBranchIcon}
                   className="size-[0.8125rem] shrink-0"
                 />
-                <span>{RUNTIME_LABEL[status.runtime]}</span>
+                <span>{formatLocation(status.runtime)}</span>
               </span>
             ))}
 

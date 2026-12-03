@@ -16,3 +16,10 @@ export const textSwap = {
   exit: { opacity: 0, y: -6, filter: "blur(2px)" },
   transition: { duration: 0.2, ease: easeOut },
 } as const;
+
+export const heightReveal = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: "auto", opacity: 1 },
+  exit: { height: 0, opacity: 0 },
+  transition: spring.snappy,
+} as const;

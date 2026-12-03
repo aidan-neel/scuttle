@@ -14,7 +14,7 @@ export function appendDictationToDraft(
   return saveComposerDraft(draftKey, `${saved}${joinDictation(saved, text)}`, storage);
 }
 
-export type DraftPlace =
+type DraftPlace =
   | { readonly kind: "home" }
   | { readonly kind: "thread"; readonly threadId: string }
   | { readonly kind: "agent"; readonly agentId: string };

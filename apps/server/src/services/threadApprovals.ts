@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   PendingApproval,
@@ -47,9 +48,9 @@ export const resolvePendingApproval = (input: {
   }
   resolver.resolve({
     optionId: response.optionId ?? "",
-    ...(response.customText ? { customText: response.customText } : {}),
-    ...(response.answers ? { answers: response.answers } : {}),
-    ...(response.dismissed ? { dismissed: true } : {}),
+    customText: response.customText || undefined,
+    answers: response.answers,
+    dismissed: response.dismissed || undefined,
   });
   return true;
 };
@@ -72,7 +73,7 @@ const normalizeQuestions = (raw: AskUserInput["questions"]): ReadonlyArray<UserI
           ? { description: opt.description }
           : {}),
       })),
-      ...(q.multiSelect !== undefined ? { multiSelect: q.multiSelect } : {}),
+      ...omitUndefined({ multiSelect: q.multiSelect }),
       allowCustom: q.allowCustom ?? true,
     };
   });
@@ -128,12 +129,12 @@ export const askUserOnThread = Effect.fn("threadApprovals.askUserOnThread")(func
 
   const dismissPendingRow = () => {
     if (deps.isDisposed?.()) return;
-    const res = db
+    const changed = db
       .query(
         "UPDATE approvals SET status = 'resolved', selected_option_id = '__dismissed__', dismissed = 1 WHERE id = ? AND status = 'pending'",
       )
       .run(approvalId);
-    if (res.changes > 0) {
+    if (changed.changes > 0) {
       const updated = readApprovalById(db, approvalId);
       if (updated) eventBus.publishSync({ kind: "approval.updated", approval: updated });
     }

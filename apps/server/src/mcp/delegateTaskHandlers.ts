@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import { type AgentDelegation, isMultiSeatRole } from "@scuttle/contracts";
@@ -33,6 +34,32 @@ import { unknownIssueMessage } from "./issueRefs.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 
 const run = Effect.runPromise;
+
+const modelChoiceWarnings = (
+  source: ModelSource,
+  input: DelegateTaskMcpInput,
+  delegation: AgentDelegation,
+): ReadonlyArray<DelegationWarning> => {
+  if (source === "agent-default") {
+    const message = fallthroughWarning(input.role, delegation.modelSelection);
+    return [{ code: "model_fallthrough", message }];
+  }
+  if (isMultiSeatRole(input.role)) {
+    const message = `providerId and model pick one worker. Leave them out to start every ${input.role} seat.`;
+    return [{ code: "single_seat", message }];
+  }
+  return [];
+};
+
+const helperModelsWarnings = (
+  input: DelegateTaskMcpInput,
+  delegation: AgentDelegation,
+): ReadonlyArray<DelegationWarning> => {
+  const { providerKind } = delegation.modelSelection;
+  if (!input.helperModels || providerKind === "claude") return [];
+  const message = `helperModels only applies to Claude workers; ${providerKind} ignores it.`;
+  return [{ code: "helper_models_ignored", message }];
+};
 
 export const makeDelegateTaskHandlers = (deps: {
   readonly db: Database;
@@ -114,8 +141,8 @@ export const makeDelegateTaskHandlers = (deps: {
       readIssueById(db, agentId, ref) ?? readIssueByKey(db, agentId, ref.trim().toUpperCase());
     if (!issue) {
       const workers = listDelegations(db, agentId, Number.MAX_SAFE_INTEGER);
-      const linked = workers.flatMap((w) => {
-        const linkedIssue = w.issueId ? readIssueById(db, agentId, w.issueId) : null;
+      const linked = workers.flatMap((worker) => {
+        const linkedIssue = worker.issueId ? readIssueById(db, agentId, worker.issueId) : null;
         return linkedIssue ? [linkedIssue] : [];
       });
       throw new Error(unknownIssueMessage(ref, workers, linked));
@@ -124,144 +151,138 @@ export const makeDelegateTaskHandlers = (deps: {
   };
 
   const describeDelegated = async (
-    ctx: McpSessionContext,
+    session: McpSessionContext,
     input: DelegateTaskMcpInput,
-    d: AgentDelegation,
+    delegation: AgentDelegation,
     modelSource: ModelSource,
     modelWarnings: ReadonlyArray<DelegationWarning> = [],
   ): Promise<DelegateTaskMcpResult> => {
-    const issue = linkedIssueRef(db, d.agentId, d.issueId);
+    // Without an agent the worker branches from the delegator's own branch.
+    const requestedBase =
+      input.branch ??
+      (delegation.agentId
+        ? undefined
+        : readThreadById(db, Ids.ThreadId.make(session.threadId))?.branch);
     const warnings: ReadonlyArray<DelegationWarning> = [
       ...modelWarnings,
       ...(await uncommittedWarnings(
-        ctx.threadId,
-        d.childThreadId,
+        session.threadId,
+        delegation.childThreadId,
         input.brief,
-        // Without an agent the worker branches from the delegator's own branch.
-        input.branch ??
-          (d.agentId ? undefined : readThreadById(db, Ids.ThreadId.make(ctx.threadId))?.branch),
+        requestedBase,
       )),
-      ...workerSetupWarnings(d.childThreadId),
-      ...branchMismatchWarnings(ctx.threadId, input),
-      ...(input.helperModels && d.modelSelection.providerKind !== "claude"
-        ? [
-            {
-              code: "helper_models_ignored" as const,
-              message: `helperModels only applies to Claude workers; ${d.modelSelection.providerKind} ignores it.`,
-            },
-          ]
-        : []),
+      ...workerSetupWarnings(delegation.childThreadId),
+      ...branchMismatchWarnings(session.threadId, input),
+      ...helperModelsWarnings(input, delegation),
     ];
+    const issue = linkedIssueRef(db, delegation.agentId, delegation.issueId);
+
     return {
-      delegationId: d.id,
-      childThreadId: d.childThreadId,
-      ...(d.key !== undefined ? { key: d.key } : {}),
-      status: d.status,
-      title: d.title,
-      link: formatDelegationLink(d),
-      providerId: d.modelSelection.providerId,
-      model: d.modelSelection.model,
-      ...(d.modelSelection.effort ? { effort: d.modelSelection.effort } : {}),
+      delegationId: delegation.id,
+      childThreadId: delegation.childThreadId,
+      ...omitUndefined({ key: delegation.key }),
+      status: delegation.status,
+      title: delegation.title,
+      link: formatDelegationLink(delegation),
+      providerId: delegation.modelSelection.providerId,
+      model: delegation.modelSelection.model,
+      ...omitUndefined({ effort: delegation.modelSelection.effort }),
       modelSource,
-      ...(d.modelSelection.helperModels ? { helperModels: d.modelSelection.helperModels } : {}),
-      ...threadLocation(db, d.childThreadId),
-      ...(issue ? { issue } : {}),
+      ...omitUndefined({ helperModels: delegation.modelSelection.helperModels }),
+      ...threadLocation(db, delegation.childThreadId),
+      ...omitUndefined({ issue }),
       ...(warnings.length > 0 ? { warnings } : {}),
     };
   };
 
-  const taskFor = (ctx: McpSessionContext, input: DelegateTaskMcpInput) => {
-    const agentId = ctx.agentId ?? readAgentIdForThread(db, ctx.threadId) ?? undefined;
+  const taskFor = (session: McpSessionContext, input: DelegateTaskMcpInput) => {
+    const agentId = session.agentId ?? readAgentIdForThread(db, session.threadId) ?? undefined;
     return {
       agentId: agentId ? Ids.AgentId.make(agentId) : undefined,
       task: {
         kind: input.kind ?? "task",
         title: input.title,
         brief: input.brief,
-        ...(input.runtime ? { runtime: input.runtime } : {}),
-        ...(input.runtimeMode ? { runtimeMode: input.runtimeMode } : {}),
-        ...(input.branch ? { branch: input.branch } : {}),
-        ...(input.headBranch ? { headBranch: input.headBranch } : {}),
-        ...(input.shareWorktreeWith ? { shareWorktreeWith: input.shareWorktreeWith } : {}),
-        ...(input.helperModels ? { helperModels: input.helperModels } : {}),
-        ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
-        ...(input.maxCostUsd !== undefined ? { maxCostUsd: input.maxCostUsd } : {}),
+        ...omitUndefined({
+          runtime: input.runtime,
+          runtimeMode: input.runtimeMode,
+          branch: input.branch || undefined,
+          headBranch: input.headBranch || undefined,
+          shareWorktreeWith: input.shareWorktreeWith || undefined,
+          helperModels: input.helperModels,
+          maxTurns: input.maxTurns,
+          maxCostUsd: input.maxCostUsd,
+        }),
         ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
       },
     } as const;
   };
 
   const delegateTask = async (
-    ctx: McpSessionContext,
+    session: McpSessionContext,
     input: DelegateTaskMcpInput,
   ): Promise<DelegateTaskMcpResult> => {
-    const callerProviderKind = readCallerProviderKind(db, ctx);
+    const callerProviderKind = readCallerProviderKind(db, session);
     const caller = {
       callerProviderKind: callerProviderKind ?? null,
-      callerThreadId: Ids.ThreadId.make(ctx.threadId),
+      callerThreadId: Ids.ThreadId.make(session.threadId),
     };
     const choice = pickModel(
       db,
-      ctx,
+      session,
       input,
       await run(provSvc.listSnapshots()),
       callerProviderKind,
     );
-    const sel = choice.selection;
-    const { agentId, task } = taskFor(ctx, input);
+    const { agentId, task } = taskFor(session, input);
     const request = {
       ...task,
       role: input.role ?? "medium",
-      ...(sel ? { modelSelection: sel } : input.effort ? { effort: input.effort } : {}),
+      ...(choice.selection
+        ? { modelSelection: choice.selection }
+        : input.effort
+          ? { effort: input.effort }
+          : {}),
     } as const;
-    const d = await run(
+    const delegation = await run(
       agentId
         ? agentSvc.delegateTask(agentId, request, caller)
-        : agentSvc.delegateFromThread(Ids.ThreadId.make(ctx.threadId), request, caller),
+        : agentSvc.delegateFromThread(Ids.ThreadId.make(session.threadId), request, caller),
     );
     return describeDelegated(
-      ctx,
+      session,
       input,
-      d,
+      delegation,
       choice.source,
-      choice.source === "agent-default"
-        ? [{ code: "model_fallthrough", message: fallthroughWarning(input.role, d.modelSelection) }]
-        : isMultiSeatRole(input.role)
-          ? [
-              {
-                code: "single_seat",
-                message: `providerId and model pick one worker. Leave them out to start every ${input.role} seat.`,
-              },
-            ]
-          : [],
+      modelChoiceWarnings(choice.source, input, delegation),
     );
   };
 
   const delegateSeats = async (
-    ctx: McpSessionContext,
+    session: McpSessionContext,
     input: DelegateSeatsMcpInput,
   ): Promise<DelegateSeatsMcpResult> => {
-    const choice = pickSeats(db, ctx, input);
-    const { agentId, task } = taskFor(ctx, input);
+    const choice = pickSeats(db, session, input);
+    const { agentId, task } = taskFor(session, input);
     const { delegations, failures } = await run(
       agentSvc.delegateSeats(
         agentId
           ? { kind: "agent", agentId }
-          : { kind: "thread", threadId: Ids.ThreadId.make(ctx.threadId) },
+          : { kind: "thread", threadId: Ids.ThreadId.make(session.threadId) },
         {
           ...task,
           role: input.role,
           seats: choice.seats,
-          ...(input.effort ? { effort: input.effort } : {}),
+          ...omitUndefined({ effort: input.effort }),
         },
         {
-          callerProviderKind: readCallerProviderKind(db, ctx) ?? null,
-          callerThreadId: Ids.ThreadId.make(ctx.threadId),
+          callerProviderKind: readCallerProviderKind(db, session) ?? null,
+          callerThreadId: Ids.ThreadId.make(session.threadId),
         },
       ),
     );
     const described = await Promise.all(
-      delegations.map((d) => describeDelegated(ctx, input, d, choice.source)),
+      delegations.map((delegation) => describeDelegated(session, input, delegation, choice.source)),
     );
     const warnings: ReadonlyArray<DelegationWarning> = [
       ...(choice.seats.length < 2
@@ -281,7 +302,7 @@ export const makeDelegateTaskHandlers = (deps: {
       multiSeat: true,
       role: input.role,
       delegations: described,
-      links: described.map((d) => d.link),
+      links: described.map((result) => result.link),
       ...(warnings.length > 0 ? { warnings } : {}),
     };
   };

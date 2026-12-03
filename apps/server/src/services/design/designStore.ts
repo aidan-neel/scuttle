@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import type {
   CreateDesignArtboardInput,
@@ -232,7 +233,7 @@ export const getFileDetail = (db: Database, fileId: DesignFileId): DesignFileDet
     tokens,
     artboards,
     comments,
-    ...(selection ? { selection } : {}),
+    ...omitUndefined({ selection }),
   };
 };
 
@@ -464,8 +465,10 @@ export const setSelection = (
   if (!getFileById(db, fileId)) return null;
   const selection: DesignSelection = {
     fileId,
-    ...(input.pageId ? { pageId: input.pageId } : {}),
-    ...(input.artboardId ? { artboardId: input.artboardId } : {}),
+    ...omitUndefined({
+      pageId: input.pageId || undefined,
+      artboardId: input.artboardId || undefined,
+    }),
     nodeIds: [...input.nodeIds],
     updatedAt: new Date().toISOString(),
   };

@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
-import { DialogAlert, DialogShell } from "@/components/ui/DialogShell.tsx";
+import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 
 interface ConfirmDialogProps {
@@ -59,9 +59,7 @@ export function ConfirmDialog({
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
     >
       <div className="flex flex-col gap-2 px-5 pt-5 pb-1">
-        <Dialog.Title className="font-display text-title font-medium tracking-[-0.01em] text-fg">
-          {title}
-        </Dialog.Title>
+        <DialogTitle>{title}</DialogTitle>
         <Dialog.Description className="text-label leading-5 text-fg-muted">
           {description}
         </Dialog.Description>

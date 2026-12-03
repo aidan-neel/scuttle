@@ -24,7 +24,7 @@ export interface Microphone {
   readonly numbered: boolean;
 }
 
-export type MicrophoneAccess = "granted" | "prompt" | "denied" | "unsupported";
+type MicrophoneAccess = "granted" | "prompt" | "denied" | "unsupported";
 
 export interface MicrophoneInventory {
   readonly access: MicrophoneAccess;
@@ -91,7 +91,7 @@ export function readInventory(
   };
 }
 
-export type MicrophoneNote =
+type MicrophoneNote =
   | { readonly kind: "denied" }
   | { readonly kind: "none" }
   | { readonly kind: "missing"; readonly label: string }

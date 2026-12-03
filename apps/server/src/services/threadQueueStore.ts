@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
 import {
   type EditQueuedTurnInput,
@@ -6,14 +7,19 @@ import {
   type QueuedTurn,
   type QueuedTurnStatus,
   type RuntimeMode,
-  ThreadAttachment,
+  type ThreadAttachment,
   type TurnOrigin,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
-import type { ResolvedAttachment } from "../providers/types.ts";
-import { tryReadStoredAttachment } from "./AttachmentService.ts";
-import { lookupEnum, safeJsonParse } from "./turnQueries.ts";
+import {
+  INTERACTION_MODES,
+  lookupEnum,
+  parseThreadAttachments,
+  RUNTIME_MODES,
+  safeJsonParse,
+  TURN_ORIGINS,
+} from "./rowDecoders.ts";
 
 interface QueuedTurnRow {
   readonly id: string;
@@ -30,37 +36,16 @@ interface QueuedTurnRow {
   readonly updated_at: string;
 }
 
-const RUNTIME_MODES = {
-  auto: "auto",
-  "approval-required": "approval-required",
-  "full-access": "full-access",
-} as const satisfies Record<RuntimeMode, RuntimeMode>;
-
-const INTERACTION_MODES = {
-  default: "default",
-  plan: "plan",
-} as const satisfies Record<InteractionMode, InteractionMode>;
-
-const TURN_ORIGINS = {
-  user: "user",
-  agent: "agent",
-  system: "system",
-  bounce: "bounce",
-} as const satisfies Record<TurnOrigin, TurnOrigin>;
-
 const QUEUED_STATUSES = {
   queued: "queued",
   promoted: "promoted",
   canceled: "canceled",
 } as const satisfies Record<QueuedTurnStatus, QueuedTurnStatus>;
 
-const decodeAttachments = Schema.decodeUnknownOption(Schema.Array(ThreadAttachment));
 const decodeModelSelection = Schema.decodeUnknownOption(ModelSelection);
 
 const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
-  const attOpt = row.attachments_json
-    ? decodeAttachments(safeJsonParse(row.attachments_json))
-    : null;
+  const attachments = parseThreadAttachments(row.attachments_json);
   const msOpt = row.model_selection_json
     ? decodeModelSelection(safeJsonParse(row.model_selection_json))
     : null;
@@ -71,13 +56,9 @@ const rowToQueuedTurn = (row: QueuedTurnRow): QueuedTurn => {
     id: row.id,
     threadId: ThreadId.make(row.thread_id),
     prompt: row.prompt,
-    ...(attOpt && attOpt._tag === "Some" && attOpt.value.length > 0
-      ? { attachments: [...attOpt.value] }
-      : {}),
+    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
     ...(msOpt && msOpt._tag === "Some" ? { modelSelection: msOpt.value } : {}),
-    ...(runtimeMode !== undefined ? { runtimeMode } : {}),
-    ...(interactionMode !== undefined ? { interactionMode } : {}),
-    ...(origin !== undefined ? { origin } : {}),
+    ...omitUndefined({ runtimeMode, interactionMode, origin }),
     position: row.position,
     status: lookupEnum(QUEUED_STATUSES, row.status) ?? "queued",
     createdAt: row.created_at,
@@ -207,17 +188,4 @@ export const moveQueuedTurnToFront = (
     ).run(now, queuedId, threadId);
     return readQueuedTurnById(db, threadId, queuedId);
   })();
-};
-
-export const resolveAttachmentPayloads = (
-  db: Database,
-  attachments: ReadonlyArray<ThreadAttachment> | undefined,
-): ReadonlyArray<ResolvedAttachment> => {
-  const resolved: ResolvedAttachment[] = [];
-  for (const att of attachments ?? []) {
-    if (att.id === undefined) continue;
-    const stored = tryReadStoredAttachment(db, att.id);
-    if (stored) resolved.push(stored);
-  }
-  return resolved;
 };
