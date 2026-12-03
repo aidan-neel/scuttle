@@ -4,6 +4,7 @@ import type * as C from "@scuttle/contracts";
 import * as Ids from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as AgentService from "../services/AgentService.ts";
+import { listResolvedPermissionApprovals } from "../services/approvalOutcomes.ts";
 import { finalReportTail } from "../services/agent/agentBounceDispatcher.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
@@ -190,6 +191,7 @@ export const makeDelegationMcpHandlers = (deps: {
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
     const budget = delegation ? describeTaskBudget(db, delegation.id, childThreadId) : undefined;
     const approvals = listTaskApprovals(db, childThreadId);
+    const resolvedApprovals = listResolvedPermissionApprovals(db, childThreadId);
     return {
       delegationId,
       childThreadId,
@@ -228,6 +230,7 @@ export const makeDelegationMcpHandlers = (deps: {
       ...(approvals.length > 0
         ? { pendingApprovals: approvals, pendingApprovalsNote: APPROVALS_NOTE }
         : {}),
+      ...(resolvedApprovals.length > 0 ? { resolvedApprovals } : {}),
       ...threadLocation(db, childThreadId),
       telemetry,
     };
