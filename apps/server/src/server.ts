@@ -240,6 +240,30 @@ const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
     pathname === "/api/speech/models/download" ||
     pathname === "/api/speech/transcribe");
 
+const mcpPreflightResponse = (origin: string | null): Response =>
+  new Response(null, {
+    status: 204,
+    headers: {
+      ...(isAllowedLocalOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+      "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version",
+      "Access-Control-Expose-Headers": "Mcp-Session-Id",
+      Vary: "Origin",
+    },
+  });
+
+const apiPreflightResponse = (origin: string): Response =>
+  new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Attachment-Name",
+      Vary: "Origin",
+    },
+  });
+
 export const startScuttleServer = async (
   overrides?: Partial<ServerConfig.ServerConfigValues>,
 ): Promise<ScuttleServerHandle> => {
@@ -300,19 +324,7 @@ export const startScuttleServer = async (
       const origin = request.headers.get("origin");
 
       if (url.pathname === "/mcp") {
-        if (request.method === "OPTIONS") {
-          return new Response(null, {
-            status: 204,
-            headers: {
-              ...(isAllowedLocalOrigin(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
-              "Access-Control-Allow-Methods": "POST, DELETE, OPTIONS",
-              "Access-Control-Allow-Headers":
-                "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version",
-              "Access-Control-Expose-Headers": "Mcp-Session-Id",
-              Vary: "Origin",
-            },
-          });
-        }
+        if (request.method === "OPTIONS") return mcpPreflightResponse(origin);
         if (request.method.toUpperCase() === "POST") {
           bunServer.timeout(request, 0);
         }
@@ -320,15 +332,7 @@ export const startScuttleServer = async (
       }
 
       if (request.method === "OPTIONS" && isAllowedLocalOrigin(origin)) {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Attachment-Name",
-            Vary: "Origin",
-          },
-        });
+        return apiPreflightResponse(origin);
       }
 
       if (url.pathname === "/ws") {

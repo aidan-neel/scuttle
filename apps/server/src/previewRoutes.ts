@@ -133,7 +133,7 @@ export const handlePreviewApiRequest = (
           case "snapshot":
             return yield* respond(
               readOptionalAndDecode(request, SnapshotBodySchema, {}).pipe(
-                Effect.flatMap((opts) => preview.snapshot(tabId, opts)),
+                Effect.flatMap((options) => preview.snapshot(tabId, options)),
               ),
             );
           case "action":

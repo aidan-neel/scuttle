@@ -90,6 +90,22 @@ type ApiServices =
   | UsageService.UsageService
   | WorktreeService.WorktreeService;
 
+const API_ROUTE_MODULES = [
+  handleGithubIssueApiRequest,
+  handleAgentApiRequest,
+  handleGitApiRequest,
+  handleWorktreeApiRequest,
+  handleThreadExtraApiRequest,
+  handleProviderApiRequest,
+  handlePreviewApiRequest,
+  handlePrWatchApiRequest,
+  handleScheduleApiRequest,
+  handleDesignApiRequest,
+  handleExternalMcpAndSearchRequest,
+  handleUpdateApiRequest,
+  handleSpeechApiRequest,
+] as const;
+
 const attachmentResponders = makeResponders((err) =>
   jsonError(
     err.message,
@@ -105,6 +121,12 @@ const decodeAttachmentHeaderName = (raw: string | null): string => {
     return raw;
   }
 };
+
+const readUploadBytes = (read: () => Promise<ArrayBuffer>) =>
+  Effect.tryPromise({
+    try: read,
+    catch: () => new Error("Failed to read uploaded attachment bytes."),
+  }).pipe(Effect.map((buffer) => new Uint8Array(buffer)));
 
 const readUploadPayload = (request: Request) =>
   Effect.gen(function* () {
@@ -123,21 +145,11 @@ const readUploadPayload = (request: Request) =>
           ? file.name
           : decodeAttachmentHeaderName(request.headers.get("x-attachment-name"));
       const mimeType = file.type || request.headers.get("x-attachment-mime-type") || "";
-      const bytes = new Uint8Array(
-        yield* Effect.tryPromise({
-          try: () => file.arrayBuffer(),
-          catch: () => new Error("Failed to read uploaded attachment bytes."),
-        }),
-      );
+      const bytes = yield* readUploadBytes(() => file.arrayBuffer());
       return { name: rawName, mimeType, bytes };
     }
 
-    const bytes = new Uint8Array(
-      yield* Effect.tryPromise({
-        try: () => request.arrayBuffer(),
-        catch: () => new Error("Failed to read uploaded attachment bytes."),
-      }),
-    );
+    const bytes = yield* readUploadBytes(() => request.arrayBuffer());
     return {
       name: decodeAttachmentHeaderName(request.headers.get("x-attachment-name")),
       mimeType: contentType,
@@ -153,44 +165,10 @@ export const handleApiRequest = (
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
 
-    const githubIssueResponse = yield* handleGithubIssueApiRequest(request, url);
-    if (githubIssueResponse !== null) return githubIssueResponse;
-
-    const agentResponse = yield* handleAgentApiRequest(request, url);
-    if (agentResponse !== null) return agentResponse;
-
-    const gitResponse = yield* handleGitApiRequest(request, url);
-    if (gitResponse !== null) return gitResponse;
-
-    const worktreeResponse = yield* handleWorktreeApiRequest(request, url);
-    if (worktreeResponse !== null) return worktreeResponse;
-
-    const threadExtraResponse = yield* handleThreadExtraApiRequest(request, url);
-    if (threadExtraResponse !== null) return threadExtraResponse;
-
-    const providerResponse = yield* handleProviderApiRequest(request, url);
-    if (providerResponse !== null) return providerResponse;
-
-    const previewResponse = yield* handlePreviewApiRequest(request, url);
-    if (previewResponse !== null) return previewResponse;
-
-    const prWatchResponse = yield* handlePrWatchApiRequest(request, url);
-    if (prWatchResponse !== null) return prWatchResponse;
-
-    const scheduleResponse = yield* handleScheduleApiRequest(request, url);
-    if (scheduleResponse !== null) return scheduleResponse;
-
-    const designResponse = yield* handleDesignApiRequest(request, url);
-    if (designResponse !== null) return designResponse;
-
-    const externalMcpResponse = yield* handleExternalMcpAndSearchRequest(request, url);
-    if (externalMcpResponse !== null) return externalMcpResponse;
-
-    const updateResponse = yield* handleUpdateApiRequest(request, url);
-    if (updateResponse !== null) return updateResponse;
-
-    const speechResponse = yield* handleSpeechApiRequest(request, url);
-    if (speechResponse !== null) return speechResponse;
+    for (const handleModule of API_ROUTE_MODULES) {
+      const response = yield* handleModule(request, url);
+      if (response !== null) return response;
+    }
 
     if (method === "GET" && pathname === "/api/health") {
       const health = yield* HealthService.HealthService;
@@ -402,20 +380,17 @@ export const handleApiRequest = (
           threadService.dispatchTurn(ThreadId.make(threadTurns[0]!), input),
         ),
         Effect.map((outcome) =>
-          outcome.kind === "queued"
-            ? Response.json(
-                { kind: "queued", disposition: "queued", queuedTurn: outcome.queuedTurn },
-                { status: 201 },
-              )
-            : Response.json(
-                {
+          Response.json(
+            outcome.kind === "queued"
+              ? { kind: "queued", disposition: "queued", queuedTurn: outcome.queuedTurn }
+              : {
                   ...outcome.turn,
                   kind: outcome.kind,
                   disposition: outcome.kind,
                   turn: outcome.turn,
                 },
-                { status: 201 },
-              ),
+            { status: 201 },
+          ),
         ),
         Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
       );
