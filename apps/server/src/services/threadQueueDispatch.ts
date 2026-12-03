@@ -33,7 +33,7 @@ import { readThreadById } from "./threadStore.ts";
 import { isAutomatedOrigin } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 
-export type SteeringTurnInput = Pick<
+type SteeringTurnInput = Pick<
   SendTurnInput,
   "prompt" | "attachments" | "modelSelection" | "runtimeMode" | "interactionMode"
 > & { readonly origin?: TurnOrigin };
@@ -53,7 +53,7 @@ export type StartSteeringTurn = (
 const sameProviderModel = (a: ModelSelection, b: ModelSelection): boolean =>
   a.providerId === b.providerId && a.model === b.model;
 
-export const supersedeActiveRun = (
+const supersedeActiveRun = (
   activeRuns: ReadonlyMap<string, ActiveRun>,
   pendingApprovals: Map<string, PendingApprovalResolver>,
   threadId: ThreadId,

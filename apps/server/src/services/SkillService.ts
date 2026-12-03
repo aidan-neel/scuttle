@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 
-export const SKILL_COMMAND_PREFIX = "/scuttle:";
+const SKILL_COMMAND_PREFIX = "/scuttle:";
 
 const INVOCATION_RE = /^(?:\/(?:(?:scuttle|skuttle):)?|\$)([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*))?$/i;
 
@@ -21,7 +21,7 @@ const unquoteYaml = (value: string): string => {
   return trimmed;
 };
 
-export const parseSkillFrontmatter = (
+const parseSkillFrontmatter = (
   markdown: string,
   fallbackId: string,
 ): { readonly name: string; readonly description: string; readonly hidden: boolean } => {
@@ -110,7 +110,7 @@ export const getCachedVendoredSkills = (skillsRoot: string): ReadonlyArray<Scutt
 export const looksLikeSkillInvocation = (prompt: string): boolean =>
   INVOCATION_RE.test(prompt.trim());
 
-export interface ParsedSkillInvocation {
+interface ParsedSkillInvocation {
   readonly skill: ScuttleSkill;
   readonly remainder: string;
 }
@@ -161,7 +161,7 @@ const listSkillFiles = (skillDir: string): ReadonlyArray<string> => {
   return results;
 };
 
-export const readSkillDetail = (
+const readSkillDetail = (
   skills: ReadonlyArray<ScuttleSkill>,
   id: string,
   requestedFile?: string,

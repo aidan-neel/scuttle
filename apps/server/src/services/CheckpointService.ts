@@ -16,12 +16,12 @@ export class CheckpointError extends Schema.TaggedError<CheckpointError>()("Chec
   }
 }
 
-export interface CheckpointDiffFile {
+interface CheckpointDiffFile {
   readonly path: string;
   readonly insertions: number;
   readonly deletions: number;
 }
-export interface CheckpointDiffSummary {
+interface CheckpointDiffSummary {
   readonly filesChanged: number;
   readonly insertions: number;
   readonly deletions: number;
@@ -29,21 +29,22 @@ export interface CheckpointDiffSummary {
 }
 
 const REF_ROOT = "refs/scuttle/checkpoints";
+const EXCLUDE_PATHSPEC = ":(exclude,literal)";
 const COMMIT_MSG = "scuttle checkpoint";
-const w = (s: string) => s.split(" ");
-const INDEX_CFG = w(
+const words = (text: string) => text.split(" ");
+const INDEX_CFG = words(
   "-c core.fsmonitor=false -c core.splitIndex=false -c splitIndex.sharedIndexExpire=never",
 );
-const REV_ARGS = w(
+const REV_ARGS = words(
   "rev-parse --path-format=absolute --is-inside-work-tree --show-toplevel --git-common-dir --git-path index --verify --quiet HEAD",
 );
-const STATUS_ARGS = w(
+const STATUS_ARGS = words(
   "-c core.fsmonitor=false status --porcelain=v2 --branch --untracked-files=normal",
 );
-const RESTORE_ARGS = w("restore --worktree --staged --ignore-skip-worktree-bits");
-const DIFF_ARGS = w("-c diff.relative=false diff --numstat -z --no-color --no-ext-diff");
+const RESTORE_ARGS = words("restore --worktree --staged --ignore-skip-worktree-bits");
+const DIFF_ARGS = words("-c diff.relative=false diff --numstat -z --no-color --no-ext-diff");
 const STRIPPED_ENV = new Set(
-  w(
+  words(
     "GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_QUARANTINE_PATH",
   ),
 );
@@ -98,10 +99,10 @@ const runGit = (
         detail: err instanceof Error ? err.message : String(err),
       }),
   }).pipe(
-    Effect.flatMap((res) =>
-      res.exitCode === 0 || opts?.allowNonZero
-        ? Effect.succeed(res)
-        : fail(op, res.stderr.trim() || res.stdout.trim() || `git ${args[0] ?? ""} failed`),
+    Effect.flatMap((result) =>
+      result.exitCode === 0 || opts?.allowNonZero
+        ? Effect.succeed(result)
+        : fail(op, result.stderr.trim() || result.stdout.trim() || `git ${args[0] ?? ""} failed`),
     ),
   );
 
@@ -114,12 +115,12 @@ export const sanitizeThreadId = (threadId: string): Effect.Effect<string, Checkp
     : fail("validateThreadId", `Invalid threadId "${threadId}".`);
 };
 
-export const validateOrdinal = (ordinal: number): Effect.Effect<number, CheckpointError> =>
+const validateOrdinal = (ordinal: number): Effect.Effect<number, CheckpointError> =>
   Number.isInteger(ordinal) && ordinal >= 0
     ? Effect.succeed(ordinal)
     : fail("validateOrdinal", `Invalid checkpoint ordinal "${String(ordinal)}".`);
 
-export const buildCheckpointRefPrefix = (threadId: string) =>
+const buildCheckpointRefPrefix = (threadId: string) =>
   sanitizeThreadId(threadId).pipe(Effect.map((id) => `${REF_ROOT}/${id}/`));
 export const buildCheckpointRef = (threadId: string, ordinal: number) =>
   Effect.all([sanitizeThreadId(threadId), validateOrdinal(ordinal)]).pipe(
@@ -131,7 +132,7 @@ const validateGitRef = (ref: string, op: string): Effect.Effect<string, Checkpoi
     ? fail(op, `Invalid git ref "${ref}".`)
     : Effect.succeed(ref);
 
-export const buildExcludePathspecs = (
+const buildExcludePathspecs = (
   excludePaths?: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyArray<string>, CheckpointError> => {
   if (!excludePaths?.length) return Effect.succeed([]);
@@ -140,21 +141,21 @@ export const buildExcludePathspecs = (
     const cleaned = raw.replace(/\/+$/, "");
     if (!isSafeRepoPath(cleaned))
       return fail("validateExcludePaths", `Unsafe exclude path "${raw}".`);
-    out.push(`:(exclude,literal)${cleaned}`);
+    out.push(`${EXCLUDE_PATHSPEC}${cleaned}`);
   }
   return Effect.succeed(out);
 };
 
-export const parsePorcelainStatus = (
+const parsePorcelainStatus = (
   output: string,
 ): { readonly isClean: boolean; readonly headOid: string | null } => {
   const lines = output.split(/\r?\n/).filter(Boolean);
   const oid = lines
-    .find((l) => l.startsWith("# branch.oid "))
+    .find((line) => line.startsWith("# branch.oid "))
     ?.slice(13)
     .trim();
   return {
-    isClean: !lines.some((l) => !l.startsWith("# ")),
+    isClean: !lines.some((line) => !line.startsWith("# ")),
     headOid: oid && /^[0-9a-f]{40,64}$/.test(oid) ? oid : null,
   };
 };
@@ -163,26 +164,26 @@ export const parseNumstatZ = (output: string): CheckpointDiffSummary => {
   const records = output.split("\0");
   const files: CheckpointDiffFile[] = [];
   for (let i = 0; i < records.length; i += 1) {
-    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(records[i] ?? "");
-    if (!m) continue;
-    let filePath = m[3] ?? "";
+    const match = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(records[i] ?? "");
+    if (!match) continue;
+    let filePath = match[3] ?? "";
     if (!filePath) {
       filePath = records[i + 2] ?? "";
       i += 2;
     }
     if (!filePath) continue;
-    const ins = Number.parseInt(m[1] ?? "0", 10);
-    const del = Number.parseInt(m[2] ?? "0", 10);
+    const insertions = Number.parseInt(match[1] ?? "0", 10);
+    const deletions = Number.parseInt(match[2] ?? "0", 10);
     files.push({
       path: filePath,
-      insertions: Number.isFinite(ins) ? ins : 0,
-      deletions: Number.isFinite(del) ? del : 0,
+      insertions: Number.isFinite(insertions) ? insertions : 0,
+      deletions: Number.isFinite(deletions) ? deletions : 0,
     });
   }
   return {
     filesChanged: files.length,
-    insertions: files.reduce((s, f) => s + f.insertions, 0),
-    deletions: files.reduce((s, f) => s + f.deletions, 0),
+    insertions: files.reduce((sum, file) => sum + file.insertions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0),
     files,
   };
 };
@@ -191,24 +192,24 @@ const inspectWorktree = (cwd: string) =>
   Effect.gen(function* () {
     const resolved = NodePath.resolve(cwd);
     if (!NodeFS.existsSync(resolved)) return null;
-    const res = yield* runGit("inspectWorktree", resolved, REV_ARGS, { allowNonZero: true });
+    const revParse = yield* runGit("inspectWorktree", resolved, REV_ARGS, { allowNonZero: true });
     // Exit 1 occurs when HEAD is unborn while the preceding worktree paths still print.
-    if (res.exitCode !== 0 && res.exitCode !== 1) {
+    if (revParse.exitCode !== 0 && revParse.exitCode !== 1) {
       const nonGit =
-        res.stdout.startsWith("false") ||
+        revParse.stdout.startsWith("false") ||
         /not a git repository|must be run in a work tree|cannot use bare repository/.test(
-          res.stderr,
+          revParse.stderr,
         );
       return nonGit
         ? null
-        : yield* fail("inspectWorktree", res.stderr.trim() || "git rev-parse failed");
+        : yield* fail("inspectWorktree", revParse.stderr.trim() || "git rev-parse failed");
     }
-    const lines = res.stdout.replace(/\n$/, "").split("\n");
+    const lines = revParse.stdout.replace(/\n$/, "").split("\n");
     if (lines[0]?.trim() !== "true") return null;
     const [, topLevel, gitCommonDir, , rawHead] = lines;
     if (!topLevel || !gitCommonDir)
       return yield* fail("inspectWorktree", "Unexpected rev-parse output.");
-    const head = res.exitCode === 0 ? rawHead?.trim() : undefined;
+    const head = revParse.exitCode === 0 ? rawHead?.trim() : undefined;
     return {
       topLevel,
       gitCommonDir,
@@ -230,10 +231,10 @@ const resolveCommitOid = (op: string, cwd: string, ref: string) =>
         allowNonZero: true,
       }),
     ),
-    Effect.flatMap((res) =>
-      res.exitCode === 0 && res.stdout.trim()
-        ? Effect.succeed(res.stdout.trim())
-        : fail(op, res.stderr.trim() || `Checkpoint ref "${ref}" could not be resolved.`),
+    Effect.flatMap((verified) =>
+      verified.exitCode === 0 && verified.stdout.trim()
+        ? Effect.succeed(verified.stdout.trim())
+        : fail(op, verified.stderr.trim() || `Checkpoint ref "${ref}" could not be resolved.`),
     ),
   );
 
@@ -242,14 +243,14 @@ const filterExcludePathspecs = (cwd: string, excludePaths?: ReadonlyArray<string
   Effect.gen(function* () {
     const pathspecs = yield* buildExcludePathspecs(excludePaths);
     if (pathspecs.length === 0) return pathspecs;
-    const raw = pathspecs.map((s) => s.slice(18));
+    const raw = pathspecs.map((pathspec) => pathspec.slice(EXCLUDE_PATHSPEC.length));
     const check = yield* runGit("captureCheckpoint", cwd, ["check-ignore", "-z", "--stdin"], {
       stdin: `${raw.join("\0")}\0`,
       allowNonZero: true,
     });
     if (check.exitCode !== 0 && check.exitCode !== 1) return pathspecs;
     const ignored = new Set(check.stdout.split("\0").filter(Boolean));
-    return pathspecs.filter((s) => !ignored.has(s.slice(18)));
+    return pathspecs.filter((pathspec) => !ignored.has(pathspec.slice(EXCLUDE_PATHSPEC.length)));
   });
 
 const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
@@ -279,7 +280,7 @@ const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
         for (const n of names) {
           const base = /^pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.pack$/.test(n) ? n.slice(0, -5) : null;
           if (!base || !set.has(`${base}.idx`)) continue;
-          for (const ext of w(".keep .promisor .rev .idx .pack"))
+          for (const ext of words(".keep .promisor .rev .idx .pack"))
             if (set.has(`${base}${ext}`))
               linkOrMove(NodePath.join(src, `${base}${ext}`), NodePath.join(dst, `${base}${ext}`));
         }
@@ -332,7 +333,7 @@ export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint"
         };
         if (repo.headOid) yield* run([...INDEX_CFG, "read-tree", repo.headOid], env);
         yield* run(
-          [...INDEX_CFG, ...w("-c core.safecrlf=false add -A -- ."), ...excludePathspecs],
+          [...INDEX_CFG, ...words("-c core.safecrlf=false add -A -- ."), ...excludePathspecs],
           env,
         );
         const treeOid = (yield* run([...INDEX_CFG, "write-tree"], env)).stdout.trim();
@@ -382,7 +383,7 @@ export const restoreCheckpoint = Effect.fn("CheckpointService.restoreCheckpoint"
     for (let pass = 0; pass < 4; pass += 1)
       if (!/^Removing /m.test((yield* run(["clean", "-fd", "--", ...scope])).stdout)) break;
     yield* run([
-      ...w(repo.headOid ? "reset --quiet --" : "rm -r --cached --quiet --ignore-unmatch --"),
+      ...words(repo.headOid ? "reset --quiet --" : "rm -r --cached --quiet --ignore-unmatch --"),
       ...scope,
     ]);
     return { ref: input.ref, commitOid, restoredAt: new Date().toISOString() };
@@ -411,7 +412,7 @@ export const deleteThreadCheckpoints = Effect.fn("CheckpointService.deleteThread
       runGit("deleteThreadCheckpoints", repo.topLevel, args);
     const refs = (yield* run(["for-each-ref", "--format=%(refname)", prefix])).stdout
       .split(/\r?\n/)
-      .map((l) => l.trim())
+      .map((line) => line.trim())
       .filter(Boolean);
     for (const ref of refs) yield* run(["update-ref", "-d", ref]);
     return { deletedCount: refs.length, deletedRefs: refs };
@@ -439,4 +440,3 @@ export const layer = Layer.effect(
     }),
   ),
 );
-export const Live = layer;

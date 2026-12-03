@@ -15,7 +15,7 @@ import { insertThreadRow, TITLE_LIMIT } from "./threadStore.ts";
 import { canonicalPath } from "./worktree/gitWorktree.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 
-export interface ThreadLocationUpdate {
+interface ThreadLocationUpdate {
   readonly runtime: ThreadRuntime;
   readonly branch: string;
   readonly worktreePath: string | null;

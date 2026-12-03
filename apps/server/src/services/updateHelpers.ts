@@ -4,7 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { ProviderKind, ProviderUpdateMethod } from "@scuttle/contracts";
 
-export interface ParsedSemver {
+interface ParsedSemver {
   readonly major: number;
   readonly minor: number;
   readonly patch: number;
@@ -13,7 +13,7 @@ export interface ParsedSemver {
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/u;
 
-export const parseSemver = (raw: string | undefined): ParsedSemver | null => {
+const parseSemver = (raw: string | undefined): ParsedSemver | null => {
   if (!raw) return null;
   const match = SEMVER_RE.exec(raw.trim());
   if (!match) return null;
@@ -86,15 +86,15 @@ export const fetchLatestGithubRelease = async (
   const cleanRepo = repo.trim().replace(/^\/+|\/+$/gu, "");
   if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(cleanRepo)) return null;
   try {
-    const res = await fetchFn(`https://api.github.com/repos/${cleanRepo}/releases/latest`, {
+    const response = await fetchFn(`https://api.github.com/repos/${cleanRepo}/releases/latest`, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "scuttle-updater",
       },
     });
-    if (!res.ok) return null;
-    const json: unknown = await res.json();
+    if (!response.ok) return null;
+    const json: unknown = await response.json();
     if (!isRecord(json)) return null;
     const tagName = typeof json["tag_name"] === "string" ? json["tag_name"].trim() : "";
     const htmlUrl = typeof json["html_url"] === "string" ? json["html_url"].trim() : "";
@@ -146,12 +146,12 @@ export const fetchNpmLatestVersion = async (
         part.startsWith("@") ? `@${encodeURIComponent(part.slice(1))}` : encodeURIComponent(part),
       )
       .join("/");
-    const res = await fetchFn(`https://registry.npmjs.org/${encodedPkg}/latest`, {
+    const response = await fetchFn(`https://registry.npmjs.org/${encodedPkg}/latest`, {
       signal: AbortSignal.timeout(timeoutMs),
       headers: { Accept: "application/json" },
     });
-    if (!res.ok) return undefined;
-    const json: unknown = await res.json();
+    if (!response.ok) return undefined;
+    const json: unknown = await response.json();
     if (!isRecord(json) || typeof json["version"] !== "string") return undefined;
     return json["version"].trim() || undefined;
   } catch {
@@ -352,7 +352,7 @@ export const runCommandWithOutput: CommandRunner = async (cmd, options) => {
   }
 };
 
-export interface LocalGitStatus {
+interface LocalGitStatus {
   readonly isGitRepo: boolean;
   readonly clean: boolean;
   readonly behindCount: number;

@@ -18,7 +18,7 @@ const TurnCostDetail = Schema.Struct({
   cacheCreationTokens: Schema.optionalKey(Schema.Number),
   costByModel: Schema.optionalKey(Schema.Array(ModelCostSchema)),
 });
-export type TurnCostDetail = typeof TurnCostDetail.Type;
+type TurnCostDetail = typeof TurnCostDetail.Type;
 
 const decodeModelCosts = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Array(ModelCostSchema)),
@@ -27,7 +27,7 @@ const decodeDetail = Schema.decodeUnknownOption(Schema.fromJsonString(TurnCostDe
 
 export const roundUsd = (usd: number): number => Math.round(usd * 1e6) / 1e6;
 
-export const modelCostDeltas = (
+const modelCostDeltas = (
   current: ReadonlyArray<ModelCost>,
   prior: ReadonlyArray<ModelCost>,
 ): ReadonlyArray<ModelCost> =>

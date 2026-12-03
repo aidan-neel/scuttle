@@ -30,7 +30,7 @@ export class ThreadServiceError extends Schema.TaggedError<ThreadServiceError>()
   }
 }
 
-export interface AskUserOptionInput {
+interface AskUserOptionInput {
   readonly label: string;
   readonly description?: string | undefined;
 }

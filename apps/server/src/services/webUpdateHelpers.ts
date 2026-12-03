@@ -171,9 +171,9 @@ export const installWebBundleArchive = async (opts: {
   const extractDir = NodePath.join(stagingDir, "extract");
   NodeFS.mkdirSync(extractDir, { recursive: true });
   try {
-    const res = await fetchFn(assetUrl, { signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) throw new Error(`Web bundle download failed (HTTP ${res.status}).`);
-    const buf = new Uint8Array(await res.arrayBuffer());
+    const response = await fetchFn(assetUrl, { signal: AbortSignal.timeout(60_000) });
+    if (!response.ok) throw new Error(`Web bundle download failed (HTTP ${response.status}).`);
+    const buf = new Uint8Array(await response.arrayBuffer());
     if (buf.byteLength > MAX_WEB_ARCHIVE_BYTES) throw new Error("Web bundle archive too large.");
     const archivePath = NodePath.join(stagingDir, "web.archive");
     NodeFS.writeFileSync(archivePath, buf);

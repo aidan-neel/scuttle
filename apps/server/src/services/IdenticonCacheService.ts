@@ -16,12 +16,12 @@ const DEFAULT_FETCH_TIMEOUT_MS = 3_000;
 const MAX_CONSECUTIVE_FAILURES = 3;
 const CIRCUIT_BREAKER_COOLDOWN_MS = 30_000;
 
-export interface IdenticonSvgResult {
+interface IdenticonSvgResult {
   readonly svg: string;
   readonly cached: boolean;
 }
 
-export interface IdenticonCacheOptions {
+interface IdenticonCacheOptions {
   readonly fetchFn?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly timeoutMs?: number;
 }
@@ -94,15 +94,15 @@ const make = (options: IdenticonCacheOptions = {}) =>
         return { svg: identiconFallbackSvg(seed), cached: false };
       }
       try {
-        const res = await fetchFn(dicebearIdenticonUrl(seed, style), {
+        const response = await fetchFn(dicebearIdenticonUrl(seed, style), {
           signal: AbortSignal.timeout(timeoutMs),
           headers: { Accept: "image/svg+xml" },
         });
-        const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
-        if (!res.ok || (contentType.length > 0 && !contentType.includes("svg"))) {
-          throw new Error(`Unexpected DiceBear response (${res.status})`);
+        const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+        if (!response.ok || (contentType.length > 0 && !contentType.includes("svg"))) {
+          throw new Error(`Unexpected DiceBear response (${response.status})`);
         }
-        const svg = await res.text();
+        const svg = await response.text();
         if (!isSafeSvg(svg)) {
           throw new Error("Invalid SVG payload from DiceBear");
         }

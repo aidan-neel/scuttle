@@ -17,7 +17,7 @@ import {
 
 const MAX_FILE_BYTES = 256 * 1024;
 
-export interface AstackModelsFallback {
+interface AstackModelsFallback {
   readonly path: string;
   readonly isAvailable?: (provider: AstackProvider) => boolean;
 }

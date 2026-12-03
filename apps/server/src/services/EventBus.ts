@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-export type EventSubscriber = (event: ServerPushEvent) => void;
+type EventSubscriber = (event: ServerPushEvent) => void;
 
 export class EventBus extends Context.Service<
   EventBus,

@@ -89,6 +89,8 @@ const toRejectedError = (err: { readonly message: string }) =>
 const toNotFoundError = (err: { readonly message: string }) =>
   new AgentServiceError({ reason: "not-found", detail: err.message });
 
+const notFound = (detail: string) => new AgentServiceError({ reason: "not-found", detail });
+
 export class AgentService extends Context.Service<AgentService, UnifiedAgentServiceShape>()(
   "scuttle/server/AgentService",
 ) {}
@@ -115,12 +117,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         Effect.flatMap((agent) =>
           agent !== null
             ? Effect.succeed(agent)
-            : Effect.fail(
-                new AgentServiceError({
-                  reason: "not-found",
-                  detail: `Agent "${agentId}" was not found.`,
-                }),
-              ),
+            : Effect.fail(notFound(`Agent "${agentId}" was not found.`)),
         ),
       );
 
@@ -249,9 +246,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     yield* Effect.acquireRelease(
       Effect.sync(() =>
         eventBus.subscribe((event) => {
-          if (event.kind === "turn.upserted") {
-            delegationOps.handleTurnSettled(event.turn);
-          }
+          if (event.kind === "turn.upserted") delegationOps.handleTurnSettled(event.turn);
           if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
@@ -430,24 +425,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       listThreadDelegations: (parentThreadId) =>
         readThreadById(db, parentThreadId)
           ? Effect.sync(() => listDelegationsByParentThread(db, parentThreadId))
-          : Effect.fail(
-              new AgentServiceError({
-                reason: "not-found",
-                detail: `Thread "${parentThreadId}" was not found.`,
-              }),
-            ),
+          : Effect.fail(notFound(`Thread "${parentThreadId}" was not found.`)),
       delegateFromThread: delegationOps.delegateFromThread,
       delegateSeats: delegationOps.delegateSeats,
       getDelegation: (delegationId) => {
         const delegation = readDelegationByDelegationId(db, delegationId);
         return delegation
           ? Effect.succeed(delegation)
-          : Effect.fail(
-              new AgentServiceError({
-                reason: "not-found",
-                detail: `Delegation "${delegationId}" was not found.`,
-              }),
-            );
+          : Effect.fail(notFound(`Delegation "${delegationId}" was not found.`));
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
       messageDelegation: delegationOps.messageDelegation,

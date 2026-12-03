@@ -13,9 +13,8 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { StdioJsonRpcProcess } from "../providers/stdioJsonRpc.ts";
+import { isRecord, safeJsonParse } from "./rowDecoders.ts";
 import * as EventBus from "./EventBus.ts";
-
-export type ExternalMcpErrorReason = "invalid" | "not-found" | "conflict";
 
 export class ExternalMcpError extends Schema.TaggedError<ExternalMcpError>()("ExternalMcpError", {
   reason: Schema.Literals(["invalid", "not-found", "conflict"]),
@@ -49,27 +48,21 @@ interface McpRow {
 const COLS =
   "id, name, transport, command, args_json, env_json, url, headers_json, enabled, project_id, created_at, updated_at";
 
+const isString = (value: unknown): value is string => typeof value === "string";
+
 const parseStringArray = (raw: string): ReadonlyArray<string> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
-  } catch {
-    return [];
-  }
+  const parsed = safeJsonParse(raw);
+  return Array.isArray(parsed) ? parsed.filter(isString) : [];
 };
 
 const parseStringRecord = (raw: string): Record<string, string> => {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
+  const parsed = safeJsonParse(raw);
+  if (!isRecord(parsed)) return {};
+  const strings: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (isString(value)) strings[key] = value;
   }
+  return strings;
 };
 
 const rowToServer = (row: McpRow): ExternalMcpServer => ({
@@ -146,9 +139,6 @@ export const listEnabledExternalMcpServers = (
   return [...byName.values()];
 };
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const parseSseFirstJson = (text: string): unknown => {
   const lines = text.split(/\r?\n/);
   let dataLines: string[] = [];
@@ -173,11 +163,11 @@ const parseSseFirstJson = (text: string): unknown => {
   return null;
 };
 
-const parseToolsFromResult = (res: unknown): ReadonlyArray<string> => {
-  if (!isObject(res) || !Array.isArray(res.tools)) return [];
+const parseToolsFromResult = (result: unknown): ReadonlyArray<string> => {
+  if (!isRecord(result) || !Array.isArray(result.tools)) return [];
   const names: string[] = [];
-  for (const tool of res.tools) {
-    if (isObject(tool) && typeof tool.name === "string" && tool.name.length > 0) {
+  for (const tool of result.tools) {
+    if (isRecord(tool) && typeof tool.name === "string" && tool.name.length > 0) {
       names.push(tool.name);
     }
   }
@@ -190,8 +180,8 @@ const INIT_PARAMS = {
   clientInfo: { name: "scuttle", version: "0.1.0" },
 };
 
-const extractServerName = (res: unknown): string | undefined => {
-  const info = isObject(res) && isObject(res.serverInfo) ? res.serverInfo : undefined;
+const extractServerName = (result: unknown): string | undefined => {
+  const info = isRecord(result) && isRecord(result.serverInfo) ? result.serverInfo : undefined;
   return typeof info?.name === "string" ? info.name : undefined;
 };
 
@@ -228,17 +218,17 @@ const testHttpServer = async (
   let sessionId: string | null = null;
 
   const rpcPost = async (body: Record<string, unknown>): Promise<unknown> => {
-    const res = await fetch(url, {
+    const response = await fetch(url, {
       method: "POST",
       headers: { ...baseHeaders, ...(sessionId ? { "mcp-session-id": sessionId } : {}) },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8_000),
     });
-    sessionId = res.headers.get("mcp-session-id") ?? sessionId;
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`.trim());
-    const text = await res.text();
+    sessionId = response.headers.get("mcp-session-id") ?? sessionId;
+    if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+    const text = await response.text();
     if (!text.trim()) return null;
-    const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+    const ct = (response.headers.get("content-type") ?? "").toLowerCase();
     return ct.includes("text/event-stream") ? parseSseFirstJson(text) : JSON.parse(text);
   };
 
@@ -249,14 +239,14 @@ const testHttpServer = async (
       method: "initialize",
       params: INIT_PARAMS,
     });
-    if (isObject(initResp) && isObject(initResp.error)) {
+    if (isRecord(initResp) && isRecord(initResp.error)) {
       throw new Error(String(initResp.error.message ?? "MCP initialize failed."));
     }
-    const initResult = isObject(initResp) && isObject(initResp.result) ? initResp.result : null;
+    const initResult = isRecord(initResp) && isRecord(initResp.result) ? initResp.result : null;
     await rpcPost({ jsonrpc: "2.0", method: "notifications/initialized" }).catch(() => null);
     const listResp = await rpcPost({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
     const tools =
-      isObject(listResp) && isObject(listResp.result) ? parseToolsFromResult(listResp.result) : [];
+      isRecord(listResp) && isRecord(listResp.result) ? parseToolsFromResult(listResp.result) : [];
     return okProbe(extractServerName(initResult), tools, startedAt);
   } catch (error) {
     return failProbe(error instanceof Error ? error.message : String(error), startedAt);
@@ -287,7 +277,7 @@ const testStdioServer = async (
   }
 };
 
-export interface ExternalMcpServiceShape {
+interface ExternalMcpServiceShape {
   readonly list: (projectId?: string) => Effect.Effect<ReadonlyArray<ExternalMcpServer>>;
   readonly create: (
     input: CreateExternalMcpServerInput,

@@ -182,8 +182,10 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       input: PreviewOpenInput | PreviewNavigateInput,
       requireTarget: boolean,
     ): Effect.Effect<string, PreviewServiceError> => {
-      const res = normalizePreviewUrlResult(input, requireTarget);
-      return res.ok ? Effect.succeed(res.url) : failWith("invalid", res.detail);
+      const normalized = normalizePreviewUrlResult(input, requireTarget);
+      return normalized.ok
+        ? Effect.succeed(normalized.url)
+        : failWith("invalid", normalized.detail);
     };
 
     const syncPageMeta = async (session: TabSession): Promise<void> => {
@@ -198,51 +200,51 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       }
     };
 
-    const navigateSession = (
+    const navigateSession = Effect.fn("PreviewService.navigateSession")(function* (
       session: TabSession,
       targetUrl: string,
-    ): Effect.Effect<PreviewTab, PreviewServiceError> =>
-      Effect.gen(function* () {
-        session.loading = true;
-        session.url = targetUrl;
-        emitUpdated(session);
-        yield* runBrowser(async () => {
-          try {
-            await session.page.navigate(targetUrl);
-            await syncPageMeta(session);
-          } finally {
-            session.loading = false;
-          }
-        });
-        return emitUpdated(session);
+    ) {
+      session.loading = true;
+      session.url = targetUrl;
+      emitUpdated(session);
+      yield* runBrowser(async () => {
+        try {
+          await session.page.navigate(targetUrl);
+          await syncPageMeta(session);
+        } finally {
+          session.loading = false;
+        }
       });
+      return emitUpdated(session);
+    });
 
-    const resizeSession = (
+    const resizeSession = Effect.fn("PreviewService.resizeSession")(function* (
       session: TabSession,
       input: PreviewResizeInput,
-    ): Effect.Effect<PreviewTab, PreviewServiceError> =>
-      Effect.gen(function* () {
-        const dims = resolvePreviewDimensions(input, {
-          width: session.width,
-          height: session.height,
-          mobile: session.mobile,
-          ...omitUndefined({ preset: session.preset }),
-        });
-        yield* runBrowser(() => session.page.resize(dims.width, dims.height, dims.mobile));
-        session.width = dims.width;
-        session.height = dims.height;
-        session.mobile = dims.mobile;
-        if (dims.preset !== undefined) session.preset = dims.preset;
-        else delete session.preset;
-        return emitUpdated(session);
+    ) {
+      const dims = resolvePreviewDimensions(input, {
+        width: session.width,
+        height: session.height,
+        mobile: session.mobile,
+        ...omitUndefined({ preset: session.preset }),
       });
+      yield* runBrowser(() => session.page.resize(dims.width, dims.height, dims.mobile));
+      session.width = dims.width;
+      session.height = dims.height;
+      session.mobile = dims.mobile;
+      if (dims.preset !== undefined) session.preset = dims.preset;
+      else delete session.preset;
+      return emitUpdated(session);
+    });
 
     const listTabs = Effect.fn("PreviewService.listTabs")(function* (threadId?: ThreadId) {
       return yield* Effect.sync(() => {
-        const items = Array.from(tabs.values());
-        return (threadId !== undefined ? items.filter((t) => t.threadId === threadId) : items).map(
-          toPreviewTab,
-        );
+        const sessions = Array.from(tabs.values());
+        const visible =
+          threadId !== undefined
+            ? sessions.filter((session) => session.threadId === threadId)
+            : sessions;
+        return visible.map(toPreviewTab);
       });
     });
 
@@ -263,9 +265,10 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
             input.width !== undefined ||
             input.height !== undefined
           ) {
-            yield* resizeSession(existing, {
-              ...omitUndefined({ preset: input.preset, width: input.width, height: input.height }),
-            });
+            yield* resizeSession(
+              existing,
+              omitUndefined({ preset: input.preset, width: input.width, height: input.height }),
+            );
           }
           return hasTarget ? yield* navigateSession(existing, targetUrl) : toPreviewTab(existing);
         }
@@ -401,8 +404,8 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       input: PreviewActionInput,
     ) {
       const session = yield* getSession(tabId);
-      const res = yield* runBrowser(() => executePageAction(session.page, input));
-      if (!res.ok) return yield* failWith(res.reason, res.detail);
+      const outcome = yield* runBrowser(() => executePageAction(session.page, input));
+      if (!outcome.ok) return yield* failWith(outcome.reason, outcome.detail);
       if (input.kind !== "hover" && input.kind !== "scroll") {
         yield* runBrowser(() => syncPageMeta(session));
       }
@@ -436,8 +439,8 @@ const make = (injectedEngine?: CdpBrowserEngine) =>
       yield* runBrowser(async () => {
         const deadline = Date.now() + timeoutMs;
         while (Date.now() <= deadline) {
-          const res = await session.page.evaluate<WaitCheckPayload>(checkScript);
-          if (res.matched) {
+          const check = await session.page.evaluate<WaitCheckPayload>(checkScript);
+          if (check.matched) {
             await syncPageMeta(session);
             return;
           }

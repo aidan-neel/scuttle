@@ -133,7 +133,7 @@ export const toForgeStatus = (
   };
 };
 
-export const makeGitForgeService = (options: GitForgeOptions) =>
+const makeGitForgeService = (options: GitForgeOptions) =>
   Effect.gen(function* () {
     const { db } = yield* Sqlite.SqliteDatabase;
     const git = yield* GitService.GitService;

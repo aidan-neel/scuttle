@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 
-export class HealthCheckError extends Schema.TaggedError<HealthCheckError>()("HealthCheckError", {
+class HealthCheckError extends Schema.TaggedError<HealthCheckError>()("HealthCheckError", {
   cause: Schema.Defect(),
 }) {
   override get message(): string {

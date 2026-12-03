@@ -41,10 +41,9 @@ import {
 const DEFAULT_UPDATE_REPO = "aidan-neel/scuttle";
 const CACHE_TTL_MS = 5 * 60 * 1_000;
 
-export class UpdateServiceError extends Schema.TaggedError<UpdateServiceError>()(
-  "UpdateServiceError",
-  { detail: Schema.String },
-) {
+class UpdateServiceError extends Schema.TaggedError<UpdateServiceError>()("UpdateServiceError", {
+  detail: Schema.String,
+}) {
   override get message(): string {
     return this.detail;
   }

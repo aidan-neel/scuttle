@@ -103,12 +103,12 @@ export const makeTurnRecorder = (input: {
     if (isClosed()) return;
     switch (event.kind) {
       case "session": {
-        const res = db
+        const changed = db
           .query(
             "UPDATE threads SET provider_session_id = ?, updated_at = ? WHERE id = ? AND session_epoch = ?",
           )
           .run(event.providerSessionId, new Date().toISOString(), thread.id, turnEpoch);
-        if (res.changes > 0) {
+        if (changed.changes > 0) {
           const refreshed = readThreadById(db, thread.id);
           if (refreshed) eventBus.publishSync({ kind: "thread.upserted", thread: refreshed });
         }

@@ -128,12 +128,12 @@ export const askUserOnThread = Effect.fn("threadApprovals.askUserOnThread")(func
 
   const dismissPendingRow = () => {
     if (deps.isDisposed?.()) return;
-    const res = db
+    const changed = db
       .query(
         "UPDATE approvals SET status = 'resolved', selected_option_id = '__dismissed__', dismissed = 1 WHERE id = ? AND status = 'pending'",
       )
       .run(approvalId);
-    if (res.changes > 0) {
+    if (changed.changes > 0) {
       const updated = readApprovalById(db, approvalId);
       if (updated) eventBus.publishSync({ kind: "approval.updated", approval: updated });
     }

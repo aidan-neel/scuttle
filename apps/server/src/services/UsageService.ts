@@ -19,7 +19,7 @@ import {
   writeScannedUsageBatch,
 } from "./usage/usageStore.ts";
 
-export interface UsageSourcePaths {
+interface UsageSourcePaths {
   readonly claudeDirs: ReadonlyArray<string>;
   readonly codexDirs: ReadonlyArray<string>;
   readonly openCodeDbPath: string | null;
@@ -27,13 +27,13 @@ export interface UsageSourcePaths {
   readonly disableNative?: boolean;
 }
 
-export interface UsageQueryInput {
+interface UsageQueryInput {
   readonly range: UsageRange;
   readonly provider: UsageProviderFilter;
   readonly refresh?: boolean;
 }
 
-export interface UsageServiceShape {
+interface UsageServiceShape {
   readonly getReport: (input: UsageQueryInput) => Effect.Effect<UsageReport>;
 }
 

@@ -31,7 +31,7 @@ export class GitServiceError extends Schema.TaggedError<GitServiceError>()("GitS
   }
 }
 
-export interface RepoInspection {
+interface RepoInspection {
   readonly isGitRepo: boolean;
   readonly rootPath: string;
   readonly defaultBranch: string;
@@ -65,12 +65,7 @@ const make = Effect.sync(() => {
     const resolved = NodePath.resolve(dirPath);
     const rootRes = yield* runGit(resolved, ["rev-parse", "--show-toplevel"]);
     if (rootRes.exitCode !== 0) {
-      return {
-        isGitRepo: false,
-        rootPath: resolved,
-        defaultBranch: "main",
-        currentBranch: "main",
-      };
+      return { isGitRepo: false, rootPath: resolved, defaultBranch: "main", currentBranch: "main" };
     }
     const rootPath = rootRes.stdout.trim() || resolved;
     const headRes = yield* runGit(rootPath, ["symbolic-ref", "--short", "HEAD"]);
@@ -98,12 +93,7 @@ const make = Effect.sync(() => {
       else if (names.includes("master")) defaultBranch = "master";
     }
 
-    return {
-      isGitRepo: true,
-      rootPath,
-      defaultBranch,
-      currentBranch,
-    };
+    return { isGitRepo: true, rootPath, defaultBranch, currentBranch };
   });
 
   const listBranches = Effect.fn("GitService.listBranches")(function* (repoPath: string) {
@@ -112,11 +102,11 @@ const make = Effect.sync(() => {
       return [{ name: "main", isCurrent: true, isDefault: true, isWorktree: false }];
     }
 
-    const res = yield* runGit(inspection.rootPath, [
+    const branchList = yield* runGit(inspection.rootPath, [
       "branch",
       "--format=%(HEAD)\t%(refname:short)\t%(worktreepath)",
     ]);
-    if (res.exitCode !== 0) {
+    if (branchList.exitCode !== 0) {
       return [
         {
           name: inspection.currentBranch,
@@ -128,7 +118,7 @@ const make = Effect.sync(() => {
     }
 
     const branches: GitBranchInfo[] = [];
-    for (const line of res.stdout.split(/\r?\n/)) {
+    for (const line of branchList.stdout.split(/\r?\n/)) {
       if (line.trim().length === 0) continue;
       const [headMarker, name, wtPath] = line.split("\t");
       const trimmed = name?.trim() ?? "";
@@ -164,11 +154,11 @@ const make = Effect.sync(() => {
     cwd: string,
     operation: string,
   ) {
-    const res = yield* runGit(NodePath.resolve(cwd), ["rev-parse", "--show-toplevel"]);
-    if (res.exitCode !== 0) {
+    const topLevel = yield* runGit(NodePath.resolve(cwd), ["rev-parse", "--show-toplevel"]);
+    if (topLevel.exitCode !== 0) {
       return yield* new GitServiceError({ operation, detail: `${cwd} is not a Git repository.` });
     }
-    return res.stdout.trim();
+    return topLevel.stdout.trim();
   });
 
   const fail = (operation: string, result: Parameters<typeof commandFailure>[0]) =>
@@ -178,9 +168,9 @@ const make = Effect.sync(() => {
     });
 
   const listRemotes = Effect.fn("GitService.listRemotes")(function* (root: string) {
-    const res = yield* runGit(root, ["config", "--get-regexp", "^remote\\..*\\.url$"]);
+    const remoteUrls = yield* runGit(root, ["config", "--get-regexp", "^remote\\..*\\.url$"]);
     const remotes = new Map<string, string>();
-    for (const line of res.stdout.split(/\r?\n/)) {
+    for (const line of remoteUrls.stdout.split(/\r?\n/)) {
       const match = /^remote\.(.+)\.url (.+)$/.exec(line.trim());
       if (match !== null) remotes.set(match[1]!, match[2]!);
     }
@@ -278,8 +268,8 @@ const make = Effect.sync(() => {
       }
       args = ["push", "--set-upstream", remoteName, "HEAD"];
     }
-    const res = yield* runGit(root, args, NETWORK_TIMEOUT_MS);
-    if (res.exitCode !== 0) return yield* fail("push", res);
+    const pushed = yield* runGit(root, args, NETWORK_TIMEOUT_MS);
+    if (pushed.exitCode !== 0) return yield* fail("push", pushed);
     return parsed.upstream === null
       ? `Pushed ${parsed.branch} and set upstream`
       : `Pushed ${parsed.branch}`;
@@ -287,9 +277,9 @@ const make = Effect.sync(() => {
 
   const pull = Effect.fn("GitService.pull")(function* (cwd: string) {
     const root = yield* requireRoot(cwd, "pull");
-    const res = yield* runGit(root, ["pull", "--ff-only"], NETWORK_TIMEOUT_MS);
-    if (res.exitCode !== 0) return yield* fail("pull", res);
-    return /up to date/i.test(res.stdout) ? "Already up to date" : "Pulled latest changes";
+    const pulled = yield* runGit(root, ["pull", "--ff-only"], NETWORK_TIMEOUT_MS);
+    if (pulled.exitCode !== 0) return yield* fail("pull", pulled);
+    return /up to date/i.test(pulled.stdout) ? "Already up to date" : "Pulled latest changes";
   });
 
   const checkout = Effect.fn("GitService.checkout")(function* (
@@ -305,11 +295,11 @@ const make = Effect.sync(() => {
       });
     }
     const create = input.create === true;
-    const res = yield* runGit(
+    const switched = yield* runGit(
       root,
       create ? ["switch", "-c", input.branch] : ["switch", input.branch],
     );
-    if (res.exitCode !== 0) return yield* fail("checkout", res);
+    if (switched.exitCode !== 0) return yield* fail("checkout", switched);
     return create ? `Created and switched to ${input.branch}` : `Switched to ${input.branch}`;
   });
 

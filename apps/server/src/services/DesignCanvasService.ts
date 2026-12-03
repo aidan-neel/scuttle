@@ -51,11 +51,6 @@ const writeExportFile = (filePath: string, bytes: Uint8Array) => {
   NodeFS.writeFileSync(filePath, bytes);
 };
 
-export interface WriteHtmlResult {
-  readonly artboard: DesignArtboard;
-  readonly assignedIds: ReadonlyArray<string>;
-  readonly tree: string;
-}
 export interface ScreenshotResult {
   readonly artboardId: DesignArtboardId;
   readonly nodeId?: string;
@@ -161,15 +156,15 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
             catch: (e) => makeError("browser_error", e),
           }),
         ),
-        Effect.map((r) => ({
+        Effect.map((png): ScreenshotResult => ({
           artboardId: a.id,
           ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}),
           scale,
-          width: r.width,
-          height: r.height,
-          mimeType: "image/png" as const,
-          bytes: r.bytes,
-          base64: r.base64,
+          width: png.width,
+          height: png.height,
+          mimeType: "image/png",
+          bytes: png.bytes,
+          base64: png.base64,
         })),
       );
     };
@@ -261,8 +256,8 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
         id: DesignArtboardId,
         input: WriteDesignHtmlInput,
       ) {
-        const res = yield* mutateArtboard(id, (cur) => {
-          const w = applyWriteHtml(cur.html, {
+        const { artboard, extra: written } = yield* mutateArtboard(id, (cur) => {
+          const applied = applyWriteHtml(cur.html, {
             ...omitUndefined({ targetNodeId: input.targetNodeId || undefined, mode: input.mode }),
             html: input.html,
           });
@@ -274,29 +269,25 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
                 : cur.css.trim() && input.css.trim()
                   ? `${cur.css}\n${input.css}`
                   : input.css || cur.css;
-          return { patch: { html: w.html, css: nextCss, working: true }, extra: w };
+          return { patch: { html: applied.html, css: nextCss, working: true }, extra: applied };
         });
-        return {
-          artboard: res.artboard,
-          assignedIds: res.extra.assignedIds,
-          tree: res.extra.tree,
-        };
+        return { artboard, assignedIds: written.assignedIds, tree: written.tree };
       }),
       updateStyles: Effect.fn("DesignCanvasService.updateStyles")(function* (
         id: DesignArtboardId,
         input: UpdateDesignStylesInput,
       ) {
-        const res = yield* mutateNodes(id, input.nodeIds, (cur) => {
-          const s = applyUpdateStyles(cur.html, input.nodeIds, input.styles);
-          return { patch: { html: s.html, working: true }, extra: undefined };
+        const { artboard } = yield* mutateNodes(id, input.nodeIds, (cur) => {
+          const styled = applyUpdateStyles(cur.html, input.nodeIds, input.styles);
+          return { patch: { html: styled.html, working: true }, extra: undefined };
         });
-        return res.artboard;
+        return artboard;
       }),
       setTextContent: Effect.fn("DesignCanvasService.setTextContent")(function* (
         id: DesignArtboardId,
         input: SetDesignTextInput,
       ) {
-        const res = yield* mutateArtboard(
+        const { artboard } = yield* mutateArtboard(
           id,
           (cur) => ({
             patch: { html: applySetTextContent(cur.html, input.nodeId, input.text), working: true },
@@ -304,41 +295,44 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
           }),
           "not_found",
         );
-        return res.artboard;
+        return artboard;
       }),
       deleteNodes: Effect.fn("DesignCanvasService.deleteNodes")(function* (
         id: DesignArtboardId,
         nodeIds: ReadonlyArray<string>,
       ) {
-        const res = yield* mutateNodes(id, nodeIds, (cur) => {
-          const d = applyDeleteNodes(cur.html, nodeIds);
-          return { patch: { html: d.html, working: true }, extra: d.deletedCount };
+        const { artboard, extra: deletedCount } = yield* mutateNodes(id, nodeIds, (cur) => {
+          const deleted = applyDeleteNodes(cur.html, nodeIds);
+          return { patch: { html: deleted.html, working: true }, extra: deleted.deletedCount };
         });
-        return { artboard: res.artboard, deletedCount: res.extra };
+        return { artboard, deletedCount };
       }),
       duplicateNodes: Effect.fn("DesignCanvasService.duplicateNodes")(function* (
         id: DesignArtboardId,
         nodeIds: ReadonlyArray<string>,
       ) {
-        const res = yield* mutateNodes(id, nodeIds, (cur) => {
-          const d = applyDuplicateNodes(cur.html, nodeIds);
-          return { patch: { html: d.html, working: true }, extra: d.duplicatedIds };
+        const { artboard, extra: duplicatedIds } = yield* mutateNodes(id, nodeIds, (cur) => {
+          const duplicated = applyDuplicateNodes(cur.html, nodeIds);
+          return {
+            patch: { html: duplicated.html, working: true },
+            extra: duplicated.duplicatedIds,
+          };
         });
-        return { artboard: res.artboard, duplicatedIds: res.extra };
+        return { artboard, duplicatedIds };
       }),
       renameNodes: Effect.fn("DesignCanvasService.renameNodes")(function* (
         id: DesignArtboardId,
         updates: ReadonlyArray<{ readonly nodeId: string; readonly name: string }>,
       ) {
-        const res = yield* mutateNodes(
+        const { artboard, extra: updatedCount } = yield* mutateNodes(
           id,
-          updates.map((u) => u.nodeId),
+          updates.map((update) => update.nodeId),
           (cur) => {
-            const r = applyRenameNodes(cur.html, updates);
-            return { patch: { html: r.html }, extra: r.updatedCount };
+            const renamed = applyRenameNodes(cur.html, updates);
+            return { patch: { html: renamed.html }, extra: renamed.updatedCount };
           },
         );
-        return { artboard: res.artboard, updatedCount: res.extra };
+        return { artboard, updatedCount };
       }),
       getTreeSummary: Effect.fn("DesignCanvasService.getTreeSummary")(function* (
         id: DesignArtboardId,
@@ -386,7 +380,10 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
       ) {
         const a = yield* requireArtboard(id);
         const scale = opts?.scale ?? 2;
-        const r = yield* renderPng(a, { ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}), scale });
+        const { bytes, ...shot } = yield* renderPng(a, {
+          ...(opts?.nodeId ? { nodeId: opts.nodeId } : {}),
+          scale,
+        });
         const dir = NodePath.resolve(
           opts?.saveDir ?? NodePath.join(config.dataDir, "design-exports"),
         );
@@ -395,19 +392,10 @@ const makeService = (externalEngine?: CdpBrowserEngine) =>
           `${a.id}${opts?.nodeId ? `-${opts.nodeId}` : ""}@${scale}x.png`,
         );
         yield* Effect.try({
-          try: () => writeExportFile(filePath, r.bytes),
+          try: () => writeExportFile(filePath, bytes),
           catch: (e) => makeError("io", e),
         });
-        return {
-          artboardId: r.artboardId,
-          ...(r.nodeId ? { nodeId: r.nodeId } : {}),
-          scale: r.scale,
-          width: r.width,
-          height: r.height,
-          mimeType: "image/png" as const,
-          base64: r.base64,
-          filePath,
-        };
+        return { ...shot, filePath };
       }),
       getJsx: Effect.fn("DesignCanvasService.getJsx")(function* (
         id: DesignArtboardId,
