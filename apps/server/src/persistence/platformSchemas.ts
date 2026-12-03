@@ -2,6 +2,15 @@ import type { Database } from "bun:sqlite";
 import { ensureGithubSyncSchemas } from "./githubSyncSchemas.ts";
 import { ensureColumn } from "./legacyDelegationMigration.ts";
 
+// A v0 database rebuilds this table, so these columns are added after the rebuild.
+export const ensureDelegationColumns = (db: Database): void => {
+  ensureColumn(db, "agent_delegations", "interrupted_at", "TEXT");
+  ensureColumn(db, "agent_delegations", "batch_id", "TEXT");
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_agent_delegations_batch ON agent_delegations(batch_id) WHERE batch_id IS NOT NULL",
+  );
+};
+
 export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
   ensureColumn(db, "projects", "worktree_setup_script", "TEXT");
@@ -20,6 +29,29 @@ export const ensurePlatformSchemas = (db: Database): void => {
       path TEXT PRIMARY KEY NOT NULL,
       project_id TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS crew_findings (
+      id INTEGER PRIMARY KEY,
+      crew_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      author_thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      author_kind TEXT,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(crew_thread_id, content)
+    );
+    CREATE INDEX IF NOT EXISTS idx_crew_findings_author ON crew_findings(author_thread_id);
+    CREATE TABLE IF NOT EXISTS thread_context_items (
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      item_key TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      PRIMARY KEY (thread_id, item_key)
+    );
+    CREATE TABLE IF NOT EXISTS owed_wakeups (
+      thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS awaited_final_wakeups (
+      thread_id TEXT PRIMARY KEY NOT NULL REFERENCES threads(id) ON DELETE CASCADE
     );
     CREATE TABLE IF NOT EXISTS pr_watches (
       id TEXT PRIMARY KEY NOT NULL,

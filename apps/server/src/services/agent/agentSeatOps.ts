@@ -1,7 +1,11 @@
 import type { AgentDelegation, ModelSelection, MultiSeatRole } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import type * as Result from "effect/Result";
-import type { AgentDelegationCore, DelegationRequest } from "./agentDelegationCore.ts";
+import type {
+  AgentDelegationCore,
+  DelegationPlan,
+  DelegationRequest,
+} from "./agentDelegationCore.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import { AgentServiceError } from "./errors.ts";
 
@@ -21,8 +25,9 @@ export type Seat = ModelSelection | undefined;
 const planSeats = (
   request: DelegationRequest & { readonly role: MultiSeatRole },
   seats: ReadonlyArray<Seat>,
-) =>
-  seats.map((selection, index) => {
+) => {
+  const batchId = crypto.randomUUID();
+  return seats.map((selection, index) => {
     const position = `${request.role} ${index + 1}/${seats.length}`;
     const label = selection ? `${position}: ${selection.model}` : position;
     const { headBranch, ...rest } = request;
@@ -32,6 +37,7 @@ const planSeats = (
       request: {
         ...rest,
         title: `${request.title} (${label})`,
+        batchId,
         ...(headBranch
           ? { headBranch: seats.length > 1 ? `${headBranch}-seat-${index + 1}` : headBranch }
           : {}),
@@ -39,6 +45,7 @@ const planSeats = (
       } satisfies DelegationRequest,
     };
   });
+};
 
 const attempt = <A>(effect: Effect.Effect<A, AgentServiceError>) =>
   effect.pipe(
@@ -66,7 +73,7 @@ export const makeSeatFanOut = (deps: {
     seats: ReadonlyArray<Seat>,
   ) {
     const failures: SeatFailure[] = [];
-    const plans = [];
+    const plans: Array<{ readonly label: string; readonly plan: DelegationPlan }> = [];
     const seatPlans = planSeats(request, seats);
     for (const { label, selection, request: seatRequest } of seatPlans) {
       // A seat Antigravity's terms forbid rejects the call, even when the seat could not run.
@@ -99,11 +106,13 @@ export const makeSeatFanOut = (deps: {
     // Every seat is active before any starts, so a quick seat can neither wake the parent nor
     // move the linked issue ahead of the others.
     const created = keepSucceeded(
-      yield* Effect.forEach(
-        plans,
-        ({ label, plan }) =>
-          attempt(core.create(plan)).pipe(Effect.map((outcome) => ({ label, outcome }))),
-        { concurrency: "unbounded" },
+      yield* core.withSlots(plans, (claims) =>
+        Effect.forEach(
+          claims,
+          ({ item: { label, plan }, slot }) =>
+            attempt(core.create(plan, slot)).pipe(Effect.map((outcome) => ({ label, outcome }))),
+          { concurrency: "unbounded" },
+        ),
       ),
     );
     const started = keepSucceeded(

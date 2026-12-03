@@ -18,9 +18,11 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { handleApiRequest } from "../../src/httpRoutes.ts";
+import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { makeAppLayer, startScuttleServer } from "../../src/server.ts";
+import { buildAgentStableContext } from "../../src/services/agent/agentContext.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
@@ -144,7 +146,8 @@ describe("AgentService", () => {
           const remaining = yield* agents.listMemories(agent!.id);
           expect(remaining.map((m) => m.id)).not.toContain(m2.id);
 
-          const ctx = yield* agents.buildAgentContext(agent!.id, "SQLite");
+          const { db } = yield* Sqlite.SqliteDatabase;
+          const ctx = buildAgentStableContext({ db, agent: updated, apiBaseUrl: "http://x.test" });
           expect(ctx).toContain("<scuttle_agent_context>");
           expect(ctx).toContain("Always run bun test.");
           expect(ctx).toContain("workhorse: claude/claude-sonnet-5-5");

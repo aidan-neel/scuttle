@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AgentDelegationId, PrWatchId, ScheduledTaskId, ThreadId } from "@scuttle/shared/ids";
 import { ensureDelegationSchema } from "./agentWorkStore.ts";
+import { oweWakeup } from "./owedWakeupStore.ts";
 
 export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelegationId> => {
   ensureDelegationSchema(db);
@@ -22,11 +23,12 @@ export const recoverStaleDelegations = (db: Database): ReadonlyArray<AgentDelega
   db.transaction(() => {
     if (hasActiveDelegations) {
       const rows = db
-        .query<{ readonly id: string }, [string]>(
-          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted before completion'), completed_at = COALESCE(completed_at, ?)
-         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id`,
+        .query<{ readonly id: string; readonly parent_thread_id: string }, [string]>(
+          `UPDATE agent_delegations SET status = 'canceled', result_summary = COALESCE(result_summary, 'Interrupted by a server restart before it finished.'), completed_at = COALESCE(completed_at, ?1), interrupted_at = ?1
+         WHERE status IN ('running', 'waiting_parent') AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.thread_id = agent_delegations.child_thread_id AND t.status = 'running') RETURNING id, parent_thread_id`,
         )
         .all(now);
+      for (const row of rows) oweWakeup(db, ThreadId.make(row.parent_thread_id));
       canceled.push(...rows.map((row) => AgentDelegationId.make(row.id)));
     }
     if (hasPendingQuestions) {

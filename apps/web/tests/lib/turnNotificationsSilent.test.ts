@@ -162,7 +162,7 @@ describe("turn notifications make no sound", () => {
     expect(audioAccess).toEqual([]);
   });
 
-  it("hands the notification to the desktop bridge without playing audio", () => {
+  it("keeps the notification silent inside the desktop app", () => {
     const bridged: string[] = [];
     fakeWindow["scuttleDesktop"] = {
       showNotification: async (input: { readonly title: string }) => {
@@ -172,8 +172,8 @@ describe("turn notifications make no sound", () => {
 
     notify([turnEvent("captain", "running")], [turnEvent("captain", "completed")]);
 
-    expect(bridged).toEqual(["Captain finished"]);
-    expect(shown).toEqual([]);
+    expect(bridged).toEqual([]);
+    expect(shown.map((n) => [n.title, n.options.silent])).toEqual([["Captain finished", true]]);
     expect(audioAccess).toEqual([]);
   });
 

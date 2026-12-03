@@ -24,9 +24,9 @@ import * as ProviderService from "./ProviderService.ts";
 import * as ThreadService from "./ThreadService.ts";
 import { makeAgentBounceOps } from "./agent/agentBounceOps.ts";
 import { forkCheckInScheduler } from "./agent/agentCheckInScheduler.ts";
-import { buildAgentContextBlock } from "./agent/agentContext.ts";
 import { advanceLinkedIssue } from "./agent/agentIssueTransitions.ts";
 import { makeAgentDelegationOps } from "./agent/agentDelegationOps.ts";
+import { makeCrewFindingOps } from "./agent/crewFindings.ts";
 import { issueAttachmentIds } from "./agent/agentIssueAttachments.ts";
 import { makeAgentIssueOps } from "./agent/agentIssueOps.ts";
 import { makeAgentMemoryOps } from "./agent/agentMemoryOps.ts";
@@ -212,6 +212,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendThreadTurn(agent.primaryThreadId, input, turnOptions);
     });
 
+    const crewFindingOps = makeCrewFindingOps(db);
     const memoryOps = makeAgentMemoryOps({ db, eventBus, requireAgent });
     const issueOps = makeAgentIssueOps({
       db,
@@ -244,6 +245,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendAgentTurn: sendTurn,
       sendThreadTurn,
       bounceOps,
+      maxActiveWorkers: config.limits.maxActiveWorkers,
       ...(options.wakeupDebounceMs !== undefined
         ? { wakeupDebounceMs: options.wakeupDebounceMs }
         : {}),
@@ -255,6 +257,9 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "turn.upserted") {
             delegationOps.handleTurnSettled(event.turn);
           }
+          if (event.kind === "thread.upserted") delegationOps.handleThreadUpserted(event.thread);
+          if (event.kind === "queue.updated")
+            delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
         }),
       ),
@@ -395,19 +400,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return yield* sendTurn(agentId, { prompt }, { origin: "system" });
     });
 
-    const buildAgentContext = Effect.fn("AgentService.buildAgentContext")(function* (
-      agentId: AgentId,
-      query = "",
-    ) {
-      const agent = yield* requireAgent(agentId);
-      return buildAgentContextBlock({
-        db,
-        agent,
-        userPrompt: query,
-        apiBaseUrl: config.apiBaseUrlRef.url,
-      });
-    });
-
     return AgentService.of({
       list,
       getDetail,
@@ -416,7 +408,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       remove,
       sendTurn,
       startSetup,
-      buildAgentContext,
       listMemories: memoryOps.list,
       searchMemories: memoryOps.search,
       createMemory: memoryOps.create,
@@ -466,6 +457,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       cancelDelegationById: delegationOps.cancelDelegationById,
       messageDelegation: delegationOps.messageDelegation,
       messagePeer: delegationOps.messagePeer,
+      crewFindings: crewFindingOps.crewFindings,
+      wakeOwedCoordinators: () => Effect.sync(delegationOps.wakeOwedCoordinators),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

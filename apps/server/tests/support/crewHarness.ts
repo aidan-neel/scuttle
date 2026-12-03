@@ -12,10 +12,15 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
-import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegationWakeup.ts";
+import type { ServerLimits } from "../../src/serverLimits.ts";
+import {
+  DELEGATION_WAKEUP_PROMPT,
+  PARTIAL_WAKEUP_PROMPT,
+} from "../../src/services/agent/agentDelegationWakeup.ts";
 import { readIssueById } from "../../src/services/agent/agentIssueStore.ts";
 import { listDelegationsByParentThread } from "../../src/services/agent/agentWorkStore.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import { writeModelTierScope } from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -29,11 +34,13 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
 };
 
 /** A captain in a real Git repo. Each worker turn runs until `finish` or `fail` settles its brief. */
-export const makeCrewHarness = async () => {
+export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-crew-")),
   );
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>();
+  const prompts: string[] = [];
+  let captainTurn: Promise<void> = Promise.resolve();
   let disposing = false;
   const gate = (key: string) => {
     const existing = gates.get(key) ?? Promise.withResolvers<string>();
@@ -41,7 +48,9 @@ export const makeCrewHarness = async () => {
     return existing;
   };
   const runTurn = async (input: HarnessTurnInput) => {
+    prompts.push(input.prompt);
     const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
+    if (task === undefined && !disposing) await captainTurn;
     if (task === undefined || disposing) return { finalText: "Ok." };
     const aborted = new Promise<{ interrupted: true }>((resolve) =>
       input.signal.addEventListener("abort", () => resolve({ interrupted: true }), { once: true }),
@@ -59,13 +68,14 @@ export const makeCrewHarness = async () => {
         dataDir: root,
         worktreeRoot: NodePath.join(root, "worktrees"),
         seedCwdProject: false,
+        limits: { maxActiveWorkers: null, maxTurnMs: null, ...limits },
       },
       undefined,
       { wakeupDebounceMs: 15, enableCheckInScheduler: false },
     ),
   );
   const run = runtime.runPromise;
-  const { agents, threads, db, mcp, agent, project } = await run(
+  const { agents, threads, db, eventBus, mcp, agent, project } = await run(
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const agentService = yield* AgentService.AgentService;
@@ -78,6 +88,7 @@ export const makeCrewHarness = async () => {
         agents: agentService,
         threads: yield* ThreadService.ThreadService,
         db,
+        eventBus: yield* EventBus.EventBus,
         mcp: yield* buildScuttleMcpDeps,
         agent: (yield* agentService.list()).find((a) => a.projectId === created.id)!,
         project: created,
@@ -102,9 +113,17 @@ export const makeCrewHarness = async () => {
     (await run(threads.getDetail(threadId))).turns;
 
   return {
+    prompts,
+    /** Keeps every turn that is not a worker's first one running until the returned release. */
+    holdTurns: () => {
+      const hold = Promise.withResolvers<void>();
+      captainTurn = hold.promise;
+      return hold.resolve;
+    },
     agents,
     threads,
     db,
+    eventBus,
     mcp,
     agent,
     project,
@@ -140,8 +159,12 @@ export const makeCrewHarness = async () => {
       listDelegationsByParentThread(db, agent.primaryThreadId).filter(
         (d) => d.status === "running" || d.status === "waiting_parent",
       ).length,
-    wakeups: async () =>
-      (await turns()).filter((turn) => turn.userMessage === DELEGATION_WAKEUP_PROMPT),
+    wakeups: async (threadId?: ThreadId) =>
+      (await turns(threadId)).filter(
+        (turn) =>
+          turn.userMessage === DELEGATION_WAKEUP_PROMPT ||
+          turn.userMessage === PARTIAL_WAKEUP_PROMPT,
+      ),
     dispose: async () => {
       disposing = true;
       for (const [, { resolve }] of gates) resolve("Disposed.");

@@ -62,6 +62,7 @@ export const extractPrFromText = (
 };
 
 const SUMMARY_LIMIT = 1_500;
+const BUSY_PARENT_RETRY_MS = 50;
 
 export const finalReportTail = (text: string, limit = SUMMARY_LIMIT): string => {
   if (text.length <= limit) return text;
@@ -78,8 +79,11 @@ export const summarizeTurnOutput = (
   finalReport?: string,
 ): string => {
   const text = finalReport ?? turn.assistantMessage.trim();
-  if (text.length > 0) return finalReportTail(text);
-  if (turn.error && turn.error.trim().length > 0) return turn.error.trim().slice(0, 500);
+  const report = text.length > 0 ? finalReportTail(text) : "";
+  const error = turn.error?.trim().slice(0, 500) ?? "";
+  // The parent's delta shows only the start of a summary, so a failure states its cause first.
+  if (error.length > 0) return report ? `${error}\n\nLast output:\n${report}` : error;
+  if (report.length > 0) return report;
   return `Delegation ${fallbackStatus}.`;
 };
 
@@ -88,6 +92,7 @@ export const settleChildDelegationOutcome = (
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
+  leftActive: (parentThreadId: ThreadId) => void,
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
   const status =
@@ -103,7 +108,10 @@ export const settleChildDelegationOutcome = (
     completedAt,
     ...(pr.url ? { prUrl: pr.url } : latest.prUrl ? { prUrl: latest.prUrl } : {}),
   };
-  updateDelegationRow(db, nextDelegation);
+  db.transaction(() => {
+    updateDelegationRow(db, nextDelegation);
+    leftActive(nextDelegation.parentThreadId);
+  })();
   eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: nextDelegation });
   advanceLinkedIssue(db, eventBus, nextDelegation, pr);
   if (delegation.agentId) {
@@ -256,6 +264,7 @@ export const makeAgentBounceDispatcher = (deps: {
     settleParentTurnQuestion,
   } = deps;
   const pumpingThreads = new Set<ThreadId>();
+  const pendingRetries = new Set<ThreadId>();
 
   const hasActiveParentTurnForThread = (parentThreadId: ThreadId): boolean => {
     for (const entry of activeParentTurns.values()) {
@@ -375,11 +384,17 @@ export const makeAgentBounceDispatcher = (deps: {
         repump = true;
       }
     }
-    if (repump) {
-      queueMicrotask(() => {
-        triggerPump(parentThreadId);
-      });
-    }
+    if (repump) retryPump(parentThreadId);
+  };
+
+  // The parent can stay busy after its turn row settles, so a retry waits instead of spinning.
+  const retryPump = (parentThreadId: ThreadId) => {
+    if (pendingRetries.has(parentThreadId)) return;
+    pendingRetries.add(parentThreadId);
+    setTimeout(() => {
+      pendingRetries.delete(parentThreadId);
+      triggerPump(parentThreadId);
+    }, BUSY_PARENT_RETRY_MS);
   };
 
   const triggerPump = (parentThreadId: ThreadId) => {

@@ -40,6 +40,7 @@ import type * as Effect from "effect/Effect";
 import type { IssueAttachmentFile } from "./agentIssueAttachments.ts";
 import type { PeerMessageDelivery } from "./agentPeerOps.ts";
 import type { Seat, SeatDelegations } from "./agentSeatOps.ts";
+import type { CrewFindingView } from "./crewFindings.ts";
 import type { AgentServiceError } from "./errors.ts";
 
 export interface DelegationCaller {
@@ -79,10 +80,6 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input?: SetupAgentStartInput,
   ) => Effect.Effect<ThreadTurn, AgentServiceError>;
-  readonly buildAgentContext: (
-    agentId: AgentId,
-    query?: string,
-  ) => Effect.Effect<string, AgentServiceError>;
   readonly listMemories: (
     agentId: AgentId,
     query?: string,
@@ -198,12 +195,19 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
     delegationId: AgentDelegationId,
     reason?: string,
   ) => Effect.Effect<AgentDelegation, AgentServiceError>;
+  readonly wakeOwedCoordinators: () => Effect.Effect<void>;
   readonly messagePeer: (
     callerThreadId: ThreadId,
     target: string,
     message: string,
     callerProviderKind?: ProviderKind,
   ) => Effect.Effect<PeerMessageDelivery, AgentServiceError>;
+  /** Shares a finding with the caller's crew when `share` has text, and lists the newest ones. */
+  readonly crewFindings: (
+    callerThreadId: ThreadId,
+    share: string,
+    callerProviderKind?: ProviderKind,
+  ) => Effect.Effect<ReadonlyArray<CrewFindingView>, AgentServiceError>;
   readonly messageDelegation: (
     delegationId: AgentDelegationId,
     message: string,

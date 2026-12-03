@@ -4,7 +4,7 @@ import {
   ensureColumn,
   migrateV0ColumnsAndBackfill,
 } from "./legacyDelegationMigration.ts";
-import { ensurePlatformSchemas } from "./platformSchemas.ts";
+import { ensureDelegationColumns, ensurePlatformSchemas } from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
@@ -345,6 +345,7 @@ const SCHEMA_INDEXES_SQL = `
 const ensureV3Columns = (db: Database): void => {
   ensureColumn(db, "agent_delegations", "key", "TEXT");
   ensureColumn(db, "threads", "active_runtime", "TEXT");
+  ensureDelegationColumns(db);
 };
 
 export const applyScuttleMigrations = (db: Database): void => {
@@ -352,6 +353,7 @@ export const applyScuttleMigrations = (db: Database): void => {
     db.query<{ readonly user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
   if (version >= CURRENT_SCHEMA_VERSION) {
     ensurePlatformSchemas(db);
+    ensureDelegationColumns(db);
     return;
   }
 

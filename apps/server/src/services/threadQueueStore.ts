@@ -181,16 +181,15 @@ export const cancelQueuedTurnRow = (db: Database, threadId: ThreadId, queuedId: 
     )
     .run(new Date().toISOString(), queuedId, threadId).changes > 0;
 
-export const markQueuedTurnPromoted = (
-  db: Database,
-  threadId: ThreadId,
-  queuedId: string,
-): boolean =>
-  db
+export const claimQueuedTurn = (db: Database, threadId: ThreadId, queuedId: string): void => {
+  const claimed = db
     .query(
       "UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
     )
-    .run(new Date().toISOString(), queuedId, threadId).changes > 0;
+    .run(new Date().toISOString(), queuedId, threadId);
+  if (claimed.changes === 0)
+    throw new Error("The message left the queue before it could start. Send it again.");
+};
 
 export const moveQueuedTurnToFront = (
   db: Database,
@@ -207,32 +206,6 @@ export const moveQueuedTurnToFront = (
       "UPDATE queued_turns SET position = 0, updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'queued'",
     ).run(now, queuedId, threadId);
     return readQueuedTurnById(db, threadId, queuedId);
-  })();
-};
-
-export const requeueTurnAtFront = (db: Database, threadId: ThreadId, queuedId: string): void => {
-  db.transaction(() => {
-    db.query(
-      "UPDATE queued_turns SET status = 'queued', updated_at = ? WHERE id = ? AND thread_id = ? AND status = 'promoted'",
-    ).run(new Date().toISOString(), queuedId, threadId);
-    moveQueuedTurnToFront(db, threadId, queuedId);
-  })();
-};
-
-export const popNextQueuedTurn = (db: Database, threadId: ThreadId): QueuedTurn | null => {
-  const now = new Date().toISOString();
-  return db.transaction(() => {
-    const row = db
-      .query<QueuedTurnRow, [string]>(
-        "SELECT * FROM queued_turns WHERE thread_id = ? AND status = 'queued' ORDER BY position ASC, created_at ASC, rowid ASC LIMIT 1",
-      )
-      .get(threadId);
-    if (!row) return null;
-    db.query("UPDATE queued_turns SET status = 'promoted', updated_at = ? WHERE id = ?").run(
-      now,
-      row.id,
-    );
-    return rowToQueuedTurn({ ...row, status: "promoted", updated_at: now });
   })();
 };
 

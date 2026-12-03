@@ -6,9 +6,10 @@ import { checkDelegationControl } from "../antigravityOrchestration.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { readThreadById } from "../threadStore.ts";
-import { findCrewmate } from "./agentCrew.ts";
+import { crewMemberLabel, findCrewmate } from "./agentCrew.ts";
 import { isReopenable, reopenDelegationRow } from "./agentDelegationFollowUp.ts";
-import { readDelegationByChildThreadId, updateDelegationRow } from "./agentWorkStore.ts";
+import { updateDelegationRow } from "./agentWorkStore.ts";
+import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export interface PeerMessageDelivery {
@@ -22,13 +23,9 @@ export const makeAgentPeerOps = (deps: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: Pick<ThreadService.ThreadService["Service"], "dispatchTurn">;
+  readonly slots: Pick<WorkerSlots, "requireFree">;
 }) => {
-  const { db, eventBus, threads } = deps;
-
-  const callerLabel = (callerThreadId: ThreadId): string => {
-    const own = readDelegationByChildThreadId(db, callerThreadId);
-    return own?.key ?? own?.title ?? readThreadById(db, callerThreadId)?.title ?? "Captain";
-  };
+  const { db, eventBus, threads, slots } = deps;
 
   const messagePeer = Effect.fn("AgentService.messagePeer")(function* (
     callerThreadId: ThreadId,
@@ -55,6 +52,7 @@ export const makeAgentPeerOps = (deps: {
     const child = readThreadById(db, delegation.childThreadId);
     if (!child) return yield* rejected(`Worker ${name}'s thread no longer exists.`);
 
+    if (isReopenable(delegation)) yield* slots.requireFree();
     const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
     if (reopened !== delegation)
       eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
@@ -62,7 +60,7 @@ export const makeAgentPeerOps = (deps: {
       .dispatchTurn(
         delegation.childThreadId,
         {
-          prompt: `[Peer message from ${callerLabel(callerThreadId)}]:\n${message}`,
+          prompt: `[Peer message from ${crewMemberLabel(db, callerThreadId)}]:\n${message}`,
           mode: "queue",
           // The message runs on the model that passed the Antigravity check, even if it waits.
           modelSelection: child.modelSelection,

@@ -4,11 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as ServerConfig from "./config.ts";
-import {
-  isAllowedLocalOrigin,
-  maybeCompressJsonResponse,
-  withCors,
-} from "./httpResponseHeaders.ts";
+import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
 import { type McpSessionRegistry, makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "./mcp/ScuttleMcpServer.ts";
@@ -400,6 +396,10 @@ export const startScuttleServer = async (
   const boundPort = server.port ?? config.port;
   const boundUrl = `http://${config.host}:${boundPort}`;
   config.apiBaseUrlRef.url = boundUrl;
+  // The woken turns call this server back, so it has to be listening first.
+  await runtime.runPromise(
+    Effect.flatMap(AgentService.AgentService, (agents) => agents.wakeOwedCoordinators()),
+  );
 
   return {
     host: config.host,

@@ -1,7 +1,6 @@
 import type {
   CompactThreadInput,
   CreateThreadInput,
-  EditQueuedTurnInput,
   ProviderConfig,
   RespondApprovalInput,
   RewindThreadInput,
@@ -28,14 +27,13 @@ import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { listCheckpointsByThread } from "./threadCheckpointStore.ts";
 import {
-  cancelQueuedTurnOnThread,
   dispatchMidRunTurn,
-  editQueuedTurnOnThread,
+  startingTurn,
   type StartSteeringTurn,
   stopRunForPendingLocation,
 } from "./threadQueueDispatch.ts";
 import { applyPendingThreadLocation, updateThreadState } from "./threadLocationUpdate.ts";
-import { makePromoteQueuedTurn } from "./threadQueuePromote.ts";
+import { makeThreadQueueOps } from "./threadQueueOps.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   compactThreadState,
@@ -129,7 +127,7 @@ const make = Effect.gen(function* () {
   const runState = { db, activeRuns, pendingApprovals };
   const locationDeps = { db, eventBus, git, worktrees, projects, updateThreadStatus };
 
-  const runnerDeps = buildTurnRunnerDeps({
+  const { runnerDeps, drainQueue, isDrainingQueue } = buildTurnRunnerDeps({
     db,
     eventBus,
     git,
@@ -145,6 +143,7 @@ const make = Effect.gen(function* () {
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
+    maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,
   });
@@ -172,19 +171,19 @@ const make = Effect.gen(function* () {
 
   const steeringTurnStarter =
     (existing: Thread, providerConfig: ProviderConfig): StartSteeringTurn =>
-    (turnInput, waitBeforeStart) =>
+    (turnInput, supersede, claim) =>
       startPreparedTurn({
         db,
         eventBus,
         runnerDeps,
-        updateThreadStatus,
         existing: readThreadById(db, existing.id) ?? existing,
         turnInput,
         origin: turnInput.origin ?? "user",
         providerConfig,
         apiBaseUrl: config.apiBaseUrlRef.url,
         skillsRoot: config.skillsRoot,
-        waitBeforeStart,
+        supersede,
+        claim,
       });
 
   const list = () => Effect.sync(() => listAllThreads(db));
@@ -219,7 +218,6 @@ const make = Effect.gen(function* () {
       worktrees,
       projects,
       runnerDeps,
-      updateThreadStatus,
       input,
       providerConfig,
       apiBaseUrl: config.apiBaseUrlRef.url,
@@ -253,16 +251,18 @@ const make = Effect.gen(function* () {
         ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
     // Checked after the preparation, because a run can start while it waits.
     if (activeRuns.has(threadId)) {
-      const outcome = dispatchMidRunTurn({
-        db,
-        eventBus,
-        activeRuns,
-        pendingApprovals,
-        existing: prepared,
-        turnInput: input,
-        origin,
-        startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
-      });
+      const outcome = yield* startingTurn(() =>
+        dispatchMidRunTurn({
+          db,
+          eventBus,
+          activeRuns,
+          pendingApprovals,
+          existing: prepared,
+          turnInput: input,
+          origin,
+          startSteeringTurn: steeringTurnStarter(prepared, providerConfig),
+        }),
+      );
       if (outcome.error !== undefined || !outcome.result) {
         return yield* new ThreadServiceError({
           detail: outcome.error ?? "This thread already has a turn running.",
@@ -270,18 +270,19 @@ const make = Effect.gen(function* () {
       }
       return outcome.result;
     }
-    const turn = startPreparedTurn({
-      db,
-      eventBus,
-      runnerDeps,
-      updateThreadStatus,
-      existing: prepared,
-      turnInput: input,
-      origin,
-      providerConfig,
-      apiBaseUrl: config.apiBaseUrlRef.url,
-      skillsRoot: config.skillsRoot,
-    });
+    const turn = yield* startingTurn(() =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps,
+        existing: prepared,
+        turnInput: input,
+        origin,
+        providerConfig,
+        apiBaseUrl: config.apiBaseUrlRef.url,
+        skillsRoot: config.skillsRoot,
+      }),
+    );
     return { kind: "started" as const, turn };
   });
 
@@ -338,41 +339,16 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const listQueuedTurns = Effect.fn("ThreadService.listQueuedTurns")(function* (
-    threadId: ThreadId,
-  ) {
-    yield* requireThread(threadId);
-    return listQueuedTurnsByThread(db, threadId);
-  });
-
-  const editQueuedTurn = Effect.fn("ThreadService.editQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-    input: EditQueuedTurnInput,
-  ) {
-    yield* requireThread(threadId);
-    const updated = editQueuedTurnOnThread(db, eventBus, threadId, queuedId, input);
-    if (!updated)
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    return updated;
-  });
-
-  const cancelQueuedTurn = Effect.fn("ThreadService.cancelQueuedTurn")(function* (
-    threadId: ThreadId,
-    queuedId: string,
-  ) {
-    yield* requireThread(threadId);
-    if (!cancelQueuedTurnOnThread(db, eventBus, threadId, queuedId)) {
-      return yield* new ThreadServiceError({ detail: `Queued turn "${queuedId}" was not found.` });
-    }
-  });
-
-  const promoteQueuedTurn = makePromoteQueuedTurn({
-    runnerDeps,
+  const queue = makeThreadQueueOps({
+    db,
+    eventBus,
+    activeRuns,
+    pendingApprovals,
     requireThread,
     requireEnabledProvider,
-    prepareThread: (thread) => applyPendingThreadLocation(locationDeps, thread),
     steeringTurnStarter,
+    drainQueue,
+    isDrainingQueue,
   });
 
   const listVisualizations = Effect.fn("ThreadService.listVisualizations")(function* (
@@ -472,10 +448,7 @@ const make = Effect.gen(function* () {
     settle,
     compact,
     rewindThread,
-    listQueuedTurns,
-    editQueuedTurn,
-    cancelQueuedTurn,
-    promoteQueuedTurn,
+    ...queue,
     listVisualizations,
     update,
     remove,

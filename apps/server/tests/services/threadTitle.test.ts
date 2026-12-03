@@ -248,6 +248,7 @@ const makeRunnerHarness = () => {
     pendingApprovals,
     updateThreadStatus: (): Thread | null => null,
     onProjectActivity: () => {},
+    maxTurnMs: null,
   };
 
   const runTurn = async (seq: number, prompt: string): Promise<void> => {
