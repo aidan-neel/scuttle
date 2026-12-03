@@ -6,7 +6,6 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
-import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import {
   Composer,
@@ -45,7 +44,6 @@ import {
 } from "@/components/thread/WaitingLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import { easeOut } from "@/lib/motion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
@@ -190,13 +188,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
 
   return (
     <>
-      <motion.div
-        key={agent.id}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.11, ease: easeOut }}
-        className="relative flex min-h-0 flex-1 flex-col"
-      >
+      <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -284,7 +276,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           turns={detail.turns}
           unpin={unpin}
         />
-      </motion.div>
+      </div>
 
       <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
         <div className="mx-auto w-full max-w-composer space-y-2">

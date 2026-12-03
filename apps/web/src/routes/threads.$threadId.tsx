@@ -7,7 +7,6 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { findParentAgent } from "@/components/agents/crewModel.ts";
@@ -58,8 +57,6 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
-import { easeOut } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -256,8 +253,6 @@ function ThreadView({
     void updateThread(thread.id, { interactionMode });
   };
 
-  const software = isSoftwareRenderer();
-
   return (
     <>
       <ThreadPanels
@@ -267,13 +262,7 @@ function ThreadView({
           await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
         }}
       >
-        <motion.div
-          key={thread.id}
-          initial={software ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={software ? { duration: 0 } : { duration: 0.11, ease: easeOut }}
-          className="relative flex min-h-0 flex-1 flex-col"
-        >
+        <div key={thread.id} className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={scrollRef}
             className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -312,7 +301,7 @@ function ThreadView({
             turns={detail.turns}
             unpin={unpin}
           />
-        </motion.div>
+        </div>
 
         <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
           <div className="mx-auto w-full max-w-composer space-y-2">
