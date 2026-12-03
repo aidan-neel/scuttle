@@ -266,7 +266,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           />
           <VoiceNoticeStack>
             <QueuedTurnsTray {...queue.tray} />
-            <CrewApprovalsPanel threadId={thread.id} />
+            <CrewApprovalsPanel threadId={thread.id} returnFocusId={composerId} />
             <QuestionPromptPanel
               approval={pendingQuestion}
               returnFocusId={composerId}
