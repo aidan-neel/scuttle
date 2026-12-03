@@ -20,7 +20,7 @@ import {
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx";
 import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { spring } from "@/lib/motion.ts";
+import { heightReveal, spring } from "@/lib/motion.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 interface AgentProfileDialogProps {
@@ -223,9 +223,7 @@ function ProfileForm({
         {showFooter && (
           <motion.div
             key="footer"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
+            {...heightReveal}
             transition={still ? { duration: 0 } : spring.snappy}
             className="overflow-hidden"
           >

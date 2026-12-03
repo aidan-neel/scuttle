@@ -28,7 +28,7 @@ import {
   type ModelEntry,
   type UpstreamGroup,
 } from "@/lib/modelGrouping.ts";
-import { spring } from "@/lib/motion.ts";
+import { heightReveal, spring } from "@/lib/motion.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { cn } from "@/lib/utils";
 import { ModelDetailCard } from "./ModelDetailCard.tsx";
@@ -290,13 +290,7 @@ export function ModelPicker({
         </button>
         <AnimatePresence initial={false}>
           {groupOpen && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={spring.snappy}
-              className="overflow-hidden pl-2"
-            >
+            <motion.div {...heightReveal} className="overflow-hidden pl-2">
               {group.entries.map((entry) => renderRow(entry, false))}
             </motion.div>
           )}
@@ -400,13 +394,7 @@ export function ModelPicker({
                 )}
                 <AnimatePresence initial={false}>
                   {focusedUpstreams.length > 1 && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={spring.snappy}
-                      className="overflow-hidden border-b border-edge"
-                    >
+                    <motion.div {...heightReveal} className="overflow-hidden border-b border-edge">
                       <FilterChips
                         items={chips.upstream}
                         active={activeUpstream}

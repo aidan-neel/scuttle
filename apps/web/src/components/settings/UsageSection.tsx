@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { SettingsGroup } from "./primitives.tsx";
 import { SAMPLE_USAGE_REPORT } from "./usage/sampleUsage.ts";
 import { UsageBreakdownCard, UsageProvidersCard } from "./usage/UsageBreakdown.tsx";
+import { TokenTypeBreakdown } from "./usage/TokenTypeBreakdown.tsx";
 import { UsageChart } from "./usage/UsageChart.tsx";
 import {
   formatSessions,
@@ -56,13 +57,6 @@ const RANGE_LABELS: Record<UsageRange, string> = {
   "90d": "Last 90d",
 };
 
-const TOKEN_TYPE_SEGMENTS = [
-  { key: "inputTokens", label: "Input", color: "#8a8a93" },
-  { key: "cacheReadTokens", label: "Cache read", color: "#5e5e66" },
-  { key: "cacheWriteTokens", label: "Cache write", color: "#b6b6be" },
-  { key: "outputTokens", label: "Output", color: "#ebebec" },
-] as const;
-
 export function UsageSection() {
   const [range, setRange] = useState<UsageRange>("7d");
   const [provider, setProvider] = useState<UsageProviderFilter>("all");
@@ -98,12 +92,12 @@ export function UsageSection() {
         if (!active) return;
         reportCache.set(key, next);
         setReport(next);
-        setFetching(false);
-        setRefreshing(false);
       })
       .catch((err: unknown) => {
+        if (active) setError(describeApiError(err, "Could not load token usage."));
+      })
+      .finally(() => {
         if (!active) return;
-        setError(describeApiError(err, "Could not load token usage."));
         setFetching(false);
         setRefreshing(false);
       });
@@ -248,9 +242,6 @@ function UsageReportContent({
   readonly onSelectProvider: (provider: UsageProviderFilter) => void;
   readonly onSelectRange: (range: UsageRange) => void;
 }) {
-  const [hoveredTypeKey, setHoveredTypeKey] = useState<
-    (typeof TOKEN_TYPE_SEGMENTS)[number]["key"] | null
-  >(null);
   const { totals } = report;
   const totalProcessed = totals.processedTokens;
 
@@ -287,8 +278,6 @@ function UsageReportContent({
     report.provider === "all" ? report.providers.map((p) => p.providerKind) : [report.provider];
 
   const hoveredPoint = hoveredIndex !== null ? (report.series[hoveredIndex] ?? null) : null;
-  const cacheDenominator = totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens;
-  const cacheHitPct = cacheDenominator > 0 ? (totals.cacheReadTokens / cacheDenominator) * 100 : 0;
 
   const providerTotals = new Map(
     report.providers.map((entry) => [entry.providerKind, entry.processedTokens]),
@@ -394,69 +383,7 @@ function UsageReportContent({
           ))}
         </div>
 
-        <div className="space-y-2 px-4 py-3">
-          <div className="flex items-center justify-between gap-2 text-meta">
-            <span className="text-fg-muted">Tokens by type</span>
-            {cacheDenominator > 0 && (
-              <span className="text-fg-faint tabular-nums">
-                {cacheHitPct.toFixed(1)}% cache hit
-              </span>
-            )}
-          </div>
-          <div
-            skullet-block=""
-            onPointerLeave={() => setHoveredTypeKey(null)}
-            className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-white/[0.06]"
-          >
-            {TOKEN_TYPE_SEGMENTS.map((seg) => {
-              const value = totals[seg.key];
-              if (value <= 0 || totalProcessed <= 0) return null;
-              const pct = Math.max(1.2, (value / totalProcessed) * 100);
-              const sharePct = ((value / totalProcessed) * 100).toFixed(1);
-              const dimmed = hoveredTypeKey !== null && hoveredTypeKey !== seg.key;
-              return (
-                <span
-                  key={seg.key}
-                  title={`${seg.label}: ${formatTokens(value)} (${sharePct}%)`}
-                  onPointerEnter={() => setHoveredTypeKey(seg.key)}
-                  style={{ width: `${pct}%`, backgroundColor: seg.color }}
-                  className={cn(
-                    "h-full rounded-[1px] transition-[width,opacity] duration-150 ease-out-quint",
-                    dimmed && "opacity-30",
-                  )}
-                />
-              );
-            })}
-          </div>
-          <div
-            onPointerLeave={() => setHoveredTypeKey(null)}
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta tabular-nums"
-          >
-            {TOKEN_TYPE_SEGMENTS.map((seg) => {
-              const dimmed = hoveredTypeKey !== null && hoveredTypeKey !== seg.key;
-              return (
-                <span
-                  key={seg.key}
-                  onPointerEnter={() => setHoveredTypeKey(seg.key)}
-                  className={cn(
-                    "inline-flex cursor-default items-center gap-1.5 text-fg-muted transition-opacity duration-150",
-                    dimmed && "opacity-40",
-                  )}
-                >
-                  <span
-                    aria-hidden
-                    style={{ backgroundColor: seg.color }}
-                    className="size-1.5 rounded-[2px]"
-                  />
-                  <span>{seg.label}</span>
-                  <span className="font-medium text-fg-secondary">
-                    {formatTokens(totals[seg.key])}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
+        <TokenTypeBreakdown totals={totals} />
       </SettingsGroup>
 
       {provider === "all" && (

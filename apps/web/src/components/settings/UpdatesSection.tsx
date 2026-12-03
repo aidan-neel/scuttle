@@ -1,26 +1,16 @@
-import {
-  ExternalLink as ExternalLinkIcon,
-  Download as DownloadIcon,
-  Refresh as RefreshIcon,
-} from "@mynaui/icons-react";
+import { Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createScuttleUpdateApi, describeApiError } from "@scuttle/client-runtime";
 import type { DesktopUpdateState, ProviderUpdateStatus, UpdateOverview } from "@scuttle/contracts";
 import { type Dispatch, type SetStateAction, useEffect, useState } from "react";
-import { Skeleton } from "skullet/react";
-import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { cn } from "@/lib/utils";
 import { WEB_APP_BUILD_ID, WEB_APP_VERSION } from "@/lib/webBuild.ts";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup, SettingsRow } from "./primitives.tsx";
-import {
-  type ProviderUpdateFeedback,
-  ProviderUpdatesGroup,
-  UpdateStatusBadge,
-} from "./ProviderUpdatesGroup.tsx";
+import { type ProviderUpdateFeedback, ProviderUpdatesGroup } from "./ProviderUpdatesGroup.tsx";
+import { DesktopUpdateControl, UpdateRowTitle, WebUpdateControl } from "./UpdateControls.tsx";
 
 const updateApi = createScuttleUpdateApi();
 let cachedUpdateOverview: UpdateOverview | null = null;
@@ -237,7 +227,6 @@ export function UpdatesSection() {
   const desktopLatest = desktopState?.latestVersion ?? overview?.desktop.latestVersion;
   const desktopReleaseUrl = desktopState?.releaseUrl ?? overview?.desktop.releaseUrl;
   const desktopMessage = desktopState?.message ?? overview?.desktop.message;
-  const desktopAuto = desktopState?.canAutoUpdate === true;
   const desktopProgress = desktopState?.progress;
   const webStatus = overview?.web;
 
@@ -283,70 +272,25 @@ export function UpdatesSection() {
       >
         <SettingsRow
           title={
-            <span className="inline-flex flex-wrap items-center gap-2">
-              <span>{isDesktop ? "Scuttle Desktop" : "Scuttle Desktop (browser mode)"}</span>
-              <span className="font-mono text-meta text-fg-muted">v{desktopVersion}</span>
-              {desktopState?.channel && (
-                <span className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
-                  {desktopState.channel}
-                </span>
-              )}
-            </span>
+            <UpdateRowTitle
+              name={isDesktop ? "Scuttle Desktop" : "Scuttle Desktop (browser mode)"}
+              version={desktopVersion}
+              tag={desktopState?.channel || undefined}
+            />
           }
           description={desktopMessage}
           control={
             <div className="flex items-center gap-2">
-              {desktopStatus === "ready" ? (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={desktopBusy}
-                  onClick={() => void applyDesktop()}
-                >
-                  <Icon icon={DownloadIcon} />
-                  Restart to update
-                </Button>
-              ) : desktopStatus === "downloading" ? (
-                <span className="inline-flex items-center gap-2 text-label text-fg-secondary">
-                  <DotSpinner variant="working" label="Downloading desktop update" />
-                  {desktopProgress !== undefined
-                    ? `Downloading ${desktopProgress}%`
-                    : "Downloading…"}
-                </span>
-              ) : desktopStatus === "available" ? (
-                <>
-                  {desktopLatest && <UpdateStatusBadge tone="accent" label={`v${desktopLatest}`} />}
-                  {isDesktop && desktopAuto ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={desktopBusy}
-                      onClick={() => void downloadDesktop()}
-                    >
-                      <Icon icon={DownloadIcon} />
-                      Download update
-                    </Button>
-                  ) : desktopReleaseUrl ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openExternalUrl(desktopReleaseUrl)}
-                    >
-                      Download release
-                      <Icon icon={ExternalLinkIcon} />
-                    </Button>
-                  ) : null}
-                </>
-              ) : desktopStatus === "error" ? (
-                <UpdateStatusBadge tone="danger" label="Check failed" />
-              ) : desktopStatus === "checking" ? (
-                <span className="inline-flex items-center gap-2 text-label text-fg-muted">
-                  <DotSpinner variant="working" label="Checking desktop updates" />
-                  Checking…
-                </span>
-              ) : (
-                <UpdateStatusBadge tone="ok" label="Up to date" />
-              )}
+              <DesktopUpdateControl
+                status={desktopStatus}
+                progress={desktopProgress}
+                latestVersion={desktopLatest}
+                releaseUrl={desktopReleaseUrl}
+                canDownload={isDesktop && desktopState?.canAutoUpdate === true}
+                busy={desktopBusy}
+                onApply={() => void applyDesktop()}
+                onDownload={() => void downloadDesktop()}
+              />
             </div>
           }
         />
@@ -378,68 +322,27 @@ export function UpdatesSection() {
       >
         <SettingsRow
           title={
-            <span className="inline-flex flex-wrap items-center gap-2">
-              <span>Scuttle Web</span>
-              <span className="font-mono text-meta text-fg-muted">
-                v{webStatus?.currentVersion ?? WEB_APP_VERSION}
-              </span>
-              <span className="rounded-chip bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[0.6875rem] text-fg-muted">
-                {webStatus?.source === "git-checkout"
+            <UpdateRowTitle
+              name="Scuttle Web"
+              version={webStatus?.currentVersion ?? WEB_APP_VERSION}
+              tag={
+                webStatus?.source === "git-checkout"
                   ? "git"
                   : webStatus?.source === "github-release"
                     ? "release"
-                    : WEB_APP_BUILD_ID}
-              </span>
-            </span>
+                    : WEB_APP_BUILD_ID
+              }
+            />
           }
           description={webNotice ?? webStatus?.message}
           control={
             <div className="flex items-center gap-2">
-              {webStatus?.status === "reload-required" ? (
-                <Button variant="primary" size="sm" onClick={() => window.location.reload()}>
-                  <Icon icon={RefreshIcon} />
-                  Reload web app
-                </Button>
-              ) : webStatus?.status === "available" ? (
-                <>
-                  {webStatus.commitsBehind !== undefined && webStatus.commitsBehind > 0 ? (
-                    <UpdateStatusBadge tone="accent" label={`${webStatus.commitsBehind} behind`} />
-                  ) : webStatus.latestVersion ? (
-                    <UpdateStatusBadge tone="accent" label={`v${webStatus.latestVersion}`} />
-                  ) : null}
-                  {webStatus.canSelfUpdate ? (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={webBusy}
-                      onClick={() => void applyWeb()}
-                    >
-                      {webBusy ? (
-                        <DotSpinner variant="working" label="Updating web app" />
-                      ) : (
-                        <Icon icon={DownloadIcon} />
-                      )}
-                      {webBusy ? "Updating…" : "Update web app"}
-                    </Button>
-                  ) : webStatus.releaseUrl ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => openExternalUrl(webStatus.releaseUrl!)}
-                    >
-                      View release
-                      <Icon icon={ExternalLinkIcon} />
-                    </Button>
-                  ) : null}
-                </>
-              ) : loading && !webStatus ? (
-                <Skeleton loading label="Checking web app">
-                  <span skullet-own="" hidden />
-                  <UpdateStatusBadge tone="ok" label="Up to date" />
-                </Skeleton>
-              ) : (
-                <UpdateStatusBadge tone="ok" label="Up to date" />
-              )}
+              <WebUpdateControl
+                status={webStatus}
+                loading={loading}
+                busy={webBusy}
+                onApply={() => void applyWeb()}
+              />
             </div>
           }
         />

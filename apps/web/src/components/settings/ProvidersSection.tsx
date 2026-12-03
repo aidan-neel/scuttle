@@ -40,17 +40,6 @@ import { ProvidersListSkeleton } from "./SettingsSkeletons.tsx";
 const apiClient = createScuttleApiClient();
 const updateApi = createScuttleUpdateApi();
 
-function ProviderBrandIcon({ provider }: { readonly provider: ProviderSnapshot }) {
-  return (
-    <ProviderMarkLogo
-      kind={provider.kind}
-      acpAgentId={provider.acpAgentId}
-      name={provider.name}
-      className="size-[1.1875rem] shrink-0"
-    />
-  );
-}
-
 const isRemovableInstance = (provider: ProviderSnapshot): boolean =>
   provider.isBuiltIn === false || provider.kind === "acp-registry" || provider.id !== provider.kind;
 
@@ -87,7 +76,12 @@ function ProviderRow({
           !provider.enabled && !selected && "opacity-60 group-hover:opacity-100",
         )}
       >
-        <ProviderBrandIcon provider={provider} />
+        <ProviderMarkLogo
+          kind={provider.kind}
+          acpAgentId={provider.acpAgentId}
+          name={provider.name}
+          className="size-[1.1875rem] shrink-0"
+        />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className="truncate text-body font-medium text-fg">{provider.name}</span>
@@ -235,12 +229,7 @@ function ProviderRuntime({
                 {updating ? "Updating…" : "Update"}
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy || updating}
-              onClick={() => void run({})}
-            >
+            <Button variant="ghost" size="sm" disabled={busy || updating} onClick={() => run({})}>
               <Icon icon={RefreshIcon} className={cn(busy && "animate-spin")} />
               Re-check
             </Button>
@@ -320,7 +309,7 @@ function ProviderRuntime({
               disabled={busy}
               onClick={() => {
                 const parsedEnv = parseKeyValueLines(draft.envText, "=");
-                void run({
+                run({
                   binaryPath: draft.binaryPath,
                   launchArgs: draft.launchArgs,
                   homePath: draft.homePath.trim() || null,
@@ -381,7 +370,7 @@ export function ProvidersSection() {
               <Icon icon={PlusIcon} />
               Add account
             </Button>
-            <Button variant="ghost" size="sm" disabled={refreshing} onClick={() => void refresh()}>
+            <Button variant="ghost" size="sm" disabled={refreshing} onClick={refresh}>
               <Icon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
               Refresh all
             </Button>

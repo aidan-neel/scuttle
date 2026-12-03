@@ -18,7 +18,7 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { SwapText } from "@/components/ui/SwapText.tsx";
-import { spring } from "@/lib/motion";
+import { heightReveal } from "@/lib/motion";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -102,14 +102,7 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
           </button>
           <AnimatePresence initial={false}>
             {expanded && (
-              <motion.div
-                key="settled-list"
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={spring.snappy}
-                className="overflow-hidden"
-              >
+              <motion.div key="settled-list" {...heightReveal} className="overflow-hidden">
                 <ContextMenu.Root onOpenChange={rowMenu.onOpenChange}>
                   <ContextMenu.Trigger className="block" {...rowMenu.triggerProps}>
                     <div
