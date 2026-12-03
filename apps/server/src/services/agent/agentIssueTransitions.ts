@@ -76,9 +76,10 @@ export const advanceLinkedIssue = (
     settled.issueId && settled.agentId ? readIssueById(db, settled.agentId, settled.issueId) : null;
   if (!issue) return;
   const others = listOtherIssueWorkers(db, issue.id, settled.id);
+  const finished = (status: string) => status === "completed" || status === "needs_review";
   const someWorkerCompleted =
-    settled.status === "completed" ||
-    others.some((o) => o.status === "completed" && (o.completedAt ?? "") >= settled.createdAt);
+    finished(settled.status) ||
+    others.some((o) => finished(o.status) && (o.completedAt ?? "") >= settled.createdAt);
   const isWorkable =
     issue.state === "backlog" || issue.state === "todo" || issue.state === "in_progress";
   const allSettled = !others.some((o) => isActiveDelegationStatus(o.status));

@@ -69,6 +69,30 @@ describe("worker budgets", () => {
     await until(async () => (await crew.wakeups()).length === 1);
   });
 
+  it("keep a worker stopped for its budget stopped while its own workers wind down", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { workerMaxTurns: 1 } });
+    const lead = await crew.delegate("Lead");
+    await running(lead);
+    const nested = await crew.run(
+      crew.agents.delegateFromThread(lead.childThreadId, {
+        role: "small",
+        kind: "task",
+        title: "Nested",
+        brief: "Nested",
+        runtime: "local",
+      }),
+    );
+    await running(nested);
+
+    crew.step("Lead", 2);
+    await until(() => statusOf(lead) === "failed");
+    expect(statusOf(nested)).toBe("canceled");
+    await until(async () => (await crew.wakeups()).length === 1);
+    await Bun.sleep(100);
+    expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
+    expect(statusOf(lead)).toBe("failed");
+  });
+
   it("refuse to steer or message a worker that spent its budget", async () => {
     crew = await makeCrewHarness({}, { crewLimits: { workerMaxCostUsd: 1 } });
     const spender = await crew.delegate("Spender");

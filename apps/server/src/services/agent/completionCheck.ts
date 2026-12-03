@@ -1,7 +1,9 @@
 import type { AgentDelegation } from "@scuttle/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { fetchPrSnapshot, parsePrUrl } from "../prWatch/prPolling.ts";
+import { isReviewRequest } from "./reviewRounds.ts";
 
 export type DiffEvidence =
   | { readonly kind: "known"; readonly commitsAhead: number; readonly uncommittedFiles: number }
@@ -36,10 +38,12 @@ export interface CompletionProbeInput {
 /** Never fails: what it cannot learn is reported as unknown. */
 export type CompletionProbe = (input: CompletionProbeInput) => Effect.Effect<CompletionEvidence>;
 
+// A reviewer links the PR it reviewed, which is not work of its own to verify.
 export const expectsVerification = (
-  delegation: Pick<AgentDelegation, "kind">,
+  delegation: Pick<AgentDelegation, "kind" | "role">,
   claimedPrUrl: string | undefined,
-): boolean => delegation.kind === "pr" || claimedPrUrl !== undefined;
+): boolean =>
+  delegation.kind === "pr" || (claimedPrUrl !== undefined && !isReviewRequest(delegation));
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -128,7 +132,35 @@ const readPr = (runner: CommandRunner, input: CompletionProbeInput): Effect.Effe
   );
 };
 
-export const makeCompletionProbe =
-  (runner: CommandRunner): CompletionProbe =>
+export interface ChecksWait {
+  readonly totalMs: number;
+  readonly pollMs: number;
+}
+
+export const DEFAULT_CHECKS_WAIT: ChecksWait = { totalMs: 10 * 60_000, pollMs: 20_000 };
+
+const checksStillRunning = (evidence: CompletionEvidence) =>
+  evidence.pr.kind === "found" && evidence.pr.pendingChecks > 0 && evidence.pr.failedChecks === 0;
+
+/** Probes again while the PR's checks are still running, so a fresh push is judged on its result. */
+export const waitForChecks =
+  (probe: CompletionProbe, wait: ChecksWait): CompletionProbe =>
   (input) =>
-    Effect.all({ diff: readDiff(runner, input), pr: readPr(runner, input) });
+    Effect.gen(function* () {
+      const deadline = (yield* Clock.currentTimeMillis) + wait.totalMs;
+      let evidence = yield* probe(input);
+      while (checksStillRunning(evidence) && (yield* Clock.currentTimeMillis) < deadline) {
+        yield* Effect.sleep(wait.pollMs);
+        evidence = yield* probe(input);
+      }
+      return evidence;
+    });
+
+export const makeCompletionProbe = (
+  runner: CommandRunner,
+  wait: ChecksWait = DEFAULT_CHECKS_WAIT,
+): CompletionProbe =>
+  waitForChecks(
+    (input) => Effect.all({ diff: readDiff(runner, input), pr: readPr(runner, input) }),
+    wait,
+  );

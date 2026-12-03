@@ -71,6 +71,37 @@ describe("completion checks", () => {
     expect(scripted.calls[0]?.prUrl).toBe(PR_URL);
   });
 
+  it("move the linked issue to in_review when its worker needs review", async () => {
+    crew = await makeCrewHarness(
+      {},
+      {
+        completionProbe: makeScriptedProbe({
+          diff: { kind: "known", commitsAhead: 1, uncommittedFiles: 0 },
+          pr: { kind: "found", url: PR_URL, state: "open", failedChecks: 1, pendingChecks: 0 },
+        }).probe,
+      },
+    );
+    const issue = await crew.createIssue();
+    const worker = await crew.delegate("Fix", issue.id);
+    crew.finish("Fix", `Opened ${PR_URL}.`);
+
+    await until(() => latest(worker)?.status === "needs_review");
+    expect(crew.issueState(issue.id)).toBe("in_review");
+  });
+
+  it("leave a reviewer that links the PR it reviewed unchecked", async () => {
+    const scripted = makeScriptedProbe({
+      diff: { kind: "known", commitsAhead: 0, uncommittedFiles: 0 },
+      pr: { kind: "found", url: PR_URL, state: "open", failedChecks: 3, pendingChecks: 0 },
+    });
+    crew = await makeCrewHarness({}, { completionProbe: scripted.probe });
+    const reviewer = await started("Review", "task", "review");
+    crew.finish("Review", `Reviewed ${PR_URL}: two bugs.`);
+
+    await until(() => latest(reviewer)?.status === "completed");
+    expect(scripted.calls).toEqual([]);
+  });
+
   it("complete PR work whose PR is open with passing checks", async () => {
     crew = await makeCrewHarness({}, { completionProbe: passingProbe });
     const worker = await started("Ship", "pr");

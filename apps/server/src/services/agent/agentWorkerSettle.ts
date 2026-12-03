@@ -37,7 +37,7 @@ export const makeWorkerSettle = (deps: {
       const project = yield* projects.get(thread.projectId).pipe(Effect.option);
       const baseBranch = project._tag === "Some" ? project.value.defaultBranch : thread.branch;
       return yield* probe({ cwd: thread.cwd, baseBranch, prUrl }).pipe(
-        Effect.timeoutOption("90 seconds"),
+        Effect.timeoutOption("15 minutes"),
         Effect.map((found) =>
           found._tag === "Some" ? found.value : unknownEvidence("the check timed out"),
         ),

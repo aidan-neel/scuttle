@@ -60,12 +60,19 @@ export const readWorkerUsage = (db: Database, threadId: ThreadId): WorkerUsage =
       .get(threadId)?.total ?? 0,
 });
 
-export const readRequestStart = (db: Database, rootThreadId: ThreadId): string =>
-  db
-    .query<{ readonly started_at: string }, [string]>(
-      "SELECT started_at FROM turns WHERE thread_id = ? AND origin = 'user' ORDER BY started_at DESC LIMIT 1",
-    )
-    .get(rootThreadId)?.started_at ?? "";
+const REQUEST_WINDOW_MS = 24 * 60 * 60_000;
+
+// Threads driven by check-ins and schedules may never get a user turn, so a request spans a day at most.
+export const readRequestStart = (db: Database, rootThreadId: ThreadId): string => {
+  const floor = new Date(Date.now() - REQUEST_WINDOW_MS).toISOString();
+  const userStart =
+    db
+      .query<{ readonly started_at: string }, [string]>(
+        "SELECT started_at FROM turns WHERE thread_id = ? AND origin = 'user' ORDER BY started_at DESC LIMIT 1",
+      )
+      .get(rootThreadId)?.started_at ?? "";
+  return userStart > floor ? userStart : floor;
+};
 
 export const readCrewSpend = (db: Database, threadId: ThreadId): number => {
   const root = crewRoot(db, threadId);

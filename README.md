@@ -58,7 +58,7 @@ The server reads these environment variables once, at startup. Set one to `0` to
 | `SCUTTLE_CREW_MAX_COST_USD`   | `150`   | Dollars all the workers started for one request can spend together. Once they reach it, new workers are refused.                                         |
 | `SCUTTLE_MAX_REVIEW_ROUNDS`   | `3`     | Review rounds one thread can start for one request. Every seat of a panel or council counts as one round.                                                |
 
-Stopping a thread also cancels every worker under it. When a worker says PR work is done, Scuttle checks for a real diff, an open pull request and passing checks. If it can't confirm them, the worker ends as `needs_review` instead of `completed`. After a server restart, interrupted workers are `queued` and resume as worker slots free up. A worker that restarts interrupt more than 3 times is canceled.
+A request runs from the thread's latest message from you, counting back at most 24 hours. Stopping a thread also cancels every worker under it. When a worker says PR work is done, Scuttle checks for a real diff, an open pull request and passing checks, waiting up to 10 minutes for running checks. If it can't confirm them, the worker ends as `needs_review` instead of `completed`. After a server restart, interrupted workers are `queued` and resume as worker slots free up. A worker that restarts interrupt more than 3 times is canceled.
 
 ## Releasing (macOS)
 
