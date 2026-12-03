@@ -16,6 +16,7 @@ import {
   parseModelSelection,
   safeJsonParse,
 } from "../rowDecoders.ts";
+import { ACTIVE_STATUS_SQL } from "./delegationSchema.ts";
 
 export {
   deleteMemoryRow,
@@ -132,7 +133,7 @@ const rowToCheckIn = (row: CheckInRow): AgentCheckIn => ({
 const AGENT_SELECT_SINGLE = `
   SELECT a.*, p.name AS project_name, p.path AS project_path,
          (SELECT COUNT(*) FROM agent_delegations d
-          WHERE d.agent_id = a.id AND d.status IN ('running', 'waiting_parent')) AS active_delegation_count
+          WHERE d.agent_id = a.id AND d.status IN ${ACTIVE_STATUS_SQL}) AS active_delegation_count
   FROM agents a
   JOIN projects p ON p.id = a.project_id
 `;
@@ -145,7 +146,7 @@ const AGENT_LIST_SELECT = `
   LEFT JOIN (
     SELECT agent_id, COUNT(*) AS active_delegation_count
     FROM agent_delegations
-    WHERE status IN ('running', 'waiting_parent')
+    WHERE status IN ${ACTIVE_STATUS_SQL}
     GROUP BY agent_id
   ) dc ON dc.agent_id = a.id
 `;

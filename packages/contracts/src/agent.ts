@@ -14,7 +14,7 @@ import {
 import * as Schema from "effect/Schema";
 import { AgentIssue } from "./agentIssue.ts";
 import { EffortLevel, ModelSelection } from "./provider.ts";
-import { ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
+import { PendingApproval, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
 export const IdenticonStyle = Schema.Literals(IDENTICON_STYLE_IDS);
 export type IdenticonStyle = typeof IdenticonStyle.Type;
@@ -119,13 +119,36 @@ export const AgentDelegationKind = Schema.Literals(["task", "pr", "review", "iss
 export type AgentDelegationKind = typeof AgentDelegationKind.Type;
 
 export const AgentDelegationStatus = Schema.Literals([
+  "queued",
   "running",
   "waiting_parent",
+  "needs_review",
   "completed",
   "failed",
   "canceled",
 ]);
 export type AgentDelegationStatus = typeof AgentDelegationStatus.Type;
+
+export const ACTIVE_DELEGATION_STATUSES = [
+  "queued",
+  "running",
+  "waiting_parent",
+] as const satisfies ReadonlyArray<AgentDelegationStatus>;
+
+export const isActiveDelegationStatus = (status: string): boolean =>
+  (ACTIVE_DELEGATION_STATUSES as ReadonlyArray<string>).includes(status);
+
+export const DelegationBudget = Schema.Struct({
+  maxTurns: Schema.NullOr(Schema.Number),
+  maxCostUsd: Schema.NullOr(Schema.Number),
+});
+export type DelegationBudget = typeof DelegationBudget.Type;
+
+const MaxTurnsInput = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 1, maximum: 100_000 }),
+);
+const MaxCostUsdInput = Schema.Number.check(Schema.isBetween({ minimum: 0.01, maximum: 100_000 }));
 
 export const AgentDelegation = Schema.Struct({
   id: AgentDelegationId,
@@ -142,6 +165,7 @@ export const AgentDelegation = Schema.Struct({
   status: AgentDelegationStatus,
   bounceCount: Schema.Number,
   maxBounces: Schema.Number,
+  budget: Schema.optionalKey(DelegationBudget),
   issueId: Schema.optionalKey(AgentIssueId),
   prUrl: Schema.optionalKey(Schema.String),
   resultSummary: Schema.optionalKey(Schema.String),
@@ -285,6 +309,8 @@ export const DelegateAgentTaskInput = Schema.Struct({
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
+  maxTurns: Schema.optionalKey(MaxTurnsInput),
+  maxCostUsd: Schema.optionalKey(MaxCostUsdInput),
 });
 export type DelegateAgentTaskInput = typeof DelegateAgentTaskInput.Type;
 
@@ -306,8 +332,19 @@ export const CreateThreadDelegationInput = Schema.Struct({
   maxBounces: Schema.optionalKey(
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 10 })),
   ),
+  maxTurns: Schema.optionalKey(MaxTurnsInput),
+  maxCostUsd: Schema.optionalKey(MaxCostUsdInput),
 });
 export type CreateThreadDelegationInput = typeof CreateThreadDelegationInput.Type;
+
+export const CrewApproval = Schema.Struct({
+  approval: PendingApproval,
+  delegationId: AgentDelegationId,
+  childThreadId: ThreadId,
+  key: Schema.optionalKey(Schema.String),
+  title: Schema.String,
+});
+export type CrewApproval = typeof CrewApproval.Type;
 
 export const DelegationLink = Schema.Struct({
   delegationId: AgentDelegationId,

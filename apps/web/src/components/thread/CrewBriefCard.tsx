@@ -18,8 +18,10 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 
 const STATUS_LABEL: Record<AgentDelegation["status"], string> = {
+  queued: "Queued to resume",
   running: "Running",
   waiting_parent: "Waiting on agent",
+  needs_review: "Needs review",
   completed: "Finished",
   failed: "Failed",
   canceled: "Canceled",

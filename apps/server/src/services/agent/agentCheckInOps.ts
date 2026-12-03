@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
-import type {
-  Agent,
-  AgentCheckIn,
-  SendTurnInput,
-  ThreadTurn,
-  TriggerCheckInInput,
-  TurnOrigin,
+import {
+  type Agent,
+  type AgentCheckIn,
+  isActiveDelegationStatus,
+  type SendTurnInput,
+  type ThreadTurn,
+  type TriggerCheckInInput,
+  type TurnOrigin,
 } from "@scuttle/contracts";
 import { AgentCheckInId, type AgentId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -55,8 +56,8 @@ export const makeAgentCheckInOp = (deps: {
         if (blocked !== null)
           return yield* new AgentServiceError({ reason: "rejected", detail: blocked });
       }
-      const activeDelegations = listDelegations(db, agent.id, 50).filter(
-        (d) => d.status === "running" || d.status === "waiting_parent",
+      const activeDelegations = listDelegations(db, agent.id, 50).filter((d) =>
+        isActiveDelegationStatus(d.status),
       ).length;
       const openIssues = listAgentWorkIssues(db, agent.id).filter(
         (i) => i.state !== "done" && i.state !== "canceled",

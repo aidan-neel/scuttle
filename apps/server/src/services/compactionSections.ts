@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { Thread } from "@scuttle/contracts";
+import { isActiveDelegationStatus, type Thread } from "@scuttle/contracts";
 import { promptIssueTitle } from "./agent/agentIssuePromptText.ts";
 import { truncate } from "./agent/agentText.ts";
 import { listMemories, readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
@@ -85,10 +85,7 @@ export const buildLiveStateSections = (db: Database, thread: Thread): ReadonlyAr
     .filter((m) => m.pinned)
     .slice(0, 6);
   const delegations = listDelegations(db, agent.id, 30)
-    .filter(
-      (d) =>
-        d.status === "running" || d.status === "waiting_parent" || d.parentNotifiedAt === undefined,
-    )
+    .filter((d) => isActiveDelegationStatus(d.status) || d.parentNotifiedAt === undefined)
     .slice(0, 10);
   const issues = listAgentWorkIssues(db, agent.id)
     .filter((i) => i.state !== "done" && i.state !== "canceled")

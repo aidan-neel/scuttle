@@ -1,14 +1,15 @@
 import { promptIssueTitle } from "./agentIssuePromptText.ts";
 import type { Database } from "bun:sqlite";
 import {
-  formatResolvedModelTiers,
-  resolveEffectiveModelTiers,
   type Agent,
   type AgentDelegation,
   type AgentMemory,
   type AgentModelStack,
+  formatResolvedModelTiers,
+  isActiveDelegationStatus,
   type ProviderKind,
   type ResolvedModelTiers,
+  resolveEffectiveModelTiers,
   type Thread,
 } from "@scuttle/contracts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
@@ -170,8 +171,8 @@ export const assembleAgentDelta = (input: {
 }): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
   const { db, agentId, profileHash } = input;
   const unnotified = listUnnotifiedSettledDelegations(db, agentId);
-  const runningCount = listDelegations(db, agentId, 100).filter(
-    (d) => d.status === "running" || d.status === "waiting_parent",
+  const runningCount = listDelegations(db, agentId, 100).filter((d) =>
+    isActiveDelegationStatus(d.status),
   ).length;
   const openIssues = listIssuesAssignedToAgent(db, agentId).filter(
     (i) => i.state !== "done" && i.state !== "canceled",
@@ -217,8 +218,8 @@ const assembleThreadDelta = (
   threadId: string,
 ): { readonly header: string; readonly surfacedDelegations: ReadonlyArray<AgentDelegation> } => {
   const unnotified = listUnnotifiedSettledDelegationsByParentThread(db, threadId);
-  const runningCount = listDelegationsByParentThread(db, threadId, 100).filter(
-    (d) => d.status === "running" || d.status === "waiting_parent",
+  const runningCount = listDelegationsByParentThread(db, threadId, 100).filter((d) =>
+    isActiveDelegationStatus(d.status),
   ).length;
   if (unnotified.length === 0 && runningCount === 0) return { header: "", surfacedDelegations: [] };
   const lines: string[] = [`<scuttle_thread_delta threadId="${threadId}">`];

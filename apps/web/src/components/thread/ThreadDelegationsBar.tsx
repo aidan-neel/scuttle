@@ -20,16 +20,20 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 const EMPTY_DELEGATIONS: ReadonlyArray<AgentDelegation> = [];
 
 const STATUS_DOT: Record<AgentDelegation["status"], string> = {
+  queued: "bg-input",
   running: "bg-input",
   waiting_parent: "bg-input",
+  needs_review: "bg-warning",
   completed: "bg-success",
   failed: "bg-danger",
   canceled: "bg-fg-muted/60",
 };
 
 const STATUS_TEXT: Record<AgentDelegation["status"], string> = {
+  queued: "Queued",
   running: "Running",
   waiting_parent: "Waiting",
+  needs_review: "Needs review",
   completed: "Completed",
   failed: "Failed",
   canceled: "Canceled",

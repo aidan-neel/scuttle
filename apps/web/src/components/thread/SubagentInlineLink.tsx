@@ -4,7 +4,11 @@ import {
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
 } from "@mynaui/icons-react";
-import type { AgentDelegation, DelegationLink } from "@scuttle/contracts";
+import {
+  type AgentDelegation,
+  type DelegationLink,
+  isActiveDelegationStatus,
+} from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import {
@@ -26,8 +30,10 @@ import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS } from "./HoverCard.tsx";
 type SubagentStatus = AgentDelegation["status"] | "thread-running" | "thread-error" | "idle";
 
 const STATUS_META: Record<SubagentStatus, { readonly label: string; readonly dot: string }> = {
+  queued: { label: "Queued", dot: "bg-input" },
   running: { label: "Running", dot: "bg-input" },
   waiting_parent: { label: "Waiting", dot: "bg-input" },
+  needs_review: { label: "Needs review", dot: "bg-warning" },
   completed: { label: "Finished", dot: "bg-success" },
   failed: { label: "Failed", dot: "bg-danger" },
   canceled: { label: "Canceled", dot: "bg-fg-faint" },
@@ -40,7 +46,7 @@ const GLYPH_SIZE = "size-[0.8125rem]";
 const MAX_NESTED_ROWS = 3;
 
 const isRunningStatus = (status: SubagentStatus) =>
-  status === "running" || status === "waiting_parent" || status === "thread-running";
+  status === "thread-running" || isActiveDelegationStatus(status);
 
 function StatusIndicator({ status }: { readonly status: SubagentStatus }) {
   const meta = STATUS_META[status];

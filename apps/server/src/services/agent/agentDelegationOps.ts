@@ -7,6 +7,7 @@ import {
   type AssignAgentIssueResult,
   type CreateThreadDelegationInput,
   type DelegateAgentTaskInput,
+  isActiveDelegationStatus,
   isMultiSeatRole,
   type Project,
   type ThreadTurn,
@@ -278,7 +279,7 @@ export const makeAgentDelegationOps = (deps: {
     });
     yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
-    if (latest.status !== "running" && latest.status !== "waiting_parent") return latest;
+    if (!isActiveDelegationStatus(latest.status)) return latest;
     const canceled: AgentDelegation = {
       ...latest,
       status: "canceled",
