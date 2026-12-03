@@ -147,20 +147,21 @@ export const sendTurnWithOptimism = async (params: {
   if (optimistic !== null) {
     dispatchPush({ kind: "turn.upserted", turn: optimistic });
   }
+  const dropOptimistic = () => {
+    const current = store.getState().threadDetails[threadId];
+    if (optimistic === null || current === undefined) return;
+    store.dispatch({
+      kind: "threadDetailLoaded",
+      detail: removeOptimisticTurn(current, optimistic.id),
+    });
+  };
   try {
     const result = await send(threadId, input);
+    if (result.kind === "queued") dropOptimistic();
     applyResult(threadId, result);
     return result;
   } catch (error) {
-    if (optimistic !== null) {
-      const current = store.getState().threadDetails[threadId];
-      if (current !== undefined) {
-        store.dispatch({
-          kind: "threadDetailLoaded",
-          detail: removeOptimisticTurn(current, optimistic.id),
-        });
-      }
-    }
+    dropOptimistic();
     throw error;
   }
 };

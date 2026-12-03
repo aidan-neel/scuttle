@@ -230,6 +230,7 @@ export const claudeAdapter: HarnessAdapter & {
       let sessionModelCosts: HarnessTurnResult["sessionModelCosts"];
       let turnUsage: TurnUsage | undefined;
       let turnTotals: TurnUsage | undefined;
+      let finishedCallTotals: TurnUsage | undefined;
       let lastCallUsage: TurnUsage | undefined;
       let firstTokenMs: number | undefined;
       const seenToolIds = new Set<string>();
@@ -318,11 +319,21 @@ export const claudeAdapter: HarnessAdapter & {
             }
           }
           // Subagent calls carry a parent id and must not stand in for this thread's context.
-          if (innerType === "message_delta" && typeof parsed.parent_tool_use_id !== "string") {
+          if (typeof parsed.parent_tool_use_id === "string") return;
+          // A call's input is billed from its start, so a turn stopped before the call ends still has a price.
+          if (innerType === "message_start" && isObject(inner.message)) {
+            const call = parseClaudeStreamedCall(inner.message);
+            if (call) {
+              turnTotals = addTurnUsage(finishedCallTotals, call);
+              input.emit({ kind: "usage", usage: call, turnTotals });
+            }
+          }
+          if (innerType === "message_delta") {
             const call = parseClaudeStreamedCall(inner);
             if (call) {
               lastCallUsage = call;
-              turnTotals = addTurnUsage(turnTotals, call);
+              finishedCallTotals = addTurnUsage(finishedCallTotals, call);
+              turnTotals = finishedCallTotals;
               input.emit({ kind: "usage", usage: call, turnTotals });
             }
           }
