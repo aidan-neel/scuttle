@@ -37,7 +37,7 @@ import {
   issueTurnAttachments,
 } from "./agentIssueAttachments.ts";
 import { insertNewIssue } from "./agentIssueCreate.ts";
-import { describeStateMove, ISSUE_STATE_LABELS } from "./agentIssueTransitions.ts";
+import { describeStateMove } from "./agentIssueTransitions.ts";
 import { buildIssueUpdatePrompt } from "./agentIssueUpdatePrompt.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 import { AgentServiceError } from "./errors.ts";
@@ -149,25 +149,14 @@ export const makeAgentIssueOps = (deps: {
   ) {
     yield* requireAgent(agentId);
     const saved = yield* Effect.promise(() =>
-      withUnreferencedAttachments(db, input.attachmentIds ?? [], (unreferenced) => {
-        const result = insertNewIssue(db, agentId, input, unreferenced);
-        if (result.kind === "rejected") return result;
-        const { agent, issue, actor } = result;
-        recordActivity({
-          issueId: issue.id,
-          agentId: agent.id,
-          actorKind: actor,
-          ...(actor === "agent" ? { actorAgentId: agent.id } : {}),
-          kind: "created",
-          body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
-          createdAt: issue.createdAt,
-        });
-        eventBus.publishSync({ kind: "agent.issue.upserted", issue });
-        return result;
-      }),
+      withUnreferencedAttachments(db, input.attachmentIds ?? [], (unreferenced) =>
+        insertNewIssue(db, agentId, input, unreferenced),
+      ),
     );
     if (saved.kind === "rejected") return yield* saved.error;
-    const { agent, issue, actor } = saved;
+    const { agent, issue, actor, activity } = saved;
+    eventBus.publishSync({ kind: "agent.issue.activity.created", activity });
+    eventBus.publishSync({ kind: "agent.issue.upserted", issue });
 
     if (actor === "agent") {
       if (issue.state === "needs_you" || issue.assignee.kind === "user") {

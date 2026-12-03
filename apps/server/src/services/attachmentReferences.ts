@@ -117,7 +117,8 @@ const watchWrites = (db: Database) => {
 
 interface ReferenceCheck {
   readonly ids: ReadonlyArray<string>;
-  readonly decide: (unreferenced: ReadonlySet<string>) => void;
+  /** Runs inside the transaction and returns what settles the caller once it commits. */
+  readonly decide: (unreferenced: ReadonlySet<string>) => () => void;
   readonly fail: (cause: unknown) => void;
 }
 
@@ -135,11 +136,20 @@ const checkTogether = async (db: Database, checks: ReadonlyArray<ReferenceCheck>
     await scanTables(db, unreferenced);
     for (const check of checks) {
       // The write lock keeps other connections from committing between this last look and `use`.
-      db.transaction(() => {
-        writes.dropReferencedByWrites(unreferenced);
-        if (dataVersion(db) !== version) unreferenced.clear();
-        check.decide(new Set(check.ids.filter((id) => unreferenced.has(id))));
-      }).immediate();
+      let settle: () => void;
+      try {
+        settle = db
+          .transaction(() => {
+            writes.dropReferencedByWrites(unreferenced);
+            if (dataVersion(db) !== version) unreferenced.clear();
+            return check.decide(new Set(check.ids.filter((id) => unreferenced.has(id))));
+          })
+          .immediate();
+      } catch (cause) {
+        check.fail(cause);
+        continue;
+      }
+      settle();
     }
   } finally {
     writes.stop();
@@ -162,6 +172,8 @@ const drain = async (db: Database, queue: Array<ReferenceCheck>) => {
 /**
  * Calls `use` with the ids that nothing references, without blocking the event loop for the whole
  * search. The answer holds only while `use` runs, so `use` must do all its writes synchronously.
+ * `use` runs in a transaction that rolls back if it throws, and the promise settles after the
+ * commit, so effects outside the database belong after the await.
  */
 export const withUnreferencedAttachments = <A>(
   db: Database,
@@ -172,15 +184,12 @@ export const withUnreferencedAttachments = <A>(
     const check: ReferenceCheck = {
       ids: ids.map((id) => id.trim().toLowerCase()),
       decide: (unreferenced) => {
-        try {
-          resolve(use(unreferenced));
-        } catch (cause) {
-          reject(cause);
-        }
+        const value = use(unreferenced);
+        return () => resolve(value);
       },
       fail: reject,
     };
-    if (check.ids.length === 0) return check.decide(new Set());
+    if (check.ids.length === 0) return db.transaction(check.decide)(new Set())();
     const queue = queues.get(db);
     if (queue) {
       queue.push(check);

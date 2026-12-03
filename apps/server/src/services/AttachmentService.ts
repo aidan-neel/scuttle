@@ -253,14 +253,15 @@ export const deleteUnreferencedAttachments = async (
   const attachmentsDir = resolveAttachmentDirForDb(db);
   if (!attachmentsDir) return new Set();
   const safeIds = ids.flatMap((rawId) => parseSafeUuid(rawId) ?? []);
-  return withUnreferencedAttachments(db, safeIds, (unreferenced) => {
-    for (const id of unreferenced) {
+  const files = await withUnreferencedAttachments(db, safeIds, (unreferenced) =>
+    [...unreferenced].map((id) => {
       const found = findAttachmentPathOnDisk(attachmentsDir, id, readAttachmentRow(db, id)?.ext);
-      if (found) NodeFS.rmSync(found.path, { force: true });
       db.query("DELETE FROM attachments WHERE id = ?").run(id);
-    }
-    return unreferenced;
-  });
+      return { id, path: found?.path };
+    }),
+  );
+  for (const file of files) if (file.path) NodeFS.rmSync(file.path, { force: true });
+  return new Set(files.map((file) => file.id));
 };
 
 export const tryReadStoredAttachment = (

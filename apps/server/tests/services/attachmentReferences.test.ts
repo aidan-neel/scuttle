@@ -202,6 +202,39 @@ describe("deleting unreferenced attachments", () => {
     }
   });
 
+  it("fails when the writes made with the answer can't be committed", async () => {
+    const unused = addImage();
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("CREATE TABLE parent (id INTEGER PRIMARY KEY)");
+    db.run("CREATE TABLE child (parent INTEGER REFERENCES parent DEFERRABLE INITIALLY DEFERRED)");
+    const saved = withUnreferencedAttachments(db, [unused], () => {
+      db.run("INSERT INTO child VALUES (1)");
+      return "saved";
+    });
+    await expect(saved).rejects.toThrow("FOREIGN KEY");
+  });
+
+  it("rolls back the writes made with the answer when using it fails", async () => {
+    const unused = addImage();
+    const saved = withUnreferencedAttachments(db, [unused], () => {
+      insertText("agent_memories", "content", "half written");
+      throw new Error("use failed");
+    });
+    await expect(saved).rejects.toThrow("use failed");
+    expect(db.query("SELECT count(*) AS n FROM agent_memories").get()).toEqual({ n: 0 });
+  });
+
+  it("keeps the image file when its delete can't be committed", async () => {
+    const unused = addImage();
+    db.run("PRAGMA foreign_keys = ON");
+    db.run(
+      "CREATE TABLE pin (attachment TEXT REFERENCES attachments (id) DEFERRABLE INITIALLY DEFERRED)",
+    );
+    db.query("INSERT INTO pin VALUES (?)").run(unused);
+    await expect(deleteUnreferencedAttachments(db, [unused])).rejects.toThrow("FOREIGN KEY");
+    expect(exists(unused)).toBe(true);
+  });
+
   it("still checks after another check left write hooks behind", async () => {
     const [kept, unused] = [addImage(), addImage()];
     db.run("CREATE TEMP TABLE attachment_scan_writes (source INTEGER, written INTEGER)");

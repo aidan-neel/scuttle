@@ -1,10 +1,22 @@
 import type { Database } from "bun:sqlite";
-import type { Agent, AgentIssue, CreateIssueInput, IssueActorKind } from "@scuttle/contracts";
-import { type AgentId, AgentIssueId } from "@scuttle/shared/ids";
+import type {
+  Agent,
+  AgentIssue,
+  AgentIssueActivity,
+  CreateIssueInput,
+  IssueActorKind,
+} from "@scuttle/contracts";
+import { type AgentId, AgentIssueActivityId, AgentIssueId } from "@scuttle/shared/ids";
 import { resolveIssueAttachments } from "./agentIssueAttachments.ts";
+import { ISSUE_STATE_LABELS } from "./agentIssueTransitions.ts";
 import { formatIssueLink } from "./agentLinks.ts";
 import { readAgentById } from "./agentStore.ts";
-import { insertIssue, nextIssueKey, readIssueByKey } from "./agentWorkStore.ts";
+import {
+  insertIssue,
+  insertIssueActivity,
+  nextIssueKey,
+  readIssueByKey,
+} from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export type NewIssue =
@@ -14,6 +26,7 @@ export type NewIssue =
       readonly agent: Agent;
       readonly issue: AgentIssue;
       readonly actor: IssueActorKind;
+      readonly activity: AgentIssueActivity;
     };
 
 const rejected = (reason: "invalid" | "not-found", detail: string): NewIssue => ({
@@ -60,6 +73,17 @@ export const insertNewIssue = (
     createdAt: now,
     updatedAt: now,
   };
+  const activity: AgentIssueActivity = {
+    id: AgentIssueActivityId.make(crypto.randomUUID()),
+    issueId: id,
+    agentId: agent.id,
+    actorKind: actor,
+    ...(actor === "agent" ? { actorAgentId: agent.id } : {}),
+    kind: "created",
+    body: `Created issue in ${ISSUE_STATE_LABELS[issue.state]}.`,
+    createdAt: now,
+  };
   insertIssue(db, issue);
-  return { kind: "inserted", agent, issue, actor };
+  insertIssueActivity(db, activity);
+  return { kind: "inserted", agent, issue, actor, activity };
 };

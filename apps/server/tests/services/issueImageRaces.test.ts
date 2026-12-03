@@ -11,6 +11,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as AttachmentService from "../../src/services/AttachmentService.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { removeProjectCascade } from "../../src/services/projectRemoval.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
@@ -129,6 +130,31 @@ describe("issue images while references are being checked", () => {
     db.query("DELETE FROM agents WHERE id = ?").run(agent.id);
     expect(await created).toContain(`Agent "${agent.id}" was not found`);
     expect(exists(image.id)).toBe(true);
+  });
+
+  it("publishes nothing for an issue whose save can't be committed", async () => {
+    const agent = await makeAgent();
+    const image = await upload();
+    const { db } = await run(Sqlite.SqliteDatabase);
+    const bus = await run(EventBus.EventBus);
+    const published: Array<string> = [];
+    const unsubscribe = bus.subscribe((event) => published.push(event.kind));
+    db.run("CREATE TEMP TABLE pin_parent (id TEXT PRIMARY KEY)");
+    db.run(
+      "CREATE TEMP TABLE pin (parent TEXT REFERENCES pin_parent DEFERRABLE INITIALLY DEFERRED)",
+    );
+    db.run(
+      "CREATE TEMP TRIGGER unsaveable AFTER INSERT ON main.agent_issues BEGIN INSERT INTO pin VALUES ('none'); END",
+    );
+    try {
+      const created = outcome(createIssue(agent.id, { title: "Lost", attachmentIds: [image.id] }));
+      expect(await created).toContain("FOREIGN KEY");
+    } finally {
+      unsubscribe();
+      db.run("DROP TRIGGER temp.unsaveable");
+    }
+    expect(published.filter((kind) => kind.startsWith("agent.issue."))).toEqual([]);
+    expect(await listIssues(agent.id)).toEqual([]);
   });
 
   it("deletes the images of every agent when a project is removed, except ones still shown", async () => {
