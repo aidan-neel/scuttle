@@ -18,10 +18,12 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { SettingsSidebarSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
@@ -151,7 +153,7 @@ export function Sidebar({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Search (Ctrl+K)"
+              aria-label={`Search (${formatShortcut(IS_MAC, ["mod"], "K")})`}
               onClick={() => setSearchOpen(true)}
             >
               <Icon icon={SearchIcon} />
