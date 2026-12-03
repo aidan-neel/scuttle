@@ -91,7 +91,7 @@ export function DeskSwitch({ value, onChange, className }: DeskSwitchProps) {
 
 export function ReviewDeskPanel() {
   return (
-    <div className="mt-3 min-h-0 flex-1 pt-2">
+    <div className="mt-1 min-h-0 flex-1 pt-0.5">
       <div
         role="tabpanel"
         id={deskPanelId("review")}
