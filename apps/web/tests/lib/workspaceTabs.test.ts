@@ -4,12 +4,14 @@ import {
   closeOtherTabs,
   closeTabsToRight,
   pruneOpenTabs,
+  readStoredTabs,
   syncTabLabels,
   tabFromPathname,
   tabKey,
   tabPath,
   threadTabIds,
   upsertOpenTab,
+  writeStoredTabs,
   type WorkspaceTab,
 } from "../../src/lib/workspaceTabs.ts";
 
@@ -151,5 +153,31 @@ describe("workspaceTabs", () => {
     const result = closeOtherTabs(single, keyAt(0), keyAt(0));
     expect(result.tabs).toBe(single);
     expect(result.nextActive).toBeNull();
+  });
+});
+
+describe("workspace tab storage", () => {
+  it("remembers which open tab was active across launches", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value);
+      },
+    };
+    const bot: WorkspaceTab = { kind: "agent", agentId: "captain" };
+    const tabs: WorkspaceTab[] = [bot, { kind: "thread", threadId: "worker" }];
+    const session = { tabs, lastActiveKey: tabKey(bot) };
+
+    writeStoredTabs(session, storage);
+
+    expect(readStoredTabs(storage)).toEqual(session);
+  });
+
+  it("keeps tabs saved by earlier versions", () => {
+    const tabs: WorkspaceTab[] = [{ kind: "thread", threadId: "worker" }];
+    const storage = { getItem: () => JSON.stringify(tabs), setItem: () => {} };
+
+    expect(readStoredTabs(storage)).toEqual({ tabs, lastActiveKey: null });
   });
 });

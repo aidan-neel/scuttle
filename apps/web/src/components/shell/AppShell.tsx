@@ -37,6 +37,7 @@ import {
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
@@ -136,7 +137,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const leaveSettingsRef = useRef<(() => void) | null>(null);
 
   const newThread = () => {
-    void navigate({ to: "/" }).then(() => document.getElementById(COMPOSER_ID)?.focus());
+    void navigate({ ...NEW_THREAD_LOCATION, replace: location.pathname === "/" }).then(() =>
+      document.getElementById(COMPOSER_ID)?.focus(),
+    );
   };
 
   useEffect(() => {
@@ -243,7 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           className="desktop-drag relative z-10 flex h-11 shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-2 shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
                         >
                           <Link
-                            to="/"
+                            {...NEW_THREAD_LOCATION}
                             className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                           >
                             <ScuttleLogo className="text-fg" />

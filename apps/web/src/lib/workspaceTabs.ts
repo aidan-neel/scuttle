@@ -1,6 +1,18 @@
-export type WorkspaceTab =
-  | { readonly kind: "agent"; readonly agentId: string; readonly label?: string }
-  | { readonly kind: "thread"; readonly threadId: string; readonly label?: string };
+import * as Schema from "effect/Schema";
+
+const WorkspaceTabSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("agent"),
+    agentId: Schema.NonEmptyString,
+    label: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread"),
+    threadId: Schema.NonEmptyString,
+    label: Schema.optionalKey(Schema.String),
+  }),
+]);
+export type WorkspaceTab = typeof WorkspaceTabSchema.Type;
 
 const STORAGE_KEY = "scuttle.workspace-tabs.v1";
 const MAX_TABS = 16;
@@ -9,7 +21,9 @@ export const tabKey = (tab: WorkspaceTab): string =>
   tab.kind === "agent" ? `agent:${tab.agentId}` : `thread:${tab.threadId}`;
 
 export const tabPath = (tab: WorkspaceTab): string =>
-  tab.kind === "agent" ? `/bots/${tab.agentId}` : `/threads/${tab.threadId}`;
+  tab.kind === "agent"
+    ? `/bots/${encodeURIComponent(tab.agentId)}`
+    : `/threads/${encodeURIComponent(tab.threadId)}`;
 
 export const tabFromPathname = (pathname: string): WorkspaceTab | null => {
   const agentMatch = /^\/(?:bots|agents)\/([^/]+)$/.exec(pathname);
@@ -128,49 +142,70 @@ export const syncTabLabels = (
   return changed ? next : tabs;
 };
 
-const isOptionalLabel = (value: object): boolean =>
-  !("label" in value) || value.label === undefined || typeof value.label === "string";
+export interface StoredWorkspaceTabs {
+  readonly tabs: ReadonlyArray<WorkspaceTab>;
+  readonly lastActiveKey: string | null;
+}
 
-const isWorkspaceTab = (value: unknown): value is WorkspaceTab => {
-  if (typeof value !== "object" || value === null || !("kind" in value)) return false;
-  if (!isOptionalLabel(value)) return false;
-  if (value.kind === "agent" && "agentId" in value && typeof value.agentId === "string") {
-    return value.agentId.length > 0;
-  }
-  if (value.kind === "thread" && "threadId" in value && typeof value.threadId === "string") {
-    return value.threadId.length > 0;
-  }
-  return false;
+export const updateStoredTabs = (
+  stored: StoredWorkspaceTabs,
+  tabs: ReadonlyArray<WorkspaceTab>,
+  activeKey: string | null = stored.lastActiveKey,
+): StoredWorkspaceTabs => {
+  const lastActiveKey = tabs.some((tab) => tabKey(tab) === activeKey) ? activeKey : null;
+
+  return tabs === stored.tabs && lastActiveKey === stored.lastActiveKey
+    ? stored
+    : { tabs, lastActiveKey };
 };
 
-export const readStoredTabs = (): ReadonlyArray<WorkspaceTab> => {
-  if (typeof window === "undefined") return [];
+const isWorkspaceTab = Schema.is(WorkspaceTabSchema);
+const isStoredTabs = Schema.is(
+  Schema.Struct({
+    tabs: Schema.Array(Schema.Unknown),
+    lastActiveKey: Schema.optional(Schema.Unknown),
+  }),
+);
+const emptyTabs: StoredWorkspaceTabs = { tabs: [], lastActiveKey: null };
+
+type TabStorage = Pick<Storage, "getItem" | "setItem">;
+
+export const readStoredTabs = (storage?: TabStorage): StoredWorkspaceTabs => {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
+    const raw = (storage ?? globalThis.localStorage)?.getItem(STORAGE_KEY);
+    if (!raw) return emptyTabs;
+
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
+    const stored = isStoredTabs(parsed) ? parsed : null;
+    const items: ReadonlyArray<unknown> = stored?.tabs ?? (Array.isArray(parsed) ? parsed : []);
     const seen = new Set<string>();
-    const result: WorkspaceTab[] = [];
-    for (const item of parsed) {
+    const tabs: WorkspaceTab[] = [];
+
+    for (const item of items) {
       if (!isWorkspaceTab(item)) continue;
       const key = tabKey(item);
       if (seen.has(key)) continue;
       seen.add(key);
-      result.push(item);
-      if (result.length >= MAX_TABS) break;
+      tabs.push(item);
+      if (tabs.length >= MAX_TABS) break;
     }
-    return result;
+
+    const lastActiveKey = stored?.lastActiveKey;
+
+    return updateStoredTabs(
+      emptyTabs,
+      tabs,
+      typeof lastActiveKey === "string" ? lastActiveKey : null,
+    );
   } catch {
-    return [];
+    return emptyTabs;
   }
 };
 
-export const writeStoredTabs = (tabs: ReadonlyArray<WorkspaceTab>): void => {
-  if (typeof window === "undefined") return;
+export const writeStoredTabs = (stored: StoredWorkspaceTabs, storage?: TabStorage): void => {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
+    (storage ?? globalThis.localStorage)?.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch {
-    // Ignore storage quota or private browsing errors.
+    return;
   }
 };

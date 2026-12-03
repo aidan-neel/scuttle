@@ -8,6 +8,7 @@ import type {
 import { useNavigate } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
   ComposerBottomBar,
@@ -88,7 +89,9 @@ export function Composer({
           onInteractionModeChange,
           onCompact: running || disabled ? undefined : onCompact,
           onNewThread: () =>
-            void navigate({ to: "/" }).then(() => document.getElementById(COMPOSER_ID)?.focus()),
+            void navigate(NEW_THREAD_LOCATION).then(() =>
+              document.getElementById(COMPOSER_ID)?.focus(),
+            ),
         }}
         onSubmit={(draft) => onSubmit({ ...draft, modelSelection })}
         footer={

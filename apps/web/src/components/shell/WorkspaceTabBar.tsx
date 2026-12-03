@@ -1,6 +1,6 @@
 import { GitMerge as GitMergeIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -12,6 +12,7 @@ import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { createWorkspaceTabRestore } from "@/lib/workspaceTabRestore.ts";
 import {
   closeOpenTab,
   closeOtherTabs,
@@ -23,6 +24,7 @@ import {
   tabPath,
   threadTabIds,
   pruneOpenTabs,
+  updateStoredTabs,
   upsertOpenTab,
   type TabCloseResult,
   type WorkspaceTab,
@@ -85,8 +87,10 @@ export function WorkspaceTabBar({
   tabActionsRef,
 }: WorkspaceTabBarProps) {
   const navigate = useNavigate();
+  const router = useRouter();
   const { setSlot } = useWorkspaceHeaderSlot();
   const loading = useWorkspaceSelector((s) => s.loading);
+  const error = useWorkspaceSelector((s) => s.error);
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
@@ -99,45 +103,51 @@ export function WorkspaceTabBar({
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
 
-  const [tabs, setTabs] = useState<ReadonlyArray<WorkspaceTab>>(() => {
+  const [stored, setStored] = useState(() => {
     const stored = readStoredTabs();
-    return activeTab ? upsertOpenTab(stored, activeTab) : stored;
+    if (activeTab === null) return stored;
+
+    return updateStoredTabs(stored, upsertOpenTab(stored.tabs, activeTab), activeKey);
   });
+  const { tabs } = stored;
+  const [restoreTab] = useState(() => createWorkspaceTabRestore(router.history));
+
+  useEffect(() => {
+    restoreTab(stored, { loading, error, agents, threads });
+  }, [restoreTab, stored, loading, error, agents, threads]);
 
   useEffect(() => {
     if (activeTab === null) return;
-    setTabs((prev) => {
-      const next = upsertOpenTab(prev, activeTab);
-      if (next !== prev) writeStoredTabs(next);
-      return next;
-    });
+    setStored((prev) => updateStoredTabs(prev, upsertOpenTab(prev.tabs, activeTab), activeKey));
   }, [activeKey]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || error !== null) return;
     const agentLabels = new Map<string, string>();
     for (const agent of agents) agentLabels.set(agent.id, agent.name);
     const threadLabels = new Map<string, string>();
     for (const thread of threads) threadLabels.set(thread.id, thread.title);
-    setTabs((prev) => {
-      const pruned = pruneOpenTabs(
-        prev,
-        new Set(agents.map((agent) => agent.id)),
-        threadTabIds(threads, agents),
-      );
-      const next = syncTabLabels(pruned, agentLabels, threadLabels);
-      if (next !== prev) writeStoredTabs(next);
-      return next;
+    const agentIds = new Set(agentLabels.keys());
+    const threadIds = threadTabIds(threads, agents);
+
+    setStored((prev) => {
+      const pruned = pruneOpenTabs(prev.tabs, agentIds, threadIds);
+      const labeled = syncTabLabels(pruned, agentLabels, threadLabels);
+
+      return updateStoredTabs(prev, labeled);
     });
-  }, [loading, agents, threads, activeKey]);
+  }, [loading, error, agents, threads, activeKey]);
+
+  useEffect(() => {
+    writeStoredTabs(stored);
+  }, [stored]);
 
   const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/bots/");
   const visible = isEligibleRoute && activeTab !== null;
 
   const applyTabClose = (result: TabCloseResult) => {
     if (result.tabs === tabs) return;
-    setTabs(result.tabs);
-    writeStoredTabs(result.tabs);
+    setStored(updateStoredTabs(stored, result.tabs));
     const isOpen = (list: ReadonlyArray<WorkspaceTab>) =>
       list.some((tab) => tabKey(tab) === activeKey);
     if (activeKey === null || !isOpen(tabs) || isOpen(result.tabs)) return;
