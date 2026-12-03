@@ -117,6 +117,27 @@ describe("GitHub issue migration on a populated database", () => {
     expect(h.issues("a1").filter((issue) => issue.github?.number === 17)).toHaveLength(1);
   });
 
+  it("keeps a local edit made to a legacy row before the migration", async () => {
+    h = makeHarness();
+    h.project("p1", "/repo/p1");
+    h.agent("a1", "p1", "2026-01-01T00:00:00Z");
+    insertLegacy(h, {
+      id: "i17",
+      agent: "a1",
+      key: "GH-17",
+      url: "https://github.com/acme/widgets/issues/17",
+      title: "My own wording",
+    });
+    h.db.run("UPDATE agent_issues SET updated_at = '2026-03-01T00:00:00Z' WHERE id = 'i17'");
+    resetToPreFeatureSchema(h);
+    applyScuttleMigrations(h.db);
+    h.gh.add({ number: 17, title: "Upstream wording", body: "old body", labels: ["bug"] });
+    await syncNow(h, "p1");
+    const issue = h.issues("a1")[0]!;
+    expect(issue.title).toBe("My own wording");
+    expect(issue.github?.remote).toEqual({ title: "Upstream wording" });
+  });
+
   it("creates the tables on a fresh database and keeps the schema version", () => {
     h = makeHarness();
     expect(

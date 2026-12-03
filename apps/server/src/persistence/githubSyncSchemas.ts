@@ -12,6 +12,8 @@ interface LegacyRow {
   readonly description: string;
   readonly labels_json: string;
   readonly project_id: string;
+  readonly created_at: string;
+  readonly updated_at: string;
 }
 
 const linkLegacyRows = (db: Database): void => {
@@ -21,7 +23,8 @@ const linkLegacyRows = (db: Database): void => {
   if (done !== null) return;
   const rows = db
     .query<LegacyRow, []>(
-      `SELECT i.id, i.key, i.external_url, i.title, i.description, i.labels_json, a.project_id
+      `SELECT i.id, i.key, i.external_url, i.title, i.description, i.labels_json, a.project_id,
+              i.created_at, i.updated_at
        FROM agent_issues i
        JOIN agents a ON a.id = i.agent_id
        WHERE i.key GLOB 'GH-[0-9]*' AND i.external_url IS NOT NULL
@@ -40,6 +43,9 @@ const linkLegacyRows = (db: Database): void => {
   for (const row of rows) {
     const match = LEGACY_URL.exec(row.external_url);
     if (match === null || row.key !== `GH-${match[4]}`) continue;
+    // A row changed since its import may hold the user's edits. With no known base, every
+    // difference from GitHub is then shown instead of overwritten.
+    const untouched = row.updated_at === row.created_at;
     insert.run(
       row.id,
       row.project_id,
@@ -50,9 +56,9 @@ const linkLegacyRows = (db: Database): void => {
       row.title,
       row.description,
       row.labels_json,
-      row.title,
-      row.description,
-      row.labels_json,
+      untouched ? row.title : "",
+      untouched ? row.description : "",
+      untouched ? row.labels_json : "[]",
       now,
     );
   }
