@@ -15,7 +15,7 @@ export type ThemeId = typeof ThemeId.Type;
 
 export type ThemeAppearance = "dark" | "light";
 
-export interface ThemeSwatch {
+interface ThemeSwatch {
   readonly chrome: string;
   readonly canvas: string;
   readonly canvasEdge: string;

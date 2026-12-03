@@ -38,7 +38,7 @@ export interface VoiceSession {
   readonly cancel: () => void;
 }
 
-export interface VoiceSessionDeps {
+interface VoiceSessionDeps {
   readonly startCapture: typeof startPcmCapture;
   readonly speechApi: () => Promise<Pick<ScuttleSpeechApi, "transcribe">>;
 }

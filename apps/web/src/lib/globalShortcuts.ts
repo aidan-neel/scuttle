@@ -1,4 +1,4 @@
-export type GlobalShortcutAction =
+type GlobalShortcutAction =
   | { readonly kind: "toggle-search" }
   | { readonly kind: "toggle-sidebar" }
   | { readonly kind: "new-thread" }
@@ -8,7 +8,7 @@ export type GlobalShortcutAction =
   | { readonly kind: "cycle-tab"; readonly delta: 1 | -1 }
   | { readonly kind: "select-tab"; readonly index: number };
 
-export interface ShortcutKeyEvent {
+interface ShortcutKeyEvent {
   readonly key: string;
   readonly code?: string;
   readonly metaKey: boolean;
@@ -19,7 +19,7 @@ export interface ShortcutKeyEvent {
   readonly isComposing?: boolean;
 }
 
-export interface ResolveShortcutOptions {
+interface ResolveShortcutOptions {
   readonly isMac: boolean;
   readonly isDesktop: boolean;
   readonly isEditableTarget: boolean;
@@ -49,6 +49,8 @@ export const resolveGlobalShortcut = (
   if (event.defaultPrevented || event.isComposing) return null;
 
   const mod = options.isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const modOnly = mod && !event.altKey && !event.shiftKey;
+  const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
   const key = event.key.toLowerCase();
 
   if (
@@ -67,44 +69,26 @@ export const resolveGlobalShortcut = (
     return { kind: "cycle-tab", delta: event.shiftKey ? -1 : 1 };
   }
 
-  if (mod && !event.altKey && !event.shiftKey && key === "k") {
-    return { kind: "toggle-search" };
-  }
-
-  if (mod && !event.altKey && !event.shiftKey && key === "b") {
-    return { kind: "toggle-sidebar" };
-  }
-
-  if (mod && !event.altKey && !event.shiftKey && key === ",") {
-    return { kind: "toggle-settings" };
-  }
+  if (modOnly && key === "k") return { kind: "toggle-search" };
+  if (modOnly && key === "b") return { kind: "toggle-sidebar" };
+  if (modOnly && key === ",") return { kind: "toggle-settings" };
 
   if (mod && !event.altKey && event.shiftKey && key === "n") {
     return { kind: "new-thread" };
   }
 
-  if (options.isDesktop && mod && !event.altKey && !event.shiftKey && key === "n") {
-    return { kind: "new-thread" };
-  }
+  if (options.isDesktop && modOnly && key === "n") return { kind: "new-thread" };
+  if (options.isDesktop && modOnly && key === "w") return { kind: "close-tab" };
 
-  if (options.isDesktop && mod && !event.altKey && !event.shiftKey && key === "w") {
-    return { kind: "close-tab" };
-  }
-
-  if (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+  if (altOnly) {
     if (key === "[") return { kind: "cycle-tab", delta: -1 };
     if (key === "]") return { kind: "cycle-tab", delta: 1 };
     if (key === "w" && !options.isEditableTarget) return { kind: "close-tab" };
   }
 
-  if (options.isDesktop && mod && !event.altKey && !event.shiftKey) {
-    const idx = digitIndexFromKey(event.key, event.code);
-    if (idx !== null) return { kind: "select-tab", index: idx };
-  }
-
-  if (!options.isMac && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-    const idx = digitIndexFromKey(event.key, event.code);
-    if (idx !== null) return { kind: "select-tab", index: idx };
+  if ((options.isDesktop && modOnly) || (!options.isMac && altOnly)) {
+    const index = digitIndexFromKey(event.key, event.code);
+    if (index !== null) return { kind: "select-tab", index };
   }
 
   return null;

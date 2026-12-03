@@ -20,7 +20,7 @@ export interface UpstreamGroup {
   readonly entries: ReadonlyArray<ModelEntry>;
 }
 
-export type HarnessSection =
+type HarnessSection =
   | {
       readonly kind: "flat";
       readonly provider: ProviderSnapshot;
@@ -163,12 +163,12 @@ function compareUpstreams(a: Upstream, b: Upstream): number {
   return a.rank - b.rank || a.label.localeCompare(b.label);
 }
 
-export interface UpstreamCount {
+interface UpstreamCount {
   readonly upstream: Upstream;
   readonly count: number;
 }
 
-export function upstreamCounts(entries: ReadonlyArray<ModelEntry>): ReadonlyArray<UpstreamCount> {
+function upstreamCounts(entries: ReadonlyArray<ModelEntry>): ReadonlyArray<UpstreamCount> {
   const counts = new Map<string, UpstreamCount>();
   for (const entry of entries) {
     if (!entry.upstream) continue;
@@ -181,7 +181,7 @@ export function upstreamCounts(entries: ReadonlyArray<ModelEntry>): ReadonlyArra
   return [...counts.values()].toSorted((a, b) => compareUpstreams(a.upstream, b.upstream));
 }
 
-export function buildHarnessSection(
+function buildHarnessSection(
   provider: ProviderSnapshot,
   providerEntries: ReadonlyArray<ModelEntry>,
   visible: ReadonlyArray<ModelEntry>,
@@ -217,13 +217,6 @@ export function buildHarnessSection(
   };
 }
 
-export function sectionSize(section: HarnessSection): number {
-  return section.kind === "flat"
-    ? section.entries.length
-    : section.loose.length +
-        section.groups.reduce((total, group) => total + group.entries.length, 0);
-}
-
 export const ALL_FILTER = "all";
 
 export interface ChipItem {
@@ -233,7 +226,7 @@ export interface ChipItem {
   readonly brand?: ProviderKind;
 }
 
-export interface PickerViewInput {
+interface PickerViewInput {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly entries: ReadonlyArray<ModelEntry>;
   readonly favorites: ReadonlyArray<string>;
@@ -257,12 +250,11 @@ export function buildPickerView(input: PickerViewInput) {
     (activeUpstream === ALL_FILTER || entry.upstream?.label === activeUpstream) &&
     entryMatches(entry, normalizedQuery);
 
-  const sections = (focusedProvider ? [focusedProvider] : providers)
-    .map((provider) => {
-      const providerEntries = entriesOf(provider);
-      return buildHarnessSection(provider, providerEntries, providerEntries.filter(passes));
-    })
-    .filter((section) => sectionSize(section) > 0);
+  const sections = (focusedProvider ? [focusedProvider] : providers).flatMap((provider) => {
+    const providerEntries = entriesOf(provider);
+    const visible = providerEntries.filter(passes);
+    return visible.length === 0 ? [] : [buildHarnessSection(provider, providerEntries, visible)];
+  });
 
   return {
     focusedProvider,

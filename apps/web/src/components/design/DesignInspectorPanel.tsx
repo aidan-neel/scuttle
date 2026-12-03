@@ -113,6 +113,13 @@ function ArtboardInspector({
   const parsedHeight = height === null ? artboard.height : parseDimension(height);
   const dirty = name !== null || width !== null || height !== null || background !== null;
 
+  const resetDraft = () => {
+    setName(null);
+    setWidth(null);
+    setHeight(null);
+    setBackground(null);
+  };
+
   const apply = async (patch: UpdateDesignArtboardInput) => {
     setSaving(true);
     setError(null);
@@ -138,11 +145,7 @@ function ArtboardInspector({
       height: parsedHeight,
       ...(background !== null ? { background: background.trim() || "transparent" } : {}),
     });
-    if (!saved) return;
-    setName(null);
-    setWidth(null);
-    setHeight(null);
-    setBackground(null);
+    if (saved) resetDraft();
   };
 
   return (
@@ -217,10 +220,7 @@ function ArtboardInspector({
               variant="ghost"
               size="md"
               onClick={() => {
-                setName(null);
-                setWidth(null);
-                setHeight(null);
-                setBackground(null);
+                resetDraft();
                 setError(null);
               }}
             >
@@ -288,9 +288,7 @@ function CodePanel({
 
   const save = async () => {
     setSaving(true);
-    const saved = await onSave({
-      ...omitUndefined({ html: html ?? undefined, css: css ?? undefined }),
-    });
+    const saved = await onSave(omitUndefined({ html: html ?? undefined, css: css ?? undefined }));
     setSaving(false);
     if (!saved) return;
     setHtml(null);

@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
@@ -31,26 +30,11 @@ import {
   GeneralSection,
   ShortcutsSection,
 } from "@/components/settings/WorkspaceSections.tsx";
+import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-interface SettingsSearch {
-  scope?: StackScopeKind;
-  projectId?: string;
-  agentId?: string;
-}
-
-const parseScope = (value: unknown): StackScopeKind | undefined =>
-  value === "global" || value === "project" || value === "agent" ? value : undefined;
-
 export const Route = createFileRoute("/settings/$section")({
-  validateSearch: (search: Record<string, unknown>): SettingsSearch => {
-    const scope = parseScope(search["scope"]);
-    const projectId = typeof search["projectId"] === "string" ? search["projectId"] : undefined;
-    const agentId = typeof search["agentId"] === "string" ? search["agentId"] : undefined;
-    return {
-      ...omitUndefined({ scope, projectId, agentId }),
-    };
-  },
+  validateSearch: parseSettingsSearch,
   beforeLoad: ({ params }) => {
     if (parseSectionId(params.section) === undefined) {
       throw redirect({

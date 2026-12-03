@@ -209,7 +209,7 @@ const cell = (value: string) => value.replaceAll("|", "\\|").replaceAll("\n", " 
 const mdTable = (head: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) =>
   [head, head.map(() => "---"), ...rows].map((r) => `| ${r.map(cell).join(" | ")} |`).join("\n");
 
-export const blockToMarkdown = (block: VizBlock): string => {
+const blockToMarkdown = (block: VizBlock): string => {
   switch (block.kind) {
     case "kpis":
       return block.items

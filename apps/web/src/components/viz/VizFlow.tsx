@@ -15,29 +15,26 @@ interface Point {
   readonly y: number;
 }
 
-export interface PlacedNode extends Point {
+interface PlacedNode extends Point {
   readonly node: VizFlowNode;
   readonly depth: number;
 }
 
-export interface RoutedEdge {
+interface RoutedEdge {
   readonly edge: VizFlowEdge;
   readonly d: string;
   readonly label: Point;
   readonly back: boolean;
 }
 
-export interface FlowLayout {
+interface FlowLayout {
   readonly nodes: ReadonlyArray<PlacedNode>;
   readonly edges: ReadonlyArray<RoutedEdge>;
   readonly width: number;
   readonly height: number;
 }
 
-export const flowDepths = (
-  nodes: ReadonlyArray<VizFlowNode>,
-  edges: ReadonlyArray<VizFlowEdge>,
-) => {
+const flowDepths = (nodes: ReadonlyArray<VizFlowNode>, edges: ReadonlyArray<VizFlowEdge>) => {
   const ids = new Set(nodes.map((n) => n.id));
   const valid = edges.filter((e) => ids.has(e.from) && ids.has(e.to) && e.from !== e.to);
   const out = new Map<string, VizFlowEdge[]>();

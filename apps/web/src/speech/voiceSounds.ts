@@ -2,7 +2,7 @@ export type VoiceCue = "start" | "stop" | "inserted" | "cancel" | "error";
 
 let sharedAudioContext: AudioContext | null = null;
 
-export const getSharedAudioContext = (): AudioContext | null => {
+const getSharedAudioContext = (): AudioContext | null => {
   if (typeof window === "undefined") return null;
   const Ctor =
     window.AudioContext ??
@@ -28,24 +28,21 @@ export interface ToneContext {
   readonly createGain: () => GainNode;
 }
 
-export const playTones = (
-  ctx: ToneContext | null,
-  notes: ReadonlyArray<Tone>,
-  options: { readonly type?: OscillatorType; readonly peak?: number } = {},
-): boolean => {
-  if (!ctx) return false;
+const CUE_PEAK_GAIN = 0.06;
+
+const playTones = (audio: ToneContext, notes: ReadonlyArray<Tone>, type: OscillatorType) => {
   try {
-    const now = ctx.currentTime;
+    const now = audio.currentTime;
     for (const [freq, offset, duration] of notes) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = options.type ?? "sine";
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = type;
       osc.frequency.setValueAtTime(freq, now + offset);
       gain.gain.setValueAtTime(0.0001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(options.peak ?? 0.07, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(CUE_PEAK_GAIN, now + offset + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + duration);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(audio.destination);
       osc.start(now + offset);
       osc.stop(now + offset + duration + 0.02);
     }
@@ -98,7 +95,7 @@ const CUES: Readonly<
 export const playVoiceCue = (
   cue: VoiceCue,
   context: ToneContext | null = getSharedAudioContext(),
-): boolean => playTones(context, CUES[cue].tones, { type: CUES[cue].type, peak: 0.06 });
+): boolean => context !== null && playTones(context, CUES[cue].tones, CUES[cue].type);
 
 export const primeVoiceAudio = (): void => {
   getSharedAudioContext();

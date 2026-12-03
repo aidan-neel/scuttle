@@ -4,7 +4,7 @@ import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.
 import { cn } from "@/lib/utils";
 import { applyVizFilter, statusTone, TONE_BADGE, TONE_DOT, type VizFilter } from "./vizModel.ts";
 
-export interface StatusCount {
+interface StatusCount {
   readonly status: string;
   readonly count: number;
   readonly tone: Tone;
@@ -55,7 +55,7 @@ function VizComparisonChips({
   );
 }
 
-export const comparisonTag = (item: VizComparisonItem, key: string): string | undefined => {
+const comparisonTag = (item: VizComparisonItem, key: string): string | undefined => {
   if (key === "status") return item.status;
   if (key === "group") return item.group;
   if (key === "id") return item.id;

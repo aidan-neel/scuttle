@@ -1,26 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  asciiBar,
-  brailleChar,
-  scrambleGlyph,
-  SPINNER_FRAMES,
-  spinnerFrame,
-  STILL_SPINNER,
-} from "../src/lib/ascii/glyphs.ts";
-
-describe("spinnerFrame", () => {
-  test("cycles through the Braille frames while motion runs", () => {
-    const frames = new Set(
-      Array.from({ length: 10 }, (_, index) => spinnerFrame(index * 0.08, false)),
-    );
-    expect(frames.size).toBe(SPINNER_FRAMES.length);
-  });
-
-  test("holds a static glyph when motion is paused or reduced", () => {
-    expect(spinnerFrame(3.7, true)).toBe(STILL_SPINNER);
-  });
-});
+import { asciiBar, brailleChar, scrambleGlyph } from "../src/lib/ascii/glyphs.ts";
 
 describe("asciiBar", () => {
   test("draws an empty track for no progress", () => {

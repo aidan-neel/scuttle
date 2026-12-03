@@ -35,7 +35,11 @@ import {
   updateProviderOptimistic,
   updateThreadOptimistic,
 } from "./workspaceLoaders.ts";
-import { createInitialWorkspaceState, type WorkspaceState } from "./workspaceReducer.ts";
+import {
+  type Action,
+  createInitialWorkspaceState,
+  type WorkspaceState,
+} from "./workspaceReducer.ts";
 import { createWorkspaceStore, type WorkspaceStore } from "./workspaceStore.ts";
 import { createWorkspaceSync, type WorkspaceSyncController } from "./workspaceSync.ts";
 import type { Workspace, WorkspaceActions } from "./workspaceTypes.ts";
@@ -113,21 +117,14 @@ const createWorkspaceController = (): WorkspaceController => {
     readonly allowPrefetch?: boolean;
   }): Promise<boolean> => {
     const fetchGen = activeGeneration;
+    const prefetch = pendingWorkspacePrefetch;
+    pendingWorkspacePrefetch = null;
     try {
-      let snapshotPromise: Promise<WorkspaceSnapshot>;
-      if (
-        options?.allowPrefetch === true &&
-        pendingWorkspacePrefetch !== null &&
-        pendingWorkspacePrefetch.baseUrl === resolvedBaseUrl
-      ) {
-        const prefetched = pendingWorkspacePrefetch;
-        pendingWorkspacePrefetch = null;
-        snapshotPromise = prefetched.promise;
-      } else {
-        pendingWorkspacePrefetch = null;
-        snapshotPromise = api.getWorkspace();
-      }
-      const snapshot = await snapshotPromise;
+      const snapshot = await (options?.allowPrefetch === true &&
+      prefetch !== null &&
+      prefetch.baseUrl === resolvedBaseUrl
+        ? prefetch.promise
+        : api.getWorkspace());
       if (activeGeneration !== fetchGen) return false;
       store.dispatch({
         kind: "loaded",
@@ -153,6 +150,11 @@ const createWorkspaceController = (): WorkspaceController => {
   const replaceQueue = (threadId: string, update: Parameters<typeof replaceThreadQueue>[3]) =>
     replaceThreadQueue(store, dispatchPush, threadId, update);
 
+  const dispatchIfCurrent = (startEpoch: number, action: Action) => {
+    wsSupervisor?.flush();
+    if (store.getState().syncEpoch === startEpoch) store.dispatch(action);
+  };
+
   const applyDispatchResult = (
     threadId: string,
     result: Parameters<typeof applySendTurnResult>[3],
@@ -174,10 +176,11 @@ const createWorkspaceController = (): WorkspaceController => {
     async (_key, startEpoch) => {
       const links = await fetchDecoded("/api/delegations", decodeDelegationLinks);
       if (links === null) return store.getState().delegationLinks;
-      wsSupervisor?.flush();
-      if (store.getState().syncEpoch === startEpoch) {
-        store.dispatch({ kind: "delegationLinksLoaded", links, syncEpoch: startEpoch });
-      }
+      dispatchIfCurrent(startEpoch, {
+        kind: "delegationLinksLoaded",
+        links,
+        syncEpoch: startEpoch,
+      });
       return links;
     },
   );
@@ -227,15 +230,12 @@ const createWorkspaceController = (): WorkspaceController => {
           decodeThreadDelegations,
         );
         if (delegations === null) return store.getState().threadDelegations[threadId] ?? [];
-        wsSupervisor?.flush();
-        if (store.getState().syncEpoch === startEpoch) {
-          store.dispatch({
-            kind: "threadDelegationsLoaded",
-            threadId,
-            delegations,
-            syncEpoch: startEpoch,
-          });
-        }
+        dispatchIfCurrent(startEpoch, {
+          kind: "threadDelegationsLoaded",
+          threadId,
+          delegations,
+          syncEpoch: startEpoch,
+        });
         return delegations;
       },
     ),
@@ -268,19 +268,17 @@ const createWorkspaceController = (): WorkspaceController => {
         s.threadDetailEpochs[threadId] === s.syncEpoch ? s.threadDetails[threadId] : undefined,
       async (threadId, startEpoch) => {
         const detail = await api.getThreadDetail(threadId);
-        wsSupervisor?.flush();
-        if (store.getState().syncEpoch === startEpoch) {
-          store.dispatch({ kind: "threadDetailLoaded", detail, syncEpoch: startEpoch });
-        }
+        dispatchIfCurrent(startEpoch, {
+          kind: "threadDetailLoaded",
+          detail,
+          syncEpoch: startEpoch,
+        });
         return detail;
       },
     ),
     loadAgentDetail: cachedLoader(getCachedAgentDetail, async (agentId: AgentId, startEpoch) => {
       const detail = await api.getAgentDetail(agentId);
-      wsSupervisor?.flush();
-      if (store.getState().syncEpoch === startEpoch) {
-        store.dispatch({ kind: "agentDetailLoaded", detail, syncEpoch: startEpoch });
-      }
+      dispatchIfCurrent(startEpoch, { kind: "agentDetailLoaded", detail, syncEpoch: startEpoch });
       return detail;
     }),
     createThread: async (input) => {
@@ -391,14 +389,14 @@ const createWorkspaceController = (): WorkspaceController => {
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       store.dispatch({ kind: "pushBatch", events });
       emitPlatformEvents(events);
-      const st = store.getState();
+      const state = store.getState();
       notifications.handleEvents(events, {
-        activeThreadId: st.activeThreadId,
-        threads: st.threads,
+        activeThreadId: state.activeThreadId,
+        threads: state.threads,
       });
       for (const event of events) {
         if (event.kind !== "thread.rewound") continue;
-        if (st.threadDetails[event.threadId] === undefined) continue;
+        if (state.threadDetails[event.threadId] === undefined) continue;
         void actions.loadThreadDetail(event.threadId, { force: true }).catch(() => undefined);
       }
     };
@@ -455,8 +453,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function useRequiredContext<T>(ctx: Context<T | null>, hookName: string): T {
-  const value = use(ctx);
+function useRequiredContext<T>(context: Context<T | null>, hookName: string): T {
+  const value = use(context);
   if (value === null) throw new Error(`${hookName} must be called inside <WorkspaceProvider>.`);
   return value;
 }

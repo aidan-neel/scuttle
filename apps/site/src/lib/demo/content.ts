@@ -5,7 +5,7 @@ export type SeedStatus =
   | { readonly kind: "needs-input" }
   | { readonly kind: "idle"; readonly age: string };
 
-export interface SeedThread {
+interface SeedThread {
   readonly id: string;
   readonly title: string;
   readonly project: string;

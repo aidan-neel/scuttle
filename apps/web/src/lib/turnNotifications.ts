@@ -1,15 +1,18 @@
 import type { ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
 import { readPreferences } from "@/components/settings/preferences.ts";
 
+const notificationsUnsupported = () =>
+  typeof window === "undefined" || typeof Notification === "undefined";
+
 export const getBrowserNotificationPermission = (): NotificationPermission | "unsupported" => {
-  if (typeof window === "undefined" || typeof Notification === "undefined") return "unsupported";
+  if (notificationsUnsupported()) return "unsupported";
   return Notification.permission;
 };
 
 export const requestBrowserNotificationPermission = async (): Promise<
   NotificationPermission | "unsupported"
 > => {
-  if (typeof window === "undefined" || typeof Notification === "undefined") return "unsupported";
+  if (notificationsUnsupported()) return "unsupported";
   try {
     return await Notification.requestPermission();
   } catch {
@@ -29,7 +32,7 @@ const showOsNotification = (input: {
   readonly tag: string;
   readonly threadId: string;
 }): void => {
-  if (typeof window === "undefined" || typeof Notification === "undefined") return;
+  if (notificationsUnsupported()) return;
   if (Notification.permission !== "granted") return;
   try {
     const notification = new Notification(input.title, {
@@ -51,13 +54,13 @@ const showOsNotification = (input: {
   }
 };
 
-export interface TurnNotificationContext {
+interface TurnNotificationContext {
   readonly activeThreadId: string | null;
   readonly threads: ReadonlyArray<Thread>;
   readonly isWindowFocused?: () => boolean;
 }
 
-export interface TurnNotificationDecision {
+interface TurnNotificationDecision {
   readonly threadId: string;
   readonly title: string;
   readonly body: string;
@@ -74,15 +77,17 @@ export const createTurnNotificationTracker = () => {
 
   const evaluateEvents = (
     events: ReadonlyArray<ServerPushEvent>,
-    ctx: TurnNotificationContext,
+    context: TurnNotificationContext,
   ): ReadonlyArray<TurnNotificationDecision> => {
     const prefs = readPreferences();
-    const isFocused = (ctx.isWindowFocused ?? defaultFocused)();
-    const threadById = new Map(ctx.threads.map((t) => [t.id, t] as const));
+    const isFocused = (context.isWindowFocused ?? defaultFocused)();
+    const threadById = new Map(context.threads.map((t) => [t.id, t] as const));
     const decisions: TurnNotificationDecision[] = [];
 
-    const isBackgroundFor = (threadId: string): boolean =>
-      !isFocused || ctx.activeThreadId !== threadId;
+    const shouldNotify = (threadId: string): boolean =>
+      prefs.notifyOnTurnComplete &&
+      (!prefs.notifyOnlyWhenUnfocused || !isFocused || context.activeThreadId !== threadId);
+    const threadTitleOf = (threadId: Thread["id"]) => threadById.get(threadId)?.title || "Thread";
 
     for (const event of events) {
       if (event.kind === "turn.upserted") {
@@ -94,38 +99,29 @@ export const createTurnNotificationTracker = () => {
         if (!justFinished || turn.origin === "bounce" || notifiedTurnIds.has(turn.id)) continue;
         notifiedTurnIds.add(turn.id);
 
-        const thread = threadById.get(turn.threadId);
-        const threadTitle = thread?.title || "Thread";
-        const body =
-          turn.status === "failed"
-            ? truncateBody(turn.error || "The turn ended with an error.")
-            : truncateBody(turn.assistantMessage || "Finished running.");
-        const title =
-          turn.status === "failed" ? `${threadTitle} failed` : `${threadTitle} finished`;
-        const background = isBackgroundFor(turn.threadId);
-        if (prefs.notifyOnTurnComplete && (!prefs.notifyOnlyWhenUnfocused || background)) {
-          decisions.push({
-            threadId: turn.threadId,
-            title,
-            body,
-            tag: `scuttle-turn-${turn.id}`,
-          });
-        }
+        if (!shouldNotify(turn.threadId)) continue;
+        const failed = turn.status === "failed";
+        decisions.push({
+          threadId: turn.threadId,
+          title: `${threadTitleOf(turn.threadId)} ${failed ? "failed" : "finished"}`,
+          body: truncateBody(
+            failed
+              ? turn.error || "The turn ended with an error."
+              : turn.assistantMessage || "Finished running.",
+          ),
+          tag: `scuttle-turn-${turn.id}`,
+        });
       } else if (event.kind === "approval.updated") {
         const { approval } = event;
         if (approval.status !== "pending" || notifiedApprovalIds.has(approval.id)) continue;
         notifiedApprovalIds.add(approval.id);
-        const thread = threadById.get(approval.threadId);
-        const threadTitle = thread?.title || "Thread";
-        const background = isBackgroundFor(approval.threadId);
-        if (prefs.notifyOnTurnComplete && (!prefs.notifyOnlyWhenUnfocused || background)) {
-          decisions.push({
-            threadId: approval.threadId,
-            title: `${threadTitle} needs input`,
-            body: truncateBody(approval.title),
-            tag: `scuttle-approval-${approval.id}`,
-          });
-        }
+        if (!shouldNotify(approval.threadId)) continue;
+        decisions.push({
+          threadId: approval.threadId,
+          title: `${threadTitleOf(approval.threadId)} needs input`,
+          body: truncateBody(approval.title),
+          tag: `scuttle-approval-${approval.id}`,
+        });
       }
     }
 
@@ -134,9 +130,9 @@ export const createTurnNotificationTracker = () => {
 
   const handleEvents = (
     events: ReadonlyArray<ServerPushEvent>,
-    ctx: TurnNotificationContext,
+    context: TurnNotificationContext,
   ): void => {
-    for (const decision of evaluateEvents(events, ctx)) showOsNotification(decision);
+    for (const decision of evaluateEvents(events, context)) showOsNotification(decision);
   };
 
   return { evaluateEvents, handleEvents };

@@ -1,6 +1,6 @@
 import type { Step, Story, Target } from "@/lib/stageshow/timeline";
 
-export type DemoView = "home" | "thread";
+type DemoView = "home" | "thread";
 
 export interface DemoState {
   readonly view: DemoView;
@@ -20,7 +20,7 @@ export const PROMPT = "Add a token-bucket rate limit to sync routes";
 export const ANSWER =
   "Added a per-client token bucket in front of the sync routes. Requests over the limit now get a 429 with Retry-After, and the new tests pass.";
 
-export const ANSWER_WORDS = ANSWER.split(" ").length;
+const ANSWER_WORDS = ANSWER.split(" ").length;
 
 export const INITIAL: DemoState = {
   answer: 0,
@@ -45,7 +45,7 @@ const move = (to: Target, ms: number): Step<DemoState> => ({ kind: "move", ms, t
 
 export const REST: Target = { at: "canvas", x: 0.68, y: 0.78 };
 
-export const STEPS: readonly Step<DemoState>[] = [
+const STEPS: readonly Step<DemoState>[] = [
   mark("home"),
   wait(900),
 

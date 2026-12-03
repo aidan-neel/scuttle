@@ -1,14 +1,14 @@
 import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState } from "react";
 
-export type SandboxAppearance = "dark" | "light";
+type SandboxAppearance = "dark" | "light";
 
-export interface SandboxTheme {
+interface SandboxTheme {
   readonly appearance: SandboxAppearance;
   readonly tokens: Readonly<Record<string, string>>;
 }
 
-export const SANDBOX_TOKENS = [
+const SANDBOX_TOKENS = [
   ...[
     "chrome",
     "canvas",
@@ -96,7 +96,7 @@ export const buildSandboxSrcDoc = (html: string, theme: SandboxTheme): string =>
   return `<!doctype html><html data-appearance="${theme.appearance}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>:root{${vars}}${BASE_CSS}</style><script>${BOOT}</script></head><body>${html}</body></html>`;
 };
 
-export const readSandboxTheme = (): SandboxTheme => {
+const readSandboxTheme = (): SandboxTheme => {
   if (typeof document === "undefined") return { appearance: "dark", tokens: {} };
   const root = document.documentElement;
   const style = getComputedStyle(root);

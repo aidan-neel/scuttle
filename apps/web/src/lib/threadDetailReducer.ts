@@ -12,7 +12,7 @@ import type {
 import { TurnId } from "@scuttle/shared/ids";
 import { upsertById } from "./collections.ts";
 
-export const OPTIMISTIC_TURN_PREFIX = "optimistic:";
+const OPTIMISTIC_TURN_PREFIX = "optimistic:";
 
 export const isOptimisticTurnId = (turnId: string): boolean =>
   turnId.startsWith(OPTIMISTIC_TURN_PREFIX);
@@ -150,7 +150,7 @@ export const applyChannelDelta = (
   return current + delta;
 };
 
-export interface PendingChannelDelta {
+interface PendingChannelDelta {
   text: string;
   offset: number | undefined;
 }
@@ -190,25 +190,21 @@ const mergePendingChannel = (
 
 export const queuePendingDelta = (
   pendingByThread: Map<string, Map<string, PendingTurnDelta>>,
-  threadId: string,
-  turnId: string,
-  channel: "assistant" | "thinking",
-  delta: string,
-  offset: number | undefined,
+  event: Extract<ServerPushEvent, { readonly kind: "turn.delta" }>,
 ): boolean => {
-  let turnsMap = pendingByThread.get(threadId);
+  let turnsMap = pendingByThread.get(event.threadId);
   if (turnsMap === undefined) {
     turnsMap = new Map<string, PendingTurnDelta>();
-    pendingByThread.set(threadId, turnsMap);
+    pendingByThread.set(event.threadId, turnsMap);
   }
-  let entry = turnsMap.get(turnId);
+  let entry = turnsMap.get(event.turnId);
   if (entry === undefined) {
     entry = { assistant: null, thinking: null };
-    turnsMap.set(turnId, entry);
+    turnsMap.set(event.turnId, entry);
   }
-  const merged = mergePendingChannel(entry[channel], delta, offset);
+  const merged = mergePendingChannel(entry[event.channel], event.delta, event.offset);
   if (merged === "flush") return false;
-  entry[channel] = merged;
+  entry[event.channel] = merged;
   return true;
 };
 
@@ -270,17 +266,6 @@ const upsertCheckpoint = (
   [...checkpoints.filter((cp) => cp.ordinal !== next.ordinal && cp.id !== next.id), next].toSorted(
     byOrdinal,
   );
-
-const upsertVisualization = (
-  visualizations: ReadonlyArray<ThreadVisualization>,
-  next: ThreadVisualization,
-): ReadonlyArray<ThreadVisualization> => {
-  const index = visualizations.findIndex((viz) => viz.id === next.id);
-  if (index === -1) return [...visualizations, next];
-  const copy = [...visualizations];
-  copy[index] = next;
-  return copy;
-};
 
 export const rewindCutoffIndex = (
   turns: ReadonlyArray<ThreadTurn>,
@@ -386,7 +371,7 @@ export const applyThreadExtrasEvent = (
     case "viz.upserted":
       return {
         ...detail,
-        visualizations: upsertVisualization(detail.visualizations ?? [], event.visualization),
+        visualizations: upsertById(detail.visualizations ?? [], event.visualization, false),
       };
     case "thread.rewound": {
       const checkpoints = detail.checkpoints ?? [];

@@ -159,7 +159,7 @@ export function shouldHandleBridgeTrigger(input: {
   return input.now - input.lastKeyTriggerAt > BRIDGE_DEDUPE_MS;
 }
 
-export interface PromotedTranscript {
+interface PromotedTranscript {
   readonly skill: ScuttleSkill | null;
   readonly text: string;
 }

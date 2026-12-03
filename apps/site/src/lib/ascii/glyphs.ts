@@ -1,16 +1,3 @@
-export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-
-export const STILL_SPINNER = "⠿";
-
-export const SPINNER_RATE = 12.5;
-
-export const spinnerFrame = (seconds: number, still: boolean): string =>
-  still
-    ? STILL_SPINNER
-    : (SPINNER_FRAMES[Math.floor(seconds * SPINNER_RATE) % SPINNER_FRAMES.length] ?? STILL_SPINNER);
-
-export const BLOCK_RAMP = [" ", "░", "▒", "▓", "█"] as const;
-
 const BAR_LEVELS = ["░", "▒", "▒", "▓", "█"] as const;
 
 export const asciiBar = (progress: number, cells: number): string => {
@@ -33,7 +20,7 @@ export const BRAILLE_DOT_BITS = [
 
 export const brailleChar = (mask: number): string => String.fromCodePoint(0x2800 + (mask & 0xff));
 
-export const SCRAMBLE_POOL = [
+const SCRAMBLE_POOL = [
   ...Array.from({ length: 255 }, (_, index) => brailleChar(index + 1)),
   ..."░▒▓│┤┐└┴┬├─┼┘┌",
 ];
@@ -43,28 +30,23 @@ const hash = (a: number, b: number): number => {
   return value - Math.floor(value);
 };
 
-export interface ScrambleTiming {
-  readonly hold: number;
-  readonly stagger: number;
-  readonly rate: number;
-}
-
-export const SCRAMBLE_TIMING: ScrambleTiming = { hold: 0.32, rate: 24, stagger: 0.011 };
+const SCRAMBLE_HOLD = 0.32;
+const SCRAMBLE_STAGGER = 0.011;
+const SCRAMBLE_RATE = 24;
 
 export const scrambleGlyph = (
   slot: number,
   order: number,
   elapsed: number,
   seed: number,
-  timing: ScrambleTiming = SCRAMBLE_TIMING,
 ): string | null => {
-  if (elapsed >= timing.hold + order * timing.stagger) {
+  if (elapsed >= SCRAMBLE_HOLD + order * SCRAMBLE_STAGGER) {
     return null;
   }
-  const tick = Math.floor(Math.max(0, elapsed) * timing.rate);
+  const tick = Math.floor(Math.max(0, elapsed) * SCRAMBLE_RATE);
   const pick = Math.floor(hash(slot + seed, tick) * SCRAMBLE_POOL.length);
   return SCRAMBLE_POOL[pick] ?? "⠿";
 };
 
-export const scrambleDuration = (letters: number, timing: ScrambleTiming = SCRAMBLE_TIMING) =>
-  timing.hold + Math.max(0, letters - 1) * timing.stagger;
+export const scrambleDuration = (letters: number) =>
+  SCRAMBLE_HOLD + Math.max(0, letters - 1) * SCRAMBLE_STAGGER;

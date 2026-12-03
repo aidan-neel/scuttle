@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 
-export const CURSOR_KINDS = ["pointer", "ibeam", "hand"] as const;
-export type CursorKind = (typeof CURSOR_KINDS)[number];
+const CURSOR_KINDS = ["pointer", "ibeam", "hand"] as const;
+type CursorKind = (typeof CURSOR_KINDS)[number];
 
 export const isCursorKind = (value: string | undefined): value is CursorKind =>
   CURSOR_KINDS.some((kind) => kind === value);

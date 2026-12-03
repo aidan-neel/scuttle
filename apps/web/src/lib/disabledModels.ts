@@ -48,14 +48,7 @@ const writeDisabledSet = (next: ReadonlySet<string>): void => {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 };
 
-export const setModelDisabled = (key: string, disabled: boolean): void => {
-  const next = new Set(readDisabledModels());
-  if (disabled) next.add(key);
-  else next.delete(key);
-  writeDisabledSet(next);
-};
-
-export const setModelsDisabled = (keys: ReadonlyArray<string>, disabled: boolean): void => {
+const setModelsDisabled = (keys: ReadonlyArray<string>, disabled: boolean): void => {
   const next = new Set(readDisabledModels());
   for (const key of keys) {
     if (disabled) next.add(key);
@@ -63,6 +56,9 @@ export const setModelsDisabled = (keys: ReadonlyArray<string>, disabled: boolean
   }
   writeDisabledSet(next);
 };
+
+export const setModelDisabled = (key: string, disabled: boolean): void =>
+  setModelsDisabled([key], disabled);
 
 const subscribe = (onChange: () => void) => {
   window.addEventListener(CHANGE_EVENT, onChange);

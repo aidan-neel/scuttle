@@ -7,7 +7,7 @@ import { PCM_WORKLET_PROCESSOR, pcmWorkletUrl } from "./pcmWorklet.ts";
 export const MAX_DICTATION_MS = 5 * 60_000 - 2_000;
 const FLUSH_TIMEOUT_MS = 250;
 
-export type VoiceCaptureErrorKind = "unsupported" | "permission-denied" | "no-device" | "failed";
+type VoiceCaptureErrorKind = "unsupported" | "permission-denied" | "no-device" | "failed";
 
 export class VoiceCaptureError extends Error {
   override readonly name = "VoiceCaptureError";

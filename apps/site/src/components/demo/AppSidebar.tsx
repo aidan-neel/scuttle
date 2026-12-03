@@ -22,7 +22,7 @@ const AgentRow = () => (
   </div>
 );
 
-export const SidebarHeader = () => (
+const SidebarHeader = () => (
   <div className="flex h-11 shrink-0 items-center gap-1 pr-1 pl-2">
     <ScuttleLogo className="text-fg" />
     <div className="flex-1" />

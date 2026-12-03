@@ -2,7 +2,7 @@ import { FRAGMENT_SHADER, VERTEX_SHADER } from "@/lib/dither/glsl";
 import type { ThresholdMap } from "@/lib/dither/matrices";
 import type { Rgb } from "@/lib/dither/color";
 
-export interface HorizonFrame {
+interface HorizonFrame {
   readonly columns: number;
   readonly rows: number;
   readonly time: number;

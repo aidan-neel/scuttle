@@ -1,10 +1,10 @@
-export const COLLAPSED_GUTTER_REM = 0.5;
+const COLLAPSED_GUTTER_REM = 0.5;
 export const SIDEBAR_CONTENT_FADE_START = 0.4;
-export const EXPAND_SLOT_OPEN_AT = 0.6;
-export const RIGHT_SIDEBAR_CONTENT_FADE_START = 0.12;
-export const RIGHT_SIDEBAR_CONTENT_FADE_END = 0.85;
+const EXPAND_SLOT_OPEN_AT = 0.6;
+const RIGHT_SIDEBAR_CONTENT_FADE_START = 0.12;
+const RIGHT_SIDEBAR_CONTENT_FADE_END = 0.85;
 export const RIGHT_SIDEBAR_SLIDE_PX = 16;
-export const RIGHT_SIDEBAR_MIN_MAIN_REM = 22.5;
+const RIGHT_SIDEBAR_MIN_MAIN_REM = 22.5;
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const snap01 = (value: number) => {

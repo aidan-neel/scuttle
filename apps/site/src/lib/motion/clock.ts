@@ -14,7 +14,7 @@ export interface MotionClock {
 
 const MAX_DELTA = 0.1;
 
-export interface MotionPreferences {
+interface MotionPreferences {
   readonly paused: boolean;
   readonly reducedMotion: boolean;
 }

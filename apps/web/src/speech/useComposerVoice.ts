@@ -34,11 +34,7 @@ function $insertDictation(text: string, skill: ScuttleSkill | null): void {
   selection.insertText(joinDictation(before, text));
 }
 
-export function insertDictation(
-  editor: LexicalEditor,
-  text: string,
-  skill: ScuttleSkill | null,
-): void {
+function insertDictation(editor: LexicalEditor, text: string, skill: ScuttleSkill | null): void {
   const root = editor.getRootElement();
   const focused = root !== null && root.contains(document.activeElement);
   editor.update(() => $insertDictation(text, skill), {

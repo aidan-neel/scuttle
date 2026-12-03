@@ -35,6 +35,23 @@ export const writeStoredSelection = (selection: ModelSelection): void => {
   }
 };
 
+const selectionFor = (
+  provider: ProviderSnapshot,
+  model: ProviderSnapshot["models"][number],
+  preferredEffort: ModelSelection["effort"],
+): ModelSelection => {
+  const effort =
+    preferredEffort && model.efforts.includes(preferredEffort)
+      ? preferredEffort
+      : (model.defaultEffort ?? model.efforts[0]);
+  return {
+    providerId: provider.id,
+    providerKind: provider.kind,
+    model: model.slug,
+    ...(effort ? { effort } : {}),
+  };
+};
+
 export const pickBestSelection = (
   providers: ReadonlyArray<ProviderSnapshot>,
   preferred: ModelSelection | null,
@@ -53,18 +70,7 @@ export const pickBestSelection = (
         enabledModels.find((m) => m.slug === preferred.model) ??
         enabledModels.find((m) => m.isDefault) ??
         enabledModels[0];
-      if (model) {
-        const effort =
-          preferred.effort && model.efforts.includes(preferred.effort)
-            ? preferred.effort
-            : (model.defaultEffort ?? model.efforts[0]);
-        return {
-          providerId: match.id,
-          providerKind: match.kind,
-          model: model.slug,
-          ...(effort ? { effort } : {}),
-        };
-      }
+      if (model) return selectionFor(match, model, preferred.effort);
     }
   }
   const ready =
@@ -80,14 +86,5 @@ export const pickBestSelection = (
   const model =
     pool.find((m) => m.slug === ready.defaultModel) ?? pool.find((m) => m.isDefault) ?? pool[0];
   if (!model) return preferred ?? FALLBACK_SELECTION;
-  const effort =
-    ready.defaultEffort && model.efforts.includes(ready.defaultEffort)
-      ? ready.defaultEffort
-      : (model.defaultEffort ?? model.efforts[0]);
-  return {
-    providerId: ready.id,
-    providerKind: ready.kind,
-    model: model.slug,
-    ...(effort ? { effort } : {}),
-  };
+  return selectionFor(ready, model, ready.defaultEffort);
 };

@@ -5,7 +5,7 @@ export interface Size {
   readonly height: number;
 }
 
-export interface StageFrame extends Size {
+interface StageFrame extends Size {
   readonly layout: Layout;
   readonly scale: number;
 }

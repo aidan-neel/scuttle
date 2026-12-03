@@ -75,7 +75,7 @@ export interface AgentActions {
 }
 
 interface AgentActionSinks {
-  readonly getIssues?: () => ReadonlyArray<AgentIssue>;
+  readonly getIssues: () => ReadonlyArray<AgentIssue>;
   readonly onEvent: (event: ServerPushEvent) => void;
   readonly onDetail: (detail: AgentDetail) => void;
   readonly onIssueActivities: (
@@ -140,15 +140,9 @@ export const createAgentActions = (
     createIssue: async (agentId, input) =>
       upsertIssue(await api().createAgentIssue(agentId, input)),
     updateIssue: async (agentId, issueId, input) => {
-      const previous = getIssues?.().find((candidate) => candidate.id === issueId);
+      const previous = getIssues().find((candidate) => candidate.id === issueId);
       if (previous !== undefined) {
-        const { dueDate: _prevDue, ...rest } = previous;
-        const nextDue =
-          input.dueDate === null
-            ? undefined
-            : input.dueDate !== undefined
-              ? input.dueDate
-              : previous.dueDate;
+        const { dueDate: previousDue, ...rest } = previous;
         upsertIssue({
           ...rest,
           ...omitUndefined({
@@ -158,7 +152,7 @@ export const createAgentActions = (
             priority: input.priority,
             assignee: input.assignee,
             labels: input.labels,
-            dueDate: nextDue,
+            dueDate: input.dueDate === null ? undefined : (input.dueDate ?? previousDue),
           }),
           updatedAt: new Date().toISOString(),
         });

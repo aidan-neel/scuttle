@@ -1,10 +1,6 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import type { StackScopeKind } from "@/components/settings/ModelStackSection.tsx";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
-
-const parseScope = (value: unknown): StackScopeKind | undefined =>
-  value === "global" || value === "project" || value === "agent" ? value : undefined;
+import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 
 export const Route = createFileRoute("/settings/")({
   beforeLoad: ({ search }) => {
@@ -12,15 +8,10 @@ export const Route = createFileRoute("/settings/")({
     const section =
       parseSectionId(record["section"]) ??
       (record["section"] === "models" ? "providers" : DEFAULT_SECTION);
-    const scope = parseScope(record["scope"]);
-    const projectId = typeof record["projectId"] === "string" ? record["projectId"] : undefined;
-    const agentId = typeof record["agentId"] === "string" ? record["agentId"] : undefined;
     throw redirect({
       to: "/settings/$section",
       params: { section },
-      search: {
-        ...omitUndefined({ scope, projectId, agentId }),
-      },
+      search: parseSettingsSearch(record),
       replace: true,
     });
   },

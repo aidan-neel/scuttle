@@ -39,7 +39,7 @@ export interface VoiceSnapshot {
   readonly globalShortcut: GlobalShortcutState;
 }
 
-export type VoiceOutcome = "inserted" | "canceled";
+type VoiceOutcome = "inserted" | "canceled";
 
 export interface VoiceWorkspace {
   readonly skills: ReadonlyArray<ScuttleSkill>;
