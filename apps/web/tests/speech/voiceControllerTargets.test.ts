@@ -149,6 +149,15 @@ describe("a dictation stays with the composer where it started", () => {
     expect(log).toEqual([]);
     expect(copied).toEqual(["hello"]);
   });
+
+  test("lets another composer send when the dictation began with no composer open", async () => {
+    const { controller, mount } = rig();
+    await controller.start("background", null);
+    mount(B);
+
+    expect(controller.requestSubmit(B)).toBe(false);
+    expect(controller.getSnapshot().phase).toMatchObject({ kind: "recording", targetId: null });
+  });
 });
 
 describe("the controller reports which composers are mounted", () => {

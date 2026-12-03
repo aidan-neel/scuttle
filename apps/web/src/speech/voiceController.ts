@@ -452,9 +452,7 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       snapshot.phase.kind === "recording" ? stop() : start(origin, targetId),
     requestSubmit: (targetId: string): boolean => {
       const phase = snapshot.phase;
-      if (!isActivePhase(phase) || (phase.targetId !== null && phase.targetId !== targetId)) {
-        return false;
-      }
+      if (!isActivePhase(phase) || phase.targetId !== targetId) return false;
       submitAfterStop = true;
       if (phase.kind === "recording") void stop();
       return true;
