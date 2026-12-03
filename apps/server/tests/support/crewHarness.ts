@@ -52,6 +52,7 @@ export const makeCrewHarness = async (
   );
   const gates = new Map<string, ReturnType<typeof Promise.withResolvers<string>>>();
   const prompts: string[] = [];
+  const inputs: HarnessTurnInput[] = [];
   const emitters = new Map<string, HarnessTurnInput["emit"]>();
   let captainTurn: Promise<void> = Promise.resolve();
   let disposing = false;
@@ -62,6 +63,7 @@ export const makeCrewHarness = async (
   };
   const runTurn = async (input: HarnessTurnInput) => {
     prompts.push(input.prompt);
+    inputs.push(input);
     const task = /^Task \(\w+\): (.+)$/m.exec(input.prompt)?.[1];
     if (task === undefined && !disposing) await captainTurn;
     if (task === undefined || disposing) return { finalText: "Ok." };
@@ -133,6 +135,7 @@ export const makeCrewHarness = async (
 
   return {
     prompts,
+    inputs,
     /** Keeps every turn that is not a worker's first one running until the returned release. */
     holdTurns: () => {
       const hold = Promise.withResolvers<void>();

@@ -10,6 +10,7 @@ import type {
   ModelSelection,
   ProviderSnapshot,
   QueuedTurn,
+  RuntimeMode,
   SendTurnResult,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -31,6 +32,7 @@ import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
+import { RuntimeModeChip } from "./RuntimeModeChip.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { WorktreeLocationPopover } from "./WorktreeLocationPopover.tsx";
 
@@ -181,6 +183,8 @@ interface ComposerBottomBarProps {
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
+  readonly runtimeMode?: RuntimeMode | undefined;
+  readonly onRuntimeModeChange?: ((mode: RuntimeMode) => void) | undefined;
 }
 
 export function ComposerBottomBar({
@@ -192,6 +196,8 @@ export function ComposerBottomBar({
   providers,
   modelSelection,
   onModelSelectionChange,
+  runtimeMode,
+  onRuntimeModeChange,
 }: ComposerBottomBarProps) {
   const controlsDisabled = Boolean(status?.disabled || status?.busy);
   const branch = status?.branch;
@@ -275,6 +281,9 @@ export function ComposerBottomBar({
       <span className="min-w-2 flex-1" />
 
       <div className="ml-auto flex min-w-0 items-center gap-1">
+        {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
+          <RuntimeModeChip mode={runtimeMode} onChange={onRuntimeModeChange} />
+        )}
         <ModelPicker
           providers={providers}
           selection={modelSelection}

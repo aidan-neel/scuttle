@@ -13,7 +13,7 @@ import {
 } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { AgentIssue } from "./agentIssue.ts";
-import { EffortLevel, ModelSelection } from "./provider.ts";
+import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
 import { PendingApproval, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
 export const IdenticonStyle = Schema.Literals(IDENTICON_STYLE_IDS);
@@ -299,6 +299,7 @@ export const DelegateAgentTaskInput = Schema.Struct({
   title: NonEmpty,
   brief: NonEmpty,
   runtime: Schema.optionalKey(ThreadRuntime),
+  runtimeMode: Schema.optionalKey(WorkerRuntimeMode),
   branch: Schema.optionalKey(NonEmpty),
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
@@ -320,6 +321,7 @@ export const CreateThreadDelegationInput = Schema.Struct({
   kind: Schema.optionalKey(AgentDelegationKind),
   role: Schema.optionalKey(AgentModelRole),
   runtime: Schema.optionalKey(ThreadRuntime),
+  runtimeMode: Schema.optionalKey(WorkerRuntimeMode),
   providerId: Schema.optionalKey(ProviderId),
   model: Schema.optionalKey(NonEmpty),
   effort: Schema.optionalKey(EffortLevel),

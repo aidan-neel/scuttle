@@ -3,6 +3,7 @@ import type {
   Agent,
   InteractionMode,
   ModelSelection,
+  RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -152,6 +153,13 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     void updateThread(thread.id, { interactionMode });
   };
 
+  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
+    setSubmitError(null);
+    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
+      setSubmitError(describeApiError(error, "Could not change approvals."));
+    });
+  };
+
   const handleStop = () => {
     void interruptTurn(thread.id);
   };
@@ -283,6 +291,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onModelSelectionChange={handleModelSelectionChange}
               interactionMode={thread.interactionMode}
               onInteractionModeChange={handleInteractionModeChange}
+              runtimeMode={thread.runtimeMode}
+              onRuntimeModeChange={handleRuntimeModeChange}
               onCompact={compacting ? undefined : handleCompact}
               filesRoot={thread.cwd}
               status={status}

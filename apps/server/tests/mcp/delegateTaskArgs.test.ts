@@ -21,6 +21,15 @@ describe("decodeDelegateTaskArgs", () => {
     );
   });
 
+  it("takes Auto or Ask approvals but never full access", () => {
+    expect(decodeDelegateTaskArgs({ ...base, runtimeMode: "approval-required" }).runtimeMode).toBe(
+      "approval-required",
+    );
+    expect(() => decodeDelegateTaskArgs({ ...base, runtimeMode: "full-access" })).toThrow(
+      'Invalid runtimeMode "full-access". Allowed values: auto, approval-required.',
+    );
+  });
+
   it("still rejects other bad arguments", () => {
     expect(() => decodeDelegateTaskArgs({ ...base, title: "" })).toThrow();
   });
