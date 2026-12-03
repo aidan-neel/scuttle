@@ -1,5 +1,6 @@
 import type { AcceptGithubVersionInput, AgentIssue, ProjectGithubSync } from "@scuttle/contracts";
 import type { AgentId, AgentIssueId, ProjectId } from "@scuttle/shared/ids";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -18,10 +19,12 @@ import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 import { chooseTransport } from "./gitForge/repoOps.ts";
 import { deleteOrphanLinks, type RepoKey } from "./githubSync/linkStore.ts";
+import { deferredPatch, failurePatch, jitter, successPatch } from "./githubSync/schedule.ts";
 import { readGitRemotes, type ReadRemotes, resolveGithubRepo } from "./githubSync/remote.ts";
 import { toProjectSync } from "./githubSync/statusView.ts";
 import {
   ensureSyncRows,
+  hostRatePause,
   listDueSync,
   patchSync,
   primaryAgentId,
@@ -31,7 +34,7 @@ import {
   type SyncPatch,
   type SyncRecord,
 } from "./githubSync/syncStore.ts";
-import { type RunContext, runSyncPass, SyncFailure } from "./githubSync/syncRun.ts";
+import { type RunContext, type RunResult, runSyncPass, SyncFailure } from "./githubSync/syncRun.ts";
 
 export interface GithubIssueSyncOptions {
   readonly runner?: CommandRunner;
@@ -72,9 +75,6 @@ const MIN = 60_000;
 const NOT_GITHUB_RECHECK_MS = 10 * MIN;
 const NO_AGENT_RECHECK_MS = 2 * MIN;
 const LOGIN_RECHECK_MS = 2 * MIN;
-const MORE_PAGES_DELAY_MS = 3_000;
-const MAX_BACKOFF_MS = 30 * MIN;
-const BASE_BACKOFF_MS = MIN;
 const MANUAL_COOLDOWN_MS = 5_000;
 const ACTIVE_WINDOW_MS = 15 * MIN;
 const CLI_CACHE_MS = MIN;
@@ -108,8 +108,6 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       }),
     );
 
-    const jitter = (ms: number): number => Math.round(ms * (0.85 + random() * 0.3));
-
     const publishStatus = (projectId: string): void => {
       const rec = readSync(db, projectId);
       if (rec !== null) {
@@ -138,7 +136,7 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
           ...patch,
           fullDone: false,
           fullStartedAt: null,
-          fullNextPage: 1,
+          fullCursor: null,
           fullImported: 0,
           openEstimate: null,
           lastFullAt: null,
@@ -151,52 +149,81 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       );
     };
 
-    const afterSuccess = (
-      rec: SyncRecord,
-      result: { more: boolean; pauseUntilMs: number | null },
-    ) => {
+    const afterSuccess = (rec: SyncRecord, result: RunResult): void => {
       const at = now();
       const active = projectHasRecentActivity(db, rec.projectId, iso(at - ACTIVE_WINDOW_MS));
-      const interval = result.more
-        ? MORE_PAGES_DELAY_MS
-        : jitter(active ? activeIntervalMs : idleIntervalMs);
-      const nextAt = Math.max(at + interval, result.pauseUntilMs ?? 0);
-      const fresh = readSync(db, rec.projectId);
-      setSync(rec.projectId, {
-        statusKind: result.more && fresh?.fullDone === false ? "importing" : "synced",
-        statusDetail: null,
-        statusCode: null,
-        lastSyncedAt: result.more ? (fresh?.lastSyncedAt ?? null) : iso(at),
-        consecutiveFailures: 0,
-        nextAttemptAt: iso(nextAt),
-      });
+      const interval = active ? activeIntervalMs : idleIntervalMs;
+      setSync(rec.projectId, successPatch(rec, result, interval, { at, random }));
     };
 
-    const afterFailure = (rec: SyncRecord, failure: SyncFailure) => {
-      const at = now();
-      if (failure.loginExpired) {
-        setSync(rec.projectId, {
+    const runPass = Effect.fn("GithubIssueSync.runPass")(function* (
+      projectId: string,
+      projectPath: string,
+      agentId: string,
+      repo: RepoKey,
+      manual: boolean,
+    ) {
+      const cli = yield* cliFor();
+      const transport = chooseTransport({
+        forge: "github",
+        host: repo.host,
+        cwd: projectPath,
+        cli,
+        stored: accounts.get("github"),
+        runner,
+        fetch: fetchFn,
+      });
+      if (transport === null) {
+        setSync(projectId, {
           statusKind: "waiting-login",
-          statusDetail: failure.detail,
-          statusCode: null,
-          nextAttemptAt: iso(at + jitter(LOGIN_RECHECK_MS)),
+          statusDetail: `No GitHub login for ${repo.host}. Run \`gh auth login\` or connect GitHub in Settings → Git.`,
+          nextAttemptAt: iso(now() + jitter(LOGIN_RECHECK_MS, random)),
         });
         return;
       }
-      const failures = rec.consecutiveFailures + 1;
-      const backoff = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * 2 ** (failures - 1));
-      const retryAt =
-        failure.retryAtMs !== null
-          ? failure.retryAtMs + Math.round(random() * 15_000)
-          : at + jitter(backoff);
-      setSync(rec.projectId, {
-        statusKind: "error",
-        statusCode: failure.code,
-        statusDetail: failure.detail,
-        consecutiveFailures: failures,
-        nextAttemptAt: iso(retryAt),
-      });
-    };
+      const ctx: RunContext = {
+        db,
+        transport,
+        nowMs: now,
+        projectId,
+        agentId,
+        repo,
+        publish: (issue) => eventBus.publishSync({ kind: "agent.issue.upserted", issue }),
+        progress: () => publishStatus(projectId),
+        shouldContinue: () => !disposed && readSync(db, projectId)?.enabled === true,
+      };
+      const exit = yield* Effect.exit(
+        runSyncPass(ctx, readSync(db, projectId)!, { forceFull: manual }),
+      );
+      const latest = readSync(db, projectId);
+      if (latest === null) return;
+      if (!latest.enabled) {
+        setSync(projectId, { statusKind: "off", nextAttemptAt: null });
+        return;
+      }
+      if (Exit.isSuccess(exit)) {
+        afterSuccess(latest, exit.value);
+        return;
+      }
+      if (Cause.hasInterruptsOnly(exit.cause)) return;
+      const failure = exit.cause.reasons
+        .map((reason) => (reason._tag === "Fail" ? reason.error : null))
+        .find((error) => error instanceof SyncFailure);
+      if (failure === undefined) {
+        yield* Effect.logWarning(
+          `GitHub issue sync failed for project ${projectId}: ${Cause.pretty(exit.cause)}`,
+        );
+      }
+      const reported =
+        failure ??
+        new SyncFailure({
+          code: "server",
+          detail: "GitHub sync hit an unexpected error. It retries by itself.",
+          loginExpired: false,
+          retryAtMs: null,
+        });
+      setSync(projectId, failurePatch(latest, reported, { at: now(), random }));
+    });
 
     const syncProject = Effect.fn("GithubIssueSync.syncProject")(function* (
       projectId: string,
@@ -206,7 +233,7 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
         .query<{ readonly path: string }, [string]>("SELECT path FROM projects WHERE id = ?")
         .get(projectId);
       if (project === null) return;
-      let rec = requireSync(db, projectId, iso(now()));
+      const rec = requireSync(db, projectId, iso(now()));
       if (!rec.enabled) return;
       const known = {
         github: accounts
@@ -230,70 +257,31 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       const agentId = primaryAgentId(db, projectId);
       if (!sameRepo(rec.repo, repo) || (agentId !== null && rec.agentId !== agentId)) {
         resetCursor(projectId, { repo, agentId });
-        rec = readSync(db, projectId)!;
       }
       if (agentId === null) {
         setSync(projectId, {
           statusKind: "no-agent",
           statusDetail: null,
-          nextAttemptAt: iso(now() + jitter(NO_AGENT_RECHECK_MS)),
+          nextAttemptAt: iso(now() + jitter(NO_AGENT_RECHECK_MS, random)),
         });
         return;
       }
       deleteOrphanLinks(db, projectId);
+      const pausedUntil = hostRatePause(db, repo.host, iso(now()));
+      if (pausedUntil !== null) {
+        setSync(projectId, deferredPatch(pausedUntil, random));
+        return;
+      }
       const lockKey = repoKeyOf(repo);
       if (inFlight.has(lockKey)) return;
       inFlight.add(lockKey);
-      try {
-        const cli = yield* cliFor();
-        const transport = chooseTransport({
-          forge: "github",
-          host: repo.host,
-          cwd: project.path,
-          cli,
-          stored: accounts.get("github"),
-          runner,
-          fetch: fetchFn,
-        });
-        if (transport === null) {
-          setSync(projectId, {
-            statusKind: "waiting-login",
-            statusDetail: `No GitHub login for ${repo.host}. Run \`gh auth login\` or connect GitHub in Settings → Git.`,
-            nextAttemptAt: iso(now() + jitter(LOGIN_RECHECK_MS)),
-          });
-          return;
-        }
-        const ctx: RunContext = {
-          db,
-          transport,
-          nowMs: now,
-          projectId,
-          agentId,
-          repo,
-          publish: (issue) => eventBus.publishSync({ kind: "agent.issue.upserted", issue }),
-          progress: () => publishStatus(projectId),
-        };
-        const exit = yield* Effect.exit(runSyncPass(ctx, rec, { forceFull: manual }));
-        if (Exit.isSuccess(exit)) {
-          afterSuccess(readSync(db, projectId) ?? rec, exit.value);
-        } else {
-          const failure = exit.cause.reasons
-            .map((reason) => (reason._tag === "Fail" ? reason.error : null))
-            .find((error) => error instanceof SyncFailure);
-          afterFailure(
-            readSync(db, projectId) ?? rec,
-            failure ??
-              new SyncFailure({
-                code: "server",
-                detail: "GitHub sync hit an unexpected error. It retries by itself.",
-                loginExpired: false,
-                retryAtMs: null,
-              }),
-          );
-        }
-      } finally {
-        inFlight.delete(lockKey);
-      }
+      yield* runPass(projectId, project.path, agentId, repo, manual).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            inFlight.delete(lockKey);
+          }),
+        ),
+      );
     });
 
     const requireProject = (projectId: ProjectId): Effect.Effect<SyncRecord, GithubSyncError> =>
@@ -358,7 +346,14 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       const due = listDueSync(db, iso(now()), maxConcurrent * 2);
       yield* Effect.forEach(
         due,
-        (rec) => syncProject(rec.projectId, false).pipe(Effect.catchCause(() => Effect.void)),
+        (rec) =>
+          syncProject(rec.projectId, false).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning(
+                `GitHub issue sync failed for project ${rec.projectId}: ${Cause.pretty(cause)}`,
+              ),
+            ),
+          ),
         { concurrency: maxConcurrent, discard: true },
       );
       return due.length;
@@ -371,7 +366,9 @@ export const makeGithubIssueSyncService = (options: GithubIssueSyncOptions = {})
       ).pipe(
         Effect.andThen(
           runDue().pipe(
-            Effect.catchCause(() => Effect.void),
+            Effect.catchCause((cause) =>
+              Effect.logWarning(`GitHub issue sync tick failed: ${Cause.pretty(cause)}`),
+            ),
             Effect.repeat(Schedule.spaced(tick)),
           ),
         ),

@@ -74,8 +74,46 @@ export const parseIssuePage = (
   return { issues, skipped };
 };
 
-export const hasNextPage = (headers: Readonly<Record<string, string>>): boolean =>
-  /<[^>]+>;\s*rel="next"/.test(headers.link ?? "");
+const NEXT_LINK = /<([^>]+)>;\s*rel="next"/;
+const MAX_CURSOR = 500;
+
+// GitHub refuses high `page` numbers on large repositories, so its `after` cursor must be carried.
+// Only these two parameters are taken from the header; host and path stay ours.
+export const nextPageQuery = (headers: Readonly<Record<string, string>>): string | null => {
+  const link = NEXT_LINK.exec(headers.link ?? "")?.[1];
+  if (link === undefined || !URL.canParse(link)) return null;
+  const params = new URL(link).searchParams;
+  const next = new URLSearchParams();
+  const page = params.get("page");
+  const after = params.get("after");
+  if (page !== null && /^\d{1,9}$/.test(page)) next.set("page", page);
+  if (after !== null && after.length <= MAX_CURSOR) next.set("after", after);
+  const query = next.toString();
+  return query.length > 0 ? query : null;
+};
+
+const WireRepo = Schema.Struct({
+  full_name: Schema.optionalKey(Schema.String),
+  open_issues_count: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+});
+
+const decodeWireRepo = Schema.decodeUnknownOption(WireRepo);
+
+export const parseRepo = (body: unknown) => {
+  const decoded = decodeWireRepo(body);
+  return {
+    slug: decoded._tag === "Some" ? (decoded.value.full_name?.toLowerCase() ?? null) : null,
+    openCount: decoded._tag === "Some" ? (decoded.value.open_issues_count ?? null) : null,
+  };
+};
+
+export const issueLocation = (
+  htmlUrl: string,
+): { readonly slug: string; readonly number: number } | null => {
+  if (!URL.canParse(htmlUrl)) return null;
+  const match = /^\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(new URL(htmlUrl).pathname.toLowerCase());
+  return match === null ? null : { slug: match[1]!, number: Number(match[2]) };
+};
 
 export type FailureCode =
   | "rate-limited"
@@ -121,6 +159,9 @@ export const lowRateLimit = (
   return null;
 };
 
+export const RATE_LIMIT_DETAIL =
+  "GitHub rate limit reached. Sync resumes by itself when the limit resets.";
+
 export const classifyFailure = (
   response: RawForgeResponse,
   slug: string,
@@ -144,7 +185,7 @@ export const classifyFailure = (
   ) {
     return {
       code: "rate-limited",
-      detail: "GitHub rate limit reached. Sync resumes by itself when the limit resets.",
+      detail: RATE_LIMIT_DETAIL,
       loginExpired: false,
       retryAtMs: retryAtMs ?? nowMs + 60_000,
     };
@@ -178,7 +219,7 @@ export const classifyFailure = (
       code: status === 0 ? "network" : "server",
       detail: `GitHub did not respond cleanly (${message}). Sync retries by itself.`,
       loginExpired: false,
-      retryAtMs: null,
+      retryAtMs,
     };
   }
   return {

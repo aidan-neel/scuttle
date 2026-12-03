@@ -133,8 +133,8 @@ describe("automatic GitHub issue import", () => {
     const failed = await syncNow(h, "p1");
     expect(failed.status.kind).toBe("error");
     expect(h.issues("a1")).toHaveLength(2);
-    expect(syncRows(h, "SELECT full_next_page, full_imported FROM github_issue_sync")[0]).toEqual({
-      full_next_page: 2,
+    expect(syncRows(h, "SELECT full_cursor, full_imported FROM github_issue_sync")[0]).toEqual({
+      full_cursor: "page=2&after=cursor1%3D%3D",
       full_imported: 2,
     });
 

@@ -7,7 +7,7 @@ export interface FakeIssue {
   body: string;
   labels: string[];
   state: "open" | "closed";
-  stateReason?: "completed" | "not_planned";
+  stateReason?: "completed" | "not_planned" | "duplicate";
   updatedAt: string;
   isPullRequest?: boolean;
   movedTo?: string;
@@ -43,6 +43,9 @@ export class FakeGithub {
   resetEpoch = 2_000_000_000;
   delayMs = 0;
   openIssuesCount: number | null = null;
+  maxOffsetPage = Number.POSITIVE_INFINITY;
+  renamedTo: string | null = null;
+  onRequest: ((path: string) => Promise<void>) | null = null;
 
   readonly transferred = new Map<number, string>();
 
@@ -71,12 +74,16 @@ export class FakeGithub {
     Object.assign(issue, patch, { updatedAt });
   }
 
+  get fullName(): string {
+    return this.renamedTo ?? `${this.owner}/${this.repo}`;
+  }
+
   get listCalls(): FakeRequest[] {
     return this.requests.filter((request) => /\/issues\?/.test(request.path));
   }
 
   private wire(issue: FakeIssue) {
-    const repoPath = issue.movedTo ?? `${this.owner}/${this.repo}`;
+    const repoPath = issue.movedTo ?? this.fullName;
     return {
       number: issue.number,
       node_id: issue.nodeId,
@@ -106,6 +113,7 @@ export class FakeGithub {
     const path = `${url.pathname}${url.search}`;
     this.requests.push({ method, path, ifNoneMatch: headers.get("If-None-Match") });
     if (this.delayMs > 0) await Bun.sleep(this.delayMs);
+    await this.onRequest?.(path);
     const scripted = this.scripted.find(
       (entry) => entry.match.test(path) && (entry.times ?? 1) > 0,
     );
@@ -119,7 +127,7 @@ export class FakeGithub {
     const base = `/repos/${this.owner}/${this.repo}`;
     if (url.pathname === base) {
       return Response.json(
-        { open_issues_count: this.openIssuesCount },
+        { open_issues_count: this.openIssuesCount, full_name: this.fullName },
         { headers: this.headers() },
       );
     }
@@ -145,6 +153,12 @@ export class FakeGithub {
     const direction = url.searchParams.get("direction") ?? "desc";
     const perPage = Math.min(Number(url.searchParams.get("per_page") ?? 30), this.pageSize);
     const page = Number(url.searchParams.get("page") ?? 1);
+    if (page > this.maxOffsetPage && !url.searchParams.has("after")) {
+      return Response.json(
+        { message: "Pagination with the page parameter is not supported for large datasets" },
+        { status: 422, headers: this.headers() },
+      );
+    }
     let rows = [...this.issues.values()].filter(
       (issue) =>
         !this.deleted.has(issue.number) &&
@@ -164,13 +178,16 @@ export class FakeGithub {
       return new Response(null, { status: 304, headers: this.headers({ etag }) });
     }
     const hasNext = page * perPage < rows.length;
+    const next = new URLSearchParams(url.searchParams);
+    next.set("page", String(page + 1));
+    next.set("after", `cursor${page}==`);
     return Response.json(
       slice.map((issue) => this.wire(issue)),
       {
         headers: this.headers({
           etag,
           ...(hasNext
-            ? { link: `<https://api.github.com${base}/issues?page=${page + 1}>; rel="next"` }
+            ? { link: `<https://api.github.com/repositories/1/issues?${next}>; rel="next"` }
             : {}),
         }),
       },

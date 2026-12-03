@@ -31,7 +31,11 @@ export const GITHUB_LINK_COLUMNS = `
 export const GITHUB_LINK_JOIN = "LEFT JOIN github_issue_links gl ON gl.issue_id = i.id";
 
 const REMOTE_STATES = { open: "open", closed: "closed" } as const;
-const CLOSE_REASONS = { completed: "completed", not_planned: "not_planned" } as const;
+const CLOSE_REASONS = {
+  completed: "completed",
+  not_planned: "not_planned",
+  duplicate: "duplicate",
+} as const;
 const GONE_REASONS = {
   deleted: "deleted",
   transferred: "transferred",

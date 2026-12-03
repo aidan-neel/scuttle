@@ -18,7 +18,7 @@ export interface SyncRecord {
   readonly agentId: string | null;
   readonly fullDone: boolean;
   readonly fullStartedAt: string | null;
-  readonly fullNextPage: number;
+  readonly fullCursor: string | null;
   readonly fullImported: number;
   readonly openEstimate: number | null;
   readonly lastFullAt: string | null;
@@ -29,6 +29,7 @@ export interface SyncRecord {
   readonly statusCode: string | null;
   readonly lastSyncedAt: string | null;
   readonly nextAttemptAt: string | null;
+  readonly ratePauseUntil: string | null;
   readonly consecutiveFailures: number;
 }
 
@@ -41,7 +42,7 @@ interface SyncRow {
   readonly agent_id: string | null;
   readonly full_done: number;
   readonly full_started_at: string | null;
-  readonly full_next_page: number;
+  readonly full_cursor: string | null;
   readonly full_imported: number;
   readonly open_estimate: number | null;
   readonly last_full_at: string | null;
@@ -52,6 +53,7 @@ interface SyncRow {
   readonly status_code: string | null;
   readonly last_synced_at: string | null;
   readonly next_attempt_at: string | null;
+  readonly rate_pause_until: string | null;
   readonly consecutive_failures: number;
 }
 
@@ -79,7 +81,7 @@ const toRecord = (row: SyncRow): SyncRecord => ({
   agentId: row.agent_id,
   fullDone: row.full_done === 1,
   fullStartedAt: row.full_started_at,
-  fullNextPage: row.full_next_page,
+  fullCursor: row.full_cursor,
   fullImported: row.full_imported,
   openEstimate: row.open_estimate,
   lastFullAt: row.last_full_at,
@@ -90,6 +92,7 @@ const toRecord = (row: SyncRow): SyncRecord => ({
   statusCode: row.status_code,
   lastSyncedAt: row.last_synced_at,
   nextAttemptAt: row.next_attempt_at,
+  ratePauseUntil: row.rate_pause_until,
   consecutiveFailures: row.consecutive_failures,
 });
 
@@ -131,7 +134,7 @@ const COLUMNS: Readonly<Record<keyof Omit<SyncRecord, "projectId" | "repo">, str
   agentId: "agent_id",
   fullDone: "full_done",
   fullStartedAt: "full_started_at",
-  fullNextPage: "full_next_page",
+  fullCursor: "full_cursor",
   fullImported: "full_imported",
   openEstimate: "open_estimate",
   lastFullAt: "last_full_at",
@@ -142,6 +145,7 @@ const COLUMNS: Readonly<Record<keyof Omit<SyncRecord, "projectId" | "repo">, str
   statusCode: "status_code",
   lastSyncedAt: "last_synced_at",
   nextAttemptAt: "next_attempt_at",
+  ratePauseUntil: "rate_pause_until",
   consecutiveFailures: "consecutive_failures",
 };
 
@@ -167,6 +171,13 @@ export const patchSync = (db: Database, projectId: string, patch: SyncPatch, now
     projectId,
   );
 };
+
+export const hostRatePause = (db: Database, host: string, now: string): string | null =>
+  db
+    .query<{ readonly until: string | null }, [string, string]>(
+      "SELECT MAX(rate_pause_until) AS until FROM github_issue_sync WHERE host = ? AND rate_pause_until > ?",
+    )
+    .get(host, now)?.until ?? null;
 
 export const primaryAgentId = (db: Database, projectId: string): string | null =>
   db

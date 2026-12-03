@@ -7,12 +7,14 @@ import type { ForgeTransport } from "../gitForge/pullRequests.ts";
 import { applyRemoteIssue, type ApplyContext, markLinkGone } from "./applyIssue.ts";
 import {
   classifyFailure,
-  hasNextPage,
+  issueLocation,
   lowRateLimit,
+  nextPageQuery,
   parseIssuePage,
   parseRemoteIssue,
+  parseRepo,
 } from "./githubApi.ts";
-import { listUnseenOpenLinks, type RepoKey } from "./linkStore.ts";
+import { type LinkRecord, listUnseenOpenLinks, type RepoKey } from "./linkStore.ts";
 import { patchSync, type SyncRecord } from "./syncStore.ts";
 
 export class SyncFailure extends Schema.TaggedError<SyncFailure>()("SyncFailure", {
@@ -49,11 +51,11 @@ export interface RunContext {
   readonly repo: RepoKey;
   readonly publish: (issue: AgentIssue) => void;
   readonly progress: () => void;
+  readonly shouldContinue: () => boolean;
 }
 
 export interface RunResult {
-  readonly more: boolean;
-  readonly changed: boolean;
+  readonly complete: boolean;
   readonly pauseUntilMs: number | null;
 }
 
@@ -103,16 +105,25 @@ const invalid = (what: string) =>
     retryAtMs: null,
   });
 
+const repoFacts = (ctx: RunContext) =>
+  request(ctx, basePath(ctx.repo)).pipe(Effect.map((raw) => parseRepo(raw.body)));
+
 const estimateOpen = (ctx: RunContext) =>
-  request(ctx, basePath(ctx.repo)).pipe(
-    Effect.map((raw) => {
-      const count =
-        typeof raw.body === "object" && raw.body !== null && "open_issues_count" in raw.body
-          ? raw.body.open_issues_count
-          : null;
-      return typeof count === "number" ? count : null;
-    }),
-    Effect.catch(() => Effect.succeed(null)),
+  repoFacts(ctx).pipe(
+    Effect.map((facts) => facts.openCount),
+    Effect.catch((failure) =>
+      failure.code === "rate-limited" ? Effect.fail(failure) : Effect.succeed(null),
+    ),
+  );
+
+const fetchSingle = (ctx: RunContext, link: LinkRecord) =>
+  request(ctx, `${basePath(ctx.repo)}/issues/${link.number}`).pipe(
+    Effect.map((raw) => ({ kind: "found" as const, raw })),
+    Effect.catch((failure) =>
+      failure.code === "not-found" || failure.code === "issues-disabled"
+        ? Effect.succeed({ kind: "missing" as const })
+        : Effect.fail(failure),
+    ),
   );
 
 const verifyUnseen = (ctx: RunContext, passStartedAt: string) =>
@@ -124,52 +135,54 @@ const verifyUnseen = (ctx: RunContext, passStartedAt: string) =>
       passStartedAt,
       MAX_VERIFY_PER_RUN,
     );
-    let changed = false;
+    let currentSlug: string | null = null;
     for (const link of unseen) {
+      if (!ctx.shouldContinue()) return;
+      const result = yield* fetchSingle(ctx, link);
       const nowIso = iso(ctx.nowMs());
-      const exit = yield* request(ctx, `${basePath(ctx.repo)}/issues/${link.number}`).pipe(
-        Effect.map((raw) => ({ kind: "found" as const, raw })),
-        Effect.catch((failure) =>
-          failure.code === "not-found" || failure.code === "issues-disabled"
-            ? Effect.succeed({ kind: "missing" as const })
-            : Effect.fail(failure),
-        ),
-      );
-      if (exit.kind === "missing") {
+      if (result.kind === "missing") {
         markLinkGone(applyContext(ctx, nowIso), link, "deleted");
-        changed = true;
         continue;
       }
-      const remote = parseRemoteIssue(exit.raw.body);
+      const remote = parseRemoteIssue(result.raw.body);
       if (remote === null) return yield* invalid("issue");
-      const expected = `/${ctx.repo.owner}/${ctx.repo.repo}/issues/${link.number}`.toLowerCase();
-      const actual = (() => {
-        try {
-          return new URL(remote.htmlUrl).pathname.toLowerCase();
-        } catch {
-          return expected;
-        }
-      })();
-      if (actual !== expected) {
+      const location = issueLocation(remote.htmlUrl);
+      if (location !== null && location.slug !== slugOf(ctx.repo)) {
+        // A renamed repository redirects too, so compare with the name GitHub uses for it now.
+        currentSlug ??= (yield* repoFacts(ctx)).slug ?? slugOf(ctx.repo);
+      }
+      const moved =
+        location !== null &&
+        (location.number !== link.number ||
+          (location.slug !== slugOf(ctx.repo) && location.slug !== currentSlug));
+      if (moved) {
         markLinkGone(applyContext(ctx, nowIso), link, "transferred");
-        changed = true;
         continue;
       }
-      const outcome = applyRemoteIssue(applyContext(ctx, nowIso), remote, { allowImport: false });
-      if (outcome === "updated") changed = true;
+      applyRemoteIssue(applyContext(ctx, nowIso), remote, { allowImport: false });
     }
-    return changed;
+  });
+
+const issuePage = (ctx: RunContext, query: string) =>
+  Effect.gen(function* () {
+    const raw = yield* request(ctx, `${basePath(ctx.repo)}/issues?${query}`);
+    const parsed = parseIssuePage(raw.body);
+    if (parsed === null) return yield* invalid("issues");
+    return {
+      issues: parsed.issues,
+      next: nextPageQuery(raw.headers),
+      pauseUntilMs: lowRateLimit(raw.headers, ctx.nowMs()),
+    };
   });
 
 const fullPass = (ctx: RunContext, rec: SyncRecord) =>
   Effect.gen(function* () {
     let startedAt = rec.fullStartedAt;
-    let page = rec.fullNextPage;
+    let cursor = rec.fullCursor ?? "page=1";
     let imported = rec.fullImported;
-    let changed = false;
     if (startedAt === null) {
       startedAt = iso(ctx.nowMs());
-      page = 1;
+      cursor = "page=1";
       imported = 0;
       const estimate = rec.fullDone ? rec.openEstimate : yield* estimateOpen(ctx);
       patchSync(
@@ -177,7 +190,7 @@ const fullPass = (ctx: RunContext, rec: SyncRecord) =>
         ctx.projectId,
         {
           fullStartedAt: startedAt,
-          fullNextPage: 1,
+          fullCursor: null,
           fullImported: 0,
           openEstimate: estimate,
           statusKind: rec.fullDone ? rec.statusKind : "importing",
@@ -186,34 +199,31 @@ const fullPass = (ctx: RunContext, rec: SyncRecord) =>
       );
       ctx.progress();
     }
-    const path = basePath(ctx.repo);
     let done = false;
     let pauseUntilMs: number | null = null;
     for (
       let fetched = 0;
-      fetched < MAX_PAGES_PER_RUN && !done && pauseUntilMs === null;
+      fetched < MAX_PAGES_PER_RUN && !done && pauseUntilMs === null && ctx.shouldContinue();
       fetched += 1
     ) {
-      const raw = yield* request(
+      const page: Effect.Success<ReturnType<typeof issuePage>> = yield* issuePage(
         ctx,
-        `${path}/issues?state=open&sort=created&direction=asc&per_page=${PAGE_SIZE}&page=${page}`,
+        `state=open&sort=created&direction=asc&per_page=${PAGE_SIZE}&${cursor}`,
       );
-      const parsed = parseIssuePage(raw.body);
-      if (parsed === null) return yield* invalid("issues");
       const nowIso = iso(ctx.nowMs());
-      for (const remote of parsed.issues) {
+      for (const remote of page.issues) {
         const outcome = applyRemoteIssue(applyContext(ctx, nowIso), remote, { allowImport: true });
         if (outcome === "imported") imported += 1;
-        if (outcome === "imported" || outcome === "updated") changed = true;
       }
-      done = !hasNextPage(raw.headers);
-      page += 1;
-      pauseUntilMs = lowRateLimit(raw.headers, ctx.nowMs());
-      patchSync(ctx.db, ctx.projectId, { fullNextPage: page, fullImported: imported }, nowIso);
+      done = page.next === null;
+      cursor = page.next ?? cursor;
+      pauseUntilMs = page.pauseUntilMs;
+      patchSync(ctx.db, ctx.projectId, { fullCursor: cursor, fullImported: imported }, nowIso);
       ctx.progress();
     }
-    if (!done) return { more: pauseUntilMs === null, changed, pauseUntilMs } satisfies RunResult;
-    if (yield* verifyUnseen(ctx, startedAt)) changed = true;
+    if (done) yield* verifyUnseen(ctx, startedAt);
+    if (!done || !ctx.shouldContinue())
+      return { complete: false, pauseUntilMs } satisfies RunResult;
     const finishedAt = iso(ctx.nowMs());
     patchSync(
       ctx.db,
@@ -221,70 +231,65 @@ const fullPass = (ctx: RunContext, rec: SyncRecord) =>
       {
         fullDone: true,
         fullStartedAt: null,
-        fullNextPage: 1,
+        fullCursor: null,
         lastFullAt: finishedAt,
         since: startedAt,
         probeEtag: null,
       },
       finishedAt,
     );
-    return { more: false, changed, pauseUntilMs } satisfies RunResult;
+    return { complete: true, pauseUntilMs } satisfies RunResult;
   });
 
 const incremental = (ctx: RunContext, rec: SyncRecord) =>
   Effect.gen(function* () {
-    const path = basePath(ctx.repo);
     const runStart = ctx.nowMs();
     const sinceMs = rec.since === null ? 0 : Date.parse(rec.since) - OVERLAP_MS;
     const probe = yield* request(
       ctx,
-      `${path}/issues?state=all&sort=updated&direction=desc&per_page=1`,
+      `${basePath(ctx.repo)}/issues?state=all&sort=updated&direction=desc&per_page=1`,
       rec.probeEtag ?? undefined,
     );
     const etag = probe.headers.etag ?? null;
-    if (probe.status === 304)
-      return { more: false, changed: false, pauseUntilMs: null } satisfies RunResult;
+    if (probe.status === 304) return { complete: true, pauseUntilMs: null } satisfies RunResult;
     const newest = Array.isArray(probe.body) ? parseIssuePage(probe.body)?.issues[0] : undefined;
     if (newest === undefined || Date.parse(newest.updatedAt) <= sinceMs) {
       patchSync(ctx.db, ctx.projectId, { probeEtag: etag }, iso(runStart));
       return {
-        more: false,
-        changed: false,
+        complete: true,
         pauseUntilMs: lowRateLimit(probe.headers, runStart),
       } satisfies RunResult;
     }
-    let changed = false;
-    let page = 1;
+    const since = encodeURIComponent(iso(Math.max(0, sinceMs)));
+    let cursor = "page=1";
     let done = false;
     let pauseUntilMs: number | null = null;
     let progressedTo = rec.since;
     for (
       let fetched = 0;
-      fetched < MAX_PAGES_PER_RUN && !done && pauseUntilMs === null;
+      fetched < MAX_PAGES_PER_RUN && !done && pauseUntilMs === null && ctx.shouldContinue();
       fetched += 1
     ) {
-      const raw = yield* request(
+      const page: Effect.Success<ReturnType<typeof issuePage>> = yield* issuePage(
         ctx,
-        `${path}/issues?state=all&since=${encodeURIComponent(iso(Math.max(0, sinceMs)))}&sort=updated&direction=asc&per_page=${PAGE_SIZE}&page=${page}`,
+        `state=all&since=${since}&sort=updated&direction=asc&per_page=${PAGE_SIZE}&${cursor}`,
       );
-      const parsed = parseIssuePage(raw.body);
-      if (parsed === null) return yield* invalid("issues");
       const nowIso = iso(ctx.nowMs());
-      for (const remote of parsed.issues) {
-        const outcome = applyRemoteIssue(applyContext(ctx, nowIso), remote, { allowImport: true });
-        if (outcome === "imported" || outcome === "updated") changed = true;
+      for (const remote of page.issues) {
+        applyRemoteIssue(applyContext(ctx, nowIso), remote, { allowImport: true });
         progressedTo = remote.updatedAt;
       }
-      done = !hasNextPage(raw.headers);
-      page += 1;
-      pauseUntilMs = lowRateLimit(raw.headers, ctx.nowMs());
+      done = page.next === null;
+      cursor = page.next ?? cursor;
+      pauseUntilMs = page.pauseUntilMs;
     }
-    if (done) {
-      patchSync(ctx.db, ctx.projectId, { since: iso(runStart), probeEtag: etag }, iso(runStart));
-    } else {
-      patchSync(ctx.db, ctx.projectId, { since: progressedTo }, iso(runStart));
-    }
-    return { more: !done && pauseUntilMs === null, changed, pauseUntilMs } satisfies RunResult;
+    patchSync(
+      ctx.db,
+      ctx.projectId,
+      done ? { since: iso(runStart), probeEtag: etag } : { since: progressedTo },
+      iso(runStart),
+    );
+    return { complete: done, pauseUntilMs } satisfies RunResult;
   });
 
 export const runSyncPass = (

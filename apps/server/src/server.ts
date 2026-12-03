@@ -347,6 +347,7 @@ export const startScuttleServer = async (
         if (
           upperMethod === "POST" &&
           (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(url.pathname) ||
+            /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(url.pathname) ||
             url.pathname === "/api/speech/models/download" ||
             url.pathname === "/api/speech/transcribe")
         ) {

@@ -28,7 +28,7 @@ export const GithubIssueLink = Schema.Struct({
   number: Schema.Number,
   nodeId: Schema.optionalKey(Schema.String),
   remoteState: Schema.Literals(["open", "closed"]),
-  closeReason: Schema.optionalKey(Schema.Literals(["completed", "not_planned"])),
+  closeReason: Schema.optionalKey(Schema.Literals(["completed", "not_planned", "duplicate"])),
   lastSyncedAt: Schema.String,
   gone: Schema.optionalKey(Schema.Struct({ at: Schema.String, reason: GithubIssueGoneReason })),
   remote: Schema.optionalKey(GithubIssueRemoteVersion),

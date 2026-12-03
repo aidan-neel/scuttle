@@ -109,7 +109,7 @@ export const ensureGithubSyncSchemas = (db: Database): void => {
         agent_id TEXT,
         full_done INTEGER NOT NULL DEFAULT 0,
         full_started_at TEXT,
-        full_next_page INTEGER NOT NULL DEFAULT 1,
+        full_cursor TEXT,
         full_imported INTEGER NOT NULL DEFAULT 0,
         open_estimate INTEGER,
         last_full_at TEXT,
@@ -120,6 +120,7 @@ export const ensureGithubSyncSchemas = (db: Database): void => {
         status_code TEXT,
         last_synced_at TEXT,
         next_attempt_at TEXT,
+        rate_pause_until TEXT,
         consecutive_failures INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
       );
