@@ -291,7 +291,7 @@ function ThreadView({
             />
             <VoiceNoticeStack>
               <QueuedTurnsTray {...queue.tray} />
-              <CrewApprovalsPanel threadId={thread.id} />
+              <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
               <QuestionPromptPanel
                 approval={pendingQuestion}
                 returnFocusId={`composer-${thread.id}`}
