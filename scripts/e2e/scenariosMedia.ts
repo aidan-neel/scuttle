@@ -3,7 +3,13 @@ import * as NodePath from "node:path";
 import { createThread, turnsOf, waitForIdle } from "./fixtures.ts";
 import { asRecord, records, type JsonRecord } from "./json.ts";
 import { encodePng, type Rgb } from "./png.ts";
-import { bodyIncludes, openThread, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import {
+  bodyIncludes,
+  openThread,
+  type Scenario,
+  type ScenarioContext,
+  succeeds,
+} from "./scenarioKit.ts";
 
 const LIGHTBOX = "[data-image-lightbox]";
 const COUNTER = "[data-image-counter]";
@@ -43,10 +49,12 @@ const probeTurn = async (ctx: ScenarioContext, index: number) => {
 const counterText = (ctx: ScenarioContext) => ctx.page.text(COUNTER);
 
 const waitForCounter = async (ctx: ScenarioContext, label: string, text: string) => {
-  const reached = await ctx.page
-    .waitFor(`document.querySelector(${JSON.stringify(COUNTER)})?.textContent === "${text}"`, 4_000)
-    .then(() => true)
-    .catch(() => false);
+  const reached = await succeeds(
+    ctx.page.waitFor(
+      `document.querySelector(${JSON.stringify(COUNTER)})?.textContent === "${text}"`,
+      4_000,
+    ),
+  );
   ctx.check(label, reached, await counterText(ctx));
 };
 

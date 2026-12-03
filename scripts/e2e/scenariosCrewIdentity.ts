@@ -1,6 +1,6 @@
 import { waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
-import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 import { type CrewSeed, settleCrew, startCaptainCrew } from "./scenariosCrew.ts";
 
 const NAME = "Captain Identity";
@@ -45,10 +45,9 @@ const crewIdentity: Scenario = {
     await Bun.sleep(300);
     await ctx.shot("captain-cost-pending");
     await page.click(`${menu} [role="menuitem"]`);
-    const breakdown = await page
-      .waitForSelector('[aria-label="Agent cost breakdown"]', 5_000)
-      .then(() => true)
-      .catch(() => false);
+    const breakdown = await succeeds(
+      page.waitForSelector('[aria-label="Agent cost breakdown"]', 5_000),
+    );
     check("Choosing Cost opens the cost breakdown", breakdown);
     await Bun.sleep(400);
     await ctx.shot("captain-cost-breakdown");
@@ -90,10 +89,9 @@ const crewIdentity: Scenario = {
     await waitForIdle(h, seed.primaryThreadId);
 
     await page.goto(ctx.url(`/threads/${seed.primaryThreadId}`));
-    const redirected = await page
-      .waitFor(`location.pathname === ${js(`/agents/${seed.agentId}`)}`, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const redirected = await succeeds(
+      page.waitFor(`location.pathname === ${js(`/agents/${seed.agentId}`)}`, 10_000),
+    );
     check("An agent's primary thread opens on its agent page", redirected);
     await Bun.sleep(1_200);
     const captain = asRecord(

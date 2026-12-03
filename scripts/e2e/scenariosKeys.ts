@@ -7,6 +7,7 @@ import {
   js,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import { delegateFromCaptain, settleCrew, startCaptain } from "./scenariosCrew.ts";
@@ -155,13 +156,12 @@ const bareKeys: Scenario = {
 
     const link = `article[data-turn-id] a[href=${js(`/threads/${running.childThreadId}`)}]`;
     await page.hover(link);
-    const card = await page
-      .waitFor(
+    const card = await succeeds(
+      page.waitFor(
         `[...document.querySelectorAll("[data-open]")].some((el) => String(el.className).includes("bg-menu") && el.textContent.includes("Running"))`,
         4_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Hovering a bare key opens its card", card);
     await ctx.shot("hover");
     await page.moveAway();
@@ -169,20 +169,18 @@ const bareKeys: Scenario = {
     await typeInComposer(page, `Check ${key} and ${issue}, not \`${done.key}\``);
     await page.press("Enter");
     const bubbleLinks = `[...(${LAST_REPLY}?.querySelectorAll("[data-user-bubble] a") ?? [])].map((a) => a.textContent.trim())`;
-    const typed = await page
-      .waitFor(`${bubbleLinks}.join() === ${js([key, issue].join())}`, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const typed = await succeeds(
+      page.waitFor(`${bubbleLinks}.join() === ${js([key, issue].join())}`, 10_000),
+    );
     check("A typed message links its keys, but not in code", typed, await page.eval(bubbleLinks));
     await waitForIdle(h, captain.primaryThreadId);
     await Bun.sleep(400);
     await ctx.shot("typed");
 
     await page.click(`[data-user-bubble] a[href=${js(`/threads/${running.childThreadId}`)}]`);
-    const opened = await page
-      .waitFor(`location.pathname === ${js(`/threads/${running.childThreadId}`)}`, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const opened = await succeeds(
+      page.waitFor(`location.pathname === ${js(`/threads/${running.childThreadId}`)}`, 10_000),
+    );
     check("Clicking a bare key opens the worker", opened);
 
     for (const seed of [running, later]) {

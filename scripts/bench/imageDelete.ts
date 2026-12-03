@@ -149,7 +149,7 @@ const round = async (server: Server, index: number) => {
   NodeFS.mkdirSync(path);
   Bun.spawnSync(["git", "init", "-q", path]);
   const project = await request(server, "POST", "/api/projects", 201, { path, name: `p${index}` });
-  const agents = [];
+  const agents: Array<{ readonly id: string }> = [];
   for (let i = 0; i < 5; i++) {
     const body = { projectId: project.id, name: `agent ${i}` };
     agents.push(await request(server, "POST", "/api/agents", 201, body));

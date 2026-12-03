@@ -1,6 +1,13 @@
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString } from "./json.ts";
-import { FIXTURE_PR_URL, js, POPUP_OPEN, type Scenario, stubPrRead } from "./scenarioKit.ts";
+import {
+  FIXTURE_PR_URL,
+  js,
+  POPUP_OPEN,
+  type Scenario,
+  stubPrRead,
+  succeeds,
+} from "./scenarioKit.ts";
 
 const DRAWER = "[data-issue-sheet]";
 const DESCRIPTION_EDITOR = 'textarea[placeholder^="Write a description"]';
@@ -59,10 +66,7 @@ const drawerLinks: Scenario = {
     ] as const) {
       if (!(await page.exists(selector))) continue;
       await page.hover(selector);
-      const open = await page
-        .waitFor(POPUP_OPEN, 3_000)
-        .then(() => true)
-        .catch(() => false);
+      const open = await succeeds(page.waitFor(POPUP_OPEN, 3_000));
       check(`Hovering the drawer ${label} link opens a HoverCard`, open);
       if (label === "PR") await ctx.shot("drawer-comment-links");
       await page.moveAway();
@@ -78,13 +82,12 @@ const drawerLinks: Scenario = {
 
     if (!(await page.exists(issueLink))) return;
     await page.click(issueLink);
-    const switched = await page
-      .waitFor(
+    const switched = await succeeds(
+      page.waitFor(
         `new URLSearchParams(location.search).get("issue") === "QA-21" && (document.querySelector("[data-issue-sheet]")?.textContent ?? "").includes("Drawer link target")`,
         5_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Clicking a comment issue link switches the drawer", switched);
   },
 };

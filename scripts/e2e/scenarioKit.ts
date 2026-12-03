@@ -165,6 +165,12 @@ export const TAB = `${TABLIST} [role="tab"]`;
 
 export const js = (value: unknown) => JSON.stringify(value);
 
+export const succeeds = (promise: Promise<unknown>): Promise<boolean> =>
+  promise.then(
+    () => true,
+    () => false,
+  );
+
 /** A prompt directive that makes the fake agent call a Scuttle MCP tool. */
 export const mcpDirective = (tool: string, args: JsonRecord): string =>
   `[mcp:${tool}|${Buffer.from(JSON.stringify(args)).toString("base64")}]`;

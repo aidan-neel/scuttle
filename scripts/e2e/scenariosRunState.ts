@@ -17,6 +17,7 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import { CARD, STOP } from "./panelLayoutKit.ts";
@@ -172,10 +173,9 @@ const threadErrorNotice: Scenario = {
     try {
       await h.apiOk("PATCH", provider, { enabled: false });
       await waitForThread(h, id, (detail) => threadStatus(detail) === "error");
-      const shown = await page
-        .waitFor(`${notices}.includes(${js(DISABLED_TEXT)})`, 8_000)
-        .then(() => true)
-        .catch(() => false);
+      const shown = await succeeds(
+        page.waitFor(`${notices}.includes(${js(DISABLED_TEXT)})`, 8_000),
+      );
       check("The provider error shows in the notice slot", shown, await page.eval(notices));
       check(
         "The queued message stays in the tray",
@@ -212,10 +212,7 @@ const threadErrorNotice: Scenario = {
     await openThread(ctx, id);
     await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: "Recover" });
     await waitForIdle(h, id);
-    const cleared = await page
-      .waitFor(`${notices}.length === 0`, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const cleared = await succeeds(page.waitFor(`${notices}.length === 0`, 8_000));
     check("The notice clears when the thread leaves the error state", cleared);
 
     const failed = await createThread(h, fx, "Fails [fail]");

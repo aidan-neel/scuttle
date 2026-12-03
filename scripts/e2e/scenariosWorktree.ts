@@ -23,6 +23,7 @@ import {
   openLocation,
   openThread,
   type Scenario,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import { WORKTREE_SETTINGS_SCENARIOS } from "./scenariosWorktreeSettings.ts";
@@ -85,10 +86,7 @@ const newThreadCheckout: Scenario = {
 
     await choose(page, CHECKOUT, "Existing worktree");
     const worktreePicker = '[aria-label^="Worktree:"]';
-    const listed = await page
-      .waitForSelector(worktreePicker, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const listed = await succeeds(page.waitForSelector(worktreePicker, 8_000));
     check("Existing worktree mode shows a worktree picker", listed);
     if (listed) {
       await page.click(worktreePicker);
@@ -127,13 +125,12 @@ const newThreadCheckout: Scenario = {
       { worktreePath, cwd: thread.cwd },
     );
     await page.waitForSelector(COMPOSER, 15_000);
-    const chip = await page
-      .waitFor(
+    const chip = await succeeds(
+      page.waitFor(
         `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label")?.startsWith("Location: Worktree")`,
         8_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("Thread location chip shows Worktree", chip, await ariaLabel(page, LOCATION));
     await ctx.shot("new-worktree-thread");
   },
@@ -198,13 +195,12 @@ const worktreeLocationPopover: Scenario = {
         handoffPath,
       );
       await page.waitForGone(LOCATION_POPUP, 5_000).catch(() => undefined);
-      const chip = await page
-        .waitFor(
+      const chip = await succeeds(
+        page.waitFor(
           `document.querySelector(${js(LOCATION)})?.getAttribute("aria-label") === "Location: Worktree · e2e/handoff-17"`,
           8_000,
-        )
-        .then(() => true)
-        .catch(() => false);
+        ),
+      );
       check("Location chip shows the new worktree branch", chip, await ariaLabel(page, LOCATION));
       await ctx.shot("location-worktree");
 
@@ -273,13 +269,12 @@ const worktreeLocationPopover: Scenario = {
           3_000,
         );
         await page.click(remove);
-        const gone = await page
-          .waitFor(
+        const gone = await succeeds(
+          page.waitFor(
             `!(document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-clean-17"))`,
             10_000,
-          )
-          .then(() => true)
-          .catch(() => false);
+          ),
+        );
         check("Confirmed remove deletes the clean worktree", gone && !NodeFS.existsSync(clean), {
           gone,
           exists: NodeFS.existsSync(clean),

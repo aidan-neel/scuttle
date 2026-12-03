@@ -5,6 +5,7 @@ import {
   js,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import {
@@ -100,13 +101,12 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   await waitForThread(h, captainThreadId, (detail) =>
     turnsOf(detail).some((turn) => turn.origin === "bounce" && turn.status === "running"),
   );
-  const asking = await page
-    .waitFor(
+  const asking = await succeeds(
+    page.waitFor(
       `document.querySelector(${js(WAITING_LINE)})?.textContent.includes(${js(`${asker.key} is waiting for an answer`)})`,
       4_000,
-    )
-    .then(() => true)
-    .catch(() => false);
+    ),
+  );
   check("The line says who is waiting for an answer while the agent answers", asking);
   await Bun.sleep(1_500);
   check(
@@ -190,10 +190,9 @@ const oneLineAcrossTurns: Scenario = {
     await typeInComposer(page, "How is it going? [slow:5]");
     await page.press("Enter");
     await waitForRunning(h, captain.primaryThreadId);
-    const hidden = await page
-      .waitFor(`!document.querySelector(${js(WAITING_LINE)})`, 4_000)
-      .then(() => true)
-      .catch(() => false);
+    const hidden = await succeeds(
+      page.waitFor(`!document.querySelector(${js(WAITING_LINE)})`, 4_000),
+    );
     check("The line hides during the agent's own turn", hidden);
     const during = await readConversation(ctx);
     check(`Nothing says "Waiting on" during the turn`, during.waitingOnCount === 0, during);
@@ -223,10 +222,9 @@ const oneLineAcrossTurns: Scenario = {
     for (const seed of rest) {
       await h.apiOk("POST", `/api/delegations/${seed.delegationId}/cancel`);
     }
-    const gone = await page
-      .waitFor(`!document.querySelector(${js(WAITING_LINE)})`, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const gone = await succeeds(
+      page.waitFor(`!document.querySelector(${js(WAITING_LINE)})`, 10_000),
+    );
     check("The line goes away once no worker runs", gone);
     await waitForIdle(h, captain.primaryThreadId);
   },

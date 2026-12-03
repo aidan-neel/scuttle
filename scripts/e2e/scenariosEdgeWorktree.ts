@@ -18,6 +18,7 @@ import {
   openLocation,
   openThread,
   type Scenario,
+  succeeds,
 } from "./scenarioKit.ts";
 
 const SETUP_NOTICE = "[data-worktree-setup-notice]";
@@ -151,10 +152,7 @@ const failingSetupScript: Scenario = {
       await openThread(ctx, id);
       await openLocation(page);
       await moveToNewWorktree(page, "e2e/setup-ui-28");
-      const shown = await page
-        .waitForSelector(SETUP_NOTICE, 15_000)
-        .then(() => true)
-        .catch(() => false);
+      const shown = await succeeds(page.waitForSelector(SETUP_NOTICE, 15_000));
       const notice = shown ? ((await page.text(SETUP_NOTICE)) ?? "") : "";
       check(
         "UI shows a setup-script warning with the exit code and output excerpt",
@@ -173,10 +171,7 @@ const failingSetupScript: Scenario = {
       await ctx.shot("setup-warning");
       const dismiss = `${SETUP_NOTICE} [aria-label="Dismiss setup warning"]`;
       if (await page.exists(dismiss)) await page.click(dismiss);
-      const dismissed = await page
-        .waitForGone(SETUP_NOTICE, 5_000)
-        .then(() => true)
-        .catch(() => false);
+      const dismissed = await succeeds(page.waitForGone(SETUP_NOTICE, 5_000));
       check("Setup warning can be dismissed", dismissed);
     } finally {
       await h.apiOk("PATCH", `/api/projects/${fx.projectId}`, { worktreeSetupScript: null });

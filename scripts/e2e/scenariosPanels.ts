@@ -16,6 +16,7 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
 } from "./scenarioKit.ts";
 import { CLOSE, door, STOP, TOGGLE } from "./panelLayoutKit.ts";
 
@@ -37,10 +38,7 @@ const OPEN_PANEL = `(() => {
 })()`;
 
 const expectPanel = async (ctx: ScenarioContext, label: string, panel: Panel) => {
-  const reached = await ctx.page
-    .waitFor(`${OPEN_PANEL} === ${js(panel)}`, 4_000)
-    .then(() => true)
-    .catch(() => false);
+  const reached = await succeeds(ctx.page.waitFor(`${OPEN_PANEL} === ${js(panel)}`, 4_000));
   ctx.check(label, reached, reached ? undefined : await ctx.page.eval(OPEN_PANEL));
   await Bun.sleep(450);
 };
@@ -150,10 +148,9 @@ const doors: Scenario = {
     await page.type("test: commit from the door");
     const commit = await page.pick("button", { text: "Commit 1" });
     if (commit !== null) await page.click(commit);
-    const committed = await page
-      .waitFor(`document.querySelector(${js(door("Changes, "))}) === null`, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const committed = await succeeds(
+      page.waitFor(`document.querySelector(${js(door("Changes, "))}) === null`, 8_000),
+    );
     check("Committing in the panel clears the door's count", committed);
     await ctx.shot("committed");
   },
@@ -277,10 +274,9 @@ const noRepoDoors: Scenario = {
     await openThread(ctx, id);
     const disabled = (name: string) =>
       `document.querySelector(${js(door(name))})?.getAttribute("aria-disabled") === "true"`;
-    const both = await page
-      .waitFor(`${disabled("Changes")} && ${disabled("Pull request")}`, 8_000)
-      .then(() => true)
-      .catch(() => false);
+    const both = await succeeds(
+      page.waitFor(`${disabled("Changes")} && ${disabled("Pull request")}`, 8_000),
+    );
     check("Changes and Pull request are disabled", both);
     await page.press("d");
     await page.click(door("Changes"));

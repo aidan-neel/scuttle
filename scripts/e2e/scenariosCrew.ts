@@ -1,6 +1,6 @@
 import { createAgent, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString, isRecord, type JsonRecord, records } from "./json.ts";
-import { js, type Scenario, type ScenarioContext, within } from "./scenarioKit.ts";
+import { js, type Scenario, type ScenarioContext, succeeds, within } from "./scenarioKit.ts";
 
 export const CREW_LIST = '[role="list"][aria-label="Crew activity"]';
 export const WAITING_LINE = '[role="group"][aria-label="Waiting on workers"]';
@@ -343,13 +343,12 @@ const lifecycleAndBriefCard: Scenario = {
     check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
     await ctx.shot("waiting");
     await settleCrew(ctx, seed);
-    const finished = await page
-      .waitFor(
+    const finished = await succeeds(
+      page.waitFor(
         `document.querySelector(${js(`${CREW_LIST} [role="listitem"]`)})?.textContent.includes("finished")`,
         10_000,
-      )
-      .then(() => true)
-      .catch(() => false);
+      ),
+    );
     check("The waiting line becomes a finished lifecycle line live", finished);
     await Bun.sleep(300);
     await checkCrewLine(ctx, seed, "finished", `${CREW_LIST} [role="listitem"]`);
@@ -358,10 +357,7 @@ const lifecycleAndBriefCard: Scenario = {
     await page.click(crewLink(seed));
     await page.waitFor(`location.pathname === ${js(`/threads/${seed.childThreadId}`)}`, 10_000);
     await page.moveAway();
-    const cardShown = await page
-      .waitForSelector(BRIEF_CARD, 10_000)
-      .then(() => true)
-      .catch(() => false);
+    const cardShown = await succeeds(page.waitForSelector(BRIEF_CARD, 10_000));
     check("Worker thread renders the crew brief card", cardShown);
     if (!cardShown) return;
     await page.waitFor(`document.body.innerText.includes(${js("fake-acp model=")})`, 10_000);
