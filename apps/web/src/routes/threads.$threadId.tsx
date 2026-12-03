@@ -32,6 +32,7 @@ import {
 } from "@/components/thread/CrewBriefCard.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
+import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
@@ -288,6 +289,7 @@ function ThreadView({
             />
             <VoiceNoticeStack>
               <QueuedTurnsTray {...queue.tray} />
+              <CrewApprovalsPanel threadId={thread.id} />
               <QuestionPromptPanel
                 approval={pendingQuestion}
                 returnFocusId={`composer-${thread.id}`}

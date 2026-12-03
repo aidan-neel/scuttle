@@ -49,10 +49,16 @@ A project whose `origin` remote (or first remote) is on GitHub imports its open 
 
 The server reads these environment variables once, at startup. Set one to `0` to turn its limit off.
 
-| Variable                     | Default | Limits                                                                                                   |
-| :--------------------------- | :------ | :------------------------------------------------------------------------------------------------------- |
-| `SCUTTLE_MAX_ACTIVE_WORKERS` | `12`    | Delegated workers active at once, across all projects. Starting another fails until one settles.         |
-| `SCUTTLE_MAX_TURN_MINUTES`   | `240`   | Minutes one turn can work before Scuttle stops it. Time spent waiting for you or a parent doesn't count. |
+| Variable                      | Default | Limits                                                                                                                                                   |
+| :---------------------------- | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SCUTTLE_MAX_ACTIVE_WORKERS`  | `12`    | Delegated workers active at once, across all projects. Starting another fails until one settles.                                                         |
+| `SCUTTLE_MAX_TURN_MINUTES`    | `240`   | Minutes one turn can work before Scuttle stops it. Time spent waiting for you or a parent doesn't count.                                                 |
+| `SCUTTLE_WORKER_MAX_TURNS`    | `500`   | Tool-call steps one delegated worker can take across all its runs. Scuttle stops it as failed past that. A delegation can ask for fewer with `maxTurns`. |
+| `SCUTTLE_WORKER_MAX_COST_USD` | `25`    | Dollars one worker can spend. Once it reaches that, Scuttle won't resume, message or steer it. A delegation can ask for less with `maxCostUsd`.          |
+| `SCUTTLE_CREW_MAX_COST_USD`   | `150`   | Dollars all the workers started for one request can spend together. Once they reach it, new workers are refused.                                         |
+| `SCUTTLE_MAX_REVIEW_ROUNDS`   | `3`     | Review rounds one thread can start for one request. Every seat of a panel or council counts as one round.                                                |
+
+Stopping a thread also cancels every worker under it. When a worker says PR work is done, Scuttle checks for a real diff, an open pull request and passing checks. If it can't confirm them, the worker ends as `needs_review` instead of `completed`. After a server restart, interrupted workers are `queued` and resume as worker slots free up. A worker that restarts interrupt more than 3 times is canceled.
 
 ## Releasing (macOS)
 
