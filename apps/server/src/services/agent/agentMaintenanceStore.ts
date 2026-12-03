@@ -5,7 +5,7 @@ import { oweWakeup } from "./owedWakeupStore.ts";
 
 export const MAX_RESTART_RESUMES = 3;
 
-const RESTART_ERROR = "Server restarted while running";
+export const RESTART_ERROR = "Server restarted while running";
 
 export interface RecoveredDelegations {
   readonly queued: ReadonlyArray<AgentDelegationId>;

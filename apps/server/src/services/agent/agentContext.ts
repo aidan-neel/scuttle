@@ -45,6 +45,7 @@ import type { PendingContextEffects } from "./turnContextEffects.ts";
 import { readLimitsContext } from "./limitsContext.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
 import { hashContext, toShownItems } from "./turnContextItems.ts";
+import { formatPreviousTurnInterruption } from "./previousTurnContext.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
@@ -331,6 +332,9 @@ export const wrapPromptForThread = (input: {
   const isFreshProviderSession = !isResumedSession || !hasCompletedTurn;
   const activeSummary = thread.activeSummary?.trim() ?? "";
   const handoff = activeSummary.length > 0 ? formatSessionHandoff(activeSummary) : "";
+  const interruption = isResumedSession
+    ? formatPreviousTurnInterruption(db, thread.id, thread.sessionEpoch ?? 0)
+    : "";
   // A resumed system prompt holds only what this turn appends; other providers keep it in history.
   const needsAllNotes = isFreshProviderSession || useSystemAppend;
 
@@ -347,6 +351,7 @@ export const wrapPromptForThread = (input: {
       ...(isFreshProviderSession ? ifPresent(handoff) : []),
       ...(needsAllNotes ? notes.fresh : notes.resumed),
       ...ifPresent(threadDelta.header),
+      ...ifPresent(interruption),
     ];
     const freshCtxSections = [
       ...ifPresent(childContext),
@@ -400,6 +405,7 @@ export const wrapPromptForThread = (input: {
         : []),
     ...(needsAllNotes ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
+    ...ifPresent(interruption),
   ];
   const freshCtxSections = [
     checkout,
