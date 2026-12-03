@@ -3,11 +3,13 @@ import type {
   InteractionMode,
   ModelSelection,
   ProviderSnapshot,
+  RuntimeMode,
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
   ComposerBottomBar,
@@ -44,6 +46,8 @@ interface ComposerProps {
   readonly onStop?: () => void;
   readonly interactionMode?: InteractionMode;
   readonly onInteractionModeChange?: (mode: InteractionMode) => void;
+  readonly runtimeMode?: RuntimeMode;
+  readonly onRuntimeModeChange?: (mode: RuntimeMode) => void;
   readonly onCompact?: (() => void) | undefined;
   readonly filesRoot?: string | undefined;
   readonly project?: ComposerProjectControl | undefined;
@@ -61,6 +65,8 @@ export function Composer({
   onSubmit,
   interactionMode,
   onInteractionModeChange,
+  runtimeMode,
+  onRuntimeModeChange,
   onCompact,
   project,
   status,
@@ -88,7 +94,9 @@ export function Composer({
           onInteractionModeChange,
           onCompact: running || disabled ? undefined : onCompact,
           onNewThread: () =>
-            void navigate({ to: "/" }).then(() => document.getElementById(COMPOSER_ID)?.focus()),
+            void navigate(NEW_THREAD_LOCATION).then(() =>
+              document.getElementById(COMPOSER_ID)?.focus(),
+            ),
         }}
         onSubmit={(draft) => onSubmit({ ...draft, modelSelection })}
         footer={
@@ -101,6 +109,8 @@ export function Composer({
             providers={providers}
             modelSelection={modelSelection}
             onModelSelectionChange={onModelSelectionChange}
+            runtimeMode={runtimeMode}
+            onRuntimeModeChange={onRuntimeModeChange}
           />
         }
       />

@@ -1,3 +1,4 @@
+import type { ActiveLimits } from "@scuttle/contracts";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -102,3 +103,9 @@ export const readCrewLimits = (env: Readonly<Record<string, string | undefined>>
     ),
   };
 };
+
+export const activeLimits = (limits: ServerLimits, crew: CrewLimits): ActiveLimits => ({
+  maxActiveWorkers: limits.maxActiveWorkers,
+  maxTurnMinutes: limits.maxTurnMs === null ? null : limits.maxTurnMs / MINUTE_MS,
+  ...crew,
+});

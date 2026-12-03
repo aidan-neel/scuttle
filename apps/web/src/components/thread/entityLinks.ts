@@ -47,6 +47,8 @@ const MAY_STILL_GROW = /^[-./\\:@=*~]*$/;
 const UNCLOSED_CODE_OR_LINK = /`|\[[^\]]*$/;
 const USER_VERBATIM = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\s]*\)/g;
 const ENTITY_HINT = /scuttle-(?:thread|issue):\/\/|https?:\/\/|\b[A-Z]{2,10}-\d/;
+const UNTERMINATED_LINK =
+  /\[([^\]\n]*)\]\((?:scuttle-(?:thread|issue)|https?):\/\/[^)\s]*(?=\s|$)/g;
 
 export const parsePrUrl = (url: string): PrRef | null => {
   const github = GITHUB_PR.exec(url);
@@ -226,11 +228,12 @@ const isHeld = (text: string, start: number, end: number): boolean =>
   MAY_STILL_GROW.test(text.slice(end)) || UNCLOSED_CODE_OR_LINK.test(text.slice(0, start));
 
 export const linkifyText = (
-  text: string,
+  source: string,
   resolveKey: KeyResolver,
   { holdGrowingKeys = false, userPlainText = false }: LinkifyOptions = {},
 ): ReadonlyArray<TextSegment> => {
-  if (!mayContainEntity(text)) return [{ kind: "text", text }];
+  if (!mayContainEntity(source)) return [{ kind: "text", text: source }];
+  const text = userPlainText ? source : source.replace(UNTERMINATED_LINK, "$1");
   const verbatim = userPlainText ? [...text.matchAll(USER_VERBATIM)] : [];
   const segments: Array<TextSegment> = [];
   let cursor = 0;
@@ -238,6 +241,7 @@ export const linkifyText = (
     const start = match.index;
     const isKey = isIssueKey(match[0]);
     if (userPlainText && !isKey) continue;
+    if (!isKey && text.slice(start - 2, start) === "](") continue;
     if (verbatim.some((v) => start >= v.index && start < v.index + v[0].length)) continue;
     if (holdGrowingKeys && isKey && isHeld(text, start, start + match[0].length)) continue;
     const hit = classifyToken(match[0], resolveKey);

@@ -21,6 +21,7 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 
 const DEFAULT_AGENT_LIMIT = 8;
 const DEFAULT_PROJECT_LIMIT = 8;
@@ -249,7 +250,7 @@ function SearchDialogContent({
       }
     } else {
       selectProject(result.project.id);
-      void navigate({ to: "/" });
+      void navigate(NEW_THREAD_LOCATION);
     }
   };
 

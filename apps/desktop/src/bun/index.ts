@@ -146,12 +146,14 @@ const appVersion =
 
 let activeMainWindow: BrowserWindow | null = null;
 
+const userDataDir = Utils.paths.userData;
+const serverLogDir = NodePath.join(userDataDir, "logs");
 const runtimeController =
   isDevServer || hasExternalServer
     ? undefined
     : createDesktopRuntimeController({
         platform: process.platform,
-        userDataDir: Utils.paths.userData,
+        userDataDir,
         buildDefaultWslDistro,
         startLocalServer: () => {
           const dbPath = resolveDatabasePath();
@@ -162,8 +164,8 @@ const runtimeController =
               serverScript: wslServerScript,
               dbPath,
               preferredPort: resolvePreferredPort(),
-              webDistDir,
-              skillsRoot,
+              logDir: serverLogDir,
+              ...omitUndefined({ webDistDir, skillsRoot }),
             });
           }
           return startEmbeddedServer({
@@ -183,6 +185,7 @@ const runtimeController =
             skillsRootWin: skillsRoot,
             channel: scuttleChannel,
             preferredPort: resolvePreferredPort(),
+            logDir: serverLogDir,
           });
         },
         onNavigate: (nextUrl) => {

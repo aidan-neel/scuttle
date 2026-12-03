@@ -132,9 +132,29 @@ describe("review rounds", () => {
     await started("Review two", "task", "review");
     await started("Build", "task");
 
-    expect(await refusal("Review three", "review")).toContain(
-      "already ran 2 review rounds, the most Scuttle allows (2)",
-    );
+    const message = await refusal("Review three", "review");
+    expect(message).toContain("already ran 2 review rounds, the limit for one request (2)");
+    expect(message).toContain("starts over when the user sends a new message");
+    expect(message).not.toContain("restart");
+  });
+
+  it("name a single round in the singular", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { maxReviewRounds: 1 } });
+    await started("Review one", "review");
+
+    expect(await refusal("Review two", "review")).toContain("already ran 1 review round,");
+  });
+
+  it("start the count over on the user's next message", async () => {
+    crew = await makeCrewHarness({}, { crewLimits: { maxReviewRounds: 1 } });
+    await started("Review one", "review");
+    await refusal("Review two", "review");
+
+    await Bun.sleep(5);
+    await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "Fix the last finding" }));
+
+    expect(countReviewRounds(crew.db, crew.agent.primaryThreadId)).toBe(0);
+    await started("Review three", "review");
   });
 
   it("count every seat of one panel as one round", async () => {
@@ -158,6 +178,9 @@ describe("crew spending cap", () => {
     await until(() => latest(spender)?.status === "completed");
     crew.db.query("UPDATE turns SET cost_usd = 4 WHERE thread_id = ?").run(spender.childThreadId);
 
-    expect(await refusal("Another", "task")).toContain("spent $4.00 of the $3.00 crew cap");
+    const message = await refusal("Another", "task");
+    expect(message).toContain("spent $4.00 of the $3.00 crew cap");
+    expect(message).toContain("next message starts a fresh crew budget");
+    expect(message).not.toContain("restart");
   });
 });

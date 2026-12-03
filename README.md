@@ -41,6 +41,8 @@ bun run desktop:verify           # compile without installing, then E2E-test the
 bun run desktop:uninstall        # remove installed dev app & shortcuts
 ```
 
+The packaged desktop app writes server output to `logs/server.log` in its app data directory. Scuttle keeps one previous log, `server.1.log`, with a 5 MiB limit per file. Look under `~/Library/Application Support` on macOS, `%LOCALAPPDATA%` on Windows, or `$XDG_DATA_HOME` (default `~/.local/share`) on Linux, then open the folder for your Scuttle app and channel.
+
 ## GitHub issues
 
 A project whose `origin` remote (or first remote) is on GitHub imports its open issues by itself once there is a login: `gh auth login`, or an account in **Settings → Git**. The server then keeps them updated. Sync only reads from GitHub. Turn it off per project, or for the whole server with `SCUTTLE_GITHUB_ISSUE_SYNC=off`.

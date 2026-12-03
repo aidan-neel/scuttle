@@ -27,7 +27,7 @@ export const reviewRoundLimitReached = (
 ): string | null => {
   if (maxRounds === null) return null;
   const used = countReviewRounds(db, parentThreadId);
-  return used < maxRounds
-    ? null
-    : `This request already ran ${used} review rounds, the most Scuttle allows (${maxRounds}). Stop the review and fix loop: report what the reviews found and what is still open, and let the user decide the next step. The user can raise SCUTTLE_MAX_REVIEW_ROUNDS and restart Scuttle.`;
+  if (used < maxRounds) return null;
+  const ran = `${used} review ${used === 1 ? "round" : "rounds"}`;
+  return `This request already ran ${ran}, the limit for one request (${maxRounds}). Stop the review and fix loop: report what the reviews found and what is still open, and let the user decide the next step. The count starts over when the user sends a new message, so a fix they ask for next can be reviewed again. SCUTTLE_MAX_REVIEW_ROUNDS sets the limit for every request from the next time Scuttle starts.`;
 };

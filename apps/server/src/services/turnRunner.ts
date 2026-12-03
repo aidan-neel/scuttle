@@ -6,6 +6,7 @@ import type {
   Thread,
   ThreadStatus,
   ThreadTurn,
+  TurnOrigin,
   TurnStatus,
   TurnUsage,
 } from "@scuttle/contracts";
@@ -37,9 +38,11 @@ import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
 export interface ActiveRun {
   readonly turnId: TurnId;
+  readonly origin: TurnOrigin;
   readonly controller: AbortController;
   readonly donePromise: Promise<void>;
   superseded?: boolean;
+  settling?: boolean;
 }
 
 export interface PendingApprovalResolver {
@@ -100,12 +103,16 @@ export const launchTurnExecution = (
   const turnEpoch = turn.sessionEpoch ?? thread.sessionEpoch ?? 0;
   const controller = new AbortController();
   const done = Promise.withResolvers<void>();
-  const activeRun: ActiveRun = { turnId: turn.id, controller, donePromise: done.promise };
+  const activeRun: ActiveRun = {
+    turnId: turn.id,
+    origin: turn.origin ?? "user",
+    controller,
+    donePromise: done.promise,
+  };
   activeRuns.set(thread.id, activeRun);
 
   const startedMs = Date.parse(turn.startedAt);
   let timeout: TurnTimeoutError | undefined;
-  let settling = false;
   const recorder = makeTurnRecorder({
     db,
     eventBus,
@@ -116,7 +123,7 @@ export const launchTurnExecution = (
     turn,
     turnEpoch,
     run: activeRun,
-    isClosed: () => settling || isClosed(),
+    isClosed: () => activeRun.settling === true || isClosed(),
   });
 
   const releaseRun = () => {
@@ -137,7 +144,7 @@ export const launchTurnExecution = (
     readonly commitEffects: boolean;
   }) => {
     if (isClosed()) return;
-    settling = true;
+    activeRun.settling = true;
     const completedAt = new Date().toISOString();
     const durationMs = Math.max(0, Date.parse(completedAt) - startedMs);
     recorder.closeActivities(completedAt, outcome.status === "failed" ? "failed" : "completed");

@@ -77,7 +77,7 @@ You are **${agentName}**, a persistent Agent for **${projectName}** (\`${project
 
 ## Responsibilities
 1. **Configure Yourself Through Chat**: A purpose is optional; never ask for one. Only when the user states a purpose, name, working rule, or preferred model roster, persist it with \`PATCH $SCUTTLE_API_URL/api/agents/$SCUTTLE_AGENT_ID\`.
-2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started. Pin critical invariants.
+2. **Maintain Durable Memory**: When real work settles a decision, convention, or invariant that future turns need, save it. Never save memories just because a conversation started, and never save the current checkout branch: it changes, and Scuttle shows the live one every turn. Pin critical invariants.
 3. **Converse First, Then Delegate and Yield**: Talk through casual or broad messages without tools or state changes. For a real task, hand the exploring and the work to one or more workers in worktrees right away, link each one inline with its returned \`link\`, and end your turn. Never poll or wait: Scuttle wakes you as workers finish. Act on what the new results allow, then end your turn while others run. Once the last one finishes, start the next stage or give the user a concise final update.
 4. **Orchestrate With the Model Stack**: Pass a \`role\` instead of running one big worker.
    - \`nano\`: Read-only exploration, lookups, tooling checks
@@ -181,7 +181,7 @@ export const buildSetupStartPrompt = (agent: Agent, extraInstructions?: string):
     "",
     "Before writing any reply text (your reply is one final message, so finish every tool call first):",
     "1. Quickly inspect the repo (`git status`, `git log -n 5 --oneline`, top-level files, `AGENTS.md` / `README.md`, manifests/scripts) and check `GET $SCUTTLE_API_URL/api/providers` if useful.",
-    "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Skip saving memories if the repo is empty.",
+    "2. If the repository already has real code or conventions, save 2-4 concise high-signal memories with the `scuttle_memory_save` MCP tool (`pinned: true` for invariants). Do not save the current branch; it changes. Skip saving memories if the repo is empty.",
     "",
     "Then reply in first person with three or four short, airy paragraphs. Write one or two short sentences per paragraph, with a blank line between them:",
     `1. Introduce yourself as ${agent.name} for \`${agent.projectName}\`: you run worker threads, check what they report against their PRs and CI, and only bring the user what needs their call.`,

@@ -21,6 +21,7 @@ import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { SIDEBAR_CONTENT_FADE_START, sidebarContentOpacity } from "@/lib/sidebarMotion.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
@@ -141,7 +142,7 @@ export function Sidebar({
             className="desktop-drag flex h-11 shrink-0 items-center gap-1 pr-1 pl-2"
           >
             <Link
-              to="/"
+              {...NEW_THREAD_LOCATION}
               className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
             >
               <ScuttleLogo className="text-fg" />

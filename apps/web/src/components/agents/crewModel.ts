@@ -1,12 +1,14 @@
 import type {
   Agent,
   AgentDelegation,
+  DelegationBudget,
   DelegationLink,
   ThreadRuntime,
   ThreadTurn,
 } from "@scuttle/contracts";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatElapsedSeconds } from "@/lib/format.ts";
+import { formatUsd } from "./agentCost.ts";
 
 type CrewSource = Pick<AgentDelegation, "key" | "title">;
 
@@ -175,3 +177,13 @@ const BRIEF_COLLAPSE_CHARS = 280;
 
 export const briefNeedsCollapse = (brief: string): boolean =>
   brief.split("\n").length > BRIEF_COLLAPSE_LINES || brief.length > BRIEF_COLLAPSE_CHARS;
+
+export const workerSpendLabel = (
+  costUsd: number | undefined,
+  budget: DelegationBudget | undefined,
+): string | null => {
+  const spent = costUsd !== undefined && Number.isFinite(costUsd) ? Math.max(0, costUsd) : 0;
+  const cap = budget?.maxCostUsd;
+  if (cap != null && Number.isFinite(cap)) return `${formatUsd(spent)} of ${formatUsd(cap)}`;
+  return spent > 0 ? formatUsd(spent) : null;
+};

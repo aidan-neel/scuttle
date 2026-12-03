@@ -3,6 +3,7 @@ import type {
   Agent,
   InteractionMode,
   ModelSelection,
+  RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -56,7 +57,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
     sendTurn,
-    sendAgentTurn,
     startAgentSetup,
     updateAgent,
     updateThread,
@@ -116,11 +116,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
       const edited = await queue.submitEdit(payload);
       if (edited !== null) return edited;
       if (payload.mode !== "queue") scrollToBottom();
-      if (payload.mode === undefined) {
-        await sendAgentTurn(agent.id, input);
-        return { kind: "started" };
-      }
-      const result = await sendTurn(thread.id, { ...input, mode: payload.mode });
+      const result = await sendTurn(thread.id, {
+        ...input,
+        ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
+      });
       return toSubmitOutcome(result, queue.tray.items);
     } catch (error) {
       setSubmitError(describeApiError(error, "Failed to send message."));
@@ -150,6 +149,13 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
 
   const handleInteractionModeChange = (interactionMode: InteractionMode) => {
     void updateThread(thread.id, { interactionMode });
+  };
+
+  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
+    setSubmitError(null);
+    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
+      setSubmitError(describeApiError(error, "Could not change approvals."));
+    });
   };
 
   const handleStop = () => {
@@ -282,6 +288,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               onModelSelectionChange={handleModelSelectionChange}
               interactionMode={thread.interactionMode}
               onInteractionModeChange={handleInteractionModeChange}
+              runtimeMode={thread.runtimeMode}
+              onRuntimeModeChange={handleRuntimeModeChange}
               onCompact={compacting ? undefined : handleCompact}
               filesRoot={thread.cwd}
               status={status}

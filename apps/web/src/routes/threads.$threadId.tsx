@@ -4,6 +4,7 @@ import type {
   AgentDelegation,
   InteractionMode,
   ModelSelection,
+  RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
@@ -224,6 +225,13 @@ function ThreadView({
     void updateThread(thread.id, { interactionMode });
   };
 
+  const handleRuntimeModeChange = (runtimeMode: RuntimeMode) => {
+    setSubmitError(null);
+    void updateThread(thread.id, { runtimeMode }).catch((error: unknown) => {
+      setSubmitError(describeApiError(error, "Could not change approvals."));
+    });
+  };
+
   return (
     <>
       <ThreadPanels
@@ -311,6 +319,8 @@ function ThreadView({
                 onStop={handleStop}
                 interactionMode={thread.interactionMode}
                 onInteractionModeChange={handleInteractionModeChange}
+                runtimeMode={thread.runtimeMode}
+                onRuntimeModeChange={handleRuntimeModeChange}
                 onCompact={compacting ? undefined : handleCompact}
                 filesRoot={thread.cwd}
                 status={status}

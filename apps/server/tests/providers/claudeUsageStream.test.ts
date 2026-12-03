@@ -21,6 +21,22 @@ const callEnd = (
   },
 });
 
+const callStart = (input: number, cacheRead: number, cacheWrite: number) => ({
+  type: "stream_event",
+  parent_tool_use_id: null,
+  event: {
+    type: "message_start",
+    message: {
+      usage: {
+        input_tokens: input,
+        cache_read_input_tokens: cacheRead,
+        cache_creation_input_tokens: cacheWrite,
+        output_tokens: 1,
+      },
+    },
+  },
+});
+
 const result = {
   type: "result",
   session_id: "sess-usage",
@@ -87,6 +103,28 @@ rl.on("line", () => {
       cacheReadTokens: 500,
       contextWindowTokens: 1_000_000,
     });
+    expect(outcome.turnTotals).toEqual({ inputTokens: 5, outputTokens: 70, cacheReadTokens: 600 });
+  });
+
+  it("counts a call's input from its start when the turn is interrupted before the call ends", async () => {
+    const { outcome } = await runFake([callStart(4, 20_000, 3_000)], true);
+    expect(outcome.interrupted).toBe(true);
+    expect(outcome.turnTotals).toEqual({
+      inputTokens: 4,
+      outputTokens: 1,
+      cacheReadTokens: 20_000,
+      cacheCreationTokens: 3_000,
+    });
+  });
+
+  it("replaces a call's start usage with its end usage instead of adding both", async () => {
+    const { outcome } = await runFake([
+      callStart(2, 100, 0),
+      callEnd(2, 100, 20),
+      callStart(3, 500, 0),
+      callEnd(3, 500, 50),
+      { ...result, usage: undefined },
+    ]);
     expect(outcome.turnTotals).toEqual({ inputTokens: 5, outputTokens: 70, cacheReadTokens: 600 });
   });
 

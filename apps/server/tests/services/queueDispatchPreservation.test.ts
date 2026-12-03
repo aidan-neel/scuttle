@@ -18,6 +18,7 @@ import { CLAUDE, makeQueueHarness, type QueueHarness } from "../support/queueHar
 
 const activeRun = (): ActiveRun => ({
   turnId: TurnId.make("another-turn"),
+  origin: "user",
   controller: new AbortController(),
   donePromise: Promise.resolve(),
 });

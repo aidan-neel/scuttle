@@ -5,6 +5,7 @@ import {
   isMultiSeatRole,
   type MultiSeatRole,
   ThreadRuntime,
+  WorkerRuntimeMode,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 
@@ -14,6 +15,7 @@ const DelegateTaskArgsSchema = Schema.Struct({
   title: NonEmpty,
   brief: NonEmpty,
   runtime: Schema.optionalKey(ThreadRuntime),
+  runtimeMode: Schema.optionalKey(WorkerRuntimeMode),
   providerId: Schema.optionalKey(NonEmpty),
   model: Schema.optionalKey(NonEmpty),
   effort: Schema.optionalKey(EffortLevel),
@@ -37,6 +39,7 @@ export type DelegateSeatsMcpInput = DelegateTaskMcpInput & { readonly role: Mult
 const LITERAL_ARGS = [
   { name: "role", allowed: AgentModelRole.literals, is: Schema.is(AgentModelRole) },
   { name: "kind", allowed: AgentDelegationKind.literals, is: Schema.is(AgentDelegationKind) },
+  { name: "runtimeMode", allowed: WorkerRuntimeMode.literals, is: Schema.is(WorkerRuntimeMode) },
 ] as const;
 
 export const decodeDelegateTaskArgs = (args: Record<string, unknown>): DelegateTaskMcpInput => {

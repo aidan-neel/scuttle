@@ -325,7 +325,8 @@ export const CreateThreadInput = Schema.Struct({
 }).check(requirePromptOrAttachment);
 export type CreateThreadInput = typeof CreateThreadInput.Type;
 
-const SendTurnMode = Schema.Literals(["auto", "steer", "queue"]);
+export const SendTurnMode = Schema.Literals(["auto", "steer", "queue"]);
+export type SendTurnMode = typeof SendTurnMode.Type;
 
 export const SendTurnInput = Schema.Struct({
   prompt: Schema.String,

@@ -249,6 +249,15 @@ const formatChildDelegationContext = (
 
 const ifPresent = (section: string): ReadonlyArray<string> => (section.length > 0 ? [section] : []);
 
+const formatCheckoutContext = (thread: Thread): string =>
+  [
+    "<scuttle_checkout>",
+    `Current branch: \`${thread.branch}\`, read from your checkout at ${thread.cwd} when this turn started.`,
+    "It replaces any branch named in memories, notes, or earlier turns, which may be stale.",
+    `To build workers on this checkout, pass branch "${thread.branch}" to scuttle_delegate_task. Without branch, they start from the project default branch.`,
+    "</scuttle_checkout>",
+  ].join("\n");
+
 const formatSessionHandoff = (activeSummary: string): string =>
   `<scuttle_session_handoff>\n${activeSummary}\n</scuttle_session_handoff>`;
 
@@ -361,7 +370,8 @@ export const wrapPromptForThread = (input: {
     apiBaseUrl,
     includeRestBridge: !useSystemAppend,
   });
-  const profileHash = hashContext(stable);
+  const checkout = formatCheckoutContext(thread);
+  const profileHash = hashContext(`${checkout}\n${stable}`);
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
@@ -373,12 +383,13 @@ export const wrapPromptForThread = (input: {
   );
   const ctxSections = [
     ...(needsFullContext || useSystemAppend
-      ? [stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
+      ? [checkout, stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
       : []),
     ...(needsAllNotes ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
   ];
   const freshCtxSections = [
+    checkout,
     stable,
     ...ifPresent(handoff),
     ...notes.fresh,

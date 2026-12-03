@@ -121,6 +121,21 @@ export const makeDelegateTaskHandlers = (deps: {
       : [{ code: "setup_failed", message: `In the worker's worktree: ${failure}` }];
   };
 
+  const branchMismatchWarnings = (
+    parentThreadId: string,
+    input: DelegateTaskMcpInput,
+  ): ReadonlyArray<DelegationWarning> => {
+    const requested = input.branch?.trim();
+    const current = readThreadById(db, Ids.ThreadId.make(parentThreadId))?.branch;
+    if (!requested || !current || requested === current || input.shareWorktreeWith) return [];
+    return [
+      {
+        code: "branch_mismatch",
+        message: `The worker was cut from branch "${requested}", but your current checkout branch is "${current}". If that branch came from a memory or an earlier turn, it may be stale: cancel this worker and delegate again with branch "${current}".`,
+      },
+    ];
+  };
+
   const resolveIssueId = (agentId: string, ref: string) => {
     const issue =
       readIssueById(db, agentId, ref) ?? readIssueByKey(db, agentId, ref.trim().toUpperCase());
@@ -157,6 +172,7 @@ export const makeDelegateTaskHandlers = (deps: {
         requestedBase,
       )),
       ...workerSetupWarnings(delegation.childThreadId),
+      ...branchMismatchWarnings(session.threadId, input),
       ...helperModelsWarnings(input, delegation),
     ];
     const issue = linkedIssueRef(db, delegation.agentId, delegation.issueId);
@@ -189,6 +205,7 @@ export const makeDelegateTaskHandlers = (deps: {
         brief: input.brief,
         ...omitUndefined({
           runtime: input.runtime,
+          runtimeMode: input.runtimeMode,
           branch: input.branch || undefined,
           headBranch: input.headBranch || undefined,
           shareWorktreeWith: input.shareWorktreeWith || undefined,

@@ -42,6 +42,16 @@ import { ThreadVisualization } from "./viz.ts";
 import { UpdateOverview } from "./update.ts";
 import { ActivityItem, PendingApproval, Project, Thread, ThreadTurn } from "./workspace.ts";
 
+/** The limits the server resolved from its SCUTTLE_* environment. Null means no limit. */
+export const ActiveLimits = Schema.Struct({
+  maxActiveWorkers: Schema.NullOr(Schema.Number),
+  maxTurnMinutes: Schema.NullOr(Schema.Number),
+  workerMaxTurns: Schema.NullOr(Schema.Number),
+  workerMaxCostUsd: Schema.NullOr(Schema.Number),
+  crewMaxCostUsd: Schema.NullOr(Schema.Number),
+  maxReviewRounds: Schema.NullOr(Schema.Number),
+});
+export type ActiveLimits = typeof ActiveLimits.Type;
 export const HealthStatus = Schema.Struct({
   status: Schema.Literals(["ok"]),
   service: Schema.String,
@@ -51,6 +61,7 @@ export const HealthStatus = Schema.Struct({
   timestamp: Schema.String,
   platform: Schema.optionalKey(Schema.String),
   wslDistro: Schema.optionalKey(Schema.String),
+  limits: Schema.optionalKey(ActiveLimits),
 });
 export type HealthStatus = typeof HealthStatus.Type;
 

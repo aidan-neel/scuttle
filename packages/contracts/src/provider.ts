@@ -34,6 +34,9 @@ export type ProviderStatusKind = typeof ProviderStatusKind.Type;
 export const RuntimeMode = Schema.Literals(["auto", "approval-required", "full-access"]);
 export type RuntimeMode = typeof RuntimeMode.Type;
 
+export const WorkerRuntimeMode = Schema.Literals(["auto", "approval-required"]);
+export type WorkerRuntimeMode = typeof WorkerRuntimeMode.Type;
+
 export const InteractionMode = Schema.Literals(["default", "plan"]);
 export type InteractionMode = typeof InteractionMode.Type;
 

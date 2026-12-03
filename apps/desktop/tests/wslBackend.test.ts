@@ -6,6 +6,7 @@ import type { DesktopBridge, DesktopRuntimeState } from "@scuttle/contracts";
 import { defaultServerConfig } from "../../server/src/config.ts";
 import { buildDesktopBridgePreload } from "../src/bun/bridgePreload.ts";
 import {
+  SERVER_READY_PREFIX,
   buildLocalServerEnv,
   resolveBundledBunExecutable,
   startLocalServerSubprocess,
@@ -332,15 +333,20 @@ describe("isolated local server subprocess helpers", () => {
     expect(env.SCUTTLE_ASTACK_DIR).toBe("/tmp/astack");
 
     const repoRoot = NodePath.resolve(import.meta.dir, "../../..");
+    const logDir = NodePath.join(makeTempDir("scuttle-server-"), "logs");
     const server = await startLocalServerSubprocess({
       bunExecutable: process.execPath,
       serverScript: NodePath.join(repoRoot, "apps/server/src/main.ts"),
       dbPath: ":memory:",
       preferredPort: 0,
+      logDir,
     });
     try {
       const res = await fetch(`${server.url}/api/health`);
       expect(res.status).toBe(200);
+      expect(NodeFS.readFileSync(NodePath.join(logDir, "server.log"), "utf8")).toContain(
+        SERVER_READY_PREFIX,
+      );
     } finally {
       await server.stop();
     }

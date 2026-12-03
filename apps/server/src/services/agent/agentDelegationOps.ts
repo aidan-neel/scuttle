@@ -21,6 +21,7 @@ import type * as ProjectService from "../ProjectService.ts";
 import type * as ProviderService from "../ProviderService.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { promptIssueDescription, promptIssueTitle } from "./agentIssuePromptText.ts";
+import { refreshLocalThreadBranch } from "../threadLocationUpdate.ts";
 import { readThreadById, readTurnsForThread } from "../threadStore.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -231,6 +232,13 @@ export const makeAgentDelegationOps = (deps: {
     const agent = yield* requireAgent(agentId);
     const project = yield* getProject(agent.projectId);
     const worker = workerThreadOf(agentId, caller?.callerThreadId);
+    if (!worker)
+      yield* refreshLocalThreadBranch({ db, eventBus, git, projects }, agent.primaryThreadId).pipe(
+        Effect.mapError(
+          (err) => new AgentServiceError({ reason: "not-found", detail: err.message }),
+        ),
+      );
+
     return {
       ...input,
       ...caller,
