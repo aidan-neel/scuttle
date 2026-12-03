@@ -45,6 +45,7 @@ describe("shadowHomes Claude isolation", () => {
           HOME: userHome,
           PATH: "/usr/bin",
           CLAUDECODE: "1",
+          CLAUDE_CODE_ENTRYPOINT: "claude-desktop",
           CLAUDE_CODE_SESSION_ID: "s1",
           CLAUDE_CODE_HOST_SESSION_ID: "h1",
           CLAUDE_CODE_CHILD_SESSION: "1",
@@ -65,6 +66,7 @@ describe("shadowHomes Claude isolation", () => {
     expect(runtime.env.HOME).toBe(userHome);
     expect(runtime.env.CLAUDE_CONFIG_DIR).toBeUndefined();
     expect(runtime.env.CLAUDECODE).toBeUndefined();
+    expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-cli");
     expect(runtime.env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_HOST_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_CHILD_SESSION).toBeUndefined();
@@ -77,6 +79,20 @@ describe("shadowHomes Claude isolation", () => {
     expect(runtime.env.CLAUDE_PID).toBeUndefined();
     expect(runtime.env.CLAUDE_AGENT_SDK_VERSION).toBeUndefined();
     expect(runtime.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+  });
+
+  it("keeps a CLAUDE_CODE_ENTRYPOINT set in the provider config", () => {
+    const root = makeTempDir("scuttle-claude-entrypoint-");
+    const runtime = materializeProviderRuntime(
+      {
+        instanceId: "claude",
+        kind: "claude",
+        dataDir: NodePath.join(root, "data"),
+        env: { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" },
+      },
+      { userHome: root, platform: "linux", baseEnv: { CLAUDE_CODE_ENTRYPOINT: "cli" } },
+    );
+    expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-ts");
   });
 
   it("sets CLAUDE_CONFIG_DIR without touching HOME for explicit homePath > env.CLAUDE_CONFIG_DIR", () => {
@@ -321,5 +337,43 @@ describe("shadowHomes Antigravity and XDG isolation", () => {
     expect(NodeFS.existsSync(NodePath.join(expectedShadow, "config"))).toBe(true);
     expect(NodeFS.existsSync(NodePath.join(expectedShadow, "data"))).toBe(true);
     expect(NodeFS.existsSync(NodePath.join(expectedShadow, "state"))).toBe(true);
+  });
+
+  it("gives OpenCode a private session DB unless a shadow home or explicit OPENCODE_DB is set", () => {
+    const root = makeTempDir("scuttle-opencode-db-");
+    const userHome = NodePath.join(root, "home");
+    const dataDir = NodePath.join(root, "data");
+    const options = {
+      userHome,
+      platform: "linux" as const,
+      baseEnv: { HOME: userHome, OPENCODE_DB: "/shared/opencode.db" },
+    };
+
+    const isolated = materializeProviderRuntime(
+      { instanceId: "opencode", kind: "opencode", dataDir },
+      options,
+    );
+    const expectedDir = NodePath.join(dataDir, "providers", "opencode", "opencode");
+    expect(isolated.env.OPENCODE_DB).toBe(NodePath.join(expectedDir, "opencode.db"));
+    expect(NodeFS.existsSync(expectedDir)).toBe(true);
+    expect(isolated.env.XDG_DATA_HOME).toBeUndefined();
+
+    const configured = materializeProviderRuntime(
+      { instanceId: "opencode", kind: "opencode", dataDir, env: { OPENCODE_DB: "~/mine.db" } },
+      options,
+    );
+    expect(configured.env.OPENCODE_DB).toBe(NodePath.join(userHome, "mine.db"));
+
+    const shadowed = materializeProviderRuntime(
+      { instanceId: "opencode", kind: "opencode", dataDir, shadowHomePath: "~/oc-shadow" },
+      options,
+    );
+    expect(shadowed.env.OPENCODE_DB).toBeUndefined();
+
+    const copilot = materializeProviderRuntime(
+      { instanceId: "copilot", kind: "copilot", dataDir },
+      options,
+    );
+    expect(copilot.env.OPENCODE_DB).toBe("/shared/opencode.db");
   });
 });
