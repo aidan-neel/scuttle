@@ -28,6 +28,7 @@ const B = "thread:b";
 function rig(
   transcript: () => Promise<string> = async () => "hello",
   switchMicrophone: () => Promise<void> = async () => undefined,
+  draftsSaved = true,
 ) {
   const log: string[] = [];
   const drafts: Array<{ id: string; text: string }> = [];
@@ -45,7 +46,10 @@ function rig(
     hasFocus: () => true,
     setHud: () => undefined,
     copyText: async (text) => void copied.push(text),
-    saveDraft: (id, text) => void drafts.push({ id, text }),
+    saveDraft: (id, text) => {
+      drafts.push({ id, text });
+      return draftsSaved;
+    },
     selectedMicrophone: () => ({ kind: "default", id: "default", label: null }),
     refreshMicrophones: async () => undefined,
     speechApi: async () => api,
@@ -124,6 +128,21 @@ describe("a dictation stays with the composer where it started", () => {
     expect(controller.getSnapshot().notice).toEqual({
       message: "Dictation saved to a draft.",
       draftId: A,
+    });
+  });
+
+  test("copies the transcript instead of claiming a draft when the draft could not be saved", async () => {
+    const { controller, mount, copied } = rig(async () => "hello", async () => undefined, false);
+    const unmountA = mount(A);
+    await controller.start("inline", A);
+    unmountA();
+    await controller.stop();
+    await Bun.sleep(0);
+
+    expect(copied).toEqual(["hello"]);
+    expect(controller.getSnapshot().notice).toEqual({
+      message: "Couldn’t save a draft. Transcript copied to clipboard.",
+      draftId: null,
     });
   });
 

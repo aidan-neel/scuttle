@@ -1,9 +1,17 @@
-import { readComposerDraft, saveComposerDraft } from "@/components/home/composerDrafts.ts";
+import {
+  type DraftStorage,
+  readComposerDraft,
+  saveComposerDraft,
+} from "@/components/home/composerDrafts.ts";
 import { joinDictation } from "./voiceModel.ts";
 
-export function appendDictationToDraft(draftKey: string, text: string): void {
-  const saved = readComposerDraft(draftKey) ?? "";
-  saveComposerDraft(draftKey, `${saved}${joinDictation(saved, text)}`);
+export function appendDictationToDraft(
+  draftKey: string,
+  text: string,
+  storage?: DraftStorage | null,
+): boolean {
+  const saved = readComposerDraft(draftKey, storage) ?? "";
+  return saveComposerDraft(draftKey, `${saved}${joinDictation(saved, text)}`, storage);
 }
 
 export type DraftPlace =

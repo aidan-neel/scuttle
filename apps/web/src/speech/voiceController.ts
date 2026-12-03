@@ -18,6 +18,8 @@ import { getSpeechApi } from "./speechClient.ts";
 import {
   buildTranscriptionOptions,
   captureProblem,
+  copiedNotice,
+  type CopyReason,
   draftSavedNotice,
   EMPTY_LIVE,
   hudState,
@@ -27,7 +29,6 @@ import {
   noSpeechProblem,
   problem,
   promoteSpokenSkill,
-  plainNotice,
   pushLevel,
   shouldAutoSubmitAfterDictation,
   speechHints,
@@ -55,7 +56,7 @@ export interface VoiceControllerDeps {
   readonly hasFocus: () => boolean;
   readonly setHud: (state: VoiceHudState) => void;
   readonly copyText: (text: string) => Promise<void>;
-  readonly saveDraft: (targetId: string, text: string) => void;
+  readonly saveDraft: (targetId: string, text: string) => boolean;
   readonly selectedMicrophone: (legacyId: string) => SelectedMicrophone;
   readonly refreshMicrophones: () => Promise<void>;
   readonly speechApi?: () => Promise<VoiceSpeechApi>;
@@ -239,6 +240,14 @@ export function createVoiceController(deps: VoiceControllerDeps) {
       emit({ projectWords: dictionary.words });
   };
 
+  const copyTranscript = (text: string, reason: CopyReason) => {
+    void deps.copyText(text).then(
+      () => emit({ notice: copiedNotice(reason, true) }),
+      () => emit({ notice: copiedNotice(reason, false) }),
+    );
+    scheduleClear("notice", NOTICE_CLEAR_MS);
+  };
+
   const deliver = (text: string, origin: VoiceOrigin, targetId: string | null) => {
     const promoted = promoteSpokenSkill(
       text,
@@ -255,19 +264,14 @@ export function createVoiceController(deps: VoiceControllerDeps) {
     const target = targets.mounted(targetId);
     if (targetId !== null && target === null) {
       if (promoted.text.length === 0 && promoted.skill === null) return;
-      deps.saveDraft(targetId, text.trim());
-      emit({ notice: draftSavedNotice(targetId, submit) });
-      scheduleClear("notice", DRAFT_NOTICE_CLEAR_MS);
+      if (deps.saveDraft(targetId, text.trim())) {
+        emit({ notice: draftSavedNotice(targetId, submit) });
+        scheduleClear("notice", DRAFT_NOTICE_CLEAR_MS);
+      } else copyTranscript(text, { kind: "draft-unsaved", sent: submit });
       return;
     }
     if (target === null) {
-      if (promoted.text.length > 0) {
-        void deps.copyText(text).then(
-          () => emit({ notice: plainNotice("No composer open. Transcript copied to clipboard.") }),
-          () => emit({ notice: plainNotice("No composer open to insert into.") }),
-        );
-        scheduleClear("notice", NOTICE_CLEAR_MS);
-      }
+      if (promoted.text.length > 0) copyTranscript(text, { kind: "no-composer" });
       return;
     }
     if (promoted.text.length > 0 || promoted.skill !== null) {

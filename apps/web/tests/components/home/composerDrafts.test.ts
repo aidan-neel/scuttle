@@ -109,6 +109,12 @@ describe("composerDrafts", () => {
     expect(readComposerDraft("home", null)).toBeNull();
     expect(() => saveComposerDraft("home", "text", null)).not.toThrow();
   });
+
+  test("reports a draft as saved only when storage accepted it", () => {
+    expect(saveComposerDraft("home", "text", memoryStorage().storage)).toBe(true);
+    expect(saveComposerDraft("home", "text", throwingStorage)).toBe(false);
+    expect(saveComposerDraft("home", "text", null)).toBe(false);
+  });
 });
 
 describe("createDraftAutosave", () => {
