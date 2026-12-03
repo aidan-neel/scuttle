@@ -6,7 +6,10 @@ import {
   type ThreadSearchRole,
 } from "@scuttle/contracts";
 import { ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
+import { searchTerms, wholeSearchTermPattern } from "@scuttle/shared/searchText";
 import * as Schema from "effect/Schema";
+import { lookupEnum, TURN_ORIGINS } from "./rowDecoders.ts";
 
 const decodeProviderKind = Schema.decodeUnknownOption(ProviderKind);
 
@@ -15,36 +18,30 @@ const toProviderKind = (raw: string): ProviderKind => {
   return opt._tag === "Some" ? opt.value : "claude";
 };
 
-const extractTerms = (query: string): ReadonlyArray<string> =>
-  query
-    .trim()
-    .split(/[^\p{L}\p{N}_-]+/u)
-    .filter((part) => part.length > 0)
-    .slice(0, 8);
-
 export const buildFtsQuery = (query: string): string | null => {
-  const terms = extractTerms(query);
+  const terms = searchTerms(query);
   if (terms.length === 0) return null;
   return terms.map((term) => `"${term.replace(/"/g, '""')}"*`).join(" AND ");
 };
 
-const cleanWhitespace = (text: string): string => text.replace(/\s+/g, " ").trim();
+const plainSearchText = (text: string): string =>
+  markdownToPlainText(text)
+    .replace(/<?scuttle-thread:\/\/[\w-]+>?/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
-export const extractSnippet = (text: string, query: string, maxLength = 160): string => {
-  const clean = cleanWhitespace(text);
+export const extractSnippet = (clean: string, query: string, maxLength = 160): string => {
   if (clean.length <= maxLength) return clean;
+
   const lower = clean.toLowerCase();
-  const terms = [query.trim().toLowerCase(), ...extractTerms(query).map((t) => t.toLowerCase())];
-  let hit = -1;
-  for (const term of terms) {
-    if (term.length === 0) continue;
-    const idx = lower.indexOf(term);
-    if (idx !== -1) {
-      hit = idx;
-      break;
-    }
-  }
-  if (hit === -1) return `${clean.slice(0, maxLength - 1).trimEnd()}…`;
+  const terms = searchTerms(query);
+  const phraseHit =
+    terms.length > 1 ? wholeSearchTermPattern([query.trim()])?.exec(clean)?.index : undefined;
+  const wholeHit = wholeSearchTermPattern(terms)?.exec(clean)?.index;
+  const partialHit = terms
+    .map((term) => lower.indexOf(term.toLowerCase()))
+    .find((index) => index >= 0);
+  const hit = phraseHit ?? wholeHit ?? partialHit ?? 0;
   const lead = Math.floor(maxLength * 0.35);
   const start = Math.max(0, hit - lead);
   const end = Math.min(clean.length, start + maxLength);
@@ -63,8 +60,16 @@ interface FtsTurnRow {
   readonly provider_kind: string;
   readonly user_message: string;
   readonly assistant_message: string;
+  readonly origin: string | null;
   readonly matched_at: string;
 }
+
+const TURN_SEARCH_COLUMNS = `
+  t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
+  th.project_id, th.project_name, th.branch, th.provider_kind,
+  t.user_message, t.assistant_message, t.origin,
+  COALESCE(t.completed_at, t.started_at) AS matched_at
+`;
 
 interface TitleRow {
   readonly id: string;
@@ -76,20 +81,12 @@ interface TitleRow {
   readonly updated_at: string;
 }
 
-const pickMatchedRole = (
-  userMessage: string,
-  assistantMessage: string,
-  query: string,
-): { readonly role: ThreadSearchRole; readonly source: string } => {
-  const terms = [query.trim().toLowerCase(), ...extractTerms(query).map((t) => t.toLowerCase())];
-  const userLower = userMessage.toLowerCase();
-  const assistantLower = assistantMessage.toLowerCase();
-  const userHit = terms.some((term) => term.length > 0 && userLower.includes(term));
-  const assistantHit = terms.some((term) => term.length > 0 && assistantLower.includes(term));
-  if (assistantHit && !userHit) return { role: "assistant", source: assistantMessage };
-  if (userHit) return { role: "user", source: userMessage };
-  if (assistantMessage.trim().length > 0) return { role: "assistant", source: assistantMessage };
-  return { role: "user", source: userMessage };
+const matchScore = (text: string, terms: ReadonlyArray<string>): number => {
+  const lower = text.toLowerCase();
+  return terms.reduce((score, term) => {
+    if (wholeSearchTermPattern([term])?.test(text)) return score + terms.length + 1;
+    return score + Number(lower.includes(term.toLowerCase()));
+  }, 0);
 };
 
 export const searchThreadsInDb = (
@@ -103,6 +100,7 @@ export const searchThreadsInDb = (
 
   const projectId = options?.projectId?.trim() || null;
   const ftsQuery = buildFtsQuery(query);
+  const terms = searchTerms(query);
   const likePattern = `%${query.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
   const matches: ThreadSearchMatch[] = [];
@@ -111,7 +109,12 @@ export const searchThreadsInDb = (
   const pushTurnRow = (row: FtsTurnRow): void => {
     if (seenThreads.has(row.thread_id) || matches.length >= limit) return;
     seenThreads.add(row.thread_id);
-    const { role, source } = pickMatchedRole(row.user_message, row.assistant_message, query);
+    const user = plainSearchText(row.user_message);
+    const assistant = plainSearchText(row.assistant_message);
+    const role: ThreadSearchRole =
+      assistant && matchScore(assistant, terms) >= matchScore(user, terms) ? "assistant" : "user";
+    const origin = lookupEnum(TURN_ORIGINS, row.origin);
+
     matches.push({
       threadId: ThreadId.make(row.thread_id),
       threadTitle: row.thread_title,
@@ -121,7 +124,8 @@ export const searchThreadsInDb = (
       providerKind: toProviderKind(row.provider_kind),
       turnId: TurnId.make(row.turn_id),
       role,
-      snippet: extractSnippet(source, query),
+      ...(origin === undefined ? {} : { origin }),
+      snippet: extractSnippet(role === "assistant" ? assistant : user, query),
       matchedAt: row.matched_at,
     });
   };
@@ -129,20 +133,14 @@ export const searchThreadsInDb = (
   if (ftsQuery !== null) {
     try {
       const sql = projectId
-        ? `SELECT t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
-                  th.project_id, th.project_name, th.branch, th.provider_kind,
-                  t.user_message, t.assistant_message,
-                  COALESCE(t.completed_at, t.started_at) AS matched_at
+        ? `SELECT ${TURN_SEARCH_COLUMNS}
            FROM turns_fts f
            JOIN turns t ON t.id = f.turn_id
            JOIN threads th ON th.id = t.thread_id
            WHERE turns_fts MATCH ? AND th.project_id = ?
            ORDER BY bm25(turns_fts) ASC, matched_at DESC
            LIMIT ?`
-        : `SELECT t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
-                  th.project_id, th.project_name, th.branch, th.provider_kind,
-                  t.user_message, t.assistant_message,
-                  COALESCE(t.completed_at, t.started_at) AS matched_at
+        : `SELECT ${TURN_SEARCH_COLUMNS}
            FROM turns_fts f
            JOIN turns t ON t.id = f.turn_id
            JOIN threads th ON th.id = t.thread_id
@@ -160,20 +158,14 @@ export const searchThreadsInDb = (
 
   if (matches.length < limit) {
     const likeSql = projectId
-      ? `SELECT t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
-                th.project_id, th.project_name, th.branch, th.provider_kind,
-                t.user_message, t.assistant_message,
-                COALESCE(t.completed_at, t.started_at) AS matched_at
+      ? `SELECT ${TURN_SEARCH_COLUMNS}
          FROM turns t
          JOIN threads th ON th.id = t.thread_id
          WHERE th.project_id = ?
            AND (t.user_message LIKE ? ESCAPE '\\' OR t.assistant_message LIKE ? ESCAPE '\\')
          ORDER BY matched_at DESC
          LIMIT ?`
-      : `SELECT t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
-                th.project_id, th.project_name, th.branch, th.provider_kind,
-                t.user_message, t.assistant_message,
-                COALESCE(t.completed_at, t.started_at) AS matched_at
+      : `SELECT ${TURN_SEARCH_COLUMNS}
          FROM turns t
          JOIN threads th ON th.id = t.thread_id
          WHERE (t.user_message LIKE ? ESCAPE '\\' OR t.assistant_message LIKE ? ESCAPE '\\')

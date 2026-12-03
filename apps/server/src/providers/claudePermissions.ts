@@ -115,6 +115,8 @@ export const handleClaudeControlRequest = async (deps: {
   const toolName = asString(request.tool_name) ?? "tool";
   const toolInput = isObject(request.input) ? request.input : {};
   const description = asString(request.description) ?? asString(request.decision_reason);
+  const plan = toolName === "ExitPlanMode" ? asString(toolInput.plan)?.trim() : undefined;
+  const planPreview = plan && (plan.length > 1600 ? `${plan.slice(0, 1599)}…` : plan);
   const command = toolName === "Bash" ? asString(toolInput.command) : undefined;
   const isAskUserQuestion = toolName === "AskUserQuestion";
 
@@ -175,7 +177,8 @@ export const handleClaudeControlRequest = async (deps: {
         scuttleTool?.title ??
         (toolName === "Bash" ? "Approve shell command" : `Approve ${toolName}`),
       ...omitUndefined({
-        description: (scuttleTool ? scuttleTool.description : description) || undefined,
+        description:
+          (scuttleTool ? scuttleTool.description : planPreview || description) || undefined,
         command: command || undefined,
       }),
       options: [

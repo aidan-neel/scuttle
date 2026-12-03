@@ -22,6 +22,7 @@ import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
+import { SearchMessagePreview } from "./SearchMessagePreview.tsx";
 
 const DEFAULT_AGENT_LIMIT = 8;
 const DEFAULT_PROJECT_LIMIT = 8;
@@ -56,12 +57,6 @@ function getCachedHaystack<T extends object>(
   return computed;
 }
 
-const MATCH_ROLE_LABEL: Record<ThreadSearchMatch["role"], string> = {
-  user: "You",
-  assistant: "Assistant",
-  title: "Thread",
-};
-
 interface SearchDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -88,30 +83,6 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   );
 }
 
-function HighlightText({ text, query }: { readonly text: string; readonly query: string }) {
-  const terms = query
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2)
-    .slice(0, 4);
-  if (terms.length === 0) return <>{text}</>;
-  const escaped = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const parts = text.split(new RegExp(`(${escaped})`, "gi"));
-  return (
-    <>
-      {parts.map((part, idx) =>
-        idx % 2 === 1 ? (
-          <mark key={idx} className="rounded-[2px] bg-primary/18 px-0.5 font-medium text-fg">
-            {part}
-          </mark>
-        ) : (
-          <span key={idx}>{part}</span>
-        ),
-      )}
-    </>
-  );
-}
-
 function SearchDialogContent({
   inputRef,
   onOpenChange,
@@ -129,7 +100,10 @@ function SearchDialogContent({
   const baseId = useId();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [messageMatches, setMessageMatches] = useState<ReadonlyArray<ThreadSearchMatch>>([]);
+  const [messageResult, setMessageResult] = useState<{
+    readonly query: string;
+    readonly matches: ReadonlyArray<ThreadSearchMatch>;
+  } | null>(null);
   const [searching, setSearching] = useState(false);
 
   const trimmed = query.trim();
@@ -137,13 +111,13 @@ function SearchDialogContent({
 
   useEffect(() => {
     if (trimmed.length < 2) {
-      setMessageMatches([]);
+      setMessageResult(null);
       setSearching(false);
       return;
     }
     const cached = messageSearchCache.get(q);
     if (cached !== undefined) {
-      setMessageMatches(cached);
+      setMessageResult({ query: q, matches: cached });
     }
     let cancelled = false;
     setSearching(cached === undefined);
@@ -153,13 +127,13 @@ function SearchDialogContent({
         .then((res) => {
           writeMessageCache(q, res.matches);
           if (!cancelled) {
-            setMessageMatches(res.matches);
+            setMessageResult({ query: q, matches: res.matches });
             setSearching(false);
           }
         })
         .catch(() => {
           if (!cancelled) {
-            if (cached === undefined) setMessageMatches([]);
+            if (cached === undefined) setMessageResult({ query: q, matches: [] });
             setSearching(false);
           }
         });
@@ -197,8 +171,8 @@ function SearchDialogContent({
   }
   const matchedThreadIds = new Set(matchedThreads.map((t) => t.id));
   const filteredMessages =
-    trimmed.length >= 2
-      ? messageMatches.filter((m) => m.role !== "title" || !matchedThreadIds.has(m.threadId))
+    trimmed.length >= 2 && messageResult?.query === q
+      ? messageResult.matches.filter((m) => m.role !== "title" || !matchedThreadIds.has(m.threadId))
       : [];
   const matchedProjects =
     q.length === 0
@@ -367,19 +341,11 @@ function SearchDialogContent({
                       onChoose={() => choose({ kind: "message", match })}
                     >
                       <Identicon name={match.projectName} size="sm" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <span className="min-w-0 truncate text-label font-medium text-fg">
-                            {match.threadTitle}
-                          </span>
-                          <span className="shrink-0 rounded-chip bg-fg/6 px-1.5 text-[0.6875rem] leading-4 text-fg-muted">
-                            {MATCH_ROLE_LABEL[match.role]}
-                          </span>
-                        </div>
-                        <p className="truncate text-meta text-fg-muted">
-                          <HighlightText text={match.snippet} query={trimmed} />
-                        </p>
-                      </div>
+                      <SearchMessagePreview
+                        match={match}
+                        query={trimmed}
+                        botName={agentByPrimaryThread.get(match.threadId)?.name}
+                      />
                       <BrandLogo brand={match.providerKind} className="size-[0.8125rem] shrink-0" />
                       <span className="w-8 shrink-0 text-right text-meta text-fg-muted tabular-nums">
                         {formatRelativeAge(match.matchedAt)}

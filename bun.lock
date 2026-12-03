@@ -138,6 +138,7 @@
       "dependencies": {
         "@noble/hashes": "^2.4.0",
         "effect": "^4.1.5",
+        "marked": "^18.3.0",
       },
     },
   },

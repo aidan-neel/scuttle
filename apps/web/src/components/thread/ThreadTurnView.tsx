@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
+import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
@@ -78,6 +79,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   );
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
+  const isAgent = turn.origin === "agent";
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
 
   return (
@@ -100,7 +102,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         )
       ) : (
         <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
-          {turn.origin === "agent" && (
+          {isAgent && (
             <p className="text-meta text-fg-muted">
               From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
             </p>
@@ -128,9 +130,16 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             {turn.userMessage.length > 0 && (
               <div
                 data-user-bubble=""
-                className="min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg whitespace-pre-wrap break-words"
+                className={cn(
+                  "min-w-0 rounded-canvas bg-bubble px-3.5 py-2 text-[0.90625rem] leading-[1.5] text-fg break-words",
+                  !isAgent && "whitespace-pre-wrap",
+                )}
               >
-                {renderEntityText(turn.userMessage, turn.id, USER_TEXT)}
+                {isAgent ? (
+                  <MarkdownView content={turn.userMessage} />
+                ) : (
+                  renderEntityText(turn.userMessage, turn.id, USER_TEXT)
+                )}
               </div>
             )}
           </div>

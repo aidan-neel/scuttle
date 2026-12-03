@@ -1,6 +1,7 @@
 import { McpServerId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { ProviderKind } from "./provider.ts";
+import { TurnOrigin } from "./thread.ts";
 
 export const ExternalMcpTransport = Schema.Literals(["stdio", "http"]);
 export type ExternalMcpTransport = typeof ExternalMcpTransport.Type;
@@ -74,6 +75,7 @@ export const ThreadSearchMatch = Schema.Struct({
   providerKind: ProviderKind,
   turnId: Schema.optionalKey(TurnId),
   role: ThreadSearchRole,
+  origin: Schema.optionalKey(TurnOrigin),
   snippet: Schema.String,
   matchedAt: Schema.String,
 });

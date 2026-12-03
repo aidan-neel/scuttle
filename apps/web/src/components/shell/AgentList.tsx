@@ -24,7 +24,7 @@ import {
 } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
-import { markdownToPlainText } from "@/lib/plainText.ts";
+import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
