@@ -66,7 +66,9 @@ const dropReferenced = (
   }
 };
 
-const nextEventLoopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+// Not setImmediate: Bun can leave a promise resolved there pending until some timer fires
+// (oven-sh/bun#46558), so each slice could wait seconds.
+const nextEventLoopTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 // Paging by rowid stays complete across yields only while nothing renumbers rows (VACUUM).
 const scanTables = async (db: Database, unreferenced: Set<string>): Promise<void> => {
