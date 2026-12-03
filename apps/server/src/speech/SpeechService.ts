@@ -1,14 +1,15 @@
-import type {
-  SpeechAcceleration,
-  SpeechCustomWords,
-  SpeechGpuDevice,
-  SpeechModelDownloadResponse,
-  SpeechModelsResponse,
-  SpeechProjectDictionary,
-  SpeechSettings,
-  SpeechSettingsPatch,
-  SpeechStatus,
-  SpeechTranscriptionOptions,
+import {
+  DEFAULT_SPEECH_MODEL_ID,
+  type SpeechAcceleration,
+  type SpeechCustomWords,
+  type SpeechGpuDevice,
+  type SpeechModelDownloadResponse,
+  type SpeechModelsResponse,
+  type SpeechProjectDictionary,
+  type SpeechSettings,
+  type SpeechSettingsPatch,
+  type SpeechStatus,
+  type SpeechTranscriptionOptions,
 } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -18,7 +19,6 @@ import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import {
-  DEFAULT_SPEECH_MODEL_ID,
   getSpeechModel,
   isSpeechPlatformSupported,
   SPEECH_MODELS,
@@ -42,6 +42,7 @@ import {
   SpeechOperationError,
   SpeechUnsupportedPlatformError,
   toSpeechError,
+  trySpeechOperation,
 } from "./speechErrors.ts";
 import { createSpeechRuntime } from "./speechModelRuntime.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
@@ -66,7 +67,7 @@ export {
 } from "./speechErrors.ts";
 export type { SpeechStream } from "./speechStreamSession.ts";
 
-export interface SpeechServiceOptions {
+interface SpeechServiceOptions {
   readonly platform?: NodeJS.Platform;
   readonly architecture?: string;
   readonly libc?: "gnu" | "musl";
@@ -161,10 +162,7 @@ const make = (options: SpeechServiceOptions = {}) =>
       );
 
     const readSettings = (operation: string) =>
-      Effect.try({
-        try: () => readSpeechSettings(db),
-        catch: (cause) => new SpeechOperationError({ operation, cause }),
-      }).pipe(
+      trySpeechOperation(operation, () => readSpeechSettings(db)).pipe(
         Effect.tap((settings) =>
           Effect.sync(() =>
             runtime.syncSettings(
@@ -197,16 +195,40 @@ const make = (options: SpeechServiceOptions = {}) =>
 
     const silenceModelPath = Effect.fn("SpeechService.silenceModelPath")(function* (
       loaded: LoadedNativeSpeechModel,
-      txOptions: SpeechTranscriptionOptions,
+      options: SpeechTranscriptionOptions,
       nativeStreaming: boolean,
     ) {
-      if (!txOptions.speechSilenceFiltering && (nativeStreaming || loaded.supportsLongForm)) {
+      if (!options.speechSilenceFiltering && (nativeStreaming || loaded.supportsLongForm)) {
         return undefined;
       }
       return yield* runtime.acquireSilenceModel("recording");
     });
 
-    const streamCtx = {
+    const loadSelectedModel = (settings: SpeechSettings) =>
+      Effect.gen(function* () {
+        yield* requireSupported;
+        const definition = selectedModel(settings);
+        const modelPath = yield* installedModelPath(definition);
+
+        yield* Effect.tryPromise({
+          try: (signal) =>
+            runtime.loadModel(
+              modelPath,
+              definition,
+              AbortSignal.any([signal, runtime.lifetimeSignal]),
+              settings.acceleration,
+            ),
+          catch: (cause) => toSpeechError("model preparation", cause),
+        }).pipe(
+          Effect.timeout("2 minutes"),
+          Effect.catchTags({
+            TimeoutError: (cause) =>
+              Effect.fail(new SpeechOperationError({ operation: "model preparation", cause })),
+          }),
+        );
+      });
+
+    const streamDeps = {
       requireSupported,
       acquireSlot: runtime.acquireSlot,
       readSettings,
@@ -241,35 +263,10 @@ const make = (options: SpeechServiceOptions = {}) =>
       models: readModels,
       prepareModel: readSettings("model preparation").pipe(
         Effect.flatMap((settings) =>
-          runtime.exclusive(
-            "model preparation",
-            requireSupported.pipe(
-              Effect.andThen(installedModelPath(selectedModel(settings))),
-              Effect.flatMap((modelPath) =>
-                Effect.tryPromise({
-                  try: (signal) =>
-                    runtime.loadModel(
-                      modelPath,
-                      selectedModel(settings),
-                      AbortSignal.any([signal, runtime.lifetimeSignal]),
-                      settings.acceleration,
-                    ),
-                  catch: (cause) => toSpeechError("model preparation", cause),
-                }).pipe(
-                  Effect.timeout("2 minutes"),
-                  Effect.catchTags({
-                    TimeoutError: (cause) =>
-                      Effect.fail(
-                        new SpeechOperationError({ operation: "model preparation", cause }),
-                      ),
-                  }),
-                ),
-              ),
-            ),
-          ),
+          runtime.exclusive("model preparation", loadSelectedModel(settings)),
         ),
       ),
-      transcribe: Effect.fn("SpeechService.transcribe")(function* (pcmBytes, txOptions) {
+      transcribe: Effect.fn("SpeechService.transcribe")(function* (pcmBytes, options) {
         const settings = yield* readSettings("transcription");
         return yield* runtime.exclusive(
           "transcription",
@@ -291,14 +288,14 @@ const make = (options: SpeechServiceOptions = {}) =>
                 onActiveChange: runtime.adjustActiveTranscriptions,
               },
               pcmBytes,
-              txOptions,
+              options,
             );
           }),
         );
       }),
-      startStream: Effect.fn("SpeechService.startStream")(function* (txOptions) {
+      startStream: Effect.fn("SpeechService.startStream")(function* (options) {
         const session = yield* Scope.fork(yield* Effect.scope);
-        return yield* openSpeechStreamSession(streamCtx, txOptions).pipe(
+        return yield* openSpeechStreamSession(streamDeps, options).pipe(
           Scope.provide(session),
           Effect.onError((cause) => Scope.close(session, Exit.failCause(cause))),
         );
@@ -362,10 +359,9 @@ const make = (options: SpeechServiceOptions = {}) =>
         const first = linked[0];
         if (first === undefined) return yield* new SpeechModelNotFoundError({ modelId: source });
         if (!(yield* store.isReady(selectedModel(settings)))) {
-          yield* Effect.try({
-            try: () => writeSpeechSettings(db, { modelId: first }),
-            catch: (cause) => new SpeechOperationError({ operation: "model linking", cause }),
-          });
+          yield* trySpeechOperation("model linking", () =>
+            writeSpeechSettings(db, { modelId: first }),
+          );
         }
         return yield* modelsEffect;
       }),
@@ -374,27 +370,20 @@ const make = (options: SpeechServiceOptions = {}) =>
         if (patch.modelId !== undefined && !getSpeechModel(patch.modelId)) {
           return yield* new SpeechModelNotFoundError({ modelId: patch.modelId });
         }
-        const next = yield* Effect.try({
-          try: () => writeSpeechSettings(db, patch),
-          catch: (cause) => new SpeechOperationError({ operation: "update settings", cause }),
-        });
+        const next = yield* trySpeechOperation("update settings", () =>
+          writeSpeechSettings(db, patch),
+        );
         runtime.syncSettings(next.modelId, next.acceleration, next.modelUnloadTimeout);
         return next;
       }),
       getProjectDictionary: Effect.fn("SpeechService.getProjectDictionary")((projectId) =>
-        Effect.try({
-          try: () => readProjectDictionary(db, projectId),
-          catch: (cause) =>
-            new SpeechOperationError({ operation: "get project dictionary", cause }),
-        }),
+        trySpeechOperation("get project dictionary", () => readProjectDictionary(db, projectId)),
       ),
       updateProjectDictionary: Effect.fn("SpeechService.updateProjectDictionary")(
         (projectId, words) =>
-          Effect.try({
-            try: () => writeProjectDictionary(db, projectId, words),
-            catch: (cause) =>
-              new SpeechOperationError({ operation: "update project dictionary", cause }),
-          }),
+          trySpeechOperation("update project dictionary", () =>
+            writeProjectDictionary(db, projectId, words),
+          ),
       ),
     });
   });

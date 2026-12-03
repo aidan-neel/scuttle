@@ -1,10 +1,10 @@
 import { SPEECH_SAMPLE_RATE } from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-export const SAMPLE_RATE = SPEECH_SAMPLE_RATE;
 export const MAX_SPEECH_DURATION_SECONDS = 5 * 60;
 export const MAX_SPEECH_BYTES =
-  SAMPLE_RATE * Float32Array.BYTES_PER_ELEMENT * MAX_SPEECH_DURATION_SECONDS;
+  SPEECH_SAMPLE_RATE * Float32Array.BYTES_PER_ELEMENT * MAX_SPEECH_DURATION_SECONDS;
 
 export class SpeechInvalidAudioError extends Schema.TaggedError<SpeechInvalidAudioError>()(
   "SpeechInvalidAudioError",
@@ -86,7 +86,7 @@ export type SpeechError =
   | SpeechDownloadCancelledError
   | SpeechBusyError;
 
-export const isSpeechError = Schema.is(
+const isSpeechError = Schema.is(
   Schema.Union([
     SpeechInvalidAudioError,
     SpeechUnsupportedPlatformError,
@@ -99,3 +99,6 @@ export const isSpeechError = Schema.is(
 
 export const toSpeechError = (operation: string, cause: unknown): SpeechError =>
   isSpeechError(cause) ? cause : new SpeechOperationError({ operation, cause });
+
+export const trySpeechOperation = <A>(operation: string, run: () => A) =>
+  Effect.try({ try: run, catch: (cause) => new SpeechOperationError({ operation, cause }) });

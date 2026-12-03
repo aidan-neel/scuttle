@@ -28,14 +28,58 @@ const errorStatus = (error: SpeechService.SpeechError | Error): number => {
   return 400;
 };
 
-const respond = <A, R>(
-  effect: Effect.Effect<A, SpeechService.SpeechError | Error, R>,
-  status = 200,
-) =>
+const errorResponse = (error: SpeechService.SpeechError | Error) =>
+  Effect.succeed(jsonError(error.message, errorStatus(error)));
+
+const respond = <A, R>(effect: Effect.Effect<A, SpeechService.SpeechError | Error, R>) =>
   effect.pipe(
-    Effect.map((body) => Response.json(body, { status })),
-    Effect.catch((error) => Effect.succeed(jsonError(error.message, errorStatus(error)))),
+    Effect.map((body) => Response.json(body)),
+    Effect.catch(errorResponse),
   );
+
+type SpeechServiceApi = SpeechService.SpeechService["Service"];
+
+const MODEL_ACTIONS: Readonly<
+  Record<
+    string,
+    (speech: SpeechServiceApi, modelId: string) => Effect.Effect<unknown, SpeechService.SpeechError>
+  >
+> = {
+  "/api/speech/models/download": (speech, modelId) => speech.downloadModel(modelId),
+  "/api/speech/models/cancel": (speech, modelId) => speech.cancelDownload(modelId),
+  "/api/speech/models/select": (speech, modelId) => speech.selectModel(modelId),
+  "/api/speech/models/remove": (speech, modelId) => speech.removeModel(modelId),
+};
+
+const transcribeRequest = (request: Request, speech: SpeechServiceApi) =>
+  Effect.gen(function* () {
+    const contentLength = Number(request.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > MAX_TRANSCRIBE_BODY_BYTES) {
+      return yield* Effect.fail(new Error("Speech audio payload exceeds maximum size."));
+    }
+
+    const rawBytes = new Uint8Array(
+      yield* Effect.tryPromise({
+        try: () => request.arrayBuffer(),
+        catch: () => new Error("Failed to read speech request body."),
+      }),
+    );
+    if (rawBytes.byteLength > MAX_TRANSCRIBE_BODY_BYTES) {
+      return yield* Effect.fail(new Error("Speech audio payload exceeds maximum size."));
+    }
+
+    const decoded = yield* Effect.try({
+      try: () => decodeSpeechPcmRequest(rawBytes),
+      catch: (cause) =>
+        new Error(cause instanceof Error ? cause.message : "Invalid speech audio request."),
+    });
+    const options = yield* decodeTranscriptionOptions(decoded.rawOptions).pipe(
+      Effect.mapError(() => new Error("Speech options did not match expected schema.")),
+    );
+
+    const text = yield* speech.transcribe(decoded.pcm, options);
+    return { text };
+  });
 
 export const handleSpeechApiRequest = (
   request: Request,
@@ -58,34 +102,11 @@ export const handleSpeechApiRequest = (
       return yield* respond(speech.models(url.searchParams.get("benchmarks") === "1"));
     }
 
-    if (method === "POST" && pathname === "/api/speech/models/download") {
+    const modelAction = method === "POST" ? MODEL_ACTIONS[pathname] : undefined;
+    if (modelAction) {
       return yield* respond(
         readAndDecode(request, SpeechModelRequest).pipe(
-          Effect.flatMap((body) => speech.downloadModel(body.modelId)),
-        ),
-      );
-    }
-
-    if (method === "POST" && pathname === "/api/speech/models/cancel") {
-      return yield* respond(
-        readAndDecode(request, SpeechModelRequest).pipe(
-          Effect.flatMap((body) => speech.cancelDownload(body.modelId)),
-        ),
-      );
-    }
-
-    if (method === "POST" && pathname === "/api/speech/models/select") {
-      return yield* respond(
-        readAndDecode(request, SpeechModelRequest).pipe(
-          Effect.flatMap((body) => speech.selectModel(body.modelId)),
-        ),
-      );
-    }
-
-    if (method === "POST" && pathname === "/api/speech/models/remove") {
-      return yield* respond(
-        readAndDecode(request, SpeechModelRequest).pipe(
-          Effect.flatMap((body) => speech.removeModel(body.modelId)),
+          Effect.flatMap((body) => modelAction(speech, body.modelId)),
         ),
       );
     }
@@ -101,7 +122,7 @@ export const handleSpeechApiRequest = (
     if (method === "POST" && pathname === "/api/speech/prepare") {
       return yield* speech.prepareModel.pipe(
         Effect.map(() => new Response(null, { status: 204 })),
-        Effect.catch((error) => Effect.succeed(jsonError(error.message, errorStatus(error)))),
+        Effect.catch(errorResponse),
       );
     }
 
@@ -136,33 +157,7 @@ export const handleSpeechApiRequest = (
     }
 
     if (method === "POST" && pathname === "/api/speech/transcribe") {
-      return yield* respond(
-        Effect.gen(function* () {
-          const contentLength = Number(request.headers.get("content-length"));
-          if (Number.isFinite(contentLength) && contentLength > MAX_TRANSCRIBE_BODY_BYTES) {
-            return yield* Effect.fail(new Error("Speech audio payload exceeds maximum size."));
-          }
-          const rawBytes = new Uint8Array(
-            yield* Effect.tryPromise({
-              try: () => request.arrayBuffer(),
-              catch: () => new Error("Failed to read speech request body."),
-            }),
-          );
-          if (rawBytes.byteLength > MAX_TRANSCRIBE_BODY_BYTES) {
-            return yield* Effect.fail(new Error("Speech audio payload exceeds maximum size."));
-          }
-          const decoded = yield* Effect.try({
-            try: () => decodeSpeechPcmRequest(rawBytes),
-            catch: (cause) =>
-              new Error(cause instanceof Error ? cause.message : "Invalid speech audio request."),
-          });
-          const options = yield* decodeTranscriptionOptions(decoded.rawOptions).pipe(
-            Effect.mapError(() => new Error("Speech options did not match expected schema.")),
-          );
-          const text = yield* speech.transcribe(decoded.pcm, options);
-          return { text };
-        }),
-      );
+      return yield* respond(transcribeRequest(request, speech));
     }
 
     return null;
