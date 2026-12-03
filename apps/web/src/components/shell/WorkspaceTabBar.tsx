@@ -196,14 +196,14 @@ export function WorkspaceTabBar({
   return (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 border-b border-line pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
+      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
     >
       <ExpandSidebarButton className="-mr-1.5 shrink-0" contentClassName="pr-1.5" divider />
       <div
         ref={setTabList}
         role="tablist"
         aria-label="Open sessions"
-        className="scrollbar-none relative flex min-w-0 items-center gap-1 overflow-x-auto py-1"
+        className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1"
       >
         <ActiveTabIndicator list={tabList} software={software} />
         {tabs.map((tab, index) => {

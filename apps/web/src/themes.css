@@ -25,6 +25,7 @@ html[data-appearance="light"] {
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
     0 1px 2px rgb(15 23 42 / 6%);
   --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(15 23 42 / 18%);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 70%), 0 1px 2px rgb(15 23 42 / 12%);
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 2px 8px rgb(15 23 42 / 6%), 0 1px 2px rgb(15 23 42 / 4%);
   --shadow-composer-focus: inset 0 0 0 1px var(--color-edge-strong), 0 4px 14px rgb(15 23 42 / 9%);
@@ -41,6 +42,41 @@ html[data-appearance="light"] {
   --brand-mark-bottom: #9e9fa8;
   --brand-mark-shadow: #52535c;
   --brand-mark-highlight-opacity: 0.65;
+}
+
+html[data-theme="obsidian-paper"] {
+  --color-chrome: #0e0e0d;
+  --color-sidebar: #10100f;
+  --color-canvas: #161615;
+  --color-panel: #1e1e1c;
+  --color-raised: #242422;
+  --color-hover: #292927;
+  --color-menu: #262624;
+  --color-selected: #2c2c2a;
+  --color-line: rgb(250 249 245 / 7.5%);
+  --color-edge: rgb(250 249 245 / 8.5%);
+  --color-edge-strong: rgb(250 249 245 / 14%);
+  --color-edge-highlight: rgb(250 249 245 / 4%);
+  --color-canvas-edge: rgb(250 249 245 / 8.5%);
+  --color-dialog-line: rgb(250 249 245 / 7%);
+  --color-fg: #edece8;
+  --color-fg-secondary: #b8b7b2;
+  --color-fg-muted: #908f8a;
+  --color-fg-faint: #5b5a56;
+  --color-dialog: #1c1c1a;
+  --color-switch-thumb: #edece8;
+  --wash: rgb(250 249 245 / 6%);
+  --wash-strong: rgb(250 249 245 / 10%);
+  --dither-ink: #2a2a27;
+}
+
+html[data-theme="obsidian-paper"] .response-prose {
+  --prose-font: "Hedvig Letters Serif", ui-serif, Georgia, serif;
+  --font-display: var(--prose-font);
+  --prose-size: 0.84375rem;
+  --prose-heading-scale: calc(18 / 16.5);
+  --prose-heading-tracking: -0.01em;
+  --prose-strong-stroke: 0.25px;
 }
 
 html[data-theme="midnight"] {

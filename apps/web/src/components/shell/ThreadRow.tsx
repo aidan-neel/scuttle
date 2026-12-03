@@ -13,6 +13,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { sidebarRowSurface } from "./sidebarRow.ts";
 
 const TITLE_TONE: Record<ThreadStatus["kind"], string> = {
   "needs-input": "font-medium text-fg",
@@ -78,9 +79,7 @@ export const ThreadRow = memo(function ThreadRow({
 
   return (
     <div
-      className={`group/row relative box-border flex h-14 flex-col justify-center gap-[0.3125rem] rounded-row px-2 transition-colors duration-100 ease-out ${
-        selected ? "bg-fg/7" : "hover:bg-fg/4"
-      }`}
+      className={`group/row relative box-border flex h-14 flex-col justify-center gap-[0.3125rem] rounded-row px-2 ${sidebarRowSurface(selected)}`}
     >
       <button
         type="button"
@@ -89,7 +88,7 @@ export const ThreadRow = memo(function ThreadRow({
         onClick={() => onSelect(thread.id)}
         onMouseEnter={() => onPrefetch?.(thread.id)}
         onFocus={() => onPrefetch?.(thread.id)}
-        className="absolute inset-0 rounded-row outline-none focus-visible:shadow-focus"
+        className="absolute inset-0 rounded-row outline-none focus-visible:shadow-(--shadow-focus)"
       />
       <span className="pointer-events-none relative flex h-5 items-center gap-2">
         <span className={`min-w-0 flex-1 truncate text-body ${TITLE_TONE[thread.status.kind]}`}>

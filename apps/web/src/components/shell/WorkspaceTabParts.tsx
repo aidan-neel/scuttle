@@ -193,7 +193,7 @@ export function ActiveTabIndicator({
       animate={{ x: rect.x, width: rect.width }}
       transition={software ? { duration: 0 } : spring.snappy}
       style={{ top: rect.top, height: rect.height }}
-      className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-(--shadow-tab)"
     />
   );
 }

@@ -178,7 +178,7 @@ export function Sidebar({
             <nav
               ref={navRef}
               aria-label="Workspace"
-              className="scrollbar-none scroll-fade-y flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto pt-2 pb-6"
+              className="scrollbar-none scroll-fade-y -mx-2 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-2 pt-2 pb-6"
             >
               <AgentList
                 filterProjectId={filterProjectId}

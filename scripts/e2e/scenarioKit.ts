@@ -247,8 +247,9 @@ export const hitBox = (selector: string) => `(() => {
   const box = el.getBoundingClientRect();
   const cx = box.left + box.width / 2;
   const cy = box.top + box.height / 2;
+  // Pointers land on whole pixels; a half-pixel sample can fall in a neighbour's fractional overlap.
   const hits = (x, y) => {
-    const at = document.elementFromPoint(Math.min(Math.max(x, 0.5), innerWidth - 0.5), y);
+    const at = document.elementFromPoint(Math.min(Math.max(Math.floor(x), 0.5), innerWidth - 0.5), Math.floor(y));
     return at !== null && (at === el || el.contains(at));
   };
   const reach = (dx, dy) => { let n = 0; while (n < 60 && hits(cx + dx * (n + 0.5), cy + dy * (n + 0.5))) n += 1; return n; };

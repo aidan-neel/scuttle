@@ -28,21 +28,21 @@
   --font-weight-semibold: 500;
   --font-weight-bold: 600;
 
-  --color-chrome: oklch(14.03% 0.0022 286.1);
-  --color-sidebar: oklch(15.2% 0.0022 286.1);
-  --color-canvas: oklch(17.9% 0.0021 286.2);
-  --color-panel: oklch(21.4% 0.002 286.2);
-  --color-raised: oklch(23.8% 0.0019 286.3);
-  --color-hover: oklch(26.1% 0.0019 286.3);
-  --color-menu: oklch(24.6% 0.0019 286.3);
-  --color-selected: oklch(27.2% 0.002 286.3);
+  --color-chrome: oklch(17.03% 0 0);
+  --color-sidebar: oklch(18.2% 0 0);
+  --color-canvas: oklch(20.9% 0 0);
+  --color-panel: oklch(24.4% 0 0);
+  --color-raised: oklch(26.8% 0 0);
+  --color-hover: oklch(29.1% 0 0);
+  --color-menu: oklch(27.6% 0 0);
+  --color-selected: oklch(30.2% 0 0);
   --color-line: oklch(100% 0 0 / 7.5%);
   --color-edge: oklch(100% 0 0 / 8.5%);
   --color-edge-strong: oklch(100% 0 0 / 14%);
   --color-edge-highlight: oklch(100% 0 0 / 4%);
   --color-edge-outline: oklch(0% 0 0 / 32%);
   --color-canvas-edge: oklch(100% 0 0 / 8.5%);
-  --color-fg: oklch(94.1% 0.0013 286.4);
+  --color-fg: oklch(94.1% 0 0);
   --color-fg-secondary: color-mix(in oklch, var(--color-fg) 78%, var(--color-canvas));
   --color-fg-muted: color-mix(in oklch, var(--color-fg) 61%, var(--color-canvas));
   --color-fg-faint: color-mix(in oklch, var(--color-fg) 36%, var(--color-canvas));
@@ -58,9 +58,9 @@
   --color-claude: #d97757;
   --color-avatar: #3a2a5c;
   --color-on-avatar: #d4c4f5;
-  --color-dialog: oklch(20.6% 0.002 286.2);
+  --color-dialog: oklch(23.6% 0 0);
   --color-dialog-line: oklch(100% 0 0 / 7%);
-  --color-switch-thumb: oklch(94.1% 0.0013 286.4);
+  --color-switch-thumb: oklch(94.1% 0 0);
 
   --text-meta: 0.75rem;
   --text-meta--line-height: 1rem;
@@ -89,6 +89,7 @@
     inset 0 0 0 1px var(--color-edge), inset 0 1px 0 var(--color-edge-highlight),
     0 1px 2px rgb(0 0 0 / 22%);
   --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 32%), 0 1px 2px rgb(0 0 0 / 28%);
+  --shadow-tab: inset 0 1px 0 rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 22%);
   --shadow-composer:
     inset 0 0 0 1px var(--color-edge), 0 3px 8px rgb(0 0 0 / 9%), 0 2px 5px rgb(0 0 0 / 9%),
     0 1px 1px rgb(0 0 0 / 10%);
@@ -280,12 +281,12 @@
   --fill-primary-hover-bottom: #2a61dc;
   --fill-primary-press-top: #2a5fd4;
   --fill-primary-press-bottom: #2658c7;
-  --brand-mark-top: #f4f4f6;
-  --brand-mark-bottom: #c8c9d0;
-  --brand-mark-shadow: #6e707a;
+  --brand-mark-top: #f4f4f4;
+  --brand-mark-bottom: #c9c9c9;
+  --brand-mark-shadow: #707070;
   --brand-mark-highlight-opacity: 0.72;
   --dither-paper: var(--color-canvas);
-  --dither-ink: #29292d;
+  --dither-ink: #313131;
   --dither-cell: 3px;
   --dither-bloom: 1;
 }

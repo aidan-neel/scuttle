@@ -118,7 +118,10 @@ const renderInline = (
       }
       case "strong":
         return (
-          <strong key={key} className="font-semibold text-fg">
+          <strong
+            key={key}
+            className="font-semibold text-fg [-webkit-text-stroke:var(--prose-strong-stroke,0px)_currentColor]"
+          >
             {renderInline((token as Tokens.Strong).tokens, key, linkify, open)}
           </strong>
         );
@@ -138,7 +141,7 @@ const renderInline = (
         return (
           <code
             key={key}
-            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg"
+            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg [-webkit-text-stroke:0]"
           >
             {(token as Tokens.Codespan).text}
           </code>
@@ -187,6 +190,12 @@ const renderInline = (
   });
 };
 
+const BODY_CLASS =
+  "font-[family-name:var(--prose-font,inherit)] text-[length:var(--prose-size,0.875rem)] leading-[1.62] text-fg";
+
+const TITLE_CLASS =
+  "font-display font-medium tracking-[var(--prose-heading-tracking,-0.025em)] text-fg";
+
 const renderBlock = (token: Token, key: string, streaming = false, openEnd = false): ReactNode => {
   switch (token.type) {
     case "space":
@@ -201,10 +210,10 @@ const renderBlock = (token: Token, key: string, streaming = false, openEnd = fal
       const h = token as Tokens.Heading;
       const sizeClass =
         h.depth === 1
-          ? "mt-5 mb-2 font-display text-[1.1875rem] font-medium tracking-tight text-fg"
+          ? `mt-5 mb-2 text-[length:calc(1.1875rem*var(--prose-heading-scale,1))] ${TITLE_CLASS}`
           : h.depth === 2
-            ? "mt-4 mb-2 font-display text-[1.03125rem] font-medium tracking-tight text-fg"
-            : "mt-3.5 mb-1.5 text-[0.9375rem] font-medium text-fg";
+            ? `mt-4 mb-2 text-[length:calc(1.03125rem*var(--prose-heading-scale,1))] ${TITLE_CLASS}`
+            : "mt-3.5 mb-1.5 text-[length:calc(0.9375rem*var(--prose-heading-scale,1))] font-medium text-fg";
       return (
         <div key={key} className={sizeClass}>
           {renderInline(h.tokens, key, true, openEnd)}
@@ -392,7 +401,7 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
   const { settled, tail } = lexStreamingMarkdown(shown, cache);
 
   return (
-    <div className="text-[0.875rem] leading-[1.62] text-fg">
+    <div className={BODY_CLASS}>
       <MarkdownBlocks
         tokens={[...settled, ...tail]}
         settledCount={settled.length}
@@ -411,7 +420,7 @@ const StaticMarkdownBody = memo(function StaticMarkdownBody({
 }) {
   const tokens = lexMarkdown(content, softWrapped);
   return (
-    <div className="text-[0.875rem] leading-[1.62] text-fg">
+    <div className={BODY_CLASS}>
       <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
     </div>
   );

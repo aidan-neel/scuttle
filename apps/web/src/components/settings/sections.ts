@@ -79,6 +79,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "dark",
           "light",
           "obsidian",
+          "obsidian paper",
           "midnight",
           "nord",
           "espresso",
