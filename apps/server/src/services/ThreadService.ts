@@ -161,6 +161,7 @@ const make = Effect.gen(function* () {
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
     maxTurnMs: config.limits.maxTurnMs,
+    crewLimits: config.crewLimits,
     updateThreadStatus,
     isDisposed: () => disposed,
     rollovers,

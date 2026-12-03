@@ -14,6 +14,7 @@ import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import { ABORTED_RUN_WAIT_MS } from "../providers/processTermination.ts";
 import { getHarnessAdapter } from "../providers/registry.ts";
 import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "../providers/types.ts";
+import type { CrewLimits } from "../serverLimits.ts";
 import type { IngestAssistantImages } from "./assistantImageIngest.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
@@ -64,6 +65,7 @@ export interface TurnRunnerDeps {
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
   readonly maxTurnMs: number | null;
+  readonly crewLimits: CrewLimits;
   readonly isDisposed?: () => boolean;
 }
 

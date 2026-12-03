@@ -184,6 +184,36 @@ describe("steering a worker", () => {
     await until(() => statusOf(worker) === "completed");
   });
 
+  it("reports a new-turn delivery and counts the stopped turn's spend in the next status", async () => {
+    crew = await makeCrewHarness({}, { stopDelayMs: 200 });
+    const worker = await crew.delegate("Spender");
+    await running(worker);
+    const totals = { inputTokens: 200_000, outputTokens: 20_000, cacheReadTokens: 0 };
+    crew.emit("Spender", { kind: "session", providerSessionId: "s1" });
+    crew.emit("Spender", { kind: "usage", usage: totals, turnTotals: totals });
+    const release = crew.holdTurns();
+
+    const steered = await crew.mcp.dispatchExtension(
+      "scuttle_task_steer",
+      { delegationId: worker.id, message: "Skip the cache." },
+      crew.captain,
+    );
+    const status = await crew.mcp.getTaskStatus(crew.captain, { delegationId: worker.id });
+
+    const [stopped] = await crew.turns(worker.childThreadId);
+    const expected = estimateCostUsd(stopped!.modelSelection.model, {
+      ...totals,
+      cacheWriteTokens: 0,
+    });
+    expect(expected).toBeGreaterThan(0.01);
+    expect(stopped?.status).toBe("interrupted");
+    expect(steered.result).toMatchObject({ delivery: "new_turn", status: "running" });
+    expect(status.budget?.spentUsd).toBeCloseTo(expected, 2);
+
+    release();
+    await until(() => statusOf(worker) === "completed");
+  });
+
   it("points the parent at the right tool when the worker is not running a turn", async () => {
     crew = await makeCrewHarness();
     const worker = await crew.delegate("Steady");

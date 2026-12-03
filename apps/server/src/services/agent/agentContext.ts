@@ -12,6 +12,7 @@ import {
   resolveEffectiveModelTiers,
   type Thread,
 } from "@scuttle/contracts";
+import type { CrewLimits } from "../../serverLimits.ts";
 import { readPerformanceTrackingEnabled } from "../ModelPerformanceService.ts";
 import { readScopedModelTierConfigs } from "../ModelTierService.ts";
 import {
@@ -40,8 +41,9 @@ import {
   type SeenResult,
 } from "./agentWorkStore.ts";
 import type { PendingContextEffects } from "./turnContextEffects.ts";
+import { readLimitsContext } from "./limitsContext.ts";
 import { formatMemoryLine, matchMemories } from "./memoryMatching.ts";
-import { hashContext } from "./turnContextItems.ts";
+import { hashContext, toShownItems } from "./turnContextItems.ts";
 import { assembleTurnNotes } from "./turnNotes.ts";
 import { SEND_IMAGE_HINT } from "./workerBrief.ts";
 
@@ -303,6 +305,7 @@ export const wrapPromptForThread = (input: {
   readonly thread: Thread;
   readonly userPrompt: string;
   readonly apiBaseUrl: string;
+  readonly crewLimits: CrewLimits;
   readonly skillsRoot?: string | undefined;
   readonly providerKind?: ProviderKind | undefined;
   readonly userMessage?: string | undefined;
@@ -371,9 +374,12 @@ export const wrapPromptForThread = (input: {
     includeRestBridge: !useSystemAppend,
   });
   const checkout = formatCheckoutContext(thread);
+  const limits = readLimitsContext(db, thread.id, input.crewLimits);
   const profileHash = hashContext(`${checkout}\n${stable}`);
   const needsFullContext =
     isFreshProviderSession || readThreadContextHash(db, thread.id) !== profileHash;
+  const showsFullContext = needsFullContext || useSystemAppend;
+  const showsLimits = showsFullContext || limits.changed;
   const delta = assembleAgentDelta({ db, agentId: agent.id, profileHash });
   const notes = assembleTurnNotes(
     db,
@@ -382,14 +388,17 @@ export const wrapPromptForThread = (input: {
     readScratchpad(db, agent.id),
   );
   const ctxSections = [
-    ...(needsFullContext || useSystemAppend
-      ? [checkout, stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
-      : []),
+    ...(showsFullContext
+      ? [checkout, limits.item.text, stable, ...(isFreshProviderSession ? ifPresent(handoff) : [])]
+      : showsLimits
+        ? [limits.item.text]
+        : []),
     ...(needsAllNotes ? notes.fresh : notes.resumed),
     ...ifPresent(delta.header),
   ];
   const freshCtxSections = [
     checkout,
+    limits.item.text,
     stable,
     ...ifPresent(handoff),
     ...notes.fresh,
@@ -408,7 +417,7 @@ export const wrapPromptForThread = (input: {
       ...(needsFullContext ? { contextHash: profileHash } : {}),
       results: seenResults(delta.surfacedDelegations),
       memoryIds: [...(needsFullContext ? pinnedIds : []), ...notes.newMemoryIds],
-      shownItems: notes.shown,
+      shownItems: [...notes.shown, ...(showsLimits ? toShownItems([limits.item]) : [])],
     },
   };
 };

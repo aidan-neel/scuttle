@@ -18,6 +18,7 @@ import { readThreadById } from "../../src/services/threadStore.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 import { awaitDelegation, createProjectAgent } from "../support/appRun.ts";
+import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const waitUntil = makeWaitUntil(2_000);
 
@@ -164,6 +165,7 @@ describe("agentContext & check-in scheduler", () => {
             thread: readThreadById(db, agent.primaryThreadId)!,
             userPrompt: "Inspect resumed delta turn",
             apiBaseUrl: config.apiBaseUrlRef.url,
+            crewLimits: DEFAULT_CREW_LIMITS,
           });
           expect(deltaOnlyWrapped.prompt).not.toContain("<scuttle_agent_context>");
           expect(deltaOnlyWrapped.prompt).toContain("<scuttle_agent_delta");
