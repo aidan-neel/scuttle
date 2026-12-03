@@ -21,11 +21,11 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { markdownToPlainText } from "@/lib/plainText.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS } from "./HoverCard.tsx";
+import { SubagentGlyph } from "./SubagentGlyph.tsx";
 
 type SubagentStatus = AgentDelegation["status"] | "thread-running" | "thread-error" | "idle";
 
@@ -130,16 +130,13 @@ export function SubagentInlineLink({
   };
   const trigger = (
     <a href={`/threads/${threadId}`} onClick={go} className={cn(LINK_CLASS, "font-medium")}>
-      {glyph === "status" &&
-        (source !== undefined && isDelegationActive(source) ? (
-          <DotSpinner
-            variant="working"
-            label={STATUS_META[source.status].label}
-            className={cn(INLINE_ICON_CLASS, GLYPH_SIZE)}
-          />
-        ) : (
-          <Icon icon={CircleIcon} className={cn(INLINE_ICON_CLASS, GLYPH_SIZE, "text-fg-muted")} />
-        ))}
+      {glyph === "status" && (
+        <SubagentGlyph
+          status={source?.status}
+          label={STATUS_META[status].label}
+          className={cn(INLINE_ICON_CLASS, GLYPH_SIZE)}
+        />
+      )}
       {label ?? key}
     </a>
   );

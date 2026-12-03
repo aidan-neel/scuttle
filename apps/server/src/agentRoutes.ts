@@ -58,11 +58,15 @@ export const handleAgentApiRequest = (
     const threadDelegations = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/delegations$/);
     const crewApprovals = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/crew-approvals$/);
     const threadStop = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/interrupt$/);
+    const workersStop = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/workers\/stop$/);
     const isDelegationRoute =
       pathname === "/api/delegations" || pathname.startsWith("/api/delegations/");
     const isAgentRoute = pathname === "/api/agents" || pathname.startsWith("/api/agents/");
     const isThreadRoute =
-      threadDelegations !== null || crewApprovals !== null || threadStop !== null;
+      threadDelegations !== null ||
+      crewApprovals !== null ||
+      threadStop !== null ||
+      workersStop !== null;
     if (!isAgentRoute && !isDelegationRoute && !isThreadRoute) return null;
 
     const agents = yield* AgentService.AgentService;
@@ -73,6 +77,13 @@ export const handleAgentApiRequest = (
 
     if (method === "POST" && threadStop !== null) {
       return yield* agents.stopThread(ThreadId.make(threadStop[0]!)).pipe(
+        Effect.map(() => new Response(null, { status: 204 })),
+        Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+      );
+    }
+
+    if (method === "POST" && workersStop !== null) {
+      return yield* agents.stopWorkers(ThreadId.make(workersStop[0]!)).pipe(
         Effect.map(() => new Response(null, { status: 204 })),
         Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
       );

@@ -190,6 +190,7 @@ export interface ScuttleApiClient {
   readonly uploadAttachment: (file: File) => Promise<UploadedAttachment>;
   readonly deleteAttachment: (id: string) => Promise<void>;
   readonly interruptTurn: (threadId: string) => Promise<void>;
+  readonly stopWorkers: (threadId: string) => Promise<void>;
   readonly settleThread: (threadId: string, input: SettleThreadInput) => Promise<Thread>;
   readonly compactThread: (
     threadId: string,
@@ -370,6 +371,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     deleteAttachment: (id) =>
       empty(`/api/attachments/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }),
     interruptTurn: (threadId) => empty(threadPath(threadId, "/interrupt"), postJson()),
+    stopWorkers: (threadId) => empty(threadPath(threadId, "/workers/stop"), postJson()),
     settleThread: (threadId, input) =>
       json(threadPath(threadId, "/settle"), postJson(input), decodeThread),
     compactThread: (threadId, input) =>

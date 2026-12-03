@@ -61,11 +61,6 @@ export const makeDelegationFollowUpOps = (deps: {
   ) {
     const delegation = readDelegationByDelegationId(db, delegationId);
     if (!delegation) return yield* notFound("Delegation", delegationId);
-    if (delegation.status === "canceled")
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: `Delegation ${delegation.key ?? delegation.id} was canceled. Delegate a new task instead.`,
-      });
     const agyBlocked = checkParentControl(db, delegation, "messaging a worker");
     if (agyBlocked !== null)
       return yield* new AgentServiceError({ reason: "rejected", detail: agyBlocked });
@@ -86,8 +81,10 @@ export const makeDelegationFollowUpOps = (deps: {
         reason: "rejected",
         detail: `Worker ${delegation.key ?? delegation.id} cannot take more work because ${overBudget}. Delegate a fresh worker if the work still matters.`,
       });
-    if (isReopenable(delegation)) yield* slots.requireFree();
-    const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;
+    // Only an explicit follow-up resumes a canceled worker; automatic turns must not.
+    const resumes = isReopenable(delegation) || delegation.status === "canceled";
+    if (resumes) yield* slots.requireFree();
+    const reopened = resumes ? reopenDelegationRow(db, delegation) : delegation;
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: reopened });
     const turn = yield* threads
       .sendTurn(delegation.childThreadId, { prompt: message }, { origin: "agent" })

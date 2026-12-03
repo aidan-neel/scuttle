@@ -102,39 +102,4 @@ describe("delegation follow-ups", () => {
       await runtime.dispose();
     }
   });
-
-  it("rejects a follow-up to a canceled delegation", async () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-followup-"));
-    roots.push(root);
-    Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: root });
-    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve({ finalText: "late" }), 5_000)),
-    );
-    const runtime = ManagedRuntime.make(
-      makeAppLayer({ dbPath: ":memory:" }, undefined, { wakeupDebounceMs: 60_000 }),
-    );
-    try {
-      await runtime.runPromise(
-        Effect.gen(function* () {
-          const agents = yield* AgentService.AgentService;
-          const { agent } = yield* createProjectAgent(root, "scuttle");
-          const d = yield* agents.delegateTask(agent.id, {
-            role: "medium",
-            kind: "task",
-            title: "Worker",
-            brief: "Do it",
-            runtime: "local",
-          });
-          const busy = yield* agents.messageDelegation(d.id, "too early").pipe(Effect.flip);
-          expect(busy.detail).toContain("still running");
-          yield* agents.cancelDelegationById(d.id);
-          const canceled = yield* agents.messageDelegation(d.id, "again").pipe(Effect.flip);
-          expect(canceled.detail).toContain("was canceled");
-        }),
-      );
-    } finally {
-      spy.mockRestore();
-      await runtime.dispose();
-    }
-  });
 });

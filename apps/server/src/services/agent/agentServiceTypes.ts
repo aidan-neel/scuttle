@@ -207,6 +207,9 @@ export interface UnifiedAgentServiceShape extends AgentServiceShape {
   readonly stopThread: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
+  readonly stopWorkers: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<AgentDelegation>, AgentServiceError>;
   readonly steerDelegation: (
     delegationId: AgentDelegationId,
     message: string,
