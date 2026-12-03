@@ -55,18 +55,29 @@ describe("stopping a thread", () => {
 });
 
 describe("stopping a worker mid-turn", () => {
-  it("counts the tokens its interrupted turn used toward the worker and crew budgets", async () => {
+  it("records the interrupted turn's full usage in performance and crew budgets", async () => {
     crew = await makeCrewHarness();
     const worker = await crew.delegate("Spender");
     await running(worker);
-    const firstCall = { inputTokens: 2_000, outputTokens: 500, cacheReadTokens: 100_000 };
+    const firstCall = {
+      inputTokens: 2_000,
+      outputTokens: 500,
+      cacheReadTokens: 100_000,
+      cacheCreationTokens: 40_000,
+    };
     const lastCall = { inputTokens: 1_000, outputTokens: 2_000, cacheReadTokens: 124_000 };
+    const turnTotals = {
+      inputTokens: 3_000,
+      outputTokens: 2_500,
+      cacheReadTokens: 224_000,
+      cacheCreationTokens: 40_000,
+    };
     crew.emit("Spender", { kind: "session", providerSessionId: "s1" });
     crew.emit("Spender", { kind: "usage", usage: firstCall, turnTotals: firstCall });
     crew.emit("Spender", {
       kind: "usage",
       usage: lastCall,
-      turnTotals: { inputTokens: 3_000, outputTokens: 2_500, cacheReadTokens: 224_000 },
+      turnTotals,
     });
 
     await crew.run(crew.agents.stopThread(crew.agent.primaryThreadId));
@@ -75,14 +86,29 @@ describe("stopping a worker mid-turn", () => {
     );
 
     const [turn] = await crew.turns(worker.childThreadId);
-    const expected = estimateCostUsd(turn!.modelSelection.model, {
-      inputTokens: 3_000,
-      outputTokens: 2_500,
-      cacheReadTokens: 224_000,
-      cacheWriteTokens: 0,
+    if (!turn) throw new Error("Missing interrupted worker turn");
+
+    const expected = estimateCostUsd(turn.modelSelection.model, {
+      ...turnTotals,
+      cacheWriteTokens: turnTotals.cacheCreationTokens,
     });
     expect(expected).toBeGreaterThan(0);
-    expect(turn?.costUsd).toBeCloseTo(expected, 6);
+    expect(turn.costUsd).toBeCloseTo(expected, 6);
+    const performance = crew.db
+      .query(
+        `SELECT cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+         FROM model_performance_runs WHERE turn_id = ?`,
+      )
+      .all(turn.id);
+    expect(performance).toEqual([
+      {
+        cost_usd: turn.costUsd,
+        input_tokens: turnTotals.inputTokens,
+        output_tokens: turnTotals.outputTokens,
+        cache_read_tokens: turnTotals.cacheReadTokens,
+        cache_write_tokens: turnTotals.cacheCreationTokens,
+      },
+    ]);
     expect(readWorkerUsage(crew.db, worker.childThreadId).costUsd).toBeCloseTo(expected, 6);
     expect(
       exhaustedCrewBudget(crew.db, crew.agent.primaryThreadId, { crewMaxCostUsd: expected }),

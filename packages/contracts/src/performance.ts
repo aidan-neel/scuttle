@@ -31,6 +31,7 @@ export const ModelPerfRun = Schema.Struct({
   inputTokens: Schema.Number,
   outputTokens: Schema.Number,
   cacheReadTokens: Schema.Number,
+  cacheWriteTokens: Schema.optionalKey(Schema.Number),
   tokensPerSecond: Schema.Number,
   costUsd: Schema.Number,
   category: Schema.optionalKey(Schema.String),
@@ -55,6 +56,7 @@ export const RecordMeasuredRunInput = Schema.Struct({
   inputTokens: Schema.optionalKey(NonNegFinite),
   outputTokens: Schema.optionalKey(NonNegFinite),
   cacheReadTokens: Schema.optionalKey(NonNegFinite),
+  cacheWriteTokens: Schema.optionalKey(NonNegFinite),
   costUsd: Schema.optionalKey(NonNegFinite),
 });
 export type RecordMeasuredRunInput = typeof RecordMeasuredRunInput.Type;
