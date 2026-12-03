@@ -33,18 +33,13 @@ export const makeAgentCheckInOp = (deps: {
   const { db, eventBus, git, gitForge, requireAgent, sendAgentTurn } = deps;
   const inFlightCheckIns = new Set<AgentId>();
 
-  const countOpenWork = Effect.fn("AgentService.countOpenWork")(function* (agent: Agent) {
-    const activeDelegations = listDelegations(db, agent.id, 50).filter(
-      (d) => d.status === "running" || d.status === "waiting_parent",
-    ).length;
-    const openIssues = listAgentWorkIssues(db, agent.id).filter(
-      (i) => i.state !== "done" && i.state !== "canceled",
-    ).length;
+  const countOpenPullRequests = Effect.fn("AgentService.countOpenPullRequests")(function* (
+    agent: Agent,
+  ) {
     const prList = yield* gitForge
       .listPullRequests({ projectId: agent.projectId, threadId: null })
       .pipe(Effect.option);
-    const openPrs = prList._tag === "Some" ? prList.value.items.length : 0;
-    return { activeDelegations, openPrs, openIssues };
+    return prList._tag === "Some" ? prList.value.items.length : 0;
   });
 
   const performCheckIn = Effect.fn("AgentService.performCheckIn")(function* (
@@ -65,8 +60,15 @@ export const makeAgentCheckInOp = (deps: {
       }
     }
 
-    const counts = yield* countOpenWork(agent);
+    const activeDelegations = listDelegations(db, agent.id, 50).filter(
+      (d) => d.status === "running" || d.status === "waiting_parent",
+    ).length;
+    const openIssues = listAgentWorkIssues(db, agent.id).filter(
+      (i) => i.state !== "done" && i.state !== "canceled",
+    ).length;
     const repoStatus = yield* git.status(agent.projectPath, { github: [], gitlab: [] });
+    const openPrs = yield* countOpenPullRequests(agent);
+    const counts = { activeDelegations, openPrs, openIssues };
     const latest = readAgentById(db, agent.id) ?? agent;
     const summary = formatCheckInSummary({
       agentName: latest.name,

@@ -273,10 +273,13 @@ export const launchTurnExecution = (
       const isInterrupted = controller.signal.aborted && timeout === undefined;
       const cause = timeout ?? error;
       const { assistantText, latestUsage } = recorder.output();
-      const failureMessage = cause instanceof Error ? cause.message : String(cause);
       return settleTurn({
         status: isInterrupted ? "interrupted" : "failed",
-        errorMessage: isInterrupted ? undefined : failureMessage,
+        errorMessage: isInterrupted
+          ? undefined
+          : cause instanceof Error
+            ? cause.message
+            : String(cause),
         finalMessage: assistantText,
         usage: latestUsage,
         commitEffects: false,
