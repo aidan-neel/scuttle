@@ -1,38 +1,21 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { ProviderConfig } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
-
-const writeFakeScript = (dir: string, filename: string, body: string): string => {
-  const path = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(path, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
-  return path;
-};
+import { writeFakeScript } from "../support/fakeProvider.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PNG_B64 = Buffer.from(PNG_BYTES).toString("base64");
 
 describe("Codex and ACP image forwarding", () => {
-  const tempDirs: string[] = [];
-
-  afterEach(() => {
-    while (tempDirs.length > 0) {
-      NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-    }
-  });
-
-  const makeTempDir = (prefix: string) => {
-    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
-    tempDirs.push(dir);
-    return dir;
-  };
+  const temp = useTempDirs();
 
   it("sends data URI image items in Codex turn/start params.input", async () => {
-    const dir = makeTempDir("scuttle-codex-img-");
+    const dir = temp.make("scuttle-codex-img-");
     const capturePath = NodePath.join(dir, "codex-capture.json");
     const scriptPath = writeFakeScript(
       dir,
@@ -105,7 +88,7 @@ rl.on("line", (line) => {
   });
 
   it("sends base64 image blocks in ACP session/prompt when promptCapabilities.image is true", async () => {
-    const dir = makeTempDir("scuttle-acp-img-true-");
+    const dir = temp.make("scuttle-acp-img-true-");
     const capturePath = NodePath.join(dir, "acp-true.json");
     const scriptPath = writeFakeScript(
       dir,
@@ -172,7 +155,7 @@ rl.on("line", (line) => {
   });
 
   it("falls back to on-disk image path in ACP session/prompt when promptCapabilities.image is false", async () => {
-    const dir = makeTempDir("scuttle-acp-img-false-");
+    const dir = temp.make("scuttle-acp-img-false-");
     const capturePath = NodePath.join(dir, "acp-false.json");
     const scriptPath = writeFakeScript(
       dir,

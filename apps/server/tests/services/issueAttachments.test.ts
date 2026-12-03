@@ -1,108 +1,29 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { type AgentIssue, CreateIssueInput, MAX_ISSUE_ATTACHMENTS } from "@scuttle/contracts";
 import type { AgentId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import { dispatchAgentResourceMcpTool } from "../../src/mcp/agentResourceMcpTools.ts";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
-import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import type { HarnessTurnInput } from "../../src/providers/types.ts";
-import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import * as AttachmentService from "../../src/services/AttachmentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
-import { makeTempGitRepo } from "../support/gitRepo.ts";
-
-const PNG_BYTES = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-]);
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
+import { PNG_BYTES } from "../support/imageBytes.ts";
+import { issueImageOps, outcome, recordClaudeTurns, useSharedApp } from "../support/sharedApp.ts";
 
 describe("issue images", () => {
-  let root = "";
-  let repoCount = 0;
-  let runtime: ManagedRuntime.ManagedRuntime<Layer.Success<AppLayer>, Layer.Error<AppLayer>>;
-  let spy: ReturnType<typeof spyOn<typeof claudeAdapter, "runTurn">>;
-  const turns: Array<HarnessTurnInput> = [];
+  const app = useSharedApp("scuttle-iimg-");
+  const { run } = app;
+  const { turns, nextTurn } = recordClaudeTurns();
+  const { upload, discard, createIssue, listIssues, imagePath } = issueImageOps(app);
 
-  beforeAll(() => {
-    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-iimg-")));
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: NodePath.join(root, "state.sqlite"),
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-    spy = spyOn(claudeAdapter, "runTurn").mockImplementation(async (input) => {
-      turns.push(input);
-      return { finalText: "ok", usage: { inputTokens: 1, outputTokens: 1 } };
-    });
-  });
-
-  afterAll(async () => {
-    spy.mockRestore();
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  });
-
-  const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<AppLayer>>) =>
-    runtime.runPromise(effect);
-
-  const errorOf = async (promise: Promise<unknown>): Promise<string> =>
-    promise.then(
-      () => "no error",
-      (err: unknown) => (err instanceof Error ? err.message : String(err)),
-    );
-
-  const makeAgent = () =>
-    run(
-      Effect.gen(function* () {
-        const projects = yield* ProjectService.ProjectService;
-        const agents = yield* AgentService.AgentService;
-        const name = `img${repoCount++}`;
-        const project = yield* projects.create({ path: makeTempGitRepo(root, name), name });
-        return (yield* agents.list()).find((agent) => agent.projectId === project.id)!;
-      }),
-    );
-
-  const upload = (name = "shot.png") =>
-    run(
-      Effect.flatMap(AttachmentService.AttachmentService, (svc) =>
-        svc.saveUpload({ name, mimeType: "image/png", bytes: PNG_BYTES }),
-      ),
-    );
-
-  const discard = (id: string) =>
-    run(Effect.flatMap(AttachmentService.AttachmentService, (svc) => svc.deleteUnused(id)));
-
-  const createIssue = (agentId: AgentId, input: typeof CreateIssueInput.Type) =>
-    run(Effect.flatMap(AgentService.AgentService, (agents) => agents.createIssue(agentId, input)));
+  const makeAgent = () => run(app.newProjectAgent("img")).then(({ agent }) => agent);
 
   const readIssue = async (agentId: AgentId, id: string): Promise<AgentIssue | undefined> =>
-    (await run(Effect.flatMap(AgentService.AgentService, (a) => a.listIssues(agentId)))).find(
-      (issue) => issue.id === id,
-    );
-
-  const imagePath = (id: string) => NodePath.join(root, "attachments", `${id}.png`);
-
-  const nextTurn = async (from: number): Promise<HarnessTurnInput> => {
-    for (let attempt = 0; attempt < 200; attempt++) {
-      const turn = turns[from];
-      if (turn) return turn;
-      await Bun.sleep(10);
-    }
-    throw new Error("No agent turn started.");
-  };
+    (await listIssues(agentId)).find((issue) => issue.id === id);
 
   it("keeps an issue's images when the issue is read back and edited", async () => {
     const agent = await makeAgent();
@@ -124,10 +45,10 @@ describe("issue images", () => {
     const image = await upload();
     await createIssue(agent.id, { title: "First", attachmentIds: [image.id] });
     expect(
-      await errorOf(createIssue(agent.id, { title: "Second", attachmentIds: [image.id] })),
+      await outcome(createIssue(agent.id, { title: "Second", attachmentIds: [image.id] })),
     ).toContain("already belongs");
     expect(
-      await errorOf(
+      await outcome(
         createIssue(agent.id, { title: "Third", attachmentIds: ["../../../etc/passwd"] }),
       ),
     ).toContain("was not found");
@@ -195,8 +116,8 @@ describe("issue images", () => {
     await createIssue(agent.id, { title: "Keeps image", attachmentIds: [kept.id] });
     await discard(draft.id);
     expect(NodeFS.existsSync(imagePath(draft.id))).toBe(false);
-    expect(await errorOf(discard(draft.id))).toContain("not found");
-    expect(await errorOf(discard(kept.id.toUpperCase()))).toContain("belongs to");
+    expect(await outcome(discard(draft.id))).toContain("not found");
+    expect(await outcome(discard(kept.id.toUpperCase()))).toContain("belongs to");
     expect(NodeFS.existsSync(imagePath(kept.id))).toBe(true);
   });
 
@@ -246,17 +167,17 @@ describe("issue images", () => {
   });
 
   it("leaves no file behind when the upload row cannot be saved", async () => {
-    const before = NodeFS.readdirSync(NodePath.join(root, "attachments"));
+    const before = NodeFS.readdirSync(NodePath.join(app.root(), "attachments"));
     const { db } = await run(Sqlite.SqliteDatabase);
     db.run(
       "CREATE TRIGGER reject_upload BEFORE INSERT ON attachments BEGIN SELECT RAISE(ABORT, 'disk full'); END",
     );
     try {
-      expect(await errorOf(upload())).toContain("disk full");
+      expect(await outcome(upload())).toContain("disk full");
     } finally {
       db.run("DROP TRIGGER reject_upload");
     }
-    expect(NodeFS.readdirSync(NodePath.join(root, "attachments"))).toEqual(before);
+    expect(NodeFS.readdirSync(NodePath.join(app.root(), "attachments"))).toEqual(before);
   });
 
   it("adds the image column to a database created before issues had images", () => {

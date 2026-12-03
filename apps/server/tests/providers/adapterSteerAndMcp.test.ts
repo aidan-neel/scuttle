@@ -1,65 +1,56 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ProviderConfig } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
 import { DEFAULT_ACP_STDIO_BRIDGE_PATH } from "../../src/providers/acpMcp.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import { StdioJsonRpcProcess } from "../../src/providers/stdioJsonRpc.ts";
-import type { HarnessEvent, SteerHandler } from "../../src/providers/types.ts";
+import type {
+  HarnessAdapter,
+  HarnessEvent,
+  HarnessTurnInput,
+  SteerHandler,
+} from "../../src/providers/types.ts";
 import { startScuttleServer } from "../../src/server.ts";
+import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
 
-const tempDirs: string[] = [];
+const temp = useTempDirs();
 
-const makeTempDir = (prefix: string): string => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
+/** Starts a turn on `adapter` that records its events and the steer handler it registers. */
+const startSteerableTurn = (
+  adapter: HarnessAdapter,
+  input: Pick<HarnessTurnInput, "config" | "cwd" | "prompt" | "model">,
+  token: string,
+  threadId: string,
+) => {
+  const turn: { steer: SteerHandler | undefined; readonly events: HarnessEvent[] } = {
+    steer: undefined,
+    events: [],
+  };
+  const result = adapter.runTurn({
+    ...input,
+    runtimeMode: "auto",
+    interactionMode: "default",
+    mcpServer: {
+      url: "http://127.0.0.1:4310/mcp",
+      authorizationHeader: `Bearer ${token}`,
+      threadId,
+    },
+    registerSteer: (handler) => {
+      turn.steer = handler;
+    },
+    signal: new AbortController().signal,
+    emit: (event) => turn.events.push(event),
+  });
+  return Object.assign(turn, { result });
 };
-
-const writeFakeScript = (dir: string, filename: string, body: string): string => {
-  const scriptPath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
-  return scriptPath;
-};
-
-const makeCfg = (
-  id: string,
-  kind: ProviderConfig["kind"],
-  binaryPath: string,
-  acpAgentId?: string,
-): ProviderConfig => ({
-  id: ProviderId.make(id),
-  kind,
-  name: id,
-  enabled: true,
-  binaryPath,
-  launchArgs: "",
-  ...(acpAgentId ? { acpAgentId } : {}),
-});
-
-const mcpFor = (tok: string, threadId: string) => ({
-  url: "http://127.0.0.1:4310/mcp",
-  authorizationHeader: `Bearer ${tok}`,
-  threadId,
-});
-
-const waitUntil = async (fn: () => boolean) => {
-  while (!fn()) await Bun.sleep(10);
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
 
 describe("StdioJsonRpcProcess env stripping", () => {
   it("does not leak stripped process.env keys when replaceEnv is true", async () => {
-    const dir = makeTempDir("scuttle-rpc-env-");
+    const dir = temp.make("scuttle-rpc-env-");
     const prevKey = process.env.OPENAI_API_KEY;
     const prevKeep = process.env.SCUTTLE_KEEP_ENV_TEST;
     process.env.OPENAI_API_KEY = "leaked-ambient-key";
@@ -120,7 +111,7 @@ rl.on("line", (line) => {
 
 describe("claudeAdapter steer + MCP injection", () => {
   it("passes --mcp-config, emits firstTokenMs, writes NDJSON steer, and returns false after end", async () => {
-    const dir = makeTempDir("scuttle-claude-steer-");
+    const dir = temp.make("scuttle-claude-steer-");
     const capturePath = NodePath.join(dir, "captured.json");
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
@@ -146,26 +137,21 @@ rl.on("line", (line) => {
 });`,
     );
 
-    let steerHandler: SteerHandler | undefined;
-    const events: HarnessEvent[] = [];
-    const turnPromise = claudeAdapter.runTurn({
-      config: makeCfg("claude", "claude", script),
-      cwd: dir,
-      prompt: "Initial prompt",
-      model: "claude-sonnet-5-5",
-      runtimeMode: "auto",
-      interactionMode: "default",
-      mcpServer: mcpFor("tok-claude", "th-1"),
-      registerSteer: (h) => {
-        steerHandler = h;
+    const turn = startSteerableTurn(
+      claudeAdapter,
+      {
+        config: fakeProviderConfig("claude", "claude", script),
+        cwd: dir,
+        prompt: "Initial prompt",
+        model: "claude-sonnet-5-5",
       },
-      signal: new AbortController().signal,
-      emit: (e) => events.push(e),
-    });
+      "tok-claude",
+      "th-1",
+    );
 
-    await waitUntil(() => events.some((e) => e.kind === "assistant.delta"));
+    await waitUntil(() => turn.events.some((e) => e.kind === "assistant.delta"));
     expect(
-      await steerHandler!({
+      await turn.steer!({
         prompt: "Focus on tests",
         attachments: [
           {
@@ -179,10 +165,10 @@ rl.on("line", (line) => {
       }),
     ).toBe(true);
 
-    const result = await turnPromise;
+    const result = await turn.result;
     expect(result.finalText).toBe("Steered done.");
     expect(result.firstTokenMs).toBeGreaterThanOrEqual(0);
-    expect(await steerHandler!({ prompt: "Too late" })).toBe(false);
+    expect(await turn.steer!({ prompt: "Too late" })).toBe(false);
 
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       argv: string[];
@@ -218,7 +204,7 @@ rl.on("line", (line) => {
 
 describe("codexAdapter steer + MCP injection", () => {
   it("passes mcp_servers.scuttle config, calls turn/steer with nativeTurnId, and emits firstTokenMs", async () => {
-    const dir = makeTempDir("scuttle-codex-steer-");
+    const dir = temp.make("scuttle-codex-steer-");
     const capturePath = NodePath.join(dir, "captured.json");
 
     const script = writeFakeScript(
@@ -247,33 +233,28 @@ rl.on("line", (line) => {
 });`,
     );
 
-    let steerHandler: SteerHandler | undefined;
-    const events: HarnessEvent[] = [];
-    const turnPromise = codexAdapter.runTurn({
-      config: makeCfg("codex", "codex", script),
-      cwd: dir,
-      prompt: "Initial codex prompt",
-      model: "gpt-6.1-sol",
-      runtimeMode: "auto",
-      interactionMode: "default",
-      mcpServer: mcpFor("tok-codex", "th-codex"),
-      registerSteer: (h) => {
-        steerHandler = h;
+    const turn = startSteerableTurn(
+      codexAdapter,
+      {
+        config: fakeProviderConfig("codex", "codex", script),
+        cwd: dir,
+        prompt: "Initial codex prompt",
+        model: "gpt-6.1-sol",
       },
-      signal: new AbortController().signal,
-      emit: (e) => events.push(e),
-    });
+      "tok-codex",
+      "th-codex",
+    );
 
     await waitUntil(
-      () => Boolean(steerHandler) && events.some((e) => e.kind === "assistant.delta"),
+      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "assistant.delta"),
     );
-    expect(await steerHandler!({ prompt: "Switch target" })).toBe(true);
+    expect(await turn.steer!({ prompt: "Switch target" })).toBe(true);
 
-    const result = await turnPromise;
+    const result = await turn.result;
     expect(result.finalText).toBe("Codex done.");
     expect(result.providerSessionId).toBe("codex-th-1");
     expect(result.firstTokenMs).toBeGreaterThanOrEqual(0);
-    expect(await steerHandler!({ prompt: "After end" })).toBe(false);
+    expect(await turn.steer!({ prompt: "After end" })).toBe(false);
 
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       threadStart: Record<string, unknown>;
@@ -326,29 +307,26 @@ rl.on("line", (line) => {
     );
 
   it("uses HTTP MCP when agentCapabilities.mcpCapabilities.http is true and steers via session/prompt", async () => {
-    const dir = makeTempDir("scuttle-acp-http-");
+    const dir = temp.make("scuttle-acp-http-");
     const capturePath = NodePath.join(dir, "acp-http.json");
     const script = makeFakeAcpScript(dir, "acp-http.ts", true, capturePath);
-    let steerHandler: SteerHandler | undefined;
-    const events: HarnessEvent[] = [];
-    const turnPromise = createAcpAdapter("opencode").runTurn({
-      config: makeCfg("opencode", "opencode", script),
-      cwd: dir,
-      prompt: "Main task",
-      model: "default",
-      runtimeMode: "auto",
-      interactionMode: "default",
-      mcpServer: mcpFor("tok-acp-http", "th-acp-1"),
-      registerSteer: (h) => {
-        steerHandler = h;
+    const turn = startSteerableTurn(
+      createAcpAdapter("opencode"),
+      {
+        config: fakeProviderConfig("opencode", "opencode", script),
+        cwd: dir,
+        prompt: "Main task",
+        model: "default",
       },
-      signal: new AbortController().signal,
-      emit: (e) => events.push(e),
-    });
+      "tok-acp-http",
+      "th-acp-1",
+    );
 
-    await waitUntil(() => Boolean(steerHandler) && events.some((e) => e.kind === "thinking.delta"));
-    expect(await steerHandler!({ prompt: "Steer ACP" })).toBe(true);
-    expect((await turnPromise).firstTokenMs).toBeGreaterThanOrEqual(0);
+    await waitUntil(
+      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "thinking.delta"),
+    );
+    expect(await turn.steer!({ prompt: "Steer ACP" })).toBe(true);
+    expect((await turn.result).firstTokenMs).toBeGreaterThanOrEqual(0);
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       sessionNew: { mcpServers: Array<Record<string, unknown>> };
     };
@@ -363,29 +341,26 @@ rl.on("line", (line) => {
   });
 
   it("falls back to stdioBridge when http MCP capability is false and returns false when busy", async () => {
-    const dir = makeTempDir("scuttle-acp-stdio-");
+    const dir = temp.make("scuttle-acp-stdio-");
     const capturePath = NodePath.join(dir, "acp-stdio.json");
     const script = makeFakeAcpScript(dir, "acp-stdio.ts", false, capturePath);
-    let steerHandler: SteerHandler | undefined;
-    const events: HarnessEvent[] = [];
-    const turnPromise = createAcpAdapter("acp-registry").runTurn({
-      config: makeCfg("acp-demo", "acp-registry", script, "demo"),
-      cwd: dir,
-      prompt: "Main task",
-      model: "default",
-      runtimeMode: "auto",
-      interactionMode: "default",
-      mcpServer: mcpFor("tok-acp-stdio", "th-acp-2"),
-      registerSteer: (h) => {
-        steerHandler = h;
+    const turn = startSteerableTurn(
+      createAcpAdapter("acp-registry"),
+      {
+        config: fakeProviderConfig("acp-demo", "acp-registry", script, "demo"),
+        cwd: dir,
+        prompt: "Main task",
+        model: "default",
       },
-      signal: new AbortController().signal,
-      emit: (e) => events.push(e),
-    });
+      "tok-acp-stdio",
+      "th-acp-2",
+    );
 
-    await waitUntil(() => Boolean(steerHandler) && events.some((e) => e.kind === "thinking.delta"));
-    expect(await steerHandler!({ prompt: "Steer while busy" })).toBe(false);
-    await turnPromise;
+    await waitUntil(
+      () => Boolean(turn.steer) && turn.events.some((e) => e.kind === "thinking.delta"),
+    );
+    expect(await turn.steer!({ prompt: "Steer while busy" })).toBe(false);
+    await turn.result;
     const captured = JSON.parse(NodeFS.readFileSync(capturePath, "utf8")) as {
       sessionNew: { mcpServers: Array<Record<string, unknown>> };
     };
@@ -405,8 +380,8 @@ rl.on("line", (line) => {
 
 describe("server /mcp + /api/providers wiring", () => {
   it("mounts /mcp, routes /api/providers, and mints per-thread MCP tokens on turn dispatch", async () => {
-    const dir = makeTempDir("scuttle-server-mcp-");
-    const projectDir = makeTempDir("scuttle-proj-mcp-");
+    const dir = temp.make("scuttle-server-mcp-");
+    const projectDir = temp.make("scuttle-proj-mcp-");
     const prevDisableProbes = process.env.SCUTTLE_DISABLE_STARTUP_PROBES;
     process.env.SCUTTLE_DISABLE_STARTUP_PROBES = "1";
 

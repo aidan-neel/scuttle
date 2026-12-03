@@ -1,85 +1,20 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-import type { CreateIssueInput } from "@scuttle/contracts";
-import type { AgentId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
-import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
-import * as AttachmentService from "../../src/services/AttachmentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import { removeProjectCascade } from "../../src/services/projectRemoval.ts";
-import { makeTempGitRepo } from "../support/gitRepo.ts";
-import { PNG_BYTES } from "../support/imageBytes.ts";
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
+import { issueImageOps, outcome, useSharedApp } from "../support/sharedApp.ts";
 
 describe("issue images while references are being checked", () => {
-  let root = "";
-  let repoCount = 0;
-  let runtime: ManagedRuntime.ManagedRuntime<Layer.Success<AppLayer>, Layer.Error<AppLayer>>;
+  const app = useSharedApp("scuttle-irace-");
+  const { run } = app;
+  const { upload, discard, createIssue, listIssues, imagePath } = issueImageOps(app);
 
-  beforeAll(() => {
-    root = NodeFS.realpathSync(
-      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-irace-")),
-    );
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: NodePath.join(root, "state.sqlite"),
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-  });
+  const makeAgent = () => run(app.newProjectAgent("race")).then(({ agent }) => agent);
 
-  afterAll(async () => {
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  });
-
-  const run = <A, E>(effect: Effect.Effect<A, E, Layer.Success<AppLayer>>) =>
-    runtime.runPromise(effect);
-
-  const outcome = (promise: Promise<unknown>): Promise<string> =>
-    promise.then(
-      () => "ok",
-      (err: unknown) => (err instanceof Error ? err.message : String(err)),
-    );
-
-  const makeAgent = () =>
-    run(
-      Effect.gen(function* () {
-        const projects = yield* ProjectService.ProjectService;
-        const agents = yield* AgentService.AgentService;
-        const name = `race${repoCount++}`;
-        const project = yield* projects.create({ path: makeTempGitRepo(root, name), name });
-        return (yield* agents.list()).find((agent) => agent.projectId === project.id)!;
-      }),
-    );
-
-  const upload = () =>
-    run(
-      Effect.flatMap(AttachmentService.AttachmentService, (svc) =>
-        svc.saveUpload({ name: "shot.png", mimeType: "image/png", bytes: PNG_BYTES }),
-      ),
-    );
-
-  const discard = (id: string) =>
-    run(Effect.flatMap(AttachmentService.AttachmentService, (svc) => svc.deleteUnused(id)));
-
-  const createIssue = (agentId: AgentId, input: typeof CreateIssueInput.Type) =>
-    run(Effect.flatMap(AgentService.AgentService, (agents) => agents.createIssue(agentId, input)));
-
-  const listIssues = (agentId: AgentId) =>
-    run(Effect.flatMap(AgentService.AgentService, (agents) => agents.listIssues(agentId)));
-
-  const exists = (id: string) => NodeFS.existsSync(NodePath.join(root, "attachments", `${id}.png`));
+  const exists = (id: string) => NodeFS.existsSync(imagePath(id));
 
   it.each(["create", "discard"] as const)(
     "never leaves an issue without its image when a %s starts first against the other",

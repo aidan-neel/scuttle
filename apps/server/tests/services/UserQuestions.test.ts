@@ -1,54 +1,21 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ProviderConfig, ThreadDetail } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
+import type { ThreadDetail } from "@scuttle/contracts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import { startScuttleServer } from "../../src/server.ts";
+import { fakeProviderConfig, writeFakeScript } from "../support/fakeProvider.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
 
-const tempDirs: string[] = [];
-
-const makeTempDir = (prefix: string): string => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-const writeFakeScript = (dir: string, filename: string, body: string): string => {
-  const scriptPath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(scriptPath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
-  return scriptPath;
-};
-
-const makeCfg = (id: string, kind: ProviderConfig["kind"], binaryPath: string): ProviderConfig => ({
-  id: ProviderId.make(id),
-  kind,
-  name: id,
-  enabled: true,
-  binaryPath,
-  launchArgs: "",
-});
-
-const waitUntil = async (fn: () => Promise<boolean> | boolean, ms = 6_000): Promise<void> => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(20)) {
-    if (await fn()) return;
-  }
-  throw new Error("Timed out waiting for condition.");
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    NodeFS.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
-});
+const temp = useTempDirs();
 
 describe("Claude AskUserQuestion", () => {
   it("never auto-approves AskUserQuestion in full-access mode and formats multi-select answers", async () => {
-    const dir = makeTempDir("scuttle-claude-q-");
+    const dir = temp.make("scuttle-claude-q-");
     const capturePath = NodePath.join(dir, "captured.json");
     const questionsInput = [
       {
@@ -101,7 +68,7 @@ rl.on("line", (line) => {
     const emitted: Array<Extract<HarnessEvent, { kind: "approval.requested" }>> = [];
     let callCount = 0;
     const result = await claudeAdapter.runTurn({
-      config: makeCfg("claude", "claude", script),
+      config: fakeProviderConfig("claude", "claude", script),
       cwd: dir,
       prompt: "Ask me",
       model: "claude-sonnet-4-6",
@@ -177,7 +144,7 @@ rl.on("line", (line) => {
 
 describe("Codex item/tool/requestUserInput", () => {
   it("preserves all 3 questions, multi-select, and per-question answers", async () => {
-    const dir = makeTempDir("scuttle-codex-q-");
+    const dir = temp.make("scuttle-codex-q-");
     const capturePath = NodePath.join(dir, "codex-answers.json");
     const script = writeFakeScript(
       dir,
@@ -225,7 +192,7 @@ rl.on("line", (line) => {
 
     const emitted: Array<Extract<HarnessEvent, { kind: "approval.requested" }>> = [];
     const res = await codexAdapter.runTurn({
-      config: makeCfg("codex", "codex", script),
+      config: fakeProviderConfig("codex", "codex", script),
       cwd: dir,
       prompt: "Run codex questions",
       model: "gpt-5.3-codex",
@@ -341,7 +308,7 @@ describe("MCP scuttle_ask_user over live HTTP", () => {
   };
 
   it("blocks while needs-input, unblocks on approval POST, and persists questions + answers in SQLite", async () => {
-    const dir = makeTempDir("scuttle-mcp-ask-");
+    const dir = temp.make("scuttle-mcp-ask-");
     const env = await setupLiveServer(
       dir,
       fakeMcpCallerScript(
@@ -433,7 +400,7 @@ describe("MCP scuttle_ask_user over live HTTP", () => {
   });
 
   it("unblocks cleanly with dismissed=true when the turn is interrupted", async () => {
-    const dir = makeTempDir("scuttle-mcp-int-");
+    const dir = temp.make("scuttle-mcp-int-");
     const mcpResultPath = NodePath.join(dir, "mcp-interrupted.json");
     const env = await setupLiveServer(
       dir,

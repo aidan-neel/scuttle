@@ -3,7 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
-import { makeClaudeConfig, writeFakeClaudeScript } from "./fakeClaude.ts";
+import { makeClaudeConfig, writeFakeScript } from "../support/fakeProvider.ts";
 
 describe("claudeAdapter abort", () => {
   const tempDirs: string[] = [];
@@ -19,7 +19,7 @@ describe("claudeAdapter abort", () => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-sigterm-"));
     tempDirs.push(dir);
     const readyPath = NodePath.join(dir, "ready.txt");
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude-stubborn",
       `import * as NodeFS from "node:fs";
@@ -50,7 +50,7 @@ NodeFS.writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-claude-orphan-"));
     tempDirs.push(dir);
     const pidPath = NodePath.join(dir, "grandchild.pid");
-    const scriptPath = writeFakeClaudeScript(
+    const scriptPath = writeFakeScript(
       dir,
       "fake-claude-orphan",
       `import * as NodeFS from "node:fs";

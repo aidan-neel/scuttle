@@ -5,7 +5,7 @@ import * as NodePath from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
-import { writeFakeClaudeScript } from "./fakeClaude.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
 
 const message = (id: string, text: string, phase?: string | null) => {
   const item = { id, type: "agentMessage", ...(phase === undefined ? {} : { phase }) };
@@ -33,7 +33,7 @@ describe("codexAdapter commentary", () => {
   const runTurn = async (notifications: ReadonlyArray<unknown>) => {
     const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-codex-commentary-"));
     tempDirs.push(dir);
-    const binaryPath = writeFakeClaudeScript(
+    const binaryPath = writeFakeScript(
       dir,
       "fake-codex",
       `const rl = (await import("node:readline")).createInterface({ input: process.stdin });

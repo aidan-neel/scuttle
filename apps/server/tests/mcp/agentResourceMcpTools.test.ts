@@ -1,23 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
+import { describe, expect, it } from "bun:test";
 import { AgentIssue, AgentMemory } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
-import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { AGENT_RESOURCE_MCP_TOOL_NAMES } from "../../src/mcp/agentResourceMcpTools.ts";
 import { SCUTTLE_MCP_TOOL_NAMES } from "../../src/mcp/mcpToolDefs.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
-import { makeAppLayer } from "../../src/server.ts";
-import * as AgentService from "../../src/services/AgentService.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
-import { makeTempGitRepo } from "../support/gitRepo.ts";
-
-type AppLayer = ReturnType<typeof makeAppLayer>;
-type AppServices = Layer.Success<AppLayer>;
+import { apiRequest } from "../support/appRun.ts";
+import { useSharedApp } from "../support/sharedApp.ts";
 
 const Issue = Schema.decodeUnknownSync(AgentIssue);
 const IssueList = Schema.decodeUnknownSync(
@@ -28,38 +17,14 @@ const MemoryList = Schema.decodeUnknownSync(
 );
 
 describe("agent issue and memory MCP tools", () => {
-  let root = "";
-  let runtime: ManagedRuntime.ManagedRuntime<AppServices, Layer.Error<AppLayer>>;
-  const run = <A, E>(effect: Effect.Effect<A, E, AppServices>) => runtime.runPromise(effect);
+  const app = useSharedApp("scuttle-arm-", { inMemoryDb: true });
+  const { run } = app;
 
-  beforeAll(() => {
-    root = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-arm-")));
-    runtime = ManagedRuntime.make(
-      makeAppLayer({
-        dbPath: ":memory:",
-        dataDir: root,
-        worktreeRoot: NodePath.join(root, "worktrees"),
-        seedCwdProject: false,
-      }),
-    );
-  });
-
-  afterAll(async () => {
-    await runtime.dispose();
-    NodeFS.rmSync(root, { recursive: true, force: true });
-  });
-
-  let repoCount = 0;
   const setup = () =>
     run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
-        const project = yield* Effect.flatMap(ProjectService.ProjectService, (p) =>
-          p.create({ path: makeTempGitRepo(root, `acme-${(repoCount += 1)}`) }),
-        );
-        const agent = (yield* Effect.flatMap(AgentService.AgentService, (a) => a.list())).find(
-          (a) => a.projectId === project.id,
-        )!;
+        const { project, agent } = yield* app.newProjectAgent("acme-");
         const call = async (name: string, args: Record<string, unknown>, threadId?: string) => {
           const ctx = {
             threadId: threadId ?? agent.primaryThreadId,
@@ -132,8 +97,7 @@ describe("agent issue and memory MCP tools", () => {
     expect(wide).toMatchObject({ scope: "workspace" });
     expect(wide).not.toHaveProperty("agentId");
 
-    const request = new Request(`http://localhost/api/agents/${agent.id}/issues`);
-    const response = await run(handleApiRequest(request, new URL(request.url)));
+    const response = await run(apiRequest("GET", `/api/agents/${agent.id}/issues`));
     const rest = Schema.decodeUnknownSync(Schema.Array(AgentIssue))(await response?.json());
     expect(rest.find((i) => i.id === created.id)?.link).toBe(created.link);
   });

@@ -1,103 +1,32 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
-import * as NodePath from "node:path";
-import type { ServerPushEvent } from "@scuttle/contracts";
-import { ProviderId } from "@scuttle/shared/ids";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
-import * as ManagedRuntime from "effect/ManagedRuntime";
-import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type {
   ApprovalDecision,
   HarnessTurnInput,
   HarnessTurnResult,
 } from "../../src/providers/types.ts";
-import { makeAppLayer } from "../../src/server.ts";
-import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
+import { apiRequest, awaitTurn, findTurn, runApp, startThread } from "../support/appRun.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const CLAUDE = {
-  providerId: ProviderId.make("claude"),
-  providerKind: "claude" as const,
-  model: "claude-sonnet-4-5",
-};
-
-const makeGitRepo = () => {
-  const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-steer-"));
-  const repo = NodePath.join(root, "repo");
-  NodeFS.mkdirSync(repo, { recursive: true });
-  Bun.spawnSync(["git", "init", "-q", "-b", "main"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.email", "t@e.co"], { cwd: repo });
-  Bun.spawnSync(["git", "config", "user.name", "T"], { cwd: repo });
-  NodeFS.writeFileSync(NodePath.join(repo, "app.txt"), "v0\n");
-  Bun.spawnSync(["git", "add", "."], { cwd: repo });
-  Bun.spawnSync(["git", "commit", "-qm", "init"], { cwd: repo });
-  return { root, repo };
-};
-
-const waitUntil = async (fn: () => boolean, ms = 4_000) => {
-  for (let end = Date.now() + ms; Date.now() < end; await Bun.sleep(5)) if (fn()) return;
-  throw new Error("Timed out waiting for condition.");
-};
-
-const deferred = () => {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-};
+const APP_FILES = { "app.txt": "v0\n" };
 
 const untilAborted = (signal: AbortSignal) =>
   new Promise<void>((r) => signal.addEventListener("abort", () => r(), { once: true }));
 
-const settledTurn = (events: ServerPushEvent[], msg: string, status: string) =>
-  events.find(
-    (e): e is Extract<ServerPushEvent, { kind: "turn.upserted" }> =>
-      e.kind === "turn.upserted" && e.turn.userMessage === msg && e.turn.status === status,
-  )?.turn;
-
-const runTest = async <E>(
-  fn: (
-    events: ServerPushEvent[],
-  ) => Effect.Effect<void, E, Layer.Success<ReturnType<typeof makeAppLayer>>>,
-) => {
-  const runtime = ManagedRuntime.make(makeAppLayer({ dbPath: ":memory:" }));
-  const events: ServerPushEvent[] = [];
-  try {
-    await runtime.runPromise(
-      Effect.gen(function* () {
-        const unsub = (yield* EventBus.EventBus).subscribe((e) => events.push(e));
-        try {
-          yield* fn(events);
-        } finally {
-          unsub();
-        }
-      }),
-    );
-  } finally {
-    await runtime.dispose();
-  }
-};
-
 describe("mid-run steering and assistant paragraph spacing", () => {
-  const tempRoots: string[] = [];
-  afterEach(() => {
-    while (tempRoots.length > 0) NodeFS.rmSync(tempRoots.pop()!, { recursive: true, force: true });
-  });
+  const temp = useTempDirs();
+  afterEach(() => mock.restore());
 
   it("starts a new visible turn for a steering message, keeps the thread running, and resumes the flushed session", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
-    const originalStarted = deferred();
-    const steerStarted = deferred();
-    const steerGate = deferred();
+    const { repo } = temp.gitRepo("scuttle-steer-", APP_FILES);
+    const originalStarted = Promise.withResolvers<void>();
+    const steerStarted = Promise.withResolvers<void>();
+    const steerGate = Promise.withResolvers<void>();
     let steerSessionId: string | undefined;
 
-    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("Original ask")) {
           input.emit({ kind: "session", providerSessionId: "s-1" });
@@ -118,86 +47,66 @@ describe("mid-run steering and assistant paragraph spacing", () => {
       },
     );
 
-    try {
-      await runTest((events) =>
-        Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
-          const threads = yield* ThreadService.ThreadService;
-          const proj = yield* projects.create({ path: repo, name: "steer" });
-          const created = yield* threads.create({
-            projectId: proj.id,
-            prompt: "Original ask",
-            runtime: "local",
-            branch: "main",
-            modelSelection: CLAUDE,
-          });
-          const tid = created.thread.id;
-          const originalId = created.turns[0]!.id;
-          yield* Effect.promise(() => originalStarted.promise);
+    await runApp((events) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadService.ThreadService;
+        const created = yield* startThread(repo, "steer", "Original ask");
+        const tid = created.thread.id;
+        const originalId = created.turns[0]!.id;
+        yield* Effect.promise(() => originalStarted.promise);
 
-          const queued = yield* threads.dispatchTurn(tid, {
-            prompt: "Queued later",
-            mode: "queue",
-          });
-          expect(queued.kind).toBe("queued");
+        const queued = yield* threads.dispatchTurn(tid, {
+          prompt: "Queued later",
+          mode: "queue",
+        });
+        expect(queued.kind).toBe("queued");
 
-          const url = `http://127.0.0.1/api/threads/${tid}/turns`;
-          const res = yield* handleApiRequest(
-            new Request(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ prompt: "Steer now", mode: "steer" }),
-            }),
-            new URL(url),
-          );
-          expect(res?.status).toBe(201);
-          const body = (yield* Effect.promise(() => res!.json())) as {
-            kind: string;
-            id: string;
-            userMessage: string;
-          };
-          expect(body.kind).toBe("steered");
-          expect(body.id).not.toBe(originalId);
-          expect(body.userMessage).toBe("Steer now");
-          expect(settledTurn(events, "Steer now", "running")).toBeDefined();
+        const res = yield* apiRequest("POST", `/api/threads/${tid}/turns`, {
+          prompt: "Steer now",
+          mode: "steer",
+        });
+        expect(res?.status).toBe(201);
+        const body = (yield* Effect.promise(() => res!.json())) as {
+          kind: string;
+          id: string;
+          userMessage: string;
+        };
+        expect(body.kind).toBe("steered");
+        expect(body.id).not.toBe(originalId);
+        expect(body.userMessage).toBe("Steer now");
+        expect(findTurn(events, { userMessage: "Steer now" }, "running")).toBeDefined();
 
-          yield* Effect.promise(() => steerStarted.promise);
-          const interrupted = settledTurn(events, "Original ask", "interrupted");
-          expect(interrupted?.assistantMessage).toBe("Partial answer");
-          expect(steerSessionId).toBe("s-flushed");
+        yield* Effect.promise(() => steerStarted.promise);
+        const interrupted = findTurn(events, { userMessage: "Original ask" }, "interrupted");
+        expect(interrupted?.assistantMessage).toBe("Partial answer");
+        expect(steerSessionId).toBe("s-flushed");
 
-          const detail = yield* threads.getDetail(tid);
-          expect(detail.thread.status.kind).toBe("running");
-          expect(detail.turns.map((t) => [t.userMessage, t.status])).toEqual([
-            ["Original ask", "interrupted"],
-            ["Steer now", "running"],
-          ]);
-          expect((yield* threads.listQueuedTurns(tid)).map((q) => q.prompt)).toEqual([
-            "Queued later",
-          ]);
+        const detail = yield* threads.getDetail(tid);
+        expect(detail.thread.status.kind).toBe("running");
+        expect(detail.turns.map((t) => [t.userMessage, t.status])).toEqual([
+          ["Original ask", "interrupted"],
+          ["Steer now", "running"],
+        ]);
+        expect((yield* threads.listQueuedTurns(tid)).map((q) => q.prompt)).toEqual([
+          "Queued later",
+        ]);
 
-          steerGate.resolve();
-          yield* Effect.promise(() =>
-            waitUntil(() => settledTurn(events, "Queued later", "completed") !== undefined),
-          );
-          expect(settledTurn(events, "Steer now", "completed")?.assistantMessage).toBe(
-            "Steered done",
-          );
-        }),
-      );
-    } finally {
-      spy.mockRestore();
-    }
+        steerGate.resolve();
+        yield* awaitTurn(events, { userMessage: "Queued later" });
+        expect(findTurn(events, { userMessage: "Steer now" }, "completed")?.assistantMessage).toBe(
+          "Steered done",
+        );
+      }),
+    );
   });
 
   it("dismisses a pending approval on the superseded run and keeps the thread running for the steer", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
-    const approvalRequested = deferred();
-    const steerStarted = deferred();
+    const { repo } = temp.gitRepo("scuttle-steer-", APP_FILES);
+    const approvalRequested = Promise.withResolvers<void>();
+    const steerStarted = Promise.withResolvers<void>();
     const decisions: ApprovalDecision[] = [];
 
-    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         if (input.prompt.includes("Needs approval")) {
           input.emit({
@@ -217,48 +126,33 @@ describe("mid-run steering and assistant paragraph spacing", () => {
       },
     );
 
-    try {
-      await runTest((events) =>
-        Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
-          const threads = yield* ThreadService.ThreadService;
-          const proj = yield* projects.create({ path: repo, name: "approval" });
-          const created = yield* threads.create({
-            projectId: proj.id,
-            prompt: "Needs approval",
-            runtime: "local",
-            branch: "main",
-            modelSelection: CLAUDE,
-          });
-          yield* Effect.promise(() => approvalRequested.promise);
-          expect((yield* threads.getDetail(created.thread.id)).thread.status.kind).toBe(
-            "needs-input",
-          );
+    await runApp((events) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadService.ThreadService;
+        const created = yield* startThread(repo, "approval", "Needs approval");
+        yield* Effect.promise(() => approvalRequested.promise);
+        expect((yield* threads.getDetail(created.thread.id)).thread.status.kind).toBe(
+          "needs-input",
+        );
 
-          const steered = yield* threads.dispatchTurn(created.thread.id, {
-            prompt: "Skip that, just lint",
-            mode: "steer",
-          });
-          expect(steered.kind).toBe("steered");
-          expect(decisions).toEqual([{ optionId: "decline", dismissed: true }]);
-          expect((yield* threads.getDetail(created.thread.id)).thread.status.kind).toBe("running");
+        const steered = yield* threads.dispatchTurn(created.thread.id, {
+          prompt: "Skip that, just lint",
+          mode: "steer",
+        });
+        expect(steered.kind).toBe("steered");
+        expect(decisions).toEqual([{ optionId: "decline", dismissed: true }]);
+        expect((yield* threads.getDetail(created.thread.id)).thread.status.kind).toBe("running");
 
-          yield* Effect.promise(() => steerStarted.promise);
-          yield* Effect.promise(() =>
-            waitUntil(() => settledTurn(events, "Skip that, just lint", "completed") !== undefined),
-          );
-          expect(settledTurn(events, "Needs approval", "interrupted")).toBeDefined();
-        }),
-      );
-    } finally {
-      spy.mockRestore();
-    }
+        yield* Effect.promise(() => steerStarted.promise);
+        yield* awaitTurn(events, { userMessage: "Skip that, just lint" });
+        expect(findTurn(events, { userMessage: "Needs approval" }, "interrupted")).toBeDefined();
+      }),
+    );
   });
 
   it("inserts paragraph breaks between assistant text separated by tool activity, matching the streamed deltas", async () => {
-    const { root, repo } = makeGitRepo();
-    tempRoots.push(root);
-    const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
+    const { repo } = temp.gitRepo("scuttle-steer-", APP_FILES);
+    spyOn(claudeAdapter, "runTurn").mockImplementation(
       async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
         const tool = (key: string) => {
           input.emit({
@@ -282,33 +176,21 @@ describe("mid-run steering and assistant paragraph spacing", () => {
       },
     );
 
-    try {
-      await runTest((events) =>
-        Effect.gen(function* () {
-          const projects = yield* ProjectService.ProjectService;
-          const threads = yield* ThreadService.ThreadService;
-          const proj = yield* projects.create({ path: repo, name: "spacing" });
-          yield* threads.create({
-            projectId: proj.id,
-            prompt: "Spacing",
-            runtime: "local",
-            branch: "main",
-            modelSelection: CLAUDE,
-          });
-          yield* Effect.promise(() =>
-            waitUntil(() => settledTurn(events, "Spacing", "completed") !== undefined),
-          );
-          const expected =
-            "scope the history feature.\n\nThe Scuttle watcher saw a dirty tree.\n\nI opened PR #17.\n\nAlready spaced.";
-          expect(settledTurn(events, "Spacing", "completed")?.assistantMessage).toBe(expected);
-          const streamed = events
-            .flatMap((e) => (e.kind === "turn.delta" && e.channel === "assistant" ? [e.delta] : []))
-            .join("");
-          expect(streamed).toBe(expected);
-        }),
-      );
-    } finally {
-      spy.mockRestore();
-    }
+    await runApp((events) =>
+      Effect.gen(function* () {
+        const threads = yield* ThreadService.ThreadService;
+        yield* startThread(repo, "spacing", "Spacing");
+        yield* awaitTurn(events, { userMessage: "Spacing" });
+        const expected =
+          "scope the history feature.\n\nThe Scuttle watcher saw a dirty tree.\n\nI opened PR #17.\n\nAlready spaced.";
+        expect(findTurn(events, { userMessage: "Spacing" }, "completed")?.assistantMessage).toBe(
+          expected,
+        );
+        const streamed = events
+          .flatMap((e) => (e.kind === "turn.delta" && e.channel === "assistant" ? [e.delta] : []))
+          .join("");
+        expect(streamed).toBe(expected);
+      }),
+    );
   });
 });

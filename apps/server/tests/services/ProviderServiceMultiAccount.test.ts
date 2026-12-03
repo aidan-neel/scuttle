@@ -2,7 +2,6 @@ import { omitUndefined } from "@scuttle/shared/object";
 import { afterEach, describe, expect, it } from "bun:test";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
-import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { Database } from "bun:sqlite";
 import { ProviderId } from "@scuttle/shared/ids";
@@ -17,22 +16,11 @@ import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessEvent } from "../../src/providers/types.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
+import { writeFakeScript } from "../support/fakeProvider.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
 
-const tempDirs: string[] = [];
-
-const makeTempDir = (prefix: string): string => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-afterEach(() => {
-  clearRegistryCache();
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop()!;
-    NodeFS.rmSync(dir, { recursive: true, force: true });
-  }
-});
+const temp = useTempDirs();
+afterEach(() => clearRegistryCache());
 
 const makeLayer = (dataDir: string, options: ProviderService.ProviderServiceOptions = {}) => {
   const configLayer = ServerConfig.layer({ dbPath: ":memory:", dataDir });
@@ -46,15 +34,9 @@ const makeLayer = (dataDir: string, options: ProviderService.ProviderServiceOpti
   return Layer.mergeAll(configLayer, sqliteLayer, eventBusLayer, providerLayer);
 };
 
-const writeFakeScript = (dir: string, filename: string, body: string): string => {
-  const filePath = NodePath.join(dir, filename);
-  NodeFS.writeFileSync(filePath, `#!/usr/bin/env bun\n${body}\n`, { mode: 0o755 });
-  return filePath;
-};
-
 describe("ProviderService multi-account Shadow Homes & ACP Registry", () => {
   it("supports multi-account CRUD, slug IDs, default shadowHomePath, and built-in deletion guard", async () => {
-    const dataDir = makeTempDir("scuttle-multi-acct-");
+    const dataDir = temp.make("scuttle-multi-acct-");
     const layer = makeLayer(dataDir);
 
     await Effect.runPromise(
@@ -112,7 +94,7 @@ describe("ProviderService multi-account Shadow Homes & ACP Registry", () => {
   });
 
   it("self-migrates legacy provider_configs tables missing multi-account columns", async () => {
-    const dir = makeTempDir("scuttle-legacy-db-");
+    const dir = temp.make("scuttle-legacy-db-");
     const dbPath = NodePath.join(dir, "legacy.sqlite");
     const rawDb = new Database(dbPath);
     rawDb.run(`
@@ -155,7 +137,7 @@ describe("ProviderService multi-account Shadow Homes & ACP Registry", () => {
   });
 
   it("checks Claude auth hints against resolved CLAUDE_CONFIG_DIR", async () => {
-    const root = makeTempDir("scuttle-claude-probe-");
+    const root = temp.make("scuttle-claude-probe-");
     const fakeBin = writeFakeScript(
       root,
       "fake-claude",
@@ -202,8 +184,8 @@ describe("ProviderService multi-account Shadow Homes & ACP Registry", () => {
   });
 
   it("lists ACP Registry agents, installs binary agent, persists config, and wires ACP quirks + XDG isolation", async () => {
-    const dataDir = makeTempDir("scuttle-acp-reg-");
-    const binDir = makeTempDir("scuttle-acp-bin-");
+    const dataDir = temp.make("scuttle-acp-reg-");
+    const binDir = temp.make("scuttle-acp-bin-");
     const capturePath = NodePath.join(dataDir, "devin-capture.json");
 
     const scriptBody = `#!/usr/bin/env bun
@@ -369,7 +351,7 @@ rl.on("line", (line) => {
   });
 
   it("handles /api/providers/* and /api/acp-registry/* routes via handleProviderRoute", async () => {
-    const dataDir = makeTempDir("scuttle-routes-");
+    const dataDir = temp.make("scuttle-routes-");
     const registryJson = JSON.stringify({
       version: "1.0.0",
       agents: [

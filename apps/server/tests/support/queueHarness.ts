@@ -4,7 +4,6 @@ import * as NodePath from "node:path";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import { handleApiRequest } from "../../src/httpRoutes.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import type { ServerLimits } from "../../src/serverLimits.ts";
@@ -14,6 +13,7 @@ import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { listQueuedTurnsByThread } from "../../src/services/threadQueueStore.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
+import { apiRequest } from "./appRun.ts";
 
 export const CLAUDE = {
   providerId: ProviderId.make("claude"),
@@ -68,10 +68,7 @@ export const makeQueueHarness = async (limits: Partial<ServerLimits> = {}) => {
     queued: () => listQueuedTurnsByThread(db, thread.id).map(({ id, prompt }) => ({ id, prompt })),
     status: () => readThreadById(db, thread.id)?.status,
     turns: async () => (await run(services.threads.getDetail(thread.id))).turns,
-    post: (path: string) => {
-      const url = `http://127.0.0.1${path}`;
-      return run(handleApiRequest(new Request(url, { method: "POST" }), new URL(url)));
-    },
+    post: (path: string) => run(apiRequest("POST", path)),
     dispose: async () => {
       await runtime.dispose();
       NodeFS.rmSync(root, { recursive: true, force: true });
