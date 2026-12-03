@@ -132,6 +132,7 @@ export const makeAgentDelegationOps = (deps: {
     limits: deps.crewLimits,
     delegationLeftActive: leftActive,
     silenceWakeup: wakeup.silence,
+    noteStoppedWorkers: wakeup.noteStoppedWorkers,
   });
   const settleWorker = makeWorkerSettle({
     db,
@@ -444,6 +445,7 @@ export const makeAgentDelegationOps = (deps: {
     cancelDelegation,
     cancelDelegationById: crew.cancelById,
     stopThread: crew.stopThread,
+    stopWorkers: crew.stopWorkers,
     steerDelegation: crew.steerDelegation,
     listCrewApprovals: (threadId: ThreadId) => Effect.sync(() => crew.listCrewApprovals(threadId)),
     handleActivity: crew.handleActivity,

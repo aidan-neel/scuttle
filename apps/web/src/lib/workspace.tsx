@@ -334,6 +334,7 @@ const createWorkspaceController = (): WorkspaceController => {
     rateModelRun: (input) => api.rateModelRun(input),
     deletePerformanceRun: (runId) => api.deletePerformanceRun(runId),
     interruptTurn: (threadId) => api.interruptTurn(threadId),
+    stopWorkers: (threadId) => api.stopWorkers(threadId),
     settleThread: (threadId, settled) =>
       settleThreadOptimistic({
         store,

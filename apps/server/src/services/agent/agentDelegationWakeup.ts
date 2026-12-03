@@ -33,7 +33,7 @@ const REVIEW_LINE =
 export const DELEGATION_WAKEUP_PROMPT = [
   "Scuttle woke you: every worker you delegated has settled. The results you have not seen yet are in the Scuttle delta for this turn.",
   REVIEW_LINE,
-  "A worker marked canceled did not finish. If server restarts kept interrupting it, start a fresh one when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
+  "A worker marked canceled did not finish. If server restarts kept interrupting it, resume it with scuttle_task_message when its work is still needed. Otherwise it was stopped on purpose, so leave its work.",
   "A worker marked needs_review said it was done, but Scuttle could not verify the work; its summary starts with why. Check that work before you rely on it.",
   "If the work needs fixes, a follow-up, or verification, start a fresh worker with the right role and end your turn; Scuttle wakes you again when it settles. Use scuttle_task_message only when the old worker holds uncommitted worktree state or a live process.",
   "Otherwise give the user a concise final update.",
@@ -83,9 +83,11 @@ export const makeDelegationWakeup = (deps: {
   const timers = new Map<ThreadId, PendingWakeup>();
   const deferred = new Set<ThreadId>();
   const sending = new Set<ThreadId>();
+  const stopNotes = new Map<ThreadId, string>();
   let disposed = false;
 
   const hasNews = (parentThreadId: ThreadId): boolean => {
+    if (stopNotes.has(parentThreadId)) return true;
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
     const owner = agent ? { agentId: agent.id } : { parentThreadId };
     if (hasUnnotifiedResults(db, owner)) return true;
@@ -99,6 +101,7 @@ export const makeDelegationWakeup = (deps: {
   };
 
   const forget = (parentThreadId: ThreadId) => {
+    stopNotes.delete(parentThreadId);
     forgetOwedWakeup(db, parentThreadId);
     if (!hasActiveDelegations(db, parentThreadId)) forgetFinalWakeup(db, parentThreadId);
   };
@@ -175,9 +178,10 @@ export const makeDelegationWakeup = (deps: {
     }
     deferred.delete(parentThreadId);
     sending.add(parentThreadId);
-    const isPartial = hasActiveDelegations(db, parentThreadId);
+    const stopNote = stopNotes.get(parentThreadId);
+    const isPartial = stopNote === undefined && hasActiveDelegations(db, parentThreadId);
     const input: SendTurnInput = {
-      prompt: isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT,
+      prompt: stopNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT),
     };
     const agent = readAgentByPrimaryThreadId(db, parentThreadId);
     const send = agent
@@ -187,6 +191,7 @@ export const makeDelegationWakeup = (deps: {
       send.pipe(
         Effect.tap(() =>
           Effect.sync(() => {
+            if (stopNote !== undefined) stopNotes.delete(parentThreadId);
             if (isPartial) awaitFinalWakeup(db, parentThreadId);
           }),
         ),
@@ -197,7 +202,14 @@ export const makeDelegationWakeup = (deps: {
           }
           return Effect.logWarning(
             `Delegation wakeup for thread ${parentThreadId} was not sent: ${error.message}`,
-          ).pipe(Effect.andThen(Effect.sync(() => settledWithoutWakeup(parentThreadId))));
+          ).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                stopNotes.delete(parentThreadId);
+                settledWithoutWakeup(parentThreadId);
+              }),
+            ),
+          );
         }),
         Effect.ensuring(Effect.sync(() => sending.delete(parentThreadId))),
       ),
@@ -220,6 +232,11 @@ export const makeDelegationWakeup = (deps: {
       cancelTimer(threadId);
       deferred.delete(threadId);
       forget(threadId);
+    },
+    /** The user stopped this thread's workers but not the thread, so it hears why in place of a wakeup. */
+    noteStoppedWorkers: (threadId: ThreadId, note: string) => {
+      stopNotes.set(threadId, note);
+      schedule(threadId);
     },
     wakeOwedCoordinators: () => listOwedWakeups(db).forEach(startTimer),
     parentTurnSettled: (turn: ThreadTurn) => {
@@ -253,6 +270,7 @@ export const makeDelegationWakeup = (deps: {
       for (const { timer } of timers.values()) clearTimeout(timer);
       timers.clear();
       deferred.clear();
+      stopNotes.clear();
     },
   };
 };

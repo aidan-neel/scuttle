@@ -30,6 +30,7 @@ type ApiPassthroughKeys =
   | "rateModelRun"
   | "deletePerformanceRun"
   | "interruptTurn"
+  | "stopWorkers"
   | "compactThread"
   | "updateThread"
   | "deleteThread"

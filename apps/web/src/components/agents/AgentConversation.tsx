@@ -62,6 +62,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     updateThread,
     compactThread,
     interruptTurn,
+    stopWorkers,
     respondApproval,
   } = useWorkspaceActions();
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +163,10 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     void interruptTurn(thread.id);
   };
 
+  const handleStopWorkers = () => {
+    void stopWorkers(thread.id);
+  };
+
   return (
     <>
       <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
@@ -237,7 +242,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                   );
                 }}
                 endContent={
-                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStop} />
+                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
                 }
                 onRespondApproval={respondApproval}
               />

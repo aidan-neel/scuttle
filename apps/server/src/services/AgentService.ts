@@ -451,6 +451,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
       stopThread: delegationOps.stopThread,
+      stopWorkers: delegationOps.stopWorkers,
       steerDelegation: delegationOps.steerDelegation,
       listCrewApprovals: delegationOps.listCrewApprovals,
       messageDelegation: delegationOps.messageDelegation,
