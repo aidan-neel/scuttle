@@ -1,12 +1,12 @@
 import type { Database } from "bun:sqlite";
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
-import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
+import type { AgentDelegationId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import { readThreadById } from "../threadStore.ts";
-import { settleChildDelegationOutcome } from "./agentBounceDispatcher.ts";
+import type { SettleWorker } from "./agentWorkerSettle.ts";
 import {
   readDelegationByChildThreadId,
   readDelegationByDelegationId,
@@ -15,7 +15,7 @@ import {
 import type { WorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError } from "./errors.ts";
 
-const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "failed"]);
+const REOPENABLE = new Set<AgentDelegation["status"]>(["completed", "needs_review", "failed"]);
 
 export const isReopenable = (delegation: AgentDelegation): boolean =>
   REOPENABLE.has(delegation.status);
@@ -43,15 +43,16 @@ export const makeDelegationFollowUpOps = (deps: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly slots: Pick<WorkerSlots, "requireFree">;
-  readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
+  readonly admitRun: (delegation: AgentDelegation) => string | null;
+  readonly settleWorker: SettleWorker;
 }) => {
-  const { db, eventBus, threads, slots, delegationLeftActive } = deps;
+  const { db, eventBus, threads, slots } = deps;
 
   const resettleFollowUpTurn = (turn: ThreadTurn): void => {
     const delegation = readDelegationByChildThreadId(db, turn.threadId);
     if (delegation === null || !isFollowUpTurn(delegation, turn)) return;
     const reopened = reopenDelegationRow(db, delegation);
-    settleChildDelegationOutcome(db, eventBus, turn, reopened, delegationLeftActive);
+    deps.settleWorker(turn, reopened);
   };
 
   const messageDelegation = Effect.fn("AgentService.messageDelegation")(function* (
@@ -82,6 +83,12 @@ export const makeDelegationFollowUpOps = (deps: {
       return yield* new AgentServiceError({
         reason: "rejected",
         detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
+      });
+    const overBudget = deps.admitRun(delegation);
+    if (overBudget !== null)
+      return yield* new AgentServiceError({
+        reason: "rejected",
+        detail: `Worker ${delegation.key ?? delegation.id} cannot take more work because ${overBudget}. Delegate a fresh worker if the work still matters.`,
       });
     if (isReopenable(delegation)) yield* slots.requireFree();
     const reopened = isReopenable(delegation) ? reopenDelegationRow(db, delegation) : delegation;

@@ -57,12 +57,27 @@ export const handleAgentApiRequest = (
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
     const threadDelegations = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/delegations$/);
+    const crewApprovals = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/crew-approvals$/);
+    const threadStop = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/interrupt$/);
     const isDelegationRoute =
       pathname === "/api/delegations" || pathname.startsWith("/api/delegations/");
     const isAgentRoute = pathname === "/api/agents" || pathname.startsWith("/api/agents/");
-    if (!isAgentRoute && !isDelegationRoute && threadDelegations === null) return null;
+    const isThreadRoute =
+      threadDelegations !== null || crewApprovals !== null || threadStop !== null;
+    if (!isAgentRoute && !isDelegationRoute && !isThreadRoute) return null;
 
     const agents = yield* AgentService.AgentService;
+
+    if (method === "GET" && crewApprovals !== null) {
+      return yield* respond(agents.listCrewApprovals(ThreadId.make(crewApprovals[0]!)));
+    }
+
+    if (method === "POST" && threadStop !== null) {
+      return yield* agents.stopThread(ThreadId.make(threadStop[0]!)).pipe(
+        Effect.map(() => new Response(null, { status: 204 })),
+        Effect.catch((error) => Effect.succeed(toErrorResponse(error))),
+      );
+    }
 
     if (method === "GET" && pathname === "/api/delegations") {
       return yield* respond(agents.listActiveDelegationLinks());
@@ -103,6 +118,16 @@ export const handleAgentApiRequest = (
           Effect.flatMap((input) => agents.messageDelegation(delegationId, input.message)),
         ),
         201,
+      );
+    }
+
+    const delegationSteer = matchRoute(pathname, /^\/api\/delegations\/([^/]+)\/steer$/);
+    if (method === "POST" && delegationSteer !== null) {
+      const delegationId = AgentDelegationId.make(delegationSteer[0]!);
+      return yield* respond(
+        readAndDecode(request, MessageDelegationInput).pipe(
+          Effect.flatMap((input) => agents.steerDelegation(delegationId, input.message)),
+        ),
       );
     }
 

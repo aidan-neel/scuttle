@@ -63,6 +63,7 @@ import {
   readDelegationByDelegationId,
 } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
+import { type CompletionProbe, makeCompletionProbe } from "./agent/completionCheck.ts";
 import { AgentServiceError } from "./agent/errors.ts";
 import type { FetchFn } from "./gitForge/forgeHttp.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
@@ -75,6 +76,7 @@ export interface AgentServiceOptions {
   readonly enableCheckInScheduler?: boolean;
   readonly askParentTimeoutMs?: number;
   readonly wakeupDebounceMs?: number;
+  readonly completionProbe?: CompletionProbe;
 }
 
 const DEFAULT_OPTIONS: AgentServiceOptions = {
@@ -104,7 +106,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
     const git = yield* GitService.GitService;
     const gitForge = yield* GitForgeService.GitForgeService;
 
-    for (const id of recoverStaleDelegations(db)) {
+    for (const id of recoverStaleDelegations(db).canceled) {
       const canceled = readDelegationByDelegationId(db, id);
       if (canceled) advanceLinkedIssue(db, eventBus, canceled);
     }
@@ -248,6 +250,8 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendThreadTurn,
       bounceOps,
       maxActiveWorkers: config.limits.maxActiveWorkers,
+      crewLimits: config.crewLimits,
+      completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
       ...(options.wakeupDebounceMs !== undefined
         ? { wakeupDebounceMs: options.wakeupDebounceMs }
         : {}),
@@ -263,6 +267,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
+          if (event.kind === "turn.activity") delegationOps.handleActivity(event.activity);
         }),
       ),
       (unsubscribe) =>
@@ -459,10 +464,17 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
             );
       },
       cancelDelegationById: delegationOps.cancelDelegationById,
+      stopThread: delegationOps.stopThread,
+      steerDelegation: delegationOps.steerDelegation,
+      listCrewApprovals: delegationOps.listCrewApprovals,
       messageDelegation: delegationOps.messageDelegation,
       messagePeer: delegationOps.messagePeer,
       crewFindings: crewFindingOps.crewFindings,
-      wakeOwedCoordinators: () => Effect.sync(delegationOps.wakeOwedCoordinators),
+      resumeAfterRestart: () =>
+        Effect.sync(() => {
+          delegationOps.wakeOwedCoordinators();
+          delegationOps.resumeQueuedWorkers();
+        }),
       askParentByDelegation: bounceOps.askParentByDelegation,
       listDelegationQuestionsById: bounceOps.listDelegationQuestionsById,
     });

@@ -167,6 +167,8 @@ export const makeDelegateTaskHandlers = (deps: {
         ...(input.headBranch ? { headBranch: input.headBranch } : {}),
         ...(input.shareWorktreeWith ? { shareWorktreeWith: input.shareWorktreeWith } : {}),
         ...(input.helperModels ? { helperModels: input.helperModels } : {}),
+        ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+        ...(input.maxCostUsd !== undefined ? { maxCostUsd: input.maxCostUsd } : {}),
         ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
       },
     } as const;

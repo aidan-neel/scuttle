@@ -55,7 +55,7 @@ export const makeAppLayer = (
   forgeOptions: GitForgeService.GitForgeOptions = GitForgeService.readGitForgeOptions(process.env),
   agentOptions?: Pick<
     AgentService.AgentServiceOptions,
-    "askParentTimeoutMs" | "enableCheckInScheduler" | "wakeupDebounceMs"
+    "askParentTimeoutMs" | "enableCheckInScheduler" | "wakeupDebounceMs" | "completionProbe"
   >,
   mcpRegistry?: McpSessionRegistry,
   platformOptions?: {
@@ -398,7 +398,7 @@ export const startScuttleServer = async (
   config.apiBaseUrlRef.url = boundUrl;
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
-    Effect.flatMap(AgentService.AgentService, (agents) => agents.wakeOwedCoordinators()),
+    Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
   );
 
   return {

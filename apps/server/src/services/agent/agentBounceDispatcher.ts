@@ -44,6 +44,7 @@ import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
 import type { AgentServiceError } from "./errors.ts";
 import { AGENT_SUMMARY_LIMIT } from "./agentReplySummary.ts";
+import type { CompletionVerdict } from "./completionCheck.ts";
 import { resolveRoleModel } from "./roleModels.ts";
 
 export interface ActiveParentTurn {
@@ -87,19 +88,29 @@ export const summarizeTurnOutput = (
   return `Delegation ${fallbackStatus}.`;
 };
 
+const settledStatus = (turn: ThreadTurn, verdict: CompletionVerdict) => {
+  if (turn.status === "completed")
+    return verdict.kind === "verified" ? "completed" : "needs_review";
+  return turn.status === "failed" ? "failed" : "canceled";
+};
+
 export const settleChildDelegationOutcome = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   turn: ThreadTurn,
   delegation: AgentDelegation,
   leftActive: (parentThreadId: ThreadId) => void,
+  verdict: CompletionVerdict = { kind: "verified" },
 ): void => {
   const latest = readDelegationByDelegationId(db, delegation.id) ?? delegation;
-  const status =
-    turn.status === "completed" ? "completed" : turn.status === "failed" ? "failed" : "canceled";
+  const status = settledStatus(turn, verdict);
   const completedAt = turn.completedAt ?? new Date().toISOString();
   const finalReport = readTurnFinalReport(db, turn.id);
-  const resultSummary = summarizeTurnOutput(turn, status, finalReport);
+  const report = summarizeTurnOutput(turn, status, finalReport);
+  const resultSummary =
+    status === "needs_review" && verdict.kind === "needs_review"
+      ? `Needs review, because Scuttle could not verify the work: ${verdict.reasons.join(" ")}\n\n${report}`
+      : report;
   const pr = extractPrFromText(turn.assistantMessage);
   const nextDelegation: AgentDelegation = {
     ...latest,

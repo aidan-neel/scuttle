@@ -2,7 +2,12 @@ import { spyOn } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { ModelSelection, ModelTierConfig, ProviderKind } from "@scuttle/contracts";
+import {
+  isActiveDelegationStatus,
+  type ModelSelection,
+  type ModelTierConfig,
+  type ProviderKind,
+} from "@scuttle/contracts";
 import { AgentIssueId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -156,8 +161,8 @@ export const makeCrewHarness = async (limits: Partial<ServerLimits> = {}) => {
     issueState: (issueId: string) => readIssueById(db, agent.id, issueId)?.state,
     workers: () => listDelegationsByParentThread(db, agent.primaryThreadId),
     active: () =>
-      listDelegationsByParentThread(db, agent.primaryThreadId).filter(
-        (d) => d.status === "running" || d.status === "waiting_parent",
+      listDelegationsByParentThread(db, agent.primaryThreadId).filter((d) =>
+        isActiveDelegationStatus(d.status),
       ).length,
     wakeups: async (threadId?: ThreadId) =>
       (await turns(threadId)).filter(

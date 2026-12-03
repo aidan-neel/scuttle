@@ -8,6 +8,8 @@ import * as Schema from "effect/Schema";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import type { HarnessTurnInput, HarnessTurnResult } from "../../src/providers/types.ts";
 import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.ts";
+import { MAX_RESTART_RESUMES } from "../../src/services/agent/agentMaintenanceStore.ts";
+import { RESUME_PROMPT } from "../../src/services/agent/agentWorkerResume.ts";
 import { until } from "../support/crewHarness.ts";
 
 const QUIET_MS = 500;
@@ -22,13 +24,17 @@ const makeHost = () => {
   const prompts: string[] = [];
   let hangAutomatedTurns = false;
   let workersHang = true;
+  let resumesHang = false;
   const spy = spyOn(claudeAdapter, "runTurn").mockImplementation(
     (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
       prompts.push(input.prompt);
       const isWorker = /^Task \(\w+\): /m.test(input.prompt);
-      const hangs = isWorker
-        ? workersHang
-        : hangAutomatedTurns && /Scuttle woke you|Hang/.test(input.prompt);
+      const isResume = input.prompt.includes(RESUME_PROMPT);
+      const hangs = isResume
+        ? resumesHang
+        : isWorker
+          ? workersHang
+          : hangAutomatedTurns && /Scuttle woke you|Hang/.test(input.prompt);
       if (!hangs) return Promise.resolve({ finalText: "Ok." });
       return new Promise((resolve) =>
         input.signal.addEventListener("abort", () => resolve({ interrupted: true }), {
@@ -85,6 +91,9 @@ const makeHost = () => {
     hangWorkers: (hang: boolean) => {
       workersHang = hang;
     },
+    hangResumes: (hang: boolean) => {
+      resumesHang = hang;
+    },
     captain: async () => {
       await request("/api/projects", "POST", { path: root, name: "restart" });
       const agent = decodeAgents(await request("/api/agents")).find((a) => a.projectPath === root);
@@ -129,18 +138,26 @@ describe("restarting the server while delegated workers run", () => {
       return wakeups.length === count && wakeups.every((turn) => turn.status !== "running");
     });
 
-  it("wakes the captain once, with every interrupted worker in the delta", async () => {
-    await host.delegate(captain, "Parser");
-    await host.delegate(captain, "Lexer");
+  const statusOf = (delegationId: string) =>
+    host.sql<{ status: string }>(
+      "SELECT status FROM agent_delegations WHERE id = ?",
+      delegationId,
+    )[0]?.status;
+
+  it("resumes every interrupted worker and wakes the captain once they finish", async () => {
+    const parser = await host.delegate(captain, "Parser");
+    const lexer = await host.delegate(captain, "Lexer");
     await host.restart();
 
     await settledWakeups(1);
+    expect(host.prompts.filter((prompt) => prompt.includes(RESUME_PROMPT))).toHaveLength(2);
+    expect(statusOf(parser.id)).toBe("completed");
+    expect(statusOf(lexer.id)).toBe("completed");
     const prompt = host.prompts.at(-1) ?? "";
     expect(prompt).toContain("Newly settled delegations:");
-    expect(prompt).toContain("[canceled]");
+    expect(prompt).toContain("[completed]");
     expect(prompt).toContain("Parser");
     expect(prompt).toContain("Lexer");
-    expect(prompt).toContain("server restart");
     expect(
       host.sql<{ parent_notified_at: string | null }>(
         "SELECT parent_notified_at FROM agent_delegations WHERE parent_notified_at IS NULL",
@@ -150,6 +167,36 @@ describe("restarting the server while delegated workers run", () => {
     await host.restart();
     await Bun.sleep(QUIET_MS);
     expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(1);
+  });
+
+  it("keeps a resumed worker running without waking the captain", async () => {
+    host.hangResumes(true);
+    const parser = await host.delegate(captain, "Parser");
+    await host.restart();
+
+    await until(async () => host.prompts.some((prompt) => prompt.includes(RESUME_PROMPT)));
+    expect(statusOf(parser.id)).toBe("running");
+    await Bun.sleep(QUIET_MS);
+    expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(0);
+  });
+
+  it("cancels a worker that restarts keep interrupting and wakes the captain", async () => {
+    host.hangResumes(true);
+    const parser = await host.delegate(captain, "Parser");
+    for (let restart = 1; restart <= MAX_RESTART_RESUMES; restart += 1) {
+      await host.restart();
+      await until(
+        async () =>
+          host.prompts.filter((prompt) => prompt.includes(RESUME_PROMPT)).length === restart,
+      );
+    }
+    await host.restart();
+
+    await settledWakeups(1);
+    expect(statusOf(parser.id)).toBe("canceled");
+    const prompt = host.prompts.at(-1) ?? "";
+    expect(prompt).toContain("[canceled]");
+    expect(prompt).toContain("server restarts too many times");
   });
 
   it("wakes the captain again when a second restart interrupts the wakeup", async () => {
@@ -229,7 +276,7 @@ describe("restarting the server while delegated workers run", () => {
     expect(await host.wakeups(captain.primaryThreadId)).toHaveLength(0);
   });
 
-  it("wakes the captain, not its interrupted worker, when that worker had its own crew", async () => {
+  it("resumes a worker and its own crew, and wakes each parent for its own workers", async () => {
     const lead = await host.delegate(captain, "Lead");
     await host.request(`/api/threads/${lead.childThreadId}/delegations`, "POST", {
       role: "small",
@@ -242,7 +289,8 @@ describe("restarting the server while delegated workers run", () => {
 
     await settledWakeups(1);
     expect(host.prompts.at(-1)).toContain("Lead");
-    await Bun.sleep(QUIET_MS);
-    expect(await host.wakeups(lead.childThreadId)).toHaveLength(0);
+    expect(host.prompts.filter((prompt) => prompt.includes(RESUME_PROMPT))).toHaveLength(2);
+    await until(async () => (await host.wakeups(lead.childThreadId)).length === 1);
+    expect(host.prompts.some((prompt) => /\[completed\].*Nested/.test(prompt))).toBe(true);
   });
 });
