@@ -119,6 +119,28 @@ The waiting line, bare keys, panel layout and settings:
 50. Tall narrow windows stack the panel over the thread in equal halves, checked just below and above both thresholds. A draft, question, queue or permission does not move the panel, Stop and Send stay clickable, and resizing keeps the commit message, scroll and focus.
 51. Settings back: it returns to the thread, agent, home or issue (with search and hash) open before settings, after section changes, a reload, the Ctrl+, toggle and at 390px. The composer draft comes back, browser back walks out, Escape stays in settings, and a direct open or a deleted thread falls back to home.
 
+## Tab switch benchmark
+
+```bash
+bun --filter @scuttle/web build
+bun scripts/e2e/tabSwitchBench.ts                          # 15 timed switches per row
+bun scripts/e2e/tabSwitchBench.ts --json out.json          # also write the rows and raw samples
+bun scripts/e2e/tabSwitchBench.ts --cpu-profile <dir>      # one .cpuprofile per row (slows the run)
+```
+
+`tabSwitchBench.ts` seeds pairs of threads with 1, 6 and 30 turns, opens each pair as tabs, and times clicks on the tab bar against `apps/web/dist`. A `heavy-cold` row reloads the page first, so each switch is the first visit to a 30-turn thread. Every row runs twice: `gpu` answers the app's WebGL probe the way a GPU machine does, so transitions stay on as they are on a desktop, and `software` is headless Chromium as it is.
+
+| Column             | Meaning                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| `content`          | Click to the first painted frame that holds the target thread's last turn and composer.                   |
+| `settled`          | Click to the first painted frame where both are fully opaque and the conversation is scrolled to its end. |
+| `longest task`     | Longest main-thread task from the click until 700 ms later. Under 50 ms reads as 0.                       |
+| `script`, `layout` | Main-thread time per switch from CDP `Performance.getMetrics`.                                            |
+| `detail fetch end` | When the thread detail request finished after the click, or `cached` when the switch needed none.         |
+| `errors`           | Switches that never settled, plus console errors. Any error makes the command exit 1.                     |
+
+Rasterization is always software, and the desktop app renders in the system WebView, so treat the numbers as relative. `fakeAcpAgent.ts` answers `[paste:PATH]` with that file in one chunk, which is how the long threads are seeded.
+
 ## Steer
 
 `--steer` clones this repo into `<screenshots-dir>/steer/clone` with pushing disabled, creates an agent on that clone with `--model` and `--effort`, and drives `/agents/:id` in Chromium. It steers while the agent is inside a long command, then checks that the steer bubble appears at once and never blinks, the superseded turn reads Stopped and its child process ends, the steered turn completes with paragraphs separated as the provider wrote them, the work duration matches after a reload, and there are no console errors, failed requests, or server stderr. It writes `steer-report.json`.

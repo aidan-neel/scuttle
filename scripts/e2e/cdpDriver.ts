@@ -343,6 +343,30 @@ export class Page {
     };
   }
 
+  /** Cumulative main-thread seconds by kind (ScriptDuration, LayoutDuration, RecalcStyleDuration, TaskDuration). */
+  async cpuSeconds(): Promise<ReadonlyMap<string, number>> {
+    await this.handle.cdp.send("Performance.enable");
+    const { metrics } = await this.handle.cdp.send("Performance.getMetrics");
+    const seconds = new Map<string, number>();
+    for (const metric of Array.isArray(metrics) ? metrics : []) {
+      const { name, value } = asRecord(metric, "metric");
+      if (typeof name === "string" && typeof value === "number") seconds.set(name, value);
+    }
+    return seconds;
+  }
+
+  async startCpuProfile() {
+    await this.handle.cdp.send("Profiler.enable");
+    await this.handle.cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+    await this.handle.cdp.send("Profiler.start");
+  }
+
+  async stopCpuProfile(path: string) {
+    const { profile } = await this.handle.cdp.send("Profiler.stop", undefined, 60_000);
+    NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
+    await Bun.write(path, JSON.stringify(profile));
+  }
+
   async screenshot(path: string) {
     NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
     const bytes = await this.handle.screenshot();
