@@ -122,8 +122,45 @@ describe("Scuttle tool approval cards", () => {
       describeScuttleToolApproval("mcp__scuttle__scuttle_pr_ci_rerun", { prNumber: 12 }),
     ).toEqual({
       title: "Approve Scuttle: Rerun Failed PR CI Checks",
-      description: '{"prNumber":12}',
+      description: "PR number: 12",
     });
     expect(describeScuttleToolApproval("Bash", { command: "ls" })).toBeUndefined();
+  });
+
+  it("lists the schedule arguments, including a nested model selection and false flags", () => {
+    const { emitted } = requestTool(
+      "mcp__scuttle__scuttle_schedule_task",
+      {
+        name: "Check inbox",
+        prompt: "Read new messages",
+        cronExpression: "@daily",
+        enabled: false,
+        modelSelection: { providerKind: "claude", model: "sonnet" },
+      },
+      ask,
+    );
+
+    expect(emitted).toMatchObject([
+      {
+        title: "Approve Scuttle: Create Scheduled Task",
+        description:
+          "Name: Check inbox\nPrompt: Read new messages\nCron expression: @daily\nEnabled: false\nModel selection: Provider kind: claude, Model: sonnet",
+      },
+    ]);
+  });
+
+  it("includes the proposed plan in the ExitPlanMode approval", () => {
+    const { emitted } = requestTool(
+      "ExitPlanMode",
+      { plan: "1. Update the search.\n2. Run the tests." },
+      plan,
+    );
+
+    expect(emitted).toMatchObject([
+      {
+        title: "Approve ExitPlanMode",
+        description: "1. Update the search.\n2. Run the tests.",
+      },
+    ]);
   });
 });

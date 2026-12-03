@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { markdownToPlainText } from "../../src/lib/plainText.ts";
+import { markdownToPlainText } from "../src/markdownPlainText.ts";
 
 describe("markdownToPlainText", () => {
   it("drops emphasis, code ticks, and link targets while keeping their words", () => {

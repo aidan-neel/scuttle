@@ -17,5 +17,8 @@ const blockText = (token: Token): string => {
 
 const inlineText = (tokens: ReadonlyArray<Token>): string => tokens.map(blockText).join("");
 
-export const markdownToPlainText = (source: string): string =>
-  marked.lexer(source).map(blockText).join(" ").replace(/\s+/g, " ").trim();
+export const markdownToPlainText = (source: string): string => {
+  const text = marked.lexer(source).map(blockText).join(" ");
+
+  return text.replace(/\s+/g, " ").trim();
+};

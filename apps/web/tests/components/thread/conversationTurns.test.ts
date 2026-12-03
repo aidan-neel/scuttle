@@ -93,6 +93,17 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
   );
 
 describe("visibleConversationTurns", () => {
+  test("renders Markdown in a parent steer and keeps a human prompt as typed", () => {
+    const message = "Check **the build** with `bun test`";
+    const steer = renderList([turn("steer", 13, { origin: "agent", userMessage: message })]);
+    const prompt = renderList([turn("prompt", 13, { userMessage: message })]);
+
+    expect(steer).toContain("From the parent agent");
+    expect(steer).toMatch(/<strong[^>]*>the build<\/strong>/);
+    expect(steer).toMatch(/<code[^>]*>bun test<\/code>/);
+    expect(prompt).toContain(message);
+  });
+
   test("drops bounce turns and keeps user, system, and agent turns in order", () => {
     expect(visibleConversationTurns(all)).toEqual([ask, wake, peer]);
   });

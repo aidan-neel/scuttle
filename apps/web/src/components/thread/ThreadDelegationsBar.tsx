@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
-import { markdownToPlainText } from "@/lib/plainText.ts";
+import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 

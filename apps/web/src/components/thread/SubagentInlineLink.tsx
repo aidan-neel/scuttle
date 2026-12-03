@@ -21,7 +21,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
-import { markdownToPlainText } from "@/lib/plainText.ts";
+import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS } from "./HoverCard.tsx";

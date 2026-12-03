@@ -12,6 +12,10 @@
       "types": "./src/ids.ts",
       "default": "./src/ids.ts"
     },
+    "./markdownPlainText": {
+      "types": "./src/markdownPlainText.ts",
+      "default": "./src/markdownPlainText.ts"
+    },
     "./markdownTokens": {
       "types": "./src/markdownTokens.ts",
       "default": "./src/markdownTokens.ts"
@@ -20,6 +24,10 @@
       "types": "./src/object.ts",
       "default": "./src/object.ts"
     },
+    "./searchText": {
+      "types": "./src/searchText.ts",
+      "default": "./src/searchText.ts"
+    },
     "./speech": {
       "types": "./src/speech.ts",
       "default": "./src/speech.ts"
@@ -27,6 +35,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "effect": "^4.1.5"
+    "effect": "^4.1.5",
+    "marked": "^18.3.0"
   }
 }

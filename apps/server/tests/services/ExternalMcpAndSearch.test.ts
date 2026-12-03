@@ -112,6 +112,32 @@ describe("Full-text thread search (FTS5)", () => {
     const snippet = extractSnippet(longText, "needle_target", 60);
     expect(snippet).toContain("needle_target");
     expect(snippet.length).toBeLessThanOrEqual(64);
+    expect(
+      extractSnippet(`${"the build output ".repeat(20)} the build passed`, "the build passed"),
+    ).toContain("the build passed");
+
+    db.query(
+      "UPDATE turns SET origin = ?, user_message = ?, assistant_message = ? WHERE id = ?",
+    ).run(
+      "agent",
+      "Then check the **worker**",
+      "Then **the** `build` passed. [Worker](scuttle-thread://th-2) scuttle-thread://th-3",
+      "turn-1",
+    );
+    expect(searchThreadsInDb(db, "the").matches[0]).toMatchObject({
+      role: "assistant",
+      snippet: "Then the build passed. Worker",
+    });
+
+    db.query("UPDATE turns SET assistant_message = ? WHERE id = ?").run("Then done.", "turn-1");
+    expect(searchThreadsInDb(db, "the").matches[0]).toMatchObject({
+      role: "user",
+      origin: "agent",
+      snippet: "Then check the worker",
+    });
+
+    db.query("UPDATE turns SET origin = ? WHERE id = ?").run("system", "turn-1");
+    expect(searchThreadsInDb(db, "worker").matches[0]).toMatchObject({ origin: "system" });
   });
 });
 

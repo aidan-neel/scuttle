@@ -1,5 +1,5 @@
 import { SCUTTLE_MCP_TOOLS } from "../mcp/mcpToolDefs.ts";
-import { asString } from "./guards.ts";
+import { asString, isObject } from "./guards.ts";
 
 const SCUTTLE_TOOL_PREFIX = "mcp__scuttle__";
 
@@ -97,6 +97,26 @@ const describeDelegation = (input: Record<string, unknown>) => {
   };
 };
 
+const argumentLabel = (key: string): string =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b(pr|id|url|sha)\b/g, (word) => word.toUpperCase())
+    .replace(/^./, (letter) => letter.toUpperCase());
+
+const argumentValue = (value: unknown): string => {
+  if (Array.isArray(value)) return value.map(argumentValue).join(", ") || "[]";
+  if (isObject(value)) {
+    const fields = Object.entries(value).map(
+      ([key, item]) => `${argumentLabel(key)}: ${argumentValue(item)}`,
+    );
+    return fields.join(", ") || "{}";
+  }
+
+  return String(value).replace(/\s+/g, " ").trim() || '""';
+};
+
 export const describeScuttleToolApproval = (
   toolName: string,
   input: Record<string, unknown>,
@@ -108,10 +128,12 @@ export const describeScuttleToolApproval = (
   const label =
     SCUTTLE_MCP_TOOLS.find((tool) => tool.name === name)?.title ??
     name.replace(/^scuttle_/, "").replaceAll("_", " ");
-  const args = JSON.stringify(input);
+  const args = Object.entries(input)
+    .map(([key, value]) => `${argumentLabel(key)}: ${truncate(argumentValue(value), 200)}`)
+    .join("\n");
 
   return {
     title: `Approve Scuttle: ${label}`,
-    ...(args === "{}" ? {} : { description: truncate(args, 400) }),
+    ...(args.length === 0 ? {} : { description: truncate(args, 1200) }),
   };
 };
