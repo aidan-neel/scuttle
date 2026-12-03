@@ -10,7 +10,7 @@ interface WsOpenInfo {
 }
 
 interface WsSupervisorOptions {
-  readonly baseUrl?: string;
+  readonly baseUrl?: string | undefined;
   readonly onEvent?: (event: ServerPushEvent) => void;
   readonly onEvents?: (events: ReadonlyArray<ServerPushEvent>) => void;
   readonly onOpen?: (info: WsOpenInfo) => void;

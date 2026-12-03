@@ -413,7 +413,7 @@ const createWorkspaceController = (): WorkspaceController => {
       });
       syncController = sync;
       supervisor = createWsSupervisor({
-        ...(baseUrl !== undefined ? { baseUrl } : {}),
+        baseUrl,
         onEvents: (events) => sync?.handleWsEvents(events),
         onOpen: ({ isReconnect }) => {
           if (isReconnect) store.dispatch({ kind: "wsReconnected" });
