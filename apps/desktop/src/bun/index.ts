@@ -1,4 +1,3 @@
-import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { defaultAstackModelsPath, startScuttleServer } from "@scuttle/server/server";
@@ -81,7 +80,8 @@ const startEmbeddedServer = async (options: {
     dbPath: options.dbPath,
     seedCwdProject: false,
     astackModelsPath: defaultAstackModelsPath(),
-    ...omitUndefined({ webDistDir: options.webDistDir, skillsRoot: options.skillsRoot }),
+    ...(options.webDistDir !== undefined ? { webDistDir: options.webDistDir } : {}),
+    ...(options.skillsRoot !== undefined ? { skillsRoot: options.skillsRoot } : {}),
   };
   if (preferredPort === 0) {
     return startScuttleServer({ ...baseOverrides, port: 0 });
@@ -149,7 +149,8 @@ const runtimeController =
               serverScript: wslServerScript,
               dbPath,
               preferredPort: resolvePreferredPort(),
-              ...omitUndefined({ webDistDir, skillsRoot }),
+              webDistDir,
+              skillsRoot,
             });
           }
           return startEmbeddedServer({
@@ -165,7 +166,8 @@ const runtimeController =
           return startWslScuttleServer({
             distro,
             serverScriptWin: wslServerScript,
-            ...omitUndefined({ webDistWin: webDistDir, skillsRootWin: skillsRoot }),
+            webDistWin: webDistDir,
+            skillsRootWin: skillsRoot,
             channel: scuttleChannel,
             preferredPort: resolvePreferredPort(),
           });
@@ -199,7 +201,7 @@ const preload = buildDesktopBridgePreload({
   appVersion,
   serverUrl: resolvedServerUrl,
   channel: scuttleChannel,
-  ...(runtimeController !== undefined ? { initialRuntimeState: runtimeController.getState() } : {}),
+  initialRuntimeState: runtimeController?.getState(),
 });
 
 const desktopUpdater = createDesktopUpdater({
@@ -264,7 +266,7 @@ attachWindowControls(mainWindow, {
   updater: desktopUpdater,
   voiceHotkey,
   voiceHud,
-  ...omitUndefined({ runtime: runtimeController }),
+  runtime: runtimeController,
 });
 
 const shutdown = async () => {

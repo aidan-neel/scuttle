@@ -2,8 +2,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { Page } from "./cdpDriver.ts";
 import {
+  addWorktree,
   createThread,
-  type Fixture,
   getThreadDetail,
   gitWorktrees,
   threadOf,
@@ -12,24 +12,22 @@ import {
 } from "./fixtures.ts";
 import type { Harness } from "./harness.ts";
 import { type JsonRecord, optString } from "./json.ts";
-import { COMPOSER, js, openThread, type Scenario, typeInComposer } from "./scenarioKit.ts";
+import {
+  CHECKOUT,
+  clickPopupButton,
+  COMPOSER,
+  js,
+  LOCATION,
+  LOCATION_POPUP,
+  moveToNewWorktree,
+  openLocation,
+  openThread,
+  type Scenario,
+  typeInComposer,
+} from "./scenarioKit.ts";
 import { WORKTREE_SETTINGS_SCENARIOS } from "./scenariosWorktreeSettings.ts";
 
 const realPath = (path: string) => NodeFS.realpathSync(path);
-
-const git = (cwd: string, args: ReadonlyArray<string>) =>
-  Bun.spawnSync(["git", "-c", "user.name=E2E", "-c", "user.email=e2e@scuttle.invalid", ...args], {
-    cwd,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-
-export const addWorktree = (fx: Fixture, h: Harness, branch: string): string => {
-  const path = NodePath.join(h.tempRoot, "extra-worktrees", branch.replace(/\//g, "-"));
-  const result = git(fx.repoDir, ["worktree", "add", "-q", "-b", branch, path]);
-  if (result.exitCode !== 0) throw new Error(`git worktree add failed: ${result.stderr}`);
-  return path;
-};
 
 const ariaLabel = async (page: Page, selector: string): Promise<string> => {
   const value = await page.eval(
@@ -53,10 +51,6 @@ const choose = async (page: Page, trigger: string, option: string) => {
   await page.click(item);
   await page.waitForGone('[role="menuitemradio"]', 5_000);
 };
-
-const CHECKOUT = '[aria-label^="Checkout:"]';
-const LOCATION = '[aria-label^="Location:"]';
-const LOCATION_POPUP = '[aria-label="Thread location"]';
 
 const newThreadCheckout: Scenario = {
   id: 16,
@@ -145,23 +139,6 @@ const newThreadCheckout: Scenario = {
   },
 };
 
-const openLocation = async (page: Page) => {
-  await page.waitForGone(LOCATION_POPUP, 10_000);
-  await page.click(LOCATION);
-  await page.waitForSelector(LOCATION_POPUP, 5_000);
-  await Bun.sleep(250);
-};
-
-const clickPopupButton = async (page: Page, text: string, timeoutMs = 8_000) => {
-  await page.waitFor(
-    `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].some((b) => b.textContent.includes(${js(text)}) && !b.disabled)`,
-    timeoutMs,
-  );
-  const button = await page.pick(`${LOCATION_POPUP} button`, { text });
-  if (button === null) throw new Error(`Popup button "${text}" not found`);
-  await page.click(button);
-};
-
 const popupText = async (page: Page): Promise<string> => {
   const value = await page.eval(`document.querySelector(${js(LOCATION_POPUP)})?.innerText ?? ""`);
   return typeof value === "string" ? value : "";
@@ -203,16 +180,7 @@ const worktreeLocationPopover: Scenario = {
       );
       await ctx.shot("location-local");
 
-      await clickPopupButton(page, "Move to new worktree");
-      await page.waitForSelector(`${LOCATION_POPUP} input`, 5_000);
-      await page.focus(`${LOCATION_POPUP} input`);
-      await page.type("e2e/handoff-17");
-      const origin = `${LOCATION_POPUP} [aria-label="Start from origin"]`;
-      const originOn = await page.eval(
-        `document.querySelector(${js(origin)})?.getAttribute("aria-checked") === "true"`,
-      );
-      if (originOn === true) await page.click(origin);
-      await clickPopupButton(page, "Create and move");
+      await moveToNewWorktree(page, "e2e/handoff-17");
       const moved = await threadMatches(
         h,
         id,

@@ -1,8 +1,7 @@
 import { createAgent } from "./fixtures.ts";
-import type { Scenario } from "./scenarioKit.ts";
+import { FIXTURE_PR_URL, type Scenario } from "./scenarioKit.ts";
 
 const REMOTE = "https://github.com/scuttle-e2e/fixture.git";
-const PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
 const REQUEST_DOOR = 'header button[aria-label^="Pull request #42"]';
 const WATCH_ROW = 'section[aria-label="Watched pull requests"] li';
 // The isolated HOME has no forge login, so the real listing would answer 401.
@@ -26,7 +25,7 @@ const agentPrWatch: Scenario = {
       const { agentId, primaryThreadId } = await createAgent(h, fx, "Watcher Agent");
       await h.apiOk("POST", "/api/pr-watches", {
         threadId: primaryThreadId,
-        url: PR_URL,
+        url: FIXTURE_PR_URL,
         until: "merged",
       });
 

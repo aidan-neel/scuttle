@@ -1,12 +1,11 @@
 import { createAgent } from "./fixtures.ts";
 import { asRecord, getString } from "./json.ts";
-import { js, type Scenario } from "./scenarioKit.ts";
+import { COMPOSER_HISTORY_KEY, js, type Scenario } from "./scenarioKit.ts";
 
 const SHEET = "[data-issue-sheet]";
 const COMMENT = `${SHEET} [data-composer-input]`;
 const FAIL_KEY = "e2eFailActivities";
 const FAIL_COMMENT_KEY = "e2eFailComments";
-const HISTORY_KEY = "scuttle.composerHistory.v1";
 
 const failRequestsWhileFlagged = `(() => {
   const real = window.fetch.bind(window);
@@ -136,7 +135,9 @@ const issueSheet: Scenario = {
     await page.press("ArrowUp");
     await Bun.sleep(200);
     const recalled = String(await page.eval(commentText));
-    const history = String(await page.eval(`localStorage.getItem(${js(HISTORY_KEY)}) ?? ""`));
+    const history = String(
+      await page.eval(`localStorage.getItem(${js(COMPOSER_HISTORY_KEY)}) ?? ""`),
+    );
     check(
       "Comments stay out of the thread prompt history",
       !recalled.includes("Draft for SH-1") && !history.includes("Draft for SH-1"),

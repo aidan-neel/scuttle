@@ -17,13 +17,9 @@ import {
   type Scenario,
   type ScenarioContext,
 } from "./scenarioKit.ts";
+import { CLOSE, door, STOP, TOGGLE } from "./panelLayoutKit.ts";
 
-const TOGGLE = 'header [aria-label="Show side panel"], header [aria-label="Hide side panel"]';
 const TOOLTIP = "[data-tooltip-popup]";
-const STOP = '[aria-label="Stop running turn"]';
-const CLOSE = '[data-side-pane] aside:not([inert]) [aria-label="Close panel"]';
-
-const door = (name: string) => `header [aria-label="Side panels"] button[aria-label^=${js(name)}]`;
 
 type Panel = "closed" | "launcher" | "changes" | "requests" | "browser" | "design" | "unknown";
 

@@ -19,11 +19,10 @@ import {
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
+import { CARD, STOP } from "./panelLayoutKit.ts";
 import { delegateFromCaptain, settleCrew, startCaptain } from "./scenariosCrew.ts";
 
-const STOP = '[aria-label="Stop running turn"]';
 const SEND = '[aria-label="Send message"]';
-const CARD = "[data-approval-id]";
 const SCROLLER = ".scroll-fade-y:has(article[data-turn-id])";
 const DISABLED_TEXT = 'Provider "E2E Fake" is disabled. Enable it in Settings.';
 

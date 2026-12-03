@@ -2,7 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createThread, threadOf, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString, optString, records } from "./json.ts";
-import { js, type Scenario } from "./scenarioKit.ts";
+import { js, openProjectSetup, PROJECT_CODE_INPUT, type Scenario } from "./scenarioKit.ts";
 
 const PREFIX_INPUT = '[aria-label="Branch prefix"]';
 const SETUP_MARKER = ".e2e-setup-ran";
@@ -61,21 +61,11 @@ const worktreeAndProjectSettings: Scenario = {
     }
 
     try {
-      await page.goto(ctx.url("/settings/projects"));
-      await page.waitFor(
-        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Setup")`,
-        20_000,
-      );
-      const setup = await page.pick("button", { text: "Setup", exact: true });
-      if (setup === null) throw new Error("Project Setup button not found");
-      await page.click(setup);
-      await page.waitForSelector('[role="dialog"] input[placeholder="SCUT"]', 5_000);
-      await page.focus('[role="dialog"] input[placeholder="SCUT"]');
+      await openProjectSetup(ctx);
+      await page.focus(PROJECT_CODE_INPUT);
       await page.press("a", ["Control"]);
       await page.type("qae");
-      const codeValue = await page.eval(
-        `document.querySelector('[role="dialog"] input[placeholder="SCUT"]')?.value`,
-      );
+      const codeValue = await page.eval(`document.querySelector(${js(PROJECT_CODE_INPUT)})?.value`);
       check("Thread code input normalizes to uppercase", codeValue === "QAE", codeValue);
       await page.focus('[role="dialog"] textarea');
       await page.type(`echo ran > ${SETUP_MARKER}`);
@@ -87,7 +77,7 @@ const worktreeAndProjectSettings: Scenario = {
       if (submit === null) throw new Error("Project Setup Save button not found");
       await page.click(submit);
       const closed = await page
-        .waitForGone('[role="dialog"] input[placeholder="SCUT"]', 8_000)
+        .waitForGone(PROJECT_CODE_INPUT, 8_000)
         .then(() => true)
         .catch(() => false);
       check("Project Setup dialog closes after Save", closed);

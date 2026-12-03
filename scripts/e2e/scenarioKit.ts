@@ -56,6 +56,8 @@ interface RunOptions {
 const IGNORED_NETWORK = [/\/api\/acp-registry\/icons\/scuttle-e2e-fake/];
 
 export const STUB_PR_TITLE = "Fixture PR for hover cards";
+export const FIXTURE_PR_URL = "https://github.com/scuttle-e2e/fixture/pull/42";
+export const COMPOSER_HISTORY_KEY = "scuttle.composerHistory.v1";
 
 /** Answers PR reads for fictional fixture PRs in-page (scenarios 10 and 20), because the isolated HOME has no forge login. */
 export const stubPrRead = (page: Page) =>
@@ -259,4 +261,54 @@ export const hitBox = (selector: string) => `(() => {
 export const checkTouchTarget = async (ctx: ScenarioContext, label: string, selector: string) => {
   const box = asRecord(await ctx.page.eval(hitBox(selector)), "hitBox");
   ctx.check(label, Number(box.width) >= MIN_TOUCH_PX && Number(box.height) >= MIN_TOUCH_PX, box);
+};
+
+export const PROJECT_CODE_INPUT = '[role="dialog"] input[placeholder="SCUT"]';
+
+export const openProjectSetup = async (ctx: ScenarioContext) => {
+  await ctx.page.goto(ctx.url("/settings/projects"));
+  await ctx.page.waitFor(
+    `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Setup")`,
+    20_000,
+  );
+  const setup = await ctx.page.pick("button", { text: "Setup", exact: true });
+  if (setup === null) throw new Error("Project Setup button not found");
+  await ctx.page.click(setup);
+  await ctx.page.waitForSelector(PROJECT_CODE_INPUT, 5_000);
+};
+
+export const CHECKOUT = '[aria-label^="Checkout:"]';
+export const LOCATION = '[aria-label^="Location:"]';
+export const LOCATION_POPUP = '[aria-label="Thread location"]';
+
+export const openLocation = async (page: Page) => {
+  await page.waitForGone(LOCATION_POPUP, 10_000);
+  await page.click(LOCATION);
+  await page.waitForSelector(LOCATION_POPUP, 5_000);
+  await Bun.sleep(250);
+};
+
+export const clickPopupButton = async (page: Page, text: string) => {
+  await page.waitFor(
+    `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].some((b) => b.textContent.includes(${js(text)}) && !b.disabled)`,
+    8_000,
+  );
+  const button = await page.pick(`${LOCATION_POPUP} button`, { text });
+  if (button === null) throw new Error(`Popup button "${text}" not found`);
+  await page.click(button);
+};
+
+/** Hands the thread off to a new worktree branch from the open location popover, starting from local HEAD. */
+export const moveToNewWorktree = async (page: Page, branch: string) => {
+  await clickPopupButton(page, "Move to new worktree");
+  await page.waitForSelector(`${LOCATION_POPUP} input`, 5_000);
+  await page.focus(`${LOCATION_POPUP} input`);
+  await page.type(branch);
+
+  const origin = `${LOCATION_POPUP} [aria-label="Start from origin"]`;
+  const originOn = await page.eval(
+    `document.querySelector(${js(origin)})?.getAttribute("aria-checked") === "true"`,
+  );
+  if (originOn === true) await page.click(origin);
+  await clickPopupButton(page, "Create and move");
 };

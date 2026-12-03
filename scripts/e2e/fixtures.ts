@@ -42,6 +42,12 @@ export const gitWorktrees = (dir: string): ReadonlyArray<string> =>
     .filter((line) => line.startsWith("worktree "))
     .map((line) => line.slice("worktree ".length));
 
+export const addWorktree = (fx: Fixture, h: Harness, branch: string): string => {
+  const path = NodePath.join(h.tempRoot, "extra-worktrees", branch.replace(/\//g, "-"));
+  git(fx.repoDir, ["worktree", "add", "-q", "-b", branch, path]);
+  return path;
+};
+
 const installFakeProvider = async (h: Harness): Promise<ModelSelectionInput> => {
   const wrapper = NodePath.join(h.tempRoot, "fake-acp-agent.sh");
   const agentScript = NodePath.join(import.meta.dir, "fakeAcpAgent.ts");
