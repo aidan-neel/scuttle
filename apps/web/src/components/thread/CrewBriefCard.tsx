@@ -8,6 +8,7 @@ import {
   findDelegationForThread,
   findParentAgent,
   formatLocation,
+  workerSpendLabel,
 } from "@/components/agents/crewModel.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -90,6 +91,7 @@ export function CrewBriefCard({
   const collapsible = briefNeedsCollapse(brief);
   const collapsed = collapsible && !expanded;
   const { model, providerKind } = delegation.modelSelection;
+  const spend = workerSpendLabel(thread.costUsd, delegation.budget);
 
   return (
     <section aria-label="Brief" className="mb-8 flex flex-col gap-2">
@@ -126,6 +128,11 @@ export function CrewBriefCard({
             {formatLocation(thread.runtime)}
             <span className="truncate font-mono text-[0.6875rem]">{thread.branch}</span>
           </span>
+          {spend !== null && (
+            <span className="shrink-0 tabular-nums" title="Worker spend">
+              {spend}
+            </span>
+          )}
           <span className="ml-auto shrink-0">{STATUS_LABEL[delegation.status]}</span>
         </div>
         {brief.length > 0 && (
