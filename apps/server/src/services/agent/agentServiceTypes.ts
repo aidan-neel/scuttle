@@ -68,7 +68,8 @@ export interface AgentServiceShape {
     agentId: AgentId,
     input: UpdateAgentInput,
   ) => Effect.Effect<Agent, AgentServiceError>;
-  readonly remove: (agentId: AgentId) => Effect.Effect<void, AgentServiceError>;
+  /** Pass "keep" to delete the issue images yourself, in one pass. */
+  readonly remove: (agentId: AgentId, images?: "keep") => Effect.Effect<void, AgentServiceError>;
   readonly sendTurn: (
     agentId: AgentId,
     input: SendTurnInput,

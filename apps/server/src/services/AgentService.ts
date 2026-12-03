@@ -352,14 +352,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       return updated;
     });
 
-    const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId) {
+    const remove = Effect.fn("AgentService.remove")(function* (agentId: AgentId, images?: "keep") {
       const existing = yield* requireAgent(agentId);
       const reason = "Agent was deleted.";
       bounceOps.cancelPendingForAgent(existing.id, reason);
       const work = collectAgentOwnedWork(db, existing.id, existing.primaryThreadId);
       for (const delegationId of work.delegationIds)
         bounceOps.cancelForDelegation(delegationId, reason);
-      const issueImageIds = issueAttachmentIds(listIssues(db, existing.id));
+      const imageIds = images === "keep" ? [] : issueAttachmentIds(listIssues(db, existing.id));
       purgeAgentRows(db, existing.id, work);
       for (const taskId of work.scheduledTaskIds) {
         eventBus.publishSync({ kind: "schedule.deleted", taskId });
@@ -383,7 +383,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           );
       }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
-      deleteUnreferencedAttachments(db, issueImageIds);
+      yield* Effect.promise(() => deleteUnreferencedAttachments(db, imageIds));
     });
 
     const startSetup = Effect.fn("AgentService.startSetup")(function* (
