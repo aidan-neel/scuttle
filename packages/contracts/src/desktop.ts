@@ -60,11 +60,6 @@ export interface DesktopBridge {
   readonly closeWindow?: () => Promise<void>;
   readonly getWindowState?: () => Promise<DesktopWindowState>;
   readonly onWindowStateChange?: (listener: (state: DesktopWindowState) => void) => () => void;
-  readonly showNotification?: (input: {
-    readonly title: string;
-    readonly body: string;
-    readonly tag?: string;
-  }) => Promise<void>;
   readonly getUpdateState?: () => Promise<DesktopUpdateState>;
   readonly checkForDesktopUpdate?: () => Promise<DesktopUpdateState>;
   readonly downloadDesktopUpdate?: () => Promise<DesktopUpdateState>;

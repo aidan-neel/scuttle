@@ -1,6 +1,5 @@
 import type { ServerPushEvent, Thread, TurnStatus } from "@scuttle/contracts";
 import { readPreferences } from "@/components/settings/preferences.ts";
-import { getDesktopBridge } from "./desktopBridge.ts";
 
 export const getBrowserNotificationPermission = (): NotificationPermission | "unsupported" => {
   if (typeof window === "undefined" || typeof Notification === "undefined") return "unsupported";
@@ -30,13 +29,6 @@ const showOsNotification = (input: {
   readonly tag: string;
   readonly threadId: string;
 }): void => {
-  const bridge = getDesktopBridge();
-  if (bridge?.showNotification) {
-    void bridge
-      .showNotification({ title: input.title, body: input.body, tag: input.tag })
-      .catch(() => undefined);
-    return;
-  }
   if (typeof window === "undefined" || typeof Notification === "undefined") return;
   if (Notification.permission !== "granted") return;
   try {
