@@ -23,6 +23,7 @@ import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
+import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
@@ -71,6 +72,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...THREAD_WORKER_SCENARIOS,
   ...COMPOSER_UNIFIED_SCENARIOS,
   ...MARKDOWN_SCENARIOS,
+  ...SKILLS_TOAST_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

@@ -35,6 +35,7 @@ import {
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
+import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
@@ -294,56 +295,54 @@ function ThreadView({
         />
       </div>
 
-      <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
-        <div className="mx-auto w-full max-w-composer space-y-2">
-          {status.location?.setupFailure != null && (
-            <WorktreeSetupNotice
-              setup={status.location.setupFailure}
-              onDismiss={status.location.onDismissSetupFailure}
-            />
-          )}
-          <ThreadNotices
-            notices={threadNotices({
-              submitError,
-              status: thread.status,
-              turns: detail.turns,
-            })}
+      <ComposerDock>
+        {status.location?.setupFailure != null && (
+          <WorktreeSetupNotice
+            setup={status.location.setupFailure}
+            onDismiss={status.location.onDismissSetupFailure}
           />
-          <VoiceNoticeStack>
-            <QueuedTurnsTray {...queue.tray} />
-            <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
-            <Composer
-              ref={composerRef}
-              id={`composer-${thread.id}`}
-              draftKey={`thread:${thread.id}`}
-              question={
-                pendingQuestion && {
-                  approval: pendingQuestion,
-                  onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
-                }
+        )}
+        <ThreadNotices
+          notices={threadNotices({
+            submitError,
+            status: thread.status,
+            turns: detail.turns,
+          })}
+        />
+        <VoiceNoticeStack>
+          <QueuedTurnsTray {...queue.tray} />
+          <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
+          <Composer
+            ref={composerRef}
+            id={`composer-${thread.id}`}
+            draftKey={`thread:${thread.id}`}
+            question={
+              pendingQuestion && {
+                approval: pendingQuestion,
+                onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
               }
-              providers={providers}
-              modelSelection={thread.modelSelection}
-              onModelSelectionChange={handleModelSelectionChange}
-              running={isRunning}
-              onSubmit={handleSubmit}
-              onStop={handleStop}
-              interactionMode={thread.interactionMode}
-              onInteractionModeChange={handleInteractionModeChange}
-              runtimeMode={thread.runtimeMode}
-              onRuntimeModeChange={handleRuntimeModeChange}
-              onCompact={compacting ? undefined : handleCompact}
-              filesRoot={thread.cwd}
-              status={status}
-              contextUsage={contextUsage}
-              threadCompactAtTokens={thread.compactAtTokens}
-              onCompactAtChange={(tokens) =>
-                updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
-              }
-            />
-          </VoiceNoticeStack>
-        </div>
-      </div>
+            }
+            providers={providers}
+            modelSelection={thread.modelSelection}
+            onModelSelectionChange={handleModelSelectionChange}
+            running={isRunning}
+            onSubmit={handleSubmit}
+            onStop={handleStop}
+            interactionMode={thread.interactionMode}
+            onInteractionModeChange={handleInteractionModeChange}
+            runtimeMode={thread.runtimeMode}
+            onRuntimeModeChange={handleRuntimeModeChange}
+            onCompact={compacting ? undefined : handleCompact}
+            filesRoot={thread.cwd}
+            status={status}
+            contextUsage={contextUsage}
+            threadCompactAtTokens={thread.compactAtTokens}
+            onCompactAtChange={(tokens) =>
+              updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+            }
+          />
+        </VoiceNoticeStack>
+      </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </>
   );
