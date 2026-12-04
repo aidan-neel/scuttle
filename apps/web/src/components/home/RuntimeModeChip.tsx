@@ -30,10 +30,10 @@ export function RuntimeModeChip({ mode, onChange, disabled = false }: RuntimeMod
         aria-label={`Approvals: ${RUNTIME_MODE_LABELS[mode]}`}
         disabled={disabled}
         onClick={() => onChange(toggleRuntimeMode(mode))}
-        className={pillTriggerClass(undefined, "ghost")}
+        className={pillTriggerClass("min-w-7 shrink", "ghost")}
       >
         <Icon icon={asking ? ShieldCheckIcon : LightningIcon} />
-        <span className="leading-[1.125rem]">{RUNTIME_MODE_LABELS[mode]}</span>
+        <span className="min-w-0 truncate leading-[1.125rem]">{RUNTIME_MODE_LABELS[mode]}</span>
       </button>
     </Tooltip>
   );

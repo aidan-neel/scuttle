@@ -8,8 +8,9 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { cn } from "@/lib/utils";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
-import { BranchPicker } from "./ComposerContextBar.tsx";
+import { BranchPicker, TRAY_YIELDS_FIRST, TRAY_YIELDS_NEXT } from "./ComposerContextBar.tsx";
 import { attachableWorktrees } from "./WorktreeLocationViews.tsx";
 
 type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
@@ -108,6 +109,7 @@ export function NewThreadCheckoutControls({
         value={mode}
         options={CHECKOUT_MODES}
         onValueChange={checkout.setMode}
+        className={TRAY_YIELDS_NEXT}
       />
       {mode === "existing-worktree" ? (
         checkout.worktrees.length > 0 && checkout.worktree !== null ? (
@@ -122,10 +124,10 @@ export function NewThreadCheckoutControls({
               icon: <Icon icon={GitBranchIcon} />,
             }))}
             onValueChange={checkout.setWorktreePath}
-            className="min-w-0 max-w-[min(18rem,45vw)] shrink"
+            className={cn("max-w-[min(18rem,45vw)]", TRAY_YIELDS_FIRST)}
           />
         ) : (
-          <span className="inline-flex h-6 items-center px-1.5 text-label text-fg-faint">
+          <span className="min-w-0 shrink-[1e12] truncate px-1.5 text-label leading-6 text-fg-faint">
             {checkout.loadingWorktrees ? "Loading worktrees…" : "No other worktrees"}
           </span>
         )
@@ -137,7 +139,7 @@ export function NewThreadCheckoutControls({
             branches={branches}
             value={branch}
             onValueChange={onBranchChange}
-            className="min-w-0 max-w-[min(22rem,45vw)] shrink"
+            className={cn("max-w-[min(22rem,45vw)]", TRAY_YIELDS_FIRST)}
           />
         )
       )}

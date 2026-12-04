@@ -8,6 +8,7 @@ import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
 import {
@@ -150,7 +151,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     >
       <Popover.Trigger
         aria-label={`Location: ${locationChipLabel(thread, missing)}`}
-        className={pillTriggerClass("min-w-0 max-w-[min(18rem,50vw)] shrink", "ghost")}
+        className={pillTriggerClass(
+          cn("max-w-[min(18rem,50vw)]", TRAY_YIELDS_FIRST, "min-w-19"),
+          "ghost",
+        )}
       >
         {busy ? (
           <DotSpinner variant="working" label="Updating location" className="size-[0.8125rem]" />

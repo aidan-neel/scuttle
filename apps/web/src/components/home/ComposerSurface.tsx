@@ -25,6 +25,7 @@ import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   type ActiveDispatchMode,
+  COMPOSER_INLINE_EDITOR,
   ComposerActionRow,
   type ComposerSubmitOutcome,
   isQueueShortcut,
@@ -369,7 +370,7 @@ export function ComposerSurface({
         }}
         onKeyDown={onFormKeyDown}
         {...ingest.dropHandlers}
-        className="relative rounded-composer bg-panel shadow-composer transition-[background-color,box-shadow] duration-150 ease-out focus-within:bg-raised focus-within:shadow-composer-focus"
+        className="relative rounded-composer border border-edge bg-panel transition-[background-color,border-color] duration-150 ease-out focus-within:border-edge-strong focus-within:bg-raised"
       >
         {palette.content && (
           <ComposerPalette
@@ -379,55 +380,57 @@ export function ComposerSurface({
             onActiveIndexChange={palette.setActiveIndex}
           />
         )}
-        <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
-          <div className="relative">
-            <PlainTextPlugin
-              contentEditable={
-                <ContentEditable
-                  ref={rootRef}
-                  id={id}
-                  data-composer-input=""
-                  role="combobox"
-                  aria-label={ariaLabel}
-                  aria-multiline
-                  aria-autocomplete="list"
-                  aria-expanded={palette.content !== null}
-                  aria-controls={palette.content ? palette.listboxId : undefined}
-                  aria-activedescendant={activeOptionId}
-                  {...COMPOSER_TYPING_PROPS}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  className={cn(
-                    "block w-full overflow-x-hidden overflow-y-auto px-4 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
-                    compact
-                      ? "max-h-[12.5rem] min-h-12 pt-3.5 pb-1"
-                      : "max-h-[13.75rem] min-h-15 pt-4 pb-1.5",
-                  )}
-                />
-              }
-              placeholder={
-                <div
-                  className={cn(
-                    "pointer-events-none absolute right-4 left-4 truncate text-prompt text-fg-muted select-none",
-                    compact ? "top-3.5" : "top-4",
-                  )}
-                >
-                  {placeholder}
-                </div>
-              }
-              ErrorBoundary={LexicalErrorBoundary}
-            />
-          </div>
-        </EmbedTokenContext>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(event) => void ingest.onFilesPicked(event)}
-        />
-        <ComposerVoiceNotice composerVoice={voice} />
-        <div className="@container/composer">
+        <div className="@container/composer flex flex-wrap items-end">
+          <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
+            <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
+              <PlainTextPlugin
+                contentEditable={
+                  <ContentEditable
+                    ref={rootRef}
+                    id={id}
+                    data-composer-input=""
+                    role="combobox"
+                    aria-label={ariaLabel}
+                    aria-multiline
+                    aria-autocomplete="list"
+                    aria-expanded={palette.content !== null}
+                    aria-controls={palette.content ? palette.listboxId : undefined}
+                    aria-activedescendant={activeOptionId}
+                    {...COMPOSER_TYPING_PROPS}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    className={cn(
+                      "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
+                      compact
+                        ? "max-h-[12.5rem] min-h-11 pt-3 pb-1 @lg/composer:min-h-10 @lg/composer:px-1.5 @lg/composer:py-[0.5625rem]"
+                        : "max-h-[13.75rem] min-h-14 pt-3.5 pb-1.5",
+                    )}
+                  />
+                }
+                placeholder={
+                  <div
+                    className={cn(
+                      "pointer-events-none absolute right-3.5 left-3.5 truncate text-prompt text-fg-muted select-none",
+                      compact
+                        ? "top-3 @lg/composer:inset-x-1.5 @lg/composer:top-[0.5625rem]"
+                        : "top-3.5",
+                    )}
+                  >
+                    {placeholder}
+                  </div>
+                }
+                ErrorBoundary={LexicalErrorBoundary}
+              />
+            </div>
+          </EmbedTokenContext>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => void ingest.onFilesPicked(event)}
+          />
+          <ComposerVoiceNotice composerVoice={voice} />
           <ComposerActionRow
             compact={compact}
             plusMenu={{

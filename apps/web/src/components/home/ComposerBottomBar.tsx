@@ -1,10 +1,4 @@
-import {
-  ArrowUp as ArrowUpIcon,
-  Monitor as MonitorIcon,
-  GitBranch as GitBranchIcon,
-  Lamp as LampIcon,
-  Stop as StopIcon,
-} from "@mynaui/icons-react";
+import { Lamp as LampIcon, Stop as StopIcon } from "@mynaui/icons-react";
 import type {
   GitBranchInfo,
   ModelSelection,
@@ -15,27 +9,25 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import type { ComponentProps, ReactNode } from "react";
-import { formatLocation } from "@/components/agents/crewModel.ts";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Picker } from "@/components/ui/Picker.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
 import {
-  BranchPicker,
   type ComposerProjectControl,
   ProjectPicker,
-  RUNTIMES,
+  TRAY_YIELDS_NEXT,
 } from "./ComposerContextBar.tsx";
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
 import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
+import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { RuntimeModeChip } from "./RuntimeModeChip.tsx";
+import { SendArrowIcon } from "./SendArrowIcon.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
-import { WorktreeLocationPopover } from "./WorktreeLocationPopover.tsx";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
 
@@ -72,6 +64,9 @@ export const toSubmitOutcome = (
   return { kind: "queued", position: ahead.length + 1 };
 };
 
+export const COMPOSER_INLINE_EDITOR = "@lg/composer:order-1 @lg/composer:basis-0 @lg/composer:grow";
+const COMPOSER_INLINE_TRAILING = "@lg/composer:order-2";
+
 interface ComposerActionRowProps {
   readonly compact: boolean;
   readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
@@ -105,58 +100,66 @@ export function ComposerActionRow({
 }: ComposerActionRowProps) {
   const showStop = running && onStop !== undefined;
   return (
-    <div className={cn("flex items-center gap-1 px-2.5 pt-1", compact ? "pb-2.5" : "pb-3")}>
-      <ComposerPlusMenu {...plusMenu} />
-      {onPlanOff && (
-        <Tooltip content="Plan mode is on. Click to turn it off.">
-          <button
-            type="button"
-            aria-pressed
-            onClick={onPlanOff}
-            className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
-          >
-            <Icon icon={LampIcon} className="size-[0.9375rem]" />
-            Plan
-          </button>
-        </Tooltip>
-      )}
-      <ComposerUploadStatus
-        uploadingCount={uploadingCount}
-        uploadError={uploadError}
-        onDismissError={onDismissUploadError}
-      />
-      <span className="flex-1" />
-      <div className="flex min-w-0 items-center">
-        {voicePill}
-        {voice}
-      </div>
-      <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
-        {showStop && (
-          <Button
-            type="button"
-            variant="destructive"
-            size="icon"
-            aria-label="Stop running turn"
-            onClick={onStop}
-            className="pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-          >
-            <Icon icon={StopIcon} />
-          </Button>
+    <>
+      <div className="flex max-w-1/2 min-w-0 items-center gap-1 pb-1.5 pl-1.5">
+        <ComposerPlusMenu {...plusMenu} />
+        {onPlanOff && (
+          <Tooltip content="Plan mode is on. Click to turn it off.">
+            <button
+              type="button"
+              aria-pressed
+              onClick={onPlanOff}
+              className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
+            >
+              <Icon icon={LampIcon} className="size-[0.9375rem]" />
+              Plan
+            </button>
+          </Tooltip>
         )}
-        {(!showStop || hasDraft) && (
-          <Button
-            type="submit"
-            variant={hasDraft ? "primary" : "secondary"}
-            size="icon"
-            aria-label={sendLabel}
-            disabled={!canSend}
-            className="disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-          >
-            <Icon icon={ArrowUpIcon} />
-          </Button>
-        )}
+        <ComposerUploadStatus
+          uploadingCount={uploadingCount}
+          uploadError={uploadError}
+          onDismissError={onDismissUploadError}
+        />
       </div>
-    </div>
+      <div
+        className={cn(
+          "ml-auto flex min-w-0 items-center gap-1 pr-1.5 pb-1.5",
+          compact && COMPOSER_INLINE_TRAILING,
+        )}
+      >
+        <div className="flex min-w-0 items-center">
+          {voicePill}
+          {voice}
+        </div>
+        <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
+          {showStop && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="icon"
+              aria-label="Stop running turn"
+              onClick={onStop}
+              className="pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+            >
+              <Icon icon={StopIcon} />
+            </Button>
+          )}
+          {(!showStop || hasDraft) && (
+            <Button
+              type="submit"
+              variant={hasDraft ? "primary" : "secondary"}
+              size="icon"
+              aria-label={sendLabel}
+              disabled={!canSend}
+              className="disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+            >
+              <SendArrowIcon />
+            </Button>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -172,6 +175,12 @@ export interface ComposerStatus {
   readonly location?: ThreadLocationControl;
   readonly locationSlot?: ReactNode;
 }
+
+// One truncating row; a tray too narrow for that wraps each group onto its own row.
+const TRAY_GROUP =
+  "contents @max-sm/tray:flex @max-sm/tray:min-w-0 @max-sm/tray:items-center @max-sm/tray:gap-0.5";
+
+const TRAY_MODEL_ACCOUNT = "[&_[data-model-account]]:min-w-0 [&_[data-model-account]]:shrink-[1e6]";
 
 interface ComposerBottomBarProps {
   readonly project: ComposerProjectControl | undefined;
@@ -198,104 +207,48 @@ export function ComposerBottomBar({
   runtimeMode,
   onRuntimeModeChange,
 }: ComposerBottomBarProps) {
-  const controlsDisabled = Boolean(status?.disabled || status?.busy);
-  const branch = status?.branch;
-  const branches: ReadonlyArray<GitBranchInfo> =
-    status && status.branches && status.branches.length > 0
-      ? status.branches
-      : branch !== undefined
-        ? [{ name: branch, isCurrent: true, isDefault: false, isWorktree: false }]
-        : [];
-
   return (
-    <div className="flex min-h-7 flex-wrap items-center gap-x-0.5 gap-y-1 px-1 pt-1.5">
-      {(project || status) && (
-        <div className="flex min-w-0 items-center gap-0.5">
-          {project && <ProjectPicker project={project} side="top" />}
-
-          {status?.gitRepo === false && (
-            <span
-              title="Not a Git repository: threads run directly in this folder."
-              className="inline-flex h-6 shrink-0 items-center gap-1 px-1.5 text-label text-fg-muted"
-            >
-              <Icon icon={MonitorIcon} className="size-[0.8125rem] shrink-0" />
-              <span>Local folder</span>
-            </span>
-          )}
-          {status?.gitRepo !== false && status?.locationSlot}
-          {status?.gitRepo !== false && status?.location !== undefined && (
-            <WorktreeLocationPopover control={status.location} />
-          )}
-
-          {status &&
-            status.gitRepo !== false &&
-            status.locationSlot === undefined &&
-            status.location === undefined &&
-            (status.onRuntimeChange ? (
-              <Picker
-                label="Runtime"
-                variant="ghost"
+    <div
+      data-composer-tray=""
+      className="@container/tray mx-[max(0.75rem,3%)] -mt-2 overflow-hidden rounded-b-composer bg-panel pt-2 shadow-[inset_0_0_0_1px_var(--color-edge)]"
+    >
+      <div className="flex min-h-8 items-center gap-0.5 px-1.5 @max-sm/tray:flex-wrap @max-sm/tray:py-1">
+        {(project || status) && (
+          <div className={cn(TRAY_GROUP, "@max-sm/tray:w-full")}>
+            {project && (
+              <ProjectPicker
+                project={project}
                 side="top"
-                disabled={controlsDisabled}
-                value={status.runtime}
-                options={RUNTIMES}
-                onValueChange={status.onRuntimeChange}
+                className={cn("[&>span]:max-w-28", TRAY_YIELDS_NEXT)}
               />
-            ) : (
-              <span className="inline-flex h-6 shrink-0 items-center gap-1 px-1.5 text-label text-fg-muted">
-                <Icon
-                  icon={status.runtime === "local" ? MonitorIcon : GitBranchIcon}
-                  className="size-[0.8125rem] shrink-0"
-                />
-                <span>{formatLocation(status.runtime)}</span>
-              </span>
-            ))}
+            )}
 
-          {status &&
-            status.gitRepo !== false &&
-            branch !== undefined &&
-            status.locationSlot === undefined &&
-            !(status.location !== undefined && status.runtime === "worktree") &&
-            (status.onBranchChange ? (
-              <BranchPicker
-                side="top"
-                align="start"
-                disabled={controlsDisabled}
-                branches={branches}
-                value={branch}
-                onValueChange={status.onBranchChange}
-                className="min-w-0 max-w-[min(22rem,55vw)] shrink"
-              />
-            ) : (
-              <span className="inline-flex h-6 min-w-0 max-w-[min(22rem,55vw)] items-center gap-1 px-1.5 text-label text-fg-muted">
-                <Icon icon={GitBranchIcon} className="size-[0.8125rem] shrink-0" />
-                <span title={branch} className="min-w-0 truncate">
-                  {branch}
-                </span>
-              </span>
-            ))}
+            {status && <ComposerTrayLocation status={status} />}
+          </div>
+        )}
+
+        <span className="min-w-2 flex-1 @max-sm/tray:hidden" />
+
+        <div className={cn(TRAY_GROUP, "@max-sm/tray:ml-auto @max-sm/tray:max-w-full")}>
+          {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
+            <RuntimeModeChip mode={runtimeMode} onChange={onRuntimeModeChange} />
+          )}
+          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24", TRAY_MODEL_ACCOUNT)}>
+            <ModelPicker
+              providers={providers}
+              selection={modelSelection}
+              onChange={onModelSelectionChange}
+              align="end"
+            />
+          </div>
+          {contextUsage && (
+            <ComposerContextPopover
+              usage={contextUsage}
+              threadCompactAtTokens={threadCompactAtTokens}
+              onCompactAtChange={onCompactAtChange}
+            />
+          )}
         </div>
-      )}
-
-      <span className="min-w-2 flex-1" />
-
-      <div className="ml-auto flex min-w-0 items-center gap-1">
-        {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
-          <RuntimeModeChip mode={runtimeMode} onChange={onRuntimeModeChange} />
-        )}
-        <ModelPicker
-          providers={providers}
-          selection={modelSelection}
-          onChange={onModelSelectionChange}
-          align="end"
-        />
-        {contextUsage && (
-          <ComposerContextPopover
-            usage={contextUsage}
-            threadCompactAtTokens={threadCompactAtTokens}
-            onCompactAtChange={onCompactAtChange}
-          />
-        )}
       </div>
     </div>
   );
