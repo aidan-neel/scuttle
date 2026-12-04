@@ -45,3 +45,16 @@ test("names the bot when its reply matches", () => {
 
   expect(html).toContain(">Captain</span>");
 });
+
+test("names the parent bot on a worker brief or steer instead of You or Agent", () => {
+  const html = renderToStaticMarkup(
+    <SearchMessagePreview
+      match={{ ...match, origin: "agent", authorName: "Sivir Builder" }}
+      query="the"
+    />,
+  );
+
+  expect(html).toContain(">Sivir Builder</span>");
+  expect(html).not.toContain(">You</span>");
+  expect(html).not.toContain(">Agent</span>");
+});
