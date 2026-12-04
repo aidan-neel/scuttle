@@ -46,9 +46,41 @@ describe("detectTrigger", () => {
     });
   });
 
-  test("ignores @ inside a word and stale triggers behind the caret", () => {
+  test("keeps spaces in the mention query so multi-word names can be narrowed", () => {
+    expect(detectTrigger("ask @Sivir B", 12)).toEqual({
+      kind: "mention",
+      query: "Sivir B",
+      start: 4,
+      end: 12,
+    });
+    expect(detectTrigger("@Sivir ", 7)).toEqual({
+      kind: "mention",
+      query: "Sivir ",
+      start: 0,
+      end: 7,
+    });
+  });
+
+  test("ignores @ inside a word or followed by a space", () => {
     expect(detectTrigger("me@example", 10)).toBeNull();
-    expect(detectTrigger("@a then more", 12)).toBeNull();
+    expect(detectTrigger("email@example.com", 17)).toBeNull();
+    expect(detectTrigger("@ ", 2)).toBeNull();
+    expect(detectTrigger("cc @ the team", 13)).toBeNull();
+  });
+
+  test("ends the mention query at a newline, another @, or 64 characters with spaces", () => {
+    expect(detectTrigger("@Sivir\nB", 8)).toBeNull();
+    expect(detectTrigger("@Sivir @Lo", 10)).toEqual({
+      kind: "mention",
+      query: "Lo",
+      start: 7,
+      end: 10,
+    });
+    const words = `a ${"b".repeat(62)}`;
+    expect(detectTrigger(`@${words}`, 65)?.query).toBe(words);
+    expect(detectTrigger(`@${words}c`, 66)).toBeNull();
+    const deepPath = `packages/${"nested/".repeat(10)}file.ts`;
+    expect(detectTrigger(`@${deepPath}`, deepPath.length + 1)?.query).toBe(deepPath);
   });
 });
 
