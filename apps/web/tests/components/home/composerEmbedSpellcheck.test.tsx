@@ -37,7 +37,14 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const context = (target: "agent" | "thread", label: string): ComposerEmbed => ({
+const attachment = (name: string, mimeType: string) => ({
+  id: `att-${name}`,
+  name,
+  mimeType,
+  sizeBytes: 512,
+});
+
+const context = (target: "agent" | "thread" | "file" | "folder", label: string): ComposerEmbed => ({
   kind: "context",
   id: `${target}-1`,
   target,
@@ -46,25 +53,63 @@ const context = (target: "agent" | "thread", label: string): ComposerEmbed => ({
   token: `@${label}`,
 });
 
-const EMBEDS: ReadonlyArray<readonly [string, ComposerEmbed]> = [
-  ["agent", context("agent", "Sivir Builder")],
-  ["thread", context("thread", "LOOP5 regressions")],
+const EMBEDS: ReadonlyArray<readonly [string, ComposerEmbed, string]> = [
+  ["agent", context("agent", "Sivir Builder"), "Sivir Builder"],
+  ["thread", context("thread", "LOOP5 regressions"), "LOOP5 regressions"],
+  ["context file", context("file", "tsconfig.json"), "tsconfig.json"],
+  ["folder", context("folder", "componnents"), "componnents"],
   [
-    "file",
+    "attached file",
     {
       kind: "file",
       id: "file-1",
-      name: "tsconfig.json",
+      name: "README.md",
       sizeBytes: 512,
-      attachment: {
-        id: "att-1",
-        name: "tsconfig.json",
-        mimeType: "application/json",
-        sizeBytes: 512,
-      },
+      attachment: attachment("README.md", "text/markdown"),
     },
+    "README.md",
+  ],
+  [
+    "image",
+    {
+      kind: "image",
+      id: "image-1",
+      name: "shott.png",
+      sizeBytes: 512,
+      previewUrl: null,
+      attachment: attachment("shott.png", "image/png"),
+    },
+    "shott.png",
+  ],
+  [
+    "skill",
+    {
+      kind: "skill",
+      id: "skill-1",
+      skillId: "sivir-review",
+      command: "/sivir-revew",
+      name: "Sivir review",
+      description: "Review with Sivir",
+    },
+    "/sivir-revew",
+  ],
+  ["command", { kind: "command", id: "command-1", command: "plan", label: "/plan" }, "/plan"],
+  [
+    "snippet",
+    { kind: "snippet", id: "snippet-1", label: "Pasted text 1", content: "a\nb", lineCount: 2 },
+    "Pasted · 2 lines",
   ],
 ];
+
+const visibleTextNodes = (element: HTMLElement): ReadonlyArray<string> => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const texts: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent?.trim();
+    if (text) texts.push(text);
+  }
+  return texts;
+};
 
 async function mountWithEmbed(embed: ComposerEmbed) {
   const container = document.createElement("div");
@@ -113,7 +158,7 @@ async function mountWithEmbed(embed: ComposerEmbed) {
 }
 
 describe("composer embed chips opt out of spell-check", () => {
-  for (const [name, embed] of EMBEDS) {
+  for (const [name, embed, label] of EMBEDS) {
     test(`the ${name} chip and its decorator host carry spellcheck="false"`, async () => {
       const { chip, host } = await mountWithEmbed(embed);
 
@@ -121,6 +166,16 @@ describe("composer embed chips opt out of spell-check", () => {
       expect(host.getAttribute("contenteditable")).toBe("false");
       expect(chip.getAttribute("spellcheck")).toBe("false");
       expect(chip.getAttribute("contenteditable")).toBe("false");
+    });
+
+    test(`the ${name} chip draws its label without DOM text that WebKit could spell-check`, async () => {
+      const { chip } = await mountWithEmbed(embed);
+      const labels = [...chip.querySelectorAll<HTMLElement>("[data-label]")].map(
+        (element) => element.dataset.label,
+      );
+
+      expect(visibleTextNodes(chip)).toEqual([]);
+      expect(labels).toContain(label);
     });
   }
 });
