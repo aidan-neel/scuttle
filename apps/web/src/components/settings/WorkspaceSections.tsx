@@ -254,7 +254,7 @@ export function AppearanceSection() {
       <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
           title="Animated backdrop"
-          description="Show animated glyph art behind the home screen."
+          description="Show animated glyph art behind the home screen. When off, dithered accents hold still."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />

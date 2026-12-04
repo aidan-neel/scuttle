@@ -50,6 +50,7 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
 import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
+import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -187,7 +188,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
               <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
-                {detail.turns.length === 0 && !isRunning && (
+                {showsWelcomeHalo(turns) && (
                   <DitherAccent
                     accent={HALO_ACCENT}
                     className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
