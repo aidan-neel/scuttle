@@ -270,10 +270,13 @@ describe("WorkspaceTabStrip", () => {
       const { list } = await renderStrip();
       const bar = layOutTabs(list);
       const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const lastTab = tabs[LAST_TAB];
+      if (lastTab === undefined) throw new Error(`Expected tab ${LAST_TAB} to render`);
+
       await activate(0);
       await activate(LAST_TAB);
       expect(resizeTargets.has(list)).toBe(true);
-      expect(tabs.filter((tab) => resizeTargets.has(tab))).toEqual([tabs[LAST_TAB]]);
+      expect(tabs.filter((tab) => resizeTargets.has(tab))).toEqual([lastTab]);
 
       await act(async () => {
         widenLastTab(list, bar);
