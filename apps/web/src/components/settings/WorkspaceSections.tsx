@@ -15,10 +15,10 @@ import { formatShortcut, shortcutKeys } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
+import { ActiveTurnDispatchRow } from "./ActiveTurnDispatchRow.tsx";
 import { DictationShortcutGroup } from "./DictationShortcutGroup.tsx";
 import { FontSettingsGroup } from "./FontSettingsGroup.tsx";
 import {
-  type ActiveTurnDispatch,
   type EnterBehavior,
   readPreferences,
   usePreferences,
@@ -29,11 +29,6 @@ import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primiti
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
   { value: "enter", label: "Enter sends" },
   { value: "mod-enter", label: `${formatShortcut(IS_MAC, ["mod"], "Enter")} sends` },
-];
-
-const ACTIVE_DISPATCH_OPTIONS: ReadonlyArray<PickerOption<ActiveTurnDispatch>> = [
-  { value: "steer", label: "Steer" },
-  { value: "queue", label: "Queue" },
 ];
 
 function DefaultModelRow() {
@@ -115,13 +110,7 @@ export function GeneralSection() {
           options={ENTER_OPTIONS}
           onValueChange={(value) => writePreference("enterBehavior", value)}
         />
-        <PickerRow
-          title="While a turn is running"
-          description={`${formatShortcut(IS_MAC, ["alt"], "Enter")} ${activeTurnDispatch === "steer" ? "queues" : "steers"}.`}
-          value={activeTurnDispatch}
-          options={ACTIVE_DISPATCH_OPTIONS}
-          onValueChange={(value) => writePreference("activeTurnDispatch", value)}
-        />
+        <ActiveTurnDispatchRow value={activeTurnDispatch} isMac={IS_MAC} />
       </SettingsGroup>
       <NotificationsGroup />
       <SettingsGroup title="New threads">

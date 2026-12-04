@@ -134,10 +134,8 @@ export const sendTurnWithOptimism = async (params: {
 }): Promise<SendTurnResult> => {
   const { store, threadId, input, dispatchPush, applyResult, send } = params;
   const existing = store.getState().threadDetails[threadId];
-  const startsTurn =
-    input.mode === "steer" || (input.mode === undefined && existing?.thread.status.kind === "idle");
   const optimistic =
-    startsTurn && existing !== undefined
+    input.mode !== "queue" && existing !== undefined
       ? createOptimisticTurn({
           threadId: existing.thread.id,
           prompt: input.prompt,

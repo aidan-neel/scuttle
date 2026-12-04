@@ -20,6 +20,16 @@ export const ensureDelegationColumns = (db: Database): void => {
   );
 };
 
+// Before v5, interrupted-turn estimates were added to cost_session_usd; the per-model totals hold the last reported value.
+export const repairCostSessionBaselines = (db: Database): void => {
+  db.run(`
+    UPDATE threads SET cost_session_usd = (
+      SELECT TOTAL(json_extract(value, '$.costUsd')) FROM json_each(threads.cost_session_models)
+    )
+    WHERE json_valid(cost_session_models)
+  `);
+};
+
 export const ensurePlatformSchemas = (db: Database): void => {
   ensureColumn(db, "provider_configs", "auth_method", "TEXT");
   ensureColumn(db, "projects", "worktree_setup_script", "TEXT");

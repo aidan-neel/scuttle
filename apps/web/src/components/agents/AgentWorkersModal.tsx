@@ -1,0 +1,147 @@
+import type { Agent, AgentDelegationStatus } from "@scuttle/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  DialogBody,
+  DialogCloseButton,
+  DialogShell,
+  DialogTitle,
+} from "@/components/ui/DialogShell.tsx";
+import { cn } from "@/lib/utils";
+import { useWorkspaceActions } from "@/lib/workspace.tsx";
+import {
+  type AgentWorker,
+  formatWorkerCost,
+  isWorkerActive,
+  useAgentWorkers,
+  WORKER_STATUS_LABEL,
+} from "./agentWorkers.ts";
+
+const STATUS_CLASS: Record<AgentDelegationStatus, string> = {
+  queued: "bg-input/12 text-input",
+  running: "bg-input/12 text-input",
+  waiting_parent: "bg-input/12 text-input",
+  needs_review: "bg-warning/12 text-warning",
+  completed: "bg-success/12 text-success",
+  failed: "bg-danger/12 text-danger",
+  canceled: "bg-fg/6 text-fg-muted",
+};
+
+const countLabel = (workers: ReadonlyArray<AgentWorker>): string => {
+  const active = workers.filter(isWorkerActive).length;
+  const total = `${workers.length} ${workers.length === 1 ? "worker" : "workers"}`;
+  return active > 0 ? `${total} · ${active} active` : total;
+};
+
+interface AgentWorkersDialogProps {
+  readonly agentName: string;
+  readonly workers: ReadonlyArray<AgentWorker>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onOpenWorker: (threadId: string) => void;
+  readonly onPrefetchWorker?: (threadId: string) => void;
+}
+
+export function AgentWorkersDialog({
+  agentName,
+  workers,
+  open,
+  onOpenChange,
+  onOpenWorker,
+  onPrefetchWorker,
+}: AgentWorkersDialogProps) {
+  const openWorker = (threadId: string) => {
+    onOpenChange(false);
+    onOpenWorker(threadId);
+  };
+
+  return (
+    <DialogShell
+      open={open}
+      onOpenChange={onOpenChange}
+      className="top-[15vh] max-h-[calc(85vh-1.5rem)] w-[min(34rem,calc(100vw-2rem))]"
+    >
+      <DialogCloseButton />
+      <header className="flex shrink-0 flex-col gap-0.5 border-b border-dialog-line px-5 pt-4 pb-3.5">
+        <DialogTitle>{agentName} workers</DialogTitle>
+        <p className="text-label text-fg-muted tabular-nums">{countLabel(workers)}</p>
+      </header>
+      <DialogBody>
+        {workers.length === 0 ? (
+          <p className="px-5 py-8 text-center text-label text-fg-muted">
+            {agentName} has not started any workers yet.
+          </p>
+        ) : (
+          <ul aria-label={`${agentName} workers`} className="flex flex-col gap-px p-1.5">
+            {workers.map((worker) => (
+              <li key={worker.threadId}>
+                <button
+                  type="button"
+                  data-worker-thread-id={worker.threadId}
+                  onClick={() => openWorker(worker.threadId)}
+                  onMouseEnter={() => onPrefetchWorker?.(worker.threadId)}
+                  onFocus={() => onPrefetchWorker?.(worker.threadId)}
+                  className="flex w-full items-center gap-3 rounded-row px-3 py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-fg/5 focus-visible:shadow-(--shadow-focus)"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 items-baseline gap-1.5 text-body">
+                      {worker.key !== null && (
+                        <span className="shrink-0 font-medium text-fg tabular-nums">
+                          {worker.key}
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          "min-w-0 truncate",
+                          worker.key === null ? "font-medium text-fg" : "text-fg-secondary",
+                        )}
+                      >
+                        {worker.title}
+                      </span>
+                    </span>
+                    <span className="truncate text-meta text-fg-muted" title={worker.model}>
+                      {worker.modelLabel}
+                    </span>
+                  </span>
+                  <span className="w-14 shrink-0 text-right text-label text-fg-muted tabular-nums">
+                    {formatWorkerCost(worker.costUsd)}
+                  </span>
+                  <span
+                    className={cn(
+                      "w-16 shrink-0 rounded-chip py-0.5 text-center text-meta font-medium",
+                      STATUS_CLASS[worker.status],
+                    )}
+                  >
+                    {WORKER_STATUS_LABEL[worker.status]}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogBody>
+    </DialogShell>
+  );
+}
+
+interface AgentWorkersModalProps {
+  readonly agent: Pick<Agent, "id" | "name" | "primaryThreadId">;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+export function AgentWorkersModal({ agent, open, onOpenChange }: AgentWorkersModalProps) {
+  const workers = useAgentWorkers(agent);
+  const { loadThreadDetail } = useWorkspaceActions();
+  const navigate = useNavigate();
+
+  return (
+    <AgentWorkersDialog
+      agentName={agent.name}
+      workers={workers}
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenWorker={(threadId) => void navigate({ to: "/threads/$threadId", params: { threadId } })}
+      onPrefetchWorker={(threadId) => void loadThreadDetail(threadId).catch(() => undefined)}
+    />
+  );
+}

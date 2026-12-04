@@ -110,11 +110,11 @@ describe("stopping a worker mid-turn", () => {
     ]);
     expect(
       crew.db
-        .query<{ readonly cost_session_usd: number }, [string]>(
+        .query<{ readonly cost_session_usd: number | null }, [string]>(
           "SELECT cost_session_usd FROM threads WHERE id = ?",
         )
         .get(worker.childThreadId)?.cost_session_usd,
-    ).toBeCloseTo(expected, 6);
+    ).toBeNull();
   });
 });
 

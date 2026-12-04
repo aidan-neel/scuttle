@@ -6,6 +6,7 @@ import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
+import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
@@ -56,6 +57,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
   const [profileOpen, setProfileOpen] = useState(false);
+  const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
@@ -137,6 +139,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
             handlers={{
               onOpenProfile: () => setProfileOpen(true),
               onRequestRemove: () => setConfirmRemove(true),
+              onOpenWorkers: () => setWorkersOpen(true),
             }}
           />
         }
@@ -155,6 +158,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         onOpenChange={setProfileOpen}
         onRequestRemove={() => setConfirmRemove(true)}
       />
+      <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
