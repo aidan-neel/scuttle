@@ -15,7 +15,7 @@ const matchAuthor = (match: ThreadSearchMatch, botName: string | undefined): str
     case "assistant":
       return botName ?? "Assistant";
     case "user":
-      return PROMPT_AUTHOR[match.origin ?? "user"];
+      return match.authorName ?? PROMPT_AUTHOR[match.origin ?? "user"];
   }
 };
 

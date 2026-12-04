@@ -17,6 +17,7 @@ import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as GithubIssueSyncService from "../../src/services/GithubIssueSyncService.ts";
 import type { GitForgeOptions } from "../../src/services/GitForgeService.ts";
+import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import * as WorktreeService from "../../src/services/WorktreeService.ts";
@@ -122,6 +123,7 @@ describe("AgentService", () => {
       const result = await runtime.runPromise(
         Effect.gen(function* () {
           yield* offlineWorktrees;
+          yield* (yield* ModelTierService.ModelTierService).setEnabled(true);
           const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const proj = yield* projects.create({ path: repoWithCommit, name: "widgets" });

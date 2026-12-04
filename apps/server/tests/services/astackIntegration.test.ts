@@ -14,6 +14,7 @@ import { startScuttleServer } from "../../src/server.ts";
 import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import {
   readScopedModelTierConfigs,
+  writeModelStackEnabled,
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
 import { matchSkillInvocation, scanVendoredSkills } from "../../src/services/SkillService.ts";
@@ -57,6 +58,7 @@ describe("astack vendored skills and scoped model tiers", () => {
   it("persists global, project, and agent model tier overrides with inheritance", () => {
     const db = new Database(":memory:");
     applyScuttleMigrations(db);
+    writeModelStackEnabled(db, true);
 
     const projectId = ProjectId.make("proj-1");
     const agentId = AgentId.make("agent-1");
@@ -114,6 +116,7 @@ describe("astack vendored skills and scoped model tiers", () => {
   it("wraps /scuttle:go prompts with the vendored skill directive and resolved model tiers", () => {
     const db = new Database(":memory:");
     applyScuttleMigrations(db);
+    writeModelStackEnabled(db, true);
     const projectId = ProjectId.make("proj-wrap");
     const medium = makeSelection("codex", "codex", "gpt-6.2-sol", "high");
     writeModelTierScope(db, { kind: "global" }, { budget: "large", medium });

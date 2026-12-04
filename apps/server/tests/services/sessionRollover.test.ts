@@ -96,6 +96,7 @@ describe("Bot session rollover", () => {
           const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
+          yield* (yield* ModelTierService).setEnabled(true);
           yield* (yield* ModelTierService).setScope(
             { kind: "global" },
             {
@@ -249,6 +250,7 @@ describe("Bot session rollover", () => {
           const projects = yield* ProjectService.ProjectService;
           const agents = yield* AgentService.AgentService;
           const threads = yield* ThreadService.ThreadService;
+          yield* (yield* ModelTierService).setEnabled(true);
           yield* (yield* ModelTierService).setScope(
             { kind: "global" },
             {

@@ -61,6 +61,8 @@ interface FtsTurnRow {
   readonly user_message: string;
   readonly assistant_message: string;
   readonly origin: string | null;
+  readonly delegator_name: string | null;
+  readonly delegation_brief: number;
   readonly matched_at: string;
 }
 
@@ -68,6 +70,10 @@ const TURN_SEARCH_COLUMNS = `
   t.id AS turn_id, th.id AS thread_id, th.title AS thread_title,
   th.project_id, th.project_name, th.branch, th.provider_kind,
   t.user_message, t.assistant_message, t.origin,
+  (SELECT a.name FROM agent_delegations d JOIN agents a ON a.id = d.agent_id
+   WHERE d.child_thread_id = t.thread_id ORDER BY d.created_at DESC LIMIT 1) AS delegator_name,
+  (EXISTS (SELECT 1 FROM agent_delegations d WHERE d.child_thread_id = t.thread_id)
+   AND t.seq = (SELECT MIN(ft.seq) FROM turns ft WHERE ft.thread_id = t.thread_id)) AS delegation_brief,
   COALESCE(t.completed_at, t.started_at) AS matched_at
 `;
 
@@ -113,7 +119,9 @@ export const searchThreadsInDb = (
     const assistant = plainSearchText(row.assistant_message);
     const role: ThreadSearchRole =
       assistant && matchScore(assistant, terms) >= matchScore(user, terms) ? "assistant" : "user";
-    const origin = lookupEnum(TURN_ORIGINS, row.origin);
+    const origin = row.delegation_brief === 1 ? "agent" : lookupEnum(TURN_ORIGINS, row.origin);
+    const authorName =
+      role === "user" && origin === "agent" ? (row.delegator_name ?? undefined) : undefined;
 
     matches.push({
       threadId: ThreadId.make(row.thread_id),
@@ -125,6 +133,7 @@ export const searchThreadsInDb = (
       turnId: TurnId.make(row.turn_id),
       role,
       ...(origin === undefined ? {} : { origin }),
+      ...(authorName === undefined ? {} : { authorName }),
       snippet: extractSnippet(role === "assistant" ? assistant : user, query),
       matchedAt: row.matched_at,
     });

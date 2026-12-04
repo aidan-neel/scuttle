@@ -22,6 +22,7 @@ export const resolveRoleModel = (
   agent: Pick<Agent, "modelStack"> | null,
   role: AgentModelRole,
 ): RoleModel | undefined => {
+  if (!tiers.enabled) return undefined;
   const slot = resolveSlotForRole(tiers, role);
   const profile = isMultiSeatRole(role) ? undefined : agent?.modelStack[role];
   if (profile && (!slot?.value || slot.source === "astack"))

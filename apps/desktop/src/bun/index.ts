@@ -7,6 +7,7 @@ import Electrobun, {
   BrowserWindow,
   BuildConfig,
   GlobalShortcut,
+  Screen,
   Updater,
   Utils,
 } from "electrobun/bun";
@@ -17,6 +18,7 @@ import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
+import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
 import {
   createDesktopRuntimeController,
@@ -236,14 +238,13 @@ const mainWindow = new BrowserWindow({
   url: windowUrl,
   preload,
   ...DESKTOP_WINDOW_CHROME,
-  frame: {
-    x: 120,
-    y: 120,
-    width: 1280,
-    height: 820,
-  },
+  frame: readWindowFrame(
+    userDataDir,
+    Screen.getAllDisplays().map((display) => display.workArea),
+  ),
 });
 activeMainWindow = mainWindow;
+const windowFrame = persistWindowFrame(mainWindow, userDataDir);
 
 let isMainWindowFocused = true;
 mainWindow.on("focus", () => {
@@ -299,6 +300,7 @@ const cleanUp = (): Promise<void> => {
 };
 
 Electrobun.events.on("before-quit", () => {
+  windowFrame.flush();
   void cleanUp();
 });
 

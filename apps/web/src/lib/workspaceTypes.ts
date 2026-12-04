@@ -39,7 +39,8 @@ type ApiPassthroughKeys =
   | "updateProvider"
   | "getSkillDetail"
   | "updateSkillSettings"
-  | "updateModelTiers";
+  | "updateModelTiers"
+  | "setModelStackEnabled";
 
 export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, ApiPassthroughKeys> {
   readonly selectProject: (projectId: ProjectId | null) => void;

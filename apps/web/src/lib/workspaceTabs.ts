@@ -37,6 +37,12 @@ export const tabFromPathname = (pathname: string): WorkspaceTab | null => {
   return null;
 };
 
+export const showsWorkspaceTabBar = (pathname: string, openTabCount: number): boolean => {
+  if (pathname === "/") return openTabCount > 0;
+  const onTabRoute = pathname.startsWith("/threads/") || pathname.startsWith("/bots/");
+  return onTabRoute && tabFromPathname(pathname) !== null;
+};
+
 export const upsertOpenTab = (
   tabs: ReadonlyArray<WorkspaceTab>,
   tab: WorkspaceTab,

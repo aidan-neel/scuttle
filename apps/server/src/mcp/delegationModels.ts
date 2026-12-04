@@ -21,8 +21,12 @@ const resolveContext = (db: Database, session: McpSessionContext) => {
   };
 };
 
+const STACK_OFF_NOTE =
+  "The model stack is off in Settings, so every role, panel, and council runs one worker on your own model and effort. Pass providerId and model to pick a different worker model.";
+
 export const describeRoleModels = (db: Database, session: McpSessionContext) => {
   const { agent, tiers } = resolveContext(db, session);
+  if (!tiers.enabled) return { configured: {}, note: STACK_OFF_NOTE };
   const single = C.AgentModelRole.literals.flatMap((role) => {
     const found = resolveRoleModel(tiers, agent, role);
     return found ? [[role, { ...found.model, source: found.source }] as const] : [];
@@ -72,6 +76,7 @@ export const pickModel = (
     return { selection: snapSel(provider, input.model, input.effort), source: "arguments" };
   }
   const { agent, tiers } = resolveContext(db, session);
+  if (!tiers.enabled) return { selection: undefined, source: "model-stack-off" };
   // A delegation with no role runs as "medium", so that role's model is what gets used.
   const found = resolveRoleModel(tiers, agent, input.role ?? "medium");
   if (!found) return { selection: undefined, source: "agent-default" };
@@ -93,6 +98,7 @@ export const pickSeats = (
   input: Pick<DelegateSeatsMcpInput, "role" | "effort">,
 ): SeatChoice => {
   const { agent, tiers } = resolveContext(db, session);
+  if (!tiers.enabled) return { seats: [undefined], source: "model-stack-off", configured: 0 };
   const withEffort = (seat: Seat): Seat =>
     seat && input.effort ? { ...seat, effort: input.effort } : seat;
   const configured = tiers[input.role].value ?? [];
@@ -116,14 +122,18 @@ export const pickSeats = (
 
 export const singleSeatWarning = (
   role: C.MultiSeatRole,
-  configured: number,
+  choice: Pick<SeatChoice, "source" | "configured">,
   model: string | undefined,
 ): string => {
+  const runs = `one worker runs on ${model ?? "its model"} instead of an independent ${role}`;
+  if (choice.source === "model-stack-off")
+    return `The model stack is off, so ${runs}. To give ${role} its own seats, ask the user to turn on the model stack in Settings → Model stack.`;
+  const { configured } = choice;
   const cause =
     configured === 0
       ? `Role "${role}" has no seats configured`
       : `Role "${role}" has only one seat configured`;
-  return `${cause}, so one worker runs on ${model ?? "its model"} instead of an independent ${role}. Add seats in Settings → Model stack, or a "${role}:" line in ~/.config/astack/models.md.`;
+  return `${cause}, so ${runs}. Add seats in Settings → Model stack, or a "${role}:" line in ~/.config/astack/models.md.`;
 };
 
 export const fallthroughWarning = (role: string | undefined, sel: C.ModelSelection): string => {

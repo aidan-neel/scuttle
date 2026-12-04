@@ -113,9 +113,6 @@ const candidateFrom = (text: string, assistant: boolean): Candidate => {
   );
 };
 
-export const shouldRefreshThreadTitle = (turnCount: number): boolean =>
-  turnCount === 1 || (turnCount >= 3 && turnCount % 3 === 0);
-
 export const deriveThreadTitle = (turns: ReadonlyArray<TitleTurn>): string => {
   const recent = turns.slice(-RECENT_TURNS).reverse();
   const latest = recent[0];

@@ -3,7 +3,12 @@ import type { CompactionTelemetry } from "../services/turnCost.ts";
 import type { ResolvedApprovalView } from "../services/approvalOutcomes.ts";
 import type { TaskApprovalView, TaskBudgetView } from "./taskBudgetView.ts";
 
-export type ModelSource = "arguments" | "role-tier" | "agent-profile" | "agent-default";
+export type ModelSource =
+  | "arguments"
+  | "role-tier"
+  | "agent-profile"
+  | "agent-default"
+  | "model-stack-off";
 
 export interface DelegateTaskMcpResult {
   readonly delegationId: string;

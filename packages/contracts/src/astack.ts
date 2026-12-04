@@ -46,10 +46,12 @@ export const ScopedModelTierConfigs = Schema.Struct({
   projects: Schema.Record(Schema.String, ModelTierConfig),
   agents: Schema.Record(Schema.String, ModelTierConfig),
   astack: Schema.optionalKey(ModelTierConfig),
+  enabled: Schema.Boolean,
 });
 export type ScopedModelTierConfigs = typeof ScopedModelTierConfigs.Type;
 
 export const EMPTY_SCOPED_MODEL_TIERS: ScopedModelTierConfigs = {
+  enabled: false,
   global: {},
   projects: {},
   agents: {},
@@ -60,6 +62,9 @@ export const UpdateModelTierConfigInput = Schema.Struct({
   config: ModelTierConfig,
 });
 export type UpdateModelTierConfigInput = typeof UpdateModelTierConfigInput.Type;
+
+export const UpdateModelStackEnabledInput = Schema.Struct({ enabled: Schema.Boolean });
+export type UpdateModelStackEnabledInput = typeof UpdateModelStackEnabledInput.Type;
 
 export const ScuttleSkill = Schema.Struct({
   id: Schema.String,
@@ -100,6 +105,7 @@ interface ResolvedSlot<T> {
 }
 
 export interface ResolvedModelTiers {
+  readonly enabled: boolean;
   readonly budget: ResolvedSlot<ReasoningBudget>;
   readonly sizes: Readonly<Record<ModelTierSize, ResolvedSlot<ModelSelection>>>;
   readonly panel: ResolvedSlot<ReadonlyArray<ModelSelection>>;
@@ -131,10 +137,29 @@ const pickLayer = <T>(
   return { value: undefined, source: "inherit" };
 };
 
+const INHERIT = { value: undefined, source: "inherit" } as const;
+
+const STACK_OFF: ResolvedModelTiers = {
+  enabled: false,
+  budget: INHERIT,
+  sizes: {
+    nano: INHERIT,
+    small: INHERIT,
+    medium: INHERIT,
+    large: INHERIT,
+    xlarge: INHERIT,
+    max: INHERIT,
+    design: INHERIT,
+  },
+  panel: INHERIT,
+  council: INHERIT,
+};
+
 export const resolveEffectiveModelTiers = (
   configs: ScopedModelTierConfigs,
   target?: { readonly projectId?: string | undefined; readonly agentId?: string | undefined },
 ): ResolvedModelTiers => {
+  if (!configs.enabled) return STACK_OFF;
   const agentCfg = target?.agentId ? configs.agents[target.agentId] : undefined;
   const projectCfg = target?.projectId ? configs.projects[target.projectId] : undefined;
   const globalCfg = configs.global;
@@ -147,6 +172,7 @@ export const resolveEffectiveModelTiers = (
   ];
 
   return {
+    enabled: true,
     budget: pickLayer(layers("budget")),
     sizes: {
       nano: pickLayer(layers("nano")),
@@ -200,6 +226,7 @@ export const resolveModelForRole = (
 ): ModelSelection | undefined => resolveSlotForRole(resolved, role)?.value;
 
 export const formatResolvedModelTiers = (resolved: ResolvedModelTiers): string => {
+  if (!resolved.enabled) return "Model stack is off, so every worker runs on your own model.";
   const lines: string[] = [];
   if (resolved.budget.value) {
     lines.push(`budget: ${resolved.budget.value} (${resolved.budget.source})`);

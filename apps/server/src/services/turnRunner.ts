@@ -23,11 +23,12 @@ import {
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
+import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
+  estimateTurnCost,
   interruptedTurnUsage,
-  recordEstimatedCost,
   recordHarnessResult,
   recordTurnPerformance,
 } from "./turnCost.ts";
@@ -36,7 +37,7 @@ import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
   ingestReplyImages,
   persistSettledTurn,
-  refreshThreadTitleOnSettle,
+  titleThreadFromFirstUserTurn,
 } from "./turnRunnerHelpers.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
@@ -114,6 +115,7 @@ export const launchTurnExecution = (
     donePromise: done.promise,
   };
   activeRuns.set(thread.id, activeRun);
+  logRuntimeEvent({ event: "turn.started", threadId: thread.id, turnId: turn.id });
 
   const startedMs = Date.parse(turn.startedAt);
   let timeout: TurnTimeoutError | undefined;
@@ -137,8 +139,15 @@ export const launchTurnExecution = (
     }
   };
 
+  const finishReason = (status: Exclude<TurnStatus, "running">) => {
+    if (status === "completed") return "completed";
+    if (status === "failed") return timeout ? "time_limit" : "turn_error";
+    if (activeRun.superseded) return "superseded";
+    return controller.signal.aborted ? "aborted" : "provider_interrupted";
+  };
+
   const settleTurn = async (outcome: {
-    readonly status: TurnStatus;
+    readonly status: Exclude<TurnStatus, "running">;
     readonly finalMessage: string;
     readonly usage?: TurnUsage | undefined;
     readonly result?: HarnessTurnResult;
@@ -177,13 +186,7 @@ export const launchTurnExecution = (
       });
       const costUsd =
         reportedCost ??
-        (outcome.status === "completed"
-          ? undefined
-          : recordEstimatedCost(db, thread.id, {
-              model,
-              usage: billedUsage,
-              providerSessionId: readThreadById(db, thread.id)?.providerSessionId,
-            }));
+        (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
       const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
         ...outcome,
         finalizedUsage: interrupted ? billedUsage : outcome.usage,
@@ -215,6 +218,14 @@ export const launchTurnExecution = (
       return { settledTurn, performance };
     })();
     liveTurnBuffer.delete(turn.id);
+    logRuntimeEvent({
+      event: "turn.finished",
+      threadId: thread.id,
+      turnId: turn.id,
+      status: outcome.status,
+      reason: finishReason(outcome.status),
+      durationMs,
+    });
 
     if (outcome.commitEffects) {
       if (launchOptions?.pendingEffects) {
@@ -227,7 +238,7 @@ export const launchTurnExecution = (
           effects: launchOptions.pendingEffects,
         });
       }
-      if (turn.origin !== "bounce") refreshThreadTitleOnSettle(db, eventBus, thread.id);
+      if (activeRun.origin === "user") titleThreadFromFirstUserTurn(db, eventBus, thread.id);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({
           db,

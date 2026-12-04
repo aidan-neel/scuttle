@@ -66,6 +66,7 @@ const ROLES: ReadonlyArray<keyof AgentModelStack> = [
 
 const formatModelStack = (agent: Agent, resolvedTiers: ResolvedModelTiers): string => {
   const tierBlock = formatResolvedModelTiers(resolvedTiers);
+  if (!resolvedTiers.enabled) return tierBlock;
   const legacyLines = ROLES.map((role) => {
     const sel = agent.modelStack[role];
     return sel
