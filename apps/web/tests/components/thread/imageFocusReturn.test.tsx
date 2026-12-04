@@ -143,6 +143,29 @@ describe("thread image focus return", () => {
     expect(document.activeElement).toBe(card);
   });
 
+  test("Esc moves focus to the thread's composer when the opening image card has unmounted", async () => {
+    const thread = (showCard: boolean) => (
+      <section data-thread-view="">
+        <gallery.ImageGalleryProvider markdown="![Diagram](https://example.com/diagram.png)">
+          {showCard && <gallery.MarkdownImages images={[DIAGRAM]} />}
+        </gallery.ImageGalleryProvider>
+        <textarea data-composer-input="" aria-label="Message" />
+      </section>
+    );
+    await renderWithStaleFocus(null);
+    const root = await mount(thread(true));
+    const card = find('[aria-label="View diagram.png"]');
+    await act(async () => card.click());
+    await settle();
+
+    await act(async () => root.render(thread(false)));
+    await pressEscape();
+
+    expect(card.isConnected).toBe(false);
+    expect(document.querySelector("[data-image-lightbox]")).toBeNull();
+    expect(document.activeElement).toBe(find('[aria-label="Message"]'));
+  });
+
   test("thumbnails and inline images sit in the Tab order with a focus-visible ring", async () => {
     await mount(
       <>
