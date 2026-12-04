@@ -22,7 +22,20 @@ const WORKING = { kind: "working", activeDelegations: 0 } as const;
 
 describe("botMoodFor", () => {
   test("looks curious while the model is still thinking", () => {
+    const silentTurn = makeTurn("thread-1", "turn-1");
+
     expect(botMoodFor({ status: WORKING, thread: running("thinking") })).toBe("thinking");
+    expect(botMoodFor({ status: WORKING, thread: running("thinking"), lastTurn: silentTurn })).toBe(
+      "thinking",
+    );
+  });
+
+  test("bobs as soon as reply text streams, even before the first tool call", () => {
+    const replyTurn = makeTurn("thread-1", "turn-1", { assistantMessage: "Sure, looking" });
+
+    expect(botMoodFor({ status: WORKING, thread: running("thinking"), lastTurn: replyTurn })).toBe(
+      "streaming",
+    );
   });
 
   test("hops while a tool runs and bobs while the reply streams", () => {

@@ -24,13 +24,16 @@ interface BotMoodInput {
   readonly lastTurn?: ThreadTurn | undefined;
 }
 
+const isStreamingReply = (turn: ThreadTurn | undefined): boolean =>
+  turn?.status === "running" &&
+  turn.assistantMessage.length > 0 &&
+  !turn.activities.some((activity) => activity.status === "running");
+
 const runningMood = (thread: Thread | undefined, lastTurn: ThreadTurn | undefined): BotMood => {
   if (thread?.status.kind !== "running") return "working";
-  if (thread.status.phase === "thinking") return "thinking";
-  if (lastTurn?.status !== "running") return "working";
-  const toolRunning = lastTurn.activities.some((activity) => activity.status === "running");
+  if (isStreamingReply(lastTurn)) return "streaming";
 
-  return !toolRunning && lastTurn.assistantMessage.length > 0 ? "streaming" : "working";
+  return thread.status.phase === "thinking" ? "thinking" : "working";
 };
 
 export const botMoodFor = ({ status, thread, lastTurn }: BotMoodInput): BotMood => {
