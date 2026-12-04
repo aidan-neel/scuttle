@@ -80,6 +80,7 @@ export function FilterChips({
             key={item.key}
             type="button"
             aria-pressed={selected}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(item.key)}
             className={`relative flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-chip px-2 text-meta whitespace-nowrap outline-none transition-colors duration-100 active:scale-[0.98] focus-visible:shadow-focus ${
               selected ? "text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary"

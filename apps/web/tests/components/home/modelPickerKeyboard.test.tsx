@@ -331,6 +331,20 @@ describe("ModelPicker keyboard navigation", () => {
 });
 
 describe("ModelPicker pointer and Escape", () => {
+  test("pressing a provider tab keeps focus in the search input", async () => {
+    const { input } = await openPicker(selectionOf(CLAUDE, "claude-sonnet-5-5"), [CLAUDE, CODEX]);
+    const codexTab = [...document.querySelectorAll("button[aria-pressed]")].find(
+      (button) => button.textContent === "codex",
+    );
+    if (!(codexTab instanceof HTMLElement)) throw new Error("No codex provider tab.");
+    const mousedown = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+
+    await act(async () => codexTab.dispatchEvent(mousedown));
+
+    expect(mousedown.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+  });
+
   test("hovering a row moves the highlight there and Enter picks it", async () => {
     await openPicker(selectionOf(CLAUDE, "claude-opus-5-5"));
 

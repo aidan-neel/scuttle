@@ -230,6 +230,7 @@ export function ModelPicker({
         <button
           type="button"
           aria-expanded={groupOpen}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => toggleGroup(group.key)}
           className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-chip px-2 text-left text-meta font-medium text-fg-muted outline-none transition-colors duration-100 hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
         >
