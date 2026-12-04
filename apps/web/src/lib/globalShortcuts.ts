@@ -81,9 +81,11 @@ export const resolveGlobalShortcut = (
   if (options.isDesktop && modOnly && key === "w") return { kind: "close-tab" };
 
   if (altOnly) {
-    if (key === "[") return { kind: "cycle-tab", delta: -1 };
-    if (key === "]") return { kind: "cycle-tab", delta: 1 };
-    if (key === "w" && !options.isEditableTarget) return { kind: "close-tab" };
+    if (key === "[" || event.code === "BracketLeft") return { kind: "cycle-tab", delta: -1 };
+    if (key === "]" || event.code === "BracketRight") return { kind: "cycle-tab", delta: 1 };
+    if ((key === "w" || event.code === "KeyW") && !options.isEditableTarget) {
+      return { kind: "close-tab" };
+    }
   }
 
   if ((options.isDesktop && modOnly) || (!options.isMac && altOnly)) {

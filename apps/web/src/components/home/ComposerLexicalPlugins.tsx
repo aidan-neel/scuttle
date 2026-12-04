@@ -12,6 +12,7 @@ import {
   $isRangeSelection,
   $isRootNode,
   $isTextNode,
+  BEFORE_INPUT_COMMAND,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
@@ -314,6 +315,35 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
   return { kind: "snippet", text };
 }
 
+function $preserveDoubleSpace(event: InputEvent): boolean {
+  if (event.inputType !== "insertReplacementText" || !event.cancelable || event.isComposing) {
+    return false;
+  }
+
+  const text = event.dataTransfer?.getData("text/plain") ?? event.data;
+  if (text !== ". ") return false;
+
+  const [range] = event.getTargetRanges();
+  const selection = $getSelection();
+  if (!range || !$isRangeSelection(selection)) return false;
+
+  const replacement = selection.clone();
+  replacement.applyDOMRange(range);
+
+  const replacedText = replacement.getTextContent();
+  if (replacedText !== " " && replacedText !== "\u00a0") return false;
+
+  const end = replacement.focus;
+  const caretAfterSpace = selection.isCollapsed() && selection.anchor.is(end);
+  if (!caretAfterSpace && !selection.is(replacement)) return false;
+
+  event.preventDefault();
+  selection.anchor.set(end.key, end.offset, end.type);
+  selection.insertText(" ");
+
+  return true;
+}
+
 interface ComposerEditorPluginProps {
   readonly onKeyDown: (event: KeyboardEvent) => boolean;
   readonly onPaste: (event: ClipboardEvent) => boolean;
@@ -329,6 +359,7 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   useEffect(
     () =>
       mergeRegister(
+        editor.registerCommand(BEFORE_INPUT_COMMAND, $preserveDoubleSpace, COMMAND_PRIORITY_HIGH),
         editor.registerCommand(
           KEY_DOWN_COMMAND,
           (event) => {
