@@ -5,7 +5,7 @@ const SUBSTRING_TIER = 3;
 
 export const FALLBACK_TIER = SUBSTRING_TIER + 1;
 
-const isWordChar = (char: string) => /[\p{L}\p{N}]/u.test(char);
+const ENDS_IN_WORD_CHAR = /[\p{L}\p{N}\p{M}]$/u;
 
 const fieldTier = (field: string, needle: string): number | null => {
   if (field === needle) return EXACT_TIER;
@@ -15,7 +15,7 @@ const fieldTier = (field: string, needle: string): number | null => {
   if (index < 0) return null;
 
   while (index >= 0) {
-    if (!isWordChar(field.charAt(index - 1))) return WORD_TIER;
+    if (!ENDS_IN_WORD_CHAR.test(field.slice(0, index))) return WORD_TIER;
     index = field.indexOf(needle, index + 1);
   }
 

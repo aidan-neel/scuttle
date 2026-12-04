@@ -19,6 +19,11 @@ describe("queryTier", () => {
     expect(queryTier(["scuttle:go"], "go")).toBe(2);
   });
 
+  test("does not treat an astral letter or a combining mark as a word boundary", () => {
+    expect(queryTier(["\u{1d49c}mo"], "mo")).toBe(3);
+    expect(queryTier(["re\u0301mo"], "mo")).toBe(3);
+  });
+
   test("finds a word-boundary match after an earlier mid-word occurrence", () => {
     expect(queryTier(["demo mode"], "mo")).toBe(2);
   });

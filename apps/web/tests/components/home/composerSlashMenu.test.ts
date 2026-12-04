@@ -51,25 +51,23 @@ const SKILLS = [
 
 const noop = () => undefined;
 
+const OPTIONS: Parameters<typeof buildSlashContent>[0] = {
+  providers: [PROVIDER],
+  modelSelection: SELECTION,
+  onModelSelectionChange: noop,
+  interactionMode: "default",
+  onInteractionModeChange: noop,
+  onCompact: noop,
+  onNewThread: noop,
+  view: { kind: "root" },
+  query: "",
+  drill: noop,
+  run: noop,
+  embed: noop,
+};
+
 const content = (query: string, view: SlashView = { kind: "root" }) =>
-  buildSlashContent(
-    {
-      providers: [PROVIDER],
-      modelSelection: SELECTION,
-      onModelSelectionChange: noop,
-      interactionMode: "default",
-      onInteractionModeChange: noop,
-      onCompact: noop,
-      onNewThread: noop,
-      view,
-      query,
-      drill: noop,
-      run: noop,
-      embed: noop,
-    },
-    () => false,
-    SKILLS,
-  );
+  buildSlashContent({ ...OPTIONS, view, query }, () => false, SKILLS);
 
 const ids = (query: string, view?: SlashView) =>
   content(query, view).sections.flatMap((section) => section.items.map((item) => item.id));
@@ -120,6 +118,17 @@ describe("slash menu ranking", () => {
   test("matches the full skill command, including the skuttle spelling", () => {
     expect(ids("scuttle:go")[0]).toBe("skill:go");
     expect(ids("skuttle:go")[0]).toBe("skill:go");
+  });
+
+  test("caps skills at 12 for an empty query and 20 for a search", () => {
+    const many = Array.from({ length: 25 }, (_, index) => skill(`extra-${index}`));
+    const skillCount = (query: string) =>
+      buildSlashContent({ ...OPTIONS, query }, () => false, many).sections.find(
+        (section) => section.label === "Skills",
+      )?.items.length;
+
+    expect(skillCount("")).toBe(12);
+    expect(skillCount("extra")).toBe(20);
   });
 
   test("ranks a prefix match first in the reasoning submenu", () => {

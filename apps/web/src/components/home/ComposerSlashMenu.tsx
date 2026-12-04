@@ -69,7 +69,7 @@ const FEATURED_SKILLS: ReadonlyArray<string> = [
 const FEATURED_RANK = new Map(FEATURED_SKILLS.map((id, idx) => [id, idx]));
 
 const skillTier = (skill: ScuttleSkill, query: string): number | null => {
-  const normalized = query.replace(/^skuttle:/, "scuttle:");
+  const normalized = query.toLowerCase().replace(/^skuttle:/, "scuttle:");
   const tier = queryTier([skill.command.slice(1), skill.id, skill.name], normalized);
   if (tier !== null) return tier;
 
@@ -87,8 +87,8 @@ const sortSkills = (skills: ReadonlyArray<ScuttleSkill>): ReadonlyArray<ScuttleS
     return a.id.localeCompare(b.id);
   });
 
-const skillsOutrankCommands = (skillTier: number | null, commandTier: number | null) =>
-  skillTier !== null && (commandTier === null || skillTier < commandTier);
+const skillsOutrankCommands = (bestSkill: number | null, bestCommand: number | null) =>
+  bestSkill !== null && (bestCommand === null || bestSkill < bestCommand);
 
 const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText: "" };
 
