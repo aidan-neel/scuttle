@@ -236,7 +236,8 @@ export const launchTurnExecution = (
           effects: launchOptions.pendingEffects,
         });
       }
-      if (activeRun.origin === "user") titleThreadFromFirstUserTurn(db, eventBus, thread.id);
+      if (activeRun.origin === "user")
+        titleThreadFromFirstUserTurn(db, eventBus, thread.id, thread.title);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({
           db,

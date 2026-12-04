@@ -2,6 +2,7 @@ import {
   CompactThreadInput,
   CreateProjectInput,
   CreateThreadInput,
+  RenameThreadInput,
   RespondApprovalInput,
   SendTurnInput,
   SettleThreadInput,
@@ -437,6 +438,18 @@ export const handleApiRequest = (
         readAndDecode(request, SettleThreadInput).pipe(
           Effect.flatMap((input) =>
             threadService.settle(ThreadId.make(threadSettle[0]!), input.settled),
+          ),
+        ),
+      );
+    }
+
+    const threadRename = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/rename$/);
+    if (method === "POST" && threadRename !== null) {
+      const threadService = yield* ThreadService.ThreadService;
+      return yield* badRequest.respond(
+        readAndDecode(request, RenameThreadInput).pipe(
+          Effect.flatMap((input) =>
+            threadService.rename(ThreadId.make(threadRename[0]!), input.title),
           ),
         ),
       );

@@ -4,6 +4,7 @@ import {
   Check as CheckIcon,
   Copy as CopyIcon,
   Dots as DotsIcon,
+  Pencil as PencilIcon,
   Stop as StopIcon,
   TrashTwo as TrashTwoIcon,
 } from "@mynaui/icons-react";
@@ -26,6 +27,8 @@ export interface ThreadRowActions {
   readonly settle: (thread: Thread) => void;
   readonly stop: (threadId: Thread["id"]) => void;
   readonly remove: (thread: Thread) => void;
+  readonly rename: (thread: Thread) => void;
+  readonly finishRename: (thread: Thread, title: string | null) => void;
 }
 
 type ThreadMenuEntry =
@@ -52,6 +55,13 @@ export const threadMenuEntries = (
       label: "Open thread",
       icon: ChatIcon,
       onSelect: () => actions.open(thread.id),
+    },
+    {
+      kind: "item",
+      id: "rename",
+      label: "Rename thread",
+      icon: PencilIcon,
+      onSelect: () => actions.rename(thread),
     },
     {
       kind: "item",

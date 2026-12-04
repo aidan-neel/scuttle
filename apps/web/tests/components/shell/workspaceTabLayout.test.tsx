@@ -71,7 +71,7 @@ describe("WorkspaceTabButton layout", () => {
       <WorkspaceTabButton
         label="Fix the release pipeline"
         active={active}
-        menu={{ close: () => {}, closeOthers: null, closeToRight: null }}
+        menu={{ rename: null, close: () => {}, closeOthers: null, closeToRight: null }}
         onSelect={() => {}}
         onPrefetch={() => {}}
       >

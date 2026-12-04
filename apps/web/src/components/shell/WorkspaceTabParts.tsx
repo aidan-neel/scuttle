@@ -1,11 +1,15 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
+import { GitMerge as GitMergeIcon } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useState } from "react";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
+import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
 
 type TabStatusCue =
   | { readonly kind: "working" }
@@ -57,6 +61,7 @@ export function TabStatus({ cue }: { readonly cue: TabStatusCue }) {
 }
 
 export interface TabMenuActions {
+  readonly rename: (() => void) | null;
   readonly close: () => void;
   readonly closeOthers: (() => void) | null;
   readonly closeToRight: (() => void) | null;
@@ -114,6 +119,12 @@ export function WorkspaceTabButton({
         {children}
       </ContextMenu.Trigger>
       <ContextMenuPopup label={`${label} tab actions`}>
+        {menu.rename !== null && (
+          <>
+            <ContextMenuItem onClick={menu.rename}>Rename thread</ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
         <ContextMenuItem onClick={menu.close}>Close tab</ContextMenuItem>
         {(menu.closeOthers !== null || menu.closeToRight !== null) && <ContextMenuSeparator />}
         {menu.closeOthers !== null && (
@@ -124,6 +135,70 @@ export function WorkspaceTabButton({
         )}
       </ContextMenuPopup>
     </ContextMenu.Root>
+  );
+}
+
+export function ThreadTabLeading({
+  thread,
+  workerParent,
+  active,
+}: {
+  readonly thread: Thread;
+  readonly workerParent: Agent | undefined;
+  readonly active: boolean;
+}) {
+  if (workerParent === undefined) {
+    return (
+      <Identicon
+        name={thread.projectName}
+        size="sm"
+        className="size-[1.125rem] rounded-[0.25rem]"
+      />
+    );
+  }
+
+  return (
+    <span
+      title={`${thread.title}\nSubagent of ${workerParent.name}`}
+      className="flex shrink-0 items-center gap-1 text-fg-muted"
+    >
+      <Identicon
+        name={workerParent.name}
+        style={workerParent.identiconStyle}
+        size="sm"
+        className="size-[1.125rem] rounded-[0.25rem]"
+      />
+      <Icon
+        icon={GitMergeIcon}
+        className={cn(
+          "size-[0.8125rem]",
+          !active && "in-data-overflow-end:hidden in-data-overflow-start:hidden",
+        )}
+      />
+    </span>
+  );
+}
+
+export function WorkspaceTabEditor({
+  active,
+  title,
+  onDone,
+  children,
+}: {
+  readonly active: boolean;
+  readonly title: string;
+  readonly onDone: (title: string | null) => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div role="tab" aria-selected={active} className={cn(tabClass(active), "text-fg")}>
+      {children}
+      <ThreadTitleInput
+        title={title}
+        onDone={onDone}
+        className="-ml-1.5 h-6 w-[11rem] font-medium"
+      />
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { GitMerge as GitMergeIcon, Plus as PlusIcon } from "@mynaui/icons-react";
+import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
@@ -41,8 +41,10 @@ import {
   tabClass,
   type TabMenuActions,
   TabStatus,
+  ThreadTabLeading,
   threadTabCue,
   WorkspaceTabButton,
+  WorkspaceTabEditor,
 } from "./WorkspaceTabParts.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
@@ -88,8 +90,9 @@ export function WorkspaceTabBar({
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
-  const { loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
+  const { loadAgentDetail, loadThreadDetail, renameThread } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const software = isSoftwareRenderer();
   useTabListScroll(tabList);
 
@@ -147,7 +150,13 @@ export function WorkspaceTabBar({
   const handleCloseTab = (keyToClose: string) =>
     applyTabClose(closeOpenTab(tabs, keyToClose, activeKey));
 
-  const tabMenu = (key: string, index: number): TabMenuActions => ({
+  const finishRename = (threadId: Thread["id"], title: string | null) => {
+    setRenamingKey(null);
+    if (title !== null) void renameThread(threadId, title);
+  };
+
+  const tabMenu = (key: string, index: number, renamable: boolean): TabMenuActions => ({
+    rename: renamable ? () => setRenamingKey(key) : null,
     close: () => handleCloseTab(key),
     closeOthers: tabs.length > 1 ? () => applyTabClose(closeOtherTabs(tabs, key, activeKey)) : null,
     closeToRight:
@@ -234,7 +243,7 @@ export function WorkspaceTabBar({
                 key={key}
                 label={agent.name}
                 active={isActive}
-                menu={tabMenu(key, index)}
+                menu={tabMenu(key, index, false)}
                 onSelect={() =>
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
@@ -265,43 +274,35 @@ export function WorkspaceTabBar({
             );
           }
           const workerParent = workerParents.get(thread.id);
+          const leading = (
+            <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
+          );
+
+          if (key === renamingKey) {
+            return (
+              <WorkspaceTabEditor
+                key={key}
+                active={isActive}
+                title={thread.title}
+                onDone={(title) => finishRename(thread.id, title)}
+              >
+                {leading}
+              </WorkspaceTabEditor>
+            );
+          }
+
           return (
             <WorkspaceTabButton
               key={key}
               label={thread.title}
               active={isActive}
-              menu={tabMenu(key, index)}
+              menu={tabMenu(key, index, true)}
               onSelect={() =>
                 void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
               }
               onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
             >
-              {workerParent ? (
-                <span
-                  title={`${thread.title}\nSubagent of ${workerParent.name}`}
-                  className="flex shrink-0 items-center gap-1 text-fg-muted"
-                >
-                  <Identicon
-                    name={workerParent.name}
-                    style={workerParent.identiconStyle}
-                    size="sm"
-                    className="size-[1.125rem] rounded-[0.25rem]"
-                  />
-                  <Icon
-                    icon={GitMergeIcon}
-                    className={cn(
-                      "size-[0.8125rem]",
-                      !isActive && "in-data-overflow-end:hidden in-data-overflow-start:hidden",
-                    )}
-                  />
-                </span>
-              ) : (
-                <Identicon
-                  name={thread.projectName}
-                  size="sm"
-                  className="size-[1.125rem] rounded-[0.25rem]"
-                />
-              )}
+              {leading}
               <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
               <TabStatus cue={threadTabCue(thread)} />
             </WorkspaceTabButton>
