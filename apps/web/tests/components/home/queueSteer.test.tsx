@@ -150,10 +150,10 @@ describe("dispatch outcome", () => {
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-label="Send message"/);
   });
 
-  test("Stop stands alone without a draft, and Send stands alone without a run", () => {
+  test("Stop joins a disabled Send without a draft, and Send stands alone without a run", () => {
     const running = renderRow({ running: true, hasDraft: false });
     expect(running).toContain(STOP);
-    expect(running).not.toContain(SEND);
+    expect(running).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Send message"/);
     const idle = renderRow({ running: false, hasDraft: true });
     expect(idle).toContain(SEND);
     expect(idle).not.toContain(STOP);
@@ -172,6 +172,7 @@ describe("QueuedTurnsTray", () => {
     ]);
 
     expect(html).toContain('aria-label="Queued messages"');
+    expect(html).toMatch(/<section[^>]*class="[^"]*\bmx-4\b/);
     expect(html).toMatch(/Queued<span[^>]*>2<\/span>/);
     expect(html).toContain("Runs after this turn");
     expect(html).toMatch(/<span[^>]*>1<\/span><div[^>]*><p[^>]*>Follow-up a<\/p>/);

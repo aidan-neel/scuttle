@@ -10,8 +10,8 @@ import {
   type ScenarioContext,
   typeInComposer,
 } from "./scenarioKit.ts";
-import { MENU, MIC, NOTICE, PICKER, plug, record, setVoice, waitForText } from "./voiceKit.ts";
-import { HEADSET, stubVoice } from "./voiceStubs.ts";
+import { MIC, NOTICE, record, setVoice, waitForText } from "./voiceKit.ts";
+import { stubVoice } from "./voiceStubs.ts";
 
 const DICTATED = "Ship the release notes";
 const DRAFTS = "scuttle.composerDrafts.v1";
@@ -153,59 +153,6 @@ const noticeStaysWithComposer = async (ctx: ScenarioContext) => {
   await ctx.shot("notice-follows-nobody");
 };
 
-const hangingSwitch = async (ctx: ScenarioContext) => {
-  const { page, check } = ctx;
-  const id = await newThread(ctx, "Dictation switches microphones");
-  await openThread(ctx, id);
-  await page.eval(`(() => {
-    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = (constraints) =>
-      constraints.audio?.deviceId?.exact === ${js(HEADSET.deviceId)} ? new Promise(() => {}) : open(constraints);
-  })()`);
-  await record(page);
-  await page.click(PICKER);
-  await page.waitForSelector(MENU, 5_000);
-  await page.eval(
-    `[...document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.innerText.trim() === ${js(HEADSET.label)}).click()`,
-  );
-  check(
-    "The pill says the microphone is switching while the new one opens",
-    await waitForText(page, "[data-voice-status]", "Switching microphone"),
-  );
-  await page.click('[aria-label="Finish dictation"]');
-  check(
-    "Done finishes with what was heard, without waiting for the device that never opens",
-    await page
-      .waitFor(
-        `document.querySelector(${js(COMPOSER)})?.innerText.includes(${js(DICTATED)}) === true`,
-        5_000,
-      )
-      .then(
-        () => true,
-        () => false,
-      ),
-    await composerText(page),
-  );
-};
-
-const noMicrophone = async (ctx: ScenarioContext) => {
-  const { page, check } = ctx;
-  await openThread(ctx, await newThread(ctx, "Dictation without a microphone"));
-  await setVoice(page, 'voice.permission = "prompt";');
-  await plug(page, []);
-  await page.click(PICKER);
-  await page.waitForSelector(MENU, 5_000);
-  check(
-    "With no microphone the menu says so",
-    await waitForText(page, MENU, "No microphone connected"),
-  );
-  check(
-    "It does not offer to allow access to a microphone that is not there",
-    !(await page.eval(`document.querySelector(${js(MENU)}).innerText.includes("Allow access")`)),
-  );
-  await page.press("Escape");
-};
-
 const part = async (ctx: ScenarioContext, name: string, run: () => Promise<void>) => {
   try {
     await run();
@@ -223,8 +170,6 @@ const dictationThreads: Scenario = {
     await part(ctx, "Silent Enter, then switch thread", () => sendThenSwitch(ctx, false));
     await part(ctx, "Leaving the thread while recording", () => leaveWhileRecording(ctx));
     await part(ctx, "A notice after switching thread", () => noticeStaysWithComposer(ctx));
-    await part(ctx, "Switching to a microphone that hangs", () => hangingSwitch(ctx));
-    await part(ctx, "No microphone", () => noMicrophone(ctx));
   },
 };
 

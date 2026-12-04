@@ -41,7 +41,6 @@ import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
-import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
@@ -313,16 +312,16 @@ function ThreadView({
           <VoiceNoticeStack>
             <QueuedTurnsTray {...queue.tray} />
             <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
-            <QuestionPromptPanel
-              approval={pendingQuestion}
-              returnFocusId={`composer-${thread.id}`}
-              onRespond={(approvalId, input) => respondApproval(thread.id, approvalId, input)}
-            />
             <Composer
               ref={composerRef}
               id={`composer-${thread.id}`}
               draftKey={`thread:${thread.id}`}
-              compact
+              question={
+                pendingQuestion && {
+                  approval: pendingQuestion,
+                  onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
+                }
+              }
               providers={providers}
               modelSelection={thread.modelSelection}
               onModelSelectionChange={handleModelSelectionChange}

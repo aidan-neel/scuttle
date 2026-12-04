@@ -1,0 +1,303 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { QuestionTakeover } from "../../../src/components/thread/QuestionTakeover.tsx";
+import { questionHint } from "../../../src/components/thread/QuestionWizard.tsx";
+
+type ClientModule = typeof import("react-dom/client");
+
+const APPROVAL: PendingApproval = {
+  id: ApprovalId.make("approval-1"),
+  threadId: ThreadId.make("thread-1"),
+  turnId: TurnId.make("turn-1"),
+  kind: "question",
+  title: "Retry policy",
+  options: [],
+  status: "pending",
+  createdAt: "2026-12-04T00:00:00.000Z",
+  questions: [
+    {
+      id: "scope",
+      header: "Scope",
+      question: "Which sync should the retry policy cover?",
+      options: [
+        { id: "thread", label: "Thread sync only", description: "Leaves issue sync alone." },
+        { id: "all", label: "Everything" },
+      ],
+    },
+    {
+      id: "cap",
+      header: "Retry cap",
+      question: "How long should a failed sync keep retrying?",
+      options: [
+        { id: "30s", label: "30 seconds" },
+        { id: "2m", label: "2 minutes" },
+        { id: "forever", label: "Until reconnect" },
+      ],
+    },
+    {
+      id: "surfaces",
+      header: "Surfaces",
+      question: "Where should a paused sync show up?",
+      multiSelect: true,
+      options: [
+        { id: "dot", label: "Sidebar status dot" },
+        { id: "header", label: "Thread header" },
+        { id: "tray", label: "Desktop tray" },
+      ],
+    },
+  ],
+};
+
+const AUTO_ADVANCE_MS = 200;
+
+let client: ClientModule;
+let root: Root | null = null;
+
+beforeAll(async () => {
+  GlobalRegistrator.register({ settings: { device: { prefersReducedMotion: "reduce" } } });
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  client = await import("react-dom/client");
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+afterAll(async () => {
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+const renderTakeover = async (approval: PendingApproval = APPROVAL) => {
+  const onRespond = mock(async (_approvalId: string, _input: RespondApprovalInput) => undefined);
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () => {
+    root?.render(
+      <QuestionTakeover approval={approval} returnFocusId="composer" onRespond={onRespond} />,
+    );
+  });
+  return { container, onRespond };
+};
+
+const press = (key: string, target: EventTarget = document.body) =>
+  act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+
+const settle = () => act(() => Bun.sleep(AUTO_ADVANCE_MS));
+
+const find = <T extends Element = HTMLElement>(container: Element, selector: string): T => {
+  const element = container.querySelector<T>(selector);
+  if (element === null) throw new Error(`Nothing matches ${selector}`);
+  return element;
+};
+
+const buttonNamed = (container: Element, label: string) => {
+  const match = [...container.querySelectorAll("button")].find(
+    (button) => button.textContent?.trim() === label,
+  );
+  if (match === undefined) throw new Error(`No button labelled "${label}"`);
+  return match;
+};
+
+const checked = (container: Element) =>
+  [...container.querySelectorAll('[aria-checked="true"]')].map((row) => row.textContent);
+
+const typeCustom = (container: Element, text: string) =>
+  act(async () => {
+    const input = find<HTMLInputElement>(container, 'input[aria-label="Custom answer"]');
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setValue?.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+describe("question takeover card", () => {
+  test("opens on the first question with a progress count, keycaps, and the key hint", async () => {
+    const { container } = await renderTakeover();
+    const section = find(container, 'section[aria-label="Question from the agent"]');
+    expect(section.textContent).toContain("Question 1 of 3");
+    expect(section.textContent).toContain("Scope");
+    expect(section.textContent).toContain("Which sync should the retry policy cover?");
+    expect(section.textContent).toContain("1–2 to pick · Enter for next");
+    const rows = [...section.querySelectorAll('[role="radio"]')];
+    expect(rows.map((row) => row.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2"]);
+    expect(rows.map((row) => row.querySelector("[data-question-keycap]")?.textContent)).toEqual([
+      "1",
+      "2",
+    ]);
+    expect(find(section, "[data-question-panel]")).toBe(document.activeElement as HTMLElement);
+  });
+
+  test("a number key picks a radio option and moves to the next question", async () => {
+    const { container } = await renderTakeover();
+    await press("1");
+    expect(checked(container)).toEqual(["Thread sync onlyLeaves issue sync alone."]);
+    expect(find(container, '[aria-checked="true"] [data-question-mark]').dataset.questionMark).toBe(
+      "radio",
+    );
+    await settle();
+    expect(container.textContent).toContain("Question 2 of 3");
+    expect(container.textContent).toContain("1–3 to pick");
+  });
+
+  test("arrow keys and the step buttons move between questions and keep the picks", async () => {
+    const { container } = await renderTakeover();
+    await press("2");
+    await settle();
+    await press("ArrowLeft");
+    expect(container.textContent).toContain("Question 1 of 3");
+    expect(checked(container)).toEqual(["Everything"]);
+    await act(async () => find(container, '[aria-label="Next question"]').click());
+    expect(container.textContent).toContain("Question 2 of 3");
+    const steps = [...container.querySelectorAll('nav[aria-label="Question steps"] button')];
+    expect(steps.map((step) => step.getAttribute("aria-current"))).toEqual([null, "step", null]);
+    expect(steps[0]?.getAttribute("aria-label")).toBe("Question 1, answered");
+  });
+
+  test("a multi-select question toggles checkboxes and counts a typed answer", async () => {
+    const { container } = await renderTakeover();
+    await press("1");
+    await settle();
+    await press("2");
+    await settle();
+    expect(container.textContent).toContain("Pick any");
+    await press("1");
+    await press("2");
+    await press("1");
+    await press("1");
+    expect(checked(container)).toEqual(["Sidebar status dot", "Thread header"]);
+    expect(find(container, '[aria-checked="true"] [data-question-mark]').dataset.questionMark).toBe(
+      "checkbox",
+    );
+    await typeCustom(container, "only after the third failed attempt");
+    expect(find(container, "footer").textContent).toContain("2 picked + your own · Enter sends");
+  });
+
+  test("Send answers submits every answer through the respond API", async () => {
+    const { container, onRespond } = await renderTakeover();
+    await press("1");
+    await settle();
+    await press("2");
+    await settle();
+    expect(buttonNamed(container, "Send answers").disabled).toBe(true);
+    await press("2");
+    await typeCustom(container, "  after three failures ");
+    await act(async () => buttonNamed(container, "Send answers").click());
+    expect(onRespond).toHaveBeenCalledTimes(1);
+    expect(onRespond).toHaveBeenCalledWith("approval-1", {
+      answers: { scope: "thread", cap: "2m", surfaces: ["header", "after three failures"] },
+    });
+  });
+
+  test("Enter in the answer field advances, then sends from the last question", async () => {
+    const { container, onRespond } = await renderTakeover();
+    for (const answer of ["threads", "five minutes", "nowhere"]) {
+      await typeCustom(container, answer);
+      await press("Enter", find(container, 'input[aria-label="Custom answer"]'));
+    }
+    expect(onRespond).toHaveBeenCalledWith("approval-1", {
+      answers: { scope: "threads", cap: "five minutes", surfaces: ["nowhere"] },
+    });
+  });
+
+  test("typing a digit in the answer field does not pick an option", async () => {
+    const { container } = await renderTakeover();
+    await press("1", find(container, 'input[aria-label="Custom answer"]'));
+    expect(checked(container)).toEqual([]);
+  });
+
+  test("Enter on the last question jumps back to the first unanswered one", async () => {
+    const { container, onRespond } = await renderTakeover();
+    await act(async () => find(container, '[aria-label="Question 3"]').click());
+    await press("1");
+    await press("Enter");
+    expect(onRespond).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Question 1 of 3");
+  });
+
+  test("Escape and the Skip button dismiss the question", async () => {
+    const first = await renderTakeover();
+    await press("Escape");
+    expect(first.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
+    await act(async () => root?.unmount());
+
+    const second = await renderTakeover();
+    await act(async () => buttonNamed(second.container, "SkipEsc").click());
+    expect(second.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
+  });
+
+  test("a single question offers Send answer with no step controls", async () => {
+    const [only] = APPROVAL.questions ?? [];
+    if (only === undefined) throw new Error("Fixture needs a question");
+    const { container, onRespond } = await renderTakeover({ ...APPROVAL, questions: [only] });
+    expect(container.querySelector('nav[aria-label="Question steps"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Next question"]')).toBeNull();
+    expect(find(container, "footer").textContent).toContain("1–2 to pick · Enter sends");
+    await press("2");
+    await act(async () => buttonNamed(container, "Send answer").click());
+    expect(onRespond).toHaveBeenCalledWith("approval-1", { answers: { scope: "all" } });
+  });
+});
+
+describe("a question that lands mid-draft", () => {
+  const typeDraft = () => {
+    const draft = document.createElement("input");
+    draft.value = "keep this draft 2";
+    document.body.append(draft);
+    draft.focus();
+    return draft;
+  };
+
+  test("does not read the next digit as a pick, and says the draft is kept", async () => {
+    typeDraft();
+    const { container, onRespond } = await renderTakeover();
+    await press("2");
+    await press("Escape");
+    expect(checked(container)).toEqual([]);
+    expect(onRespond).not.toHaveBeenCalled();
+    expect(find(container, "footer").textContent).toContain("Your draft is kept");
+  });
+
+  test("answers by key once the card is clicked", async () => {
+    typeDraft();
+    const { container } = await renderTakeover();
+    const panel = find(container, "[data-question-panel]");
+    await act(async () => panel.focus());
+    await press("2", panel);
+    expect(checked(container)).toEqual(["Everything"]);
+    expect(find(container, "footer").textContent).not.toContain("Your draft is kept");
+  });
+});
+
+describe("questionHint", () => {
+  const base = { optionCount: 3, multi: false, picked: 0, custom: false, isLast: false };
+
+  test("names the pick keys and what Enter does", () => {
+    expect(questionHint(base)).toBe("1–3 to pick · Enter for next");
+    expect(questionHint({ ...base, isLast: true })).toBe("1–3 to pick · Enter sends");
+    expect(questionHint({ ...base, optionCount: 1 })).toBe("1 to pick · Enter for next");
+    expect(questionHint({ ...base, optionCount: 12 })).toBe("1–9 to pick · Enter for next");
+  });
+
+  test("drops the pick keys for a typed answer or a question with no options", () => {
+    expect(questionHint({ ...base, custom: true })).toBe("Enter for next");
+    expect(questionHint({ ...base, optionCount: 0, isLast: true })).toBe("Enter sends");
+  });
+
+  test("counts multi-select picks and a typed answer", () => {
+    const multi = { ...base, multi: true, isLast: true };
+    expect(questionHint({ ...multi, picked: 2 })).toBe("2 picked · Enter sends");
+    expect(questionHint({ ...multi, picked: 2, custom: true })).toBe(
+      "2 picked + your own · Enter sends",
+    );
+    expect(questionHint(multi)).toBe("1–3 to pick · Enter sends");
+  });
+});

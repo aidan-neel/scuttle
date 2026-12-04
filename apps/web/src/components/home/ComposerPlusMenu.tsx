@@ -14,7 +14,9 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { formatShortcut } from "@/lib/shortcutLabels.ts";
+import { cn } from "@/lib/utils";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
+import { COMPOSER_ACTION_SIZE } from "./ComposerSendControls.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
 
 const ATTACH_SHORTCUT_LABEL = formatShortcut(IS_MAC, ["mod"], "/");
@@ -52,7 +54,7 @@ export function ComposerPlusMenu({
           className={buttonClass(
             "ghost",
             "icon",
-            "data-popup-open:bg-(--wash) data-popup-open:text-fg",
+            cn(COMPOSER_ACTION_SIZE, "data-popup-open:bg-(--wash) data-popup-open:text-fg"),
           )}
         >
           <Icon icon={PlusIcon} />
