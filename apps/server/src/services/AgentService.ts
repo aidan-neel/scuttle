@@ -1,4 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { formatAgentName } from "@scuttle/shared/agentName";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type {
   Agent,
@@ -36,7 +37,6 @@ import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import {
   buildSetupStartPrompt,
   defaultInstructionsMd,
-  formatAgentName,
   pickDefaultModelSelection,
 } from "./agent/agentPrompts.ts";
 import { supportedRuntime } from "./agent/agentRuntime.ts";
@@ -192,7 +192,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         if (project._tag !== "Some") continue;
         yield* createAgentForProject({
           project: project.value,
-          name: formatAgentName(project.value.name),
+          name: formatAgentName(project.value.name, "Agent"),
         }).pipe(Effect.ignore);
       }
     });

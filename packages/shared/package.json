@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agentName": {
+      "types": "./src/agentName.ts",
+      "default": "./src/agentName.ts"
+    },
     "./botAvatar": {
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"

@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, BotAvatar, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
+import { formatAgentName } from "@scuttle/shared/agentName";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
@@ -22,7 +23,6 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
-import { formatAgentName } from "@/lib/format.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
 
@@ -72,7 +72,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     projects[0] ??
     null;
   const modelSelection = modelChoice ?? defaultModelSelection;
-  const fallbackName = project === null ? "Bot" : formatAgentName(project.name);
+  const fallbackName = project === null ? "Bot" : formatAgentName(project.name, "Bot");
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
   const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
 
