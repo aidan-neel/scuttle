@@ -15,6 +15,7 @@ import { DELEGATION_WAKEUP_PROMPT } from "../../src/services/agent/agentDelegati
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
+import { runtimeLogLines } from "../support/runtimeLogLines.ts";
 import { makeWaitUntil } from "../support/wait.ts";
 
 const waitUntil = makeWaitUntil(4_000, 5);
@@ -257,6 +258,28 @@ describe("delegation wakeup", () => {
       crew.gate("USER-BUSY").resolve("Answered.");
       await crew.settledWakeups(1);
       expect((await crew.turns()).map((t) => t.origin ?? "user")).toEqual(["user", "system"]);
+    }));
+
+  it("logs one queued wakeup when the parent's running turn holds it", () =>
+    withCrew(async (crew) => {
+      using info = spyOn(console, "info").mockImplementation(() => undefined);
+      crew.gate("WORK-A");
+      crew.gate("USER-BUSY");
+      const d = await crew.delegate("WORK-A");
+      await crew.run(crew.agents.sendTurn(crew.agent.id, { prompt: "USER-BUSY" }));
+      await crew.finish(d, "WORK-A");
+      await Bun.sleep(QUIET_MS);
+      crew.gate("USER-BUSY").resolve("Answered.");
+      await crew.settledWakeups(1);
+
+      const threadId = crew.agent.primaryThreadId;
+      const wakeupLines = runtimeLogLines(info.mock.calls).filter((line) =>
+        line.includes("event=wakeup."),
+      );
+      expect(wakeupLines).toEqual([
+        `[scuttle] event=wakeup.queued threadId=${threadId} reason=all_workers_settled`,
+        `[scuttle] event=wakeup.sent threadId=${threadId} reason=all_workers_settled`,
+      ]);
     }));
 
   it("still wakes the captain after the user stops the turn that held the wakeup", () =>

@@ -60,13 +60,28 @@ const visibleInactiveTab = async (page: Page) => {
   return found === true ? '[data-e2e-tab="1"]' : null;
 };
 
+const READABLE_TAB_PX = 112;
+
+const tabLabels = async (page: Page) =>
+  asRecord(
+    await page.eval(`(() => {
+      const tabs = [...document.querySelectorAll(${js(TAB)})];
+      const inactive = tabs.filter((tab) => tab.getAttribute("aria-selected") !== "true");
+      return {
+        narrowest: Math.min(...inactive.map((tab) => tab.getBoundingClientRect().width)),
+        untitled: tabs.filter((tab) => !tab.title || !tab.textContent.includes(tab.title)).length,
+      };
+    })()`),
+    "tabLabels",
+  );
+
 const tabOverflow: Scenario = {
   id: 24,
-  name: "Overflowing tabs stay reachable and close by middle-click or context menu",
+  name: "Overflowing tabs stay readable, reachable, and close by middle-click or context menu",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const ids: string[] = [];
-    for (let i = 1; i <= 9; i += 1)
+    for (let i = 1; i <= 12; i += 1)
       ids.push(await createThread(h, fx, `Overflowing tab number ${i}`));
     await Promise.all(ids.map((id) => waitForIdle(h, id)));
     const first = ids[0];
@@ -77,7 +92,14 @@ const tabOverflow: Scenario = {
     await openThreadsAsTabs(ctx, ids);
     await Bun.sleep(400);
     const opened = await listMetrics(page);
-    check("Nine tabs overflow the tab bar", opened.scrollWidth > opened.clientWidth, opened);
+    check("Twelve tabs overflow the tab bar", opened.scrollWidth > opened.clientWidth, opened);
+    const labels = await tabLabels(page);
+    check(
+      "Inactive tabs keep a readable width instead of shrinking to stubs",
+      getNumber(labels, "narrowest") >= READABLE_TAB_PX,
+      labels,
+    );
+    check("Every tab shows its full title on hover", getNumber(labels, "untitled") === 0, labels);
     check("Newly opened tab is scrolled into view", (await activeTabInView(page)) === true, opened);
     const plusInView = await page.eval(`(() => {
       const list = document.querySelector(${js(TABLIST)});

@@ -298,12 +298,25 @@ export const applyPendingThreadLocation = (
     );
   });
 
+const missingWorktreeDetail = (thread: Thread): string | null => {
+  if (thread.runtime !== "worktree") return null;
+  const path = thread.worktreePath ?? thread.cwd;
+  if (NodeFS.existsSync(path)) return null;
+  return `This thread's worktree no longer exists at ${path}. Open the location menu below the composer and move the thread to a new worktree or switch it to local.`;
+};
+
+const requireWorktreeOnDisk = (thread: Thread): Effect.Effect<Thread, string> => {
+  const missing = missingWorktreeDetail(thread);
+  return missing === null ? Effect.succeed(thread) : Effect.fail(missing);
+};
+
 /** Applies a pending switch, then reads a Bot's live checkout branch so its turn context names it. */
 export const prepareThreadForTurn = (
   deps: PendingLocationDeps,
   thread: Thread,
 ): Effect.Effect<Thread, string> =>
   applyPendingThreadLocation(deps, thread).pipe(
+    Effect.flatMap(requireWorktreeOnDisk),
     Effect.flatMap((prepared) =>
       readAgentByPrimaryThreadId(deps.db, prepared.id) === null
         ? Effect.succeed(prepared)

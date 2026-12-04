@@ -13,6 +13,7 @@ import {
   parseThreadStatus,
   parseTurnUsage,
 } from "./rowDecoders.ts";
+import { logRuntimeEvent } from "./runtimeLog.ts";
 import { recordRecoveredTurnCosts } from "./turnCost.ts";
 
 export {
@@ -144,12 +145,18 @@ export const updateThreadContextHash = (
 };
 
 export const recoverInterruptedThreads = (db: Database): void => {
-  const hasRunningTurns =
-    db
-      .query<{ readonly present: number }, []>(
-        "SELECT 1 AS present FROM turns WHERE status = 'running' LIMIT 1",
-      )
-      .get() !== null;
+  const runningTurns = db
+    .query<
+      {
+        readonly id: string;
+        readonly thread_id: string;
+        readonly started_at: string;
+        readonly completed_at: string | null;
+      },
+      []
+    >("SELECT id, thread_id, started_at, completed_at FROM turns WHERE status = 'running'")
+    .all();
+  const hasRunningTurns = runningTurns.length > 0;
   const hasRunningActivities =
     db
       .query<{ readonly present: number }, []>(
@@ -206,6 +213,17 @@ export const recoverInterruptedThreads = (db: Database): void => {
       ).run('{"kind":"idle"}');
     }
   })();
+
+  for (const turn of runningTurns) {
+    logRuntimeEvent({
+      event: "turn.finished",
+      threadId: turn.thread_id,
+      turnId: turn.id,
+      status: "interrupted",
+      reason: "restart",
+      durationMs: Math.max(0, Date.parse(turn.completed_at ?? now) - Date.parse(turn.started_at)),
+    });
+  }
 };
 
 export const TITLE_LIMIT = 72;

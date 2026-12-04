@@ -14,9 +14,9 @@ import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-const LazyDitherHorizon = lazy(() =>
-  import("@/components/dithercn/dither-horizon.tsx").then((m) => ({
-    default: m.DitherHorizon,
+const LazyGlyphBackdrop = lazy(() =>
+  import("@/components/backdrop/GlyphBackdrop.tsx").then((m) => ({
+    default: m.GlyphBackdrop,
   })),
 );
 
@@ -128,12 +128,9 @@ function HomePage() {
           transition={{ duration: 0.48, ease: easeOut }}
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
         >
-          <div className="absolute inset-0 opacity-48 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-60">
+          <div className="absolute inset-0 opacity-85 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-100">
             <Suspense fallback={null}>
-              <LazyDitherHorizon
-                intensity={0.42}
-                className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2"
-              />
+              <LazyGlyphBackdrop className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2" />
             </Suspense>
           </div>
         </motion.div>

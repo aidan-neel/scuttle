@@ -133,7 +133,7 @@ export const isValidBranchName = (cwd: string, name: string): Effect.Effect<bool
         Effect.map((res) => res.exitCode === 0),
       );
 
-const refExists = (cwd: string, ref: string) =>
+export const refExists = (cwd: string, ref: string) =>
   runGit(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).pipe(
     Effect.map((res) => res.exitCode === 0),
   );

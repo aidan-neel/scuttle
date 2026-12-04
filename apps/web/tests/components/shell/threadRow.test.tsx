@@ -1,0 +1,115 @@
+import { describe, expect, mock, test } from "bun:test";
+import type { Thread } from "@scuttle/contracts";
+import { ApprovalId } from "@scuttle/shared/ids";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ThreadRow } from "../../../src/components/shell/ThreadRow.tsx";
+import {
+  type ThreadRowActions,
+  threadMenuEntries,
+} from "../../../src/components/shell/ThreadRowMenu.tsx";
+import { makeThread } from "../../support/workspaceFixtures.ts";
+
+const makeActions = () => ({
+  open: mock<ThreadRowActions["open"]>(),
+  settle: mock<ThreadRowActions["settle"]>(),
+  stop: mock<ThreadRowActions["stop"]>(),
+  remove: mock<ThreadRowActions["remove"]>(),
+});
+
+const NOW_ISO = new Date().toISOString();
+
+const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <ThreadRow
+      thread={thread}
+      selected={flags.selected ?? false}
+      unread={flags.unread ?? false}
+      actions={makeActions()}
+    />,
+  );
+
+const labels = (entries: ReturnType<typeof threadMenuEntries>) =>
+  entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
+
+describe("ThreadRow", () => {
+  test("renders the title, age and quick actions on a single line", () => {
+    const markup = render(makeThread("a", { title: "Add rate limits", updatedAt: NOW_ISO }));
+
+    expect(markup).toContain(">Add rate limits</span>");
+    expect(markup).toContain(">now</span>");
+    expect(markup).toContain('aria-label="Settle Add rate limits"');
+    expect(markup).toContain('aria-label="Add rate limits options"');
+    expect(markup).not.toContain("Scuttle");
+  });
+
+  test("labels the status cue for running, waiting, failed and finished threads", () => {
+    const running = makeThread("a", {
+      status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
+    });
+    const waiting = makeThread("b", {
+      status: { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
+    });
+    const failed = makeThread("c", { status: { kind: "error", message: "Provider failed" } });
+
+    expect(render(running)).toContain('aria-label="Running"');
+    expect(render(waiting)).toContain('aria-label="Needs input"');
+    expect(render(failed)).toContain('aria-label="Error"');
+    expect(render(makeThread("d"), { unread: true })).toContain('aria-label="Finished"');
+  });
+
+  test("shows the unread dot and a stronger title only when unread", () => {
+    const thread = makeThread("a");
+
+    expect(render(thread, { unread: true })).toContain('aria-label="Unread"');
+    expect(render(thread, { unread: true })).toContain("font-semibold");
+    expect(render(thread)).not.toContain('aria-label="Unread"');
+    expect(render(thread)).not.toContain("font-semibold");
+  });
+
+  test("marks the selected row as current", () => {
+    expect(render(makeThread("a"), { selected: true })).toContain('aria-current="true"');
+    expect(render(makeThread("a"))).toContain('aria-current="false"');
+  });
+});
+
+describe("threadMenuEntries", () => {
+  test("offers Settle for a thread that is not working", () => {
+    const entries = threadMenuEntries(makeThread("a"), makeActions());
+
+    expect(labels(entries)).toEqual([
+      "Open thread",
+      "Copy title",
+      "Settle thread",
+      "Delete thread",
+    ]);
+  });
+
+  test("offers Stop instead of Settle while a turn is running or waiting on input", () => {
+    const running = makeThread("a", {
+      status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
+    });
+    const waiting = makeThread("b", {
+      status: { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
+    });
+
+    for (const thread of [running, waiting]) {
+      const entries = labels(threadMenuEntries(thread, makeActions()));
+      expect(entries).toContain("Stop turn");
+      expect(entries).not.toContain("Settle thread");
+    }
+  });
+
+  test("routes each entry to the matching row action", () => {
+    const thread = makeThread("a");
+    const actions = makeActions();
+
+    for (const entry of threadMenuEntries(thread, actions)) {
+      if (entry.kind === "item" && entry.id !== "copy-title") entry.onSelect();
+    }
+
+    expect(actions.open).toHaveBeenCalledWith(thread.id);
+    expect(actions.settle).toHaveBeenCalledWith(thread);
+    expect(actions.remove).toHaveBeenCalledWith(thread);
+    expect(actions.stop).not.toHaveBeenCalled();
+  });
+});

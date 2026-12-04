@@ -10,7 +10,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type RefObject, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { easeOut } from "@/lib/motion.ts";
+import { easeOut, heightReveal, spring } from "@/lib/motion.ts";
+import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { activeQueuedTurns } from "@/lib/threadDetailReducer.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
@@ -28,15 +29,31 @@ interface QueuedTurnsTrayProps {
   readonly onRemove: (item: QueuedTurn) => void;
 }
 
-export const queuedTrayHeading = (count: number, running: boolean): string => {
-  const noun = count === 1 ? "message" : "messages";
-  return running ? `${count} queued ${noun} · runs after this turn` : `${count} queued ${noun}`;
-};
-
 export const queuedSnippet = (prompt: string): string => prompt.replace(/\s+/g, " ").trim();
 
-const REVEAL =
-  "opacity-55 transition-opacity duration-(--dur-hover) group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+const FADE = { duration: 0.12, ease: easeOut } as const;
+const LEAVE = { duration: 0.14, ease: easeOut } as const;
+
+const FADE_ONLY = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: FADE },
+  exit: { opacity: 0, transition: FADE },
+} as const;
+
+export const queuedTrayMotion = (still: boolean) =>
+  still
+    ? FADE_ONLY
+    : {
+        initial: { height: 0, opacity: 0, y: 8, scale: 0.98 },
+        animate: { height: "auto", opacity: 1, y: 0, scale: 1, transition: spring.smooth },
+        exit: { height: 0, opacity: 0, y: 6, scale: 0.98, transition: LEAVE },
+      };
+
+export const queuedRowMotion = (still: boolean) =>
+  still ? FADE_ONLY : { ...heightReveal, exit: { ...heightReveal.exit, transition: LEAVE } };
+
+const EASE = "duration-(--dur-hover) motion-reduce:transition-none";
+const REVEAL = `opacity-70 transition-opacity ${EASE} group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100`;
 
 function QueuedTurnRow({
   item,
@@ -61,32 +78,46 @@ function QueuedTurnRow({
 }) {
   const attachmentCount = item.attachments?.length ?? 0;
   const snippet = queuedSnippet(item.prompt);
+  const sendLabel = running ? "Steer now" : "Send next";
+
   return (
     <div
+      data-editing={editing ? "" : undefined}
       className={cn(
-        "group flex items-start gap-2 rounded-row px-2 py-1.5 transition-colors duration-(--dur-hover)",
-        editing ? "bg-primary/8 ring-1 ring-primary/30" : "hover:bg-fg/4 focus-within:bg-fg/4",
+        "group flex items-start gap-2 rounded-row py-1 pr-1 pl-2 transition-[background-color,opacity]",
+        EASE,
+        editing ? "bg-input/10" : "hover:bg-(--wash) focus-within:bg-(--wash)",
         busy && "opacity-60",
       )}
     >
-      <span className="mt-px inline-flex h-[1.125rem] min-w-[1.375rem] shrink-0 items-center justify-center rounded-chip bg-fg/7 px-1 font-mono text-[0.6875rem] text-fg-muted tabular-nums">
-        #{index + 1}
+      <span
+        className={cn(
+          "flex h-6 min-w-3.5 shrink-0 items-center font-mono text-[0.6875rem] tabular-nums",
+          editing ? "text-input" : "text-fg-muted",
+        )}
+      >
+        {index + 1}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
         {snippet.length > 0 && (
-          <p className="line-clamp-2 text-label leading-[1.45] break-words text-fg-secondary">
+          <p
+            className={cn(
+              "line-clamp-2 text-label leading-5 break-words",
+              editing ? "text-fg" : "text-fg-secondary",
+            )}
+          >
             {snippet}
           </p>
         )}
         {(attachmentCount > 0 || editing) && (
-          <p className="mt-0.5 flex items-center gap-2 text-meta text-fg-muted">
+          <p className="flex items-center gap-2 text-meta text-fg-muted">
             {attachmentCount > 0 && (
               <span className="inline-flex items-center gap-1">
                 <Icon icon={PaperclipIcon} className="size-[0.8125rem]" />
                 {attachmentCount} {attachmentCount === 1 ? "attachment" : "attachments"}
               </span>
             )}
-            {editing && <span className="text-primary">Editing in composer</span>}
+            {editing && <span className="text-input">Editing in composer</span>}
           </p>
         )}
       </div>
@@ -95,7 +126,7 @@ function QueuedTurnRow({
           Cancel
         </Button>
       ) : (
-        <div className={cn("flex shrink-0 items-center gap-0.5", REVEAL)}>
+        <div className={cn("flex h-6 shrink-0 items-center gap-0.5", REVEAL)}>
           <Button
             type="button"
             variant="ghost"
@@ -106,7 +137,7 @@ function QueuedTurnRow({
             className="active:scale-[0.97]"
           >
             <Icon icon={NavigationIcon} />
-            {running ? "Steer now" : "Send next"}
+            <span className="@max-md/tray:sr-only">{sendLabel}</span>
           </Button>
           <Button
             type="button"
@@ -148,39 +179,47 @@ export function QueuedTurnsTray({
   onCancelEdit,
   onRemove,
 }: QueuedTurnsTrayProps) {
-  const still = useReducedMotion() === true;
+  const still = useReducedMotion() === true || isSoftwareRenderer();
+
   return (
     <AnimatePresence initial={false}>
       {items.length > 0 && (
         <motion.section
           key="queued-tray"
           aria-label="Queued messages"
-          initial={still ? { opacity: 0 } : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={still ? { opacity: 0 } : { opacity: 0, y: 6 }}
-          transition={{ duration: 0.16, ease: easeOut }}
-          className="mx-3 rounded-t-card bg-panel/85 px-1.5 pt-1.5 pb-2 shadow-raised backdrop-blur-sm"
+          {...queuedTrayMotion(still)}
+          className="mx-3 -mb-px origin-bottom overflow-hidden rounded-t-card bg-panel shadow-raised"
         >
-          <h3 className="px-2 pb-1 text-meta text-fg-muted">
-            {queuedTrayHeading(items.length, running)}
-          </h3>
-          <ol className="scrollbar-none flex max-h-44 flex-col gap-px overflow-y-auto">
-            {items.map((item, index) => (
-              <li key={item.id}>
-                <QueuedTurnRow
-                  item={item}
-                  index={index}
-                  running={running}
-                  editing={item.id === editingId}
-                  busy={item.id === busyId}
-                  onSteerNow={() => onSteerNow(item)}
-                  onEdit={() => onEdit(item)}
-                  onCancelEdit={onCancelEdit}
-                  onRemove={() => onRemove(item)}
-                />
-              </li>
-            ))}
-          </ol>
+          <div className="@container/tray px-1 pb-1">
+            <header className="flex h-8 items-center justify-between gap-2 px-2">
+              <h3 className="flex items-baseline gap-1.5 text-meta font-medium text-fg-secondary">
+                Queued
+                <span className="font-mono text-[0.6875rem] font-normal text-fg-muted tabular-nums">
+                  {items.length}
+                </span>
+              </h3>
+              {running && <p className="truncate text-meta text-fg-muted">Runs after this turn</p>}
+            </header>
+            <ol className="scrollbar-none flex max-h-44 flex-col overflow-y-auto">
+              <AnimatePresence initial={false}>
+                {items.map((item, index) => (
+                  <motion.li key={item.id} {...queuedRowMotion(still)} className="overflow-hidden">
+                    <QueuedTurnRow
+                      item={item}
+                      index={index}
+                      running={running}
+                      editing={item.id === editingId}
+                      busy={item.id === busyId}
+                      onSteerNow={() => onSteerNow(item)}
+                      onEdit={() => onEdit(item)}
+                      onCancelEdit={onCancelEdit}
+                      onRemove={() => onRemove(item)}
+                    />
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ol>
+          </div>
         </motion.section>
       )}
     </AnimatePresence>

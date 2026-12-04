@@ -110,6 +110,7 @@ describe("worktree integration", () => {
     expect(Schema.decodeUnknownSync(ThreadWorktreeStatus)(status.body)).toEqual({
       attached: false,
       path: null,
+      exists: true,
       branch: "main",
       projectRoot: repo,
       startFromOriginDefault: false,

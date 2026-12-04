@@ -275,7 +275,7 @@ export function WorkspaceTabBar({
             >
               {workerParent ? (
                 <span
-                  title={`Subagent of ${workerParent.name}`}
+                  title={`${thread.title}\nSubagent of ${workerParent.name}`}
                   className="flex shrink-0 items-center gap-1 text-fg-muted"
                 >
                   <BotIdenticon
@@ -283,7 +283,13 @@ export function WorkspaceTabBar({
                     size="sm"
                     className="size-[1.125rem]"
                   />
-                  <Icon icon={GitMergeIcon} className="size-[0.8125rem]" />
+                  <Icon
+                    icon={GitMergeIcon}
+                    className={cn(
+                      "size-[0.8125rem]",
+                      !isActive && "in-data-overflow-end:hidden in-data-overflow-start:hidden",
+                    )}
+                  />
                 </span>
               ) : (
                 <Identicon name={thread.projectName} size="sm" className="size-[1.125rem]" />

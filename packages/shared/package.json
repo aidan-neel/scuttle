@@ -8,6 +8,10 @@
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"
     },
+    "./crewSteer": {
+      "types": "./src/crewSteer.ts",
+      "default": "./src/crewSteer.ts"
+    },
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"

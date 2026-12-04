@@ -212,7 +212,7 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
 };
 
 const botIdenticons: Scenario = {
-  id: 57,
+  id: 58,
   name: "Bot identicons follow live bot state and the Create Bot picker saves a shape and color",
   run: async (ctx) => {
     const { h, page, check } = ctx;

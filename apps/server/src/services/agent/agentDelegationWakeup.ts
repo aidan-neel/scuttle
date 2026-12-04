@@ -61,6 +61,8 @@ export type SendTurn<Id> = (
   options?: { readonly origin?: TurnOrigin },
 ) => Effect.Effect<ThreadTurn, AgentServiceError>;
 
+type WakeupReason = "stop_all" | "worker_settled" | "all_workers_settled";
+
 interface PendingWakeup {
   readonly timer: ReturnType<typeof setTimeout>;
   readonly dueAt: number;
@@ -85,6 +87,7 @@ export const makeDelegationWakeup = (deps: {
   const deferred = new Set<ThreadId>();
   const sending = new Set<ThreadId>();
   const stopNotes = new Map<ThreadId, string>();
+  const queuedReasons = new Map<ThreadId, WakeupReason>();
   let disposed = false;
 
   const hasNews = (parentThreadId: ThreadId): boolean => {
@@ -103,6 +106,7 @@ export const makeDelegationWakeup = (deps: {
 
   const forget = (parentThreadId: ThreadId) => {
     stopNotes.delete(parentThreadId);
+    queuedReasons.delete(parentThreadId);
     forgetOwedWakeup(db, parentThreadId);
     if (!hasActiveDelegations(db, parentThreadId)) forgetFinalWakeup(db, parentThreadId);
   };
@@ -111,9 +115,17 @@ export const makeDelegationWakeup = (deps: {
   const isCanceledWorker = (threadId: ThreadId): boolean =>
     readDelegationByChildThreadId(db, threadId)?.status === "canceled";
 
-  const wakeupReason = (threadId: ThreadId, hasActiveWorkers: boolean) => {
+  const wakeupReason = (threadId: ThreadId, hasActiveWorkers: boolean): WakeupReason => {
     if (stopNotes.has(threadId)) return "stop_all";
     return hasActiveWorkers ? "worker_settled" : "all_workers_settled";
+  };
+
+  // A wakeup held by a running turn is armed again when that turn ends, but it is still one wakeup.
+  const logQueued = (parentThreadId: ThreadId, hasActiveWorkers: boolean) => {
+    const reason = wakeupReason(parentThreadId, hasActiveWorkers);
+    if (queuedReasons.get(parentThreadId) === reason) return;
+    queuedReasons.set(parentThreadId, reason);
+    logRuntimeEvent({ event: "wakeup.queued", threadId: parentThreadId, reason });
   };
 
   const startTimer = (parentThreadId: ThreadId) => {
@@ -137,11 +149,7 @@ export const makeDelegationWakeup = (deps: {
       );
     }, delayMs);
     timers.set(parentThreadId, { timer, dueAt });
-    logRuntimeEvent({
-      event: "wakeup.queued",
-      threadId: parentThreadId,
-      reason: wakeupReason(parentThreadId, hasActiveWorkers),
-    });
+    logQueued(parentThreadId, hasActiveWorkers);
   };
 
   const cancelTimer = (parentThreadId: ThreadId) => {
@@ -187,6 +195,7 @@ export const makeDelegationWakeup = (deps: {
       return;
     }
     deferred.delete(parentThreadId);
+    queuedReasons.delete(parentThreadId);
     sending.add(parentThreadId);
     const stopNote = stopNotes.get(parentThreadId);
     const reason = wakeupReason(parentThreadId, hasActiveDelegations(db, parentThreadId));
@@ -283,6 +292,7 @@ export const makeDelegationWakeup = (deps: {
       timers.clear();
       deferred.clear();
       stopNotes.clear();
+      queuedReasons.clear();
     },
   };
 };

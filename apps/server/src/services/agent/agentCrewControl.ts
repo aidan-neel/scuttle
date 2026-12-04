@@ -4,6 +4,7 @@ import {
   type CrewApproval,
   isActiveDelegationStatus,
 } from "@scuttle/contracts";
+import { formatParentSteer } from "@scuttle/shared/crewSteer";
 import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
@@ -18,8 +19,6 @@ import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { readAgentById } from "./agentStore.ts";
 import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
-
-export const STEER_PREFIX = "Message from your parent while you work:";
 
 export const STOP_ALL_REASON = "The user stopped these workers with Stop all.";
 
@@ -155,7 +154,7 @@ export const makeCrewControl = (deps: {
       );
     const turn = yield* threads
       .steerRun(delegation.childThreadId, {
-        prompt: `${STEER_PREFIX}\n\n${message}`,
+        prompt: formatParentSteer(message),
         origin: "agent",
       })
       .pipe(Effect.mapError((err) => rejected(err.message)));

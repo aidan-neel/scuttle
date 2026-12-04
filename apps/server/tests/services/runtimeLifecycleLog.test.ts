@@ -1,5 +1,6 @@
 import { afterEach, expect, it, spyOn } from "bun:test";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
+import { withoutTimestamp } from "../support/runtimeLogLines.ts";
 
 let crew: CrewHarness | undefined;
 let info: ReturnType<typeof watchLog> | undefined;
@@ -7,7 +8,7 @@ let info: ReturnType<typeof watchLog> | undefined;
 const watchLog = () => {
   const lines: string[] = [];
   const spy = spyOn(console, "info").mockImplementation((line: unknown) => {
-    if (typeof line === "string") lines.push(line);
+    if (typeof line === "string") lines.push(withoutTimestamp(line));
   });
 
   return { lines, restore: () => spy.mockRestore() };
