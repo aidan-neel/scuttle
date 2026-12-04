@@ -46,7 +46,7 @@ import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AgentIntroActions } from "./AgentIntroActions.tsx";
+import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
 import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
@@ -178,6 +178,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     void stopWorkers(thread.id);
   };
 
+  const introduce: IntroduceAction =
+    detail.turns.length === 0 && !isRunning
+      ? {
+          kind: "ready",
+          busy: introTask.busy,
+          onIntroduce: () =>
+            void introTask.run(() => startAgentSetup(agent.id), "Could not start introduction."),
+        }
+      : { kind: "hidden" };
+
   return (
     <>
       <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
@@ -203,22 +213,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>
-                <AgentIntroActions
-                  onViewAgent={onViewAgent}
-                  introduce={
-                    detail.turns.length === 0 && !isRunning
-                      ? {
-                          kind: "ready",
-                          busy: introTask.busy,
-                          onIntroduce: () =>
-                            void introTask.run(
-                              () => startAgentSetup(agent.id),
-                              "Could not start introduction.",
-                            ),
-                        }
-                      : { kind: "hidden" }
-                  }
-                />
+                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}

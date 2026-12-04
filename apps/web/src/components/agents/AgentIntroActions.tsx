@@ -1,6 +1,6 @@
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 
-type IntroduceAction =
+export type IntroduceAction =
   | { readonly kind: "hidden" }
   | { readonly kind: "ready"; readonly busy: boolean; readonly onIntroduce: () => void };
 
