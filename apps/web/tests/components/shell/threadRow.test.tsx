@@ -36,7 +36,11 @@ const render = (
     />,
   );
 
-const leadingMarkup = (markup: string, title: string) => markup.split(`>${title}</span>`)[0] ?? "";
+const splitAtTitle = (markup: string, title: string) => {
+  const [leading = "", trailing = ""] = markup.split(`>${title}</span>`);
+
+  return [leading, trailing] as const;
+};
 
 const labels = (entries: ReturnType<typeof threadMenuEntries>) =>
   entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
@@ -52,7 +56,7 @@ describe("ThreadRow", () => {
     expect(markup).not.toContain("Scuttle");
   });
 
-  test("leads the title with a labeled cue for running, waiting, failed and finished threads", () => {
+  test("places a labeled cue after the title for running, waiting, failed and finished threads", () => {
     const running = makeThread("a", {
       status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
     });
@@ -60,32 +64,57 @@ describe("ThreadRow", () => {
       status: { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
     });
     const failed = makeThread("c", { status: { kind: "error", message: "Provider failed" } });
-
     const finished = makeThread("d");
-    const leading = (thread: Thread, unread = false) =>
-      leadingMarkup(render(thread, { unread }), thread.title);
+    const cases = [
+      { thread: running, unread: false, label: "Running" },
+      { thread: waiting, unread: false, label: "Needs input" },
+      { thread: failed, unread: false, label: "Error" },
+      { thread: finished, unread: true, label: "Finished" },
+    ];
 
-    expect(leading(running)).toContain('aria-label="Running"');
-    expect(leading(waiting)).toContain('aria-label="Needs input"');
-    expect(leading(failed)).toContain('aria-label="Error"');
-    expect(leading(finished, true)).toContain('aria-label="Finished"');
-  });
-
-  test("renders nothing before the title of a read idle thread", () => {
-    const thread = makeThread("a", { title: "Add rate limits" });
-
-    for (const markup of [render(thread), render(thread, { selected: true })]) {
-      const leading = leadingMarkup(markup, "Add rate limits");
-      expect(leading).not.toContain("<svg");
-      expect(leading).not.toContain('role="img"');
+    for (const { thread, unread, label } of cases) {
+      const [leading, trailing] = splitAtTitle(render(thread, { unread }), thread.title);
+      expect(leading).not.toContain(`aria-label="${label}"`);
+      expect(trailing).toContain(`aria-label="${label}"`);
     }
   });
 
-  test("renders no cue before the rename field of a read idle thread", () => {
-    const markup = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
+  test("starts every title at the same left edge whatever the status or selection", () => {
+    const title = "Add rate limits";
+    const statuses: Thread["status"][] = [
+      { kind: "idle" },
+      { kind: "running", startedAt: NOW_ISO, phase: "working" },
+      { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
+      { kind: "error", message: "Provider failed" },
+    ];
+    const titleOpensRow =
+      /pointer-events-none relative flex [^"]*"><span class="min-w-0 flex-1 truncate [^"]*"$/;
 
-    expect(markup).not.toContain("<svg");
-    expect(markup).not.toContain('role="img"');
+    for (const status of statuses) {
+      const thread = makeThread("a", { title, status });
+
+      for (const flags of [{}, { unread: true }, { selected: true }]) {
+        const [leading] = splitAtTitle(render(thread, flags), title);
+        expect(leading).toMatch(titleOpensRow);
+      }
+    }
+  });
+
+  test("renders the rename field first with any cue after it", () => {
+    const idle = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
+    const running = render(
+      makeThread("b", {
+        title: "Add rate limits",
+        status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
+      }),
+      { renaming: true },
+    );
+
+    expect(idle).not.toContain("<svg");
+    expect(idle).not.toContain('role="img"');
+    expect(running.indexOf('aria-label="Thread title"')).toBeLessThan(
+      running.indexOf('aria-label="Running"'),
+    );
   });
 
   test("shows the unread dot and a stronger title only when unread", () => {

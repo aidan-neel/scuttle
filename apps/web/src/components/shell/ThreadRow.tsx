@@ -19,13 +19,13 @@ import { threadRowSurface } from "./sidebarRow.ts";
 import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
 import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
 
-const CUE_ICON_SIZE = "size-[1.0625rem]";
+const CUE_ICON_SIZE = "size-3.5";
 
 function CueSlot({ cue }: { readonly cue: ThreadRowCue | null }) {
   if (cue === null) return null;
 
   return (
-    <span className="grid size-5 shrink-0 place-items-center">
+    <span className="grid size-4 shrink-0 place-items-center">
       <CueIcon cue={cue} />
     </span>
   );
@@ -97,12 +97,12 @@ export const ThreadRow = memo(function ThreadRow({
       <div
         className={`relative flex h-9 items-center gap-2 rounded-row px-2 ${threadRowSurface(selected)}`}
       >
-        {cue}
         <ThreadTitleInput
           title={thread.title}
           onDone={(title) => actions.finishRename(thread, title)}
           className="-ml-1.5 h-7 flex-1 text-body"
         />
+        {cue}
       </div>
     );
   }
@@ -123,11 +123,11 @@ export const ThreadRow = memo(function ThreadRow({
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ${FADE_TITLE_WHEN_ENGAGED}`}
       >
-        {cue}
         <span className={`min-w-0 flex-1 truncate text-body ${TITLE_TONE[tone]}`}>
           {thread.title}
         </span>
         <span className={`flex shrink-0 items-center gap-1.5 ${HIDE_WHEN_ENGAGED}`}>
+          {cue}
           {unread && (
             <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
           )}
