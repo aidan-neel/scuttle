@@ -30,9 +30,11 @@ interface ThreadDesignState {
   readonly detail: LoadedDetail;
 }
 
+const designFilesCache = new Map<string, ReadonlyArray<DesignFile>>();
+
 const initialState = (threadId: string): ThreadDesignState => ({
   threadId,
-  files: [],
+  files: designFilesCache.get(threadId) ?? [],
   presence: null,
   detail: IDLE,
 });
@@ -74,10 +76,10 @@ export function useThreadDesign({
           api.listDesignFiles({ threadId }),
           api.getDesignPresence(threadId),
         ]);
+        const sorted = sortFilesByRecent(files);
+        designFilesCache.set(threadId, sorted);
         if (!alive) return;
-        setState((s) =>
-          s.threadId === threadId ? { ...s, files: sortFilesByRecent(files), presence } : s,
-        );
+        setState((s) => (s.threadId === threadId ? { ...s, files: sorted, presence } : s));
       } catch {
         // Live design.* events still populate the list.
       }
@@ -121,11 +123,13 @@ export function useThreadDesign({
       case "design.file.upserted": {
         if (event.file.threadId !== threadId) return;
         const known = current.files.some((f) => f.id === event.file.id);
-        setState((s) =>
-          mapDetail({ ...s, files: upsertFile(s.files, event.file) }, (d) =>
+        setState((s) => {
+          const files = upsertFile(s.files, event.file);
+          designFilesCache.set(threadId, files);
+          return mapDetail({ ...s, files }, (d) =>
             d.file.id === event.file.id ? { ...d, file: event.file } : d,
-          ),
-        );
+          );
+        });
         if (!known) onNewFile(event.file);
         const detail = current.detail;
         if (
@@ -139,12 +143,18 @@ export function useThreadDesign({
         return;
       }
       case "design.file.deleted":
-        setState((s) => ({
-          ...s,
-          files: removeFile(s.files, event.fileId),
-          detail:
-            s.detail.kind === "ready" && s.detail.detail.file.id === event.fileId ? IDLE : s.detail,
-        }));
+        setState((s) => {
+          const files = removeFile(s.files, event.fileId);
+          if (s.threadId === threadId) designFilesCache.set(threadId, files);
+          return {
+            ...s,
+            files,
+            detail:
+              s.detail.kind === "ready" && s.detail.detail.file.id === event.fileId
+                ? IDLE
+                : s.detail,
+          };
+        });
         return;
       case "design.artboard.upserted":
         setState((s) => mapDetail(s, (d) => upsertArtboard(d, event.artboard)));
@@ -206,11 +216,15 @@ export function useThreadDesign({
     updateDetail: (update: (detail: DesignFileDetail) => DesignFileDetail) =>
       setState((s) => mapDetail(s, update)),
     addFile: (created: DesignFileDetail) =>
-      setState((s) => ({
-        ...s,
-        files: upsertFile(s.files, created.file),
-        detail: { kind: "ready", detail: created },
-      })),
+      setState((s) => {
+        const files = upsertFile(s.files, created.file);
+        designFilesCache.set(s.threadId, files);
+        return {
+          ...s,
+          files,
+          detail: { kind: "ready", detail: created },
+        };
+      }),
   };
 }
 

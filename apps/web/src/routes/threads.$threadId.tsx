@@ -70,7 +70,7 @@ function ThreadPage() {
   const threadSummary = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const removed = useWorkspaceSelector((s) => s.deletedThreadIds.has(threadId));
-  const { loadThreadDetail, setActiveThread } = useWorkspaceActions();
+  const { loadThreadDetail, setActiveThread, sendTurn } = useWorkspaceActions();
   const [loadError, setLoadError] = useState<string | null>(null);
   const owningAgentId = useWorkspaceSelector(
     (s) => s.agents.find((agent) => agent.primaryThreadId === threadId)?.id,
@@ -104,27 +104,40 @@ function ThreadPage() {
   const unavailable = removed ? "This thread was removed." : loadError;
   if (unavailable !== null) return <UnavailablePage message={unavailable} />;
 
+  const thread = detail?.thread ?? threadSummary;
   // Skullet re-measures everything inside a loaded <Skeleton> after each change, which costs more
   // than rendering a long conversation, so only the placeholder goes in one.
-  if (detail !== undefined && !crew.pending) {
-    return <ThreadView detail={detail} crewDelegation={crew.delegation} />;
-  }
+  const content =
+    detail !== undefined && !crew.pending ? (
+      <ThreadView detail={detail} crewDelegation={crew.delegation} />
+    ) : (
+      <Skeleton loading label="Loading thread" className="skullet-fill">
+        <ConversationPageSkeleton
+          showBreadcrumb
+          footer={
+            thread !== undefined
+              ? {
+                  runtime: thread.runtime,
+                  branch: thread.branch,
+                  modelLabel: thread.modelSelection.model,
+                }
+              : undefined
+          }
+        />
+      </Skeleton>
+    );
+  if (thread === undefined) return content;
 
   return (
-    <Skeleton loading label="Loading thread" className="skullet-fill">
-      <ConversationPageSkeleton
-        showBreadcrumb
-        footer={
-          threadSummary !== undefined
-            ? {
-                runtime: threadSummary.runtime,
-                branch: threadSummary.branch,
-                modelLabel: threadSummary.modelSelection.model,
-              }
-            : undefined
-        }
-      />
-    </Skeleton>
+    <ThreadPanels
+      thread={thread}
+      turns={detail?.turns}
+      onSendToThread={async (prompt) => {
+        await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
+      }}
+    >
+      {content}
+    </ThreadPanels>
   );
 }
 
@@ -238,106 +251,98 @@ function ThreadView({
 
   return (
     <>
-      <ThreadPanels
-        thread={thread}
-        turns={detail.turns}
-        onSendToThread={async (prompt) => {
-          await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
-        }}
-      >
-        <div key={thread.id} className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={scrollRef}
-            className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
-          >
-            <BareKeyProjectContext value={thread.projectId}>
-              <div ref={contentRef} className="mx-auto w-full max-w-composer">
-                {crewDelegation !== undefined && (
-                  <CrewBriefCard thread={thread} delegation={crewDelegation} />
-                )}
-                <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
-                <ThreadTurnList
-                  turns={turns}
-                  allTurns={detail.turns}
-                  threadId={thread.id}
-                  scrollRef={scrollRef}
-                  scrollHold={scrollHold}
-                  anchoredTurnId={anchoredTurnId}
-                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                  checkpoints={detail.checkpoints}
-                  visualizations={detail.visualizations}
-                  onRewind={isRunning ? undefined : rewind.requestRewind}
-                  hidePromptTurnId={briefTurnId(turns, crewDelegation)}
-                  agentPromptAuthor={crewParent?.name}
-                  endContent={
-                    waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
-                  }
-                  onRespondApproval={respondApproval}
-                />
-                <WaitingAnnouncement key={thread.id} waiting={waiting} />
-              </div>
-            </BareKeyProjectContext>
-          </div>
-          <ScrollToEndButton
-            visible={!isAtBottom}
-            onClick={scrollToBottom}
-            scrollRef={scrollRef}
-            turns={detail.turns}
-            unpin={unpin}
-          />
-        </div>
-
-        <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
-          <div className="mx-auto w-full max-w-composer space-y-2">
-            {status.location?.setupFailure != null && (
-              <WorktreeSetupNotice
-                setup={status.location.setupFailure}
-                onDismiss={status.location.onDismissSetupFailure}
-              />
-            )}
-            <ThreadNotices
-              notices={threadNotices({
-                submitError,
-                status: thread.status,
-                turns: detail.turns,
-              })}
-            />
-            <VoiceNoticeStack>
-              <QueuedTurnsTray {...queue.tray} />
-              <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
-              <QuestionPromptPanel
-                approval={pendingQuestion}
-                returnFocusId={`composer-${thread.id}`}
-                onRespond={(approvalId, input) => respondApproval(thread.id, approvalId, input)}
-              />
-              <Composer
-                ref={composerRef}
-                id={`composer-${thread.id}`}
-                draftKey={`thread:${thread.id}`}
-                compact
-                providers={providers}
-                modelSelection={thread.modelSelection}
-                onModelSelectionChange={handleModelSelectionChange}
-                running={isRunning}
-                onSubmit={handleSubmit}
-                onStop={handleStop}
-                interactionMode={thread.interactionMode}
-                onInteractionModeChange={handleInteractionModeChange}
-                runtimeMode={thread.runtimeMode}
-                onRuntimeModeChange={handleRuntimeModeChange}
-                onCompact={compacting ? undefined : handleCompact}
-                filesRoot={thread.cwd}
-                status={status}
-                contextUsage={contextUsage}
-                threadCompactAtTokens={thread.compactAtTokens}
-                onCompactAtChange={(tokens) =>
-                  updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+      <div key={thread.id} className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scrollRef}
+          className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
+        >
+          <BareKeyProjectContext value={thread.projectId}>
+            <div ref={contentRef} className="mx-auto w-full max-w-composer">
+              {crewDelegation !== undefined && (
+                <CrewBriefCard thread={thread} delegation={crewDelegation} />
+              )}
+              <ThreadDelegationsBar threadId={thread.id} hideRunningCount={waiting !== null} />
+              <ThreadTurnList
+                turns={turns}
+                allTurns={detail.turns}
+                threadId={thread.id}
+                scrollRef={scrollRef}
+                scrollHold={scrollHold}
+                anchoredTurnId={anchoredTurnId}
+                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                checkpoints={detail.checkpoints}
+                visualizations={detail.visualizations}
+                onRewind={isRunning ? undefined : rewind.requestRewind}
+                hidePromptTurnId={briefTurnId(turns, crewDelegation)}
+                agentPromptAuthor={crewParent?.name}
+                endContent={
+                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
                 }
+                onRespondApproval={respondApproval}
               />
-            </VoiceNoticeStack>
-          </div>
+              <WaitingAnnouncement key={thread.id} waiting={waiting} />
+            </div>
+          </BareKeyProjectContext>
         </div>
-      </ThreadPanels>
+        <ScrollToEndButton
+          visible={!isAtBottom}
+          onClick={scrollToBottom}
+          scrollRef={scrollRef}
+          turns={detail.turns}
+          unpin={unpin}
+        />
+      </div>
+
+      <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
+        <div className="mx-auto w-full max-w-composer space-y-2">
+          {status.location?.setupFailure != null && (
+            <WorktreeSetupNotice
+              setup={status.location.setupFailure}
+              onDismiss={status.location.onDismissSetupFailure}
+            />
+          )}
+          <ThreadNotices
+            notices={threadNotices({
+              submitError,
+              status: thread.status,
+              turns: detail.turns,
+            })}
+          />
+          <VoiceNoticeStack>
+            <QueuedTurnsTray {...queue.tray} />
+            <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
+            <QuestionPromptPanel
+              approval={pendingQuestion}
+              returnFocusId={`composer-${thread.id}`}
+              onRespond={(approvalId, input) => respondApproval(thread.id, approvalId, input)}
+            />
+            <Composer
+              ref={composerRef}
+              id={`composer-${thread.id}`}
+              draftKey={`thread:${thread.id}`}
+              compact
+              providers={providers}
+              modelSelection={thread.modelSelection}
+              onModelSelectionChange={handleModelSelectionChange}
+              running={isRunning}
+              onSubmit={handleSubmit}
+              onStop={handleStop}
+              interactionMode={thread.interactionMode}
+              onInteractionModeChange={handleInteractionModeChange}
+              runtimeMode={thread.runtimeMode}
+              onRuntimeModeChange={handleRuntimeModeChange}
+              onCompact={compacting ? undefined : handleCompact}
+              filesRoot={thread.cwd}
+              status={status}
+              contextUsage={contextUsage}
+              threadCompactAtTokens={thread.compactAtTokens}
+              onCompactAtChange={(tokens) =>
+                updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+              }
+            />
+          </VoiceNoticeStack>
+        </div>
+      </div>
       <RewindDialog {...rewind.dialog} />
     </>
   );

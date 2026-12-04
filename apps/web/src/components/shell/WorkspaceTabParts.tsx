@@ -1,7 +1,13 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import type { Agent, Thread } from "@scuttle/contracts";
-import { motion } from "motion/react";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import {
+  type AnimationPlaybackControls,
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { spring } from "@/lib/motion.ts";
@@ -127,7 +133,7 @@ export function WorkspaceTabButton({
   );
 }
 
-interface IndicatorRect {
+export interface IndicatorRect {
   readonly x: number;
   readonly width: number;
   readonly top: number;
@@ -136,44 +142,127 @@ interface IndicatorRect {
 
 export const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
 
-const sameRect = (a: IndicatorRect | null, b: IndicatorRect | null) =>
+const SUBPIXEL_EPSILON = 0.05;
+
+export const sameIndicatorRect = (a: IndicatorRect | null, b: IndicatorRect | null): boolean =>
   a === b ||
   (a !== null &&
     b !== null &&
-    a.x === b.x &&
-    a.width === b.width &&
-    a.top === b.top &&
-    a.height === b.height);
+    Math.abs(a.x - b.x) < SUBPIXEL_EPSILON &&
+    Math.abs(a.width - b.width) < SUBPIXEL_EPSILON &&
+    Math.abs(a.top - b.top) < SUBPIXEL_EPSILON &&
+    Math.abs(a.height - b.height) < SUBPIXEL_EPSILON);
+
+export const measureTabRect = (
+  list: Pick<
+    HTMLElement,
+    "getBoundingClientRect" | "clientLeft" | "clientTop" | "scrollLeft" | "scrollTop"
+  >,
+  tab: Pick<HTMLElement, "getBoundingClientRect">,
+): IndicatorRect => {
+  const listBox = list.getBoundingClientRect();
+  const tabBox = tab.getBoundingClientRect();
+  return {
+    x: tabBox.left - listBox.left - list.clientLeft + list.scrollLeft,
+    width: tabBox.width,
+    top: tabBox.top - listBox.top - list.clientTop + list.scrollTop,
+    height: tabBox.height,
+  };
+};
 
 export function ActiveTabIndicator({
   list,
+  activeKey,
+  layoutKey,
   software,
 }: {
   readonly list: HTMLDivElement | null;
+  readonly activeKey: string | null;
+  readonly layoutKey: unknown;
   readonly software: boolean;
 }) {
-  const [rect, setRect] = useState<IndicatorRect | null>(null);
+  const reducedMotion = useReducedMotion() === true;
+  const x = useMotionValue(0);
+  const width = useMotionValue(0);
+  const top = useMotionValue(0);
+  const height = useMotionValue(0);
+  const opacity = useMotionValue(0);
+
+  const lastRectRef = useRef<IndicatorRect | null>(null);
+  const lastKeyRef = useRef<string | null>(null);
+  const animatingRef = useRef(false);
+  const animRunRef = useRef(0);
+  const controlsRef = useRef<Array<AnimationPlaybackControls>>([]);
+
+  const stopAnimations = () => {
+    animRunRef.current += 1;
+    animatingRef.current = false;
+    for (const control of controlsRef.current) control.stop();
+    controlsRef.current = [];
+  };
+
+  const sync = (mode: "switch" | "layout") => {
+    if (list === null) return;
+    const tab = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+    if (tab === null) {
+      stopAnimations();
+      opacity.jump(0);
+      lastRectRef.current = null;
+      return;
+    }
+
+    const next = measureTabRect(list, tab);
+    const prev = lastRectRef.current;
+    const keyChanged = lastKeyRef.current !== null && lastKeyRef.current !== activeKey;
+    lastKeyRef.current = activeKey;
+    if (prev !== null && sameIndicatorRect(prev, next)) return;
+
+    lastRectRef.current = next;
+    top.jump(next.top);
+    height.jump(next.height);
+    opacity.jump(1);
+    const shouldAnimate =
+      !software &&
+      !reducedMotion &&
+      prev !== null &&
+      ((mode === "switch" && keyChanged) || animatingRef.current);
+    if (!shouldAnimate) {
+      stopAnimations();
+      x.jump(next.x);
+      width.jump(next.width);
+      return;
+    }
+
+    for (const control of controlsRef.current) control.stop();
+    const runId = ++animRunRef.current;
+    animatingRef.current = true;
+    const xControl = animate(x, next.x, spring.snappy);
+    const widthControl = animate(width, next.width, spring.snappy);
+    controlsRef.current = [xControl, widthControl];
+    void Promise.all([xControl.finished, widthControl.finished]).then(() => {
+      if (animRunRef.current !== runId) return;
+      animatingRef.current = false;
+      controlsRef.current = [];
+    });
+  };
+
+  const syncRef = useRef(sync);
+  useLayoutEffect(() => {
+    syncRef.current = sync;
+  });
 
   useLayoutEffect(() => {
+    sync("switch");
+  }, [list, activeKey, layoutKey, software, reducedMotion]);
+
+  useEffect(() => {
     if (list === null) return;
-    const measure = () => {
-      const tab = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-      const next =
-        tab === null
-          ? null
-          : {
-              x: tab.offsetLeft,
-              width: tab.offsetWidth,
-              top: tab.offsetTop,
-              height: tab.offsetHeight,
-            };
-      setRect((prev) => (sameRect(prev, next) ? prev : next));
-    };
-    const resize = new ResizeObserver(measure);
+    const measureLayout = () => syncRef.current("layout");
+    const resize = new ResizeObserver(measureLayout);
     const observeTabs = () => {
       resize.disconnect();
       for (const tab of list.querySelectorAll('[role="tab"]')) resize.observe(tab);
-      measure();
+      measureLayout();
     };
     const mutation = new MutationObserver(observeTabs);
     mutation.observe(list, {
@@ -186,17 +275,14 @@ export function ActiveTabIndicator({
     return () => {
       mutation.disconnect();
       resize.disconnect();
+      stopAnimations();
     };
   }, [list]);
 
-  if (rect === null) return null;
   return (
     <motion.span
       aria-hidden
-      initial={false}
-      animate={{ x: rect.x, width: rect.width }}
-      transition={software ? { duration: 0 } : spring.snappy}
-      style={{ top: rect.top, height: rect.height }}
+      style={{ x, width, top, height, opacity }}
       className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-(--shadow-tab)"
     />
   );

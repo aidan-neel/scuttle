@@ -40,6 +40,9 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const agent = useWorkspaceSelector((s) => s.agents.find((candidate) => candidate.id === agentId));
   const work = useWorkspaceSelector((s) => s.agentWork[agentId]);
   const primaryThreadId = agent?.primaryThreadId ?? null;
+  const primaryThreadSummary = useWorkspaceSelector((s) =>
+    primaryThreadId !== null ? s.threads.find((t) => t.id === primaryThreadId) : undefined,
+  );
   const detail = useThreadDetail(primaryThreadId ?? "");
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const workEpoch = useWorkspaceSelector((s) => s.agentWorkEpochs[agentId]);
@@ -106,9 +109,12 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     );
   }
 
+  const thread = detail?.thread ?? primaryThreadSummary;
   // Only the placeholder goes in a <Skeleton>: see ThreadPage for why.
-  if (agent === undefined || work === undefined || detail === undefined) {
-    return (
+  const content =
+    agent !== undefined && work !== undefined && detail !== undefined ? (
+      <AgentConversation agent={agent} detail={detail} onViewAgent={() => setProfileOpen(true)} />
+    ) : (
       <Skeleton loading label="Loading bot" className="skullet-fill">
         <ConversationPageSkeleton
           showBreadcrumb={false}
@@ -123,18 +129,18 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         />
       </Skeleton>
     );
-  }
+  if (agent === undefined || thread === undefined) return content;
 
   return (
     <>
       <ThreadPanels
-        thread={detail.thread}
-        turns={detail.turns}
+        thread={thread}
+        turns={detail?.turns}
         headerMenu={
           <AgentHeaderMenu
             agent={agent}
-            primaryThread={detail.thread}
-            delegations={work.delegations}
+            primaryThread={thread}
+            delegations={work?.delegations ?? []}
             handlers={{
               onOpenProfile: () => setProfileOpen(true),
               onRequestRemove: () => setConfirmRemove(true),
@@ -145,11 +151,11 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         onSendToThread={async (prompt) => {
           await sendAgentTurn(agent.id, {
             prompt,
-            modelSelection: detail.thread.modelSelection,
+            modelSelection: thread.modelSelection,
           });
         }}
       >
-        <AgentConversation agent={agent} detail={detail} onViewAgent={() => setProfileOpen(true)} />
+        {content}
       </ThreadPanels>
       <AgentProfileDialog
         agent={agent}

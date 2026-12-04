@@ -93,10 +93,10 @@ export function WorkspaceTabBar({
   const { loadAgentDetail, loadThreadDetail } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
   const software = isSoftwareRenderer();
-  useTabListScroll(tabList);
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
+  useTabListScroll(tabList, activeKey);
 
   const [stored, setStored] = useState(() => {
     const stored = readStoredTabs();
@@ -206,7 +206,12 @@ export function WorkspaceTabBar({
         aria-label="Open sessions"
         className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1 [--fade-end:0px] [--fade-start:0px] mask-[linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)] data-overflow-end:[--fade-end:1.5rem] data-overflow-start:[--fade-start:1.5rem]"
       >
-        <ActiveTabIndicator list={tabList} software={software} />
+        <ActiveTabIndicator
+          list={tabList}
+          activeKey={activeKey}
+          layoutKey={tabs}
+          software={software}
+        />
         {tabs.map((tab, index) => {
           const key = tabKey(tab);
           const isActive = key === activeKey;
