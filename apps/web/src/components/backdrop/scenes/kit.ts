@@ -1,4 +1,6 @@
 import type { GlyphCharset } from "@/lib/glyph/atlas";
+import { GLYPH_RAMP_STOPS } from "@/lib/glyph/palette";
+import type { GlyphPalette } from "@/lib/glyph/palette";
 
 export interface BackdropScene {
   readonly id: string;
@@ -7,11 +9,13 @@ export interface BackdropScene {
   readonly speed: number;
   readonly stillTime: number;
   readonly field: string;
+  readonly palette: GlyphPalette;
 }
 
 // Shared GLSL for every scene. A field returns vec3(tone, shade, accent):
-// tone picks the glyph, shade walks the ink ramp, accent mixes in the
-// warm highlight. `sk_calm` thins the scene behind the centred composer.
+// tone picks the glyph, shade walks the scene's eight-stop colour ramp
+// (`sk_stop(0.0)` is the deepest shadow, `sk_stop(7.0)` the brightest
+// glow), and accent mixes in the scene's focal colour.
 export const SCENE_KIT = `
 float sk_hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -41,9 +45,8 @@ float sk_fbm(vec2 p) {
   return sum / 0.9375;
 }
 
-float sk_calm(vec2 uv, float aspect) {
-  vec2 d = vec2((uv.x - 0.5) * aspect / 0.52, (uv.y - 0.5) / 0.2);
-  return 1.0 - 0.88 * exp(-dot(d, d) * 0.8);
+float sk_stop(float index) {
+  return clamp(index / ${GLYPH_RAMP_STOPS - 1}.0, 0.0, 1.0);
 }
 
 float sk_stars(vec2 p, float t, float density) {

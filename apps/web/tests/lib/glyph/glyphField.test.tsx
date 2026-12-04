@@ -12,6 +12,16 @@ interface FakeGl {
   readonly context: object;
 }
 
+const INK = {
+  ramp: ["#000", "#111", "#222", "#333", "#444", "#555", "#666", "#777"],
+  accent: "#fa0",
+  wash: 0.9,
+  lift: 1,
+  calm: 0,
+} as const;
+
+const PALETTE = { dark: INK, light: INK };
+
 const FIELD = "vec3 field(vec2 uv, float aspect, float t) { return vec3(uv.y, 0.5, 0.0); }";
 
 const createFakeGl = (): FakeGl => {
@@ -105,8 +115,7 @@ const mount = async () => {
         data-testid="field"
         field={FIELD}
         charset="ascii"
-        inks={["#111", "#222", "#333"]}
-        accent="#fa0"
+        palette={PALETTE}
         seed={7}
         stillTime={14}
         fallback={<span data-fallback />}

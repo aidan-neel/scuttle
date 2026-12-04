@@ -1,4 +1,6 @@
 import type { Rgba } from "@/lib/dither/tokens";
+import { NO_SCRIM } from "@/lib/glyph/palette";
+import type { GlyphInkLevels, GlyphScrim } from "@/lib/glyph/palette";
 
 const PRECISION = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -29,7 +31,11 @@ void main() {
 
 // Each cell picks a glyph by tone, with a stable per-cell jitter so tones
 // between two glyphs dither instead of banding. Near-empty cells skip the
-// jitter so blank sky stays blank. Paper stays transparent.
+// jitter so blank sky stays blank. Every cell is filled with the ramp colour
+// at its shade (the wash) and the glyph is inked `u_lift` stops along the
+// ramp, so the scene reads in its own colours rather than the page's. Deep
+// stops wash fully opaque so silhouettes stay crisp on light pages. The
+// scrim settles the centre toward the calm stop and drops its glyphs.
 const COMPOSITE_SHADER = `${PRECISION}
 uniform sampler2D u_cells;
 uniform sampler2D u_atlas;
@@ -38,6 +44,10 @@ uniform vec2 u_grid;
 uniform vec2 u_cellPx;
 uniform float u_glyphs;
 uniform float u_paletteSize;
+uniform float u_wash;
+uniform float u_lift;
+uniform float u_calm;
+uniform vec3 u_scrim;
 
 float glyph_jitter(vec2 p) {
   p = fract(p * vec2(0.1031, 0.1030));
@@ -47,6 +57,18 @@ float glyph_jitter(vec2 p) {
 
 vec4 glyph_entry(float index) {
   return texture2D(u_palette, vec2((index + 0.5) / u_paletteSize, 0.5));
+}
+
+vec4 glyph_ramp(float position) {
+  float last = u_paletteSize - 2.0;
+  float at = clamp(position, 0.0, last);
+  float lower = min(floor(at), last);
+  return mix(glyph_entry(lower), glyph_entry(min(lower + 1.0, last)), at - lower);
+}
+
+float glyph_veil() {
+  vec2 offset = (gl_FragCoord.xy - u_grid * u_cellPx * 0.5) / max(u_scrim.xy, vec2(1.0));
+  return 1.0 - u_scrim.z * exp(-dot(offset, offset) * 1.4);
 }
 
 void main() {
@@ -60,13 +82,15 @@ void main() {
   float index = clamp(floor(lifted + glyph_jitter(cell) * smoothstep(0.4, 1.4, lifted)), 0.0, top);
   float cover = texture2D(u_atlas, vec2((index + local.x) / u_glyphs, 1.0 - local.y)).a;
 
-  float last = u_paletteSize - 2.0;
-  float shade = value.y * last;
-  float lower = min(floor(shade), last);
-  vec4 ink = mix(glyph_entry(lower), glyph_entry(min(lower + 1.0, last)), shade - lower);
-  vec4 color = mix(ink, glyph_entry(u_paletteSize - 1.0), value.z);
-  float alpha = cover * color.a;
-  gl_FragColor = vec4(color.rgb * alpha, alpha);
+  float shade = value.y * (u_paletteSize - 2.0);
+  vec4 accent = glyph_entry(u_paletteSize - 1.0);
+  float veil = glyph_veil();
+  vec4 paper = mix(mix(glyph_ramp(shade), accent, value.z * 0.55), glyph_ramp(u_calm), 1.0 - veil);
+  vec4 ink = mix(glyph_ramp(shade + u_lift), accent, value.z);
+  float mark = cover * veil;
+  float paperAlpha = mix(1.0, u_wash, value.y) * paper.a * (1.0 - mark);
+  float inkAlpha = ink.a * mark;
+  gl_FragColor = vec4(paper.rgb * paperAlpha + ink.rgb * inkAlpha, paperAlpha + inkAlpha);
 }
 `;
 
@@ -81,7 +105,8 @@ export interface GlyphFrame {
 
 export interface GlyphRenderer {
   readonly setAtlas: (atlas: HTMLCanvasElement, glyphs: number) => void;
-  readonly setPalette: (colors: readonly Rgba[]) => void;
+  readonly setPalette: (colors: readonly Rgba[], ink: GlyphInkLevels) => void;
+  readonly setScrim: (scrim: GlyphScrim) => void;
   readonly draw: (frame: GlyphFrame) => void;
   readonly dispose: () => void;
 }
@@ -163,6 +188,8 @@ export const createGlyphRenderer = (
   let cellSize = { columns: 0, rows: 0 };
   let glyphs = 1;
   let paletteSize = 2;
+  let levels: GlyphInkLevels = { calm: 0, lift: 0, wash: 0 };
+  let scrim = NO_SCRIM;
 
   gl.useProgram(compositeProgram);
   gl.uniform1i(compositeAt("u_cells"), 0);
@@ -212,6 +239,10 @@ export const createGlyphRenderer = (
       gl.uniform2f(compositeAt("u_cellPx"), cellWidth, cellHeight);
       gl.uniform1f(compositeAt("u_glyphs"), glyphs);
       gl.uniform1f(compositeAt("u_paletteSize"), paletteSize);
+      gl.uniform1f(compositeAt("u_wash"), levels.wash);
+      gl.uniform1f(compositeAt("u_lift"), levels.lift);
+      gl.uniform1f(compositeAt("u_calm"), levels.calm);
+      gl.uniform3f(compositeAt("u_scrim"), scrim.width, scrim.height, scrim.strength);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -222,8 +253,9 @@ export const createGlyphRenderer = (
       gl.bindTexture(gl.TEXTURE_2D, atlas);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     },
-    setPalette: (colors) => {
+    setPalette: (colors, nextLevels) => {
       paletteSize = colors.length;
+      levels = nextLevels;
       const bytes = new Uint8Array(colors.length * 4);
       for (const [index, color] of colors.entries()) {
         bytes.set(
@@ -244,6 +276,9 @@ export const createGlyphRenderer = (
         gl.UNSIGNED_BYTE,
         bytes,
       );
+    },
+    setScrim: (next) => {
+      scrim = next;
     },
   };
 };
