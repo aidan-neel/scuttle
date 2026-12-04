@@ -76,30 +76,96 @@ const sampleTransforms = async (page: Page, selector: string) => {
   return samples;
 };
 
-const idleMotion = (page: Page, selector: string) =>
+const RESTING = 'svg.bot-identicon:is([data-mood="idle"], [data-mood="sleeping"]):not([data-beat])';
+const BEATING = "svg.bot-identicon[data-beat]";
+
+const restingLoops = (page: Page, mood: string) =>
   page.eval(`(() => {
-    const svg = ${selector};
-    if (svg === undefined || svg === null) return null;
-    const running = (part) =>
-      svg
-        .querySelector(part)
-        .getAnimations()
-        .filter((animation) => animation.playState === "running")
-        .map((animation) => animation.animationName);
+    const bots = [...document.querySelectorAll(${js(RESTING)})];
     return {
-      routine: svg.dataset.idle,
-      delay: getComputedStyle(svg).getPropertyValue("--bi-delay"),
-      figure: running(".bi-figure"),
-      gaze: running(".bi-gaze"),
-      lids: running(".bi-lids"),
+      resting: bots.filter((svg) => svg.dataset.mood === ${js(mood)}).length,
+      running: bots.flatMap((svg) =>
+        svg
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running")
+          .map((animation) => svg.dataset.mood + ":" + animation.animationName),
+      ),
+    };
+  })()`) as Promise<{ readonly resting: number; readonly running: ReadonlyArray<string> }>;
+
+const stillWhileResting = ({
+  resting,
+  running,
+}: {
+  readonly resting: number;
+  readonly running: ReadonlyArray<string>;
+}) => resting > 0 && running.length === 0;
+
+const otherLoops = (page: Page) =>
+  page.eval(`document
+    .getAnimations()
+    .filter((animation) => animation.playState === "running" && animation.effect.getTiming().iterations === Infinity)
+    .filter((animation) => animation.effect.target?.closest?.("svg.bot-identicon") === null)
+    .map((animation) => (animation.animationName ?? "transition") + " on " + animation.effect.target?.tagName)`) as Promise<
+    ReadonlyArray<string>
+  >;
+
+const idleBeat = (page: Page) =>
+  page.eval(`(() => {
+    const beating = [...document.querySelectorAll(${js(BEATING)})];
+    const svg = beating[0];
+    return {
+      count: beating.length,
+      beat: svg?.dataset.beat ?? null,
+      mood: svg?.dataset.mood ?? null,
+      animations: (svg?.getAnimations({ subtree: true }) ?? []).map((animation) => ({
+        name: animation.animationName,
+        iterations: animation.effect.getTiming().iterations,
+      })),
     };
   })()`) as Promise<{
-    readonly routine: string;
-    readonly delay: string;
-    readonly figure: ReadonlyArray<string>;
-    readonly gaze: ReadonlyArray<string>;
-    readonly lids: ReadonlyArray<string>;
-  } | null>;
+    readonly count: number;
+    readonly beat: string | null;
+    readonly mood: string | null;
+    readonly animations: ReadonlyArray<{ readonly name: string; readonly iterations: number }>;
+  }>;
+
+const checkIdleBeats = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await page.moveAway();
+  const focused = await page.eval("document.hasFocus()");
+  const resting = await restingLoops(page, "idle");
+  check("Resting idle bots run no animations between beats", stillWhileResting(resting), {
+    resting,
+  });
+  const loops = await otherLoops(page);
+  check("Nothing outside the bot identicons loops forever", loops.length === 0, { loops });
+  const fired = await succeeds(
+    page.waitFor(`document.querySelector(${js(BEATING)}) !== null`, 16_000, 30),
+  );
+  const beat = await idleBeat(page);
+  check(
+    "The shared scheduler gives one idle bot an occasional beat",
+    fired && beat.count === 1 && beat.mood === "idle",
+    { beat, focused },
+  );
+  check(
+    "The idle beat plays once and never loops",
+    beat.animations.length > 0 && beat.animations.every((animation) => animation.iterations === 1),
+    { beat },
+  );
+  await ctx.shot("idle-beat");
+  const cleared = await succeeds(
+    page.waitFor(`document.querySelector(${js(BEATING)}) === null`, 3_000, 30),
+  );
+  await Bun.sleep(100);
+  const after = await restingLoops(page, "idle");
+  check(
+    "The beat ends and the bot rests again with no running animation",
+    cleared && stillWhileResting(after),
+    { after },
+  );
+};
 
 const setTheme = async (ctx: ScenarioContext, theme: string) => {
   await ctx.page.eval(
@@ -181,8 +247,17 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
     (await page.eval(`${preview}?.dataset.shape + ":" + ${preview}?.dataset.color`)) ===
       "clover:green",
   );
-  await page.hover(`${DIALOG} [aria-label="Bot shape"] [aria-label="Heart"]`);
+  const heart = `${DIALOG} [aria-label="Bot shape"] [aria-label="Heart"]`;
+  await page.hover(heart);
   await Bun.sleep(180);
+  const hoverMotion = await page.eval(
+    `(document.querySelector(${js(`${heart} .bi-figure`)})?.getAnimations() ?? []).map((animation) => animation.animationName)`,
+  );
+  check(
+    "Hovering an idle bot still wiggles it",
+    Array.isArray(hoverMotion) && hoverMotion.includes("bi-wiggle"),
+    { hoverMotion },
+  );
   await ctx.shot("create-bot-hover-wiggle");
 
   await page.focus('[aria-label="Bot name"]');
@@ -236,13 +311,6 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   check("The sidebar row redraws with the edited avatar", recolored);
 };
 
-const RESTING_GAZE = ["none", "matrix(1, 0, 0, 1, 0, 0)"];
-const HEADER_GAZE = `getComputedStyle(${HEADER_IDENTICON}.querySelector(".bi-gaze")).transform`;
-
-const IDLE_POSES = `[...document.querySelectorAll('svg.bot-identicon[data-mood="idle"]')]
-  .map((svg) => ["bi-figure", "bi-gaze"].map((part) => getComputedStyle(svg.querySelector("." + part)).transform).join(" "))
-  .join(" | ")`;
-
 const openBotFromSidebar = async (ctx: ScenarioContext, name: string, mood: string) => {
   await ctx.page.eval(`${ROW_IDENTICON(name)}?.closest("button")?.click()`);
   await ctx.page.moveAway();
@@ -258,8 +326,6 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
     avatar: { shape: "delta", color: "green" },
   });
   await page.waitFor(`${ROW_IDENTICON("Hop Hooray")} !== undefined`, 10_000);
-  await page.waitFor(`${js(RESTING_GAZE)}.includes(${HEADER_GAZE})`, 13_000, 30);
-  await page.waitFor(`!${js(RESTING_GAZE)}.includes(${HEADER_GAZE})`, 13_000, 30);
   await h.apiOk("POST", `/api/agents/${hop.agentId}/turns`, { prompt: "Quick win [slow:1]" });
   await page.waitFor(`${ROW_IDENTICON("Hop Hooray")}?.dataset.mood === "happy"`, 15_000, 30);
   const sidebarMoods = await page.eval(
@@ -268,10 +334,8 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
   const tabMoods = await page.eval(
     `[...document.querySelectorAll("main header:not(:has(h2)) svg.bot-identicon")].map((svg) => svg.dataset.mood)`,
   );
-  const poses: Array<string> = [];
   for (let frame = 1; frame <= 4; frame += 1) {
     const started = Date.now();
-    poses.push(String(await page.eval(IDLE_POSES)));
     await ctx.shot(`live-motion-frame-${frame}`);
     await Bun.sleep(Math.max(0, 200 - (Date.now() - started)));
   }
@@ -284,7 +348,6 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
     { sidebarMoods },
   );
   check("Bot tabs follow live mood", js(tabMoods) === js(["streaming", "idle"]), { tabMoods });
-  check("Idle bots change pose between proof frames", new Set(poses).size >= 2, { poses });
 };
 
 const botIdenticons: Scenario = {
@@ -316,22 +379,7 @@ const botIdenticons: Scenario = {
 
     const working = await sampleTransforms(page, ROW_IDENTICON("Bolt Builds"));
     check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
-    const idle = await idleMotion(page, ROW_IDENTICON("Ivy Idle"));
-    const busy = await idleMotion(page, ROW_IDENTICON("Bolt Builds"));
-    check(
-      "An idle row runs its own seeded look-around routine and blinks",
-      idle?.figure.some((name) => name.startsWith(`bi-${idle.routine}-`)) ?? false,
-      { idle },
-    );
-    check(
-      "Idle eyes wander and blink on their own clocks",
-      (idle?.gaze.length ?? 0) > 0 && (idle?.lids ?? []).includes("bi-blink"),
-      { idle },
-    );
-    check("Sibling bots move out of lockstep", idle !== null && idle.delay !== busy?.delay, {
-      idle: idle?.delay,
-      busy: busy?.delay,
-    });
+    await checkIdleBeats(ctx);
     await captureLiveMotion(ctx);
 
     await page.goto(ctx.url(`/bots/${nap.agentId}`));
@@ -343,6 +391,9 @@ const botIdenticons: Scenario = {
       moods: napMoods,
     });
     await waitForIdle(h, nap.threadId);
+    await Bun.sleep(1_800);
+    const dozing = await restingLoops(page, "sleeping");
+    check("A sleeping bot settles into a still pose", stillWhileResting(dozing), { dozing });
 
     await checkHeaderMood(ctx, pip.agentId, "streaming");
     const bobbing = await sampleTransforms(page, HEADER_IDENTICON);

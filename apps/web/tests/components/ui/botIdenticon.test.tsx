@@ -6,7 +6,9 @@ import {
   BOT_COLOR_SWATCHES,
   BOT_SHAPE_GEOMETRY,
 } from "../../../src/components/ui/botIdenticonShapes.ts";
+import { BOT_IDLE_BEAT_MS } from "../../../src/lib/botIdleBeats.ts";
 import { BOT_IDLE_ROUTINES, BOT_MOODS, botIdlePersonality } from "../../../src/lib/botMood.ts";
+import { PAUSED_ATTRIBUTE } from "../../../src/lib/botMotion.ts";
 
 const readCss = (name: string) =>
   Bun.file(new URL(`../../../src/components/ui/${name}`, import.meta.url)).text();
@@ -207,13 +209,12 @@ describe("BotIdenticon", () => {
       renderToStaticMarkup(
         <BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="lg" seed={seed} />,
       );
-    const { routine, cycleMs, blinkMs, phase } = botIdlePersonality("agent-7");
+    const { routine, phase } = botIdlePersonality("agent-7");
     const html = render("agent-7");
 
     expect(html).toContain(`data-idle="${routine}"`);
-    expect(html).toContain(`--bi-cycle:${cycleMs}ms`);
-    expect(html).toContain(`--bi-blink:${blinkMs}ms`);
-    expect(html).toContain(`--bi-delay:${Math.round(-phase * cycleMs)}ms`);
+    expect(html).toContain(`--bi-phase:${Math.round(-phase * 1000)}ms`);
+    expect(html).not.toContain("data-beat");
     expect(render("agent-7")).toBe(html);
     expect(render("agent-8")).not.toBe(html);
   });
@@ -230,8 +231,8 @@ describe("bot identicon motion", () => {
     }
   });
 
-  test("keeps happy, error, and sleeping bots moving with eye motion of their own", () => {
-    for (const mood of ["happy", "error", "sleeping"]) {
+  test("keeps happy and error bots moving with eye motion of their own", () => {
+    for (const mood of ["happy", "error"]) {
       expect(MOOD_CSS).toMatch(
         new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:[^;]*infinite`),
       );
@@ -241,23 +242,44 @@ describe("bot identicon motion", () => {
     }
   });
 
-  test("gives every idle routine its own seeded body and eye loop", () => {
+  test("never loops an idle or sleeping bot so resting bots stop repainting", () => {
+    const sleeping = MOOD_CSS.match(/\[data-mood="sleeping"\][^{]*\{[^}]*\}/g) ?? [];
+
+    expect(IDLE_CSS).not.toContain("infinite");
+    expect(MOOD_CSS).not.toMatch(/\[data-mood="idle"\][^{]*\{[^}]*infinite/);
+    expect(sleeping.length).toBeGreaterThan(0);
+    for (const rule of sleeping) {
+      expect(rule).not.toContain("infinite");
+    }
+  });
+
+  test("plays each idle beat once for exactly as long as the scheduler holds it", () => {
     for (const routine of BOT_IDLE_ROUTINES) {
       for (const part of ["bi-figure", "bi-gaze"]) {
-        expect(IDLE_CSS).toContain(
-          `[data-mood="idle"][data-idle="${routine}"] .${part} {\n  animation: bi-`,
+        expect(IDLE_CSS).toMatch(
+          new RegExp(
+            `\\[data-mood="idle"\\]\\[data-beat="${routine}"\\] \\.${part} \\{\\s*animation: bi-[a-z-]+ ${BOT_IDLE_BEAT_MS[routine]}ms ease-in-out;`,
+          ),
         );
       }
     }
-    expect(
-      IDLE_CSS.match(/var\(--bi-cycle\) ease-in-out var\(--bi-delay\) infinite/g),
-    ).toHaveLength(BOT_IDLE_ROUTINES.length * 2);
     expect(IDLE_CSS).toContain(
-      "animation: bi-blink var(--bi-blink) ease-in-out var(--bi-blink-delay) infinite",
+      `[data-beat="blink"] .bi-lids {\n  animation: bi-double-blink ${BOT_IDLE_BEAT_MS.blink}ms ease-in-out;`,
+    );
+    expect(IDLE_CSS).not.toContain("data-idle");
+  });
+
+  test("pauses every bot animation while the page is hidden", () => {
+    expect(MOOD_CSS).toContain(
+      `:root[${PAUSED_ATTRIBUTE}] .bot-identicon :is(.bi-figure, .bi-gaze, .bi-lids) {\n  animation-play-state: paused;`,
     );
   });
 
-  test("loads the idle routines before the hover wiggle and wink so hover wins", () => {
+  test("keeps resting identicons off the compositor", () => {
+    expect(CSS).not.toContain("will-change");
+  });
+
+  test("loads the idle beats before the hover wiggle and wink so hover wins", () => {
     expect(INDEX_CSS.indexOf("botIdenticonIdle.css")).toBeLessThan(
       INDEX_CSS.indexOf("botIdenticon.css"),
     );

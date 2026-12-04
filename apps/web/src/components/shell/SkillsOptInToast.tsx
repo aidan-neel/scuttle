@@ -1,18 +1,32 @@
 import type { UpdateSkillSettingsInput } from "@scuttle/contracts";
 import { useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { COMPOSER_DOCK_CLEARANCE } from "@/components/thread/ComposerDock.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { spring } from "@/lib/motion";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import { shouldShowSkillsOptIn } from "@/lib/skillSettings.ts";
+import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { tabFromPathname } from "@/lib/workspaceTabs.ts";
+
+export type SkillsToastPlacement = "corner" | "above-composer";
+
+export const skillsToastPlacement = (pathname: string): SkillsToastPlacement | null => {
+  if (isSettingsPath(pathname)) return null;
+  return tabFromPathname(pathname) === null ? "corner" : "above-composer";
+};
+
+const ABOVE_COMPOSER = { bottom: `calc(var(${COMPOSER_DOCK_CLEARANCE}, 0px) + 1.25rem)` };
 
 export function SkillsOptInToast({
   visible,
+  placement = "corner",
   onEnable,
   onDismiss,
 }: {
   readonly visible: boolean;
+  readonly placement?: SkillsToastPlacement;
   readonly onEnable: () => void;
   readonly onDismiss: () => void;
 }) {
@@ -27,7 +41,11 @@ export function SkillsOptInToast({
           initial={{ opacity: 0, ...offset(12) }}
           animate={{ opacity: 1, y: 0, transition: spring.gentle }}
           exit={{ opacity: 0, ...offset(8), transition: { duration: 0.15 } }}
-          className="fixed right-5 bottom-5 z-50 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col gap-3.5 rounded-card border border-edge bg-menu p-4 shadow-menu"
+          style={placement === "above-composer" ? ABOVE_COMPOSER : {}}
+          className={cn(
+            "fixed right-5 z-50 flex w-[min(20rem,calc(100vw-2.5rem))] flex-col gap-3.5 rounded-card border border-edge bg-menu p-4 shadow-menu",
+            placement === "corner" && "bottom-5",
+          )}
         >
           <div className="flex flex-col gap-1">
             <p className="text-label leading-snug font-medium text-fg">Enable Scuttle skills?</p>
@@ -52,7 +70,9 @@ export function SkillsOptInToast({
 
 export function SkillsOptInPrompt() {
   const settings = useWorkspaceSelector((state) => state.skillSettings);
-  const onSettings = useRouterState({ select: (state) => isSettingsPath(state.location.pathname) });
+  const placement = useRouterState({
+    select: (state) => skillsToastPlacement(state.location.pathname),
+  });
   const { updateSkillSettings } = useWorkspaceActions();
   const resolve = (input: UpdateSkillSettingsInput) => {
     void updateSkillSettings(input).catch(() => undefined);
@@ -60,7 +80,8 @@ export function SkillsOptInPrompt() {
 
   return (
     <SkillsOptInToast
-      visible={shouldShowSkillsOptIn(settings) && !onSettings}
+      visible={shouldShowSkillsOptIn(settings) && placement !== null}
+      placement={placement ?? "corner"}
       onEnable={() => resolve({ enabled: true, optInPromptResolved: true })}
       onDismiss={() => resolve({ optInPromptResolved: true })}
     />

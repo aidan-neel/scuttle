@@ -55,7 +55,7 @@ const openDrawer = async (page: Page) => {
 };
 
 const narrowSidebarDrawer: Scenario = {
-  id: 62,
+  id: 64,
   name: "Below md the sidebar opens as a drawer from the header, Ctrl+B and closes on Escape, scrim and navigation",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
