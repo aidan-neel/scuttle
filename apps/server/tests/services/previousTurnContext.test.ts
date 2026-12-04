@@ -7,7 +7,6 @@ import { wrapPromptForThread } from "../../src/services/agent/agentContext.ts";
 import { defaultInstructionsMd } from "../../src/services/agent/agentPrompts.ts";
 import { insertAgent } from "../../src/services/agent/agentStore.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const NOW = "2026-12-03T00:00:00.000Z";
 const API = "http://127.0.0.1:4310";
@@ -83,7 +82,6 @@ const wrapNextTurn = (db: Database, thread: Thread) => {
     thread,
     userPrompt: "hey",
     apiBaseUrl: API,
-    crewLimits: DEFAULT_CREW_LIMITS,
   });
   if (first.pendingEffects.contextHash)
     updateThreadContextHash(db, thread.id, first.pendingEffects.contextHash, 0);
@@ -96,7 +94,6 @@ const wrapNextTurn = (db: Database, thread: Thread) => {
       thread: { ...thread, providerSessionId: "session-1" },
       userPrompt: "status?",
       apiBaseUrl: API,
-      crewLimits: DEFAULT_CREW_LIMITS,
     });
   };
 };

@@ -247,7 +247,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       sendThreadTurn,
       bounceOps,
       maxActiveWorkers: config.limits.maxActiveWorkers,
-      crewLimits: config.crewLimits,
       completionProbe: options.completionProbe ?? makeCompletionProbe(options.runner),
       ...omitUndefined({ wakeupDebounceMs: options.wakeupDebounceMs }),
     });
@@ -260,7 +259,6 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           if (event.kind === "queue.updated")
             delegationOps.handleQueueUpdated(event.threadId, event.queuedTurns);
           if (event.kind === "thread.deleted") delegationOps.handleThreadDeleted();
-          if (event.kind === "turn.activity") delegationOps.handleActivity(event.activity);
         }),
       ),
       (unsubscribe) =>

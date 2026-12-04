@@ -91,7 +91,7 @@ export function CrewBriefCard({
   const collapsible = briefNeedsCollapse(brief);
   const collapsed = collapsible && !expanded;
   const { model, providerKind } = delegation.modelSelection;
-  const spend = workerSpendLabel(thread.costUsd, delegation.budget);
+  const spend = workerSpendLabel(thread.costUsd);
 
   return (
     <section aria-label="Brief" className="mb-8 flex flex-col gap-2">

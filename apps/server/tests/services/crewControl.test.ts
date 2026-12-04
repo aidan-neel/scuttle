@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { exhaustedCrewBudget, readWorkerUsage } from "../../src/services/agent/agentBudget.ts";
 import { STEER_PREFIX } from "../../src/services/agent/agentCrewControl.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import { estimateCostUsd } from "../../src/services/usage/pricing.ts";
@@ -55,7 +54,7 @@ describe("stopping a thread", () => {
 });
 
 describe("stopping a worker mid-turn", () => {
-  it("records the interrupted turn's full usage in performance and crew budgets", async () => {
+  it("records the interrupted turn's full usage in performance and thread cost", async () => {
     crew = await makeCrewHarness();
     const worker = await crew.delegate("Spender");
     await running(worker);
@@ -109,10 +108,6 @@ describe("stopping a worker mid-turn", () => {
         cache_write_tokens: turnTotals.cacheCreationTokens,
       },
     ]);
-    expect(readWorkerUsage(crew.db, worker.childThreadId).costUsd).toBeCloseTo(expected, 6);
-    expect(
-      exhaustedCrewBudget(crew.db, crew.agent.primaryThreadId, { crewMaxCostUsd: expected }),
-    ).toContain("crew cap");
     expect(
       crew.db
         .query<{ readonly cost_session_usd: number | null }, [string]>(
@@ -123,65 +118,39 @@ describe("stopping a worker mid-turn", () => {
   });
 });
 
-describe("worker budgets", () => {
-  it("stop a worker the moment it goes past its turn budget", async () => {
-    crew = await makeCrewHarness({}, { crewLimits: { workerMaxTurns: 3 } });
+describe("worker spend and turns", () => {
+  it("keep a worker running however many tool-call steps it takes", async () => {
+    crew = await makeCrewHarness();
     const busy = await crew.delegate("Busy");
     await running(busy);
-    crew.step("Busy", 3);
+
+    crew.step("Busy", 600);
     await Bun.sleep(50);
     expect(statusOf(busy)).toBe("running");
 
-    crew.step("Busy");
-    await until(() => statusOf(busy) === "failed");
-    expect(readDelegationByDelegationId(crew.db, busy.id)?.resultSummary).toContain(
-      "went past its budget of 3 turns",
-    );
-    await until(async () => (await crew.wakeups()).length === 1);
+    crew.finish("Busy");
+    await until(() => statusOf(busy) === "completed");
   });
 
-  it("keep a worker stopped for its budget stopped while its own workers wind down", async () => {
-    crew = await makeCrewHarness({}, { crewLimits: { workerMaxTurns: 1 } });
-    const lead = await crew.delegate("Lead");
-    await running(lead);
-    const nested = await crew.run(
-      crew.agents.delegateFromThread(lead.childThreadId, {
-        role: "small",
-        kind: "task",
-        title: "Nested",
-        brief: "Nested",
-        runtime: "local",
-      }),
-    );
-    await running(nested);
-
-    crew.step("Lead", 2);
-    await until(() => statusOf(lead) === "failed");
-    expect(statusOf(nested)).toBe("canceled");
-    await until(async () => (await crew.wakeups()).length === 1);
-    await Bun.sleep(100);
-    expect(await crew.wakeups(lead.childThreadId)).toHaveLength(0);
-    expect(statusOf(lead)).toBe("failed");
-  });
-
-  it("refuse to steer or message a worker that spent its budget", async () => {
-    crew = await makeCrewHarness({}, { crewLimits: { workerMaxCostUsd: 1 } });
+  it("steer and message a worker however much it has spent", async () => {
+    crew = await makeCrewHarness();
     const spender = await crew.delegate("Spender");
     await running(spender);
     const spend = () =>
-      crew.db.query("UPDATE turns SET cost_usd = 2 WHERE thread_id = ?").run(spender.childThreadId);
+      crew.db
+        .query("UPDATE turns SET cost_usd = 10000 WHERE thread_id = ?")
+        .run(spender.childThreadId);
 
     spend();
-    expect(await rejection(crew.agents.steerDelegation(spender.id, "Hurry."))).toContain(
-      "spent $2.00 of its $1.00 budget",
-    );
+    const steered = await crew.run(crew.agents.steerDelegation(spender.id, "Hurry."));
+    expect(steered.delegation.status).toBe("running");
 
     crew.finish("Spender");
     await until(() => statusOf(spender) === "completed");
     spend();
-    expect(await rejection(crew.agents.messageDelegation(spender.id, "One more."))).toContain(
-      "spent $2.00 of its $1.00 budget",
-    );
+    const before = (await crew.turns(spender.childThreadId)).length;
+    await crew.run(crew.agents.messageDelegation(spender.id, "One more."));
+    expect(await crew.turns(spender.childThreadId)).toHaveLength(before + 1);
   });
 });
 
@@ -210,7 +179,7 @@ describe("steering a worker", () => {
     await until(() => statusOf(worker) === "completed");
   });
 
-  it("reports a new-turn delivery and counts the stopped turn's spend in the next status", async () => {
+  it("reports a new-turn delivery after the stopped turn's spend is recorded", async () => {
     crew = await makeCrewHarness({}, { stopDelayMs: 200 });
     const worker = await crew.delegate("Spender");
     await running(worker);
@@ -224,8 +193,6 @@ describe("steering a worker", () => {
       { delegationId: worker.id, message: "Skip the cache." },
       crew.captain,
     );
-    const status = await crew.mcp.getTaskStatus(crew.captain, { delegationId: worker.id });
-
     const [stopped] = await crew.turns(worker.childThreadId);
     const expected = estimateCostUsd(stopped!.modelSelection.model, {
       ...totals,
@@ -234,7 +201,7 @@ describe("steering a worker", () => {
     expect(expected).toBeGreaterThan(0.01);
     expect(stopped?.status).toBe("interrupted");
     expect(steered.result).toMatchObject({ delivery: "new_turn", status: "running" });
-    expect(status.budget?.spentUsd).toBeCloseTo(expected, 2);
+    expect(stopped?.costUsd).toBeCloseTo(expected, 6);
 
     release();
     await until(() => statusOf(worker) === "completed");

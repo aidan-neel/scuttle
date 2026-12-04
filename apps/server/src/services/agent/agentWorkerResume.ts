@@ -25,7 +25,6 @@ export const makeWorkerResume = (deps: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly slots: Pick<WorkerSlots, "requireFree">;
-  readonly admitRun: (delegation: AgentDelegation) => string | null;
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
 }) => {
   const { db, eventBus, threads, slots, delegationLeftActive } = deps;
@@ -52,9 +51,6 @@ export const makeWorkerResume = (deps: {
   ) {
     if (!readThreadById(db, queued.childThreadId))
       return settle(queued, "canceled", "Its thread was deleted before it could resume.");
-    const overBudget = deps.admitRun(queued);
-    if (overBudget !== null)
-      return settle(queued, "failed", `Scuttle did not resume this worker because ${overBudget}.`);
     const running: AgentDelegation = { ...queued, status: "running" };
     updateDelegationRow(db, running);
     eventBus.publishSync({ kind: "agent.delegation.upserted", delegation: running });

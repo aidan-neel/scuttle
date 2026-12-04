@@ -1,7 +1,7 @@
 import type { MultiSeatRole, TurnUsage } from "@scuttle/contracts";
 import type { CompactionTelemetry } from "../services/turnCost.ts";
 import type { ResolvedApprovalView } from "../services/approvalOutcomes.ts";
-import type { TaskApprovalView, TaskBudgetView } from "./taskBudgetView.ts";
+import type { TaskApprovalView } from "./taskApprovalsView.ts";
 
 export type ModelSource =
   | "arguments"
@@ -104,7 +104,6 @@ export interface TaskStatusMcpResult {
   readonly startedAt?: string | undefined;
   readonly runStartedAt?: string | undefined;
   readonly issue?: LinkedIssueRef | undefined;
-  readonly budget?: TaskBudgetView | undefined;
   readonly pendingApprovals?: ReadonlyArray<TaskApprovalView> | undefined;
   readonly pendingApprovalsNote?: string | undefined;
   readonly resolvedApprovals?: ReadonlyArray<ResolvedApprovalView> | undefined;

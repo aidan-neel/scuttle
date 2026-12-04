@@ -124,8 +124,10 @@ export const makeAntigravityHarness = async () => {
     (await run(threads.getDetail(threadId))).turns;
   const settled = async (threadId: ThreadId) => {
     for (let end = Date.now() + 4_000; Date.now() < end; await Bun.sleep(10)) {
-      const list = await turns(threadId);
-      if (list.length > 0 && list.every((t) => t.status !== "running")) return;
+      const detail = await run(threads.getDetail(threadId));
+      const turnsDone =
+        detail.turns.length > 0 && detail.turns.every((t) => t.status !== "running");
+      if (turnsDone && detail.thread.status.kind !== "running") return;
     }
     throw new Error("Timed out waiting for the thread to settle.");
   };

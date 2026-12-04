@@ -17,7 +17,7 @@ import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { getHarnessAdapter } from "../../src/providers/registry.ts";
 import type { HarnessEvent, HarnessTurnInput } from "../../src/providers/types.ts";
 import { makeAppLayer } from "../../src/server.ts";
-import { type CrewLimits, DEFAULT_CREW_LIMITS, type ServerLimits } from "../../src/serverLimits.ts";
+import type { ServerLimits } from "../../src/serverLimits.ts";
 import {
   DELEGATION_WAKEUP_PROMPT,
   PARTIAL_WAKEUP_PROMPT,
@@ -46,7 +46,6 @@ export const until = async (fn: () => boolean | Promise<boolean>, ms = 5_000) =>
 export const makeCrewHarness = async (
   limits: Partial<ServerLimits> = {},
   options: {
-    readonly crewLimits?: Partial<CrewLimits>;
     readonly completionProbe?: CompletionProbe;
     /** How long a worker takes to exit once its run is stopped, like a provider process does. */
     readonly stopDelayMs?: number;
@@ -94,7 +93,6 @@ export const makeCrewHarness = async (
         worktreeRoot: NodePath.join(root, "worktrees"),
         seedCwdProject: false,
         limits: { maxActiveWorkers: null, maxTurnMs: null, ...limits },
-        crewLimits: { ...DEFAULT_CREW_LIMITS, ...options.crewLimits },
       },
       undefined,
       {

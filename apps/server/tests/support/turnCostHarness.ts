@@ -3,7 +3,6 @@ import type { ServerPushEvent, TurnUsage } from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
 import { readTurnById } from "../../src/services/turnQueries.ts";
@@ -114,7 +113,6 @@ export const runFakeClaudeTurn = async (options: {
       updateThreadStatus: () => null,
       onProjectActivity: () => {},
       maxTurnMs: 3_000,
-      crewLimits: DEFAULT_CREW_LIMITS,
     },
     thread,
     turn,

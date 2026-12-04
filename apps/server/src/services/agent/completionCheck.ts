@@ -1,9 +1,8 @@
-import type { AgentDelegation } from "@scuttle/contracts";
+import type { AgentDelegation, AgentModelRole } from "@scuttle/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { CommandRunner } from "../gitForge/processRunner.ts";
 import { fetchPrSnapshot, parsePrUrl } from "../prWatch/prPolling.ts";
-import { isReviewRequest } from "./reviewRounds.ts";
 
 export type DiffEvidence =
   | { readonly kind: "known"; readonly commitsAhead: number; readonly uncommittedFiles: number }
@@ -38,12 +37,17 @@ export interface CompletionProbeInput {
 /** Never fails: what it cannot learn is reported as unknown. */
 export type CompletionProbe = (input: CompletionProbeInput) => Effect.Effect<CompletionEvidence>;
 
+const REVIEW_ROLES: ReadonlySet<AgentModelRole> = new Set(["review", "panel", "council"]);
+
 // A reviewer links the PR it reviewed, which is not work of its own to verify.
 export const expectsVerification = (
   delegation: Pick<AgentDelegation, "kind" | "role">,
   claimedPrUrl: string | undefined,
 ): boolean =>
-  delegation.kind === "pr" || (claimedPrUrl !== undefined && !isReviewRequest(delegation));
+  delegation.kind === "pr" ||
+  (claimedPrUrl !== undefined &&
+    delegation.kind !== "review" &&
+    !REVIEW_ROLES.has(delegation.role));
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 

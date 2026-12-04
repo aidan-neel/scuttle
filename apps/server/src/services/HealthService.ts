@@ -5,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { activeLimits } from "../serverLimits.ts";
 
 class HealthCheckError extends Schema.TaggedError<HealthCheckError>()("HealthCheckError", {
   cause: Schema.Defect(),
@@ -44,7 +43,6 @@ const make = Effect.gen(function* () {
       timestamp: new Date().toISOString(),
       platform: process.platform,
       ...(wslDistro !== undefined ? { wslDistro } : {}),
-      limits: activeLimits(config.limits, config.crewLimits),
     };
   });
 

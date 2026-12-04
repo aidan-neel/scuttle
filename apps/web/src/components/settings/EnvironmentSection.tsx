@@ -10,7 +10,6 @@ import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
-import { LimitsGroup } from "./LimitsGroup.tsx";
 import { PickerRow, SettingsGroup, SettingsRow } from "./primitives.tsx";
 import { ServerStatusSkeleton } from "./SettingsSkeletons.tsx";
 
@@ -236,8 +235,6 @@ export function EnvironmentSection() {
   const runtimeState = useDesktopRuntimeState();
   const isDesktop = getDesktopBridge() !== null;
   const { providers } = useWorkspace();
-  const connection = useServerConnection();
-  const limits = connection.kind === "connected" ? connection.health.limits : undefined;
   const [probe, setProbe] = useState(0);
   const enabled = providers.filter((p) => p.enabled);
   const ready = enabled.filter((p) => p.status === "ready");
@@ -279,7 +276,6 @@ export function EnvironmentSection() {
       >
         <ServerStatus key={probe} />
       </SettingsGroup>
-      {limits !== undefined && <LimitsGroup limits={limits} />}
     </>
   );
 }
