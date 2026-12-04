@@ -315,23 +315,36 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
   return { kind: "snippet", text };
 }
 
-function $preserveDoubleSpace(event: InputEvent): boolean {
+const canonicalPunctuation = (text: string): string =>
+  text
+    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
+    .replace(/[\u201c\u201d\u201e\u201f]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/[-\u2010-\u2015]+/g, "-");
+
+const isSmartPunctuation = (typed: string, replacement: string): boolean =>
+  typed !== replacement && canonicalPunctuation(typed) === canonicalPunctuation(replacement);
+
+function $keepTypedText(event: InputEvent): boolean {
   if (event.inputType !== "insertReplacementText" || !event.cancelable || event.isComposing) {
     return false;
   }
 
   const text = event.dataTransfer?.getData("text/plain") ?? event.data;
-  if (text !== ". ") return false;
-
   const [range] = event.getTargetRanges();
   const selection = $getSelection();
-  if (!range || !$isRangeSelection(selection)) return false;
+  if (text === null || !range || !$isRangeSelection(selection)) return false;
 
   const replacement = selection.clone();
   replacement.applyDOMRange(range);
 
   const replacedText = replacement.getTextContent();
-  if (replacedText !== " " && replacedText !== "\u00a0") return false;
+  if (isSmartPunctuation(replacedText, text)) {
+    event.preventDefault();
+    return true;
+  }
+
+  if (text !== ". " || (replacedText !== " " && replacedText !== "\u00a0")) return false;
 
   const end = replacement.focus;
   const caretAfterSpace = selection.isCollapsed() && selection.anchor.is(end);
@@ -359,7 +372,7 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   useEffect(
     () =>
       mergeRegister(
-        editor.registerCommand(BEFORE_INPUT_COMMAND, $preserveDoubleSpace, COMMAND_PRIORITY_HIGH),
+        editor.registerCommand(BEFORE_INPUT_COMMAND, $keepTypedText, COMMAND_PRIORITY_HIGH),
         editor.registerCommand(
           KEY_DOWN_COMMAND,
           (event) => {

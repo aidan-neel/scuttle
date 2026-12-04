@@ -85,40 +85,117 @@ describe("composer typing", () => {
     "preserves the intended text when %s inserts a period and space",
     async (inputType, start, expected) => {
       const { editor, editable } = await mountComposer();
-      await act(async () => {
-        editable.focus();
-        editor.update(() => $setComposerPlainText("command for"), { discrete: true });
+
+      await dispatchBeforeInput(editor, editable, "command for", {
+        inputType,
+        data: ". ",
+        start,
+        end: 8,
       });
 
-      const span = editable.querySelector("[data-lexical-text]");
-      const text = span?.firstChild;
-      if (!(text instanceof Text)) throw new Error("Composer text failed to render");
+      expect(readDraft(editor)).toBe(expected);
+    },
+  );
 
-      const range = document.createRange();
-      range.setStart(text, start);
-      range.setEnd(text, 8);
+  test.each([
+    ["an em dash", "ls --all", 3, 5, "\u2014"],
+    ["an en dash", "ls --all", 3, 5, "\u2013"],
+    ["an opening single quote", "echo 'x'", 5, 6, "\u2018"],
+    ["a closing single quote", "echo 'x'", 7, 8, "\u2019"],
+    ["an opening double quote", 'echo "x"', 5, 6, "\u201c"],
+    ["a closing double quote", 'echo "x"', 7, 8, "\u201d"],
+    ["an ellipsis", "wait... ok", 4, 7, "\u2026"],
+  ])("keeps typed ASCII when WebKit substitutes %s", async (_name, typed, start, end, smart) => {
+    const { editor, editable } = await mountComposer();
 
-      const event = Object.assign(
-        new InputEvent("beforeinput", { inputType, data: ". ", cancelable: true }),
-        {
-          getTargetRanges: () => [range],
-        },
-      );
-      await act(async () => {
-        editor.update(
-          () => {
-            const node = $getRoot().getFirstDescendant();
-            if (!$isTextNode(node)) throw new Error("Composer text is missing");
-            node.select(start, 8);
-            editor.dispatchCommand(BEFORE_INPUT_COMMAND, event);
-          },
-          { discrete: true },
-        );
+    const { handled, event } = await dispatchBeforeInput(editor, editable, typed, {
+      inputType: "insertReplacementText",
+      data: smart,
+      start,
+      end,
+    });
+
+    expect(handled).toBe(true);
+    expect(event.defaultPrevented).toBe(true);
+    expect(readDraft(editor)).toBe(typed);
+  });
+
+  test.each([
+    ["a spelling fix", "insertReplacementText", "teh cat", 0, 3, "the", false, "the cat"],
+    ["a typed em dash", "insertText", "ls --all", 3, 5, "\u2014", false, "ls \u2014all"],
+    [
+      "an IME composition",
+      "insertReplacementText",
+      "ls --all",
+      3,
+      5,
+      "\u2014",
+      true,
+      "ls \u2014all",
+    ],
+  ])(
+    "leaves %s to the editor",
+    async (_name, inputType, typed, start, end, data, isComposing, expected) => {
+      const { editor, editable } = await mountComposer();
+
+      await dispatchBeforeInput(editor, editable, typed, {
+        inputType,
+        data,
+        start,
+        end,
+        isComposing,
       });
 
-      const draft = editor.getEditorState().read(() => $getRoot().getTextContent());
-
-      expect(draft).toBe(expected);
+      expect(readDraft(editor)).toBe(expected);
     },
   );
 });
+
+interface BeforeInput {
+  readonly inputType: string;
+  readonly data: string;
+  readonly start: number;
+  readonly end: number;
+  readonly isComposing?: boolean;
+}
+
+async function dispatchBeforeInput(
+  editor: LexicalEditor,
+  editable: HTMLElement,
+  draft: string,
+  { inputType, data, start, end, isComposing = false }: BeforeInput,
+) {
+  await act(async () => {
+    editable.focus();
+    editor.update(() => $setComposerPlainText(draft), { discrete: true });
+  });
+
+  const text = editable.querySelector("[data-lexical-text]")?.firstChild;
+  if (!(text instanceof Text)) throw new Error("Composer text failed to render");
+
+  const range = document.createRange();
+  range.setStart(text, start);
+  range.setEnd(text, end);
+
+  const event = Object.assign(
+    new InputEvent("beforeinput", { inputType, data, isComposing, cancelable: true }),
+    { getTargetRanges: () => [range] },
+  );
+  let handled = false;
+  await act(async () => {
+    editor.update(
+      () => {
+        const node = $getRoot().getFirstDescendant();
+        if (!$isTextNode(node)) throw new Error("Composer text is missing");
+        node.select(start, end);
+        handled = editor.dispatchCommand(BEFORE_INPUT_COMMAND, event);
+      },
+      { discrete: true },
+    );
+  });
+
+  return { handled, event };
+}
+
+const readDraft = (editor: LexicalEditor) =>
+  editor.getEditorState().read(() => $getRoot().getTextContent());
