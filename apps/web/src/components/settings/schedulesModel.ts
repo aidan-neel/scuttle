@@ -225,8 +225,10 @@ export type DraftResult<Input> =
   | { readonly ok: true; readonly input: Input }
   | { readonly ok: false; readonly message: string };
 
+export const isNameMissing = (draft: ScheduleDraft) => draft.name.trim().length === 0;
+
 const checkText = (draft: ScheduleDraft): string | null => {
-  if (draft.name.trim().length === 0) return "Give the schedule a name.";
+  if (isNameMissing(draft)) return "Give the schedule a name.";
   if (draft.prompt.trim().length === 0) return "Write the prompt to run.";
   return null;
 };
