@@ -37,12 +37,19 @@ export const SECTION_IDS = [
 
 export type SectionId = (typeof SECTION_IDS)[number];
 
-interface SectionEntry {
+interface GroupEntry {
+  readonly id: string;
+  readonly label: string;
+  readonly keywords: ReadonlyArray<string>;
+}
+
+export interface SectionEntry {
   readonly id: SectionId;
   readonly label: string;
   readonly description: string;
   readonly icon: UiIcon;
   readonly keywords: ReadonlyArray<string>;
+  readonly groups?: ReadonlyArray<GroupEntry>;
 }
 
 interface SectionGroup {
@@ -59,14 +66,19 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "General",
         description: "How the composer behaves and which model new threads start with.",
         icon: CogIcon,
-        keywords: [
-          "enter",
-          "send",
-          "newline",
-          "composer",
-          "default model",
-          "notifications",
-          "alert",
+        keywords: [],
+        groups: [
+          {
+            id: "composer",
+            label: "Composer",
+            keywords: ["enter", "send", "newline", "steer", "queue"],
+          },
+          {
+            id: "notifications",
+            label: "Notifications",
+            keywords: ["alert", "desktop notifications", "away"],
+          },
+          { id: "new-threads", label: "New threads", keywords: ["default model"] },
         ],
       },
       {
@@ -74,36 +86,44 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "Appearance",
         description: "Color theme, fonts, background effects, and motion.",
         icon: PaintIcon,
-        keywords: [
-          "theme",
-          "dark",
-          "light",
-          "obsidian",
-          "obsidian paper",
-          "midnight",
-          "nord",
-          "espresso",
-          "daylight",
-          "paper",
-          "font",
-          "fonts",
-          "typography",
-          "sans",
-          "serif",
-          "display",
-          "mono",
-          "monospace",
-          "inter",
-          "geist",
-          "lora",
-          "hedvig",
-          "jetbrains",
-          "roboto",
-          "dither",
-          "horizon",
-          "background",
-          "animation",
-          "motion",
+        keywords: [],
+        groups: [
+          {
+            id: "theme",
+            label: "Theme",
+            keywords: [
+              "dark",
+              "light",
+              "obsidian",
+              "obsidian paper",
+              "midnight",
+              "nord",
+              "espresso",
+              "daylight",
+              "paper",
+            ],
+          },
+          {
+            id: "typography",
+            label: "Typography",
+            keywords: [
+              "font",
+              "fonts",
+              "sans",
+              "serif",
+              "display",
+              "mono",
+              "monospace",
+              "inter",
+              "geist",
+              "lora",
+              "hedvig",
+              "jetbrains",
+              "roboto",
+            ],
+          },
+          { id: "background", label: "Background", keywords: ["dither", "horizon"] },
+          { id: "motion", label: "Motion", keywords: ["animation", "reduced motion"] },
         ],
       },
       {
@@ -336,13 +356,39 @@ export const sectionById = (id: SectionId): SectionEntry => {
   return entry;
 };
 
+export const settingsGroupAnchor = (section: SectionId, group: string): string => {
+  if (sectionById(section).groups?.some((entry) => entry.id === group) !== true) {
+    throw new Error(`Settings group "${group}" is missing from the "${section}" section.`);
+  }
+
+  return `settings-${section}-${group}`;
+};
+
+const normalizeQuery = (query: string) => query.trim().toLowerCase();
+
+const mentions = (texts: ReadonlyArray<string>, q: string) =>
+  texts.some((text) => text.toLowerCase().includes(q));
+
+const findMatchingGroup = (section: SectionEntry, q: string) =>
+  section.groups?.find((group) => mentions([group.label, ...group.keywords], q));
+
+export const matchingGroupAnchor = (section: SectionEntry, query: string): string | undefined => {
+  const q = normalizeQuery(query);
+  if (q.length === 0) return undefined;
+
+  const group = findMatchingGroup(section, q);
+
+  return group === undefined ? undefined : settingsGroupAnchor(section.id, group.id);
+};
+
 export const filterSettingsGroups = (query: string): ReadonlyArray<SectionGroup> => {
-  const q = query.trim().toLowerCase();
+  const q = normalizeQuery(query);
   if (q.length === 0) return SETTINGS_GROUPS;
+
   const matches = (section: SectionEntry) =>
-    [section.label, section.description, ...section.keywords].some((text) =>
-      text.toLowerCase().includes(q),
-    );
+    mentions([section.label, section.description, ...section.keywords], q) ||
+    findMatchingGroup(section, q) !== undefined;
+
   return SETTINGS_GROUPS.map((group) =>
     group.label.toLowerCase().includes(q)
       ? group

@@ -6,6 +6,7 @@ import {
   type ThreadVisualization,
   VisualizationId,
 } from "@scuttle/contracts";
+import { formatParentSteer } from "@scuttle/shared/crewSteer";
 import { AgentDelegationId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -98,10 +99,31 @@ describe("visibleConversationTurns", () => {
     const steer = renderList([turn("steer", 13, { origin: "agent", userMessage: message })]);
     const prompt = renderList([turn("prompt", 13, { userMessage: message })]);
 
-    expect(steer).toContain("From the parent agent");
+    expect(steer).toMatch(/From <span[^>]*>the parent agent<\/span>/);
+    expect(steer).not.toContain("data-steer");
+    expect(steer).not.toContain("Steer from");
     expect(steer).toMatch(/<strong[^>]*>the build<\/strong>/);
     expect(steer).toMatch(/<code[^>]*>bun test<\/code>/);
     expect(prompt).toContain(message);
+  });
+
+  test("a parent steer reads as a steer and drops its transport line", () => {
+    const html = renderList([
+      turn("steer", 13, { origin: "agent", userMessage: formatParentSteer("Skip **the cache**.") }),
+    ]);
+
+    expect(html).toMatch(/<p data-steer=""[^>]*><svg/);
+    expect(html).toMatch(/Steer from <span[^>]*>the parent agent<\/span>/);
+    expect(html).not.toContain("Message from your parent while you work");
+    expect(html).toMatch(/<strong[^>]*>the cache<\/strong>/);
+  });
+
+  test("a human prompt that quotes the steer line is shown as typed", () => {
+    const html = renderList([turn("typed", 13, { userMessage: formatParentSteer("Skip it.") })]);
+
+    expect(html).toContain("Message from your parent while you work");
+    expect(html).not.toContain("data-steer");
+    expect(html).not.toContain("Steer from");
   });
 
   test("drops bounce turns and keeps user, system, and agent turns in order", () => {

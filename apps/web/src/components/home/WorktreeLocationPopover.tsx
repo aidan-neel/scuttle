@@ -1,24 +1,17 @@
 import { Popover } from "@base-ui/react/popover";
-import {
-  ChevronRight as ChevronRightIcon,
-  Folder as FolderIcon,
-  GitBranch as GitBranchIcon,
-  Monitor as MonitorIcon,
-  Plus as PlusIcon,
-  Config as ConfigIcon,
-} from "@mynaui/icons-react";
+import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
+import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
 import {
-  ACTION_CLASS,
   AttachWorktreeView,
   type Loadable,
   ManageWorktreesView,
@@ -28,95 +21,53 @@ import {
 const POPUP_CLASS =
   "w-[min(21rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
-type View = "main" | "new" | "attach" | "manage";
+const locationChipLabel = (thread: ThreadLocationControl["thread"], missing: boolean) => {
+  if (thread.runtime !== "worktree") return "Local";
+  return missing ? `Worktree missing · ${thread.branch}` : `Worktree · ${thread.branch}`;
+};
 
-const locationChipLabel = (thread: ThreadLocationControl["thread"]) =>
-  thread.runtime === "worktree" ? `Worktree · ${thread.branch}` : "Local";
-
-function ActionRow({
-  icon,
-  label,
-  hint,
-  chevron = false,
-  disabled = false,
-  onClick,
-}: {
-  readonly icon: UiIcon;
-  readonly label: string;
-  readonly hint?: string | undefined;
-  readonly chevron?: boolean;
-  readonly disabled?: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button type="button" disabled={disabled} onClick={onClick} className={ACTION_CLASS}>
-      <Icon icon={icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {hint !== undefined && <span className="shrink-0 text-meta text-fg-faint">{hint}</span>}
-      {chevron && <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />}
-    </button>
-  );
-}
-
-function StatusHeader({
-  control,
-  status,
-}: {
-  readonly control: ThreadLocationControl;
-  readonly status: Loadable<ThreadWorktreeStatus>;
-}) {
-  const { thread } = control;
-  const worktree = thread.runtime === "worktree";
-  const ready = status.kind === "ready" ? status.value : null;
-  const path = ready?.path ?? (worktree ? (thread.worktreePath ?? thread.cwd) : thread.cwd);
-  return (
-    <div className="mb-1 flex items-start gap-2 rounded-row bg-(--wash) px-2.5 py-2">
-      <Icon
-        icon={worktree ? GitBranchIcon : MonitorIcon}
-        className="mt-0.5 size-[0.9375rem] shrink-0 text-fg-muted"
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 text-label text-fg">
-          <span className="font-medium">{worktree ? "Worktree" : "Local checkout"}</span>
-          <span className="truncate font-mono text-meta text-fg-muted">
-            {ready?.branch ?? thread.branch}
-          </span>
-        </div>
-        <div title={path} className="truncate font-mono text-[0.6875rem] text-fg-faint">
-          {path}
-        </div>
-      </div>
-      {status.kind === "loading" ? (
-        <DotSpinner variant="working" label="Checking worktree" className="size-3 text-fg-faint" />
-      ) : ready?.dirty ? (
-        <span className="shrink-0 rounded-chip bg-warning/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-warning">
-          Uncommitted
-        </span>
-      ) : (
-        <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
-      )}
-    </div>
-  );
-}
+const fetchStatus = (threadId: string): Promise<Loadable<ThreadWorktreeStatus>> =>
+  getPlatformApi()
+    .then((api) => api.getThreadWorktreeStatus(threadId))
+    .then(
+      (value) => ({ kind: "ready", value }) as const,
+      (error: unknown) =>
+        ({ kind: "error", message: describeApiError(error, "Status unavailable.") }) as const,
+    );
 
 export function WorktreeLocationPopover({ control }: { readonly control: ThreadLocationControl }) {
   const { thread, running, busy } = control;
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState<View>("main");
-  const [status, setStatus] = useState<Loadable<ThreadWorktreeStatus>>({ kind: "idle" });
+  const [view, setView] = useState<LocationView>("main");
+  const [loaded, setLoaded] = useState<{
+    readonly threadId: string;
+    readonly status: Loadable<ThreadWorktreeStatus>;
+  }>({ threadId: thread.id, status: { kind: "idle" } });
   const [worktrees, setWorktrees] = useState<Loadable<ReadonlyArray<WorktreeInfo>>>({
     kind: "idle",
   });
+  const status: Loadable<ThreadWorktreeStatus> =
+    loaded.threadId === thread.id ? loaded.status : { kind: "idle" };
+  const worktree = thread.runtime === "worktree";
+  const missing = worktree && worktreeMissing(status);
+
+  const threadId = thread.id;
+  const worktreePath = thread.worktreePath;
+  const turnState = thread.status.kind;
+  useEffect(() => {
+    if (!worktree) return;
+    let live = true;
+    void fetchStatus(threadId).then((next) => {
+      if (live) setLoaded({ threadId, status: next });
+    });
+    return () => {
+      live = false;
+    };
+  }, [threadId, worktree, worktreePath, turnState]);
 
   const loadStatus = () => {
-    setStatus({ kind: "loading" });
-    void getPlatformApi()
-      .then((api) => api.getThreadWorktreeStatus(thread.id))
-      .then(
-        (value) => setStatus({ kind: "ready", value }),
-        (error: unknown) =>
-          setStatus({ kind: "error", message: describeApiError(error, "Status unavailable.") }),
-      );
+    if (status.kind !== "ready") setLoaded({ threadId, status: { kind: "loading" } });
+    void fetchStatus(threadId).then((next) => setLoaded({ threadId, status: next }));
   };
 
   const loadWorktrees = () => {
@@ -133,7 +84,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       );
   };
 
-  const openView = (next: View) => {
+  const openView = (next: LocationView) => {
     setView(next);
     if (next === "attach" || next === "manage") loadWorktrees();
   };
@@ -144,8 +95,6 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     setView("main");
   };
 
-  const worktree = thread.runtime === "worktree";
-  const lockedHint = running ? "After this turn" : undefined;
   let body: ReactNode;
   if (view === "new") {
     body = (
@@ -180,40 +129,12 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     );
   } else {
     body = (
-      <>
-        <StatusHeader control={control} status={status} />
-        <ActionRow
-          icon={PlusIcon}
-          label="Move to new worktree"
-          disabled={busy || running}
-          hint={lockedHint}
-          chevron
-          onClick={() => openView("new")}
-        />
-        <ActionRow
-          icon={FolderIcon}
-          label="Attach existing worktree"
-          disabled={busy || running}
-          chevron
-          onClick={() => openView("attach")}
-        />
-        {worktree && (
-          <ActionRow
-            icon={MonitorIcon}
-            label="Switch to local checkout"
-            disabled={busy}
-            hint={lockedHint}
-            onClick={() => void control.onSwitchToLocal().then(finish)}
-          />
-        )}
-        <div className="my-1 h-px bg-edge" />
-        <ActionRow
-          icon={ConfigIcon}
-          label="Manage worktrees"
-          chevron
-          onClick={() => openView("manage")}
-        />
-      </>
+      <LocationMainView
+        control={control}
+        status={status}
+        onOpenView={openView}
+        onSwitchToLocal={() => void control.onSwitchToLocal().then(finish)}
+      />
     );
   }
 
@@ -229,7 +150,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       }}
     >
       <Popover.Trigger
-        aria-label={`Location: ${locationChipLabel(thread)}`}
+        aria-label={`Location: ${locationChipLabel(thread, missing)}`}
         className={pillTriggerClass(
           cn("max-w-[min(18rem,50vw)]", TRAY_YIELDS_FIRST, "min-w-18"),
           "ghost",
@@ -240,10 +161,13 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         ) : (
           <Icon icon={worktree ? GitBranchIcon : MonitorIcon} />
         )}
-        <span className="min-w-0 truncate">{locationChipLabel(thread)}</span>
+        <span className="min-w-0 truncate">{locationChipLabel(thread, missing)}</span>
         <span
           aria-hidden
-          className={cn("size-1.5 shrink-0 rounded-full", running ? "bg-input" : "bg-success")}
+          className={cn(
+            "size-1.5 shrink-0 rounded-full",
+            missing ? "bg-warning" : running ? "bg-input" : "bg-success",
+          )}
         />
       </Popover.Trigger>
       <Popover.Portal>

@@ -1,7 +1,9 @@
 import type { UpdateSkillSettingsInput } from "@scuttle/contracts";
+import { useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { spring } from "@/lib/motion";
+import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import { shouldShowSkillsOptIn } from "@/lib/skillSettings.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -19,10 +21,10 @@ export function SkillsOptInToast({
       {visible && (
         <motion.section
           aria-label="Skills"
-          initial={{ opacity: 0, y: 12 }}
+          initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0, transition: spring.gentle }}
-          exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
-          className="fixed right-4 bottom-4 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 rounded-card bg-menu p-3.5 shadow-menu"
+          exit={{ opacity: 0, y: -8, transition: { duration: 0.15 } }}
+          className="fixed top-25 right-4 z-50 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 rounded-card bg-menu p-3.5 shadow-menu md:top-16"
         >
           <div className="space-y-1">
             <p className="text-label font-medium text-fg">
@@ -49,6 +51,7 @@ export function SkillsOptInToast({
 
 export function SkillsOptInPrompt() {
   const settings = useWorkspaceSelector((state) => state.skillSettings);
+  const onSettings = useRouterState({ select: (state) => isSettingsPath(state.location.pathname) });
   const { updateSkillSettings } = useWorkspaceActions();
   const resolve = (input: UpdateSkillSettingsInput) => {
     void updateSkillSettings(input).catch(() => undefined);
@@ -56,7 +59,7 @@ export function SkillsOptInPrompt() {
 
   return (
     <SkillsOptInToast
-      visible={shouldShowSkillsOptIn(settings)}
+      visible={shouldShowSkillsOptIn(settings) && !onSettings}
       onEnable={() => resolve({ enabled: true, optInPromptResolved: true })}
       onDismiss={() => resolve({ optInPromptResolved: true })}
     />

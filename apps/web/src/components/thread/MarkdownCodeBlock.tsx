@@ -1,8 +1,26 @@
-import { Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
+import {
+  Check as CheckIcon,
+  Copy as CopyIcon,
+  DangerTriangle as DangerTriangleIcon,
+} from "@mynaui/icons-react";
 import { useState } from "react";
 import { useTheme } from "@/components/settings/preferences.ts";
+import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { cn } from "@/lib/utils";
 import { useHighlightedCode } from "./codeHighlight.ts";
+
+type CopyState = "idle" | "copied" | "failed";
+
+const COPY_LABEL: Record<CopyState, string> = {
+  idle: "Copy code",
+  copied: "Copied",
+  failed: "Copy failed",
+};
+
+const COPY_ICON = { idle: CopyIcon, copied: CheckIcon, failed: DangerTriangleIcon };
+
+const EDGE = "h-[0.6875rem] self-end border-t border-edge";
 
 export function CodeBlock({
   code,
@@ -13,31 +31,49 @@ export function CodeBlock({
   readonly lang?: string | undefined;
   readonly streaming?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copy, setCopy] = useState<CopyState>("idle");
   const { appearance } = useTheme();
   const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
 
-  const copy = () => {
-    void navigator.clipboard.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    });
+  const onCopy = () => {
+    const write = navigator.clipboard?.writeText(code);
+    if (write === undefined) setCopy("failed");
+    else
+      write.then(
+        () => setCopy("copied"),
+        () => setCopy("failed"),
+      );
+    setTimeout(() => setCopy("idle"), 1600);
   };
 
   return (
-    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90 font-sans">
-      <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
-        <span className="font-mono text-meta text-fg-muted">{lang || "text"}</span>
-        <button
+    <figure className="my-3 min-w-0 font-sans">
+      <figcaption className="flex h-[1.375rem] items-center">
+        <span aria-hidden className={cn(EDGE, "w-2.5 rounded-tl-card border-l")} />
+        <span className="px-1.5 font-mono text-meta leading-none text-fg-muted">
+          {lang || "text"}
+        </span>
+        <span aria-hidden className={cn(EDGE, "flex-1")} />
+        <Button
           type="button"
-          onClick={copy}
-          className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-meta text-fg-muted transition-colors hover:bg-fg/6 hover:text-fg"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={COPY_LABEL[copy]}
+          onClick={onCopy}
+          className="mx-0.5 text-fg-muted"
         >
-          <Icon icon={copied ? CheckIcon : CopyIcon} className="size-[0.8125rem]" />
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
+          <Icon
+            icon={COPY_ICON[copy]}
+            className={cn(
+              "size-[0.8125rem]",
+              copy === "copied" && "text-success",
+              copy === "failed" && "text-danger",
+            )}
+          />
+        </Button>
+        <span aria-hidden className={cn(EDGE, "w-2.5 rounded-tr-card border-r")} />
+      </figcaption>
+      <pre className="overflow-x-auto rounded-b-card border-x border-b border-edge px-4 pt-2 pb-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
         <code>
           {tokens === null
             ? code
@@ -56,6 +92,6 @@ export function CodeBlock({
               ))}
         </code>
       </pre>
-    </div>
+    </figure>
   );
 }

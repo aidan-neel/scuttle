@@ -13,6 +13,7 @@ import { asRecord, getRecord, type JsonRecord, optString } from "./json.ts";
 import {
   clickPopupButton,
   js,
+  LOCATION,
   LOCATION_POPUP,
   moveToNewWorktree,
   openLocation,
@@ -242,8 +243,69 @@ const offlineOrigin: Scenario = {
   },
 };
 
+const missingWorktree: Scenario = {
+  id: 57,
+  name: "Edge: a deleted worktree shows as missing, blocks sends, and the thread moves to a new worktree",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const gone = addWorktree(fx, h, "e2e-gone-57");
+    const id = await createThread(h, fx, "Missing worktree 57", {
+      runtime: "worktree",
+      worktreePath: gone,
+    });
+    await waitForIdle(h, id);
+    NodeFS.rmSync(gone, { recursive: true, force: true });
+
+    const status = asRecord(await h.apiOk("GET", `/api/threads/${id}/worktree`), "worktree status");
+    check(
+      "Status reports the worktree as attached but missing",
+      status.attached === true && status.exists === false && status.path === gone,
+      status,
+    );
+    const send = await h.api("POST", `/api/threads/${id}/turns`, { prompt: "Still there?" });
+    const sendError = JSON.stringify(send.body);
+    check(
+      "Sending to the missing worktree fails with a recovery hint",
+      send.status >= 400 && sendError.includes("no longer exists") && sendError.includes("local"),
+      { status: send.status, body: send.body },
+    );
+
+    await openThread(ctx, id);
+    const missingChip = `${LOCATION}[aria-label*="Worktree missing"]`;
+    const flagged = await succeeds(page.waitForSelector(missingChip, 8_000));
+    const warningDot = await page.eval(
+      `Boolean(document.querySelector(${js(`${missingChip} .bg-warning`)}))`,
+    );
+    check("Location chip says the worktree is missing", flagged);
+    check("Location chip shows a warning dot instead of green", warningDot === true, warningDot);
+
+    await openLocation(page);
+    const popup = (await page.text(LOCATION_POPUP)) ?? "";
+    check(
+      "Location menu explains the missing worktree and its recovery",
+      popup.includes("Worktree missing — move to a new worktree or switch to local.") &&
+        popup.includes("Missing") &&
+        popup.includes("Switch to local checkout"),
+      popup,
+    );
+    await ctx.shot("missing-worktree");
+
+    await moveToNewWorktree(page, "e2e/recovered-57");
+    await page.waitForGone(missingChip, 15_000);
+    const moved = threadOf(await getThreadDetail(h, id));
+    const movedPath = optString(moved, "worktreePath") ?? "";
+    check(
+      "Move to new worktree recovers the thread into a worktree that exists",
+      moved.branch === "e2e/recovered-57" && movedPath !== gone && NodeFS.existsSync(movedPath),
+      { branch: moved.branch, worktreePath: movedPath },
+    );
+    await ctx.shot("recovered");
+  },
+};
+
 export const EDGE_WORKTREE_SCENARIOS: ReadonlyArray<Scenario> = [
   worktreeGuards,
   failingSetupScript,
   offlineOrigin,
+  missingWorktree,
 ];

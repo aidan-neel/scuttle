@@ -257,6 +257,7 @@ describe("worktree support", () => {
         expect(status).toEqual({
           attached: true,
           path: result.worktreePath,
+          exists: true,
           branch: "feature/handoff",
           projectRoot: repo,
           startFromOriginDefault: true,

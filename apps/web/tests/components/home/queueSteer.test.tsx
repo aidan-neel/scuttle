@@ -11,8 +11,9 @@ import {
 } from "../../../src/components/home/ComposerBottomBar.tsx";
 import {
   QueuedTurnsTray,
+  queuedRowMotion,
   queuedSnippet,
-  queuedTrayHeading,
+  queuedTrayMotion,
 } from "../../../src/components/home/QueuedTurnsTray.tsx";
 import { readPreferences } from "../../../src/components/settings/preferences.ts";
 
@@ -38,11 +39,15 @@ const queued = (id: string, position: number, extra: Partial<QueuedTurn> = {}): 
 
 const noop = () => undefined;
 
-const renderTray = (items: ReadonlyArray<QueuedTurn>, editingId: string | null = null) =>
+const renderTray = (
+  items: ReadonlyArray<QueuedTurn>,
+  editingId: string | null = null,
+  running = true,
+) =>
   renderToStaticMarkup(
     <QueuedTurnsTray
       items={items}
-      running
+      running={running}
       editingId={editingId}
       busyId={null}
       onSteerNow={noop}
@@ -165,23 +170,89 @@ describe("QueuedTurnsTray", () => {
       queued("a", 4),
       queued("b", 7, { attachments: [{ name: "shot.png" }, { name: "log.txt" }] }),
     ]);
-    expect(html).toContain("#1");
-    expect(html).toContain("#2");
-    expect(html).toContain("Follow-up a");
+
+    expect(html).toContain('aria-label="Queued messages"');
+    expect(html).toMatch(/Queued<span[^>]*>2<\/span>/);
+    expect(html).toContain("Runs after this turn");
+    expect(html).toMatch(/<span[^>]*>1<\/span><div[^>]*><p[^>]*>Follow-up a<\/p>/);
+    expect(html).toMatch(/<span[^>]*>2<\/span><div[^>]*><p[^>]*>Follow-up b<\/p>/);
     expect(html).toContain("2 attachments");
-    expect(html).toContain("Steer now");
-    expect(html).toContain("2 queued messages · runs after this turn");
+    expect(html.match(/Steer now/g)).toHaveLength(2);
+  });
+
+  test("names the edit and remove buttons by the message's place in the queue", () => {
+    const html = renderTray([queued("a", 4), queued("b", 7)]);
+
+    for (const place of [1, 2]) {
+      expect(html).toContain(`aria-label="Edit queued message ${place}"`);
+      expect(html).toContain(`aria-label="Remove queued message ${place}"`);
+    }
+  });
+
+  test("an idle thread offers Send next and drops the running note", () => {
+    const html = renderTray([queued("a", 1, { attachments: [{ name: "shot.png" }] })], null, false);
+
+    expect(html).toContain("Send next");
+    expect(html).toContain("1 attachment<");
+    expect(html).not.toContain("Steer now");
+    expect(html).not.toContain("Runs after this turn");
   });
 
   test("marks the message being edited and offers cancel instead of actions", () => {
-    const html = renderTray([queued("a", 1)], "a");
+    const html = renderTray([queued("a", 1), queued("b", 2)], "a");
+
+    expect(html.match(/data-editing=""/g)).toHaveLength(1);
     expect(html).toContain("Editing in composer");
     expect(html).toContain("Cancel");
-    expect(html).not.toContain("Steer now");
+    expect(html.match(/Steer now/g)).toHaveLength(1);
+    expect(html).not.toContain('aria-label="Edit queued message 1"');
+    expect(html).toContain('aria-label="Edit queued message 2"');
   });
 
-  test("helpers collapse whitespace and pluralize the heading", () => {
+  test("row transitions switch off under reduced motion and actions stay visible on touch", () => {
+    const html = renderTray([queued("a", 1)]);
+
+    expect(html).toMatch(
+      /class="group [^"]*transition-\[background-color,opacity\][^"]*motion-reduce:transition-none/,
+    );
+    expect(html).toMatch(
+      /class="[^"]*transition-opacity[^"]*motion-reduce:transition-none[^"]*\[@media\(hover:none\)\]:opacity-100/,
+    );
+  });
+
+  test("the snippet collapses whitespace", () => {
     expect(queuedSnippet("  fix\n\n  the   bug ")).toBe("fix the bug");
-    expect(queuedTrayHeading(1, false)).toBe("1 queued message");
+  });
+});
+
+describe("queued tray motion", () => {
+  test("the tray enters and exits with height, offset, scale, and opacity", () => {
+    const tray = queuedTrayMotion(false);
+
+    expect(tray.initial).toEqual({ height: 0, opacity: 0, y: 8, scale: 0.98 });
+    expect(tray.animate).toMatchObject({ height: "auto", opacity: 1, y: 0, scale: 1 });
+    expect(tray.exit).toMatchObject({ height: 0, opacity: 0, y: 6, scale: 0.98 });
+  });
+
+  test("a row opens and closes its height in place", () => {
+    const row = queuedRowMotion(false);
+
+    expect(row.initial).toEqual({ height: 0, opacity: 0 });
+    expect(row.animate).toMatchObject({ height: "auto", opacity: 1 });
+    expect(row.exit).toMatchObject({ height: 0, opacity: 0 });
+  });
+
+  test("the exit is a short tween, not a spring", () => {
+    for (const exit of [queuedTrayMotion(false).exit, queuedRowMotion(false).exit]) {
+      expect(exit.transition).toMatchObject({ duration: 0.14 });
+    }
+  });
+
+  test("reduced motion only fades the tray and its rows", () => {
+    for (const still of [queuedTrayMotion(true), queuedRowMotion(true)]) {
+      expect(still.initial).toEqual({ opacity: 0 });
+      expect(Object.keys(still.animate)).toEqual(["opacity", "transition"]);
+      expect(Object.keys(still.exit)).toEqual(["opacity", "transition"]);
+    }
   });
 });
