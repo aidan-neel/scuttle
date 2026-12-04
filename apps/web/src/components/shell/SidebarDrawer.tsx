@@ -6,6 +6,7 @@ import { type ReactNode, type RefObject, useEffect } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { SIDEBAR_DRAWER_ATTRIBUTE } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
 
 interface SidebarDrawerProps {
@@ -26,18 +27,20 @@ export function SidebarDrawer({ open, onOpenChange, container, children }: Sideb
 
   return (
     <Drawer.Root open={open} onOpenChange={(next) => onOpenChange(next)} swipeDirection="left">
-      <Drawer.Portal container={container}>
+      <Drawer.Portal container={container} keepMounted>
         <Drawer.Backdrop
           className={cn(
             "scrim-backdrop fixed inset-0 z-40 opacity-[calc(1-var(--drawer-swipe-progress))] data-ending-style:opacity-0 data-starting-style:opacity-0",
             !still && "transition-opacity duration-200 ease-out data-swiping:duration-0",
           )}
         />
-        <Drawer.Viewport className="fixed inset-0 z-40 flex items-stretch justify-start">
+        <Drawer.Viewport className="pointer-events-none fixed inset-0 z-40 flex items-stretch justify-start">
           <Drawer.Popup
             aria-label="Sidebar"
+            {...{ [SIDEBAR_DRAWER_ATTRIBUTE]: "" }}
+            {...(open ? {} : { role: "none" })}
             className={cn(
-              "h-full w-[min(17.5rem,calc(100vw-2.5rem))] overflow-hidden overscroll-contain bg-sidebar text-fg shadow-[1px_0_0_var(--color-edge),8px_0_24px_rgb(0_0_0/28%)] outline-none [transform:translateX(var(--drawer-swipe-movement-x))] data-ending-style:[transform:translateX(-100%)] data-starting-style:[transform:translateX(-100%)]",
+              "pointer-events-auto h-full w-[min(17.5rem,calc(100vw-2.5rem))] overflow-hidden overscroll-contain bg-sidebar text-fg shadow-[1px_0_0_var(--color-edge),8px_0_24px_rgb(0_0_0/28%)] outline-none [transform:translateX(var(--drawer-swipe-movement-x))] data-ending-style:[transform:translateX(-100%)] data-starting-style:[transform:translateX(-100%)]",
               !still &&
                 "transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] data-swiping:duration-0",
             )}

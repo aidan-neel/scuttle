@@ -2,6 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { act, useLayoutEffect, useRef, useState } from "react";
 import type { Root } from "react-dom/client";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 type ClientModule = typeof import("react-dom/client");
 type RouterModule = typeof import("@tanstack/react-router");
 type DrawerModule = typeof import("../../../src/components/shell/SidebarDrawer.tsx");
@@ -39,6 +40,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
+  resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -78,6 +80,9 @@ const renderShell = async () => {
     root = client.createRoot(host);
     root.render(<RouterProvider router={router} />);
   });
+  for (let tries = 0; tries < 20 && !document.querySelector("button[aria-expanded]"); tries++) {
+    await settle();
+  }
   return router;
 };
 
@@ -156,7 +161,7 @@ describe("narrow sidebar drawer", () => {
     const router = await renderShell();
     await openDrawer();
     await act(async () => {
-      await router.navigate({ to: "/threads/$threadId", params: { threadId: "a" } });
+      void router.navigate({ to: "/threads/$threadId", params: { threadId: "a" } });
     });
     expect(await isClosed()).toBe(true);
   });

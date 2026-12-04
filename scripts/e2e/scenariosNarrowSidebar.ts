@@ -7,6 +7,8 @@ const DRAWER = '[role="dialog"][aria-label="Sidebar"]';
 
 const OPEN_TOGGLE = 'button[aria-label="Open sidebar"]';
 
+const BOT_NAME = 'input[aria-label="Bot name"]';
+
 const SEARCH = 'input[placeholder^="Search threads"]';
 
 const inDrawer = (selector: string) => `${DRAWER} ${selector}`;
@@ -89,6 +91,17 @@ const narrowSidebarDrawer: Scenario = {
       loaded,
     );
     await ctx.shot("narrow-closed");
+    check(
+      "The closed drawer keeps the sidebar mounted but hidden, so it still tracks threads",
+      (await page.exists('[data-sidebar-drawer][hidden] nav[aria-label="Workspace"]')) &&
+        !(await page.exists('[role="dialog"]')),
+    );
+    await page.click(COMPOSER);
+    check(
+      "The closed drawer lets clicks reach the page",
+      (await page.eval(`document.activeElement?.matches(${js(COMPOSER)})`)) === true,
+    );
+    await page.eval("document.activeElement?.blur()");
 
     check("The header toggle opens the drawer", await openDrawer(page));
     const opened = await drawerState(page);
@@ -157,6 +170,32 @@ const narrowSidebarDrawer: Scenario = {
     );
     await page.press("Escape");
     await drawerClosed(page);
+
+    await openDrawer(page);
+    await page.click(inDrawer('button[aria-label="New bot"]'));
+    await page.waitForSelector(BOT_NAME, 3_000);
+    await page.focus(BOT_NAME);
+    await page.type("Half-typed bot");
+    await page.press("b", ["Control"]);
+    await page.press("k", ["Control"]);
+    await page.press("k", ["Control"]);
+    await Bun.sleep(400);
+    const keptForm = await page.eval(`document.querySelector(${js(BOT_NAME)})?.value ?? null`);
+    check(
+      "Ctrl+B and Ctrl+K over a Create Bot dialog opened from the drawer keep the drawer and the form",
+      (await drawerState(page)).open && keptForm === "Half-typed bot",
+      keptForm,
+    );
+    await page.press("Escape");
+    await waitFor(page, `!document.querySelector(${js(BOT_NAME)})`);
+    await Bun.sleep(300);
+    check("Escape in Create Bot closes only the dialog", (await drawerState(page)).open);
+    await page.press("Escape");
+    await page.press("Escape");
+    check(
+      "Escape then closes the restored button's tooltip and the drawer, one layer each",
+      await drawerClosed(page),
+    );
 
     await openDrawer(page);
     await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`));

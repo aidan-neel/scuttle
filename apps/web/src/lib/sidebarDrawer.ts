@@ -7,13 +7,24 @@ export interface SidebarVisibility {
   readonly drawerOpen: boolean;
 }
 
+export const SIDEBAR_DRAWER_ATTRIBUTE = "data-sidebar-drawer";
+
+export const OTHER_OPEN_DIALOG = `[role="dialog"]:not([${SIDEBAR_DRAWER_ATTRIBUTE}])`;
+
+interface SidebarToggleContext {
+  readonly isNarrow: boolean;
+  readonly otherDialogOpen: boolean;
+}
+
 export const toggleSidebarVisibility = (
   visibility: SidebarVisibility,
-  isNarrow: boolean,
-): SidebarVisibility =>
-  isNarrow
-    ? { railOpen: visibility.railOpen, drawerOpen: !visibility.drawerOpen }
-    : { railOpen: !visibility.railOpen, drawerOpen: false };
+  { isNarrow, otherDialogOpen }: SidebarToggleContext,
+): SidebarVisibility => {
+  if (!isNarrow) return { railOpen: !visibility.railOpen, drawerOpen: false };
+  if (otherDialogOpen) return visibility;
+
+  return { railOpen: visibility.railOpen, drawerOpen: !visibility.drawerOpen };
+};
 
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

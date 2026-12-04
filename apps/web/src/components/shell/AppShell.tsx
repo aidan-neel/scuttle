@@ -29,6 +29,7 @@ import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import {
   NARROW_VIEWPORT_QUERY,
+  OTHER_OPEN_DIALOG,
   toggleSidebarVisibility,
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
@@ -143,8 +144,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     writeSidebarWidth(SIDEBAR.initial);
   };
 
-  const toggleSidebar = () => {
-    const next = toggleSidebarVisibility({ railOpen: open, drawerOpen }, isNarrow);
+  const toggleSidebar = (otherDialogOpen: boolean) => {
+    const next = toggleSidebarVisibility(
+      { railOpen: open, drawerOpen },
+      { isNarrow, otherDialogOpen },
+    );
     setDrawerOpen(next.drawerOpen);
     if (next.railOpen !== open) toggle(next.railOpen);
   };
@@ -173,6 +177,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const otherDialogOpen = document.querySelector(OTHER_OPEN_DIALOG) !== null;
       const action = resolveGlobalShortcut(event, {
         isMac: IS_MAC,
         isDesktop: desktopChrome.isDesktop,
@@ -190,11 +195,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       event.preventDefault();
       switch (action.kind) {
         case "toggle-search":
-          setDrawerOpen(false);
+          if (!otherDialogOpen) setDrawerOpen(false);
           setSearchOpen((prev) => !prev);
           break;
         case "toggle-sidebar":
-          toggleSidebar();
+          toggleSidebar(otherDialogOpen);
           break;
         case "new-thread":
           newThread();
