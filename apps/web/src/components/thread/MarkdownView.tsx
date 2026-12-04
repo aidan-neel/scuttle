@@ -2,6 +2,7 @@ import { Check as CheckIcon } from "@mynaui/icons-react";
 import type { Token, Tokens } from "marked";
 import { useReducedMotion } from "motion/react";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
@@ -171,6 +172,7 @@ const renderInline = (
             href={link.href}
             target="_blank"
             rel="noreferrer"
+            onClick={openExternalLinkClick}
             className="text-input underline decoration-input/40 underline-offset-2 transition-colors hover:decoration-input"
           >
             {renderInline(link.tokens, key, false)}
