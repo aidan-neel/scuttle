@@ -2,7 +2,7 @@ import { Drawer } from "@base-ui/react/drawer";
 import { PanelLeftSolid as PanelLeftSolidIcon } from "@mynaui/icons-react";
 import { useRouter } from "@tanstack/react-router";
 import { useReducedMotion } from "motion/react";
-import { type ReactNode, type RefObject, useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils.ts";
 interface SidebarDrawerProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  readonly container: RefObject<HTMLElement | null>;
+  readonly container: HTMLElement;
   readonly children: ReactNode;
 }
 

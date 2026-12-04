@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import { act, useLayoutEffect, useRef, useState } from "react";
+import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 type ClientModule = typeof import("react-dom/client");
@@ -49,20 +49,22 @@ const DRAWER = '[role="dialog"][aria-label="Sidebar"]';
 
 function Shell() {
   const [open, setOpen] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const { Link } = routerModule;
   const { NarrowSidebarButton, SidebarDrawer } = drawer;
   return (
-    <div ref={container}>
+    <div ref={setContainer} data-shell="">
       <NarrowSidebarButton open={open} onToggle={() => setOpen(!open)} />
-      <SidebarDrawer open={open} onOpenChange={setOpen} container={container}>
-        <Link to="/threads/$threadId" params={{ threadId: "b" }}>
-          Thread B
-        </Link>
-        <button type="button" onClick={() => setOpen(false)}>
-          Collapse sidebar
-        </button>
-      </SidebarDrawer>
+      {container !== null && (
+        <SidebarDrawer open={open} onOpenChange={setOpen} container={container}>
+          <Link to="/threads/$threadId" params={{ threadId: "b" }}>
+            Thread B
+          </Link>
+          <button type="button" onClick={() => setOpen(false)}>
+            Collapse sidebar
+          </button>
+        </SidebarDrawer>
+      )}
     </div>
   );
 }
@@ -112,6 +114,7 @@ describe("narrow sidebar drawer", () => {
   test("starts closed and opens from the header toggle with its state announced", async () => {
     await renderShell();
     expect(document.querySelector(DRAWER)).toBeNull();
+    expect(document.querySelector("[data-shell] [data-sidebar-drawer][hidden]")).not.toBeNull();
     expect(toggleButton().getAttribute("aria-expanded")).toBe("false");
     expect(toggleButton().getAttribute("aria-label")).toBe("Open sidebar");
 

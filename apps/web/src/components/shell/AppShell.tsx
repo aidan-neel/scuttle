@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   if (!isNarrow && drawerOpen) setDrawerOpen(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const shellRef = useRef<HTMLDivElement>(null);
+  const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null);
   const { insets } = desktopChrome.windowState;
   const chromeStyle = {
     ...desktopChromeVars(desktopChrome),
@@ -240,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onExpand={() => toggle(true)}
                 >
                   <div
-                    ref={shellRef}
+                    ref={setShellElement}
                     style={chromeStyle}
                     className="relative flex h-dvh bg-chrome text-fg"
                   >
@@ -252,19 +252,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                       />
                     )}
                     {isNarrow ? (
-                      <SidebarDrawer
-                        open={drawerOpen}
-                        onOpenChange={setDrawerOpen}
-                        container={shellRef}
-                      >
-                        <Sidebar
-                          {...sidebarProps}
-                          open
-                          contentWidth={drawerWidth}
-                          collapseProgress={drawerProgress}
-                          onCollapse={() => setDrawerOpen(false)}
-                        />
-                      </SidebarDrawer>
+                      shellElement !== null && (
+                        <SidebarDrawer
+                          open={drawerOpen}
+                          onOpenChange={setDrawerOpen}
+                          container={shellElement}
+                        >
+                          <Sidebar
+                            {...sidebarProps}
+                            open
+                            contentWidth={drawerWidth}
+                            collapseProgress={drawerProgress}
+                            onCollapse={() => setDrawerOpen(false)}
+                          />
+                        </SidebarDrawer>
+                      )
                     ) : (
                       <motion.aside
                         style={{ width: frameWidth }}

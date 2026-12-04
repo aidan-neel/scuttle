@@ -101,8 +101,8 @@ const narrowSidebarDrawer: Scenario = {
       `render mode: ${String(await page.eval("document.documentElement.dataset.render ?? 'gpu'"))}`,
     );
     check(
-      "The closed drawer keeps the sidebar mounted but hidden, so it still tracks threads",
-      (await page.exists('[data-sidebar-drawer][hidden] nav[aria-label="Workspace"]')) &&
+      "The closed drawer stays mounted inside the shell, hidden, so it keeps its insets and tracks threads",
+      (await page.exists('.h-dvh [data-sidebar-drawer][hidden] nav[aria-label="Workspace"]')) &&
         !(await page.exists('[role="dialog"]')),
     );
     await page.click(COMPOSER);
