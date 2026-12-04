@@ -102,7 +102,10 @@ const openDrawer = async () => {
 
 const isClosed = async () => {
   await settle();
-  return document.querySelector(DRAWER) === null;
+  return (
+    document.querySelector(DRAWER) === null &&
+    document.querySelector("[data-sidebar-drawer][hidden]") !== null
+  );
 };
 
 describe("narrow sidebar drawer", () => {

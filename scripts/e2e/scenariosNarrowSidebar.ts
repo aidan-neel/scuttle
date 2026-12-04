@@ -7,6 +7,8 @@ const DRAWER = '[role="dialog"][aria-label="Sidebar"]';
 
 const OPEN_TOGGLE = 'button[aria-label="Open sidebar"]';
 
+const TITLE_INPUT = 'input[aria-label="Thread title"]';
+
 const BOT_NAME = 'input[aria-label="Bot name"]';
 
 const SEARCH = 'input[placeholder^="Search threads"]';
@@ -45,7 +47,11 @@ const waitFor = (page: Page, condition: string) =>
     .then(() => true)
     .catch(() => false);
 
-const drawerClosed = (page: Page) => waitFor(page, `!document.querySelector(${js(DRAWER)})`);
+const drawerClosed = (page: Page) =>
+  waitFor(
+    page,
+    `!document.querySelector(${js(DRAWER)}) && !!document.querySelector("[data-sidebar-drawer][hidden]")`,
+  );
 
 const openDrawer = async (page: Page) => {
   await page.click(OPEN_TOGGLE);
@@ -91,6 +97,9 @@ const narrowSidebarDrawer: Scenario = {
       loaded,
     );
     await ctx.shot("narrow-closed");
+    ctx.note(
+      `render mode: ${String(await page.eval("document.documentElement.dataset.render ?? 'gpu'"))}`,
+    );
     check(
       "The closed drawer keeps the sidebar mounted but hidden, so it still tracks threads",
       (await page.exists('[data-sidebar-drawer][hidden] nav[aria-label="Workspace"]')) &&
@@ -167,6 +176,36 @@ const narrowSidebarDrawer: Scenario = {
     check(
       "Escape in a row menu closes only the menu",
       (await drawerState(page)).open && (await page.count('[role="menuitem"]')) === 0,
+    );
+    await page.press("Escape");
+    await drawerClosed(page);
+
+    await openDrawer(page);
+    await page.click(inDrawer(`li[data-thread-id=${js(second)}] button`), "right");
+    await page.waitFor(`!!document.querySelector('[role="menuitem"]')`, 3_000);
+    const rename = await page.pick('[role="menuitem"]', { text: "Rename thread", exact: true });
+    if (rename !== null) await page.click(rename);
+    await page.waitForSelector(inDrawer(TITLE_INPUT), 3_000);
+    await Bun.sleep(300);
+    const field = await page.rect(inDrawer(TITLE_INPUT));
+    const popupBefore = await page.rect(DRAWER);
+    if (field !== null) {
+      const y = field.y + field.height / 2;
+      await page.drag({ x: field.x + field.width - 4, y }, { x: field.x + 4, y });
+    }
+    await Bun.sleep(300);
+    check(
+      "Drag-selecting in the drawer's rename field neither moves nor dismisses the drawer",
+      (await drawerState(page)).open &&
+        (await page.exists(inDrawer(TITLE_INPUT))) &&
+        JSON.stringify(await page.rect(DRAWER)) === JSON.stringify(popupBefore),
+      { popupBefore, popupAfter: await page.rect(DRAWER) },
+    );
+    await page.press("Escape");
+    await Bun.sleep(300);
+    check(
+      "Escape in the rename field cancels the rename and keeps the drawer open",
+      (await drawerState(page)).open && !(await page.exists(inDrawer(TITLE_INPUT))),
     );
     await page.press("Escape");
     await drawerClosed(page);
