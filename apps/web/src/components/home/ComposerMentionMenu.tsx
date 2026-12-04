@@ -1,14 +1,14 @@
 import { Chat as ChatIcon, Folder as FolderIcon, Users as UsersIcon } from "@mynaui/icons-react";
 import type { Agent, DirectoryEntry, Thread } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
-import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { FileBadgeMark } from "./ComposerEmbedNode.tsx";
 import type { PaletteContent, PaletteItem } from "./ComposerPalette.tsx";
 import { type ComposerEmbed, createContextEmbed } from "./composerEmbeds.ts";
+import { resolveFileSearch, useFolderListings } from "./useFolderListings.ts";
 
 export type MentionView =
   | { readonly kind: "root" }
@@ -25,15 +25,6 @@ interface MentionContentOptions {
   readonly embed: (embed: ComposerEmbed) => void;
 }
 
-type FolderListing =
-  | { readonly kind: "loading"; readonly dir: string }
-  | {
-      readonly kind: "loaded";
-      readonly dir: string;
-      readonly entries: ReadonlyArray<DirectoryEntry>;
-    }
-  | { readonly kind: "failed"; readonly dir: string; readonly message: string };
-
 const RECENT_LIMIT = 3;
 const SEARCH_LIMIT = 6;
 
@@ -41,6 +32,14 @@ const matches = (text: string, query: string) => text.toLowerCase().includes(que
 
 const relativePath = (root: string, path: string) =>
   path.startsWith(root) ? path.slice(root.length).replace(/^[/\\]+/, "") : path;
+
+const byPrefixFirst = (entries: ReadonlyArray<DirectoryEntry>, name: string) => {
+  const lower = name.toLowerCase();
+  const matching = entries.filter((entry) => matches(entry.name, name));
+  const prefixed = matching.filter((entry) => entry.name.toLowerCase().startsWith(lower));
+
+  return [...prefixed, ...matching.filter((entry) => !prefixed.includes(entry))];
+};
 
 export function useMentionContent({
   view,
@@ -53,27 +52,16 @@ export function useMentionContent({
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const currentThreadId = useWorkspaceSelector((s) => s.activeThreadId);
-  const { listDirectory } = useWorkspaceActions();
-  const filesDir = enabled && view.kind === "files" ? view.dir : null;
-  const [listing, setListing] = useState<FolderListing | null>(null);
+  const rootQuery = view.kind === "root" ? query : "";
+  const listings = useFolderListings(enabled, (current) => {
+    if (view.kind === "files") return view.dir;
+    const search = resolveFileSearch(filesRoot, rootQuery, current);
 
-  useEffect(() => {
-    if (filesDir === null) return;
-    let active = true;
-    setListing({ kind: "loading", dir: filesDir });
-    listDirectory(filesDir, { includeFiles: true })
-      .then((result) => {
-        if (active) setListing({ kind: "loaded", dir: filesDir, entries: result.entries });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        const message = error instanceof Error ? error.message : "Could not list files.";
-        setListing({ kind: "failed", dir: filesDir, message });
-      });
-    return () => {
-      active = false;
-    };
-  }, [filesDir]);
+    return search.kind === "pending" ? search.dir : null;
+  });
+  const fileSearch = enabled
+    ? resolveFileSearch(filesRoot, rootQuery, listings)
+    : ({ kind: "off" } as const);
 
   const plainThreads = threads.filter(
     (thread) => thread.id !== currentThreadId && !isAgentThread(agents, thread.id),
@@ -144,6 +132,15 @@ export function useMentionContent({
 
   const back = () => drill({ kind: "root" });
 
+  const folderEmbedItem = (path: string, relativeDir: string): PaletteItem => ({
+    id: `folder-use:${path}`,
+    label: `${relativeDir}/`,
+    icon: FolderIcon,
+    hint: "folder",
+    onSelect: () =>
+      embed(createContextEmbed({ target: "folder", ref: path, label: `${relativeDir}/` })),
+  });
+
   const folderItem = (entry: DirectoryEntry): PaletteItem => ({
     id: `folder:${entry.path}`,
     label: entry.name,
@@ -183,24 +180,37 @@ export function useMentionContent({
           emptyText: "Nothing to mention yet",
         };
       }
+      const botMatches = agents
+        .filter((agent) => matches(agent.name, query))
+        .slice(0, SEARCH_LIMIT)
+        .map(agentItem);
+      const threadMatches = plainThreads
+        .filter((thread) => matches(thread.title, query))
+        .slice(0, SEARCH_LIMIT)
+        .map(threadItem);
+      const categoryMatches = categories.filter((item) => matches(item.label, query));
+      const fileMatches =
+        filesRoot === undefined || fileSearch.kind !== "ready"
+          ? []
+          : byPrefixFirst(fileSearch.entries, fileSearch.name)
+              .slice(0, SEARCH_LIMIT)
+              .map((entry) => {
+                const path = relativePath(filesRoot, entry.path);
+                return entry.kind === "file"
+                  ? { ...fileItem(filesRoot, entry), label: path }
+                  : folderEmbedItem(entry.path, path);
+              });
+      const nothingElse =
+        botMatches.length === 0 && threadMatches.length === 0 && categoryMatches.length === 0;
+
       return {
         label: "Mention",
+        loading: fileSearch.kind === "pending" && nothingElse,
         sections: [
-          {
-            label: "Bots",
-            items: agents
-              .filter((agent) => matches(agent.name, query))
-              .slice(0, SEARCH_LIMIT)
-              .map(agentItem),
-          },
-          {
-            label: "Threads",
-            items: plainThreads
-              .filter((thread) => matches(thread.title, query))
-              .slice(0, SEARCH_LIMIT)
-              .map(threadItem),
-          },
-          { items: categories.filter((item) => matches(item.label, query)) },
+          { label: "Bots", items: botMatches },
+          { label: "Threads", items: threadMatches },
+          { label: "Files", items: fileMatches },
+          { items: categoryMatches },
         ],
         emptyText: "No matches",
       };
@@ -228,29 +238,14 @@ export function useMentionContent({
     case "files": {
       const root = filesRoot ?? view.dir;
       const relativeDir = relativePath(root, view.dir);
-      const current = listing?.dir === view.dir ? listing : null;
+      const current = listings[view.dir];
       const separator = Math.max(view.dir.lastIndexOf("/"), view.dir.lastIndexOf("\\"));
       const parent = view.dir.slice(0, Math.max(separator, root.length));
       const useFolder: ReadonlyArray<PaletteItem> =
         relativeDir.length === 0 || query.length > 0
           ? []
-          : [
-              {
-                id: `folder-use:${view.dir}`,
-                label: `Use ${relativeDir}/`,
-                icon: FolderIcon,
-                hint: "folder",
-                onSelect: () =>
-                  embed(
-                    createContextEmbed({
-                      target: "folder",
-                      ref: view.dir,
-                      label: `${relativeDir}/`,
-                    }),
-                  ),
-              },
-            ];
-      const isLoading = current === null || current.kind === "loading";
+          : [{ ...folderEmbedItem(view.dir, relativeDir), label: `Use ${relativeDir}/` }];
+      const isLoading = current === undefined || current.kind === "loading";
       const entries = current?.kind === "loaded" ? current.entries : [];
       return {
         label: "Files",
