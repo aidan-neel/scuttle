@@ -279,6 +279,7 @@
     --desktop-controls-inset: 0px;
     --desktop-controls-top-inset: 0px;
     --desktop-mac-top-inset: 0px;
+    --desktop-mac-left-inset: 0px;
   }
 
   html {
