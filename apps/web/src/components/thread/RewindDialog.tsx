@@ -169,7 +169,7 @@ export function useRewindFlow({
       restoreFiles,
     });
     const images = result.restoredAttachments.filter(isImageAttachment);
-    if (images.length > 0) await resolveAttachmentBaseUrl();
+    if (images.length > 0) await resolveAttachmentBaseUrl().catch(() => undefined);
     setTargetTurnId(null);
     composerRef.current?.setDraft(result.restoredPrompt, images);
   };
