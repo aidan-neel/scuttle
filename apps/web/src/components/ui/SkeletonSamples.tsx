@@ -152,16 +152,16 @@ export function SidebarAgentListSkeleton({ count = 2 }: { readonly count?: numbe
 }
 
 const SAMPLE_THREAD_ROWS = [
-  { title: "Optimistic skeleton loading across views", project: "scuttle", age: "3m" },
-  { title: "Fix streaming turn scroll anchoring", project: "scuttle", age: "24m" },
-  { title: "Add model tier overrides per project", project: "desktop-shell", age: "2h" },
-  { title: "Polish keyboard shortcuts in search", project: "scuttle", age: "5h" },
-  { title: "Refactor git status polling interval", project: "scuttle", age: "1d" },
-  { title: "Update desktop window inset handling", project: "desktop-shell", age: "2d" },
-  { title: "Improve voice dictation audio resampling", project: "scuttle", age: "3d" },
-  { title: "Add token usage chart tooltips", project: "scuttle", age: "4d" },
-  { title: "Clean up stale MCP server subscriptions", project: "scuttle", age: "5d" },
-  { title: "Verify markdown code block highlighting", project: "scuttle", age: "6d" },
+  { title: "Optimistic skeleton loading across views", age: "3m" },
+  { title: "Fix streaming turn scroll anchoring", age: "24m" },
+  { title: "Add model tier overrides per project", age: "2h" },
+  { title: "Polish keyboard shortcuts in search", age: "5h" },
+  { title: "Refactor git status polling interval", age: "1d" },
+  { title: "Update desktop window inset handling", age: "2d" },
+  { title: "Improve voice dictation audio resampling", age: "3d" },
+  { title: "Add token usage chart tooltips", age: "4d" },
+  { title: "Clean up stale MCP server subscriptions", age: "5d" },
+  { title: "Verify markdown code block highlighting", age: "6d" },
 ] as const;
 
 export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: number }) {
@@ -172,24 +172,14 @@ export function SidebarThreadListSkeleton({ count = 4 }: { readonly count?: numb
       <SkulletSampleMarker />
       <ul aria-hidden className="mt-0.5 flex flex-col gap-px">
         {rows.map((item, index) => (
-          <li
-            key={index}
-            className="flex h-14 flex-col justify-center gap-[0.3125rem] rounded-row px-2"
-          >
-            <span className="flex h-5 items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-body text-fg-secondary">
-                {item.title}
-              </span>
-              <span className="shrink-0 text-meta text-fg-muted tabular-nums">{item.age}</span>
+          <li key={index} className="flex h-9 items-center gap-2 rounded-row px-2">
+            <span className="grid size-5 shrink-0 place-items-center">
+              <span skullet-block="" className="size-4 rounded-full" />
             </span>
-            <span className="flex h-4 items-center gap-1.5">
-              <span skullet-block="" className="size-4 shrink-0 rounded-[0.25rem]" />
-              <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
-                {item.project}
-              </span>
-              <span skullet-block="" className="size-3 shrink-0 rounded-[3px]" />
-              <span skullet-block="" className="size-3.5 shrink-0 rounded-[3px]" />
+            <span className="min-w-0 flex-1 truncate text-body text-fg-secondary">
+              {item.title}
             </span>
+            <span className="shrink-0 text-meta text-fg-muted tabular-nums">{item.age}</span>
           </li>
         ))}
       </ul>
