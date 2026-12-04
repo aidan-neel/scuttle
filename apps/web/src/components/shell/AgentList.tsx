@@ -7,7 +7,7 @@ import {
 import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
@@ -24,6 +24,7 @@ import {
 } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
   const [profileMounted, setProfileMounted] = useState(false);
+  const profileFocus = useOpenerReturnFocus();
+  const menuRowRef = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<Agent | null>(null);
   const [workersAgent, setWorkersAgent] = useState<Agent | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
@@ -116,8 +119,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     void loadAgentDetail(agent.id).catch(() => undefined);
   };
 
-  const openProfile = (agent: Agent) => {
+  const openProfile = (agent: Agent, opener: HTMLElement | null) => {
     prefetchAgent(agent);
+    profileFocus.rememberOpener(opener);
     setProfileMounted(true);
     setProfileAgent(agent);
   };
@@ -202,6 +206,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           type="button"
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => openAgent(agent)}
+                          onContextMenu={(event) => {
+                            menuRowRef.current = event.currentTarget;
+                          }}
                           onMouseEnter={() => prefetchAgent(agent)}
                           onFocus={() => prefetchAgent(agent)}
                           className={cn(
@@ -258,8 +265,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                     </ContextMenu.Trigger>
                     <AgentContextMenuContent
                       agent={agent}
+                      opener={() => menuRowRef.current}
                       handlers={{
-                        onOpenProfile: () => openProfile(agent),
+                        onOpenProfile: (opener) => openProfile(agent, opener),
                         onRequestRemove: () => setRemoving(agent),
                         onOpenWorkers: () => {
                           setWorkersAgent(agent);
@@ -290,6 +298,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           onRequestRemove={
             liveProfileAgent === null ? undefined : () => setRemoving(liveProfileAgent)
           }
+          returnFocus={profileFocus.returnFocus}
         />
       )}
 

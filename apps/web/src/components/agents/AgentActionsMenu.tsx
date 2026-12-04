@@ -31,7 +31,7 @@ import { summarizeAgentCost } from "./agentCost.ts";
 import { useAgentWorkers } from "./agentWorkers.ts";
 
 interface AgentMenuHandlers {
-  readonly onOpenProfile: () => void;
+  readonly onOpenProfile: (opener: HTMLElement | null) => void;
   readonly onRequestRemove: () => void;
   readonly onOpenWorkers: () => void;
   readonly isFiltered?: boolean;
@@ -53,6 +53,7 @@ type ActionEntry =
 function useAgentMenuEntries(
   agent: Agent,
   handlers: AgentMenuHandlers,
+  opener: () => HTMLElement | null,
 ): ReadonlyArray<ActionEntry> {
   const { updateAgent } = useWorkspaceActions();
   const workerCount = useAgentWorkers(agent).length;
@@ -69,7 +70,7 @@ function useAgentMenuEntries(
       id: "profile",
       label: "Profile",
       icon: UserCircleIcon,
-      onSelect: handlers.onOpenProfile,
+      onSelect: () => handlers.onOpenProfile(opener()),
     },
     {
       kind: "item",
@@ -130,11 +131,14 @@ function EntryContent({ entry }: { readonly entry: Extract<ActionEntry, { kind: 
 export function AgentContextMenuContent({
   agent,
   handlers,
+  opener,
 }: {
   readonly agent: Agent;
   readonly handlers: AgentMenuHandlers;
+  /** The row the menu opened on, which takes focus back from a dialog its items open. */
+  readonly opener: () => HTMLElement | null;
 }) {
-  const entries = useAgentMenuEntries(agent, handlers);
+  const entries = useAgentMenuEntries(agent, handlers, opener);
 
   return (
     <ContextMenuPopup label={`${agent.name} actions`}>
@@ -176,7 +180,7 @@ export function AgentHeaderMenu({
     threads,
     providers,
   });
-  const entries = useAgentMenuEntries(agent, handlers);
+  const entries = useAgentMenuEntries(agent, handlers, () => triggerRef.current);
 
   return (
     <>

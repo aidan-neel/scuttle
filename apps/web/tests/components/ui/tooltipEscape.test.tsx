@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bu
 import { act, type ReactNode, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { GalleryImage } from "../../../src/components/thread/markdownImages.ts";
+import type { OpenerReturnFocus } from "../../../src/lib/openerReturnFocus.ts";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -17,6 +18,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
 );
 const TOOLTIP = "[data-tooltip-popup]";
 const noop = () => undefined;
+const NO_OPENER: OpenerReturnFocus = { popupRef: { current: null }, finalFocus: () => true };
 
 let isoLayoutEffect: Record<string, unknown>;
 let client: ClientModule;
@@ -132,6 +134,7 @@ describe("Escape with a tooltipped control in a dialog", () => {
         index={0}
         onIndexChange={noop}
         onClose={onClose}
+        returnFocus={NO_OPENER}
       />,
     );
 
