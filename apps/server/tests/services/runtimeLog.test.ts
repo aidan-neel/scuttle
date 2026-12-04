@@ -1,4 +1,4 @@
-import { expect, it, spyOn } from "bun:test";
+import { afterEach, expect, it, setSystemTime, spyOn } from "bun:test";
 import { logRuntimeEvent } from "../../src/services/runtimeLog.ts";
 
 const finished = {
@@ -10,14 +10,19 @@ const finished = {
   durationMs: 37,
 } satisfies Parameters<typeof logRuntimeEvent>[0];
 
-it("writes one info line with the event and its metadata", () => {
+afterEach(() => {
+  setSystemTime();
+});
+
+it("writes one info line with an ISO timestamp, the event, and its metadata", () => {
   using info = spyOn(console, "info").mockImplementation(() => undefined);
+  setSystemTime(new Date("2026-12-04T08:00:14.123Z"));
 
   logRuntimeEvent(finished);
 
   expect(info.mock.calls).toEqual([
     [
-      `[scuttle] event=turn.finished threadId=${finished.threadId} turnId=${finished.turnId} status=failed reason=turn_error durationMs=37`,
+      `2026-12-04T08:00:14.123Z [scuttle] event=turn.finished threadId=${finished.threadId} turnId=${finished.turnId} status=failed reason=turn_error durationMs=37`,
     ],
   ]);
 });

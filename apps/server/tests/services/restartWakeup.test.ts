@@ -11,6 +11,7 @@ import { type ScuttleServerHandle, startScuttleServer } from "../../src/server.t
 import { MAX_RESTART_RESUMES } from "../../src/services/agent/agentMaintenanceStore.ts";
 import { RESUME_PROMPT } from "../../src/services/agent/agentWorkerResume.ts";
 import { until } from "../support/crewHarness.ts";
+import { runtimeLogLines } from "../support/runtimeLogLines.ts";
 
 const QUIET_MS = 500;
 
@@ -154,10 +155,11 @@ describe("restarting the server while delegated workers run", () => {
     expect(host.prompts.filter((prompt) => prompt.includes(RESUME_PROMPT))).toHaveLength(2);
     expect(statusOf(parser.id)).toBe("completed");
     expect(statusOf(lexer.id)).toBe("completed");
+    const lines = runtimeLogLines(info.mock.calls);
     for (const worker of [parser, lexer]) {
-      expect(info.mock.calls).toContainEqual([
+      expect(lines).toContain(
         `[scuttle] event=worker.resumed threadId=${worker.childThreadId} delegationId=${worker.id}`,
-      ]);
+      );
     }
     const prompt = host.prompts.at(-1) ?? "";
     expect(prompt).toContain("Newly settled delegations:");
