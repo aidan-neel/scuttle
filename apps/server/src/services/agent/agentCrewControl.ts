@@ -11,6 +11,7 @@ import type { CrewLimits } from "../../serverLimits.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
+import { logRuntimeEvent } from "../runtimeLog.ts";
 import { type ApprovalRow, rowToApproval } from "../turnQueries.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
@@ -140,6 +141,16 @@ export const makeCrewControl = (deps: {
     const stopped: AgentDelegation[] = [];
     for (const worker of listActiveDescendants(db, threadId))
       stopped.push(yield* endOne(worker, { status: "canceled", reason: STOP_ALL_REASON }));
+    const delegationIds = stopped
+      .filter((worker) => worker.status === "canceled")
+      .map((worker) => worker.id);
+    logRuntimeEvent({
+      event: "workers.stopped",
+      threadId,
+      stoppedCount: delegationIds.length,
+      delegationIds,
+    });
+
     if (stopped.length > 0) deps.noteStoppedWorkers(threadId, stopAllNote(stopped));
     return stopped;
   });
