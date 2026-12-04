@@ -18,8 +18,8 @@ import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import { expandHome } from "../providers/catalog.ts";
-import { listProjectIssueAttachmentIds } from "./attachmentReferences.ts";
-import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
+import { listProjectIssueAttachmentIds, listThreadAttachmentIds } from "./attachmentReferences.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 
@@ -192,7 +192,14 @@ const make = Effect.gen(function* () {
 
   const remove = Effect.fn("ProjectService.remove")(function* (id: ProjectId) {
     const existing = yield* get(id);
-    const issueImageIds = listProjectIssueAttachmentIds(db, existing.id);
+    const threadIds = db
+      .query<{ readonly id: string }, [string]>("SELECT id FROM threads WHERE project_id = ?")
+      .all(existing.id)
+      .map((row) => row.id);
+    const imageIds = [
+      ...listProjectIssueAttachmentIds(db, existing.id),
+      ...listThreadAttachmentIds(db, threadIds),
+    ];
     db.transaction(() => {
       db.prepare(
         "DELETE FROM model_tier_configs WHERE scope_kind = 'project' AND target_id = ?",
@@ -201,7 +208,7 @@ const make = Effect.gen(function* () {
       db.prepare("DELETE FROM projects WHERE id = ?").run(existing.id);
     })();
     yield* eventBus.publish({ kind: "project.deleted", projectId: existing.id });
-    yield* Effect.promise(() => deleteUnreferencedAttachments(db, issueImageIds));
+    yield* pruneAttachments(db, imageIds);
   });
 
   const listBranches = Effect.fn("ProjectService.listBranches")(function* (id: ProjectId) {
