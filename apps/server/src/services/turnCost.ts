@@ -200,7 +200,9 @@ export const recordHarnessResult = (
       [string]
     >("SELECT cost_session_id, cost_session_usd, cost_session_models FROM threads WHERE id = ?")
     .get(threadId);
-  const resumed = baseline?.cost_session_id === result.providerSessionId;
+  const sameSession = baseline?.cost_session_id === result.providerSessionId;
+  const counterReset = sameSession && result.sessionCostUsd < (baseline?.cost_session_usd ?? 0);
+  const resumed = sameSession && !counterReset;
   const priorUsd = resumed ? (baseline?.cost_session_usd ?? 0) : 0;
   const priorModels = resumed
     ? Option.getOrUndefined(decodeModelCosts(baseline?.cost_session_models))
@@ -223,37 +225,22 @@ export const recordHarnessResult = (
   return roundUsd(Math.max(0, result.sessionCostUsd - priorUsd));
 };
 
-// Moving the session baseline past the estimate keeps a later cumulative report from billing it again.
-export const recordEstimatedCost = (
-  db: Database,
-  threadId: string,
-  estimate: {
-    readonly model: string;
-    readonly usage: TurnUsage | undefined;
-    readonly providerSessionId: string | undefined;
-  },
+// Claude's resumed session total leaves out a killed process's spend, so estimates never move the session baseline.
+export const estimateTurnCost = (
+  model: string,
+  usage: TurnUsage | undefined,
 ): number | undefined => {
-  if (estimate.usage === undefined) return undefined;
-  const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens } = estimate.usage;
+  if (usage === undefined) return undefined;
+  const { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens } = usage;
   const costUsd = roundUsd(
-    estimateCostUsd(estimate.model, {
+    estimateCostUsd(model, {
       inputTokens,
       outputTokens,
       cacheReadTokens: cacheReadTokens ?? 0,
       cacheWriteTokens: cacheCreationTokens ?? 0,
     }),
   );
-  if (costUsd <= 0) return undefined;
-  if (estimate.providerSessionId !== undefined) {
-    db.query(
-      `UPDATE threads SET
-         cost_session_usd = CASE WHEN cost_session_id IS ?1 THEN COALESCE(cost_session_usd, 0) + ?2 ELSE ?2 END,
-         cost_session_models = CASE WHEN cost_session_id IS ?1 THEN cost_session_models ELSE '[]' END,
-         cost_session_id = ?1
-       WHERE id = ?3`,
-    ).run(estimate.providerSessionId, costUsd, threadId);
-  }
-  return costUsd;
+  return costUsd > 0 ? costUsd : undefined;
 };
 
 export const recordTurnPerformance = (
@@ -293,12 +280,11 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
         readonly cost_detail_json: string | null;
         readonly model_selection_json: string;
         readonly provider_id: string;
-        readonly provider_session_id: string | null;
       },
       []
     >(
       `SELECT t.id, t.thread_id, t.cost_usd, t.completed_at, t.duration_ms, t.assistant_message, t.usage_json,
-              t.cost_detail_json, t.model_selection_json, th.provider_id, th.provider_session_id
+              t.cost_detail_json, t.model_selection_json, th.provider_id
        FROM turns t JOIN threads th ON th.id = t.thread_id
        WHERE t.status = 'running'`,
     )
@@ -312,14 +298,7 @@ export const recordRecoveredTurnCosts = (db: Database, now: string): void => {
       decodeStoredDetail(turn.cost_detail_json),
     )?.turnTotals;
     const usage = interruptedTurnUsage(savedTotals ?? lastUsage, turn.assistant_message.length);
-    const costUsd =
-      turn.cost_usd === 0
-        ? recordEstimatedCost(db, turn.thread_id, {
-            model: selection.model,
-            usage,
-            providerSessionId: turn.provider_session_id ?? undefined,
-          })
-        : undefined;
+    const costUsd = turn.cost_usd === 0 ? estimateTurnCost(selection.model, usage) : undefined;
 
     const finalizedCost = costUsd ?? turn.cost_usd;
     db.query("UPDATE turns SET cost_usd = ?, usage_json = ? WHERE id = ?").run(

@@ -6,11 +6,15 @@ import {
 } from "./legacyDelegationMigration.ts";
 import { MEMORY_FTS_SQL } from "./agentMemorySchemas.ts";
 import { ensurePerformanceSchema } from "./performanceSchema.ts";
-import { ensureDelegationColumns, ensurePlatformSchemas } from "./platformSchemas.ts";
+import {
+  ensureDelegationColumns,
+  ensurePlatformSchemas,
+  repairCostSessionBaselines,
+} from "./platformSchemas.ts";
 import { ensureThreadFeatureSchemas } from "./threadSchemas.ts";
 
 // Bump CURRENT_SCHEMA_VERSION and add a versioned migration step for future schema changes.
-const CURRENT_SCHEMA_VERSION = 4;
+const CURRENT_SCHEMA_VERSION = 5;
 
 const SCHEMA_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS scuttle_meta (
@@ -365,6 +369,7 @@ export const applyScuttleMigrations = (db: Database): void => {
       ensurePerformanceSchema(db);
       ensurePlatformSchemas(db);
       ensureDelegationColumns(db);
+      if (version < 5) repairCostSessionBaselines(db);
       db.run(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION};`);
     })();
     return;
