@@ -8,6 +8,7 @@ import {
   Pin as PinIcon,
   MapPinOff as MapPinOffIcon,
   UserCircle as UserCircleIcon,
+  Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
@@ -27,10 +28,12 @@ import {
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentCostPopover } from "./AgentCostPopover.tsx";
 import { summarizeAgentCost } from "./agentCost.ts";
+import { useAgentWorkers } from "./agentWorkers.ts";
 
 interface AgentMenuHandlers {
   readonly onOpenProfile: () => void;
   readonly onRequestRemove: () => void;
+  readonly onOpenWorkers: () => void;
   readonly isFiltered?: boolean;
   readonly onToggleFilter?: () => void;
 }
@@ -41,6 +44,7 @@ type ActionEntry =
       readonly id: string;
       readonly label: string;
       readonly icon: UiIcon;
+      readonly detail?: string;
       readonly danger?: boolean;
       readonly onSelect: () => void;
     }
@@ -51,6 +55,7 @@ function useAgentMenuEntries(
   handlers: AgentMenuHandlers,
 ): ReadonlyArray<ActionEntry> {
   const { updateAgent } = useWorkspaceActions();
+  const workerCount = useAgentWorkers(agent).length;
   return [
     {
       kind: "item",
@@ -65,6 +70,14 @@ function useAgentMenuEntries(
       label: "Profile",
       icon: UserCircleIcon,
       onSelect: handlers.onOpenProfile,
+    },
+    {
+      kind: "item",
+      id: "workers",
+      label: "Workers",
+      icon: UsersIcon,
+      detail: String(workerCount),
+      onSelect: handlers.onOpenWorkers,
     },
     ...(handlers.onToggleFilter !== undefined
       ? [
@@ -98,6 +111,22 @@ function useAgentMenuEntries(
   ];
 }
 
+function EntryContent({ entry }: { readonly entry: Extract<ActionEntry, { kind: "item" }> }) {
+  return (
+    <>
+      <Icon icon={entry.icon} className={entry.danger ? "" : "text-fg-muted"} />
+      {entry.detail === undefined ? (
+        entry.label
+      ) : (
+        <>
+          <span className="flex-1">{entry.label}</span>
+          <span className="pl-4 text-fg-muted tabular-nums">{entry.detail}</span>
+        </>
+      )}
+    </>
+  );
+}
+
 export function AgentContextMenuContent({
   agent,
   handlers,
@@ -114,8 +143,7 @@ export function AgentContextMenuContent({
           <ContextMenuSeparator key={entry.id} />
         ) : (
           <ContextMenuItem key={entry.id} danger={entry.danger === true} onClick={entry.onSelect}>
-            <Icon icon={entry.icon} className={entry.danger ? "" : "text-fg-muted"} />
-            {entry.label}
+            <EntryContent entry={entry} />
           </ContextMenuItem>
         ),
       )}
@@ -181,8 +209,7 @@ export function AgentHeaderMenu({
                 onClick={entry.onSelect}
                 className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
               >
-                <Icon icon={entry.icon} className={entry.danger ? "" : "text-fg-muted"} />
-                {entry.label}
+                <EntryContent entry={entry} />
               </Menu.Item>
             ),
           )}
