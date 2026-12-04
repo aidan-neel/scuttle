@@ -1,6 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type { Database } from "bun:sqlite";
-import type { Thread, ThreadAttachment } from "@scuttle/contracts";
+import { THREAD_TITLE_MAX_LENGTH, type Thread, type ThreadAttachment } from "@scuttle/contracts";
 import { ProjectId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import {
   EFFORT_LEVELS,
@@ -226,11 +226,9 @@ export const recoverInterruptedThreads = (db: Database): void => {
   }
 };
 
-export const TITLE_LIMIT = 72;
-
 export const deriveThreadInputTitle = (prompt: string, explicit?: string): string => {
   const candidate = explicit?.trim() || prompt.trim().split(/\r?\n/)[0]?.trim() || "New thread";
-  return candidate.slice(0, TITLE_LIMIT);
+  return candidate.slice(0, THREAD_TITLE_MAX_LENGTH);
 };
 
 export const formatPromptWithAttachments = (
