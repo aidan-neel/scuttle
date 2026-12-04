@@ -11,6 +11,7 @@ import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
@@ -31,12 +32,14 @@ export function ImageGalleryLightbox({
   index,
   onIndexChange,
   onClose,
+  returnFocus,
 }: {
   readonly images: ReadonlyArray<GalleryImage>;
   /** The open image, or null while closed. */
   readonly index: number | null;
   readonly onIndexChange: (index: number) => void;
   readonly onClose: () => void;
+  readonly returnFocus: OpenerReturnFocus;
 }) {
   // Keeps the last image on screen while the dialog animates out.
   const [lastIndex, setLastIndex] = useState(0);
@@ -75,6 +78,8 @@ export function ImageGalleryLightbox({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]"
     >
       {image && (

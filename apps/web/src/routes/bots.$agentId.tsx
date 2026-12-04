@@ -16,6 +16,7 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/bots/$agentId")({
@@ -63,6 +64,12 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const profileFocus = useOpenerReturnFocus();
+
+  const openProfile = (opener: HTMLElement | null) => {
+    profileFocus.rememberOpener(opener);
+    setProfileOpen(true);
+  };
 
   useEffect(() => {
     if (!isAgentId(agentId)) {
@@ -113,7 +120,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   // Only the placeholder goes in a <Skeleton>: see ThreadPage for why.
   const content =
     agent !== undefined && work !== undefined && detail !== undefined ? (
-      <AgentConversation agent={agent} detail={detail} onViewAgent={() => setProfileOpen(true)} />
+      <AgentConversation agent={agent} detail={detail} onViewAgent={openProfile} />
     ) : (
       <Skeleton loading label="Loading bot" className="skullet-fill">
         <ConversationPageSkeleton
@@ -142,7 +149,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
             primaryThread={thread}
             delegations={work?.delegations ?? []}
             handlers={{
-              onOpenProfile: () => setProfileOpen(true),
+              onOpenProfile: openProfile,
               onRequestRemove: () => setConfirmRemove(true),
               onOpenWorkers: () => setWorkersOpen(true),
             }}
@@ -162,6 +169,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         onRequestRemove={() => setConfirmRemove(true)}
+        returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
       <ConfirmDialog

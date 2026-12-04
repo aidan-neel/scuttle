@@ -3,6 +3,7 @@ import type { ThreadAttachment } from "@scuttle/contracts";
 import { useState } from "react";
 import { formatByteSize } from "@/components/home/composerEmbeds.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
 import { uploadedToImage } from "./markdownImages.ts";
@@ -22,14 +23,15 @@ function ImageThumbnail({
 }: {
   readonly attachment: ImageAttachment;
   readonly src: string | undefined;
-  readonly onPreview: () => void;
+  readonly onPreview: (opener: HTMLElement) => void;
 }) {
   const [failed, setFailed] = useState(false);
 
   return (
     <button
       type="button"
-      onClick={onPreview}
+      tabIndex={0}
+      onClick={(event) => onPreview(event.currentTarget)}
       aria-label={`Preview ${attachment.name}`}
       title={
         attachment.sizeBytes !== undefined
@@ -66,6 +68,7 @@ export function ImageAttachmentList({
 }) {
   const srcFor = useAttachmentSrc(attachments.length > 0);
   const [preview, setPreview] = useState<{ readonly index: number | null } | null>(null);
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
 
   return (
     <>
@@ -75,7 +78,10 @@ export function ImageAttachmentList({
             key={attachment.id}
             attachment={attachment}
             src={srcFor(attachment.id)}
-            onPreview={() => setPreview({ index })}
+            onPreview={(opener) => {
+              rememberOpener(opener);
+              setPreview({ index });
+            }}
           />
         ))}
       </div>
@@ -85,6 +91,7 @@ export function ImageAttachmentList({
           index={preview.index}
           onIndexChange={(index) => setPreview({ index })}
           onClose={() => setPreview({ index: null })}
+          returnFocus={returnFocus}
         />
       )}
     </>

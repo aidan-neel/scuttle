@@ -23,6 +23,7 @@ import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIden
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { heightReveal, spring } from "@/lib/motion.ts";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentMemoriesSection } from "./AgentMemoriesSection.tsx";
 
@@ -31,6 +32,7 @@ interface AgentProfileDialogProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onRequestRemove?: (() => void) | undefined;
+  readonly returnFocus: OpenerReturnFocus;
 }
 
 type SavePhase = "idle" | "saving" | "saved";
@@ -303,11 +305,14 @@ export function AgentProfileDialog({
   open,
   onOpenChange,
   onRequestRemove,
+  returnFocus,
 }: AgentProfileDialogProps) {
   return (
     <DialogShell
       open={open && agent !== null}
       onOpenChange={onOpenChange}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="top-[15vh] max-h-[calc(85vh-1.5rem)] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       {agent !== null && (

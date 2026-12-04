@@ -55,7 +55,7 @@ import { showsWelcomeHalo } from "./welcomeHalo.ts";
 interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
-  readonly onViewAgent: () => void;
+  readonly onViewAgent: (opener: HTMLElement) => void;
 }
 
 export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
@@ -206,7 +206,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 <div className="mt-2 flex items-center justify-center gap-4 text-label">
                   <button
                     type="button"
-                    onClick={onViewAgent}
+                    onClick={(event) => onViewAgent(event.currentTarget)}
                     className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
                   >
                     View Bot
