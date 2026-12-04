@@ -126,6 +126,14 @@ describe("skills opt-in", () => {
     expect(toastShown()).toBe(false);
   });
 
+  test("the toast anchors top-right below the tab strip, away from the bottom composer", async () => {
+    await mount(makeServer());
+    const classes = document.querySelector('section[aria-label="Skills"]')?.classList;
+    expect(classes?.contains("top-25")).toBe(true);
+    expect(classes?.contains("md:top-16")).toBe(true);
+    expect(classes?.contains("bottom-4")).toBe(false);
+  });
+
   test("Dismiss keeps skills off and the toast stays gone after a reload", async () => {
     const server = makeServer();
     await mount(server);
