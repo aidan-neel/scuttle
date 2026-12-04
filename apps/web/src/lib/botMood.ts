@@ -58,8 +58,6 @@ export type BotIdleRoutine = (typeof BOT_IDLE_ROUTINES)[number];
 
 export interface BotIdlePersonality {
   readonly routine: BotIdleRoutine;
-  readonly cycleMs: number;
-  readonly blinkMs: number;
   readonly phase: number;
 }
 
@@ -77,8 +75,6 @@ export const botIdlePersonality = (seed: string): BotIdlePersonality => {
 
   return {
     routine: BOT_IDLE_ROUTINES[hash % BOT_IDLE_ROUTINES.length] ?? "look",
-    cycleMs: 8_000 + ((hash >>> 4) % 9) * 500,
-    blinkMs: 4_300 + ((hash >>> 10) % 7) * 400,
     phase: ((hash >>> 16) % 1000) / 1000,
   };
 };

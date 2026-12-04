@@ -97,21 +97,12 @@ describe("botIdlePersonality", () => {
     }
   });
 
-  test("spreads sibling bots across every routine, cycle length, and phase", () => {
+  test("spreads sibling bots across every routine and phase", () => {
     const personalities = seeds.map(botIdlePersonality);
 
     expect(new Set(personalities.map((p) => p.routine))).toEqual(new Set(BOT_IDLE_ROUTINES));
-    expect(new Set(personalities.map((p) => p.cycleMs)).size).toBeGreaterThan(4);
-    expect(new Set(personalities.map((p) => p.blinkMs)).size).toBeGreaterThan(4);
     expect(new Set(personalities.map((p) => p.phase)).size).toBeGreaterThan(40);
-  });
-
-  test("keeps cycles slow enough to read as calm and blinks off the cycle beat", () => {
-    for (const { cycleMs, blinkMs, phase } of seeds.map(botIdlePersonality)) {
-      expect(cycleMs).toBeGreaterThanOrEqual(8_000);
-      expect(cycleMs).toBeLessThanOrEqual(12_000);
-      expect(blinkMs).toBeGreaterThanOrEqual(4_300);
-      expect(blinkMs).toBeLessThan(cycleMs);
+    for (const { phase } of personalities) {
       expect(phase).toBeGreaterThanOrEqual(0);
       expect(phase).toBeLessThan(1);
     }

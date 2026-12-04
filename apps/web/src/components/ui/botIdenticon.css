@@ -66,6 +66,10 @@
   animation: bi-ponder 3.2s ease-in-out var(--bi-phase) infinite;
 }
 
+.bot-identicon[data-mood="thinking"] .bi-lids {
+  animation: bi-blink 4.6s ease-in-out var(--bi-phase) infinite;
+}
+
 .bot-identicon[data-mood="working"] .bi-figure {
   animation: bi-hop 800ms cubic-bezier(0.33, 0, 0.3, 1) var(--bi-phase) infinite;
 }
@@ -107,13 +111,28 @@
 }
 
 .bot-identicon[data-mood="sleeping"] .bi-figure {
-  animation:
-    bi-settle 1.6s ease-in-out both,
-    bi-breathe 4.2s ease-in-out 1.6s infinite;
+  animation: bi-settle 1.6s ease-in-out both;
 }
 
-.bot-identicon[data-mood="sleeping"] .bi-gaze {
-  animation: bi-droop 4.2s ease-in-out 1.6s infinite;
+:root[data-bot-motion-paused] .bot-identicon :is(.bi-figure, .bi-gaze, .bi-lids) {
+  animation-play-state: paused;
+}
+
+@keyframes bi-blink {
+  0%,
+  38%,
+  44%,
+  80%,
+  85%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  41%,
+  82.5%,
+  87.5% {
+    transform: scaleY(0.1);
+  }
 }
 
 @keyframes bi-wink {
@@ -318,26 +337,6 @@
   }
   100% {
     transform: translateY(0) scale(1.04, 0.95);
-  }
-}
-
-@keyframes bi-breathe {
-  0%,
-  100% {
-    transform: translateY(0) scale(1.04, 0.95);
-  }
-  50% {
-    transform: translateY(-3%) scale(1, 1);
-  }
-}
-
-@keyframes bi-droop {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(1.5px);
   }
 }
 
