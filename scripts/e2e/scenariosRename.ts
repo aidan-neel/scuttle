@@ -4,6 +4,7 @@ import { getString } from "./json.ts";
 import {
   COMPOSER,
   js,
+  LOCATION,
   openThread,
   openThreadsAsTabs,
   type Scenario,
@@ -59,6 +60,26 @@ const editorState = (page: Page) =>
     };
   })()`);
 
+const afterFrames = (page: Page, frames: number) =>
+  page.eval(`new Promise((resolve) => {
+    let left = ${frames};
+    const tick = () => (--left <= 0 ? resolve(true) : requestAnimationFrame(tick));
+    requestAnimationFrame(tick);
+  })`);
+
+const holdsFocus = async (page: Page) => {
+  await afterFrames(page, 12);
+  return JSON.stringify(await editorState(page)).includes('"focused":true,"selected":true');
+};
+
+const pressFromLocationChip = async (page: Page, selector: string, button: "left" | "right") => {
+  await page.focus(LOCATION);
+  await page.eval(
+    `document.addEventListener("mousedown", (event) => event.preventDefault(), { capture: true, once: true })`,
+  );
+  await page.click(selector, button);
+};
+
 const replaceTitle = async (page: Page, text: string) => {
   await page.eval(`document.querySelector(${js(TITLE_INPUT)}).select()`);
   await page.type(text);
@@ -78,10 +99,10 @@ const renameThreads: Scenario = {
     const before = await serverThread(ctx, first);
     const order = await sidebarOrder(page);
 
-    await page.click(rowOf(first), "right");
+    await pressFromLocationChip(page, `${rowOf(first)} button`, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(`${rowOf(first)} ${TITLE_INPUT}`, 3_000);
-    await Bun.sleep(300);
+    await afterFrames(page, 12);
     const editor = await editorState(page);
     check("Rename opens a focused field with the title selected", editor !== null, editor);
     check(
@@ -123,7 +144,7 @@ const renameThreads: Scenario = {
     await page.click(rowOf(first), "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
-    await Bun.sleep(300);
+    await afterFrames(page, 12);
     await replaceTitle(page, "Discard this title");
     await page.press("Escape");
     await page.waitForGone(TITLE_INPUT, 3_000);
@@ -133,11 +154,26 @@ const renameThreads: Scenario = {
         (await sidebarTitle(page, first)) === "Renamed from the sidebar",
     );
 
-    await page.focus(`[aria-label=${js("Renamed from the sidebar options")}]`);
+    const options = `[aria-label=${js("Renamed from the sidebar options")}]`;
+    await page.eval(
+      `document.querySelector(${js(options)}).parentElement.style.pointerEvents = "auto"`,
+    );
+    await pressFromLocationChip(page, options, "left");
+    await chooseMenuItem(page, "Rename thread");
+    await page.waitForSelector(TITLE_INPUT, 3_000);
+    check(
+      "Rename from the options menu keeps the field focused after the location chip had focus",
+      await holdsFocus(page),
+      await editorState(page),
+    );
+    await page.press("Escape");
+    await page.waitForGone(TITLE_INPUT, 3_000);
+
+    await page.focus(options);
     await page.press("Enter");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(TITLE_INPUT, 3_000);
-    await Bun.sleep(300);
+    await afterFrames(page, 12);
     await replaceTitle(page, "   ");
     await page.press("Enter");
     await page.waitForGone(TITLE_INPUT, 3_000);
@@ -146,16 +182,27 @@ const renameThreads: Scenario = {
       (await serverThread(ctx, first)).title === "Renamed from the sidebar",
     );
 
-    const activeTab = `${TAB}[aria-selected="true"]`;
-    await page.click(activeTab, "right");
+    const inactiveTab = `${TAB}[aria-selected="false"]`;
+    await pressFromLocationChip(page, inactiveTab, "right");
     await chooseMenuItem(page, "Rename thread");
     await page.waitForSelector(`${TAB} ${TITLE_INPUT}`, 3_000);
-    await Bun.sleep(300);
-    const tabEditor = await editorState(page);
     check(
-      "The tab menu opens a focused field in the tab",
-      JSON.stringify(tabEditor).includes('"focused":true,"selected":true'),
-      tabEditor,
+      "Rename from an inactive tab keeps the field focused after the location chip had focus",
+      await holdsFocus(page),
+      await editorState(page),
+    );
+    await page.press("Escape");
+    await page.waitForGone(TITLE_INPUT, 3_000);
+
+    const activeTab = `${TAB}[aria-selected="true"]`;
+    await pressFromLocationChip(page, activeTab, "right");
+    await chooseMenuItem(page, "Rename thread");
+    await page.waitForSelector(`${TAB} ${TITLE_INPUT}`, 3_000);
+    const tabFocused = await holdsFocus(page);
+    check(
+      "The tab menu opens a field that stays focused after the location chip had focus",
+      tabFocused,
+      await editorState(page),
     );
     await ctx.shot("tab-renaming");
     await page.type("Renamed from the tab");
