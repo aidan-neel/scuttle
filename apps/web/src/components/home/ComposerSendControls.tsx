@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { cn } from "@/lib/utils";
 import { SendArrowIcon } from "./SendArrowIcon.tsx";
@@ -11,6 +12,8 @@ const TILE = cn(
 );
 
 const GLASS = "bg-(--wash) [--button-shadow:inset_0_0_0_1px_var(--color-edge)]";
+
+export const STOP_SLOT_HOLD_MS = 400;
 
 export function ComposerSendButton({
   label,
@@ -41,7 +44,11 @@ export function ComposerSendButton({
   );
 }
 
-export function ComposerStopButton({ onStop }: { readonly onStop: () => void }) {
+const StopGlyph = () => (
+  <span aria-hidden data-stop-glyph="" className="size-2.5 rounded-[0.1875rem] bg-current" />
+);
+
+function ComposerStopButton({ onStop }: { readonly onStop: () => void }) {
   return (
     <Button
       type="button"
@@ -55,7 +62,45 @@ export function ComposerStopButton({ onStop }: { readonly onStop: () => void }) 
         "text-danger hover:bg-danger/14 hover:[--button-shadow:inset_0_0_0_1px_color-mix(in_oklch,var(--color-danger)_36%,transparent)] active:scale-[0.97] active:bg-danger/20",
       )}
     >
-      <span aria-hidden data-stop-glyph="" className="size-2.5 rounded-[0.1875rem] bg-current" />
+      <StopGlyph />
     </Button>
+  );
+}
+
+// A click that lands just after Stop unmounts must hit dead space, not the mic sliding into its place.
+function useStopSlotHold(showStop: boolean): boolean {
+  const [previous, setPrevious] = useState(showStop);
+  const [holding, setHolding] = useState(false);
+  if (previous !== showStop) {
+    setPrevious(showStop);
+    setHolding(previous);
+  }
+
+  useEffect(() => {
+    if (!holding) return;
+    const timer = setTimeout(() => setHolding(false), STOP_SLOT_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [holding]);
+
+  return holding;
+}
+
+export function ComposerStopSlot({ onStop }: { readonly onStop: (() => void) | undefined }) {
+  const holding = useStopSlotHold(onStop !== undefined);
+  if (onStop !== undefined) return <ComposerStopButton onStop={onStop} />;
+  if (!holding) return null;
+
+  return (
+    <span
+      aria-hidden
+      data-stop-slot-hold=""
+      className={cn(
+        COMPOSER_ACTION_SIZE,
+        GLASS,
+        "pointer-events-none flex shrink-0 items-center justify-center rounded-control text-danger shadow-(--button-shadow) motion-safe:animate-stop-release motion-reduce:invisible",
+      )}
+    >
+      <StopGlyph />
+    </span>
   );
 }
