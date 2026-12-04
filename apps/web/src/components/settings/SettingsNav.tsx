@@ -9,10 +9,22 @@ import {
 } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { SearchField } from "./primitives.tsx";
-import { ALL_SECTIONS, filterSettingsGroups, type SectionId } from "./sections.ts";
+import {
+  ALL_SECTIONS,
+  filterSettingsGroups,
+  matchingGroupAnchor,
+  type SectionEntry,
+  type SectionId,
+} from "./sections.ts";
 
 const ITEM =
   "relative flex h-8 items-center gap-2.5 rounded-row px-2 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus";
+
+const groupHash = (section: SectionEntry, query: string) => {
+  const anchor = matchingGroupAnchor(section, query);
+
+  return anchor === undefined ? {} : { hash: anchor, hashScrollIntoView: false };
+};
 
 export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
   const navigate = useNavigate();
@@ -28,8 +40,12 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
         placeholder="Search settings"
         className="h-8 px-2"
         onEnter={() => {
-          if (first !== undefined)
-            void navigate({ to: "/settings/$section", params: { section: first.id } });
+          if (first === undefined) return;
+          void navigate({
+            to: "/settings/$section",
+            params: { section: first.id },
+            ...groupHash(first, query),
+          });
         }}
       />
       <nav
@@ -47,6 +63,7 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                   key={section.id}
                   to="/settings/$section"
                   params={{ section: section.id }}
+                  {...groupHash(section, query)}
                   aria-current={selected ? "page" : undefined}
                   className={cn(
                     ITEM,
