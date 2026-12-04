@@ -9,6 +9,7 @@ import { $createParagraphNode, $createTextNode, $getRoot, type LexicalEditor } f
 import { act, useEffect, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import { modelWebKitFocus } from "../../support/webKitFocus.ts";
 import { $selectText, readCaret, readDraft } from "../../support/webKitTyping.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -124,24 +125,6 @@ async function renderShell() {
   return { editor, editable };
 }
 
-// Stands in for WebKit, since Lexical's DOM selection reads and writes are off in this shared test
-// DOM: a raw `element.focus()` lands the caret at offset 0 once the selection has left the editable,
-// while `editor.focus()` writes the editor's own selection back, which focuses it.
-function modelWebKit(editor: LexicalEditor, editable: HTMLElement) {
-  const focus = editable.focus.bind(editable);
-  const calls = { raw: 0 };
-  editor.registerUpdateListener(({ tags }) => {
-    if (tags.has("focus")) focus();
-  });
-  editable.focus = (options) => {
-    calls.raw++;
-    focus(options);
-    editor.update(() => $getRoot().selectStart(), { discrete: true });
-  };
-
-  return calls;
-}
-
 async function typeDraft(
   editor: LexicalEditor,
   editable: HTMLElement,
@@ -191,7 +174,7 @@ describe("narrow sidebar drawer focus return", () => {
     async (_label, close) => {
       const { editor, editable } = await renderShell();
       await typeDraft(editor, editable, "abc", 3);
-      const focusCalls = modelWebKit(editor, editable);
+      const focusCalls = modelWebKitFocus(editor, editable);
 
       await pressCtrlB(window);
       await settle();
@@ -211,7 +194,7 @@ describe("narrow sidebar drawer focus return", () => {
   test("closing after opening mid-draft hands focus back through the editor, not the element", async () => {
     const { editor, editable } = await renderShell();
     await typeDraft(editor, editable, "abcd", 2);
-    const focusCalls = modelWebKit(editor, editable);
+    const focusCalls = modelWebKitFocus(editor, editable);
     let editorFocusCalls = 0;
     const editorFocus = editor.focus.bind(editor);
     editor.focus = (...args) => {

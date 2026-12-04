@@ -178,7 +178,15 @@ export function $insertTriggerAtSelection(char: TriggerChar): void {
 
 const $removeWithTrailingSpace = (node: ComposerEmbedNode) => {
   const next = node.getNextSibling();
-  if ($isTextNode(next) && next.getTextContent().startsWith(" ")) next.spliceText(0, 1, "");
+  if ($isTextNode(next) && next.getTextContent().startsWith(" ")) {
+    next.spliceText(0, 1, "");
+    const selection = $getSelection();
+    const points = $isRangeSelection(selection) ? [selection.anchor, selection.focus] : [];
+    for (const point of points) {
+      if (point.key !== next.getKey() || point.offset === 0) continue;
+      point.set(point.key, point.offset - 1, "text");
+    }
+  }
   node.remove();
 };
 
