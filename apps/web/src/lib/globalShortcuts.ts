@@ -1,4 +1,4 @@
-type GlobalShortcutAction =
+export type GlobalShortcutAction =
   | { readonly kind: "toggle-search" }
   | { readonly kind: "toggle-sidebar" }
   | { readonly kind: "new-thread" }

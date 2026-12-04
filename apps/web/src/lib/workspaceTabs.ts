@@ -55,7 +55,7 @@ export const upsertOpenTab = (
   return next.length <= MAX_TABS ? next : next.slice(next.length - MAX_TABS);
 };
 
-const LAST_TAB_SHORTCUT_INDEX = 8;
+export const LAST_TAB_SHORTCUT_INDEX = 8;
 
 export const shortcutTabIndex = (index: number, tabCount: number): number | null => {
   if (tabCount === 0) return null;

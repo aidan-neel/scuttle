@@ -11,6 +11,8 @@ import {
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
 } from "@/lib/turnNotifications.ts";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { appMenuShortcutRows, globalShortcutRows } from "@/lib/globalShortcutList.ts";
 import { formatShortcut, shortcutKeys } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
@@ -303,22 +305,13 @@ export function ShortcutsSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
   const send = shortcutKeys(IS_MAC, enterBehavior === "enter" ? [] : ["mod"], "Enter");
   const newline = shortcutKeys(IS_MAC, enterBehavior === "enter" ? ["shift"] : [], "Enter");
+  const environment = { isMac: IS_MAC, isDesktop: getDesktopBridge() !== null };
+  const menuRows = appMenuShortcutRows(environment);
+
   return (
     <>
-      <ShortcutGroup
-        title="Anywhere"
-        shortcuts={[
-          { action: "Focus composer", keys: ["/"] },
-          { action: "Search threads and projects", keys: shortcutKeys(IS_MAC, ["mod"], "K") },
-          { action: "Toggle sidebar", keys: shortcutKeys(IS_MAC, ["mod"], "B") },
-          { action: "New thread", keys: shortcutKeys(IS_MAC, ["mod", "shift"], "N") },
-          { action: "Open or close settings", keys: shortcutKeys(IS_MAC, ["mod"], ",") },
-          { action: "Next open tab", keys: shortcutKeys(IS_MAC, ["ctrl"], "Tab") },
-          { action: "Previous open tab", keys: shortcutKeys(IS_MAC, ["ctrl", "shift"], "Tab") },
-          { action: "Cycle tabs", keys: shortcutKeys(IS_MAC, ["alt"], "[", "]") },
-          { action: "Close active tab", keys: shortcutKeys(IS_MAC, ["alt"], "W") },
-        ]}
-      />
+      <ShortcutGroup title="Anywhere" shortcuts={globalShortcutRows(environment)} />
+      {menuRows.length > 0 && <ShortcutGroup title="Window" shortcuts={menuRows} />}
       <ShortcutGroup
         title="Composer"
         shortcuts={[
