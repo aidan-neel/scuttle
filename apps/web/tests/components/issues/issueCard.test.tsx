@@ -61,4 +61,13 @@ describe("IssueCard header", () => {
       expect.arrayContaining(["min-w-0", "truncate"]),
     );
   });
+
+  test("stretches the header row to the padded card width so WebKit 18 draws the ellipsis", () => {
+    const card = renderCard().querySelector("[data-issue-card]");
+    if (!card) throw new Error("No issue card in the rendered markup");
+
+    expect(card.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["flex-col", "items-stretch"]),
+    );
+  });
 });
