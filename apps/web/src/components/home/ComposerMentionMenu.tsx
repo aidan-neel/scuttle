@@ -4,6 +4,7 @@ import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { FALLBACK_TIER, queryTier, rankByQuery } from "@/lib/queryRank.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { FileBadgeMark } from "./ComposerEmbedNode.tsx";
 import type { PaletteContent, PaletteItem } from "./ComposerPalette.tsx";
@@ -28,18 +29,17 @@ interface MentionContentOptions {
 const RECENT_LIMIT = 3;
 const SEARCH_LIMIT = 6;
 
-const matches = (text: string, query: string) => text.toLowerCase().includes(query.toLowerCase());
-
 const relativePath = (root: string, path: string) =>
   path.startsWith(root) ? path.slice(root.length).replace(/^[/\\]+/, "") : path;
 
-const byPrefixFirst = (entries: ReadonlyArray<DirectoryEntry>, name: string) => {
-  const lower = name.toLowerCase();
-  const matching = entries.filter((entry) => matches(entry.name, name));
-  const prefixed = matching.filter((entry) => entry.name.toLowerCase().startsWith(lower));
+const rankAgents = (agents: ReadonlyArray<Agent>, query: string) =>
+  rankByQuery(agents, query, (agent) => queryTier([agent.name], query));
 
-  return [...prefixed, ...matching.filter((entry) => !prefixed.includes(entry))];
-};
+const rankThreads = (threads: ReadonlyArray<Thread>, query: string) =>
+  rankByQuery(threads, query, (thread) => queryTier([thread.title], query));
+
+const rankEntries = (entries: ReadonlyArray<DirectoryEntry>, name: string) =>
+  rankByQuery(entries, name, (entry) => queryTier([entry.name], name));
 
 export function useMentionContent({
   view,
@@ -180,38 +180,38 @@ export function useMentionContent({
           emptyText: "Nothing to mention yet",
         };
       }
-      const botMatches = agents
-        .filter((agent) => matches(agent.name, query))
-        .slice(0, SEARCH_LIMIT)
-        .map(agentItem);
-      const threadMatches = plainThreads
-        .filter((thread) => matches(thread.title, query))
-        .slice(0, SEARCH_LIMIT)
-        .map(threadItem);
-      const categoryMatches = categories.filter((item) => matches(item.label, query));
+      const rankedBots = rankAgents(agents, query);
+      const rankedThreads = rankThreads(plainThreads, query);
+      const rankedFiles =
+        fileSearch.kind === "ready"
+          ? rankEntries(fileSearch.entries, fileSearch.name)
+          : { items: [], bestTier: null };
+      const botMatches = rankedBots.items.slice(0, SEARCH_LIMIT).map(agentItem);
+      const threadMatches = rankedThreads.items.slice(0, SEARCH_LIMIT).map(threadItem);
       const fileMatches =
-        filesRoot === undefined || fileSearch.kind !== "ready"
+        filesRoot === undefined
           ? []
-          : byPrefixFirst(fileSearch.entries, fileSearch.name)
-              .slice(0, SEARCH_LIMIT)
-              .map((entry) => {
-                const path = relativePath(filesRoot, entry.path);
-                return entry.kind === "file"
-                  ? { ...fileItem(filesRoot, entry), label: path }
-                  : folderEmbedItem(entry.path, path);
-              });
+          : rankedFiles.items.slice(0, SEARCH_LIMIT).map((entry) => {
+              const path = relativePath(filesRoot, entry.path);
+              return entry.kind === "file"
+                ? { ...fileItem(filesRoot, entry), label: path }
+                : folderEmbedItem(entry.path, path);
+            });
+      const categoryMatches = categories.filter((item) => queryTier([item.label], query) !== null);
       const nothingElse =
         botMatches.length === 0 && threadMatches.length === 0 && categoryMatches.length === 0;
+      const matchSections = [
+        { label: "Bots", items: botMatches, tier: rankedBots.bestTier },
+        { label: "Threads", items: threadMatches, tier: rankedThreads.bestTier },
+        { label: "Files", items: fileMatches, tier: rankedFiles.bestTier },
+      ]
+        .toSorted((a, b) => (a.tier ?? FALLBACK_TIER) - (b.tier ?? FALLBACK_TIER))
+        .map(({ label, items }) => ({ label, items }));
 
       return {
         label: "Mention",
         loading: fileSearch.kind === "pending" && nothingElse,
-        sections: [
-          { label: "Bots", items: botMatches },
-          { label: "Threads", items: threadMatches },
-          { label: "Files", items: fileMatches },
-          { items: categoryMatches },
-        ],
+        sections: [...matchSections, { items: categoryMatches }],
         emptyText: "No matches",
       };
     }
@@ -220,7 +220,7 @@ export function useMentionContent({
         label: "Bots",
         title: "Bots",
         onBack: back,
-        sections: [{ items: agents.filter((agent) => matches(agent.name, query)).map(agentItem) }],
+        sections: [{ items: rankAgents(agents, query).items.map(agentItem) }],
         emptyText: agents.length === 0 ? "No bots yet" : "No matching bots",
       };
     case "threads":
@@ -228,11 +228,7 @@ export function useMentionContent({
         label: "Threads",
         title: "Threads",
         onBack: back,
-        sections: [
-          {
-            items: plainThreads.filter((thread) => matches(thread.title, query)).map(threadItem),
-          },
-        ],
+        sections: [{ items: rankThreads(plainThreads, query).items.map(threadItem) }],
         emptyText: plainThreads.length === 0 ? "No threads yet" : "No matching threads",
       };
     case "files": {
@@ -255,9 +251,9 @@ export function useMentionContent({
         sections: [
           { items: useFolder },
           {
-            items: entries
-              .filter((entry) => matches(entry.name, query))
-              .map((entry) => (entry.kind === "file" ? fileItem(root, entry) : folderItem(entry))),
+            items: rankEntries(entries, query).items.map((entry) =>
+              entry.kind === "file" ? fileItem(root, entry) : folderItem(entry),
+            ),
           },
         ],
         emptyText: current?.kind === "failed" ? current.message : "Nothing here",
