@@ -144,7 +144,7 @@ const checkDocked = async (
 };
 
 const skillsToastClearOfComposer: Scenario = {
-  id: 62,
+  id: 63,
   name: "Skills toast sits bottom-right without covering the composer",
   run: async (ctx) => {
     const { h, fx } = ctx;
