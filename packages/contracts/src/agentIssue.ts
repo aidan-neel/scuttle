@@ -130,6 +130,9 @@ export const UpdateIssueInput = Schema.Struct({
   assignedThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
   prNumber: Schema.optionalKey(Schema.NullOr(Schema.Number)),
   prUrl: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  addAttachmentIds: Schema.optionalKey(
+    Schema.Array(NonEmpty).check(Schema.isMaxLength(MAX_ISSUE_ATTACHMENTS)),
+  ),
   actor: Schema.optionalKey(IssueActorKind),
   notifyAgent: Schema.optionalKey(Schema.Boolean),
 });

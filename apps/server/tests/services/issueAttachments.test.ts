@@ -2,8 +2,13 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { type AgentIssue, CreateIssueInput, MAX_ISSUE_ATTACHMENTS } from "@scuttle/contracts";
-import type { AgentId } from "@scuttle/shared/ids";
+import {
+  type AgentIssue,
+  CreateIssueInput,
+  MAX_ISSUE_ATTACHMENTS,
+  type UpdateIssueInput,
+} from "@scuttle/contracts";
+import type { AgentId, AgentIssueId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { dispatchAgentResourceMcpTool } from "../../src/mcp/agentResourceMcpTools.ts";
@@ -38,6 +43,61 @@ describe("issue images", () => {
     const reread = await readIssue(agent.id, issue.id);
     expect(reread?.title).toBe("Renamed");
     expect(reread?.attachments).toEqual([image]);
+  });
+
+  const updateIssue = (agentId: AgentId, issueId: AgentIssueId, input: UpdateIssueInput) =>
+    run(
+      Effect.flatMap(AgentService.AgentService, (agents) =>
+        agents.updateIssue(agentId, issueId, input),
+      ),
+    );
+
+  it("attaches pasted images to an existing issue and sends them to its assignee", async () => {
+    const agent = await makeAgent();
+    const [first, pasted] = [await upload(), await upload("pasted.png")];
+    const created = turns.length;
+    const issue = await createIssue(agent.id, {
+      title: "Needs a screenshot",
+      assignee: { kind: "agent", agentId: agent.id },
+      attachmentIds: [first.id],
+    });
+    await nextTurn(created);
+    const from = turns.length;
+    const updated = await updateIssue(agent.id, issue.id, {
+      description: "See the new shot",
+      addAttachmentIds: [pasted.id],
+    });
+    expect(updated.attachments).toEqual([first, pasted]);
+    expect(updated.description).toBe("See the new shot");
+    expect((await readIssue(agent.id, issue.id))?.attachments).toEqual([first, pasted]);
+
+    const turn = await nextTurn(from);
+    expect(turn.prompt).toContain("Attached an image.");
+    expect(turn.resolvedAttachments?.map(({ id }) => id)).toEqual([first.id, pasted.id]);
+  });
+
+  it("refuses to attach an image another issue shows or past the image limit", async () => {
+    const agent = await makeAgent();
+    const shared = await upload();
+    await createIssue(agent.id, { title: "Owner", attachmentIds: [shared.id] });
+    const other = await createIssue(agent.id, { title: "Other" });
+    expect(
+      await outcome(
+        updateIssue(agent.id, other.id, { addAttachmentIds: [shared.id], notifyAgent: false }),
+      ),
+    ).toContain("already belongs");
+
+    const full: Array<string> = [];
+    for (let n = 0; n < MAX_ISSUE_ATTACHMENTS; n++) full.push((await upload()).id);
+    const crowded = await createIssue(agent.id, { title: "Full", attachmentIds: full });
+    const extra = await upload();
+    expect(
+      await outcome(
+        updateIssue(agent.id, crowded.id, { addAttachmentIds: [extra.id], notifyAgent: false }),
+      ),
+    ).toContain(`up to ${MAX_ISSUE_ATTACHMENTS} images`);
+    expect((await readIssue(agent.id, other.id))?.attachments).toBeUndefined();
+    expect((await readIssue(agent.id, crowded.id))?.attachments).toHaveLength(full.length);
   });
 
   it("rejects an image that does not exist or already belongs to another issue", async () => {

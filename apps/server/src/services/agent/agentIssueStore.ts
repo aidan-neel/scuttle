@@ -291,6 +291,12 @@ export const insertIssue = (db: Database, issue: AgentIssue): void => {
   );
 };
 
+export const updateIssueAttachmentsRow = (db: Database, issue: AgentIssue): void => {
+  db.prepare(
+    "UPDATE agent_issues SET attachments_json = ?, updated_at = ? WHERE id = ? AND agent_id = ?",
+  ).run(JSON.stringify(issue.attachments ?? []), issue.updatedAt, issue.id, issue.agentId);
+};
+
 export const updateIssueRow = (db: Database, issue: AgentIssue): void => {
   db.prepare(
     `UPDATE agent_issues

@@ -33,6 +33,7 @@ import {
   updateIssueRow,
 } from "./agentWorkStore.ts";
 import {
+  attachIssueImages,
   issueAttachmentFiles,
   issueAttachmentIds,
   issueTurnAttachments,
@@ -139,6 +140,24 @@ export const makeAgentIssueOps = (deps: {
     return issue ? Effect.succeed(issue) : Effect.fail(notFound("Issue", issueId));
   };
 
+  const attachImages = Effect.fn("AgentService.attachIssueImages")(function* (
+    agentId: AgentId,
+    issueId: AgentIssueId,
+    ids: ReadonlyArray<string>,
+  ) {
+    if (ids.length === 0) return 0;
+    const attached = yield* Effect.promise(() =>
+      withUnreferencedAttachments(db, ids, (unreferenced) =>
+        attachIssueImages(db, agentId, issueId, ids, unreferenced),
+      ),
+    );
+    if (attached.kind === "not-found") return yield* notFound("Issue", issueId);
+    if (attached.kind === "invalid") {
+      return yield* new AgentServiceError({ reason: "invalid", detail: attached.detail });
+    }
+    return attached.added;
+  });
+
   const listAll = () => Effect.sync(() => listAllIssues(db));
 
   const list = Effect.fn("AgentService.listIssues")(function* (agentId: AgentId) {
@@ -194,6 +213,7 @@ export const makeAgentIssueOps = (deps: {
     input: UpdateIssueInput,
   ) {
     const agent = yield* requireAgent(agentId);
+    const addedImages = yield* attachImages(agentId, issueId, input.addAttachmentIds ?? []);
     const existing = yield* requireIssue(agentId, issueId);
     const resolveOptional = <T>(incoming: T | null | undefined, current: T | undefined) =>
       incoming === undefined ? current : incoming === null ? undefined : incoming;
@@ -271,6 +291,11 @@ export const makeAgentIssueOps = (deps: {
       (relatedId) => readIssueById(db, existing.agentId, relatedId)?.key,
     );
     if (detailChanges.length > 0) recordChange("updated", detailChanges);
+    if (addedImages > 0) {
+      recordChange("updated", [
+        addedImages === 1 ? "Attached an image." : `Attached ${addedImages} images.`,
+      ]);
+    }
 
     eventBus.publishSync({ kind: "agent.issue.upserted", issue: updated });
 
@@ -299,7 +324,7 @@ export const makeAgentIssueOps = (deps: {
               summary: `User update: ${changes.join(" ")}`,
               ...(nextDescription !== existing.description ? { detail: nextDescription } : {}),
             }),
-            ...(assigneeEquals(existing.assignee, nextAssignee)
+            ...(assigneeEquals(existing.assignee, nextAssignee) && addedImages === 0
               ? {}
               : issueTurnAttachments(updated)),
           });
