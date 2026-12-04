@@ -44,6 +44,17 @@ const changeLabel = (count: number) => `${count} unsaved change${count === 1 ? "
 
 export const crewThreadLabel = (count: number) => `${count} thread${count === 1 ? "" : "s"}`;
 
+export const modelStackSummary = (enabled: boolean, overrideCount: number, projectName: string) => {
+  const overrides = `override${overrideCount === 1 ? "" : "s"}`;
+  if (!enabled) {
+    const label = overrideCount > 0 ? `Off (${overrideCount} saved ${overrides})` : "Off";
+    return { inactive: true, label };
+  }
+
+  const label = overrideCount > 0 ? `${overrideCount} ${overrides}` : `Inherits ${projectName}`;
+  return { inactive: false, label };
+};
+
 function ProfileForm({
   agent,
   onClose,
@@ -61,7 +72,11 @@ function ProfileForm({
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
   );
-  const agentOverrideCount = Object.keys(modelTiers.agents[agent.id] ?? {}).length;
+  const modelStack = modelStackSummary(
+    modelTiers.enabled,
+    Object.keys(modelTiers.agents[agent.id] ?? {}).length,
+    agent.projectName,
+  );
   const savedAvatar = botAvatarFor(agent);
   const [name, setName] = useState(agent.name);
   const [avatar, setAvatar] = useState<BotAvatar>(savedAvatar);
@@ -185,7 +200,10 @@ function ProfileForm({
           <DialogSettingRow label="Model stack">
             <button
               type="button"
-              className={pillTriggerClass(undefined, "field")}
+              className={pillTriggerClass(
+                modelStack.inactive ? "text-fg-muted" : undefined,
+                "field",
+              )}
               onClick={() => {
                 onClose();
                 void navigate({
@@ -195,11 +213,7 @@ function ProfileForm({
                 });
               }}
             >
-              <PillLabel>
-                {agentOverrideCount > 0
-                  ? `${agentOverrideCount} override${agentOverrideCount === 1 ? "" : "s"}`
-                  : `Inherits ${agent.projectName}`}
-              </PillLabel>
+              <PillLabel>{modelStack.label}</PillLabel>
               <Icon icon={ChevronRightIcon} className="size-[0.6875rem] text-fg-faint" />
             </button>
           </DialogSettingRow>
