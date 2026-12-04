@@ -78,7 +78,7 @@ export function ImageGalleryLightbox({
       className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]"
     >
       {image && (
-        <div data-image-lightbox="" className="flex min-h-0 flex-1 flex-col">
+        <div data-image-lightbox="" className="flex min-h-0 flex-auto flex-col">
           <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
             <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
             <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
@@ -118,7 +118,7 @@ export function ImageGalleryLightbox({
               <Icon icon={XIcon} />
             </Dialog.Close>
           </header>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
+          <div className="relative flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
             {src === undefined ? (
               <span className="h-[min(50dvh,24rem)]" />
             ) : (
