@@ -68,8 +68,10 @@ export const IssueCard = memo(function IssueCard({
           icon={priorityMeta.icon}
           className={cn("size-[0.9375rem] shrink-0", priorityMeta.iconClass)}
         />
-        <span className="font-mono text-meta font-medium text-fg-muted">{issue.key}</span>
-        {agent && <span className="truncate text-meta text-fg-faint">· {agent.name}</span>}
+        <span className="shrink-0 font-mono text-meta font-medium whitespace-nowrap text-fg-muted">
+          {issue.key}
+        </span>
+        {agent && <span className="min-w-0 truncate text-meta text-fg-faint">· {agent.name}</span>}
         <div className="flex-1" />
         {issue.assignee.kind === "user" && (
           <span
