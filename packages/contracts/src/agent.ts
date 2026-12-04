@@ -1,4 +1,4 @@
-import { IDENTICON_STYLE_IDS } from "@scuttle/shared/identicon";
+import { BOT_COLORS, BOT_SHAPES } from "@scuttle/shared/botAvatar";
 import {
   AgentCheckInId,
   AgentDelegationId,
@@ -16,8 +16,11 @@ import { AgentIssue } from "./agentIssue.ts";
 import { EffortLevel, ModelSelection, WorkerRuntimeMode } from "./provider.ts";
 import { PendingApproval, ThreadDetail, ThreadRuntime, ThreadTurn } from "./thread.ts";
 
-export const IdenticonStyle = Schema.Literals(IDENTICON_STYLE_IDS);
-export type IdenticonStyle = typeof IdenticonStyle.Type;
+export const BotAvatar = Schema.Struct({
+  shape: Schema.Literals(BOT_SHAPES),
+  color: Schema.Literals(BOT_COLORS),
+});
+export type BotAvatar = typeof BotAvatar.Type;
 
 const NonEmpty = Schema.String.check(Schema.isMinLength(1));
 const BoundedQuestion = Schema.String.check(
@@ -67,7 +70,7 @@ export const Agent = Schema.Struct({
   projectName: Schema.String,
   projectPath: Schema.String,
   name: Schema.String,
-  identiconStyle: Schema.optionalKey(IdenticonStyle),
+  avatar: Schema.optionalKey(BotAvatar),
   purpose: Schema.String,
   primaryThreadId: ThreadId,
   runtime: ThreadRuntime,
@@ -237,7 +240,7 @@ export const CreateAgentInput = Schema.Struct({
   projectId: Schema.optionalKey(ProjectId),
   path: Schema.optionalKey(NonEmpty),
   name: NonEmpty,
-  identiconStyle: Schema.optionalKey(IdenticonStyle),
+  avatar: Schema.optionalKey(BotAvatar),
   purpose: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(ThreadRuntime),
   modelSelection: Schema.optionalKey(ModelSelection),
@@ -250,7 +253,7 @@ export type CreateAgentInput = typeof CreateAgentInput.Type;
 
 export const UpdateAgentInput = Schema.Struct({
   name: Schema.optionalKey(NonEmpty),
-  identiconStyle: Schema.optionalKey(IdenticonStyle),
+  avatar: Schema.optionalKey(BotAvatar),
   purpose: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(ThreadRuntime),
   modelSelection: Schema.optionalKey(ModelSelection),

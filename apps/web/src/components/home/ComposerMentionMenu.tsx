@@ -1,7 +1,8 @@
 import { Chat as ChatIcon, Folder as FolderIcon, Users as UsersIcon } from "@mynaui/icons-react";
 import type { Agent, DirectoryEntry, Thread } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -79,9 +80,7 @@ export function useMentionContent({
     id: `agent:${agent.id}`,
     label: agent.name,
     description: agent.purpose || agent.projectName,
-    leading: (
-      <Identicon name={agent.name} style={agent.identiconStyle} size="sm" className="shrink-0" />
-    ),
+    leading: <BotIdenticon avatar={botAvatarFor(agent)} size="sm" className="shrink-0" />,
     onSelect: () =>
       embed(
         createContextEmbed({

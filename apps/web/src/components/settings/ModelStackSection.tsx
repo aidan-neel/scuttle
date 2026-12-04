@@ -4,7 +4,9 @@ import {
   resolveEffectiveModelTiers,
 } from "@scuttle/contracts";
 import { useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Button } from "@/components/ui/Button.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker } from "@/components/ui/Picker.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
@@ -174,9 +176,7 @@ export function ModelStackSection({
             options={agents.map((a) => ({
               value: a.id,
               label: `${a.name} (${a.projectName})`,
-              icon: (
-                <Identicon name={a.name} style={a.identiconStyle} size="sm" className="size-3" />
-              ),
+              icon: <BotIdenticon avatar={botAvatarFor(a)} size="sm" className="size-3" />,
             }))}
             onValueChange={setSelectedAgentId}
           />

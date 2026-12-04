@@ -1,8 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check as CheckIcon, ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { Agent, IdenticonStyle, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
-import { DEFAULT_IDENTICON_STYLE } from "@scuttle/shared/identicon";
+import type { Agent, BotAvatar, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
@@ -19,7 +19,8 @@ import {
   DialogShell,
 } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx";
+import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
+import { Identicon } from "@/components/ui/Identicon.tsx";
 import { Picker, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -43,6 +44,17 @@ const changeLabel = (count: number) => `${count} unsaved change${count === 1 ? "
 
 export const crewThreadLabel = (count: number) => `${count} thread${count === 1 ? "" : "s"}`;
 
+export const modelStackSummary = (enabled: boolean, overrideCount: number, projectName: string) => {
+  const overrides = `override${overrideCount === 1 ? "" : "s"}`;
+  if (!enabled) {
+    const label = overrideCount > 0 ? `Off (${overrideCount} saved ${overrides})` : "Off";
+    return { inactive: true, label };
+  }
+
+  const label = overrideCount > 0 ? `${overrideCount} ${overrides}` : `Inherits ${projectName}`;
+  return { inactive: false, label };
+};
+
 function ProfileForm({
   agent,
   onClose,
@@ -60,22 +72,25 @@ function ProfileForm({
   const crewCount = useWorkspaceSelector(
     (s) => new Set(s.agentWork[agent.id]?.delegations.map((d) => d.childThreadId)).size,
   );
-  const agentOverrideCount = Object.keys(modelTiers.agents[agent.id] ?? {}).length;
-  const savedIdenticonStyle = agent.identiconStyle ?? DEFAULT_IDENTICON_STYLE;
+  const modelStack = modelStackSummary(
+    modelTiers.enabled,
+    Object.keys(modelTiers.agents[agent.id] ?? {}).length,
+    agent.projectName,
+  );
+  const savedAvatar = botAvatarFor(agent);
   const [name, setName] = useState(agent.name);
-  const [identiconStyle, setIdenticonStyle] = useState<IdenticonStyle>(savedIdenticonStyle);
+  const [avatar, setAvatar] = useState<BotAvatar>(savedAvatar);
   const [runtime, setRuntime] = useState<ThreadRuntime>(agent.runtime);
   const [modelSelection, setModelSelection] = useState<ModelSelection>(agent.modelSelection);
   const [phase, setPhase] = useState<SavePhase>("idle");
   const [error, setError] = useState<string | null>(null);
 
   const trimmedName = name.trim();
-  const previewName = trimmedName || agent.name;
   const nameChanged = trimmedName !== agent.name;
-  const styleChanged = identiconStyle !== savedIdenticonStyle;
+  const avatarChanged = avatar.shape !== savedAvatar.shape || avatar.color !== savedAvatar.color;
   const runtimeChanged = runtime !== agent.runtime;
   const modelChanged = !sameModel(modelSelection, agent.modelSelection);
-  const changeCount = [nameChanged, styleChanged, runtimeChanged, modelChanged].filter(
+  const changeCount = [nameChanged, avatarChanged, runtimeChanged, modelChanged].filter(
     Boolean,
   ).length;
   const dirty = changeCount > 0;
@@ -90,7 +105,7 @@ function ProfileForm({
 
   const revert = () => {
     setName(agent.name);
-    setIdenticonStyle(savedIdenticonStyle);
+    setAvatar(savedAvatar);
     setRuntime(agent.runtime);
     setModelSelection(agent.modelSelection);
     setError(null);
@@ -107,7 +122,7 @@ function ProfileForm({
     try {
       await updateAgent(agent.id, {
         name: trimmedName,
-        identiconStyle,
+        avatar,
         runtime,
         modelSelection,
         modelStack: { ...agent.modelStack, agent: modelSelection },
@@ -133,19 +148,14 @@ function ProfileForm({
       <DialogCloseButton />
 
       <div className="flex shrink-0 flex-col items-center px-8 pt-11 pb-7">
-        <Identicon
-          name={previewName}
-          style={identiconStyle}
-          size="xl"
-          className="size-16 rounded-dialog"
-        />
+        <BotIdenticonPreview avatar={avatar} />
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={agent.name}
           aria-label="Bot name"
           spellCheck={false}
-          className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+          className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
         />
         {purpose.length > 0 && (
           <p
@@ -158,16 +168,8 @@ function ProfileForm({
       </div>
 
       <DialogBody>
+        <BotIdenticonPicker value={avatar} onChange={setAvatar} className="px-6 pb-5" />
         <DialogSettings className={showFooter ? "pb-1.5" : "pb-3"}>
-          <DialogSettingRow label="Avatar" dirty={styleChanged}>
-            <Picker
-              label="Avatar style"
-              value={identiconStyle}
-              options={identiconStyleOptions(previewName)}
-              onValueChange={setIdenticonStyle}
-              variant="field"
-            />
-          </DialogSettingRow>
           <DialogSettingRow label="Project">
             <span
               className="flex h-7 min-w-0 items-center gap-[0.4375rem] px-2 text-label text-fg"
@@ -198,7 +200,10 @@ function ProfileForm({
           <DialogSettingRow label="Model stack">
             <button
               type="button"
-              className={pillTriggerClass(undefined, "field")}
+              className={pillTriggerClass(
+                modelStack.inactive ? "text-fg-muted" : undefined,
+                "field",
+              )}
               onClick={() => {
                 onClose();
                 void navigate({
@@ -208,11 +213,7 @@ function ProfileForm({
                 });
               }}
             >
-              <PillLabel>
-                {agentOverrideCount > 0
-                  ? `${agentOverrideCount} override${agentOverrideCount === 1 ? "" : "s"}`
-                  : `Inherits ${agent.projectName}`}
-              </PillLabel>
+              <PillLabel>{modelStack.label}</PillLabel>
               <Icon icon={ChevronRightIcon} className="size-[0.6875rem] text-fg-faint" />
             </button>
           </DialogSettingRow>

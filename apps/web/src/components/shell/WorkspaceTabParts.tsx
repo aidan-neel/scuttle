@@ -1,8 +1,10 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { GitMerge as GitMergeIcon } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useState } from "react";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
@@ -148,13 +150,7 @@ export function ThreadTabLeading({
   readonly active: boolean;
 }) {
   if (workerParent === undefined) {
-    return (
-      <Identicon
-        name={thread.projectName}
-        size="sm"
-        className="size-[1.125rem] rounded-[0.25rem]"
-      />
-    );
+    return <Identicon name={thread.projectName} size="sm" className="size-[1.125rem]" />;
   }
 
   return (
@@ -162,12 +158,7 @@ export function ThreadTabLeading({
       title={`${thread.title}\nSubagent of ${workerParent.name}`}
       className="flex shrink-0 items-center gap-1 text-fg-muted"
     >
-      <Identicon
-        name={workerParent.name}
-        style={workerParent.identiconStyle}
-        size="sm"
-        className="size-[1.125rem] rounded-[0.25rem]"
-      />
+      <BotIdenticon avatar={botAvatarFor(workerParent)} size="sm" className="size-[1.125rem]" />
       <Icon
         icon={GitMergeIcon}
         className={cn(

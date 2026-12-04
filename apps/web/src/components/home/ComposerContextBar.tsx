@@ -16,6 +16,11 @@ export const RUNTIMES = [
   { value: "worktree", label: "Worktree", icon: <Icon icon={GitBranchIcon} /> },
 ] as const satisfies ReadonlyArray<{ value: ThreadRuntime; label: string; icon: unknown }>;
 
+// Flex shrinks every item in proportion to its factor, so the tiers sit a million apart:
+// a label gives up no visible width while a lower tier still has room to truncate.
+export const TRAY_YIELDS_FIRST = "min-w-16 shrink-[1e12]";
+export const TRAY_YIELDS_NEXT = "min-w-16 shrink-[1e6]";
+
 export interface ComposerProjectControl {
   readonly projects: ReadonlyArray<Project>;
   readonly activeProject: Project | null;

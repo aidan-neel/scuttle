@@ -4,10 +4,9 @@ import {
   type Agent,
   type AgentCheckIn,
   AgentModelStack,
-  type IdenticonStyle,
   type UpdateAgentInput,
 } from "@scuttle/contracts";
-import { IDENTICON_STYLE_IDS } from "@scuttle/shared/identicon";
+import { encodeBotAvatar, resolveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AgentCheckInId, AgentId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import {
@@ -64,10 +63,6 @@ interface CheckInRow {
   readonly created_at: string;
 }
 
-const IDENTICON_STYLES: Readonly<Record<string, IdenticonStyle>> = Object.fromEntries(
-  IDENTICON_STYLE_IDS.map((id) => [id, id]),
-);
-
 const decodeModelStack = Schema.decodeUnknownOption(AgentModelStack);
 
 const normalizeModelStack = (raw: unknown): unknown => {
@@ -92,14 +87,13 @@ const parseModelStack = (raw: string): AgentModelStack => {
 };
 
 const rowToAgent = (row: AgentJoinRow): Agent => {
-  const identiconStyle = lookupEnum(IDENTICON_STYLES, row.identicon_style);
   return {
     id: AgentId.make(row.id),
     projectId: ProjectId.make(row.project_id),
     projectName: row.project_name,
     projectPath: row.project_path,
     name: row.name,
-    ...omitUndefined({ identiconStyle }),
+    avatar: resolveBotAvatar(row.identicon_style, row.id),
     purpose: row.purpose,
     primaryThreadId: ThreadId.make(row.primary_thread_id),
     runtime: lookupEnum(THREAD_RUNTIMES, row.runtime) ?? "local",
@@ -209,7 +203,7 @@ export const insertAgent = (db: Database, agent: Agent): void => {
     agent.id,
     agent.projectId,
     agent.name,
-    agent.identiconStyle ?? null,
+    agent.avatar === undefined ? null : encodeBotAvatar(agent.avatar),
     agent.purpose,
     agent.primaryThreadId,
     agent.runtime,
@@ -236,7 +230,7 @@ export const updateAgentRow = (db: Database, agent: Agent): void => {
      WHERE id = ?`,
   ).run(
     agent.name,
-    agent.identiconStyle ?? null,
+    agent.avatar === undefined ? null : encodeBotAvatar(agent.avatar),
     agent.purpose,
     agent.runtime,
     JSON.stringify(agent.modelSelection),
@@ -304,14 +298,14 @@ export const buildUpdatedAgent = (existing: Agent, input: UpdateAgentInput): Age
         ? undefined
         : input.checkInIntervalMinutes;
   const nextName = input.name?.trim() || existing.name;
-  const nextIdenticonStyle = input.identiconStyle ?? existing.identiconStyle;
+  const nextAvatar = input.avatar ?? existing.avatar;
   return {
     id: existing.id,
     projectId: existing.projectId,
     projectName: existing.projectName,
     projectPath: existing.projectPath,
     name: nextName,
-    ...omitUndefined({ identiconStyle: nextIdenticonStyle }),
+    ...omitUndefined({ avatar: nextAvatar }),
     purpose: input.purpose !== undefined ? input.purpose : existing.purpose,
     primaryThreadId: existing.primaryThreadId,
     runtime: input.runtime ?? existing.runtime,

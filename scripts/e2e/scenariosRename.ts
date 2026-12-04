@@ -65,7 +65,7 @@ const replaceTitle = async (page: Page, text: string) => {
 };
 
 const renameThreads: Scenario = {
-  id: 58,
+  id: 59,
   name: "Threads rename inline from the sidebar menus and the tab menu, live and persisted",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

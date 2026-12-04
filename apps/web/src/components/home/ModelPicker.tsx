@@ -337,7 +337,10 @@ export function ModelPicker({
               {currentEntry?.displayName ?? selection.model}
             </span>
             {showTriggerAccount && currentProvider && (
-              <span className="max-w-28 shrink-0 truncate text-meta text-fg-muted">
+              <span
+                data-model-account=""
+                className="max-w-28 shrink-0 truncate text-meta text-fg-muted"
+              >
                 · {currentProvider.name}
               </span>
             )}

@@ -3,9 +3,10 @@ import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -249,12 +250,7 @@ export function WorkspaceTabBar({
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
-                <Identicon
-                  name={agent.name}
-                  style={agent.identiconStyle}
-                  size="sm"
-                  className="size-[1.125rem] rounded-[0.25rem]"
-                />
+                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" className="size-[1.125rem]" />
                 <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
