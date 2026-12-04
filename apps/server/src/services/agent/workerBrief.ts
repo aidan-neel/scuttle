@@ -11,6 +11,12 @@ export const prWorkflowSection = (kind: AgentDelegationKind): ReadonlyArray<stri
       ]
     : [];
 
+export const finishBeforeReplySection: ReadonlyArray<string> = [
+  "",
+  "## Before You Reply",
+  "Wait for verification commands (tests, lint, typecheck, builds) to finish before your final reply: run them in the foreground, and never end your reply while a `run_in_background` command is still running.",
+];
+
 export const worktreeBoundarySection = (
   isWorktree: boolean,
   sharedBranch?: string,
