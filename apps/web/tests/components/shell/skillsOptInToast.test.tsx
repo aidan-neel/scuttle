@@ -114,7 +114,10 @@ describe("skills opt-in", () => {
     const server = makeServer();
     await mount(server);
     expect(toastShown()).toBe(true);
-    expect(document.body.textContent).toContain("Use these skills to increase your productivity");
+    expect(document.body.textContent).toContain("Enable Scuttle skills?");
+    expect(document.body.textContent).toContain(
+      "Turn on built-in workflows like /scuttle:go. Change anytime in Settings.",
+    );
 
     await click("Enable");
     expect(toastShown()).toBe(false);
@@ -126,18 +129,18 @@ describe("skills opt-in", () => {
     expect(toastShown()).toBe(false);
   });
 
-  test("the toast anchors top-right below the tab strip, away from the bottom composer", async () => {
+  test("the toast anchors bottom-right with an equal inset on both edges", async () => {
     await mount(makeServer());
     const classes = document.querySelector('section[aria-label="Skills"]')?.classList;
-    expect(classes?.contains("top-25")).toBe(true);
-    expect(classes?.contains("md:top-16")).toBe(true);
-    expect(classes?.contains("bottom-4")).toBe(false);
+    expect(classes?.contains("right-5")).toBe(true);
+    expect(classes?.contains("bottom-5")).toBe(true);
+    expect([...(classes ?? [])].some((name) => name.includes("top-"))).toBe(false);
   });
 
-  test("Dismiss keeps skills off and the toast stays gone after a reload", async () => {
+  test("Not now keeps skills off and the toast stays gone after a reload", async () => {
     const server = makeServer();
     await mount(server);
-    await click("Dismiss");
+    await click("Not now");
     expect(toastShown()).toBe(false);
     expect(skillsSwitch()?.getAttribute("aria-checked")).toBe("false");
 
