@@ -57,11 +57,11 @@ export const computeNextPinned = ({
   nowMs,
   suppressPinUntilMs,
 }: PinTransitionInput): boolean => {
-  if (distanceFromBottom > STICK_THRESHOLD_PX) return false;
   if (nowMs < suppressPinUntilMs) return false;
   if (scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom) return false;
+  // Content that grows after the view's own scroll leaves the bottom without the reader moving.
   if (currentlyPinned) return true;
-  return scrollTop > prevScrollTop;
+  return scrollTop > prevScrollTop && distanceFromBottom <= STICK_THRESHOLD_PX;
 };
 
 type TrackedTurn = Pick<ThreadTurn, "id" | "origin">;
