@@ -8,7 +8,9 @@ export interface ComposerTrigger {
 }
 
 const SLASH_PATTERN = /(^|\s)\/([^\s/]*)$/;
-const MENTION_PATTERN = /(^|\s)@([^\s@]*)$/;
+const MENTION_PATTERN = /(^|\s)@((?:[^\s@][^\n\r@]{0,63})?)$/;
+
+export const isMultiWordQuery = (query: string): boolean => /\s/.test(query);
 
 export function detectTrigger(text: string, caret: number): ComposerTrigger | null {
   const before = text.slice(0, caret);

@@ -46,9 +46,38 @@ describe("detectTrigger", () => {
     });
   });
 
-  test("ignores @ inside a word and stale triggers behind the caret", () => {
+  test("keeps spaces in the mention query so multi-word names can be narrowed", () => {
+    expect(detectTrigger("ask @Sivir B", 12)).toEqual({
+      kind: "mention",
+      query: "Sivir B",
+      start: 4,
+      end: 12,
+    });
+    expect(detectTrigger("@Sivir ", 7)).toEqual({
+      kind: "mention",
+      query: "Sivir ",
+      start: 0,
+      end: 7,
+    });
+  });
+
+  test("ignores @ inside a word or followed by a space", () => {
     expect(detectTrigger("me@example", 10)).toBeNull();
-    expect(detectTrigger("@a then more", 12)).toBeNull();
+    expect(detectTrigger("email@example.com", 17)).toBeNull();
+    expect(detectTrigger("@ ", 2)).toBeNull();
+    expect(detectTrigger("cc @ the team", 13)).toBeNull();
+  });
+
+  test("ends the mention query at a newline, another @, or 64 characters", () => {
+    expect(detectTrigger("@Sivir\nB", 8)).toBeNull();
+    expect(detectTrigger("@Sivir @Lo", 10)).toEqual({
+      kind: "mention",
+      query: "Lo",
+      start: 7,
+      end: 10,
+    });
+    expect(detectTrigger(`@${"a".repeat(64)}`, 65)?.query).toHaveLength(64);
+    expect(detectTrigger(`@${"a".repeat(65)}`, 66)).toBeNull();
   });
 });
 

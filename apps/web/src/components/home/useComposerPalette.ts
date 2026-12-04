@@ -4,7 +4,12 @@ import { type SlashOptions, type SlashView, useSlashContent } from "./ComposerSl
 import { flattenSections, type PaletteContent } from "./ComposerPalette.tsx";
 import type { EditorCaret } from "./ComposerLexicalPlugins.tsx";
 import type { ComposerEmbed } from "./composerEmbeds.ts";
-import { type ComposerTrigger, detectTrigger, type TriggerChar } from "./composerTriggers.ts";
+import {
+  type ComposerTrigger,
+  detectTrigger,
+  isMultiWordQuery,
+  type TriggerChar,
+} from "./composerTriggers.ts";
 
 export type MentionCategory = "agents" | "threads" | "files";
 
@@ -127,13 +132,12 @@ export function useComposerPalette({
   const activeView = trigger?.kind === "slash" ? current.slash : current.mention;
   const content = trigger?.kind === "slash" ? slashContent : mentionContent;
   const items = flattenSections(content.sections);
-  const dismissKey = `${key}|${query}`;
-  const atRoot = activeView.kind === "root";
+  const holdsEmptyView = activeView.kind !== "root" && !isMultiWordQuery(query);
   const open =
     focused &&
     trigger !== null &&
-    dismissed !== dismissKey &&
-    (items.length > 0 || !atRoot || content.loading === true);
+    dismissed !== key &&
+    (items.length > 0 || holdsEmptyView || content.loading === true);
 
   const indexKey = `${key}|${viewId(activeView)}|${query}`;
   const [previousIndexKey, setPreviousIndexKey] = useState(indexKey);
@@ -158,7 +162,7 @@ export function useComposerPalette({
     };
     switch (event.key) {
       case "Escape":
-        return consume(() => setDismissed(dismissKey));
+        return consume(() => setDismissed(key));
       case "Backspace":
         if (query.length > 0 || !content.onBack) return false;
         return consume(content.onBack);
