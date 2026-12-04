@@ -1,5 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
-import * as NodeCrypto from "node:crypto";
+import { DEV_WEB_BUILD_ID, webBuildIdFromIndexHtml } from "@scuttle/shared/webBuildId";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { ProviderKind, ProviderUpdateMethod } from "@scuttle/contracts";
@@ -56,13 +56,12 @@ export const compareSemver = (
 };
 
 export const computeWebBuildId = (webDistDir: string | undefined): string => {
-  if (!webDistDir) return "dev";
+  if (!webDistDir) return DEV_WEB_BUILD_ID;
   const indexPath = NodePath.join(webDistDir, "index.html");
   try {
-    const content = NodeFS.readFileSync(indexPath);
-    return NodeCrypto.createHash("sha256").update(content).digest("hex").slice(0, 12);
+    return webBuildIdFromIndexHtml(NodeFS.readFileSync(indexPath, "utf8"));
   } catch {
-    return "dev";
+    return DEV_WEB_BUILD_ID;
   }
 };
 
