@@ -164,13 +164,14 @@ export function AgentHeaderMenu({
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
+  const links = useWorkspaceSelector((s) => s.delegationLinks);
   const providers = useWorkspaceSelector((s) => s.providers);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [costOpen, setCostOpen] = useState(false);
   const cost = summarizeAgentCost({
-    agent,
     primaryThread,
     delegations,
+    links,
     agents,
     threads,
     providers,
