@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { ACTIVE_TAB_SELECTOR } from "./WorkspaceTabParts.tsx";
 
 const WHEEL_LINE_PX = 16;
@@ -38,9 +38,38 @@ export const revealScrollLeft = (
   return Math.min(Math.max(next, 0), Math.max(view.scrollWidth - view.clientWidth, 0));
 };
 
-export function useTabListScroll(list: HTMLDivElement | null) {
-  useEffect(() => {
+const markEdges = (list: HTMLElement) => {
+  const edges = tabListEdges(list);
+  list.toggleAttribute("data-overflow-start", edges.start);
+  list.toggleAttribute("data-overflow-end", edges.end);
+};
+
+export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
+  const revealedRef = useRef<Element | null>(null);
+
+  // Only a new active tab or a narrower bar scrolls, so closing another tab never moves it back.
+  const reveal = () => {
     if (list === null) return;
+    const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+    if (active !== null && active !== revealedRef.current) {
+      list.scrollLeft = revealScrollLeft(list, {
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+      });
+    }
+    revealedRef.current = active;
+    markEdges(list);
+  };
+
+  useLayoutEffect(() => {
+    reveal();
+  }, [activeKey]);
+
+  useEffect(() => {
+    if (list === null) {
+      revealedRef.current = null;
+      return;
+    }
     // React registers onWheel as passive, so preventDefault only works on a direct listener.
     const onWheel = (event: WheelEvent) => {
       const delta = tabListWheelDelta(event, list.scrollWidth > list.clientWidth);
@@ -48,24 +77,7 @@ export function useTabListScroll(list: HTMLDivElement | null) {
       event.preventDefault();
       list.scrollLeft += delta;
     };
-    const markEdges = () => {
-      const edges = tabListEdges(list);
-      list.toggleAttribute("data-overflow-start", edges.start);
-      list.toggleAttribute("data-overflow-end", edges.end);
-    };
-    // Only a new active tab or a narrower bar scrolls, so closing another tab never moves it back.
-    let revealed: Element | null = null;
-    const reveal = () => {
-      const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-      if (active !== null && active !== revealed) {
-        list.scrollLeft = revealScrollLeft(list, {
-          left: active.offsetLeft,
-          width: active.offsetWidth,
-        });
-      }
-      revealed = active;
-      markEdges();
-    };
+    const onScroll = () => markEdges(list);
     const mutation = new MutationObserver(reveal);
     mutation.observe(list, {
       childList: true,
@@ -77,21 +89,21 @@ export function useTabListScroll(list: HTMLDivElement | null) {
     let width = list.clientWidth;
     const resize = new ResizeObserver(() => {
       if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) {
-        revealed = null;
+        revealedRef.current = null;
         reveal();
       }
       width = list.clientWidth;
-      markEdges();
+      markEdges(list);
     });
     resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
-    list.addEventListener("scroll", markEdges, { passive: true });
+    list.addEventListener("scroll", onScroll, { passive: true });
     reveal();
     return () => {
       mutation.disconnect();
       resize.disconnect();
       list.removeEventListener("wheel", onWheel);
-      list.removeEventListener("scroll", markEdges);
+      list.removeEventListener("scroll", onScroll);
     };
   }, [list]);
 }

@@ -59,23 +59,33 @@ export function useGitStatus(
       mountedRef.current = false;
     };
   }, []);
-  const [status, setStatus] = useState<GitStatus | null>(
-    () => statusCache.get(cacheKey)?.status ?? null,
-  );
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<{
+    readonly key: string;
+    readonly status: GitStatus | null;
+    readonly error: string | null;
+  }>(() => ({
+    key: cacheKey,
+    status: statusCache.get(cacheKey)?.status ?? null,
+    error: null,
+  }));
   const [loading, setLoading] = useState(false);
 
   const load = async (isActive: () => boolean) => {
     setLoading(true);
     try {
       const next = await fetchGitStatus(cacheKey, target);
-      lastRefreshKeys.set(cacheKey, refreshKey);
+      if (refreshKey !== "") lastRefreshKeys.set(cacheKey, refreshKey);
       if (isActive()) {
-        setStatus(next);
-        setError(null);
+        setState({ key: cacheKey, status: next, error: null });
       }
     } catch (cause) {
-      if (isActive()) setError(describeApiError(cause, "Could not read Git status."));
+      if (isActive()) {
+        setState((prev) => ({
+          key: cacheKey,
+          status: prev.key === cacheKey ? prev.status : (statusCache.get(cacheKey)?.status ?? null),
+          error: describeApiError(cause, "Could not read Git status."),
+        }));
+      }
     }
     if (isActive()) setLoading(false);
   };
@@ -83,8 +93,7 @@ export function useGitStatus(
   useEffect(() => {
     let active = true;
     const cached = statusCache.get(cacheKey);
-    setStatus(cached?.status ?? null);
-    setError(null);
+    setState({ key: cacheKey, status: cached?.status ?? null, error: null });
     if (paused && cached !== undefined) {
       setLoading(false);
       return () => {
@@ -93,9 +102,10 @@ export function useGitStatus(
     }
     const isFresh = cached !== undefined && Date.now() - cached.fetchedAt < GIT_STATUS_TTL_MS;
     const prevRefreshKey = lastRefreshKeys.get(cacheKey);
-    const refreshKeyChanged = prevRefreshKey !== undefined && prevRefreshKey !== refreshKey;
+    const refreshKeyChanged =
+      refreshKey !== "" && prevRefreshKey !== undefined && prevRefreshKey !== refreshKey;
     if (!paused && isFresh && !refreshKeyChanged) {
-      if (prevRefreshKey === undefined) {
+      if (refreshKey !== "" && prevRefreshKey === undefined) {
         lastRefreshKeys.set(cacheKey, refreshKey);
       }
       setLoading(false);
@@ -109,16 +119,16 @@ export function useGitStatus(
     };
   }, [cacheKey, refreshKey, paused]);
 
+  const current = state.key === cacheKey;
   return {
-    status,
-    error,
+    status: current ? state.status : (statusCache.get(cacheKey)?.status ?? null),
+    error: current ? state.error : null,
     loading,
     refresh: () => load(() => mountedRef.current && activeKeyRef.current === cacheKey),
     replace: (next) => {
       statusCache.set(cacheKey, { status: next, fetchedAt: Date.now() });
-      lastRefreshKeys.set(cacheKey, refreshKey);
-      setStatus(next);
-      setError(null);
+      if (refreshKey !== "") lastRefreshKeys.set(cacheKey, refreshKey);
+      setState({ key: cacheKey, status: next, error: null });
     },
   };
 }

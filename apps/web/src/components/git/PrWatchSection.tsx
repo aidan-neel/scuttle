@@ -65,7 +65,7 @@ export function useThreadPrWatches(threadId: string | null) {
   useEffect(() => {
     if (threadId === null) return;
     const cached = prWatchCache.get(threadId);
-    if (cached !== undefined) setState({ threadId, watches: cached, error: null });
+    setState({ threadId, watches: cached ?? [], error: null });
     let active = true;
     void getPlatformApi()
       .then((api) => api.listPrWatches(threadId))
@@ -90,22 +90,25 @@ export function useThreadPrWatches(threadId: string | null) {
   usePlatformEvents((event) => {
     if (event.kind === "prWatch.updated" && event.watch.threadId === threadId) {
       const watch = event.watch;
-      setState((current) =>
-        current.threadId === threadId
-          ? { ...current, watches: upsertById(current.watches, watch) }
-          : current,
-      );
+      setState((current) => {
+        if (current.threadId !== threadId) return current;
+        const watches = upsertById(current.watches, watch);
+        prWatchCache.set(threadId, watches);
+        return { ...current, watches };
+      });
     } else if (event.kind === "prWatch.deleted" && event.threadId === threadId) {
       const watchId = event.watchId;
-      setState((current) => ({
-        ...current,
-        watches: current.watches.filter((watch) => watch.id !== watchId),
-      }));
+      setState((current) => {
+        const watches = current.watches.filter((watch) => watch.id !== watchId);
+        if (current.threadId === threadId) prWatchCache.set(threadId, watches);
+        return { ...current, watches };
+      });
     }
   });
 
   const current = state.threadId === threadId && threadId !== null;
-  const watches = current ? state.watches : [];
+  const cachedWatches = threadId === null ? [] : (prWatchCache.get(threadId) ?? []);
+  const watches = current ? state.watches : cachedWatches;
   return {
     watches,
     error: current ? state.error : null,
