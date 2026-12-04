@@ -77,9 +77,16 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
 
     const callHostRequest = (prefix, kind, payload, fallback, timeoutMs) => new Promise((resolve, reject) => {
       const requestId = prefix + "-" + (++reqSeq);
+      const settleWithoutReply = (reason) => {
+        if (fallback === undefined) {
+          reject(new Error(reason));
+          return;
+        }
+        resolve(typeof fallback === "function" ? fallback() : fallback);
+      };
       const timer = setTimeout(() => {
         pendingReplies.delete(requestId);
-        resolve(typeof fallback === "function" ? fallback() : fallback);
+        settleWithoutReply("The desktop app did not answer " + kind + " in time.");
       }, timeoutMs);
       pendingReplies.set(requestId, {
         resolve: (value) => { clearTimeout(timer); resolve(value); },
@@ -89,7 +96,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       if (!postToHost({ kind, requestId, ...payload })) {
         clearTimeout(timer);
         pendingReplies.delete(requestId);
-        resolve(typeof fallback === "function" ? fallback() : fallback);
+        settleWithoutReply("The desktop app bridge is not available for " + kind + ".");
       }
     });
 
@@ -169,6 +176,20 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           }
           return;
         }
+        if (event.kind === "file-save-reply" && typeof event.requestId === "string") {
+          const waiter = pendingReplies.get(event.requestId);
+          if (!waiter) return;
+          pendingReplies.delete(event.requestId);
+          if (event.saved && typeof event.saved === "object" && typeof event.saved.path === "string") {
+            waiter.resolve(event.saved);
+          } else {
+            const message = typeof event.error === "string" && event.error.length > 0
+              ? event.error
+              : "The desktop app could not save the file.";
+            waiter.reject(new Error(message));
+          }
+          return;
+        }
         if (event.kind === "voice-hotkey" && event.event && typeof event.event === "object") {
           for (const listener of voiceHotkeyListeners) {
             try {
@@ -216,6 +237,11 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
             window.open(url, "_blank", "noopener,noreferrer");
           }
           return Promise.resolve();
+        },
+        saveFile: (input) => {
+          const fileName = input && typeof input.fileName === "string" ? input.fileName : "";
+          const base64 = input && typeof input.base64 === "string" ? input.base64 : "";
+          return callHostRequest("save", "file.save", { fileName, base64 }, undefined, 60000);
         },
         minimizeWindow: () => {
           postToHost({ kind: "window.minimize" });

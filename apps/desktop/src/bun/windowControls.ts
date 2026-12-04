@@ -1,9 +1,11 @@
-import type { DesktopBackendMode, DesktopRuntimeState, VoiceHudState } from "@scuttle/contracts";
+import type { DesktopBackendMode, DesktopRuntimeState } from "@scuttle/contracts";
 import type { Pointer } from "bun:ffi";
 import Electrobun, { type Display, Screen, Utils } from "electrobun/bun";
 import type { DesktopUpdaterController } from "./desktopUpdater.ts";
+import type { DesktopFileSaver } from "./fileSave.ts";
 import type { GlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
-import { parseVoiceHudState, type VoiceHudController } from "./voiceHud.ts";
+import { parseHostCommand } from "./hostCommand.ts";
+import type { VoiceHudController } from "./voiceHud.ts";
 import { applyDesktopWindowIcon } from "./windowIcon.ts";
 
 interface WindowControlsWebview {
@@ -42,31 +44,6 @@ interface DesktopRuntimeBridgeController {
   }) => Promise<DesktopRuntimeState>;
 }
 
-type HostCommand =
-  | { readonly kind: "window.minimize" }
-  | { readonly kind: "window.toggleMaximize" }
-  | { readonly kind: "window.close" }
-  | { readonly kind: "window.sync" }
-  | { readonly kind: "open-external"; readonly url: string }
-  | { readonly kind: "updater.sync" }
-  | { readonly kind: "updater.check"; readonly requestId?: string }
-  | { readonly kind: "updater.download"; readonly requestId?: string }
-  | { readonly kind: "updater.apply"; readonly requestId?: string }
-  | { readonly kind: "runtime.sync" }
-  | {
-      readonly kind: "runtime.set";
-      readonly requestId?: string;
-      readonly mode: DesktopBackendMode;
-      readonly wslDistro: string | null;
-    }
-  | {
-      readonly kind: "voice.setGlobalShortcut";
-      readonly requestId?: string;
-      readonly enabled: boolean;
-      readonly accelerator: string | null;
-    }
-  | { readonly kind: "voice.hud"; readonly state: VoiceHudState };
-
 interface WindowInsets {
   readonly top: number;
   readonly right: number;
@@ -94,74 +71,6 @@ interface MaximizedWorkAreaInsetsInput {
 
 const ZERO_INSETS: WindowInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const MIN_TASKBAR_OVERLAP_PX = 20;
-
-const parseHostCommand = (raw: unknown): HostCommand | null => {
-  if (typeof raw !== "object" || raw === null || !("kind" in raw)) {
-    return null;
-  }
-  const kind = (raw as { readonly kind?: unknown }).kind;
-  if (
-    kind === "window.minimize" ||
-    kind === "window.toggleMaximize" ||
-    kind === "window.close" ||
-    kind === "window.sync" ||
-    kind === "updater.sync" ||
-    kind === "runtime.sync"
-  ) {
-    return { kind };
-  }
-  if (kind === "runtime.set") {
-    const obj = raw as {
-      readonly requestId?: unknown;
-      readonly mode?: unknown;
-      readonly wslDistro?: unknown;
-    };
-    const mode = obj.mode === "wsl" ? "wsl" : obj.mode === "local" ? "local" : null;
-    if (mode === null) return null;
-    const wslDistro =
-      typeof obj.wslDistro === "string" && obj.wslDistro.trim().length > 0
-        ? obj.wslDistro.trim()
-        : null;
-    return {
-      kind,
-      ...(typeof obj.requestId === "string" ? { requestId: obj.requestId } : {}),
-      mode,
-      wslDistro,
-    };
-  }
-  if (kind === "updater.check" || kind === "updater.download" || kind === "updater.apply") {
-    const requestId = (raw as { readonly requestId?: unknown }).requestId;
-    return typeof requestId === "string" ? { kind, requestId } : { kind };
-  }
-  if (kind === "open-external") {
-    const url = (raw as { readonly url?: unknown }).url;
-    if (typeof url === "string" && /^https?:\/\//i.test(url)) {
-      return { kind, url };
-    }
-  }
-  if (kind === "voice.setGlobalShortcut") {
-    const obj = raw as {
-      readonly requestId?: unknown;
-      readonly enabled?: unknown;
-      readonly accelerator?: unknown;
-    };
-    const enabled = typeof obj.enabled === "boolean" ? obj.enabled : false;
-    const accelerator = typeof obj.accelerator === "string" ? obj.accelerator : null;
-    return {
-      kind,
-      ...(typeof obj.requestId === "string" ? { requestId: obj.requestId } : {}),
-      enabled,
-      accelerator,
-    };
-  }
-  if (kind === "voice.hud") {
-    const state = parseVoiceHudState((raw as { readonly state?: unknown }).state);
-    if (state !== null) {
-      return { kind, state };
-    }
-  }
-  return null;
-};
 
 const findDisplayForFrame = (frame: {
   readonly x: number;
@@ -255,6 +164,7 @@ export const attachWindowControls = (
     readonly voiceHotkey?: GlobalVoiceHotkeyController;
     readonly voiceHud?: VoiceHudController;
     readonly runtime?: DesktopRuntimeBridgeController;
+    readonly fileSaver?: DesktopFileSaver;
   },
 ): void => {
   applyDesktopWindowIcon(mainWindow);
@@ -460,6 +370,14 @@ export const attachWindowControls = (
       }
       case "voice.hud":
         options?.voiceHud?.setState(command.state);
+        break;
+      case "file.save":
+        emitAsyncReply(
+          "file-save-reply",
+          command.requestId,
+          options?.fileSaver ? () => options.fileSaver!.save(command) : null,
+          (saved) => ({ saved }),
+        );
         break;
       case "runtime.sync":
         pushRuntimeState();

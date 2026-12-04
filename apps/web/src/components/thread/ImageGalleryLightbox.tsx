@@ -12,18 +12,21 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { saveBlob } from "@/lib/saveBlob.ts";
+import { type SavedBlob, saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
 // A cached <img> response carries no CORS headers, so the desktop window must refetch it.
-const downloadImage = async (src: string, name: string): Promise<void> => {
+const downloadImage = async (src: string, name: string): Promise<SavedBlob | null> => {
   try {
     const response = await fetch(src, { cache: "no-store" });
     if (!response.ok) throw new Error(`Image request failed with ${response.status}.`);
-    saveBlob(await response.blob(), name);
+
+    return await saveBlob(await response.blob(), name);
   } catch {
     openExternalUrl(new URL(src, window.location.href).href);
+
+    return null;
   }
 };
 
@@ -49,6 +52,14 @@ export function ImageGalleryLightbox({
   const multiple = images.length > 1;
   const image = images[shown];
   const attachmentSrc = useAttachmentSrc(image?.source.kind === "attachment");
+  const [saved, setSaved] = useState<{ readonly key: string; readonly path: string } | null>(null);
+  if (!open && saved !== null) setSaved(null);
+  const savedPath = image !== undefined && saved?.key === imageKey(image) ? saved.path : null;
+
+  const download = async (target: GalleryImage, from: string) => {
+    const result = await downloadImage(from, target.name);
+    if (result?.kind === "saved") setSaved({ key: imageKey(target), path: result.path });
+  };
 
   const step = (delta: number) => onIndexChange((shown + delta + images.length) % images.length);
 
@@ -104,6 +115,11 @@ export function ImageGalleryLightbox({
               </span>
             )}
             <span className="flex-1" />
+            {savedPath !== null && (
+              <span role="status" title={savedPath} className="shrink-0 text-meta text-fg-muted">
+                Saved to Downloads
+              </span>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -111,7 +127,7 @@ export function ImageGalleryLightbox({
               aria-label="Download image"
               disabled={src === undefined}
               onClick={() => {
-                if (src !== undefined) void downloadImage(src, image.name);
+                if (src !== undefined) void download(image, src);
               }}
             >
               <Icon icon={DownloadIcon} />
