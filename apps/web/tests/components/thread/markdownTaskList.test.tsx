@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { MarkdownView } from "../../../src/components/thread/MarkdownView.tsx";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -22,6 +23,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -31,11 +33,11 @@ const ownCheckbox = (item: Element) =>
     (box) => box.closest("li") === item,
   );
 
-const renderItems = async (content: string) => {
+const renderItems = async (content: string, streaming = false) => {
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
-  await act(async () => root?.render(<MarkdownView content={content} />));
+  await act(async () => root?.render(<MarkdownView content={content} streaming={streaming} />));
 
   return [...container.querySelectorAll("li")].map((item) => {
     const box = ownCheckbox(item);
@@ -81,6 +83,20 @@ describe("MarkdownView task lists", () => {
     expect(await renderItems("- [x] First loose\n\n- [ ] Second **loose**")).toEqual([
       { text: "First loose", checked: true, disabled: true, bullet: false },
       { text: "Second loose", checked: false, disabled: true, bullet: false },
+    ]);
+  });
+
+  test("renders task checkboxes while the reply is still streaming", async () => {
+    expect(
+      await renderItems(
+        "- [x] Done\n- [ ] Todo\n\nNext:\n\n- [x] Loose one\n\n- [ ] Loose two",
+        true,
+      ),
+    ).toEqual([
+      { text: "Done", checked: true, disabled: true, bullet: false },
+      { text: "Todo", checked: false, disabled: true, bullet: false },
+      { text: "Loose one", checked: true, disabled: true, bullet: false },
+      { text: "Loose two", checked: false, disabled: true, bullet: false },
     ]);
   });
 
