@@ -1,10 +1,10 @@
-import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { webBuildIdPlugin } from "./vite/webBuildIdPlugin.ts";
 
 const serverTarget = process.env.SCUTTLE_SERVER_PROXY_TARGET ?? "http://127.0.0.1:4310";
 const webPkg = JSON.parse(
@@ -12,17 +12,9 @@ const webPkg = JSON.parse(
 ) as { readonly version?: string };
 const webVersion = typeof webPkg.version === "string" ? webPkg.version : "0.1.0";
 
-export default defineConfig(({ command }) => ({
+export default defineConfig({
   define: {
     __SCUTTLE_WEB_VERSION__: JSON.stringify(webVersion),
-    __SCUTTLE_WEB_BUILD_ID__: JSON.stringify(
-      command === "build"
-        ? NodeCrypto.createHash("sha256")
-            .update(`${webVersion}:${Date.now()}`)
-            .digest("hex")
-            .slice(0, 12)
-        : "dev",
-    ),
   },
   plugins: [
     tanstackRouter({
@@ -35,6 +27,7 @@ export default defineConfig(({ command }) => ({
     }),
     react({ compiler: true }),
     tailwindcss(),
+    webBuildIdPlugin(),
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
@@ -131,4 +124,4 @@ export default defineConfig(({ command }) => ({
       },
     },
   },
-}));
+});
