@@ -59,7 +59,9 @@ export class ComposerEmbedNode extends DecoratorNode<ReactElement> {
   }
 
   override createDOM(): HTMLElement {
-    return document.createElement("span");
+    const host = document.createElement("span");
+    host.setAttribute("spellcheck", "false");
+    return host;
   }
 
   override updateDOM(): false {
@@ -278,6 +280,8 @@ function InlineEmbedToken({
       data-embed-kind={embed.kind}
       data-embed-target={embed.kind === "context" ? embed.target : undefined}
       title={look.title}
+      contentEditable={false}
+      spellCheck={false}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         if (previewable) {
