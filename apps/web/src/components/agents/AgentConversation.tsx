@@ -185,7 +185,12 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
               <header className="flex flex-col items-center pt-2 pb-7 text-center">
-                <BotIdenticon avatar={botAvatarFor(agent)} size="xl" mood={botMood} lively />
+                <BotIdenticon
+                  avatar={botAvatarFor(agent)}
+                  size="xl"
+                  mood={botMood}
+                  seed={agent.id}
+                />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>

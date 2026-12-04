@@ -4,12 +4,11 @@ import {
   Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
@@ -17,20 +16,19 @@ import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
   formatAgentWorkingLabel,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
-import { botMoodFor } from "@/lib/botMood.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
@@ -51,26 +49,6 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
 
 const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
-
-function AgentRowIdenticon({
-  agent,
-  status,
-  thread,
-}: {
-  readonly agent: Agent;
-  readonly status: AgentActivityStatus;
-  readonly thread: Thread | undefined;
-}) {
-  const mood = useWorkspaceSelector((s) =>
-    botMoodFor({
-      status,
-      thread,
-      lastTurn: s.threadDetails[agent.primaryThreadId]?.turns.at(-1),
-    }),
-  );
-
-  return <BotIdenticon avatar={botAvatarFor(agent)} size="lg" mood={mood} />;
-}
 
 function AgentRowStatus({
   status,
@@ -236,10 +214,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       }
                     >
                       <span className="relative inline-flex shrink-0">
-                        <AgentRowIdenticon
+                        <LiveBotIdenticon
                           agent={agent}
                           status={status}
                           thread={threadsById.get(agent.primaryThreadId)}
+                          size="lg"
                         />
                         {status.kind !== "idle" && (
                           <span
