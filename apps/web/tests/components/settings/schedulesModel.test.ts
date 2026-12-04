@@ -6,6 +6,7 @@ import {
   buildCreateInput,
   buildUpdateInput,
   CRON_PRESETS,
+  checkCron,
   describeCron,
   draftFromTask,
   emptyDraft,
@@ -15,7 +16,6 @@ import {
   formatScheduleSummary,
   fromDateTimeLocal,
   isScheduleFinished,
-  isCronShape,
   toDateTimeLocal,
 } from "../../../src/components/settings/schedulesModel.ts";
 
@@ -48,9 +48,46 @@ describe("CRON_PRESETS", () => {
       "0 9 * * 1",
     ]);
     for (const preset of CRON_PRESETS) {
-      expect(isCronShape(preset.cron)).toBe(true);
+      expect(checkCron(preset.cron).kind).toBe("valid");
       expect(describeCron(preset.cron)).toBe(preset.label);
     }
+  });
+});
+
+describe("describeCron", () => {
+  test("shows the parser's error instead of a summary for out-of-range values", () => {
+    expect(describeCron("61 * * * *")).toBe(
+      'Invalid minute value "61": expected integer between 0 and 59.',
+    );
+    expect(describeCron("0 25 * * *")).toBe(
+      'Invalid hour value "25": expected integer between 0 and 23.',
+    );
+    expect(describeCron("*/0 * * * *")).toBe(
+      'Invalid minute token "*/0": step must be a positive integer.',
+    );
+    expect(describeCron("0 9 * * 8")).toBe(
+      'Invalid day-of-week value "8": expected integer between 0 and 7.',
+    );
+  });
+
+  test("marks rejected expressions invalid so the dialog can style the hint as an error", () => {
+    for (const expression of ["61 * * * *", "0 25 * * *", "*/0 * * * *", "0 9 * * 8", "0 9 * *"]) {
+      expect(checkCron(expression).kind).toBe("invalid");
+    }
+  });
+
+  test("summarizes valid expressions, including day-of-week 7 as Sunday", () => {
+    expect(checkCron("0 9 * * 7")).toEqual({ kind: "valid", summary: "Weekly Sunday 9:00" });
+    expect(describeCron("*/15 * * * *")).toBe("Every 15 minutes");
+    expect(describeCron("0 9 * * 1-5")).toBe("Weekdays at 9:00");
+    expect(describeCron("0 3 1 1 *")).toBe("Cron 0 3 1 1 *");
+  });
+
+  test("describes presets by the schedule they expand to", () => {
+    expect(describeCron("@hourly")).toBe("Every hour");
+    expect(describeCron("@daily")).toBe("Daily at 0:00");
+    expect(describeCron("@weekly")).toBe("Weekly Sunday 0:00");
+    expect(describeCron("@monthly")).toBe("Monthly on day 1 at 0:00");
   });
 });
 
@@ -158,6 +195,10 @@ describe("schedule drafts", () => {
     expect(buildCreateInput({ ...base, cron: "0 9 * *" }, "UTC", NOW).ok).toBe(false);
     expect(buildCreateInput({ ...base, name: " " }, "UTC", NOW).ok).toBe(false);
     expect(buildCreateInput({ ...base, projectId: null }, "UTC", NOW).ok).toBe(false);
+    expect(buildCreateInput({ ...base, cron: "0 9 * * 8" }, "UTC", NOW)).toEqual({
+      ok: false,
+      message: 'Invalid day-of-week value "8": expected integer between 0 and 7.',
+    });
     const past = { ...base, kind: "once" as const, runAtLocal: "2020-01-01T09:00" };
     expect(buildCreateInput(past, "UTC", NOW)).toEqual({
       ok: false,

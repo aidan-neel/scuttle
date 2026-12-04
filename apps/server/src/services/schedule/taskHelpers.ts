@@ -8,9 +8,10 @@ import {
   ThreadRuntime,
   type UpdateScheduledTaskInput,
 } from "@scuttle/contracts";
+import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ScheduledTaskId, ScheduledTaskRunId, ThreadId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
-import { computeNextCronRun, parseCronExpression } from "./cronParser.ts";
+import { computeNextCronRun } from "./cronParser.ts";
 
 export interface ScheduledTaskRow {
   readonly id: string;
