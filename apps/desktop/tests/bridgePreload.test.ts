@@ -168,6 +168,24 @@ describe("desktop bridge preload", () => {
     });
     unsubscribe?.();
   });
+
+  it("delivers navigate events to subscribers until they unsubscribe", () => {
+    const { win } = evalPreload({ platform: "darwin", appVersion: "0.1.0-dev", serverUrl: "" });
+    const bridge = win.scuttleDesktop;
+    const emit = win.__scuttleDesktopEmit;
+    if (!bridge?.onNavigate || !emit) {
+      throw new Error("Expected preload bridge to expose onNavigate");
+    }
+
+    const hrefs: string[] = [];
+    const unsubscribe = bridge.onNavigate((href) => hrefs.push(href));
+    emit({ kind: "navigate", href: "/settings/general" });
+    emit({ kind: "navigate", href: 42 });
+    unsubscribe();
+    emit({ kind: "navigate", href: "/issues" });
+
+    expect(hrefs).toEqual(["/settings/general"]);
+  });
 });
 
 describe("desktop bridge saveFile", () => {

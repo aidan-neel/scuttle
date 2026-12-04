@@ -1,4 +1,5 @@
-import { BrowserWindow, BuildConfig } from "electrobun/bun";
+import Electrobun, { BrowserWindow, BuildConfig, Utils } from "electrobun/bun";
+import { attachNewWindowOpen } from "./newWindowOpen.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
@@ -32,6 +33,12 @@ const mainWindow = new BrowserWindow({
 });
 
 attachWindowControls(mainWindow);
+attachNewWindowOpen({
+  window: mainWindow,
+  appUrl: () => devUrl,
+  subscribe: (eventName, listener) => Electrobun.events.on(eventName, listener),
+  openExternal: (url) => Utils.openExternal(url),
+});
 
 mainWindow.on("close", () => {
   process.exit(0);
