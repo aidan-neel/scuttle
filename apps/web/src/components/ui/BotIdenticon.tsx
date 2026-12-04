@@ -76,6 +76,7 @@ export function BotIdenticon({
   return (
     <svg
       viewBox="0 0 100 100"
+      shapeRendering="geometricPrecision"
       role={label === undefined ? undefined : "img"}
       aria-label={label}
       aria-hidden={label === undefined ? true : undefined}
