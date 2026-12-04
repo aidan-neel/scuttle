@@ -63,7 +63,8 @@ small,.muted{color:var(--color-fg-muted)}
 a{color:var(--color-primary);text-decoration:none}
 code,pre,kbd{font-family:var(--font-mono,ui-monospace,monospace);font-size:12.5px}
 code{padding:1px 4px;border-radius:var(--radius-chip,6px);background:var(--wash)}
-pre{margin:0 0 .75em;padding:10px 12px;border-radius:var(--radius-row,8px);background:var(--wash);overflow:auto}
+pre{margin:0 0 .75em;padding:10px 14px;border:1px solid var(--color-edge);border-radius:var(--radius-card,8px);background:transparent;overflow-x:auto;line-height:1.6}
+pre code{padding:0;border-radius:0;background:none}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-weight:450;color:var(--color-fg-muted);font-size:12px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--color-line)}
