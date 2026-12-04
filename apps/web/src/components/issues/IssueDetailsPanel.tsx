@@ -7,6 +7,7 @@ import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
+import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -101,6 +102,7 @@ export function IssueDetailsPanel({
               href={prHref}
               target="_blank"
               rel="noreferrer"
+              onClick={openExternalLinkClick}
               className={cn(LINK_CLASS, "text-success")}
             >
               {issue.prNumber !== undefined ? `#${issue.prNumber}` : displayUrl(prHref)}
@@ -155,6 +157,7 @@ export function IssueDetailsPanel({
             href={issue.externalUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={openExternalLinkClick}
             className={cn(LINK_CLASS, "text-input")}
           >
             {displayUrl(issue.externalUrl)}
