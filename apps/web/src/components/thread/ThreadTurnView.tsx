@@ -1,6 +1,7 @@
 import { Navigation as NavigationIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   AssistantAttachment,
+  PendingApproval,
   RespondApprovalInput,
   ThreadCheckpoint,
   ThreadTurn,
@@ -19,6 +20,7 @@ import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
+import { isQuestionApproval } from "./questionModel.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
 interface ThreadTurnViewProps {
@@ -99,6 +101,15 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
   const prompt = steer ?? turn.userMessage;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
+  const questions = turn.approvals.filter(isQuestionApproval);
+  const permissions = turn.approvals.filter((approval) => !isQuestionApproval(approval));
+  const renderApproval = (approval: PendingApproval) => (
+    <ApprovalCard
+      key={approval.id}
+      approval={approval}
+      onRespond={(input) => onRespondApproval(turn.threadId, approval.id, input)}
+    />
+  );
 
   return (
     <article
@@ -170,13 +181,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <WorkProgress turn={turn} />
         </div>
 
-        {turn.approvals.map((approval) => (
-          <ApprovalCard
-            key={approval.id}
-            approval={approval}
-            onRespond={(input) => onRespondApproval(turn.threadId, approval.id, input)}
-          />
-        ))}
+        {questions.map(renderApproval)}
 
         <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
           {turn.assistantMessage.trim().length > 0 && (
@@ -194,6 +199,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         {visualizations.map((viz) => (
           <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
         ))}
+
+        {permissions.map(renderApproval)}
 
         {!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0 && (
           <div className="flex pt-1">
