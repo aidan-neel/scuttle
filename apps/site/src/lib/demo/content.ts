@@ -50,7 +50,7 @@ export const SEED_THREADS: readonly SeedThread[] = [
     project: PROJECT,
     provider: "codex",
     status: { age: "1h", kind: "idle" },
-    title: "Cache DiceBear avatars locally",
+    title: "Draw bot avatars as inline SVG",
   },
 ];
 

@@ -10,6 +10,7 @@ import type { Agent, AgentIssue, AgentIssuePriority, AgentIssueState } from "@sc
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useRef, useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
@@ -27,7 +28,7 @@ import {
 } from "@/components/issues/issueMeta.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -277,7 +278,7 @@ function IssuesPage() {
                     selected={filterAgentId === agent.id}
                     onClick={() => setFilterAgentId(agent.id)}
                   >
-                    <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
+                    <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
                     <span className="truncate">{agent.name}</span>
                   </FilterMenuItem>
                 ))}
@@ -326,7 +327,7 @@ function IssuesPage() {
           <div className="flex flex-wrap items-center gap-1.5 text-meta">
             {filterAgent && (
               <FilterChip label="Bot" onClear={() => setFilterAgentId(null)}>
-                <Identicon name={filterAgent.name} style={filterAgent.identiconStyle} size="sm" />
+                <BotIdenticon avatar={botAvatarFor(filterAgent)} size="sm" />
                 <span className="text-fg">{filterAgent.name}</span>
               </FilterChip>
             )}

@@ -74,20 +74,20 @@ describe("Agent HTTP routes", () => {
       const createdRes = await req("POST", "/api/agents", {
         path: repoWithCommit,
         name: "Atlas",
-        identiconStyle: "bottts-neutral",
+        avatar: { shape: "cloud", color: "teal" },
         startOnboarding: true,
       });
       expect(createdRes.status).toBe(201);
       const created = Schema.decodeUnknownSync(Agent)(createdRes.raw);
       expect(created.name).toBe("Atlas");
-      expect(created.identiconStyle).toBe("bottts-neutral");
+      expect(created.avatar).toEqual({ shape: "cloud", color: "teal" });
       expect(created.purpose).toBe("");
 
       const detailRes = await req("GET", `/api/agents/${created.id}`);
       expect(detailRes.status).toBe(200);
       const createdDetail = Schema.decodeUnknownSync(AgentDetail)(detailRes.raw);
       expect(createdDetail.agent.id).toBe(created.id);
-      expect(createdDetail.agent.identiconStyle).toBe("bottts-neutral");
+      expect(createdDetail.agent.avatar).toEqual({ shape: "cloud", color: "teal" });
       expect(createdDetail.primaryThread.turns).toHaveLength(1);
       expect(createdDetail.primaryThread.turns[0]?.origin).toBe("system");
 
@@ -99,12 +99,12 @@ describe("Agent HTTP routes", () => {
       });
 
       const patchedRes = await req("PATCH", `/api/agents/${created.id}`, {
-        identiconStyle: "rings",
+        avatar: { shape: "heart", color: "pink" },
         instructionsMd: "# HTTP Skill\nVerify all endpoints.",
       });
       expect(patchedRes.status).toBe(200);
       const patched = Schema.decodeUnknownSync(Agent)(patchedRes.raw);
-      expect(patched.identiconStyle).toBe("rings");
+      expect(patched.avatar).toEqual({ shape: "heart", color: "pink" });
       expect(patched.instructionsMd).toContain("HTTP Skill");
 
       const memRes = await req("POST", `/api/agents/${created.id}/memories`, {

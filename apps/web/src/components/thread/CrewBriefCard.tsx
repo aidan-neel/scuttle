@@ -2,6 +2,7 @@ import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icon
 import type { AgentDelegation, Thread, ThreadTurn } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   briefNeedsCollapse,
   crewKeyLabel,
@@ -12,7 +13,7 @@ import {
 } from "@/components/agents/crewModel.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatClockTime } from "@/lib/format.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -102,7 +103,7 @@ export function CrewBriefCard({
             onClick={() => void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } })}
             className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-chip outline-none focus-visible:shadow-focus"
           >
-            <Identicon name={parent.name} style={parent.identiconStyle} size="md" />
+            <BotIdenticon avatar={botAvatarFor(parent)} size="md" />
             <span className="truncate font-medium text-fg hover:underline">{parent.name}</span>
           </button>
         )}

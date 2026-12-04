@@ -11,10 +11,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
@@ -292,7 +294,7 @@ function SearchDialogContent({
                     {...rowProps(index)}
                     onChoose={() => choose({ kind: "agent", agent })}
                   >
-                    <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
+                    <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
                     <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
                       {agent.name}
                     </span>

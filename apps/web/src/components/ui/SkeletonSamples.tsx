@@ -1,12 +1,12 @@
-import type { IdenticonStyle, ThreadRuntime } from "@scuttle/contracts";
+import type { BotAvatar, ThreadRuntime } from "@scuttle/contracts";
 import { Skeleton } from "skullet/react";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { repeatSamples } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils.ts";
 
 interface ConversationSkeletonHeader {
   readonly name: string;
-  readonly identiconStyle?: IdenticonStyle | undefined;
+  readonly avatar: BotAvatar;
 }
 
 interface ConversationSkeletonFooter {
@@ -50,12 +50,7 @@ export function ConversationPageSkeleton({
           ) : (
             header !== undefined && (
               <header skullet-own="" className="flex flex-col items-center pt-2 pb-7 text-center">
-                <Identicon
-                  name={header.name}
-                  style={header.identiconStyle}
-                  size="xl"
-                  className="size-16 rounded-dialog"
-                />
+                <BotIdenticon avatar={header.avatar} size="xl" />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {header.name}
                 </h2>

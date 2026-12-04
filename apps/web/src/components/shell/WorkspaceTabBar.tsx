@@ -3,8 +3,10 @@ import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
@@ -240,12 +242,7 @@ export function WorkspaceTabBar({
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
-                <Identicon
-                  name={agent.name}
-                  style={agent.identiconStyle}
-                  size="sm"
-                  className="size-[1.125rem] rounded-[0.25rem]"
-                />
+                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" className="size-[1.125rem]" />
                 <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>
@@ -281,11 +278,10 @@ export function WorkspaceTabBar({
                   title={`${thread.title}\nSubagent of ${workerParent.name}`}
                   className="flex shrink-0 items-center gap-1 text-fg-muted"
                 >
-                  <Identicon
-                    name={workerParent.name}
-                    style={workerParent.identiconStyle}
+                  <BotIdenticon
+                    avatar={botAvatarFor(workerParent)}
                     size="sm"
-                    className="size-[1.125rem] rounded-[0.25rem]"
+                    className="size-[1.125rem]"
                   />
                   <Icon
                     icon={GitMergeIcon}
@@ -296,11 +292,7 @@ export function WorkspaceTabBar({
                   />
                 </span>
               ) : (
-                <Identicon
-                  name={thread.projectName}
-                  size="sm"
-                  className="size-[1.125rem] rounded-[0.25rem]"
-                />
+                <Identicon name={thread.projectName} size="sm" className="size-[1.125rem]" />
               )}
               <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
               <TabStatus cue={threadTabCue(thread)} />

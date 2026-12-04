@@ -9,53 +9,6 @@ export interface Identicon {
 
 export const IDENTICON_GRID = 5;
 
-export const IDENTICON_STYLE_IDS = [
-  "identicon",
-  "shapes",
-  "rings",
-  "glass",
-  "bottts-neutral",
-  "thumbs",
-  "pixel-art-neutral",
-  "notionists-neutral",
-  "fun-emoji",
-  "initials",
-] as const;
-
-export type IdenticonStyle = (typeof IDENTICON_STYLE_IDS)[number];
-
-export const DEFAULT_IDENTICON_STYLE: IdenticonStyle = "identicon";
-
-export const IDENTICON_STYLE_LABELS: Readonly<Record<IdenticonStyle, string>> = {
-  identicon: "Identicon",
-  shapes: "Shapes",
-  rings: "Rings",
-  glass: "Glass",
-  "bottts-neutral": "Bottts",
-  thumbs: "Thumbs",
-  "pixel-art-neutral": "Pixel Art",
-  "notionists-neutral": "Notionists",
-  "fun-emoji": "Emoji",
-  initials: "Initials",
-};
-
-export const isIdenticonStyle = (value: unknown): value is IdenticonStyle =>
-  typeof value === "string" && (IDENTICON_STYLE_IDS as ReadonlyArray<string>).includes(value);
-
-export const dicebearIdenticonUrl = (
-  name: string,
-  style: IdenticonStyle = DEFAULT_IDENTICON_STYLE,
-): string => {
-  const seed = encodeURIComponent(name);
-  const query = style === "identicon" ? `seed=${seed}&scale=0.72` : `seed=${seed}`;
-  return `https://api.dicebear.com/10.x/${style}/svg?${query}`;
-};
-
-export const localIdenticonPath = (
-  name: string,
-  style: IdenticonStyle = DEFAULT_IDENTICON_STYLE,
-): string => `/api/identicons/${encodeURIComponent(style)}?seed=${encodeURIComponent(name)}`;
-
 const hueChannel = (m1: number, m2: number, hue: number): number => {
   const h = ((hue % 1) + 1) % 1;
   if (h < 1 / 6) return m1 + (m2 - m1) * h * 6;
@@ -105,24 +58,4 @@ export const identicon = (name: string): Identicon => {
   }
   identiconCache.set(name, result);
   return result;
-};
-
-const fmtCoord = (value: number): string => String(Math.round(value * 100) / 100);
-
-export const identiconFallbackSvg = (name: string): string => {
-  const box = 64;
-  const pad = box * 0.18;
-  const cell = (box - pad * 2) / IDENTICON_GRID;
-  const { foreground, background, cells } = identicon(name);
-  let path = "";
-  for (let y = 0; y < cells.length; y += 1) {
-    const row = cells[y];
-    if (row === undefined) continue;
-    for (let x = 0; x < row.length; x += 1) {
-      if (row[x]) {
-        path += `M${fmtCoord(pad + x * cell)} ${fmtCoord(pad + y * cell)}h${fmtCoord(cell)}v${fmtCoord(cell)}h${fmtCoord(-cell)}z`;
-      }
-    }
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${box} ${box}" width="${box}" height="${box}"><rect width="${box}" height="${box}" fill="${background}"/><path d="${path}" fill="${foreground}"/></svg>`;
 };

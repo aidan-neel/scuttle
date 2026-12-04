@@ -6,8 +6,9 @@ import {
 } from "@mynaui/icons-react";
 import type { Agent, AgentIssue } from "@scuttle/contracts";
 import { memo } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { formatCalendarDate } from "@/lib/calendarDate.ts";
 import { cn } from "@/lib/utils.ts";
 import { ISSUE_PRIORITY_META } from "./issueMeta.ts";
@@ -80,12 +81,7 @@ export const IssueCard = memo(function IssueCard({
         )}
         {issue.assignee.kind === "agent" && assigneeAgent && (
           <span title={`Assigned to ${assigneeAgent.name}`} className="shrink-0">
-            <Identicon
-              name={assigneeAgent.name}
-              style={assigneeAgent.identiconStyle}
-              size="sm"
-              className="size-4.5 rounded-[0.25rem]"
-            />
+            <BotIdenticon avatar={botAvatarFor(assigneeAgent)} size="sm" className="size-4.5" />
           </span>
         )}
       </div>

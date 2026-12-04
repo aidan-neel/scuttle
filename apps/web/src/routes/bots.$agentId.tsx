@@ -1,4 +1,5 @@
 import { describeApiError } from "@scuttle/client-runtime";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { isAgentId } from "@scuttle/shared/ids";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -112,9 +113,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         <ConversationPageSkeleton
           showBreadcrumb={false}
           header={
-            agent !== undefined
-              ? { name: agent.name, identiconStyle: agent.identiconStyle }
-              : "placeholder"
+            agent !== undefined ? { name: agent.name, avatar: botAvatarFor(agent) } : "placeholder"
           }
           footer={
             agent !== undefined
