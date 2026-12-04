@@ -47,6 +47,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
+  const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
   const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
   const [projectChoice, setProjectChoice] = useState<ProjectId | null>(null);
   const [runtime, setRuntime] = useState<ThreadRuntime>("local");
@@ -73,10 +74,11 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const modelSelection = modelChoice ?? defaultModelSelection;
   const fallbackName = project === null ? "Bot" : formatAgentName(project.name);
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
-  const avatar = avatarChoice ?? deriveBotAvatar(finalName);
+  const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
 
   const reset = () => {
     setName("");
+    setAvatarSeed(crypto.randomUUID());
     setAvatarChoice(null);
     setProjectChoice(null);
     setRuntime("local");

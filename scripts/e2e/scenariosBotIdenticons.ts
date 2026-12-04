@@ -6,7 +6,8 @@ import {
   waitForRunning,
   waitForThread,
 } from "./fixtures.ts";
-import { records } from "./json.ts";
+import { openProfileDialog } from "./agentRemovalUi.ts";
+import { asRecord, records } from "./json.ts";
 import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -177,6 +178,39 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
   );
 };
 
+const sampleMoods = async (page: Page, selector: string) => {
+  const moods: Array<string | null> = [];
+  for (let index = 0; index < 40; index += 1) {
+    const mood = await moodOf(page, selector);
+    if (moods.at(-1) !== mood) moods.push(mood);
+    await Bun.sleep(50);
+  }
+  return moods;
+};
+
+const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
+  const { page, check, h } = ctx;
+  await page.goto(ctx.url(`/bots/${agentId}`));
+  await openProfileDialog(page, "Ivy Idle");
+  await pickRadio(ctx, "Bot shape", "Puff");
+  await pickRadio(ctx, "Bot color", "Yellow");
+  await ctx.shot("edit-bot-obsidian");
+  const save = await page.pick(`${DIALOG} button`, { text: "Save" });
+  if (save === null) throw new Error("The bot profile has no Save button");
+  await page.click(save);
+  await page.waitForGone(DIALOG, 10_000);
+  const saved = asRecord(await h.apiOk("GET", `/api/agents/${agentId}`), "detail");
+  check(
+    "Saving the profile keeps the edited avatar",
+    js(asRecord(saved.agent, "agent").avatar) === js({ shape: "puff", color: "yellow" }),
+    { avatar: asRecord(saved.agent, "agent").avatar },
+  );
+  const recolored = await succeeds(
+    page.waitFor(`${ROW_IDENTICON("Ivy Idle")}?.dataset.color === "yellow"`, 5_000),
+  );
+  check("The sidebar row redraws with the edited avatar", recolored);
+};
+
 const botIdenticons: Scenario = {
   id: 57,
   name: "Bot identicons follow live bot state and the Create Bot picker saves a shape and color",
@@ -209,7 +243,14 @@ const botIdenticons: Scenario = {
     const idle = await sampleTransforms(page, ROW_IDENTICON("Ivy Idle"));
     check("A resting idle row stays still", idle.size === 1, { frames: [...idle] });
 
+    await page.goto(ctx.url(`/bots/${nap.agentId}`));
+    await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "streaming"`, 20_000);
     await h.apiOk("POST", `/api/threads/${nap.threadId}/interrupt`);
+    const napMoods = await sampleMoods(page, ROW_IDENTICON("Nap Nori"));
+    check("Stopping a run never celebrates", !napMoods.includes("happy"), { moods: napMoods });
+    check("A stopped bot dozes off in the sidebar", napMoods.at(-1) === "sleeping", {
+      moods: napMoods,
+    });
     await waitForIdle(h, nap.threadId);
 
     await checkHeaderMood(ctx, pip.agentId, "streaming");
@@ -241,6 +282,7 @@ const botIdenticons: Scenario = {
     check("The celebration settles back to idle", settled);
 
     await createBotWithPicker(ctx);
+    await editBotWithPicker(ctx, ids.get("Ivy Idle")?.agentId ?? "");
 
     await setTheme(ctx, "daylight");
     await page.goto(ctx.url("/"));

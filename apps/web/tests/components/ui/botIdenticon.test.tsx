@@ -117,7 +117,7 @@ describe("bot identicon motion", () => {
     expect(CSS).toContain('.bot-identicon[data-lively][data-mood="idle"] .bi-gaze');
   });
 
-  test("animates only transform so motion stays on the compositor", () => {
+  test("animates only transform in every keyframe", () => {
     const keyframes = CSS.match(/@keyframes [\s\S]*?\n\}/g) ?? [];
 
     expect(keyframes.length).toBeGreaterThan(10);
@@ -127,9 +127,16 @@ describe("bot identicon motion", () => {
     }
   });
 
+  test("stops ambient loops on software rendering but keeps lively previews", () => {
+    expect(CSS).toContain(
+      'html[data-render="software"] .bot-identicon:not([data-lively]) :is(.bi-figure, .bi-gaze)',
+    );
+  });
+
   test("turns every animation off under reduced motion", () => {
     const reduced = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
 
+    expect(reduced).toContain(".bot-identicon,");
     expect(reduced).toContain(".bot-identicon .bi-figure");
     expect(reduced).toContain(".bot-identicon .bi-gaze");
     expect(reduced).toContain("animation: none !important;");

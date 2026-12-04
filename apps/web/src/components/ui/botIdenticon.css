@@ -29,7 +29,8 @@
   animation: bi-blink 5.2s ease-in-out infinite;
 }
 
-.bot-identicon.bi-entrance[data-mood="idle"] .bi-figure {
+.bot-identicon.bi-entrance {
+  transform-origin: 50% 100%;
   animation: bi-pop 560ms var(--ease-out-quint) both;
 }
 
@@ -282,7 +283,12 @@
   }
 }
 
+html[data-render="software"] .bot-identicon:not([data-lively]) :is(.bi-figure, .bi-gaze) {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .bot-identicon,
   .bot-identicon .bi-figure,
   .bot-identicon .bi-gaze {
     animation: none !important;

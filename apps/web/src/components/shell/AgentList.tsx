@@ -4,7 +4,7 @@ import {
   Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent } from "@scuttle/contracts";
+import type { Agent, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -51,6 +51,26 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
 
 const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
+
+function AgentRowIdenticon({
+  agent,
+  status,
+  thread,
+}: {
+  readonly agent: Agent;
+  readonly status: AgentActivityStatus;
+  readonly thread: Thread | undefined;
+}) {
+  const mood = useWorkspaceSelector((s) =>
+    botMoodFor({
+      status,
+      thread,
+      lastTurn: s.threadDetails[agent.primaryThreadId]?.turns.at(-1),
+    }),
+  );
+
+  return <BotIdenticon avatar={botAvatarFor(agent)} size="lg" mood={mood} />;
+}
 
 function AgentRowStatus({
   status,
@@ -216,13 +236,10 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       }
                     >
                       <span className="relative inline-flex shrink-0">
-                        <BotIdenticon
-                          avatar={botAvatarFor(agent)}
-                          size="lg"
-                          mood={botMoodFor({
-                            status,
-                            thread: threadsById.get(agent.primaryThreadId),
-                          })}
+                        <AgentRowIdenticon
+                          agent={agent}
+                          status={status}
+                          thread={threadsById.get(agent.primaryThreadId)}
                         />
                         {status.kind !== "idle" && (
                           <span
