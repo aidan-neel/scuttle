@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
+import { formatParentSteer } from "@scuttle/shared/crewSteer";
 import * as Effect from "effect/Effect";
-import { STEER_PREFIX } from "../../src/services/agent/agentCrewControl.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 import { estimateCostUsd } from "../../src/services/usage/pricing.ts";
 import { type CrewHarness, makeCrewHarness, until } from "../support/crewHarness.ts";
@@ -164,7 +164,7 @@ describe("steering a worker", () => {
 
     const result = await crew.run(crew.agents.steerDelegation(worker.id, "Skip the cache."));
 
-    const steer = `${STEER_PREFIX}\n\nSkip the cache.`;
+    const steer = formatParentSteer("Skip the cache.");
     await until(() => crew.prompts.some((prompt) => prompt.includes(steer)));
     const turns = await crew.turns(worker.childThreadId);
     expect(turns.map((turn) => [turn.id, turn.status])).toEqual([
