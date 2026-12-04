@@ -44,7 +44,7 @@ const attachment = (name: string, mimeType: string) => ({
   sizeBytes: 512,
 });
 
-const context = (target: "agent" | "thread" | "file" | "folder", label: string): ComposerEmbed => ({
+const context = (target: "thread" | "file" | "folder", label: string): ComposerEmbed => ({
   kind: "context",
   id: `${target}-1`,
   target,
@@ -54,7 +54,19 @@ const context = (target: "agent" | "thread" | "file" | "folder", label: string):
 });
 
 const EMBEDS: ReadonlyArray<readonly [string, ComposerEmbed, string]> = [
-  ["agent", context("agent", "Sivir Builder"), "Sivir Builder"],
+  [
+    "agent",
+    {
+      kind: "context",
+      id: "agent-1",
+      target: "agent",
+      key: "agent:1",
+      label: "Sivir Builder",
+      token: "@Sivir Builder",
+      avatar: { shape: "burst", color: "teal" },
+    },
+    "Sivir Builder",
+  ],
   ["thread", context("thread", "LOOP5 regressions"), "LOOP5 regressions"],
   ["context file", context("file", "tsconfig.json"), "tsconfig.json"],
   ["folder", context("folder", "componnents"), "componnents"],

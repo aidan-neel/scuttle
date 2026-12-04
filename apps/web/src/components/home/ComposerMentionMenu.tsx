@@ -8,7 +8,7 @@ import { FALLBACK_TIER, queryTier, rankByQuery } from "@/lib/queryRank.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { FileBadgeMark } from "./ComposerEmbedNode.tsx";
 import type { PaletteContent, PaletteItem } from "./ComposerPalette.tsx";
-import { type ComposerEmbed, createContextEmbed } from "./composerEmbeds.ts";
+import { type ComposerEmbed, createAgentEmbed, createContextEmbed } from "./composerEmbeds.ts";
 import { resolveFileSearch, useFolderListings } from "./useFolderListings.ts";
 
 export type MentionView =
@@ -72,15 +72,7 @@ export function useMentionContent({
     label: agent.name,
     description: agent.purpose || agent.projectName,
     leading: <BotIdenticon avatar={botAvatarFor(agent)} size="sm" className="shrink-0" />,
-    onSelect: () =>
-      embed(
-        createContextEmbed({
-          target: "agent",
-          ref: agent.id,
-          label: agent.name,
-          subtitle: agent.purpose || agent.projectName,
-        }),
-      ),
+    onSelect: () => embed(createAgentEmbed(agent)),
   });
 
   const threadItem = (thread: Thread): PaletteItem => ({
