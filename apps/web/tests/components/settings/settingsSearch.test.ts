@@ -79,6 +79,14 @@ describe("settings search shortcut matching", () => {
     "queue",
     "quit",
     "minimize",
+    "upload",
+    "Upload attachment",
+    "attach",
+    "attachment",
+    "cmd /",
+    "cmd+/",
+    "ctrl+/",
+    "⌘/",
   ])("lists the Shortcuts section when searching %s", (query) => {
     expect(visibleSectionIds(query)).toContain("shortcuts");
   });

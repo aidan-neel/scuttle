@@ -13,13 +13,13 @@ import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
-import { formatShortcut } from "@/lib/shortcutLabels.ts";
+import { uploadAttachmentLabel } from "@/lib/composerShortcutList.ts";
 import { cn } from "@/lib/utils";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { COMPOSER_ACTION_SIZE } from "./ComposerSendControls.tsx";
 import type { MentionCategory } from "./useComposerPalette.ts";
 
-const ATTACH_SHORTCUT_LABEL = formatShortcut(IS_MAC, ["mod"], "/");
+const ATTACH_SHORTCUT_LABEL = uploadAttachmentLabel(IS_MAC);
 
 interface ComposerPlusMenuProps {
   readonly editorRef: RefObject<HTMLElement | null>;

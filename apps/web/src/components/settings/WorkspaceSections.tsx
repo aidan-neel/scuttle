@@ -12,8 +12,9 @@ import {
   requestBrowserNotificationPermission,
 } from "@/lib/turnNotifications.ts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { composerShortcutRows } from "@/lib/composerShortcutList.ts";
 import { appMenuShortcutRows, globalShortcutRows } from "@/lib/globalShortcutList.ts";
-import { formatShortcut, shortcutKeys } from "@/lib/shortcutLabels.ts";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -303,8 +304,6 @@ function ShortcutGroup({
 
 export function ShortcutsSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
-  const send = shortcutKeys(IS_MAC, enterBehavior === "enter" ? [] : ["mod"], "Enter");
-  const newline = shortcutKeys(IS_MAC, enterBehavior === "enter" ? ["shift"] : [], "Enter");
   const environment = { isMac: IS_MAC, isDesktop: getDesktopBridge() !== null };
   const menuRows = appMenuShortcutRows(environment);
 
@@ -314,18 +313,7 @@ export function ShortcutsSection() {
       {menuRows.length > 0 && <ShortcutGroup title="Window" shortcuts={menuRows} />}
       <ShortcutGroup
         title="Composer"
-        shortcuts={[
-          { action: "Send message", keys: send },
-          { action: "New line", keys: newline },
-          {
-            action:
-              activeTurnDispatch === "steer"
-                ? "Queue message while running"
-                : "Steer turn while running",
-            keys: shortcutKeys(IS_MAC, ["alt"], "Enter"),
-          },
-          { action: "Stop the running agent", keys: ["Esc"] },
-        ]}
+        shortcuts={composerShortcutRows({ isMac: IS_MAC, enterBehavior, activeTurnDispatch })}
       />
       <DictationShortcutGroup />
       <ShortcutGroup
