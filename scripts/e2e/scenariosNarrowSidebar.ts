@@ -13,6 +13,8 @@ const BOT_NAME = 'input[aria-label="Bot name"]';
 
 const SEARCH = 'input[placeholder^="Search threads"]';
 
+const TOOLTIP = "[data-tooltip-popup]";
+
 const inDrawer = (selector: string) => `${DRAWER} ${selector}`;
 
 const NO_RAIL = -1;
@@ -225,14 +227,27 @@ const narrowSidebarDrawer: Scenario = {
       (await drawerState(page)).open && keptForm === "Half-typed bot",
       keptForm,
     );
+    await page.moveAway();
     await page.press("Escape");
     await waitFor(page, `!document.querySelector(${js(BOT_NAME)})`);
     await Bun.sleep(300);
-    check("Escape in Create Bot closes only the dialog", (await drawerState(page)).open);
-    await page.press("Escape");
+    const restored = await drawerState(page);
+    check(
+      "Escape in Create Bot closes only the dialog and returns focus to New bot",
+      restored.open && restored.focus === "New bot",
+      restored,
+    );
+    check("Focus returning from Create Bot opens no tooltip", !(await page.exists(TOOLTIP)));
+    await page.press("Tab");
+    await page.press("Tab", ["Shift"]);
+    check(
+      "Tabbing back to New bot shows its tooltip",
+      await waitFor(page, `document.querySelector(${js(TOOLTIP)})?.textContent === "New bot"`),
+      await drawerState(page),
+    );
     await page.press("Escape");
     check(
-      "Escape then closes the restored button's tooltip and the drawer, one layer each",
+      "One Escape closes the drawer while a tabbed control's tooltip shows",
       await drawerClosed(page),
     );
 
