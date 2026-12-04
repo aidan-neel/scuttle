@@ -9,7 +9,7 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
@@ -17,7 +17,7 @@ import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/compo
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
-import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
+import { ThreadTitleInput, useRenameReturnFocus } from "./ThreadTitleInput.tsx";
 
 type TabStatusCue =
   | { readonly kind: "working" }
@@ -82,6 +82,7 @@ export const tabClass = (active: boolean) =>
   );
 
 export function WorkspaceTabButton({
+  ref,
   label,
   active,
   menu,
@@ -89,6 +90,7 @@ export function WorkspaceTabButton({
   onPrefetch,
   children,
 }: {
+  readonly ref?: Ref<HTMLButtonElement>;
   readonly label: string;
   readonly active: boolean;
   readonly menu: TabMenuActions;
@@ -101,6 +103,7 @@ export function WorkspaceTabButton({
       <ContextMenu.Trigger
         render={
           <button
+            ref={ref}
             type="button"
             role="tab"
             aria-selected={active}
@@ -176,26 +179,63 @@ export function ThreadTabLeading({
   );
 }
 
-export function WorkspaceTabEditor({
-  active,
+export function ThreadTab({
   title,
-  onDone,
+  active,
+  renaming,
+  cue,
+  menu,
+  onSelect,
+  onPrefetch,
+  onRename,
   children,
 }: {
-  readonly active: boolean;
   readonly title: string;
-  readonly onDone: (title: string | null) => void;
+  readonly active: boolean;
+  readonly renaming: boolean;
+  readonly cue: TabStatusCue;
+  readonly menu: TabMenuActions;
+  readonly onSelect: () => void;
+  readonly onPrefetch: () => void;
+  readonly onRename: (title: string | null) => void;
   readonly children: ReactNode;
 }) {
+  const returnFocus = useRenameReturnFocus();
+
+  if (renaming) {
+    // Without role="tab" here the input stays a text field; a tab role flattens its children.
+    return (
+      <div
+        data-tab-editor=""
+        data-active={active ? "" : undefined}
+        className={cn(tabClass(active), "text-fg")}
+      >
+        {children}
+        <ThreadTitleInput
+          title={title}
+          onDone={(next, refocus) => {
+            returnFocus.arm(refocus);
+            onRename(next);
+          }}
+          className="-ml-1.5 h-6 w-[11rem] font-medium"
+        />
+      </div>
+    );
+  }
+
   return (
-    <div role="tab" aria-selected={active} className={cn(tabClass(active), "text-fg")}>
+    <WorkspaceTabButton
+      ref={returnFocus.target}
+      label={title}
+      active={active}
+      menu={menu}
+      onSelect={onSelect}
+      onPrefetch={onPrefetch}
+    >
       {children}
-      <ThreadTitleInput
-        title={title}
-        onDone={onDone}
-        className="-ml-1.5 h-6 w-[11rem] font-medium"
-      />
-    </div>
+      <span className="max-w-[11rem] truncate font-medium">{title}</span>
+      <TabStatus cue={cue} />
+    </WorkspaceTabButton>
   );
 }
 
@@ -206,7 +246,10 @@ export interface IndicatorRect {
   readonly height: number;
 }
 
-export const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
+const TAB_SELECTOR = '[role="tab"], [data-tab-editor]';
+export const ACTIVE_TAB_SELECTOR =
+  '[role="tab"][aria-selected="true"], [data-tab-editor][data-active]';
+export const TAB_SELECTION_ATTRIBUTES = ["aria-selected", "data-active"];
 
 const SUBPIXEL_EPSILON = 0.05;
 
@@ -327,7 +370,7 @@ export function ActiveTabIndicator({
     const resize = new ResizeObserver(measureLayout);
     const observeTabs = () => {
       resize.disconnect();
-      for (const tab of list.querySelectorAll('[role="tab"]')) resize.observe(tab);
+      for (const tab of list.querySelectorAll(TAB_SELECTOR)) resize.observe(tab);
       measureLayout();
     };
     const mutation = new MutationObserver(observeTabs);
@@ -335,7 +378,7 @@ export function ActiveTabIndicator({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-selected"],
+      attributeFilter: TAB_SELECTION_ATTRIBUTES,
     });
     observeTabs();
     return () => {

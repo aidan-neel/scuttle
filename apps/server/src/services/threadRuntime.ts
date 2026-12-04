@@ -1,17 +1,18 @@
 import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
-import type {
-  CreateThreadInput,
-  Project,
-  Thread,
-  ThreadRuntime,
-  ThreadStatus,
+import {
+  type CreateThreadInput,
+  type Project,
+  THREAD_TITLE_MAX_LENGTH,
+  type Thread,
+  type ThreadRuntime,
+  type ThreadStatus,
 } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
-import { insertThreadRow, TITLE_LIMIT } from "./threadStore.ts";
+import { insertThreadRow } from "./threadStore.ts";
 import { canonicalPath } from "./worktree/gitWorktree.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
 
@@ -179,7 +180,7 @@ export const createThreadWithLocation = (input: {
       id: threadId,
       projectId: input.project.id,
       projectName: input.project.name,
-      title: input.title.trim().slice(0, TITLE_LIMIT) || input.project.name,
+      title: input.title.trim().slice(0, THREAD_TITLE_MAX_LENGTH) || input.project.name,
       runtime: input.runtime,
       branch: location.branch,
       ...(location.worktreePath ? { worktreePath: location.worktreePath } : {}),

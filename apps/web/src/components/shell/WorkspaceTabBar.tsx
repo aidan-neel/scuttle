@@ -37,10 +37,10 @@ import {
   tabClass,
   type TabMenuActions,
   TabStatus,
+  ThreadTab,
   ThreadTabLeading,
   threadTabCue,
   WorkspaceTabButton,
-  WorkspaceTabEditor,
 } from "./WorkspaceTabParts.tsx";
 import { WorkspaceTabStrip } from "./WorkspaceTabStrip.tsx";
 
@@ -273,34 +273,22 @@ export function WorkspaceTabBar({
           <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
         );
 
-        if (key === renamingKey) {
-          return (
-            <WorkspaceTabEditor
-              key={key}
-              active={isActive}
-              title={thread.title}
-              onDone={(title) => finishRename(thread.id, title)}
-            >
-              {leading}
-            </WorkspaceTabEditor>
-          );
-        }
-
         return (
-          <WorkspaceTabButton
+          <ThreadTab
             key={key}
-            label={thread.title}
+            title={thread.title}
             active={isActive}
+            renaming={key === renamingKey}
+            cue={threadTabCue(thread)}
             menu={tabMenu(key, index, true)}
             onSelect={() =>
               void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
             }
             onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
+            onRename={(title) => finishRename(thread.id, title)}
           >
             {leading}
-            <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
-            <TabStatus cue={threadTabCue(thread)} />
-          </WorkspaceTabButton>
+          </ThreadTab>
         );
       })}
     </WorkspaceTabStrip>

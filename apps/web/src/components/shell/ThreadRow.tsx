@@ -17,7 +17,7 @@ import {
 } from "@/lib/threadRowCue.ts";
 import { threadRowSurface } from "./sidebarRow.ts";
 import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
-import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
+import { ThreadTitleInput, useRenameReturnFocus } from "./ThreadTitleInput.tsx";
 
 const CUE_ICON_SIZE = "size-3.5";
 
@@ -91,6 +91,7 @@ export const ThreadRow = memo(function ThreadRow({
 }: ThreadRowProps) {
   const tone = threadTitleTone(thread.status, { unread, selected });
   const cue = <CueSlot cue={threadRowCue(thread.status, unread)} />;
+  const returnFocus = useRenameReturnFocus();
 
   if (renaming) {
     return (
@@ -99,7 +100,10 @@ export const ThreadRow = memo(function ThreadRow({
       >
         <ThreadTitleInput
           title={thread.title}
-          onDone={(title) => actions.finishRename(thread, title)}
+          onDone={(title, refocus) => {
+            returnFocus.arm(refocus);
+            actions.finishRename(thread, title);
+          }}
           className="-ml-1.5 h-7 flex-1 text-body"
         />
         {cue}
@@ -112,6 +116,7 @@ export const ThreadRow = memo(function ThreadRow({
       className={`group/row relative flex h-9 items-center rounded-row px-2 [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
     >
       <button
+        ref={returnFocus.target}
         type="button"
         aria-label={thread.title}
         aria-current={selected}
