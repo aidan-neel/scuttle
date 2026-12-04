@@ -17,6 +17,7 @@ const RuntimeEvent = Schema.Union([
       "provider_interrupted",
       "time_limit",
       "turn_error",
+      "restart",
     ]),
     durationMs: Count,
   }),
@@ -48,5 +49,5 @@ export const logRuntimeEvent = (event: typeof RuntimeEvent.Type): void => {
   if (decoded._tag === "None") return;
 
   const fields = Object.entries(decoded.value).map(([key, value]) => `${key}=${value}`);
-  console.info(`[scuttle] ${fields.join(" ")}`);
+  console.info(`${new Date().toISOString()} [scuttle] ${fields.join(" ")}`);
 };
