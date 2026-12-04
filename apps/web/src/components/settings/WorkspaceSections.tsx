@@ -251,7 +251,8 @@ export function AppearanceSection() {
       <FontSettingsGroup />
       <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
-          title="Horizon dither"
+          title="Animated backdrop"
+          description="Show animated glyph art behind the home screen."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
