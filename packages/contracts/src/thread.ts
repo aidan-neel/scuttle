@@ -371,6 +371,7 @@ export const RewindThreadResult = Schema.Struct({
   turns: Schema.Array(ThreadTurn),
   checkpoints: Schema.Array(ThreadCheckpoint),
   restoredPrompt: Schema.String,
+  restoredAttachments: Schema.Array(ThreadAttachment),
   filesRestored: Schema.Boolean,
 });
 export type RewindThreadResult = typeof RewindThreadResult.Type;

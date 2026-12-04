@@ -14,15 +14,17 @@ describe("images of turns a rewind drops", () => {
   });
   const { run } = app;
   const { upload, createIssue, imagePath } = issueImageOps(app);
-  const threads = <A, E>(use: (svc: ThreadService.ThreadService["Service"]) => Effect.Effect<A, E>) =>
-    run(Effect.flatMap(ThreadService.ThreadService, use));
+  const threads = <A, E>(
+    use: (svc: ThreadService.ThreadService["Service"]) => Effect.Effect<A, E>,
+  ) => run(Effect.flatMap(ThreadService.ThreadService, use));
 
   const asSent = ({ url: _url, ...image }: UploadedAttachment) => image;
 
   const settle = async (threadId: ThreadId, turnCount: number) => {
     for (let attempt = 0; attempt < 300; attempt++) {
       const { thread, turns } = await threads((svc) => svc.getDetail(threadId));
-      const idle = thread.status.kind === "idle" && turns.every((turn) => turn.status !== "running");
+      const idle =
+        thread.status.kind === "idle" && turns.every((turn) => turn.status !== "running");
       if (idle && turns.length === turnCount) return;
       await Bun.sleep(10);
     }
