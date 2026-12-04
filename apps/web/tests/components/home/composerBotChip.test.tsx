@@ -169,13 +169,16 @@ describe("composer bot mention chip", () => {
     expect(avatar).toMatchObject({ svgCount: 1, isBotIdenticon: true, ...derived });
   });
 
-  test("restores a chip with a corrupt stored avatar without throwing", async () => {
-    const derived = deriveBotAvatar(SIVIR.id);
-    const avatar = await restoreAgentChip({
-      ...legacyAgentEmbed,
-      avatar: { shape: "blob", color: "pink" },
-    });
+  for (const [name, corrupt] of [
+    ["an unknown shape", { shape: "blob", color: "pink" }],
+    ["null", null],
+    ["a string", "orb:pink"],
+  ] as const) {
+    test(`restores a chip whose stored avatar is ${name} without throwing`, async () => {
+      const derived = deriveBotAvatar(SIVIR.id);
+      const avatar = await restoreAgentChip({ ...legacyAgentEmbed, avatar: corrupt });
 
-    expect(avatar).toMatchObject({ isBotIdenticon: true, ...derived });
-  });
+      expect(avatar).toMatchObject({ isBotIdenticon: true, ...derived });
+    });
+  }
 });

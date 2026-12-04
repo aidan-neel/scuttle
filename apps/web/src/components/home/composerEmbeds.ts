@@ -1,17 +1,18 @@
-import {
-  type BotAvatar,
-  botAvatarFor,
-  deriveBotAvatar,
-  isBotColor,
-  isBotShape,
-} from "@scuttle/shared/botAvatar";
+import { botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   createScuttleApiClient,
   describeApiError,
   resolveBaseHttpUrl,
 } from "@scuttle/client-runtime";
-import type { Agent, ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import {
+  type Agent,
+  BotAvatar,
+  type ScuttleSkill,
+  type ThreadAttachment,
+  type UploadedAttachment,
+} from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
@@ -349,6 +350,7 @@ export const createContextEmbed = (input: {
 };
 
 const AGENT_KEY_PREFIX = "agent:";
+const isBotAvatar = Schema.is(BotAvatar);
 
 export const createAgentEmbed = (
   agent: Pick<Agent, "name" | "purpose" | "projectName" | "avatar"> & { readonly id: string },
@@ -367,13 +369,12 @@ export type StoredComposerEmbed = ComposerEmbed | Omit<AgentEmbed, "avatar">;
 
 export const restoreComposerEmbed = (embed: StoredComposerEmbed): ComposerEmbed => {
   if (embed.kind !== "context" || embed.target !== "agent") return embed;
-  const stored = "avatar" in embed ? embed.avatar : undefined;
-  const valid = stored !== undefined && isBotShape(stored.shape) && isBotColor(stored.color);
+  const stored: unknown = "avatar" in embed ? embed.avatar : undefined;
   const agentId = embed.key.startsWith(AGENT_KEY_PREFIX)
     ? embed.key.slice(AGENT_KEY_PREFIX.length)
     : embed.key;
 
-  return { ...embed, avatar: valid ? stored : deriveBotAvatar(agentId) };
+  return { ...embed, avatar: isBotAvatar(stored) ? stored : deriveBotAvatar(agentId) };
 };
 
 export function embedText(embed: ComposerEmbed): string {
