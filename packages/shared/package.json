@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./crewSteer": {
+      "types": "./src/crewSteer.ts",
+      "default": "./src/crewSteer.ts"
+    },
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"

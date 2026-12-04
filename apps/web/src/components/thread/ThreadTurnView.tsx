@@ -1,4 +1,4 @@
-import { Rewind as RewindIcon } from "@mynaui/icons-react";
+import { Navigation as NavigationIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
 import type {
   AssistantAttachment,
   RespondApprovalInput,
@@ -6,6 +6,7 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
+import { parseParentSteer } from "@scuttle/shared/crewSteer";
 import { memo, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -59,6 +60,21 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 const peerAuthor = (message: string): string | undefined =>
   /^\[Peer message from ([^\]\n]+)\]:/.exec(message)?.[1];
 
+function AgentPromptLabel({ author, steer }: { readonly author: string; readonly steer: boolean }) {
+  return (
+    <p
+      data-steer={steer ? "" : undefined}
+      className="flex items-center gap-1.5 px-3.5 text-meta text-fg-muted"
+    >
+      {steer && <Icon icon={NavigationIcon} className="size-[0.8125rem] shrink-0" />}
+      <span>
+        {steer ? "Steer from " : "From "}
+        <span className="font-medium text-fg-secondary">{author}</span>
+      </span>
+    </p>
+  );
+}
+
 export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
@@ -80,6 +96,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const streaming = turn.status === "running";
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
+  const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
+  const prompt = steer ?? turn.userMessage;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
 
   return (
@@ -103,9 +121,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       ) : (
         <div data-user-message="" className="mb-6 flex flex-col items-end gap-1.5">
           {isAgent && (
-            <p className="text-meta text-fg-muted">
-              From {peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
-            </p>
+            <AgentPromptLabel
+              author={peerAuthor(turn.userMessage) ?? agentPromptAuthor ?? "the parent agent"}
+              steer={steer !== undefined}
+            />
           )}
           {imageAttachments.length > 0 && (
             <ImageAttachmentList
@@ -127,7 +146,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 <Icon icon={RewindIcon} />
               </Button>
             )}
-            {turn.userMessage.length > 0 && (
+            {prompt.length > 0 && (
               <div
                 data-user-bubble=""
                 className={cn(
@@ -136,7 +155,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
                 )}
               >
                 {isAgent ? (
-                  <MarkdownView content={turn.userMessage} />
+                  <MarkdownView content={prompt} />
                 ) : (
                   renderEntityText(turn.userMessage, turn.id, USER_TEXT)
                 )}
