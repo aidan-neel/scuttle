@@ -38,7 +38,7 @@ export const formatUsd = (amount: number): string => `$${amount.toFixed(2)}`;
 
 const colorAt = (index: number): string => PALETTE[index % PALETTE.length] ?? "#60a5fa";
 
-const modelLabel = (providers: ReadonlyArray<ProviderSnapshot>, slug: string): string => {
+export const modelLabel = (providers: ReadonlyArray<ProviderSnapshot>, slug: string): string => {
   for (const provider of providers) {
     const found = provider.models.find((m) => m.slug === slug);
     if (found !== undefined) return found.name;
