@@ -8,6 +8,7 @@ import { type RefObject, useRef } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { type EmbedOf, formatByteSize } from "./composerEmbeds.ts";
 
 export type PreviewableEmbed = EmbedOf<"image"> | EmbedOf<"snippet">;
@@ -133,15 +134,18 @@ export function ComposerEmbedPreviewDialog({
   onMoveToInput,
 }: ComposerEmbedPreviewDialogProps) {
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const open = embed !== null;
+  const returnFocus = useEditorReturnFocus(open, returnFocusRef);
 
   return (
     <DialogShell
-      open={embed !== null}
+      open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       initialFocus={primaryRef}
-      finalFocus={returnFocusRef}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(47.5rem,calc(100vw-2rem))]"
     >
       {embed && (

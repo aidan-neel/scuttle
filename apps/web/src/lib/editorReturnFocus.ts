@@ -1,22 +1,23 @@
 import { getNearestEditorFromDOMNode, type LexicalEditor } from "lexical";
-import { useLayoutEffect, useRef } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 
 // Base UI returns focus with `element.focus()`. Once the DOM selection has left a Lexical editor
 // (a focused input takes it everywhere, and macOS WebKit drops it as soon as focus moves), that
 // lands the caret at offset 0. `editor.focus()` writes the editor's own selection back instead.
-export function useEditorReturnFocus(open: boolean) {
+// `owner` names the editor to return to even when focus was elsewhere as the popup opened.
+export function useEditorReturnFocus(open: boolean, owner?: RefObject<HTMLElement | null>) {
   const popupRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<LexicalEditor | null>(null);
   const openRef = useRef(false);
 
   useLayoutEffect(() => {
     if (!open) return;
-    editorRef.current = getNearestEditorFromDOMNode(document.activeElement);
+    editorRef.current = getNearestEditorFromDOMNode(owner?.current ?? document.activeElement);
     openRef.current = true;
     return () => {
       openRef.current = false;
     };
-  }, [open]);
+  }, [open, owner]);
 
   // A `finalFocus` function turns off Base UI's own check, so this keeps it: focus that already
   // left the popup for the page stays where it went.
