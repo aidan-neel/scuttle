@@ -7,6 +7,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
+import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
 import { readDelegationByDelegationId } from "../../src/services/agent/agentWorkStore.ts";
 
@@ -292,8 +294,12 @@ describe("versioned migrations and skill header scanning", () => {
       { id: "short-skill", name: "short-skill", description: "Short skill" },
     ]);
 
-    const configLayer = ServerConfig.layer({ skillsRoot: root });
-    const skillLayer = SkillService.layer.pipe(Layer.provide(configLayer));
+    const configLayer = ServerConfig.layer({ skillsRoot: root, dbPath: ":memory:" });
+    const skillLayer = SkillService.layer.pipe(
+      Layer.provide(Sqlite.layer.pipe(Layer.provide(configLayer))),
+      Layer.provide(EventBus.layer),
+      Layer.provide(configLayer),
+    );
     const listed = await Effect.runPromise(
       Effect.gen(function* () {
         const svc = yield* SkillService.SkillService;

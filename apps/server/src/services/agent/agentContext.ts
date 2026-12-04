@@ -20,6 +20,7 @@ import {
   looksLikeSkillInvocation,
   matchSkillInvocation,
 } from "../SkillService.ts";
+import { readSkillSettings } from "../skillSettings.ts";
 import { hasCompletedTurnInEpoch, readThreadContextHash } from "../threadStore.ts";
 import { workKeyPrefix } from "./agentIssueStore.ts";
 import { formatPrLink } from "./agentLinks.ts";
@@ -109,6 +110,7 @@ const buildStableContextWithIds = (input: {
 }): { readonly text: string; readonly memoryIds: ReadonlyArray<string> } => {
   const { db, agent, apiBaseUrl, includeRestBridge = true } = input;
   const pinnedMemories = selectPinnedMemories(db, agent.id);
+  const skillsEnabled = readSkillSettings(db).enabled;
   const resolvedTiers = resolveEffectiveModelTiers(readScopedModelTierConfigs(db), {
     projectId: agent.projectId,
     agentId: agent.id,
@@ -138,11 +140,13 @@ const buildStableContextWithIds = (input: {
     ...(includeRestBridge
       ? [
           "",
-          "Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID, SCUTTLE_SKILLS_DIR):",
+          `Scuttle Agent REST Bridge (also exported as SCUTTLE_API_URL, SCUTTLE_AGENT_ID${skillsEnabled ? ", SCUTTLE_SKILLS_DIR" : ""}):`,
           "- Prefer the Scuttle MCP tools for issues and memories: scuttle_issue_list, scuttle_issue_create, scuttle_issue_update (also comments and escalation: state needs_you, assignee user), scuttle_memory_list (with query to search), scuttle_memory_save, scuttle_memory_delete, and your working scratchpad: scuttle_scratchpad_read, scuttle_scratchpad_write. Use REST only when MCP is unavailable.",
           `- Update agent profile (name, purpose, instructionsMd, modelStack): curl -sS -X PATCH "${agentBase}" -H "Content-Type: application/json" -d '{"purpose":"...","instructionsMd":"..."}'`,
           `- List available providers and models: curl -sS "${apiBaseUrl}/api/providers"`,
-          `- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`,
+          ...(skillsEnabled
+            ? [`- List vendored /scuttle:* skills: curl -sS "${apiBaseUrl}/api/skills"`]
+            : []),
           `- Read or update scoped model tiers (global/project/agent): GET/PUT "${apiBaseUrl}/api/model-tiers"`,
           `- Delegate worker (role: nano|small|medium|large|xlarge|max|design|workhorse|review|fast; panel and council need the scuttle_delegate_task MCP tool): curl -sS -X POST "${agentBase}/delegations" -H "Content-Type: application/json" -d '{"role":"medium","kind":"pr","title":"...","brief":"...","runtime":"worktree"}' (returns a short "key" like ${keyPrefix}-42, shared with issue keys, and a ready "link"; put the "link" in your reply verbatim)`,
           `- Delegation status or follow-up (prefer the scuttle_task_status / scuttle_task_answer / scuttle_task_message MCP tools): GET "${apiBaseUrl}/api/delegations/<delegationId>" returns id, key, status, title, childThreadId, modelSelection, resultSummary; POST "${apiBaseUrl}/api/delegations/<delegationId>/messages" with '{"message":"..."}' reopens a settled or canceled worker (only when it holds uncommitted state or a live process). Don't poll: Scuttle starts a turn here as workers settle`,

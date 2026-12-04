@@ -38,6 +38,7 @@ type ApiPassthroughKeys =
   | "refreshProviders"
   | "updateProvider"
   | "getSkillDetail"
+  | "updateSkillSettings"
   | "updateModelTiers"
   | "setModelStackEnabled";
 

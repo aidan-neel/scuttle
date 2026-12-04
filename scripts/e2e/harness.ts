@@ -212,6 +212,16 @@ const assertServesIndex = async (url: string, webDistDir: string) => {
   }
 };
 
+// Scenarios predate the one-time skills prompt; resolving it keeps it off the controls they click.
+const resolveSkillsPrompt = async (serverUrl: string) => {
+  const res = await fetch(`${serverUrl}/api/skill-settings`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ optInPromptResolved: true }),
+  });
+  if (!res.ok) throw new Error(`Could not resolve the skills prompt: HTTP ${res.status}`);
+};
+
 const parseReadyLine = (line: string): string | null => {
   const prefix = "SCUTTLE_SERVER_READY ";
   if (!line.startsWith(prefix)) return null;
@@ -335,6 +345,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
       60_000,
     );
     options.log(`server ${serverMain} ready at ${serverUrl} (db ${dbPath})`);
+    await resolveSkillsPrompt(serverUrl);
     if (webDistDir !== null) {
       webUrl = serverUrl;
       await assertServesIndex(serverUrl, webDistDir);

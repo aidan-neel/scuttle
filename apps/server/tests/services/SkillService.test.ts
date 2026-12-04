@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../../src/config.ts";
+import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import * as EventBus from "../../src/services/EventBus.ts";
 import * as SkillService from "../../src/services/SkillService.ts";
 
 const VENDORED_ROOT = NodePath.resolve(import.meta.dir, "../../../../vendor/astack");
@@ -49,7 +51,11 @@ describe("SkillService short and prefixed invocations", () => {
       port: 0,
       skillsRoot: VENDORED_ROOT,
     });
-    const layer = SkillService.layer.pipe(Layer.provide(configLayer));
+    const layer = SkillService.layer.pipe(
+      Layer.provide(Sqlite.layer.pipe(Layer.provide(configLayer))),
+      Layer.provide(EventBus.layer),
+      Layer.provide(configLayer),
+    );
     const resolved = await Effect.runPromise(
       Effect.gen(function* () {
         const service = yield* SkillService.SkillService;

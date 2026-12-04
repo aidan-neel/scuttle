@@ -250,9 +250,19 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
       {
         id: "skills",
         label: "Skills",
-        description: "Default Scuttle-vendored skills available under /scuttle:*.",
+        description: "Turn on the built-in /scuttle:* skills and browse them.",
         icon: CommandIcon,
-        keywords: ["astack", "scuttle:go", "scuttle:design", "slash", "playbook", "skill"],
+        keywords: [
+          "astack",
+          "scuttle:go",
+          "scuttle:design",
+          "slash",
+          "playbook",
+          "skill",
+          "enable",
+          "opt in",
+          "productivity",
+        ],
       },
       {
         id: "projects",

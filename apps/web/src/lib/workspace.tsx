@@ -35,6 +35,7 @@ import {
   updateProviderOptimistic,
   updateThreadOptimistic,
 } from "./workspaceLoaders.ts";
+import { updateSkillSettingsOptimistic } from "./skillSettings.ts";
 import {
   type Action,
   createInitialWorkspaceState,
@@ -134,6 +135,7 @@ const createWorkspaceController = (): WorkspaceController => {
         agents: snapshot.agents,
         issues: snapshot.issues,
         skills: snapshot.skills,
+        skillSettings: snapshot.skillSettings,
         modelTiers: snapshot.modelTiers,
       });
       return true;
@@ -373,6 +375,13 @@ const createWorkspaceController = (): WorkspaceController => {
         run: () => api.updateProvider(providerId, patch),
       }),
     getSkillDetail: (id, file) => api.getSkillDetail(id, file),
+    updateSkillSettings: (input) =>
+      updateSkillSettingsOptimistic({
+        store,
+        input,
+        dispatchPush,
+        run: () => api.updateSkillSettings(input),
+      }),
     updateModelTiers: async (scope, config) => {
       const modelTiers = await api.updateModelTiers(scope, config);
       dispatchPush({ kind: "modelTiers.updated", modelTiers });

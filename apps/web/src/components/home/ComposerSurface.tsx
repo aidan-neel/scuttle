@@ -21,6 +21,7 @@ import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
 import { useComposerVoice } from "@/speech/useComposerVoice.ts";
 import { cn } from "@/lib/utils";
+import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   type ActiveDispatchMode,
@@ -141,7 +142,7 @@ export function ComposerSurface({
   const [focused, setFocused] = useState(false);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const skills = useWorkspaceSelector((s) => s.skills);
+  const skills = useWorkspaceSelector(selectActiveSkills);
   const editorRef = useRef<LexicalEditor | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -434,7 +435,7 @@ export function ComposerSurface({
               filesAvailable: filesRoot !== undefined,
               onUpload: () => fileInputRef.current?.click(),
               onMention: palette.openMentionCategory,
-              onSkills: slash === null ? undefined : palette.openSlashMenu,
+              onSkills: slash === null || skills.length === 0 ? undefined : palette.openSlashMenu,
             }}
             onPlanOff={planPill ? () => onInteractionModeChange?.("default") : null}
             uploadingCount={uploadingCount}

@@ -22,7 +22,7 @@ import {
   AgentMemory,
 } from "./agent.ts";
 import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
-import { ScopedModelTierConfigs } from "./astack.ts";
+import { ScopedModelTierConfigs, SkillSettings } from "./astack.ts";
 import {
   DesignArtboard,
   DesignComment,
@@ -227,6 +227,11 @@ const PerfSettingsUpdatedEvent = Schema.Struct({
   trackingEnabled: Schema.Boolean,
 });
 
+const SkillSettingsUpdatedEvent = Schema.Struct({
+  kind: Schema.Literals(["skills.settings.updated"]),
+  settings: SkillSettings,
+});
+
 const PreviewTabUpdatedEvent = Schema.Struct({
   kind: Schema.Literals(["preview.updated"]),
   tab: PreviewTab,
@@ -353,6 +358,7 @@ export const ServerPushEvent = Schema.Union([
   VizUpsertedEvent,
   PerfRecordedEvent,
   PerfSettingsUpdatedEvent,
+  SkillSettingsUpdatedEvent,
   PreviewTabUpdatedEvent,
   PreviewTabClosedEvent,
   GithubSyncUpdatedEvent,

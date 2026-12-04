@@ -1,10 +1,18 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import type { ScuttleSkill, ScuttleSkillDetail } from "@scuttle/contracts";
+import type {
+  ScuttleSkill,
+  ScuttleSkillDetail,
+  SkillSettings,
+  UpdateSkillSettingsInput,
+} from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
+import * as Sqlite from "../persistence/Sqlite.ts";
+import * as EventBus from "./EventBus.ts";
+import { readSkillSettings, writeSkillSettings } from "./skillSettings.ts";
 
 const SKILL_COMMAND_PREFIX = "/scuttle:";
 
@@ -204,11 +212,15 @@ export class SkillService extends Context.Service<
     readonly list: () => Effect.Effect<ReadonlyArray<ScuttleSkill>>;
     readonly getDetail: (id: string, file?: string) => Effect.Effect<ScuttleSkillDetail | null>;
     readonly resolveInvocation: (prompt: string) => Effect.Effect<ParsedSkillInvocation | null>;
+    readonly getSettings: () => Effect.Effect<SkillSettings>;
+    readonly updateSettings: (input: UpdateSkillSettingsInput) => Effect.Effect<SkillSettings>;
   }
 >()("scuttle/server/SkillService") {}
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
+  const { db } = yield* Sqlite.SqliteDatabase;
+  const eventBus = yield* EventBus.EventBus;
   let cached: ReadonlyArray<ScuttleSkill> | undefined;
   const getSkills = (): ReadonlyArray<ScuttleSkill> => {
     cached ??= getCachedVendoredSkills(config.skillsRoot);
@@ -222,6 +234,14 @@ const make = Effect.gen(function* () {
       Effect.sync(() => readSkillDetail(getSkills(), id, file)),
     resolveInvocation: (prompt: string) =>
       Effect.sync(() => matchSkillInvocation(getSkills(), prompt)),
+    getSettings: () => Effect.sync(() => readSkillSettings(db)),
+    updateSettings: Effect.fn("SkillService.updateSettings")(function* (
+      input: UpdateSkillSettingsInput,
+    ) {
+      const settings = writeSkillSettings(db, input);
+      yield* eventBus.publish({ kind: "skills.settings.updated", settings });
+      return settings;
+    }),
   };
 });
 
