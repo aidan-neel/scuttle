@@ -13,7 +13,7 @@ interface PngExport {
 export const downloadArtboardPng = async (artboard: DesignArtboard): Promise<PngExport> => {
   const exported = await (await getPlatformApi()).exportDesignArtboard(artboard.id, { scale: 2 });
   const blob = new Blob([base64ToBytes(exported.base64)], { type: exported.mimeType });
-  saveBlob(blob, downloadFileName(artboard.name, exported.scale));
+  await saveBlob(blob, downloadFileName(artboard.name, exported.scale));
   return {
     width: exported.width,
     height: exported.height,

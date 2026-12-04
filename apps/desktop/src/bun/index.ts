@@ -14,6 +14,7 @@ import Electrobun, {
 import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
+import { createDesktopFileSaver } from "./fileSave.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
@@ -286,6 +287,7 @@ attachWindowControls(mainWindow, {
   voiceHotkey,
   voiceHud,
   runtime: runtimeController,
+  fileSaver: createDesktopFileSaver({ directory: Utils.paths.downloads }),
 });
 
 let cleanupPromise: Promise<void> | null = null;

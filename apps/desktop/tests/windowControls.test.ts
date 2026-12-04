@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from "bun:test";
 import type { DesktopRuntimeState } from "@scuttle/contracts";
+import type { DesktopFileSaver } from "../src/bun/fileSave.ts";
 import type { WindowControlsHost } from "../src/bun/windowControls.ts";
 
 const DISPLAY = {
@@ -213,5 +214,92 @@ describe("attachWindowControls runtime IPC", () => {
           s.includes('"activeMode":"wsl"'),
       ),
     ).toBe(true);
+  });
+});
+
+describe("attachWindowControls file.save IPC", () => {
+  const attachHost = (webviewId: number, fileSaver?: DesktopFileSaver) => {
+    delete hostEventListeners[`host-message-${webviewId}`];
+    const executedScripts: string[] = [];
+    attachWindowControls(
+      {
+        ptr: null,
+        webviewId,
+        isMaximized: () => false,
+        isFullScreen: () => false,
+        maximize: () => {},
+        unmaximize: () => {},
+        minimize: () => {},
+        requestClose: () => {},
+        getFrame: () => ({ x: 0, y: 0, width: 1280, height: 820 }),
+        on: () => {},
+        webview: { on: () => {}, executeJavascript: (code) => executedScripts.push(code) },
+      },
+      fileSaver === undefined ? {} : { fileSaver },
+    );
+
+    const send = async (detail: unknown) => {
+      for (const listener of hostEventListeners[`host-message-${webviewId}`] ?? []) {
+        listener({ data: { detail } });
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    };
+
+    return { executedScripts, send };
+  };
+
+  it("saves through the file saver and replies with the saved path", async () => {
+    const requests: unknown[] = [];
+    const { executedScripts, send } = attachHost(81, {
+      save: async (input) => {
+        requests.push(input);
+        return { path: "/Users/me/Downloads/shot.png", fileName: "shot.png" };
+      },
+    });
+
+    await send({
+      kind: "file.save",
+      requestId: "save-1",
+      fileName: "shot.png",
+      base64: "iVBORw==",
+    });
+
+    expect(requests).toEqual([
+      { kind: "file.save", requestId: "save-1", fileName: "shot.png", base64: "iVBORw==" },
+    ]);
+    expect(executedScripts).toEqual([
+      'window.__scuttleDesktopEmit?.({"kind":"file-save-reply","requestId":"save-1","saved":{"path":"/Users/me/Downloads/shot.png","fileName":"shot.png"}});',
+    ]);
+  });
+
+  it("replies with the error when saving fails", async () => {
+    const { executedScripts, send } = attachHost(82, {
+      save: async () => {
+        throw new Error("Disk full.");
+      },
+    });
+
+    await send({ kind: "file.save", requestId: "save-2", fileName: "a.png", base64: "" });
+
+    expect(executedScripts).toEqual([
+      'window.__scuttleDesktopEmit?.({"kind":"file-save-reply","requestId":"save-2","error":"Disk full."});',
+    ]);
+  });
+
+  it("answers a malformed request with an error instead of dropping it", async () => {
+    const requests: unknown[] = [];
+    const { executedScripts, send } = attachHost(83, {
+      save: async (input) => {
+        requests.push(input);
+        return { path: "", fileName: "" };
+      },
+    });
+
+    await send({ kind: "file.save", requestId: "save-3", fileName: "a.png", base64: 42 });
+    await send({ kind: "file.save", fileName: "a.png", base64: "" });
+
+    expect(requests).toEqual([]);
+    expect(executedScripts).toHaveLength(1);
+    expect(executedScripts[0]).toContain('"kind":"file-save-reply","requestId":"save-3","error":');
   });
 });

@@ -39,6 +39,20 @@ export const DesktopRuntimeState = Schema.Struct({
 });
 export type DesktopRuntimeState = typeof DesktopRuntimeState.Type;
 
+export const DESKTOP_SAVE_FILE_MAX_BYTES = 32 * 1024 * 1024;
+
+export const DesktopSaveFileInput = Schema.Struct({
+  fileName: Schema.String.check(Schema.isMaxLength(1024)),
+  base64: Schema.String.check(Schema.isMaxLength(Math.ceil(DESKTOP_SAVE_FILE_MAX_BYTES / 3) * 4)),
+});
+export type DesktopSaveFileInput = typeof DesktopSaveFileInput.Type;
+
+export const DesktopSavedFile = Schema.Struct({
+  path: Schema.String,
+  fileName: Schema.String,
+});
+export type DesktopSavedFile = typeof DesktopSavedFile.Type;
+
 export interface DesktopWindowInsets {
   readonly top: number;
   readonly right: number;
@@ -55,6 +69,7 @@ export interface DesktopBridge {
   readonly info?: DesktopInfo;
   readonly getDesktopInfo: () => Promise<DesktopInfo>;
   readonly openExternal: (url: string) => Promise<void>;
+  readonly saveFile?: (input: DesktopSaveFileInput) => Promise<DesktopSavedFile>;
   readonly minimizeWindow?: () => Promise<void>;
   readonly toggleMaximizeWindow?: () => Promise<void>;
   readonly closeWindow?: () => Promise<void>;
