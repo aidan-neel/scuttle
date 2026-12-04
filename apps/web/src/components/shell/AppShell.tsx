@@ -41,6 +41,7 @@ import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
+import { desktopChromeVars } from "./desktopChromeVars.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
@@ -91,10 +92,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(true);
   const { insets } = desktopChrome.windowState;
   const chromeStyle = {
-    "--desktop-controls-inset": desktopChrome.showWindowControls ? "9.125rem" : "0px",
-    "--desktop-controls-top-inset": desktopChrome.showWindowControls ? "2.75rem" : "0px",
-    "--desktop-mac-top-inset": desktopChrome.isMacInset ? "32px" : "0px",
-    "--desktop-mac-left-inset": desktopChrome.isMacInset ? "64px" : "0px",
+    ...desktopChromeVars(desktopChrome),
     paddingTop: insets.top > 0 ? `${insets.top}px` : undefined,
     paddingRight: insets.right > 0 ? `${insets.right}px` : undefined,
     paddingBottom: insets.bottom > 0 ? `${insets.bottom}px` : undefined,
@@ -242,7 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {!isSettings && (
                         <div
                           onDoubleClick={handleDesktopDragDoubleClick}
-                          className="desktop-drag relative z-10 flex h-11 shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-2 shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
+                          className="desktop-drag relative z-10 flex h-11 shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
                         >
                           <Link
                             {...NEW_THREAD_LOCATION}
