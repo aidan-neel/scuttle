@@ -48,6 +48,7 @@ interface BotIdenticonProps {
   readonly mood?: BotMood | undefined;
   readonly seed?: string | undefined;
   readonly label?: string | undefined;
+  readonly still?: boolean | undefined;
   readonly className?: string | undefined;
 }
 
@@ -57,6 +58,7 @@ export function BotIdenticon({
   mood = "idle",
   seed = encodeBotAvatar(avatar),
   label,
+  still = false,
   className,
 }: BotIdenticonProps) {
   const shown = useCelebratedMood(mood);
@@ -64,7 +66,7 @@ export function BotIdenticon({
   const swatch = BOT_COLOR_SWATCHES[avatar.color];
   const personality = botIdlePersonality(seed);
   const svgRef = useRef<SVGSVGElement>(null);
-  useBotIdleBeats(svgRef, shown === "idle");
+  useBotIdleBeats(svgRef, !still && shown === "idle");
 
   return (
     <svg

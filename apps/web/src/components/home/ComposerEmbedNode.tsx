@@ -20,7 +20,7 @@ import {
 } from "lexical";
 import { createContext, type ReactElement, type ReactNode, use } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils";
 import {
   attachmentUrl,
@@ -30,9 +30,14 @@ import {
   type FileBadgeTone,
   formatByteSize,
   getFileBadge,
+  restoreComposerEmbed,
+  type StoredComposerEmbed,
 } from "./composerEmbeds.ts";
 
-type SerializedComposerEmbedNode = Spread<{ readonly embed: ComposerEmbed }, SerializedLexicalNode>;
+type SerializedComposerEmbedNode = Spread<
+  { readonly embed: StoredComposerEmbed },
+  SerializedLexicalNode
+>;
 
 export class ComposerEmbedNode extends DecoratorNode<ReactElement> {
   __embed: ComposerEmbed;
@@ -46,7 +51,7 @@ export class ComposerEmbedNode extends DecoratorNode<ReactElement> {
   }
 
   static override importJSON(json: SerializedComposerEmbedNode): ComposerEmbedNode {
-    return $createComposerEmbedNode(json.embed);
+    return $createComposerEmbedNode(restoreComposerEmbed(json.embed));
   }
 
   constructor(embed: ComposerEmbed, key?: NodeKey) {
@@ -248,7 +253,12 @@ function contextLook(embed: EmbedOf<"context">): TokenLook {
     case "agent":
       return {
         lead: (
-          <Identicon name={embed.label} size="sm" className="inline-block align-[-0.1875rem]" />
+          <BotIdenticon
+            avatar={embed.avatar}
+            size="sm"
+            still
+            className="inline-block align-[-0.1875rem]"
+          />
         ),
         label: embed.label,
         labelClass: "font-medium text-fg",

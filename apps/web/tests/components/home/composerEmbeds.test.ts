@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { ScuttleSkill } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import {
   type ComposerEmbed,
   type ComposerSegment,
+  createAgentEmbed,
   createContextEmbed,
   createPlanEmbed,
   createSkillEmbed,
@@ -14,6 +16,7 @@ import {
   isImageFile,
   loadFileEmbeds,
   reconcileTrackedBlobUrls,
+  restoreComposerEmbed,
   serializeComposerSegments,
   shouldEmbedPastedText,
 } from "@/components/home/composerEmbeds.ts";
@@ -34,11 +37,12 @@ const INVOCATION_RE = /^\/(?:scuttle|skuttle):([a-z0-9][a-z0-9-]*)(?:\s+([\s\S]*
 const text = (value: string): ComposerSegment => ({ kind: "text", text: value });
 const embed = (value: ComposerEmbed): ComposerSegment => ({ kind: "embed", embed: value });
 
-const agent = createContextEmbed({
-  target: "agent",
-  ref: "agent-1",
-  label: "Sivir",
-  subtitle: "Ships the API",
+const agent = createAgentEmbed({
+  id: "agent-1",
+  name: "Sivir",
+  purpose: "Ships the API",
+  projectName: "api",
+  avatar: { shape: "orb", color: "pink" },
 });
 const thread = createContextEmbed({ target: "thread", ref: "thread-9", label: "Fix login bug" });
 const folder = createContextEmbed({ target: "folder", ref: "/repo/src/app", label: "src/app/" });
@@ -227,6 +231,44 @@ describe("createContextEmbed", () => {
     expect(thread.token).toBe('@"Fix login bug"');
     expect(folder.token).toBe("@src/app/");
     expect(agent.key).toBe("agent:agent-1");
+  });
+});
+
+describe("createAgentEmbed", () => {
+  test("carries the bot's stored avatar and its purpose as the subtitle", () => {
+    expect(agent.avatar).toEqual({ shape: "orb", color: "pink" });
+    expect(agent.subtitle).toBe("Ships the API");
+  });
+
+  test("derives the avatar from the bare bot id when the bot has none stored", () => {
+    const plain = createAgentEmbed({
+      id: "agent-1",
+      name: "Sivir",
+      purpose: "",
+      projectName: "api",
+    });
+
+    expect(plain.avatar).toEqual(deriveBotAvatar("agent-1"));
+    expect(plain.subtitle).toBe("api");
+  });
+});
+
+describe("restoreComposerEmbed", () => {
+  const { avatar: _avatar, ...legacyAgent } = agent;
+
+  test("fills a missing bot avatar from the bare bot id, not the embed key", () => {
+    const restored = restoreComposerEmbed(legacyAgent);
+
+    expect(restored).toEqual({ ...legacyAgent, avatar: deriveBotAvatar("agent-1") });
+    expect(deriveBotAvatar("agent-1")).not.toEqual(deriveBotAvatar(agent.key));
+  });
+
+  test("keeps a valid stored avatar", () => {
+    expect(restoreComposerEmbed(agent)).toEqual(agent);
+  });
+
+  test("passes other embeds through untouched", () => {
+    expect(restoreComposerEmbed(thread)).toBe(thread);
   });
 });
 

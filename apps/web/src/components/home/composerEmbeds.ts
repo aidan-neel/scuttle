@@ -1,14 +1,33 @@
+import {
+  type BotAvatar,
+  botAvatarFor,
+  deriveBotAvatar,
+  isBotColor,
+  isBotShape,
+} from "@scuttle/shared/botAvatar";
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   createScuttleApiClient,
   describeApiError,
   resolveBaseHttpUrl,
 } from "@scuttle/client-runtime";
-import type { ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import type { Agent, ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
-type ContextTarget = "agent" | "thread" | "folder" | "file";
+type ContextTarget = "thread" | "folder" | "file";
+
+interface ContextEmbedFields {
+  readonly kind: "context";
+  readonly id: string;
+  readonly key: string;
+  readonly label: string;
+  readonly path?: string;
+  readonly subtitle?: string;
+  readonly token: string;
+}
+
+type AgentEmbed = ContextEmbedFields & { readonly target: "agent"; readonly avatar: BotAvatar };
 
 export type ComposerEmbed =
   | {
@@ -42,16 +61,8 @@ export type ComposerEmbed =
       readonly command: "plan";
       readonly label: string;
     }
-  | {
-      readonly kind: "context";
-      readonly id: string;
-      readonly target: ContextTarget;
-      readonly key: string;
-      readonly label: string;
-      readonly path?: string;
-      readonly subtitle?: string;
-      readonly token: string;
-    }
+  | (ContextEmbedFields & { readonly target: ContextTarget })
+  | AgentEmbed
   | {
       readonly kind: "snippet";
       readonly id: string;
@@ -335,6 +346,34 @@ export const createContextEmbed = (input: {
     token:
       input.target === "file" ? `[${label}](${input.path ?? input.label})` : formatMention(label),
   };
+};
+
+const AGENT_KEY_PREFIX = "agent:";
+
+export const createAgentEmbed = (
+  agent: Pick<Agent, "name" | "purpose" | "projectName" | "avatar"> & { readonly id: string },
+): AgentEmbed => ({
+  kind: "context",
+  id: newId(),
+  target: "agent",
+  key: `${AGENT_KEY_PREFIX}${agent.id}`,
+  label: agent.name,
+  ...omitUndefined({ subtitle: agent.purpose || agent.projectName || undefined }),
+  token: formatMention(agent.name),
+  avatar: botAvatarFor(agent),
+});
+
+export type StoredComposerEmbed = ComposerEmbed | Omit<AgentEmbed, "avatar">;
+
+export const restoreComposerEmbed = (embed: StoredComposerEmbed): ComposerEmbed => {
+  if (embed.kind !== "context" || embed.target !== "agent") return embed;
+  const stored = "avatar" in embed ? embed.avatar : undefined;
+  const valid = stored !== undefined && isBotShape(stored.shape) && isBotColor(stored.color);
+  const agentId = embed.key.startsWith(AGENT_KEY_PREFIX)
+    ? embed.key.slice(AGENT_KEY_PREFIX.length)
+    : embed.key;
+
+  return { ...embed, avatar: valid ? stored : deriveBotAvatar(agentId) };
 };
 
 export function embedText(embed: ComposerEmbed): string {
