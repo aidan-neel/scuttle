@@ -5,6 +5,7 @@ import {
   closeTabsToRight,
   pruneOpenTabs,
   readStoredTabs,
+  showsWorkspaceTabBar,
   syncTabLabels,
   tabFromPathname,
   tabKey,
@@ -179,5 +180,26 @@ describe("workspace tab storage", () => {
     const storage = { getItem: () => JSON.stringify(tabs), setItem: () => {} };
 
     expect(readStoredTabs(storage)).toEqual({ tabs, lastActiveKey: null });
+  });
+});
+
+describe("showsWorkspaceTabBar", () => {
+  it("keeps open tabs visible on the new-thread screen", () => {
+    expect(showsWorkspaceTabBar("/", 3)).toBe(true);
+  });
+
+  it("hides the strip on the new-thread screen only when no tabs are open", () => {
+    expect(showsWorkspaceTabBar("/", 0)).toBe(false);
+  });
+
+  it("shows the strip on thread and bot routes", () => {
+    expect(showsWorkspaceTabBar("/threads/thread-1", 1)).toBe(true);
+    expect(showsWorkspaceTabBar("/bots/bot-1", 1)).toBe(true);
+  });
+
+  it("stays hidden on routes that are not tabs", () => {
+    expect(showsWorkspaceTabBar("/issues", 4)).toBe(false);
+    expect(showsWorkspaceTabBar("/settings/general", 4)).toBe(false);
+    expect(showsWorkspaceTabBar("/threads/thread-1/files", 4)).toBe(false);
   });
 });

@@ -20,6 +20,7 @@
         "@scuttle/contracts": "workspace:*",
         "@scuttle/server": "workspace:*",
         "@scuttle/shared": "workspace:*",
+        "effect": "^4.1.5",
       },
       "devDependencies": {
         "electrobun": "^2.0.7",
