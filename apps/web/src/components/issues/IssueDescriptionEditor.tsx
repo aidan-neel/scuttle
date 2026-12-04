@@ -1,10 +1,12 @@
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
-import { useRef, useState } from "react";
+import { $setSelection } from "lexical";
+import { type ReactNode, useEffect, useState } from "react";
 import { EmbedTokenContext } from "@/components/home/ComposerEmbedNode.tsx";
 import { ComposerEmbedPreviewDialog } from "@/components/home/ComposerEmbedPreviewDialog.tsx";
 import {
@@ -19,16 +21,19 @@ const EDITOR_CONFIG = { ...COMPOSER_EDITOR_CONFIG, namespace: "scuttle-issue-des
 
 const runAfterLexicalCommand = (run: () => void) => queueMicrotask(run);
 
-interface IssueDescriptionEditorProps {
+interface IssueDescriptionComposerProps {
   readonly controller: IssueDescriptionController;
   readonly onSubmit: () => void;
+  readonly children: ReactNode;
 }
 
-export function IssueDescriptionEditor({ controller, onSubmit }: IssueDescriptionEditorProps) {
-  const { editorRef, snapshot, setSnapshot, edit, addFiles } = controller;
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
-  const placed = snapshot.embeds.find(({ nodeKey }) => nodeKey === previewKey);
+// Holds the editor above the dialog so its content outlives the popup closing.
+export function IssueDescriptionComposer({
+  controller,
+  onSubmit,
+  children,
+}: IssueDescriptionComposerProps) {
+  const { editorRef, setSnapshot, addFiles } = controller;
 
   const onKeyDown = (event: KeyboardEvent): boolean => {
     if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) {
@@ -52,12 +57,32 @@ export function IssueDescriptionEditor({ controller, onSubmit }: IssueDescriptio
       <EditorRefPlugin editorRef={editorRef} />
       <ComposerEditorPlugin onKeyDown={onKeyDown} onPaste={onPaste} onUpdate={setSnapshot} />
       <HistoryPlugin />
+      {children}
+    </LexicalComposer>
+  );
+}
+
+export function IssueDescriptionField({
+  controller,
+}: {
+  readonly controller: IssueDescriptionController;
+}) {
+  const { contentRef, snapshot, edit } = controller;
+  const [editor] = useLexicalComposerContext();
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const placed = snapshot.embeds.find(({ nodeKey }) => nodeKey === previewKey);
+
+  // A selection kept while the field is unmounted pulls focus off the title when it remounts.
+  useEffect(() => () => editor.update(() => $setSelection(null)), [editor]);
+
+  return (
+    <>
       <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
         <div className="relative mt-2.5">
           <PlainTextPlugin
             contentEditable={
               <ContentEditable
-                ref={rootRef}
+                ref={contentRef}
                 aria-label="Description"
                 aria-multiline
                 className="block max-h-[min(40dvh,22rem)] min-h-28 w-full overflow-x-hidden overflow-y-auto text-body leading-[1.6] break-words whitespace-pre-wrap text-fg-secondary caret-fg outline-none"
@@ -74,13 +99,13 @@ export function IssueDescriptionEditor({ controller, onSubmit }: IssueDescriptio
       </EmbedTokenContext>
       <ComposerEmbedPreviewDialog
         embed={placed?.embed.kind === "image" ? placed.embed : null}
-        returnFocusRef={rootRef}
+        returnFocusRef={contentRef}
         onClose={() => setPreviewKey(null)}
         onRemove={() => {
           if (previewKey !== null) edit(() => $removeEmbedNode(previewKey));
         }}
         onMoveToInput={() => setPreviewKey(null)}
       />
-    </LexicalComposer>
+    </>
   );
 }
