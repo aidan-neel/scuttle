@@ -1,14 +1,9 @@
 import { type BotAvatar, encodeBotAvatar } from "@scuttle/shared/botAvatar";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { BotEyes } from "@/components/ui/BotIdenticonEyes.tsx";
 import { BOT_COLOR_SWATCHES, BOT_SHAPE_GEOMETRY } from "@/components/ui/botIdenticonShapes.ts";
-import {
-  type BotIdlePersonality,
-  type BotMood,
-  botIdlePersonality,
-  CELEBRATE_MS,
-  celebratesAfter,
-} from "@/lib/botMood.ts";
+import { type BotMood, botIdlePersonality, CELEBRATE_MS, celebratesAfter } from "@/lib/botMood.ts";
+import { useBotIdleBeats } from "@/lib/botMotion.ts";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
@@ -39,12 +34,8 @@ function useCelebratedMood(mood: BotMood): BotMood {
   return celebrating ? "happy" : mood;
 }
 
-const motionStyle = ({ cycleMs, blinkMs, phase }: BotIdlePersonality) => {
+const motionStyle = (phase: number) => {
   const style: CSSProperties & Record<`--bi-${string}`, string> = {
-    "--bi-cycle": `${cycleMs}ms`,
-    "--bi-blink": `${blinkMs}ms`,
-    "--bi-delay": `${Math.round(-phase * cycleMs)}ms`,
-    "--bi-blink-delay": `${Math.round(-phase * blinkMs)}ms`,
     "--bi-phase": `${Math.round(-phase * 1000)}ms`,
   };
 
@@ -72,9 +63,12 @@ export function BotIdenticon({
   const shape = BOT_SHAPE_GEOMETRY[avatar.shape];
   const swatch = BOT_COLOR_SWATCHES[avatar.color];
   const personality = botIdlePersonality(seed);
+  const svgRef = useRef<SVGSVGElement>(null);
+  useBotIdleBeats(svgRef, shown === "idle");
 
   return (
     <svg
+      ref={svgRef}
       viewBox="0 0 100 100"
       shapeRendering="geometricPrecision"
       role={label === undefined ? undefined : "img"}
@@ -84,7 +78,7 @@ export function BotIdenticon({
       data-color={avatar.color}
       data-mood={shown}
       data-idle={personality.routine}
-      style={motionStyle(personality)}
+      style={motionStyle(personality.phase)}
       className={cn("bot-identicon shrink-0 overflow-visible select-none", SIZES[size], className)}
     >
       <g className="bi-figure">
