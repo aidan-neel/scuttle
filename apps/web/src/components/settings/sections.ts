@@ -16,6 +16,7 @@ import {
   Cog as CogIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
+import { composerShortcutSearchTerms } from "@/lib/composerShortcutList.ts";
 import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
 
 export const SECTION_IDS = [
@@ -184,11 +185,8 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
           "stop",
           "escape",
           "dictation",
-          "send message",
-          "new line",
-          "steer",
-          "queue",
           "reasoning effort",
+          ...composerShortcutSearchTerms(),
           ...shortcutSearchTerms(),
         ],
       },
