@@ -16,7 +16,8 @@ import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
-import { buildModelEntries, entryMatches, type ModelEntry } from "@/lib/modelGrouping.ts";
+import { buildModelEntries, entrySearchFields, type ModelEntry } from "@/lib/modelGrouping.ts";
+import { FALLBACK_TIER, queryTier, rankByQuery } from "@/lib/queryRank.ts";
 import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { PaletteContent, PaletteItem, PaletteSection } from "./ComposerPalette.tsx";
@@ -67,17 +68,16 @@ const FEATURED_SKILLS: ReadonlyArray<string> = [
 
 const FEATURED_RANK = new Map(FEATURED_SKILLS.map((id, idx) => [id, idx]));
 
-const skillMatchesQuery = (skill: ScuttleSkill, query: string): boolean => {
-  if (query.length === 0) return true;
+const skillTier = (skill: ScuttleSkill, query: string): number | null => {
   const normalized = query.replace(/^skuttle:/, "scuttle:");
-  const bare = skill.command.slice(1).toLowerCase();
-  return (
-    bare.includes(normalized) ||
-    skill.id.toLowerCase().includes(normalized) ||
-    skill.name.toLowerCase().includes(normalized) ||
-    skill.description.toLowerCase().includes(normalized)
-  );
+  const tier = queryTier([skill.command.slice(1), skill.id, skill.name], normalized);
+  if (tier !== null) return tier;
+
+  return skill.description.toLowerCase().includes(normalized) ? FALLBACK_TIER : null;
 };
+
+const commandTier = (command: SlashCommand, query: string): number | null =>
+  queryTier(command.command ? [command.label, command.command.slice(1)] : [command.label], query);
 
 const sortSkills = (skills: ReadonlyArray<ScuttleSkill>): ReadonlyArray<ScuttleSkill> =>
   skills.toSorted((a, b) => {
@@ -87,6 +87,9 @@ const sortSkills = (skills: ReadonlyArray<ScuttleSkill>): ReadonlyArray<ScuttleS
     return a.id.localeCompare(b.id);
   });
 
+const skillsOutrankCommands = (skillTier: number | null, commandTier: number | null) =>
+  skillTier !== null && (commandTier === null || skillTier < commandTier);
+
 const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText: "" };
 
 export function useSlashContent(options: SlashContentOptions | null): PaletteContent {
@@ -95,7 +98,7 @@ export function useSlashContent(options: SlashContentOptions | null): PaletteCon
   return options === null ? NO_COMMANDS : buildSlashContent(options, isDisabled, skills);
 }
 
-function buildSlashContent(
+export function buildSlashContent(
   {
     providers,
     modelSelection,
@@ -189,14 +192,13 @@ function buildSlashContent(
             ]
           : []),
       ];
-      const filteredCommands = commands.filter(
-        (item) =>
-          item.label.toLowerCase().includes(normalizedQuery) ||
-          (item.command?.slice(1).startsWith(normalizedQuery) ?? false),
+      const rankedCommands = rankByQuery(commands, normalizedQuery, (item) =>
+        commandTier(item, normalizedQuery),
       );
-      const matchingSkills = sortSkills(
-        skills.filter((skill) => skillMatchesQuery(skill, normalizedQuery)),
-      ).slice(0, normalizedQuery.length > 0 ? 20 : 12);
+      const rankedSkills = rankByQuery(sortSkills(skills), normalizedQuery, (skill) =>
+        skillTier(skill, normalizedQuery),
+      );
+      const matchingSkills = rankedSkills.items.slice(0, normalizedQuery.length > 0 ? 20 : 12);
       const skillItems: ReadonlyArray<PaletteItem> = matchingSkills.map((skill) => ({
         id: `skill:${skill.id}`,
         label: skill.command,
@@ -204,13 +206,13 @@ function buildSlashContent(
         description: skill.description || undefined,
         onSelect: () => embed(createSkillEmbed(skill)),
       }));
-      const sections: PaletteSection[] = [];
-      if (filteredCommands.length > 0) {
-        sections.push({ items: filteredCommands });
-      }
-      if (skillItems.length > 0) {
-        sections.push({ label: "Skills", items: skillItems });
-      }
+      const commandSection: PaletteSection = { items: rankedCommands.items };
+      const skillSection: PaletteSection = { label: "Skills", items: skillItems };
+      const skillsLead = skillsOutrankCommands(rankedSkills.bestTier, rankedCommands.bestTier);
+      const sections = (
+        skillsLead ? [skillSection, commandSection] : [commandSection, skillSection]
+      ).filter((section) => section.items.length > 0);
+
       return {
         label: "Commands",
         sections,
@@ -224,18 +226,18 @@ function buildSlashContent(
         onBack: back,
         sections: [
           {
-            items: entries
-              .filter((entry) => entryMatches(entry, normalizedQuery))
-              .map((entry) => ({
-                id: `model:${entry.key}`,
-                label: entry.displayName,
-                leading: (
-                  <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
-                ),
-                hint: entry.provider.name,
-                badge: entry.key === currentKey ? "Current" : undefined,
-                onSelect: () => run(() => selectModel(entry)),
-              })),
+            items: rankByQuery(entries, normalizedQuery, (entry) =>
+              queryTier(entrySearchFields(entry), normalizedQuery),
+            ).items.map((entry) => ({
+              id: `model:${entry.key}`,
+              label: entry.displayName,
+              leading: (
+                <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
+              ),
+              hint: entry.provider.name,
+              badge: entry.key === currentKey ? "Current" : undefined,
+              onSelect: () => run(() => selectModel(entry)),
+            })),
           },
         ],
         emptyText: "No matching models",
@@ -247,15 +249,15 @@ function buildSlashContent(
         onBack: back,
         sections: [
           {
-            items: efforts
-              .filter((effort) => EFFORT_LABELS[effort].toLowerCase().includes(normalizedQuery))
-              .map((effort) => ({
-                id: `effort:${effort}`,
-                label: EFFORT_LABELS[effort],
-                icon: SparklesIcon,
-                badge: effort === currentEffort ? "Current" : undefined,
-                onSelect: () => run(() => onModelSelectionChange({ ...modelSelection, effort })),
-              })),
+            items: rankByQuery(efforts, normalizedQuery, (effort) =>
+              queryTier([EFFORT_LABELS[effort]], normalizedQuery),
+            ).items.map((effort) => ({
+              id: `effort:${effort}`,
+              label: EFFORT_LABELS[effort],
+              icon: SparklesIcon,
+              badge: effort === currentEffort ? "Current" : undefined,
+              onSelect: () => run(() => onModelSelectionChange({ ...modelSelection, effort })),
+            })),
           },
         ],
         emptyText: "No matching levels",
