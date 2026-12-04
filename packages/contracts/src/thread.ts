@@ -380,6 +380,13 @@ export const SettleThreadInput = Schema.Struct({
 });
 export type SettleThreadInput = typeof SettleThreadInput.Type;
 
+export const THREAD_TITLE_MAX_LENGTH = 72;
+
+export const RenameThreadInput = Schema.Struct({
+  title: Schema.Trim.check(Schema.isNonEmpty(), Schema.isMaxLength(THREAD_TITLE_MAX_LENGTH)),
+});
+export type RenameThreadInput = typeof RenameThreadInput.Type;
+
 export const UpdateThreadInput = Schema.Struct({
   title: Schema.optionalKey(Schema.String),
   runtime: Schema.optionalKey(ThreadRuntime),

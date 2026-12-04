@@ -90,6 +90,7 @@ export const titleThreadFromFirstUserTurn = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   threadId: ThreadId,
+  titleAtLaunch: string,
 ): void => {
   try {
     if (readAgentByPrimaryThreadId(db, threadId) !== null) return;
@@ -97,7 +98,7 @@ export const titleThreadFromFirstUserTurn = (
     const userTurns = readCompletedUserTitleTurns(db, threadId, 2);
     if (userTurns.length !== 1) return;
     const current = readThreadById(db, threadId);
-    if (!current) return;
+    if (current?.title !== titleAtLaunch) return;
     const nextTitle = deriveThreadTitle(userTurns);
     if (nextTitle.length === 0 || nextTitle === current.title) return;
     db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(

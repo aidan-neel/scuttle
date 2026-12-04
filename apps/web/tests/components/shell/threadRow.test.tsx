@@ -14,16 +14,22 @@ const makeActions = () => ({
   settle: mock<ThreadRowActions["settle"]>(),
   stop: mock<ThreadRowActions["stop"]>(),
   remove: mock<ThreadRowActions["remove"]>(),
+  rename: mock<ThreadRowActions["rename"]>(),
+  finishRename: mock<ThreadRowActions["finishRename"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
 
-const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } = {}) =>
+const render = (
+  thread: Thread,
+  flags: { selected?: boolean; unread?: boolean; renaming?: boolean } = {},
+) =>
   renderToStaticMarkup(
     <ThreadRow
       thread={thread}
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
+      renaming={flags.renaming ?? false}
       actions={makeActions()}
     />,
   );
@@ -66,6 +72,17 @@ describe("ThreadRow", () => {
     expect(render(thread)).not.toContain("font-semibold");
   });
 
+  test("swaps the title for a single-line title field while renaming", () => {
+    const markup = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
+
+    expect(markup).toContain('aria-label="Thread title"');
+    expect(markup).toContain('value="Add rate limits"');
+    expect(markup).toContain('maxLength="72"');
+    expect(markup).toContain("h-9");
+    expect(markup).not.toContain('aria-label="Settle Add rate limits"');
+    expect(markup).not.toContain('aria-label="Add rate limits options"');
+  });
+
   test("marks the selected row as current", () => {
     expect(render(makeThread("a"), { selected: true })).toContain('aria-current="true"');
     expect(render(makeThread("a"))).toContain('aria-current="false"');
@@ -78,6 +95,7 @@ describe("threadMenuEntries", () => {
 
     expect(labels(entries)).toEqual([
       "Open thread",
+      "Rename thread",
       "Copy title",
       "Settle thread",
       "Delete thread",
@@ -110,6 +128,7 @@ describe("threadMenuEntries", () => {
     expect(actions.open).toHaveBeenCalledWith(thread.id);
     expect(actions.settle).toHaveBeenCalledWith(thread);
     expect(actions.remove).toHaveBeenCalledWith(thread);
+    expect(actions.rename).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
   });
 });

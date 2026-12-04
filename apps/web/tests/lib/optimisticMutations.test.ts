@@ -105,6 +105,34 @@ describe("optimistic workspace mutations", () => {
     expect(store.getState().threads[0]?.branch).toBe("feat/worktree");
   });
 
+  test("updateThreadOptimistic shows a new title at once and restores the old one when the rename fails", async () => {
+    const store = createWorkspaceStore({
+      ...createInitialWorkspaceState(),
+      loading: false,
+      threads: [makeThread()],
+    });
+    const pushThread = (thread: Thread) =>
+      store.dispatch({ kind: "push", event: { kind: "thread.upserted", thread } });
+
+    let rejectRequest: ((reason?: unknown) => void) | undefined;
+    const pending = updateThreadOptimistic({
+      store,
+      threadId: "thread-1",
+      input: { title: "Renamed" },
+      pushThread,
+      run: () =>
+        new Promise<Thread>((_, reject) => {
+          rejectRequest = reject;
+        }),
+    });
+
+    expect(store.getState().threads[0]?.title).toBe("Renamed");
+    expect(store.getState().threads[0]?.updatedAt).toBe("2026-11-28T00:00:00.000Z");
+    rejectRequest?.(new Error("rename failed"));
+    await expect(pending).rejects.toThrow("rename failed");
+    expect(store.getState().threads[0]?.title).toBe("Initial title");
+  });
+
   test("updateProviderOptimistic flips enabled immediately and rolls back on error", async () => {
     const store = createWorkspaceStore({
       ...createInitialWorkspaceState(),

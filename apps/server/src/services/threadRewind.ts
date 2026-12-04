@@ -14,6 +14,7 @@ import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
+import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { listAllThreads, readThreadById, readTurnsForThread } from "./threadStore.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
 import * as VisualizationStore from "./VisualizationStore.ts";
@@ -247,3 +248,17 @@ export const settleThreadRow = (
   eventBus.publishSync({ kind: "thread.upserted", thread: updated });
   return updated;
 };
+
+export const renameThreadTitle = Effect.fn("threadRewind.renameThreadTitle")(function* (
+  db: Database,
+  eventBus: EventBus.EventBus["Service"],
+  threadId: ThreadId,
+  title: string,
+) {
+  db.query("UPDATE threads SET title = ? WHERE id = ?").run(title, threadId);
+  const updated = readThreadById(db, threadId);
+  if (!updated)
+    return yield* new ThreadServiceError({ detail: `Thread "${threadId}" was not found.` });
+  eventBus.publishSync({ kind: "thread.upserted", thread: updated });
+  return updated;
+});

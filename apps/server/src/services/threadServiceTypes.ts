@@ -120,6 +120,7 @@ export interface ThreadServiceShape {
   readonly listVisualizations: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<ThreadVisualization>, ThreadServiceError>;
+  readonly rename: (threadId: ThreadId, title: string) => Effect.Effect<Thread, ThreadServiceError>;
   readonly update: (
     threadId: ThreadId,
     input: UpdateThreadInput,

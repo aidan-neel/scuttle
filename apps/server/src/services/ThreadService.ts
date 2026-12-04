@@ -40,6 +40,7 @@ import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   interruptThreadRun,
   removeThreadResources,
+  renameThreadTitle,
   runThreadRewind,
   settleThreadRow,
 } from "./threadRewind.ts";
@@ -480,6 +481,7 @@ const make = Effect.gen(function* () {
     dispatchTurn,
     interrupt,
     settle,
+    rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
     rewindThread,
     ...queue,

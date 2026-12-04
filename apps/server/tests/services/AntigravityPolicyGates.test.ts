@@ -149,6 +149,7 @@ describe("Antigravity unattended policy gates", () => {
       rewindThread: unused,
       compact: unused,
       settle: unused,
+      rename: unused,
       remove: unused,
     });
     const gitLayer = GitService.layer;

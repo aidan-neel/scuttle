@@ -80,12 +80,19 @@ export function ThreadList({
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
   const activeThreadId = useWorkspaceSelector((s) => s.activeThreadId);
   const seenMarks = useSeenMarks();
-  const { settleThread, deleteThread, interruptTurn, loadDelegationLinks, loadThreadDetail } =
-    useWorkspaceActions();
+  const {
+    settleThread,
+    renameThread,
+    deleteThread,
+    interruptTurn,
+    loadDelegationLinks,
+    loadThreadDetail,
+  } = useWorkspaceActions();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
+  const [renamingId, setRenamingId] = useState<Thread["id"] | null>(null);
   const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -144,6 +151,11 @@ export function ThreadList({
       void interruptTurn(threadId);
     },
     remove: setDeleting,
+    rename: (thread) => setRenamingId(thread.id),
+    finishRename: (thread, title) => {
+      setRenamingId(null);
+      if (title !== null) void renameThread(thread.id, title);
+    },
   };
 
   const menu: ReadonlyArray<SectionMenuEntry> = [
@@ -210,6 +222,7 @@ export function ThreadList({
                         thread={thread}
                         selected={selected}
                         unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
+                        renaming={thread.id === renamingId}
                         actions={rowActions}
                         onPrefetch={prefetchThreadById}
                       />

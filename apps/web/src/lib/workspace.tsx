@@ -19,6 +19,7 @@ import {
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
+import { createThreadActions } from "./threadActions.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
 import { createTurnNotificationTracker } from "./turnNotifications.ts";
 import {
@@ -31,9 +32,7 @@ import {
   getCachedAgentDetail,
   replaceThreadQueue,
   sendTurnWithOptimism,
-  settleThreadOptimistic,
   updateProviderOptimistic,
-  updateThreadOptimistic,
 } from "./workspaceLoaders.ts";
 import { updateSkillSettingsOptimistic } from "./skillSettings.ts";
 import {
@@ -189,6 +188,7 @@ const createWorkspaceController = (): WorkspaceController => {
 
   const actions: WorkspaceActions = {
     ...agentActions,
+    ...createThreadActions(() => api, { store, pushThread }),
     selectProject: (projectId) => store.dispatch({ kind: "selectProject", projectId }),
     setActiveThread: (threadId) => store.dispatch({ kind: "setActiveThread", threadId }),
     setDefaultModelSelection: (selection) =>
@@ -337,27 +337,11 @@ const createWorkspaceController = (): WorkspaceController => {
     deletePerformanceRun: (runId) => api.deletePerformanceRun(runId),
     interruptTurn: (threadId) => api.interruptTurn(threadId),
     stopWorkers: (threadId) => api.stopWorkers(threadId),
-    settleThread: (threadId, settled) =>
-      settleThreadOptimistic({
-        store,
-        threadId,
-        settled,
-        pushThread,
-        run: () => api.settleThread(threadId, { settled }),
-      }),
     compactThread: async (threadId, input) => {
       const result = await api.compactThread(threadId, input);
       pushThread(result.thread);
       return result;
     },
-    updateThread: (threadId, input) =>
-      updateThreadOptimistic({
-        store,
-        threadId,
-        input,
-        pushThread,
-        run: () => api.updateThread(threadId, input),
-      }),
     deleteThread: (threadId) => api.deleteThread(threadId),
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
