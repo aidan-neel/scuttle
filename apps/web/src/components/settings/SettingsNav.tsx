@@ -98,7 +98,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
       <button
         type="button"
         onClick={leaveSettings}
-        className="ml-(--desktop-mac-left-inset) flex h-8 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
+        className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
         <span>Settings</span>

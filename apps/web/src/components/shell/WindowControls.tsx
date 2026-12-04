@@ -3,7 +3,6 @@ import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { cn } from "@/lib/utils.ts";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
-import { type DesktopChromeFlags, resolveDesktopChromeFlags } from "./desktopChromeVars.ts";
 
 const NO_DRAG_SELECTOR =
   '.desktop-no-drag, button, a, input, select, textarea, [role="button"], [role="tab"]';
@@ -28,9 +27,11 @@ const isSameWindowState = (a: DesktopWindowState, b: DesktopWindowState): boolea
   a.insets.bottom === b.insets.bottom &&
   a.insets.left === b.insets.left;
 
-interface DesktopChromeState extends DesktopChromeFlags {
+interface DesktopChromeState {
   readonly isDesktop: boolean;
   readonly platform: DesktopPlatform | null;
+  readonly showWindowControls: boolean;
+  readonly isMacInset: boolean;
   readonly windowState: DesktopWindowState;
 }
 
@@ -77,7 +78,8 @@ export function useDesktopChrome(): DesktopChromeState {
   return {
     isDesktop,
     platform,
-    ...resolveDesktopChromeFlags(platform, hasControlsApi),
+    showWindowControls: hasControlsApi && platform !== null && platform !== "darwin",
+    isMacInset: isDesktop && platform === "darwin",
     windowState,
   };
 }
