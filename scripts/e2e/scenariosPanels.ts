@@ -1,5 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
+import type { Page } from "./cdpDriver.ts";
 import {
   createAgent,
   createProject,
@@ -21,6 +22,12 @@ import {
 import { CLOSE, door, STOP, TOGGLE } from "./panelLayoutKit.ts";
 
 const TOOLTIP = "[data-tooltip-popup]";
+
+const tabOnto = async (page: Page, selector: string) => {
+  await page.focus(selector);
+  await page.press("Tab");
+  await page.press("Tab", ["Shift"]);
+};
 
 type Panel = "closed" | "launcher" | "changes" | "requests" | "browser" | "design" | "unknown";
 
@@ -100,9 +107,9 @@ const doors: Scenario = {
     await page.press("d");
     await expectPanel(ctx, "D opens Changes from the toggle", "changes");
     const outside = '[aria-label="Add context"]';
-    await page.focus(outside);
+    await tabOnto(page, outside);
     await Bun.sleep(700);
-    check("A focused composer control shows its tooltip", await page.exists(TOOLTIP));
+    check("A composer control reached by Tab shows its tooltip", await page.exists(TOOLTIP));
     await page.press("Escape");
     await expectPanel(ctx, "Escape on a tooltip outside the panel only closes it", "changes");
     check("That tooltip is gone", !(await page.exists(TOOLTIP)));
@@ -118,10 +125,10 @@ const doors: Scenario = {
     await page.hover('a[href="/"]');
     await page.press("d");
     await expectPanel(ctx, "D opens Changes once more", "changes");
-    await page.focus(door("Changes"));
+    await tabOnto(page, door("Changes"));
     await Bun.sleep(700);
     check(
-      "The focused door shows its tooltip",
+      "The door reached by Tab shows its tooltip",
       await page.exists(`${door("Changes")}[data-popup-open]`),
     );
     await page.press("Escape");
