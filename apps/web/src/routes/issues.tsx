@@ -13,6 +13,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { CreateIssueDialog } from "@/components/issues/CreateIssueDialog.tsx";
 import { IssueColumn } from "@/components/issues/IssueColumn.tsx";
+import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
 import { IssueSheet } from "@/components/issues/IssueSheet.tsx";
 import { issueSearchParam, resolveIssueSelection } from "@/components/issues/issueSheetModel.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
@@ -177,28 +178,7 @@ function IssuesPage() {
         <h1 className="font-display text-title font-medium tracking-tight text-fg">Issues</h1>
         <div className="flex-1" />
         {searchOpen ? (
-          <div className="desktop-no-drag flex h-7 items-center gap-1.5 rounded-control border border-edge-strong bg-panel px-2">
-            <Icon icon={SearchIcon} className="size-[0.9375rem] text-fg-muted" />
-            <input
-              type="text"
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") closeSearch();
-              }}
-              placeholder="Search issues…"
-              className="w-44 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint"
-            />
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={closeSearch}
-              className="text-fg-muted hover:text-fg"
-            >
-              <Icon icon={XIcon} className="size-[0.8125rem]" />
-            </button>
-          </div>
+          <IssueSearchField value={query} onChange={setQuery} onClose={closeSearch} />
         ) : (
           <Button
             variant="ghost"
