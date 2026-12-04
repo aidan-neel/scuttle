@@ -4,8 +4,6 @@ import {
   BOT_COLORS,
   BOT_SHAPES,
   type BotAvatar,
-  type BotColor,
-  type BotShape,
   isBotColor,
   isBotShape,
 } from "@scuttle/shared/botAvatar";
@@ -50,7 +48,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
         onValueChange={(shape) => onChange(withShape(value, shape))}
         className="grid grid-cols-7 gap-1"
       >
-        {BOT_SHAPES.map((shape: BotShape) => (
+        {BOT_SHAPES.map((shape) => (
           <Radio.Root
             key={shape}
             value={shape}
@@ -72,7 +70,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
         onValueChange={(color) => onChange(withColor(value, color))}
         className="grid grid-cols-12 gap-1"
       >
-        {BOT_COLORS.map((color: BotColor) => (
+        {BOT_COLORS.map((color) => (
           <Radio.Root
             key={color}
             value={color}
