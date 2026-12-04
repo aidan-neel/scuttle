@@ -248,6 +248,17 @@ describe("each @ section ranks exact, prefix, word, then substring matches", () 
     ]);
   });
 
+  test("the root search ranks before it trims to the result limit", async () => {
+    const substringMatches = Array.from({ length: 7 }, (_, index) =>
+      makeThread(`t-sub-${index}`, { title: `Thread ${index}` }),
+    );
+    useWorkspace({ threads: [...substringMatches, makeThread("t-best", { title: "Read me" })] });
+    await type("@read");
+
+    expect(section("Threads")).toHaveLength(6);
+    expect(section("Threads")?.[0]).toBe("Read me");
+  });
+
   test("files rank in the root search", async () => {
     useWorkspace({});
     await type("@read");
