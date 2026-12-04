@@ -413,16 +413,14 @@ function IssuesPage() {
         </AnimatePresence>
       </div>
 
-      {createOpen && (
-        <CreateIssueDialog
-          open={createOpen}
-          onOpenChange={setCreateOpen}
-          agents={agents}
-          initialState={createInitialState}
-          defaultAgentId={filterAgent?.id}
-          onCreated={selectIssue}
-        />
-      )}
+      <CreateIssueDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        agents={agents}
+        initialState={createInitialState}
+        defaultAgentId={filterAgent?.id}
+        onCreated={selectIssue}
+      />
     </section>
   );
 }
