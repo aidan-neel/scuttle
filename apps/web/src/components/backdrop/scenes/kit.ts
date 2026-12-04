@@ -1,0 +1,65 @@
+import type { GlyphCharset } from "@/lib/glyph/atlas";
+
+export interface BackdropScene {
+  readonly id: string;
+  readonly name: string;
+  readonly charset: GlyphCharset;
+  readonly speed: number;
+  readonly stillTime: number;
+  readonly field: string;
+}
+
+// Shared GLSL for every scene. A field returns vec3(tone, shade, accent):
+// tone picks the glyph, shade walks the ink ramp, accent mixes in the
+// warm highlight. `sk_calm` thins the scene behind the centred composer.
+export const SCENE_KIT = `
+float sk_hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float sk_noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = sk_hash(i);
+  float b = sk_hash(i + vec2(1.0, 0.0));
+  float c = sk_hash(i + vec2(0.0, 1.0));
+  float d = sk_hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float sk_fbm(vec2 p) {
+  float sum = 0.0;
+  float amp = 0.5;
+  for (int i = 0; i < 4; i++) {
+    sum += amp * sk_noise(p);
+    p = mat2(0.8, -0.6, 0.6, 0.8) * p * 2.03 + vec2(7.1, 3.7);
+    amp *= 0.5;
+  }
+  return sum / 0.9375;
+}
+
+float sk_calm(vec2 uv, float aspect) {
+  vec2 d = vec2((uv.x - 0.5) * aspect / 0.5, (uv.y - 0.53) / 0.17);
+  return 1.0 - 0.8 * exp(-dot(d, d) * 0.7);
+}
+
+float sk_stars(vec2 p, float t, float density) {
+  vec2 grid = p * 38.0;
+  vec2 id = floor(grid);
+  float pick = sk_hash(id + u_seed);
+  if (pick > density) {
+    return 0.0;
+  }
+  vec2 offset = vec2(sk_hash(id + 3.1), sk_hash(id + 7.7)) * 0.6 + 0.2;
+  float d = length(grid - id - offset);
+  float twinkle = 0.65 + 0.35 * sin(t * (0.8 + pick * 9.0) + pick * 60.0);
+  return smoothstep(0.5, 0.0, d) * twinkle * (0.45 + 0.55 * sk_hash(id + 1.3));
+}
+
+vec3 sk_over(vec3 under, vec3 top, float cover) {
+  return mix(under, top, clamp(cover, 0.0, 1.0));
+}
+`;
