@@ -225,7 +225,9 @@ describe("composer tray", () => {
     const model = [...tray.querySelectorAll("button")].find((button) =>
       button.textContent.includes(SELECTION.model),
     );
-    expect(classesOf(model?.parentElement)).toContain("shrink-[1e6]");
+    expect(classesOf(model?.parentElement)).toEqual(
+      expect.arrayContaining(["shrink-[1e6]", "[&_[data-model-account]]:shrink-[1e6]"]),
+    );
   });
 });
 

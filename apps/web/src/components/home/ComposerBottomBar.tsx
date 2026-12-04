@@ -180,6 +180,8 @@ export interface ComposerStatus {
 const TRAY_GROUP =
   "contents @max-sm/tray:flex @max-sm/tray:min-w-0 @max-sm/tray:items-center @max-sm/tray:gap-0.5";
 
+const TRAY_MODEL_ACCOUNT = "[&_[data-model-account]]:min-w-0 [&_[data-model-account]]:shrink-[1e6]";
+
 interface ComposerBottomBarProps {
   readonly project: ComposerProjectControl | undefined;
   readonly status: ComposerStatus | undefined;
@@ -231,7 +233,7 @@ export function ComposerBottomBar({
           {runtimeMode !== undefined && onRuntimeModeChange !== undefined && (
             <RuntimeModeChip mode={runtimeMode} onChange={onRuntimeModeChange} />
           )}
-          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24")}>
+          <div className={cn("flex", TRAY_YIELDS_NEXT, "min-w-24", TRAY_MODEL_ACCOUNT)}>
             <ModelPicker
               providers={providers}
               selection={modelSelection}
