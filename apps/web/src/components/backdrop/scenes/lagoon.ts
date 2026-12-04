@@ -22,10 +22,12 @@ vec3 lg_land(vec2 p, float t) {
   if (below < 0.0) {
     float curtain = 0.74 + 0.05 * sin(p.x * 2.4 + t * 0.12) + (sk_fbm(vec2(p.x * 1.4 - t * 0.02, 1.0)) - 0.5) * 0.12;
     float dy = p.y - curtain;
-    float rays = 0.55 + 0.45 * sin(p.x * 46.0 + sk_noise(vec2(p.x * 3.0, t * 0.15)) * 7.0);
-    float aurora = smoothstep(-0.03, 0.0, dy) * exp(-max(dy, 0.0) * 9.0) * rays * 0.42;
+    float rays = 0.6 + 0.4 * sin(p.x * 21.0 + sk_noise(vec2(p.x * 2.0, t * 0.15)) * 6.0);
+    float folds = sk_fbm(vec2(p.x * 3.0 - t * 0.02, p.y * 2.0));
+    float aurora = smoothstep(-0.06, 0.02, dy) * exp(-max(dy, 0.0) * 5.5) * rays * (0.5 + folds * 0.5) * 0.48;
     float stars = sk_stars(p, t, 0.1) * smoothstep(0.42, 0.7, p.y);
-    return vec3(aurora + stars * 0.85, 0.5 + aurora + stars * 0.4, 0.0);
+    float sky = mix(1.0, 2.4, smoothstep(0.98, LG_SHORE + 0.1, p.y)) + aurora * 6.5;
+    return vec3(0.06 + aurora + stars * 0.85, sk_stop(sky + stars * 2.0), aurora * rays * 0.6);
   }
 
   float snowLine = crest - 0.05 - 0.04 * sk_noise(vec2(p.x * 12.0, 3.0));
@@ -39,7 +41,8 @@ vec3 lg_land(vec2 p, float t) {
   float rock = 0.16 + lit * 0.18 + streaks * 0.12;
   float ice = 0.42 + lit * 0.18 + crevasse * 0.12;
   float tone = mix(rock, ice, max(snow, tongue)) + exp(-below * 160.0) * 0.3;
-  return vec3(tone, mix(0.2, 0.85, max(snow, tongue)), 0.0);
+  float shade = mix(0.2 + lit * 1.1 + streaks * 0.5, 4.9 + lit * 1.4 + crevasse * 0.4, max(snow, tongue));
+  return vec3(tone, sk_stop(shade), 0.0);
 }
 
 vec3 field(vec2 uv, float aspect, float t) {
@@ -52,7 +55,7 @@ vec3 field(vec2 uv, float aspect, float t) {
     vec3 mirror = lg_land(vec2(p.x + wobble, LG_SHORE + depth * 1.15), t);
     float ripples = pow(0.5 + 0.5 * sin(p.y * 520.0 / (0.25 + depth * 6.0) - t * 0.9 + sk_noise(p * vec2(6.0, 40.0)) * 5.0), 6.0);
     float fade = 1.0 - smoothstep(0.0, LG_SHORE, depth) * 0.45;
-    color = vec3(mirror.x * 0.42 * fade + ripples * 0.2 + 0.05, mirror.y * 0.8, 0.0);
+    color = vec3(mirror.x * 0.42 * fade + ripples * 0.2 + 0.08, mirror.y * mix(0.78, 0.45, depth / LG_SHORE) + ripples * 0.12, mirror.z * 0.6);
   }
 
   for (int i = 0; i < 7; i++) {
@@ -71,15 +74,48 @@ vec3 field(vec2 uv, float aspect, float t) {
     float top = base + height * max(1.0 - pow(abs(dx + 0.15), 1.7) + jag, 0.0);
     float lit = smoothstep(0.3, -0.4, dx);
     if (p.y >= base && p.y <= top) {
-      color = vec3(0.4 + lit * 0.34 + exp(-(top - p.y) * 200.0) * 0.2, 0.75 + lit * 0.25, 0.0);
+      color = vec3(0.4 + lit * 0.34 + exp(-(top - p.y) * 200.0) * 0.2, sk_stop(4.6 + lit * 2.2), 0.0);
     } else if (p.y < base && p.y > base - (top - base) * 0.8) {
       float shimmer = 0.6 + 0.4 * sin(p.y * 400.0 + t * 1.6);
-      color = vec3(color.x + (0.2 + lit * 0.12) * shimmer, 0.7, 0.0);
+      color = vec3(color.x + (0.2 + lit * 0.12) * shimmer, sk_stop(3.8 + shimmer * 1.2), 0.0);
     }
   }
 
-  color.x *= sk_calm(uv, aspect);
   return color;
 }
 `,
+  palette: {
+    dark: {
+      ramp: [
+        "#050d1c",
+        "#0c2550",
+        "#2a4670",
+        "#11686f",
+        "#1fb489",
+        "#58d0e4",
+        "#b2ebf5",
+        "#effcff",
+      ],
+      accent: "#7dffb6",
+      wash: 0.9,
+      lift: 1.1,
+      calm: 0.5,
+    },
+    light: {
+      ramp: [
+        "#0b2448",
+        "#3b6aa6",
+        "#7a9cc4",
+        "#3aa0a2",
+        "#56c9a0",
+        "#86d8e8",
+        "#c4ecf4",
+        "#f0fbff",
+      ],
+      accent: "#0f9e76",
+      wash: 0.7,
+      lift: 1.2,
+      calm: 7.0,
+    },
+  },
 };

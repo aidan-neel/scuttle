@@ -4,16 +4,11 @@ import type { BackdropScene } from "@/components/backdrop/scenes/kit";
 import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle";
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
 import { GlyphField } from "@/lib/glyph/GlyphField";
+import type { GlyphScrim } from "@/lib/glyph/palette";
 
 const BAG_KEY = "scuttle.backdrop.bag.v1";
 
-const INKS = [
-  "color-mix(in oklch, var(--color-fg) 12%, var(--color-canvas))",
-  "color-mix(in oklch, var(--color-fg) 24%, var(--color-canvas))",
-  "color-mix(in oklch, var(--color-fg) 42%, var(--color-canvas))",
-] as const;
-
-const ACCENT = "color-mix(in oklch, var(--color-warning) 62%, var(--color-canvas))";
+const COMPOSER_SCRIM: GlyphScrim = { height: 120, strength: 0.6, width: 470 };
 
 export interface BackdropPick {
   readonly scene: BackdropScene;
@@ -58,8 +53,8 @@ export function GlyphBackdrop({ className }: { readonly className?: string }) {
       data-backdrop={pick.scene.id}
       field={pick.scene.field}
       charset={pick.scene.charset}
-      inks={INKS}
-      accent={ACCENT}
+      palette={pick.scene.palette}
+      scrim={COMPOSER_SCRIM}
       seed={pick.seed}
       speed={pick.scene.speed}
       stillTime={pick.scene.stillTime}
