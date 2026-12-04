@@ -27,6 +27,9 @@ import {
   SKIP_SELECTION_FOCUS_TAG,
 } from "lexical";
 import { useEffect, useEffectEvent } from "react";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import {
   $createComposerEmbedNode,
   $isComposerEmbedNode,
@@ -321,6 +324,13 @@ interface ComposerEditorPluginProps {
   readonly onUpdate: (snapshot: EditorSnapshot, tags: ReadonlySet<string>) => void;
 }
 
+const isAppShortcut = (event: KeyboardEvent) =>
+  resolveGlobalShortcut(event, {
+    isMac: IS_MAC,
+    isDesktop: getDesktopBridge() !== null,
+    isEditableTarget: true,
+  }) !== null;
+
 export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerEditorPluginProps) {
   const [editor] = useLexicalComposerContext();
   const keyDown = useEffectEvent(onKeyDown);
@@ -334,6 +344,8 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
         KEY_DOWN_COMMAND,
         (event) => {
           if (keyDown(event)) return true;
+          // Lexical's own keymap would preventDefault mod+B as bold; skip it so AppShell still sees the chord.
+          if (isAppShortcut(event)) return true;
           if (event.key !== "Backspace" && event.key !== "Delete") return false;
           if (!$deleteSelectedEmbeds()) return false;
           event.preventDefault();
