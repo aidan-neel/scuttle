@@ -166,11 +166,25 @@ export function DialogFooter({ children }: { readonly children: ReactNode }) {
   );
 }
 
-export function DialogAlert({ message }: { readonly message: string }) {
+export function DialogAlert({
+  message,
+  wrap = false,
+}: {
+  readonly message: string;
+  readonly wrap?: boolean;
+}) {
   return (
-    <p role="alert" className="flex min-w-0 items-center gap-1.5 text-label text-danger">
-      <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
-      <span className="truncate">{message}</span>
+    <p
+      role="alert"
+      className={cn(
+        "flex min-w-0 gap-1.5 text-label text-danger",
+        wrap ? "items-start" : "items-center",
+      )}
+    >
+      <span className="grid h-lh shrink-0 place-items-center">
+        <Icon icon={DangerTriangleIcon} className="size-[0.9375rem]" />
+      </span>
+      <span className={wrap ? "min-w-0 text-pretty break-words" : "truncate"}>{message}</span>
     </p>
   );
 }

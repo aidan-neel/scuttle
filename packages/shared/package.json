@@ -12,6 +12,10 @@
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"
     },
+    "./cron": {
+      "types": "./src/cron.ts",
+      "default": "./src/cron.ts"
+    },
     "./crewSteer": {
       "types": "./src/crewSteer.ts",
       "default": "./src/crewSteer.ts"
