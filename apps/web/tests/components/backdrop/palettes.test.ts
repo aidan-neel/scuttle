@@ -36,14 +36,11 @@ const hueArc = (hues: readonly number[]) => {
 const meanLuminance = (ink: GlyphInk) =>
   ink.ramp.reduce((sum, color) => sum + relativeLuminance([...rgb(color), 1]), 0) / ink.ramp.length;
 
-const inks = BACKDROP_SCENES.flatMap((scene) => [
-  { ink: scene.palette.dark, label: `${scene.id} dark` },
-  { ink: scene.palette.light, label: `${scene.id} light` },
-]);
+const inks = BACKDROP_SCENES.flatMap((scene) => [scene.palette.dark, scene.palette.light]);
 
 describe("backdrop scene palettes", () => {
   test("give every scene its own colours instead of the page's theme tokens", () => {
-    for (const { ink } of inks) {
+    for (const ink of inks) {
       for (const color of [...ink.ramp, ink.accent]) {
         expect(color).toMatch(HEX);
       }
@@ -51,7 +48,7 @@ describe("backdrop scene palettes", () => {
   });
 
   test("give every variant a full ramp of distinct stops and a scrim stop inside it", () => {
-    for (const { ink } of inks) {
+    for (const ink of inks) {
       expect(ink.ramp).toHaveLength(GLYPH_RAMP_STOPS);
       expect(new Set(ink.ramp).size).toBe(GLYPH_RAMP_STOPS);
       expect(ink.calm).toBeGreaterThanOrEqual(0);
@@ -62,17 +59,17 @@ describe("backdrop scene palettes", () => {
   });
 
   test("keep each ramp chromatic and spread across several hues", () => {
-    for (const { ink, label } of inks) {
+    for (const ink of inks) {
       const vivid = ink.ramp.filter((color) => chroma(color) >= 0.12);
 
-      expect({ label, vivid: vivid.length >= 6 }).toEqual({ label, vivid: true });
-      expect({ label, accent: chroma(ink.accent) >= 0.4 }).toEqual({ label, accent: true });
-      expect({ label, hues: hueArc(vivid.map(hue)) >= 45 }).toEqual({ label, hues: true });
+      expect(vivid.length).toBeGreaterThanOrEqual(6);
+      expect(chroma(ink.accent)).toBeGreaterThanOrEqual(0.4);
+      expect(hueArc(vivid.map(hue))).toBeGreaterThanOrEqual(45);
     }
   });
 
   test("start each ramp in deep shadow and end it in a bright glow", () => {
-    for (const { ink } of inks) {
+    for (const ink of inks) {
       const [shadow, , , , , , , glow] = ink.ramp;
 
       expect(relativeLuminance([...rgb(shadow), 1])).toBeLessThan(0.05);

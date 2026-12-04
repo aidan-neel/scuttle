@@ -1,4 +1,5 @@
 import type { GlyphCharset } from "@/lib/glyph/atlas";
+import { GLYPH_RAMP_STOPS } from "@/lib/glyph/palette";
 import type { GlyphPalette } from "@/lib/glyph/palette";
 
 export interface BackdropScene {
@@ -45,7 +46,7 @@ float sk_fbm(vec2 p) {
 }
 
 float sk_stop(float index) {
-  return clamp(index / 7.0, 0.0, 1.0);
+  return clamp(index / ${GLYPH_RAMP_STOPS - 1}.0, 0.0, 1.0);
 }
 
 float sk_stars(vec2 p, float t, float density) {

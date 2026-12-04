@@ -9,8 +9,9 @@ export const TERRACED_HILLS: BackdropScene = {
   stillTime: 12,
   field: `${SCENE_KIT}
 float th_crest(float x, float depth) {
+  float roll = 0.5 + 0.5 * sin(x * mix(5.0, 2.2, depth) + depth * 3.7 + u_seed * 0.31);
   float swell = sk_fbm(vec2(x * mix(1.5, 0.6, depth) + u_seed * 0.17, depth * 5.0 + 1.0));
-  return mix(0.32, 0.04, depth) + mix(0.08, 0.26, depth) * swell;
+  return mix(0.36, 0.02, depth) + mix(0.1, 0.24, depth) * (roll * 0.75 + swell * 0.5);
 }
 
 vec3 field(vec2 uv, float aspect, float t) {
@@ -38,18 +39,12 @@ vec3 field(vec2 uv, float aspect, float t) {
     float terrace = floor(rung);
     float bank = smoothstep(0.12, 0.0, band) + smoothstep(0.86, 1.0, band);
     float paddy = smoothstep(0.2, 0.5, band) * smoothstep(0.85, 0.55, band);
-    float glint = 0.5 + 0.5 * sin(terrace * 1.7 + p.x * 2.0 + t * 0.1);
+    float glint = 0.65 + 0.35 * sin(terrace * 0.9 + p.x * 1.2 + t * 0.1);
     float tone = mix(0.14, 0.22, depth) + bank * mix(0.3, 0.42, depth) + paddy * glint * mix(0.12, 0.2, depth);
-    float rim = exp(-max(below, 0.0) * 90.0);
-    float ground = smoothstep(0.28, 0.0, p.y);
-    float shade = mix(4.2, 1.4, depth) - bank * 0.9 + paddy * glint * 1.6 - ground * 1.4;
-    vec3 hill = vec3(tone + rim * 0.5, sk_stop(shade + rim * 1.2), paddy * glint * 0.3 + rim * (1.0 - depth) * 0.5);
-
-    float slot = floor(p.x / 0.028);
-    float treeX = (slot + 0.5) * 0.028;
-    float treeTop = th_crest(treeX, depth);
-    float tree = step(0.72, sk_hash(vec2(slot, float(i) + u_seed))) * step(length((p - vec2(treeX, treeTop + 0.012)) * vec2(1.0, 0.8)), 0.013 * (0.6 + depth));
-    color = sk_over(color, vec3(0.42, sk_stop(mix(2.6, 1.6, depth)), 0.0), tree);
+    float rim = exp(-max(below, 0.0) * 70.0);
+    float fall = smoothstep(0.0, mix(0.08, 0.2, depth), below);
+    float shade = mix(4.4, 2.2, depth) - fall * mix(1.4, 2.0, depth) - bank * 0.8 + paddy * glint * 1.4;
+    vec3 hill = vec3(tone + rim * 0.5, sk_stop(shade + rim * 2.0), paddy * glint * 0.25 + rim * 0.7);
     color = sk_over(color, hill, step(0.0, below));
 
     float drift = sk_fbm(vec2(p.x * 2.0 - t * 0.025, p.y * 5.0 + float(i) * 3.0));
