@@ -336,6 +336,9 @@ const unifiedComposer: Scenario = {
     await useTheme(page, "obsidian");
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
+    await page.click('button[aria-label="New thread"]');
+    await page.waitFor(`location.pathname === "/"`, 10_000);
+    await page.waitForSelector(COMPOSER, 20_000);
     await Bun.sleep(600);
     const hero = await checkComposerBox(ctx, "New thread");
     check(
