@@ -26,7 +26,6 @@ export function BotIdenticonPreview({ avatar }: { readonly avatar: BotAvatar }) 
       key={`${avatar.shape}:${avatar.color}`}
       avatar={avatar}
       size="hero"
-      lively
       label={`${BOT_COLOR_SWATCHES[avatar.color].label} ${BOT_SHAPE_GEOMETRY[avatar.shape].label} bot`}
       className="bi-entrance"
     />

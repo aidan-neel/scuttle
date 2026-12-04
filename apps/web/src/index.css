@@ -6,6 +6,7 @@
 @import "@fontsource/geist-mono/latin-500.css";
 @import "@fontsource/geist-mono/latin-600.css";
 @import "./themes.css";
+@import "./components/ui/botIdenticonIdle.css";
 @import "./components/ui/botIdenticon.css";
 
 @property --button-top {

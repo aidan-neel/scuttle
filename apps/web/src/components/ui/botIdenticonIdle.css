@@ -1,0 +1,193 @@
+.bot-identicon[data-mood="idle"] .bi-lids,
+.bot-identicon[data-mood="thinking"] .bi-lids {
+  animation: bi-blink var(--bi-blink) ease-in-out var(--bi-blink-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="look"] .bi-figure {
+  animation: bi-look-tilt var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="look"] .bi-gaze {
+  animation: bi-look-eyes var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="peek"] .bi-figure {
+  animation: bi-peek-lean var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="peek"] .bi-gaze {
+  animation: bi-peek-eyes var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="stretch"] .bi-figure {
+  animation: bi-stretch-body var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+.bot-identicon[data-mood="idle"][data-idle="stretch"] .bi-gaze {
+  animation: bi-stretch-eyes var(--bi-cycle) ease-in-out var(--bi-delay) infinite;
+}
+
+@keyframes bi-blink {
+  0%,
+  38%,
+  44%,
+  80%,
+  85%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  41%,
+  82.5%,
+  87.5% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes bi-look-tilt {
+  0%,
+  22%,
+  84%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  28%,
+  38% {
+    transform: translateY(0) rotate(-7deg);
+  }
+  44%,
+  54% {
+    transform: translateY(0) rotate(7deg);
+  }
+  60%,
+  70% {
+    transform: translateY(-4%) rotate(-2deg);
+  }
+  76% {
+    transform: translateY(0) rotate(0deg);
+  }
+}
+
+@keyframes bi-look-eyes {
+  0%,
+  22%,
+  84%,
+  100% {
+    transform: translate(0, 0);
+  }
+  28%,
+  38% {
+    transform: translate(-7px, 1px);
+  }
+  44%,
+  54% {
+    transform: translate(7px, 0);
+  }
+  60%,
+  70% {
+    transform: translate(1px, -6px);
+  }
+  76% {
+    transform: translate(0, 0);
+  }
+}
+
+@keyframes bi-peek-lean {
+  0%,
+  28%,
+  78%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  36% {
+    transform: translateY(-5%) rotate(10deg) scale(0.96, 1.05);
+  }
+  44% {
+    transform: translateY(-3%) rotate(8deg) scale(1);
+  }
+  52% {
+    transform: translateY(-5%) rotate(10deg) scale(0.96, 1.05);
+  }
+  60% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  66%,
+  72% {
+    transform: translateY(0) rotate(-6deg) scale(1);
+  }
+}
+
+@keyframes bi-peek-eyes {
+  0%,
+  28%,
+  78%,
+  100% {
+    transform: translate(0, 0);
+  }
+  36%,
+  52% {
+    transform: translate(6px, -6px);
+  }
+  60% {
+    transform: translate(0, 0);
+  }
+  66%,
+  72% {
+    transform: translate(-7px, 2px);
+  }
+}
+
+@keyframes bi-stretch-body {
+  0%,
+  26%,
+  58%,
+  88%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  34%,
+  40% {
+    transform: translateY(-5%) rotate(0deg) scale(0.9, 1.14);
+  }
+  47% {
+    transform: translateY(0) rotate(0deg) scale(1.12, 0.88);
+  }
+  53% {
+    transform: translateY(0) rotate(0deg) scale(0.98, 1.03);
+  }
+  66% {
+    transform: translateY(0) rotate(-8deg) scale(1);
+  }
+  73% {
+    transform: translateY(0) rotate(7deg) scale(1);
+  }
+  80% {
+    transform: translateY(0) rotate(-3deg) scale(1);
+  }
+}
+
+@keyframes bi-stretch-eyes {
+  0%,
+  26%,
+  58%,
+  88%,
+  100% {
+    transform: translate(0, 0);
+  }
+  32%,
+  42% {
+    transform: translate(0, -6px);
+  }
+  47% {
+    transform: translate(0, 2px);
+  }
+  66% {
+    transform: translate(-6px, 0);
+  }
+  73% {
+    transform: translate(6px, 0);
+  }
+  80% {
+    transform: translate(0, 0);
+  }
+}

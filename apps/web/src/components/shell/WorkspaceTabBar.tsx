@@ -3,10 +3,8 @@ import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -32,6 +30,7 @@ import {
   type WorkspaceTab,
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
+import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { ExpandSidebarButton } from "./SidebarContext.tsx";
 import { useTabListScroll } from "./useTabListScroll.ts";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
@@ -236,14 +235,13 @@ export function WorkspaceTabBar({
                 />
               );
             }
-            const cue = agentTabCue(
+            const agentThread = threadMap.get(agent.primaryThreadId);
+            const agentStatus = resolveAgentActivityStatus(
               agent,
-              resolveAgentActivityStatus(
-                agent,
-                threadMap.get(agent.primaryThreadId),
-                agentWork[agent.id]?.delegations,
-              ),
+              agentThread,
+              agentWork[agent.id]?.delegations,
             );
+            const cue = agentTabCue(agent, agentStatus);
             return (
               <WorkspaceTabButton
                 key={key}
@@ -255,7 +253,13 @@ export function WorkspaceTabBar({
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
-                <BotIdenticon avatar={botAvatarFor(agent)} size="sm" className="size-[1.125rem]" />
+                <LiveBotIdenticon
+                  agent={agent}
+                  status={agentStatus}
+                  thread={agentThread}
+                  size="sm"
+                  className="size-[1.125rem]"
+                />
                 <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
                 <TabStatus cue={cue} />
               </WorkspaceTabButton>

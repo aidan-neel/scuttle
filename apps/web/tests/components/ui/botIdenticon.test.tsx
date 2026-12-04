@@ -6,11 +6,15 @@ import {
   BOT_COLOR_SWATCHES,
   BOT_SHAPE_GEOMETRY,
 } from "../../../src/components/ui/botIdenticonShapes.ts";
-import { BOT_MOODS } from "../../../src/lib/botMood.ts";
+import { BOT_IDLE_ROUTINES, BOT_MOODS, botIdlePersonality } from "../../../src/lib/botMood.ts";
 
-const CSS = await Bun.file(
-  new URL("../../../src/components/ui/botIdenticon.css", import.meta.url),
-).text();
+const readCss = (name: string) =>
+  Bun.file(new URL(`../../../src/components/ui/${name}`, import.meta.url)).text();
+
+const MOOD_CSS = await readCss("botIdenticon.css");
+const IDLE_CSS = await readCss("botIdenticonIdle.css");
+const CSS = `${IDLE_CSS}\n${MOOD_CSS}`;
+const INDEX_CSS = await readCss("../../index.css");
 
 const channel = (hex: string, offset: number) => {
   const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
@@ -81,64 +85,102 @@ describe("BotIdenticon", () => {
     expect(new Set(expressions).size).toBe(BOT_MOODS.length);
   });
 
-  test("exposes a label as an image role and marks lively previews", () => {
+  test("exposes a label as an image role", () => {
     const html = renderToStaticMarkup(
-      <BotIdenticon
-        avatar={{ shape: "orb", color: "white" }}
-        size="hero"
-        lively
-        label="White orb bot"
-      />,
+      <BotIdenticon avatar={{ shape: "orb", color: "white" }} size="hero" label="White orb bot" />,
     );
 
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="White orb bot"');
-    expect(html).toContain('data-lively=""');
     expect(html).not.toContain("aria-hidden");
+  });
+
+  test("seeds the idle routine and motion phase from the bot id", () => {
+    const render = (seed: string) =>
+      renderToStaticMarkup(
+        <BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="lg" seed={seed} />,
+      );
+    const { routine, cycleMs, blinkMs, phase } = botIdlePersonality("agent-7");
+    const html = render("agent-7");
+
+    expect(html).toContain(`data-idle="${routine}"`);
+    expect(html).toContain(`--bi-cycle:${cycleMs}ms`);
+    expect(html).toContain(`--bi-blink:${blinkMs}ms`);
+    expect(html).toContain(`--bi-delay:${Math.round(-phase * cycleMs)}ms`);
+    expect(render("agent-7")).toBe(html);
+    expect(render("agent-8")).not.toBe(html);
   });
 });
 
 describe("bot identicon motion", () => {
-  test("animates every non-idle mood and the idle hover", () => {
-    for (const mood of BOT_MOODS.filter((candidate) => candidate !== "idle")) {
-      expect(CSS).toMatch(
-        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: bi-`),
+  test("loops every busy or waiting mood with a per-bot phase", () => {
+    for (const mood of ["thinking", "working", "streaming", "waiting"]) {
+      expect(MOOD_CSS).toMatch(
+        new RegExp(
+          `\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: bi-[a-z-]+ [^;]*var\\(--bi-phase\\) infinite;`,
+        ),
       );
     }
-    expect(CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
   });
 
-  test("keeps idle rows still unless the identicon is a lively preview", () => {
-    const idleLoops = CSS.match(/\[data-mood="idle"\][^{]*\{\s*animation: [^;]*infinite/g) ?? [];
+  test("keeps happy, error, and sleeping bots moving with eye motion of their own", () => {
+    for (const mood of ["happy", "error", "sleeping"]) {
+      expect(MOOD_CSS).toMatch(
+        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:[^;]*infinite`),
+      );
+      expect(MOOD_CSS).toMatch(
+        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-gaze \\{\\s*animation:[^;]*infinite`),
+      );
+    }
+  });
 
-    expect(idleLoops).toEqual([
-      '[data-mood="idle"] .bi-gaze {\n  animation: bi-blink 5.2s ease-in-out infinite',
-    ]);
-    expect(CSS).toContain('.bot-identicon[data-lively][data-mood="idle"] .bi-gaze');
+  test("gives every idle routine its own seeded body and eye loop", () => {
+    for (const routine of BOT_IDLE_ROUTINES) {
+      for (const part of ["bi-figure", "bi-gaze"]) {
+        expect(IDLE_CSS).toContain(
+          `[data-mood="idle"][data-idle="${routine}"] .${part} {\n  animation: bi-`,
+        );
+      }
+    }
+    expect(
+      IDLE_CSS.match(/var\(--bi-cycle\) ease-in-out var\(--bi-delay\) infinite/g),
+    ).toHaveLength(BOT_IDLE_ROUTINES.length * 2);
+    expect(IDLE_CSS).toContain(
+      "animation: bi-blink var(--bi-blink) ease-in-out var(--bi-blink-delay) infinite",
+    );
+  });
+
+  test("loads the idle routines before the hover wiggle and wink so hover wins", () => {
+    expect(INDEX_CSS.indexOf("botIdenticonIdle.css")).toBeLessThan(
+      INDEX_CSS.indexOf("botIdenticon.css"),
+    );
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-gaze');
   });
 
   test("animates only transform in every keyframe", () => {
     const keyframes = CSS.match(/@keyframes [\s\S]*?\n\}/g) ?? [];
 
-    expect(keyframes.length).toBeGreaterThan(10);
+    expect(keyframes.length).toBeGreaterThan(20);
     for (const block of keyframes) {
       const properties = block.match(/^\s+([a-z-]+):/gm)?.map((line) => line.trim()) ?? [];
       expect(properties.every((property) => property === "transform:")).toBe(true);
     }
   });
 
-  test("stops ambient loops on software rendering but keeps lively previews", () => {
-    expect(CSS).toContain(
-      'html[data-render="software"] .bot-identicon:not([data-lively]) :is(.bi-figure, .bi-gaze)',
-    );
+  test("never pauses identicons for software rendering", () => {
+    expect(CSS).not.toContain("data-render");
   });
 
-  test("turns every animation off under reduced motion", () => {
-    const reduced = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
+  test("turns every animation off under reduced motion but keeps the static mood poses", () => {
+    const reduced = MOOD_CSS.slice(MOOD_CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
 
-    expect(reduced).toContain(".bot-identicon,");
-    expect(reduced).toContain(".bot-identicon .bi-figure");
-    expect(reduced).toContain(".bot-identicon .bi-gaze");
+    for (const part of [".bot-identicon,", ".bi-figure", ".bi-gaze", ".bi-lids"]) {
+      expect(reduced).toContain(part);
+    }
     expect(reduced).toContain("animation: none !important;");
+    expect(reduced).not.toContain("transform");
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="waiting"] .bi-figure {\n  transform:');
+    expect(IDLE_CSS).not.toContain("prefers-reduced-motion");
   });
 });
