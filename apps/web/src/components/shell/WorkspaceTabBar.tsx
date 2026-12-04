@@ -17,6 +17,7 @@ import {
   closeOtherTabs,
   closeTabsToRight,
   readStoredTabs,
+  shortcutTabIndex,
   showsWorkspaceTabBar,
   syncTabLabels,
   tabFromPathname,
@@ -181,7 +182,10 @@ export function WorkspaceTabBar({
         if (target !== undefined) void navigate({ to: tabPath(target) });
       },
       selectTab: (index) => {
-        const target = tabs[index];
+        const tabIndex = shortcutTabIndex(index, tabs.length);
+        if (tabIndex === null) return;
+
+        const target = tabs[tabIndex];
         if (target !== undefined) void navigate({ to: tabPath(target) });
       },
     };
