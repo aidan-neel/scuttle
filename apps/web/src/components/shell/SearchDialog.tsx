@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/SkeletonSamples.tsx";
+import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
@@ -72,12 +73,15 @@ type Result =
 
 export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const returnFocus = useEditorReturnFocus(open);
 
   return (
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
       initialFocus={inputRef}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="top-[14vh] w-[min(36rem,calc(100vw-2rem))]"
     >
       <SearchDialogContent inputRef={inputRef} onOpenChange={onOpenChange} />
