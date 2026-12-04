@@ -27,6 +27,7 @@ describe("dither accents", () => {
   });
 
   test("renders a hidden decorative dither shader", () => {
+    resetRenderModeCache();
     const markup = renderToStaticMarkup(<DitherAccent accent={HORIZON_ACCENT} className="x" />);
 
     expect(markup).toContain("data-dither-accent");
