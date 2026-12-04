@@ -7,6 +7,7 @@ import {
   SettleThreadInput,
   UpdateModelTierConfigInput,
   UpdateProjectInput,
+  UpdateSkillSettingsInput,
   UpdateThreadInput,
   UsageProviderFilter,
   UsageRange,
@@ -253,16 +254,27 @@ export const handleApiRequest = (
       const agentService = yield* AgentService.AgentService;
       const skillService = yield* SkillService.SkillService;
       const modelTierService = yield* ModelTierService.ModelTierService;
-      const [projects, threads, providers, agents, issues, skills, modelTiers] = yield* Effect.all([
-        projectService.list(),
-        threadService.list(),
-        providerService.listSnapshots(),
-        agentService.list(),
-        agentService.listAllIssues(),
-        skillService.list(),
-        modelTierService.getAll(),
-      ]);
-      return Response.json({ projects, threads, providers, agents, issues, skills, modelTiers });
+      const [projects, threads, providers, agents, issues, skills, skillSettings, modelTiers] =
+        yield* Effect.all([
+          projectService.list(),
+          threadService.list(),
+          providerService.listSnapshots(),
+          agentService.list(),
+          agentService.listAllIssues(),
+          skillService.list(),
+          skillService.getSettings(),
+          modelTierService.getAll(),
+        ]);
+      return Response.json({
+        projects,
+        threads,
+        providers,
+        agents,
+        issues,
+        skills,
+        skillSettings,
+        modelTiers,
+      });
     }
 
     if (method === "GET" && pathname === "/api/issues") {
@@ -273,6 +285,18 @@ export const handleApiRequest = (
     if (method === "GET" && pathname === "/api/skills") {
       const skillService = yield* SkillService.SkillService;
       return Response.json(yield* skillService.list());
+    }
+
+    if (pathname === "/api/skill-settings") {
+      const skillService = yield* SkillService.SkillService;
+      if (method === "GET") return Response.json(yield* skillService.getSettings());
+      if (method === "PATCH") {
+        return yield* badRequest.respond(
+          readAndDecode(request, UpdateSkillSettingsInput).pipe(
+            Effect.flatMap((input) => skillService.updateSettings(input)),
+          ),
+        );
+      }
     }
 
     const skillById = matchRoute(pathname, /^\/api\/skills\/([^/]+)$/);

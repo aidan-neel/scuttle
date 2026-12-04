@@ -90,7 +90,11 @@ export const makeAppLayer = (
     Layer.provide(sqliteLayer),
   );
   const identiconCacheLayer = IdenticonCacheService.layer.pipe(Layer.provide(configLayer));
-  const skillLayer = SkillService.layer.pipe(Layer.provide(configLayer));
+  const skillLayer = SkillService.layer.pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
   const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
   const modelTierLayer = ModelTierService.layer.pipe(
     Layer.provide(configLayer),

@@ -38,6 +38,7 @@ import {
   turnStartError,
 } from "./threadQueueDispatch.ts";
 import type { SessionRollovers } from "./sessionRollover.ts";
+import { activeSkillsRoot } from "./skillSettings.ts";
 import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
 import { createThreadWithLocation } from "./threadRuntime.ts";
 import { resolveTurnAttachments } from "./turnRunInput.ts";
@@ -116,8 +117,8 @@ const stageThreadTurn = (input: {
     origin,
     providerConfig,
     apiBaseUrl,
-    skillsRoot,
   } = input;
+  const skillsRoot = activeSkillsRoot(db, input.skillsRoot);
 
   const seq =
     db

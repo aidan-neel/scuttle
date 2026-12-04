@@ -45,6 +45,7 @@ import {
   ScuttleSkill,
   ScuttleSkillDetail,
   type SendTurnInput,
+  SkillSettings,
   SendTurnResult,
   type SettleThreadInput,
   type SetupAgentStartInput,
@@ -56,6 +57,7 @@ import {
   type UpdateAgentInput,
   type UpdateIssueInput,
   type UpdateMemoryInput,
+  type UpdateSkillSettingsInput,
   type UpdateThreadInput,
   UploadedAttachment,
   type UsageProviderFilter,
@@ -107,6 +109,7 @@ const decodeTurn = lazyDecode(ThreadTurn);
 const decodeUploadedAttachment = lazyDecode(UploadedAttachment);
 const decodeSkills = lazyDecode(Schema.Array(ScuttleSkill));
 const decodeSkillDetail = lazyDecode(ScuttleSkillDetail);
+const decodeSkillSettings = lazyDecode(SkillSettings);
 const decodeModelTiers = lazyDecode(ScopedModelTierConfigs);
 const decodeUsageReport = lazyDecode(UsageReport);
 const decodeSendTurnResponse = lazyDecode(Schema.Union([SendTurnResult, ThreadTurn]));
@@ -141,6 +144,7 @@ export interface ScuttleApiClient {
   }) => Promise<UsageReport>;
   readonly listSkills: () => Promise<ReadonlyArray<ScuttleSkill>>;
   readonly getSkillDetail: (id: string, file?: string) => Promise<ScuttleSkillDetail>;
+  readonly updateSkillSettings: (input: UpdateSkillSettingsInput) => Promise<SkillSettings>;
   readonly getModelTiers: () => Promise<ScopedModelTierConfigs>;
   readonly updateModelTiers: (
     scope: ModelTierScope,
@@ -310,6 +314,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       const query = file ? `?file=${encodeURIComponent(file)}` : "";
       return json(`/api/skills/${encodeURIComponent(id)}${query}`, undefined, decodeSkillDetail);
     },
+    updateSkillSettings: (input) =>
+      json("/api/skill-settings", patchJson(input), decodeSkillSettings),
     getModelTiers: () => json("/api/model-tiers", undefined, decodeModelTiers),
     updateModelTiers: (scope, config) =>
       json("/api/model-tiers", putJson({ scope, config }), decodeModelTiers),

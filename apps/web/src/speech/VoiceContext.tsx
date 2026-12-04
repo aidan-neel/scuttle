@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { refreshMicrophones, selectedMicrophone, useMicrophoneInventory } from "./microphones.ts";
 import { useDesktopVoiceShortcut, useVoiceShortcuts } from "./useVoiceShortcuts.ts";
@@ -40,7 +41,7 @@ export function VoiceProvider({ children }: { readonly children: ReactNode }) {
   const [controller] = useState(createAppVoiceController);
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useMicrophoneInventory();
-  const skills = useWorkspaceSelector((state) => state.skills);
+  const skills = useWorkspaceSelector(selectActiveSkills);
   const projectId = useWorkspaceSelector((state) => state.selectedProjectId);
   const projectName = useWorkspaceSelector(
     (state) =>

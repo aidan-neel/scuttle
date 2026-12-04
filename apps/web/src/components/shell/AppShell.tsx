@@ -42,6 +42,7 @@ import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
 import {
   DesktopDragStrip,
@@ -270,6 +271,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
               <VoiceQuickSetupDialog />
+              <SkillsOptInPrompt />
             </VoiceProvider>
           </WorkspaceProvider>
         </SkulletProvider>

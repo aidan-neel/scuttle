@@ -17,6 +17,7 @@ import { useDisabledModels } from "@/lib/disabledModels.ts";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { modelFavoriteKey } from "@/lib/modelFavorites.ts";
 import { buildModelEntries, entryMatches, type ModelEntry } from "@/lib/modelGrouping.ts";
+import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { PaletteContent, PaletteItem, PaletteSection } from "./ComposerPalette.tsx";
 import { type ComposerEmbed, createPlanEmbed, createSkillEmbed } from "./composerEmbeds.ts";
@@ -90,7 +91,7 @@ const NO_COMMANDS: PaletteContent = { label: "Commands", sections: [], emptyText
 
 export function useSlashContent(options: SlashContentOptions | null): PaletteContent {
   const { isDisabled } = useDisabledModels();
-  const skills = useWorkspaceSelector((s) => s.skills);
+  const skills = useWorkspaceSelector(selectActiveSkills);
   return options === null ? NO_COMMANDS : buildSlashContent(options, isDisabled, skills);
 }
 

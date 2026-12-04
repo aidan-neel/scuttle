@@ -12,6 +12,7 @@ import {
   type ProviderSnapshot,
   type ScopedModelTierConfigs,
   type ScuttleSkill,
+  type SkillSettings,
   type ServerPushEvent,
   type Thread,
   type ThreadDetail,
@@ -53,6 +54,7 @@ export interface WorkspaceState extends AgentSlice {
   readonly threads: ReadonlyArray<Thread>;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
   readonly skills: ReadonlyArray<ScuttleSkill>;
+  readonly skillSettings: SkillSettings | null;
   readonly modelTiers: ScopedModelTierConfigs;
   readonly threadDetails: Readonly<Record<string, ThreadDetail>>;
   readonly threadDetailEpochs: Readonly<Record<string, number>>;
@@ -74,6 +76,7 @@ export type Action =
       readonly agents: ReadonlyArray<Agent>;
       readonly issues?: ReadonlyArray<AgentIssue> | undefined;
       readonly skills?: ReadonlyArray<ScuttleSkill> | undefined;
+      readonly skillSettings?: SkillSettings | undefined;
       readonly modelTiers?: ScopedModelTierConfigs | undefined;
     }
   | { readonly kind: "error"; readonly message: string | null }
@@ -123,6 +126,7 @@ export const createInitialWorkspaceState = (): WorkspaceState => ({
   threads: [],
   providers: [],
   skills: [],
+  skillSettings: null,
   modelTiers: EMPTY_SCOPED_MODEL_TIERS,
   threadDetails: {},
   threadDetailEpochs: {},
@@ -274,6 +278,8 @@ const applyCoreEvent = (state: WorkspaceState, event: ServerPushEvent): Workspac
     }
     case "modelTiers.updated":
       return { ...state, modelTiers: event.modelTiers };
+    case "skills.settings.updated":
+      return { ...state, skillSettings: event.settings };
     case "perf.recorded":
     case "perf.settings.updated":
       return { ...state, perfRevision: state.perfRevision + 1 };
@@ -382,6 +388,7 @@ export const reduceWorkspaceState = (state: WorkspaceState, action: Action): Wor
         needsYouIssueCount:
           action.issues !== undefined ? countNeedsYou(issues) : state.needsYouIssueCount,
         skills: action.skills ?? state.skills,
+        skillSettings: action.skillSettings ?? state.skillSettings,
         modelTiers: action.modelTiers ?? state.modelTiers,
         agentThreadIds: computeAgentThreadIds(action.agents),
         selectedProjectId,

@@ -1,10 +1,39 @@
-import type { ScuttleSkill } from "@scuttle/contracts";
+import { describeApiError } from "@scuttle/client-runtime";
+import type { ScuttleSkill, SkillSettings } from "@scuttle/contracts";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
+import { FeedbackLine } from "@/components/git/fields.tsx";
 import { cn } from "@/lib/utils";
-import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { SearchField, SettingsGroup } from "./primitives.tsx";
+import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { SkillsListSkeleton } from "./SettingsSkeletons.tsx";
+
+export function SkillsToggleGroup({
+  settings,
+  error,
+  onEnabledChange,
+}: {
+  readonly settings: SkillSettings | null;
+  readonly error: string | null;
+  readonly onEnabledChange: (enabled: boolean) => void;
+}) {
+  return (
+    <SettingsGroup title="Availability">
+      <SwitchRow
+        title="Use skills"
+        description="Let agents load the built-in /scuttle:* playbooks. Off by default."
+        checked={settings?.enabled ?? false}
+        disabled={settings === null}
+        onCheckedChange={onEnabledChange}
+      />
+      {error !== null && (
+        <div className="px-4 py-2">
+          <FeedbackLine feedback={{ tone: "error", text: error }} />
+        </div>
+      )}
+    </SettingsGroup>
+  );
+}
 
 export function SkillsSection({
   selectedSkillId,
@@ -15,6 +44,9 @@ export function SkillsSection({
 }) {
   const loading = useWorkspaceSelector((s) => s.loading);
   const skills = useWorkspaceSelector((s) => s.skills);
+  const skillSettings = useWorkspaceSelector((s) => s.skillSettings);
+  const { updateSkillSettings } = useWorkspaceActions();
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const isInitialLoading = loading && skills.length === 0;
   const [query, setQuery] = useState("");
   const normalized = query
@@ -32,8 +64,20 @@ export function SkillsSection({
             skill.description.toLowerCase().includes(normalized),
         );
 
+  const setEnabled = (enabled: boolean) => {
+    setToggleError(null);
+    updateSkillSettings({ enabled }).catch((cause: unknown) => {
+      setToggleError(describeApiError(cause, "Could not save the skills setting."));
+    });
+  };
+
   return (
     <div className="space-y-4">
+      <SkillsToggleGroup
+        settings={skillSettings}
+        error={toggleError}
+        onEnabledChange={setEnabled}
+      />
       <SettingsGroup title={isInitialLoading ? "Skills" : `${skills.length} skills`}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
           <SearchField

@@ -9,6 +9,7 @@ import type {
   TurnStatus,
 } from "@scuttle/contracts";
 import type { ProviderId } from "@scuttle/shared/ids";
+import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
 import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
 import { runOneShotTurn } from "../providers/oneShotTurn.ts";
@@ -28,6 +29,7 @@ import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compa
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
 import type * as EventBus from "./EventBus.ts";
 import { decideAutoRollover } from "./sessionRolloverPolicy.ts";
+import { activeSkillsRoot } from "./skillSettings.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
 import { hasCompletedTurnInEpoch, readThreadById, readTurnsForThread } from "./threadStore.ts";
 
@@ -103,7 +105,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
         extraEnv: {
           SCUTTLE_API_URL: deps.apiBaseUrl(),
           SCUTTLE_AGENT_ID: agent.id,
-          ...(deps.skillsRoot ? { SCUTTLE_SKILLS_DIR: deps.skillsRoot } : {}),
+          ...omitUndefined({ SCUTTLE_SKILLS_DIR: activeSkillsRoot(db, deps.skillsRoot) }),
         },
         ...(mcpServer ? { mcpServer } : {}),
       },

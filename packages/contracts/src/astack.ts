@@ -80,6 +80,18 @@ export const ScuttleSkillDetail = Schema.Struct({
 });
 export type ScuttleSkillDetail = typeof ScuttleSkillDetail.Type;
 
+export const SkillSettings = Schema.Struct({
+  enabled: Schema.Boolean,
+  optInPromptResolved: Schema.Boolean,
+});
+export type SkillSettings = typeof SkillSettings.Type;
+
+export const UpdateSkillSettingsInput = Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean),
+  optInPromptResolved: Schema.optionalKey(Schema.Literals([true])),
+});
+export type UpdateSkillSettingsInput = typeof UpdateSkillSettingsInput.Type;
+
 export type ModelTierSource = "agent" | "project" | "global" | "astack" | "inherit";
 
 interface ResolvedSlot<T> {
