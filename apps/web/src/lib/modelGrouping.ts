@@ -20,7 +20,7 @@ export interface UpstreamGroup {
   readonly entries: ReadonlyArray<ModelEntry>;
 }
 
-type HarnessSection =
+export type HarnessSection =
   | {
       readonly kind: "flat";
       readonly provider: ProviderSnapshot;
