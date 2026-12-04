@@ -1,4 +1,10 @@
-import type { Agent, AgentDelegation, ProviderSnapshot, Thread } from "@scuttle/contracts";
+import type {
+  Agent,
+  AgentDelegation,
+  DelegationLink,
+  ProviderSnapshot,
+  Thread,
+} from "@scuttle/contracts";
 import { isAgentThread } from "@/lib/agentState.ts";
 import { formatLocation } from "./crewModel.ts";
 
@@ -65,25 +71,50 @@ const modelEntries = (
     .map(([id, item], index) => ({ id, ...item, color: colorAt(index) }));
 };
 
+type DelegationEdge = Pick<DelegationLink, "parentThreadId" | "childThreadId">;
+
+const crewThreadIds = (
+  primaryThreadId: Thread["id"],
+  delegations: ReadonlyArray<AgentDelegation>,
+  links: ReadonlyArray<DelegationEdge>,
+  agents: ReadonlyArray<Agent>,
+): ReadonlySet<string> => {
+  const children = new Map<string, Array<string>>();
+  for (const edge of links) {
+    children.set(edge.parentThreadId, [
+      ...(children.get(edge.parentThreadId) ?? []),
+      edge.childThreadId,
+    ]);
+  }
+
+  const seen = new Set<string>([primaryThreadId]);
+  const queue = [
+    ...(children.get(primaryThreadId) ?? []),
+    ...delegations.map((d) => d.childThreadId),
+  ];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    if (seen.has(next) || isAgentThread(agents, next)) continue;
+    seen.add(next);
+    queue.push(...(children.get(next) ?? []));
+  }
+
+  return seen;
+};
+
 export const summarizeAgentCost = (input: {
-  readonly agent: Agent;
   readonly primaryThread: Thread;
   readonly delegations: ReadonlyArray<AgentDelegation>;
+  readonly links: ReadonlyArray<DelegationEdge>;
   readonly agents: ReadonlyArray<Agent>;
   readonly threads: ReadonlyArray<Thread>;
   readonly providers: ReadonlyArray<ProviderSnapshot>;
 }): AgentCost => {
-  const { agent, primaryThread, delegations, agents, threads, providers } = input;
-  const delegatedIds = new Set(delegations.map((d) => d.childThreadId));
+  const { primaryThread, delegations, links, agents, threads, providers } = input;
+  const crewIds = crewThreadIds(primaryThread.id, delegations, links, agents);
   const related: ReadonlyArray<Thread> = [
     primaryThread,
     ...threads
-      .filter(
-        (t) =>
-          t.id !== primaryThread.id &&
-          !isAgentThread(agents, t.id) &&
-          (delegatedIds.has(t.id) || t.projectId === agent.projectId),
-      )
+      .filter((t) => t.id !== primaryThread.id && crewIds.has(t.id))
       .toSorted(
         (a, b) => (b.costUsd ?? 0) - (a.costUsd ?? 0) || b.updatedAt.localeCompare(a.updatedAt),
       ),

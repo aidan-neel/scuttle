@@ -224,7 +224,7 @@ const PC_WORDS: Record<ShortcutModifier, string> = {
   shift: "shift",
 };
 
-const chordSearchTerms = ({ modifiers, key }: ShortcutChord): ReadonlyArray<string> => {
+export const chordSearchTerms = ({ modifiers, key }: ShortcutChord): ReadonlyArray<string> => {
   const lowerKey = key.toLowerCase();
   const spelled = [MAC_WORDS, PC_WORDS].flatMap((words) => {
     const parts = [...modifiers.map((modifier) => words[modifier]), lowerKey];
