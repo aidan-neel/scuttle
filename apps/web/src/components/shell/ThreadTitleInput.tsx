@@ -19,16 +19,40 @@ export function ThreadTitleInput({
   const [draft, setDraft] = useState(title);
   const inputRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef(false);
+  const engagedRef = useRef(false);
 
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
+    const engage = () => {
+      engagedRef.current = true;
+    };
+    document.addEventListener("pointerdown", engage, true);
+    document.addEventListener("keydown", engage, true);
+
+    return () => {
+      document.removeEventListener("pointerdown", engage, true);
+      document.removeEventListener("keydown", engage, true);
+    };
   }, []);
 
   const finish = (commit: boolean) => {
     if (doneRef.current) return;
     doneRef.current = true;
     onDone(commit ? nextThreadTitle(title, draft) : null);
+  };
+
+  // A closing menu returns focus to its trigger after this field mounts, so only a user-caused blur ends the edit.
+  const handleBlur = () => {
+    if (engagedRef.current) {
+      finish(true);
+      return;
+    }
+
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -49,7 +73,7 @@ export function ThreadTitleInput({
       autoComplete="off"
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={handleKeyDown}
-      onBlur={() => finish(true)}
+      onBlur={handleBlur}
       onClick={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.stopPropagation()}
       className={cn(
