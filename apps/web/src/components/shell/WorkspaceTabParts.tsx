@@ -62,8 +62,11 @@ export interface TabMenuActions {
   readonly closeToRight: (() => void) | null;
 }
 
-export const TAB_CLASS =
-  "desktop-no-drag relative flex h-8 shrink-0 scroll-mr-9 items-center gap-2 rounded-row px-2.5 text-label";
+export const tabClass = (active: boolean) =>
+  cn(
+    "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label",
+    active ? "shrink-0" : "min-w-20 shrink",
+  );
 
 export function WorkspaceTabButton({
   label,
@@ -100,7 +103,7 @@ export function WorkspaceTabButton({
               menu.close();
             }}
             className={cn(
-              TAB_CLASS,
+              tabClass(active),
               "cursor-pointer outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
               active ? "text-fg" : "text-fg-secondary hover:bg-(--wash) hover:text-fg",
             )}

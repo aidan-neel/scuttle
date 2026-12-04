@@ -18,6 +18,7 @@ import {
   closeOtherTabs,
   closeTabsToRight,
   readStoredTabs,
+  showsWorkspaceTabBar,
   syncTabLabels,
   tabFromPathname,
   tabKey,
@@ -37,7 +38,7 @@ import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
   ActiveTabIndicator,
   agentTabCue,
-  TAB_CLASS,
+  tabClass,
   type TabMenuActions,
   TabStatus,
   threadTabCue,
@@ -132,8 +133,7 @@ export function WorkspaceTabBar({
     writeStoredTabs(stored);
   }, [stored]);
 
-  const isEligibleRoute = pathname.startsWith("/threads/") || pathname.startsWith("/bots/");
-  const visible = isEligibleRoute && activeTab !== null;
+  const visible = showsWorkspaceTabBar(pathname, tabs.length);
 
   const applyTabClose = (result: TabCloseResult) => {
     if (result.tabs === tabs) return;
@@ -202,7 +202,7 @@ export function WorkspaceTabBar({
         ref={setTabList}
         role="tablist"
         aria-label="Open sessions"
-        className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1"
+        className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1 [--fade-end:0px] [--fade-start:0px] mask-[linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)] data-overflow-end:[--fade-end:1.5rem] data-overflow-start:[--fade-start:1.5rem]"
       >
         <ActiveTabIndicator list={tabList} software={software} />
         {tabs.map((tab, index) => {
@@ -331,7 +331,7 @@ function TabSkeleton({
     <div
       role="tab"
       aria-selected={active}
-      className={cn(TAB_CLASS, active ? "text-fg" : "text-fg-secondary")}
+      className={cn(tabClass(active), active ? "text-fg" : "text-fg-secondary")}
     >
       <Skeleton loading label="Loading tab">
         <span className="flex items-center gap-2 font-medium text-fg">
