@@ -30,12 +30,12 @@ const describe = (embed: PreviewableEmbed) =>
 function PreviewBody({ embed }: { readonly embed: PreviewableEmbed }) {
   if (embed.kind === "image") {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
+      <div className="flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
         {embed.previewUrl ? (
           <img
             src={embed.previewUrl}
             alt={embed.name}
-            className="max-h-[min(68dvh,45rem)] max-w-full rounded-row object-contain"
+            className="max-h-[min(68dvh,45rem,calc(100dvh-10rem))] max-w-full rounded-row object-contain"
           />
         ) : (
           <p className="py-10 text-label text-fg-muted">No preview available.</p>
@@ -48,7 +48,7 @@ function PreviewBody({ embed }: { readonly embed: PreviewableEmbed }) {
     <pre
       tabIndex={0}
       aria-label={`${embed.label} contents`}
-      className="max-h-[min(60dvh,35rem)] min-h-0 flex-1 overflow-auto bg-black/20 px-4 py-3 font-mono text-meta leading-[1.65] whitespace-pre text-fg-secondary outline-none focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"
+      className="max-h-[min(60dvh,35rem)] min-h-0 flex-auto overflow-auto bg-black/20 px-4 py-3 font-mono text-meta leading-[1.65] whitespace-pre text-fg-secondary outline-none focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"
     >
       {embed.content}
     </pre>
