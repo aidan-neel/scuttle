@@ -147,6 +147,7 @@ describe("Antigravity unattended policy gates", () => {
       respondApproval: unused,
       askUser: unused,
       rewindThread: unused,
+      rewindPreflight: unused,
       compact: unused,
       settle: unused,
       rename: unused,

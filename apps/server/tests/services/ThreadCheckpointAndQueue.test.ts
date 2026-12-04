@@ -5,6 +5,7 @@ import {
   ModelPerformanceSummary,
   ModelPerfRun,
   type QueuedTurn,
+  RewindPreflight,
   RewindThreadResult,
   ThreadVisualization,
   VisualizationId,
@@ -126,6 +127,16 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
           branch: "main",
           modelSelection: SONNET_4_5,
         });
+        const readPreflight = Effect.fn(function* () {
+          const res = yield* apiRequest("GET", `/api/threads/${tid}/rewind-preflight`);
+          expect(res?.status).toBe(200);
+          return Schema.decodeUnknownSync(RewindPreflight)(
+            yield* Effect.promise(() => res!.json()),
+          );
+        });
+        expect(yield* readPreflight()).toEqual({
+          checkoutSharedWith: { id: other.id, title: "Other" },
+        });
         const guardErr = yield* threads
           .rewindThread(tid, { checkpointOrdinal: 1, restoreFiles: true })
           .pipe(Effect.flip);
@@ -144,6 +155,7 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
         expect((yield* threads.getDetail(tid)).visualizations?.map((v) => v.title)).toEqual(["V1"]);
 
         yield* threads.settle(other.id, true);
+        expect(yield* readPreflight()).toEqual({ checkoutSharedWith: null });
         const rwRes = yield* apiRequest("POST", `/api/threads/${tid}/rewind`, {
           checkpointOrdinal: 0,
           restoreFiles: true,

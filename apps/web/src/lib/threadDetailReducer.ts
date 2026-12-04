@@ -308,7 +308,6 @@ export interface RewindPlan {
   readonly turnsRemoved: number;
   readonly insertions: number;
   readonly deletions: number;
-  readonly changedCheckpoints: number;
 }
 
 export const rewindTargetFor = (
@@ -338,7 +337,6 @@ export const planRewind = (
     turnsRemoved: turns.length - index,
     insertions: after.reduce((sum, cp) => sum + cp.insertions, 0),
     deletions: after.reduce((sum, cp) => sum + cp.deletions, 0),
-    changedCheckpoints: after.filter((cp) => cp.filesChanged > 0).length,
   };
 };
 

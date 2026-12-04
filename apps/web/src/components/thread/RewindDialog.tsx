@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { ThreadDetail } from "@scuttle/contracts";
+import type { RewindPreflight, ThreadDetail } from "@scuttle/contracts";
 import { type RefObject, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
 import { resolveAttachmentBaseUrl } from "@/components/home/composerEmbeds.ts";
@@ -27,16 +27,22 @@ const CHOICES = [
   },
 ] as const;
 
+type CheckoutPeer = RewindPreflight["checkoutSharedWith"];
+
 function RewindBody({
   plan,
+  checkoutSharedWith,
   onCancel,
   onConfirm,
 }: {
   readonly plan: RewindPlan;
+  readonly checkoutSharedWith: CheckoutPeer;
   readonly onCancel: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
-  const [restoreFiles, setRestoreFiles] = useState(plan.target.ref.length > 0);
+  const [restoreFiles, setRestoreFiles] = useState(
+    plan.target.ref.length > 0 && checkoutSharedWith === null,
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasEdits = plan.insertions + plan.deletions > 0;
@@ -87,17 +93,20 @@ function RewindBody({
       >
         {CHOICES.map((choice) => {
           const checked = choice.restoreFiles === restoreFiles;
+          const blockedBy = choice.restoreFiles ? checkoutSharedWith : null;
           return (
             <button
               key={choice.title}
               type="button"
               role="radio"
               aria-checked={checked}
-              disabled={pending}
+              disabled={pending || blockedBy !== null}
               onClick={() => setRestoreFiles(choice.restoreFiles)}
               className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus",
-                checked ? "bg-primary/8 ring-1 ring-primary/35" : "ring-1 ring-line hover:bg-fg/4",
+                "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-not-allowed",
+                checked
+                  ? "bg-primary/8 ring-1 ring-primary/35"
+                  : "ring-1 ring-line enabled:hover:bg-fg/4",
               )}
             >
               <span
@@ -110,8 +119,20 @@ function RewindBody({
                 {checked && <span className="size-1.5 rounded-full bg-primary" />}
               </span>
               <span className="min-w-0">
-                <span className="block text-label font-medium text-fg">{choice.title}</span>
+                <span
+                  className={cn(
+                    "block text-label font-medium",
+                    blockedBy === null ? "text-fg" : "text-fg-muted",
+                  )}
+                >
+                  {choice.title}
+                </span>
                 <span className="block text-meta text-fg-muted">{choice.body}</span>
+                {blockedBy !== null && (
+                  <span className="mt-1 block text-meta text-warning">
+                    {`Unavailable while "${blockedBy.title}" shares this checkout.`}
+                  </span>
+                )}
               </span>
             </button>
           );
@@ -120,8 +141,7 @@ function RewindBody({
       {restoreFiles && hasEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
           <Icon icon={DangerTriangleIcon} className="mt-px size-[0.9375rem] shrink-0" />
-          Restoring files discards the {plan.changedCheckpoints === 1 ? "edit" : "edits"} made after
-          this checkpoint, including any you made by hand.
+          Restoring files discards edits made after this checkpoint, including any you made by hand.
         </p>
       )}
       <div className="flex items-center gap-2 py-4 pr-4 pl-5">
@@ -157,10 +177,18 @@ export function useRewindFlow({
   readonly detail: ThreadDetail;
   readonly composerRef: RefObject<ComposerHandle | null>;
 }) {
-  const { rewindThread } = useWorkspaceActions();
-  const [targetTurnId, setTargetTurnId] = useState<string | null>(null);
+  const { rewindThread, getRewindPreflight } = useWorkspaceActions();
+  const [target, setTarget] = useState<{
+    readonly turnId: string;
+    readonly checkoutSharedWith: CheckoutPeer;
+  } | null>(null);
   const plan =
-    targetTurnId === null ? null : planRewind(detail.turns, detail.checkpoints ?? [], targetTurnId);
+    target === null ? null : planRewind(detail.turns, detail.checkpoints ?? [], target.turnId);
+
+  const openRewind = async (turnId: string) => {
+    const preflight = await getRewindPreflight(detail.thread.id).catch(() => null);
+    setTarget({ turnId, checkoutSharedWith: preflight?.checkoutSharedWith ?? null });
+  };
 
   const confirm = async (restoreFiles: boolean) => {
     if (plan === null) return;
@@ -170,22 +198,29 @@ export function useRewindFlow({
     });
     const images = result.restoredAttachments.filter(isImageAttachment);
     if (images.length > 0) await resolveAttachmentBaseUrl().catch(() => undefined);
-    setTargetTurnId(null);
+    setTarget(null);
     composerRef.current?.setDraft(result.restoredPrompt, images);
   };
 
   return {
-    requestRewind: (turnId: string) => setTargetTurnId(turnId),
-    dialog: { plan, onClose: () => setTargetTurnId(null), onConfirm: confirm },
+    requestRewind: openRewind,
+    dialog: {
+      plan,
+      checkoutSharedWith: target?.checkoutSharedWith ?? null,
+      onClose: () => setTarget(null),
+      onConfirm: confirm,
+    },
   };
 }
 
 export function RewindDialog({
   plan,
+  checkoutSharedWith,
   onClose,
   onConfirm,
 }: {
   readonly plan: RewindPlan | null;
+  readonly checkoutSharedWith: CheckoutPeer;
   readonly onClose: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
@@ -198,7 +233,13 @@ export function RewindDialog({
       className="top-[16vh] w-[min(28rem,calc(100vw-2rem))]"
     >
       {plan && (
-        <RewindBody key={plan.turn.id} plan={plan} onCancel={onClose} onConfirm={onConfirm} />
+        <RewindBody
+          key={plan.turn.id}
+          plan={plan}
+          checkoutSharedWith={checkoutSharedWith}
+          onCancel={onClose}
+          onConfirm={onConfirm}
+        />
       )}
     </DialogShell>
   );

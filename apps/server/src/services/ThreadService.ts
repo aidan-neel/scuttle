@@ -39,6 +39,7 @@ import { makeSessionRollovers } from "./sessionRollover.ts";
 import { listQueuedTurnsByThread } from "./threadQueueStore.ts";
 import {
   interruptThreadRun,
+  readRewindPreflight,
   removeThreadResources,
   renameThreadTitle,
   runThreadRewind,
@@ -484,6 +485,8 @@ const make = Effect.gen(function* () {
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
     rewindThread,
+    rewindPreflight: (threadId) =>
+      Effect.map(requireThread(threadId), (thread) => readRewindPreflight(db, thread, activeRuns)),
     ...queue,
     listVisualizations,
     update,

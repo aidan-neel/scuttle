@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
   Agent,
+  RewindPreflight,
   RewindThreadInput,
   RewindThreadResult,
   Thread,
@@ -58,6 +59,25 @@ const findConflictingLocalCwdThread = (
     if (!isAgentPrimary) return other;
   }
   return null;
+};
+
+const findRestoreFilesConflict = (
+  db: Database,
+  thread: Thread,
+  activeRuns: ReadonlyMap<string, unknown>,
+): Thread | null =>
+  thread.runtime === "local" ? findConflictingLocalCwdThread(db, thread, activeRuns) : null;
+
+export const readRewindPreflight = (
+  db: Database,
+  thread: Thread,
+  activeRuns: ReadonlyMap<string, unknown>,
+): RewindPreflight => {
+  const conflict = findRestoreFilesConflict(db, thread, activeRuns);
+
+  return {
+    checkoutSharedWith: conflict === null ? null : { id: conflict.id, title: conflict.title },
+  };
 };
 
 const deleteGitCheckpointRefs = async (cwd: string, refs: ReadonlyArray<string>): Promise<void> => {
@@ -178,8 +198,8 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
       `Checkpoint ordinal ${input.checkpointOrdinal} was not found for thread "${thread.id}".`,
     );
   }
-  if (input.restoreFiles && thread.runtime === "local") {
-    const conflict = findConflictingLocalCwdThread(db, thread, activeRuns);
+  if (input.restoreFiles) {
+    const conflict = findRestoreFilesConflict(db, thread, activeRuns);
     if (conflict) {
       return yield* Effect.fail(
         `Cannot restore files on local thread because "${conflict.title}" shares "${thread.cwd}". Settle it or use worktree runtime isolation.`,

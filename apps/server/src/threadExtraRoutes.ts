@@ -44,6 +44,17 @@ export const handleThreadExtraApiRequest = (
       );
     }
 
+    const threadRewindPreflight = matchRoute(
+      pathname,
+      /^\/api\/threads\/([^/]+)\/rewind-preflight$/,
+    );
+    if (method === "GET" && threadRewindPreflight !== null) {
+      const threads = yield* ThreadService.ThreadService;
+      return yield* notFoundByMessage.respond(
+        threads.rewindPreflight(ThreadId.make(threadRewindPreflight[0]!)),
+      );
+    }
+
     const threadQueueRoot = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/queue$/);
     if (method === "GET" && threadQueueRoot !== null) {
       const threads = yield* ThreadService.ThreadService;

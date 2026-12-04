@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { RewindPreflight, ThreadCheckpoint, ThreadDetail } from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
-import { act, createRef } from "react";
+import { act, createRef, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ComposerHandle } from "../../../src/components/home/Composer.tsx";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -12,6 +12,10 @@ type ClientModule = typeof import("react-dom/client");
 type RewindModule = typeof import("../../../src/components/thread/RewindDialog.tsx");
 
 const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
+);
 const THREAD = "rewind-thread";
 const RESTORE = "Rewind conversation + restore files";
 const CONVERSATION_ONLY = "Rewind conversation only";
@@ -41,12 +45,15 @@ const detail: ThreadDetail = {
 let preflight: () => Promise<RewindPreflight>;
 let preflightThreadIds: string[] = [];
 let originalWorkspace: object;
+let isoLayoutEffect: object;
 let client: ClientModule;
 let rewind: RewindModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
   originalWorkspace = { ...(await import(WORKSPACE)) };
+  isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   await mock.module(WORKSPACE, () => ({
     ...originalWorkspace,
     useWorkspaceActions: () => ({
@@ -74,6 +81,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await mock.module(WORKSPACE, () => originalWorkspace);
+  await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -96,8 +104,8 @@ const openRewindDialog = async () => {
 };
 
 const radio = (title: string) => {
-  const match = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
-    (button) => button.textContent?.startsWith(title),
+  const match = [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((button) =>
+    button.textContent?.startsWith(title),
   );
   if (match === undefined) throw new Error(`Expected the "${title}" option`);
   return match;
