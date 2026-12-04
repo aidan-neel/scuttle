@@ -135,6 +135,30 @@ describe("New issue create shortcut", () => {
     });
   });
 
+  test("Ctrl+Enter with focus on the dialog itself creates the issue", async () => {
+    await renderPage();
+    await openDialog();
+    await typeTitle("Crash on launch");
+    const popup = issueDialog();
+    if (!(popup instanceof HTMLElement)) throw new Error("New issue is not open.");
+    await act(async () => popup.focus());
+
+    await pressKey(popup, { key: "Enter", ctrlKey: true });
+
+    expect(createIssue).toHaveBeenCalledTimes(1);
+  });
+
+  test("Ctrl+Enter while an IME is composing creates nothing", async () => {
+    await renderPage();
+    await openDialog();
+    await typeTitle("Crash on launch");
+
+    await pressKey(titleInput(), { key: "Enter", ctrlKey: true, isComposing: true });
+
+    expect(createIssue).not.toHaveBeenCalled();
+    expect(issueDialog() === null).toBe(false);
+  });
+
   test("plain Enter on the Assignee pill still opens its menu", async () => {
     await renderPage({ defaultAgentId: SIVI.id });
     await openDialog();
