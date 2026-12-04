@@ -26,8 +26,8 @@ import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
+  estimateTurnCost,
   interruptedTurnUsage,
-  recordEstimatedCost,
   recordHarnessResult,
   recordTurnPerformance,
 } from "./turnCost.ts";
@@ -177,13 +177,7 @@ export const launchTurnExecution = (
       });
       const costUsd =
         reportedCost ??
-        (outcome.status === "completed"
-          ? undefined
-          : recordEstimatedCost(db, thread.id, {
-              model,
-              usage: billedUsage,
-              providerSessionId: readThreadById(db, thread.id)?.providerSessionId,
-            }));
+        (outcome.status === "completed" ? undefined : estimateTurnCost(model, billedUsage));
       const settledTurn = persistSettledTurn(db, turnEpoch, turn, {
         ...outcome,
         finalizedUsage: interrupted ? billedUsage : outcome.usage,
