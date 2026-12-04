@@ -273,6 +273,45 @@ describe("top-level @ search over project files", () => {
   });
 });
 
+describe("@ → Files submenu on the shared listings", () => {
+  const openFiles = async () => {
+    useWorkspace();
+    await type("");
+    await act(async () => latest?.openMentionCategory("files"));
+    await type("@");
+  };
+
+  const labels = () =>
+    latest?.content?.sections.flatMap((entry) => entry.items.map((item) => item.label));
+
+  test("lists the workspace root and drills into a folder with its own request", async () => {
+    await openFiles();
+    expect(requested).toEqual([ROOT]);
+    expect(latest?.content?.loading).toBe(true);
+
+    await settle();
+    expect(labels()).toEqual(["apps", "packages", "README.md", "package.json"]);
+
+    expect(await press("Enter")).toBe(true);
+    expect(requested).toEqual([ROOT, `${ROOT}/apps`]);
+
+    await settle();
+    expect(latest?.content?.title).toBe("Files / apps");
+    expect(labels()).toEqual(["Use apps/", "web", "app.config.ts"]);
+  });
+
+  test("shows the listing error for a folder that cannot be read", async () => {
+    await openFiles();
+    await settle();
+    await press("ArrowDown");
+    await press("Enter");
+    await settle();
+
+    expect(latest?.content?.loading).toBe(false);
+    expect(latest?.content?.emptyText).toBe(`Directory not found: ${ROOT}/packages`);
+  });
+});
+
 describe("resolveFileSearch", () => {
   const loaded = { [ROOT]: { kind: "loaded" as const, entries: TREE[ROOT] ?? [] } };
 
