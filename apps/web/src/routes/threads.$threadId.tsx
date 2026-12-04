@@ -280,6 +280,7 @@ function ThreadView({
                 endContent={
                   waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
                 }
+                returnFocusId={`composer-${thread.id}`}
                 onRespondApproval={respondApproval}
               />
               <WaitingAnnouncement waiting={waiting} />

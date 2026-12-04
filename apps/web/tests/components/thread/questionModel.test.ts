@@ -374,7 +374,11 @@ describe("rendering", () => {
   test("the timeline hides pending questions and shows resolved ones", () => {
     const render = (value: PendingApproval) =>
       renderToStaticMarkup(
-        createElement(ApprovalCard, { approval: value, onRespond: noopRespond }),
+        createElement(ApprovalCard, {
+          approval: value,
+          returnFocusId: "composer",
+          onRespond: noopRespond,
+        }),
       );
     expect(render(approval())).toBe("");
     expect(render(approval({ status: "resolved", dismissed: true }))).toContain("Skipped");

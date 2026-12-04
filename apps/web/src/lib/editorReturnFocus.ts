@@ -38,3 +38,14 @@ export function useEditorReturnFocus(open: boolean, owner?: RefObject<HTMLElemen
 
   return { popupRef, finalFocus };
 }
+
+// For focus that returns to a composer outside Base UI: the same `editor.focus()` caret restore.
+export function focusEditorElement(element: HTMLElement) {
+  const editor = getNearestEditorFromDOMNode(element);
+  if (editor === null) {
+    element.focus({ preventScroll: true });
+    return;
+  }
+
+  editor.focus();
+}

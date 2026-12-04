@@ -67,7 +67,13 @@ const turn = (
 });
 
 const render = (value: ThreadTurn) =>
-  renderToStaticMarkup(<ThreadTurnView turn={value} onRespondApproval={async () => undefined} />);
+  renderToStaticMarkup(
+    <ThreadTurnView
+      turn={value}
+      returnFocusId="composer"
+      onRespondApproval={async () => undefined}
+    />,
+  );
 
 describe("turn approval order", () => {
   it("puts a pending permission after the reply streamed before the tool call", () => {
