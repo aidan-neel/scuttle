@@ -15,6 +15,7 @@ export type WorktreeInfo = typeof WorktreeInfo.Type;
 export const ThreadWorktreeStatus = Schema.Struct({
   attached: Schema.Boolean,
   path: Schema.NullOr(Schema.String),
+  exists: Schema.Boolean,
   branch: Schema.String,
   projectRoot: Schema.String,
   startFromOriginDefault: Schema.Boolean,
