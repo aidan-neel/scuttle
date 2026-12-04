@@ -109,7 +109,7 @@ function ThreadPage() {
   // than rendering a long conversation, so only the placeholder goes in one.
   const content =
     detail !== undefined && !crew.pending ? (
-      <ThreadView detail={detail} crewDelegation={crew.delegation} />
+      <ThreadView key={detail.thread.id} detail={detail} crewDelegation={crew.delegation} />
     ) : (
       <Skeleton loading label="Loading thread" className="skullet-fill">
         <ConversationPageSkeleton
@@ -252,7 +252,7 @@ function ThreadView({
 
   return (
     <>
-      <div key={thread.id} className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
           className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
@@ -281,7 +281,7 @@ function ThreadView({
                 }
                 onRespondApproval={respondApproval}
               />
-              <WaitingAnnouncement key={thread.id} waiting={waiting} />
+              <WaitingAnnouncement waiting={waiting} />
             </div>
           </BareKeyProjectContext>
         </div>

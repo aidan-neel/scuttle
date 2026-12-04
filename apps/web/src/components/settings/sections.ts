@@ -122,7 +122,11 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
               "roboto",
             ],
           },
-          { id: "background", label: "Background", keywords: ["dither", "horizon"] },
+          {
+            id: "background",
+            label: "Background",
+            keywords: ["backdrop", "glyph", "ascii", "dither"],
+          },
           { id: "motion", label: "Motion", keywords: ["animation", "reduced motion"] },
         ],
       },
