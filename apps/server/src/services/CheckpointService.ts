@@ -340,6 +340,24 @@ const commitWorkingTree = (repo: GitWorktree, excludePaths: ReadonlyArray<string
     );
   });
 
+export const captureSnapshot = Effect.fn("CheckpointService.captureSnapshot")(function* (input: {
+  readonly cwd: string;
+  readonly excludePaths?: ReadonlyArray<string>;
+}) {
+  const repo = yield* inspectWorktree(input.cwd);
+  if (!repo) return null;
+
+  const status = yield* captureGit(repo.topLevel, STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" });
+  const parsed = parsePorcelainStatus(status.stdout);
+  const headIsClean = parsed.isClean && parsed.headOid === repo.headOid;
+  const commitOid =
+    repo.headOid && headIsClean
+      ? yield* commitHeadTree(repo.topLevel, repo.headOid)
+      : yield* commitWorkingTree(repo, input.excludePaths);
+
+  return { repoRoot: repo.topLevel, commitOid, headOid: repo.headOid };
+});
+
 export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint")(
   function* (input: {
     readonly cwd: string;
@@ -348,19 +366,12 @@ export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint"
     readonly excludePaths?: ReadonlyArray<string>;
   }) {
     const ref = yield* buildCheckpointRef(input.threadId, input.ordinal);
-    const repo = yield* inspectWorktree(input.cwd);
-    if (!repo) return null;
+    const snapshot = yield* captureSnapshot(input);
+    if (!snapshot) return null;
 
-    const status = yield* captureGit(repo.topLevel, STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" });
-    const parsed = parsePorcelainStatus(status.stdout);
-    const headIsClean = parsed.isClean && parsed.headOid === repo.headOid;
-    const commitOid =
-      repo.headOid && headIsClean
-        ? yield* commitHeadTree(repo.topLevel, repo.headOid)
-        : yield* commitWorkingTree(repo, input.excludePaths);
-
-    yield* captureGit(repo.topLevel, ["update-ref", ref, commitOid]);
-    return { ref, commitOid, headOid: repo.headOid, capturedAt: new Date().toISOString() };
+    const { repoRoot, commitOid, headOid } = snapshot;
+    yield* captureGit(repoRoot, ["update-ref", ref, commitOid]);
+    return { ref, commitOid, headOid, capturedAt: new Date().toISOString() };
   },
 );
 
@@ -427,6 +438,7 @@ export const deleteThreadCheckpoints = Effect.fn("CheckpointService.deleteThread
 export class CheckpointService extends Context.Service<
   CheckpointService,
   {
+    readonly captureSnapshot: typeof captureSnapshot;
     readonly captureCheckpoint: typeof captureCheckpoint;
     readonly restoreCheckpoint: typeof restoreCheckpoint;
     readonly diffCheckpointSummary: typeof diffCheckpointSummary;
@@ -438,6 +450,7 @@ export const layer = Layer.effect(
   CheckpointService,
   Effect.sync(() =>
     CheckpointService.of({
+      captureSnapshot,
       captureCheckpoint,
       restoreCheckpoint,
       diffCheckpointSummary,
