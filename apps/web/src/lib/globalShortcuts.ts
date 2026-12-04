@@ -34,6 +34,42 @@ export const isEditableElement = (target: EventTarget | null): boolean => {
   return target.closest('[contenteditable="true"], [role="textbox"]') !== null;
 };
 
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "password",
+  "search",
+  "tel",
+  "text",
+  "time",
+  "url",
+  "week",
+]);
+
+const acceptsTextEntry = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement) return !target.readOnly;
+  if (target instanceof HTMLInputElement) {
+    return !target.readOnly && TEXT_ENTRY_INPUT_TYPES.has(target.type);
+  }
+  return false;
+};
+
+// WKWebView maps a bare Backspace to history Back (Shift+Backspace to Forward) when the
+// focused element does not take text, which drops the user out of their thread.
+export const isHistoryBackspace = (
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "target">,
+): boolean =>
+  event.key === "Backspace" &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey &&
+  !acceptsTextEntry(event.target);
+
 const digitIndexFromKey = (key: string, code?: string): number | null => {
   if (key >= "1" && key <= "9") return Number(key) - 1;
   if (code !== undefined && /^Digit[1-9]$/.test(code)) {

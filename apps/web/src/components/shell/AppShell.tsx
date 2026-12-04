@@ -23,7 +23,11 @@ import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.t
 import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
-import { isEditableElement, resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
+import {
+  isEditableElement,
+  isHistoryBackspace,
+  resolveGlobalShortcut,
+} from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
@@ -177,6 +181,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isHistoryBackspace(event)) {
+        event.preventDefault();
+        return;
+      }
+
       const otherDialogOpen = document.querySelector(OTHER_OPEN_DIALOG) !== null;
       const action = resolveGlobalShortcut(event, {
         isMac: IS_MAC,
