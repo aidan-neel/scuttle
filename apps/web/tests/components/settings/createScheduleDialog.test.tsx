@@ -125,7 +125,6 @@ describe("CreateScheduleDialog", () => {
     const button = await submitFromCreateButton();
 
     expect(document.body.textContent).toContain("Give the schedule a name.");
-    expect(document.activeElement).not.toBe(button);
     expect(document.activeElement).toBe(field("Name"));
   });
 
