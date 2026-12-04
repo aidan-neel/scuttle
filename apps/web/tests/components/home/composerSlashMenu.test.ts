@@ -143,3 +143,24 @@ describe("slash menu ranking", () => {
     );
   });
 });
+
+describe("slash submenu current item", () => {
+  const currentId = (modelSelection: ModelSelection, view: SlashView) =>
+    buildSlashContent({ ...OPTIONS, modelSelection, view }, () => false, SKILLS).currentId;
+
+  test("names the current effort in the reasoning submenu", () => {
+    expect(currentId({ ...SELECTION, effort: "xhigh" }, { kind: "reasoning" })).toBe(
+      "effort:xhigh",
+    );
+  });
+
+  test("names the current model in the model submenu, even when it is not first", () => {
+    expect(currentId({ ...SELECTION, model: "opus-mini" }, { kind: "model" })).toBe(
+      `model:${modelFavoriteKey(PROVIDER.id, "opus-mini")}`,
+    );
+  });
+
+  test("names no current item at the root", () => {
+    expect(currentId(SELECTION, { kind: "root" })).toBeUndefined();
+  });
+});
