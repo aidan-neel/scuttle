@@ -238,6 +238,7 @@ async function dispatchBeforeInput(
 
   const text = editable.querySelector("[data-lexical-text]")?.firstChild;
   if (!(text instanceof Text)) throw new Error("Composer text failed to render");
+  if (caret !== undefined) document.getSelection()?.collapse(text, caret);
 
   const range = document.createRange();
   range.setStart(text, start);
