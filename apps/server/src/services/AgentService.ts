@@ -18,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
 import * as GitService from "./GitService.ts";
@@ -391,7 +391,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           );
       }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
-      yield* Effect.promise(() => deleteUnreferencedAttachments(db, imageIds));
+      yield* pruneAttachments(db, imageIds);
     });
 
     const startSetup = Effect.fn("AgentService.startSetup")(function* (

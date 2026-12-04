@@ -4,7 +4,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import * as AgentService from "./AgentService.ts";
 import { listAgents } from "./agent/agentStore.ts";
 import { listProjectIssueAttachmentIds } from "./attachmentReferences.ts";
-import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ThreadService from "./ThreadService.ts";
 
@@ -40,5 +40,5 @@ export const removeProjectCascade = Effect.fn("projectRemoval.removeProjectCasca
       );
   }
   yield* projects.remove(project.id);
-  yield* Effect.promise(() => deleteUnreferencedAttachments(db, issueImageIds));
+  yield* pruneAttachments(db, issueImageIds);
 });

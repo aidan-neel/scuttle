@@ -10,6 +10,8 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { listThreadAttachmentIds } from "./attachmentReferences.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProjectService from "./ProjectService.ts";
@@ -206,8 +208,10 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
     if (deps.existing.worktreePath && projectPath !== undefined) {
       yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId);
     }
+    const imageIds = listThreadAttachmentIds(deps.db, [deps.threadId]);
     deps.db.query("DELETE FROM threads WHERE id = ?").run(deps.threadId);
     deps.eventBus.publishSync({ kind: "thread.deleted", threadId: deps.threadId });
+    yield* pruneAttachments(deps.db, imageIds);
   },
 );
 
