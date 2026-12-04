@@ -95,7 +95,7 @@ describe("globalShortcutRows labels", () => {
   test("lists the native window menu only in the Mac desktop app", () => {
     expect(
       appMenuShortcutRows(MAC_DESKTOP).map((row) => `${row.action} ${row.keys.join("")}`),
-    ).toEqual(["Minimize window ⌘M", "Hide Scuttle ⌘H", "Quit Scuttle ⌘Q"]);
+    ).toEqual(["Minimize window ⌘M", "Hide the app ⌘H", "Quit the app ⌘Q"]);
     expect(appMenuShortcutRows(PC_DESKTOP)).toEqual([]);
     expect(appMenuShortcutRows(MAC_WEB)).toEqual([]);
     expect(appMenuShortcutRows(PC_WEB)).toEqual([]);

@@ -205,8 +205,8 @@ export const appMenuShortcutRows = (env: ShortcutEnvironment): ReadonlyArray<Glo
   env.isDesktop && env.isMac
     ? [
         appMenu(env, "Minimize window", "M", ["minimize window"]),
-        appMenu(env, "Hide Scuttle", "H", ["hide window"]),
-        appMenu(env, "Quit Scuttle", "Q", ["quit", "exit"]),
+        appMenu(env, "Hide the app", "H", ["hide window"]),
+        appMenu(env, "Quit the app", "Q", ["quit", "exit"]),
       ]
     : [];
 
