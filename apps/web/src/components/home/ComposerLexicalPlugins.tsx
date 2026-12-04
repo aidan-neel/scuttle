@@ -12,12 +12,10 @@ import {
   $isRangeSelection,
   $isRootNode,
   $isTextNode,
-  BEFORE_INPUT_COMMAND,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
   type EditorState,
-  INPUT_COMMAND,
   KEY_DOWN_COMMAND,
   type LexicalEditor,
   type LexicalNode,
@@ -46,6 +44,7 @@ import {
   stepHistoryDown,
   stepHistoryUp,
 } from "./composerHistory.ts";
+import { registerSmartPunctuationGuard } from "./composerSmartPunctuation.ts";
 import { type TriggerChar, triggerInsertion } from "./composerTriggers.ts";
 
 export interface EditorCaret {
@@ -316,65 +315,6 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
   return { kind: "snippet", text };
 }
 
-const canonicalPunctuation = (text: string): string =>
-  text
-    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
-    .replace(/[\u201c\u201d\u201e\u201f]/g, '"')
-    .replace(/\u2026/g, "...")
-    .replace(/[-\u2010-\u2015]+/g, "-");
-
-const isSmartPunctuation = (typed: string, replacement: string): boolean =>
-  typed !== replacement && canonicalPunctuation(typed) === canonicalPunctuation(replacement);
-
-function $keepTypedText(event: InputEvent): number | null {
-  if (event.inputType !== "insertReplacementText" || !event.cancelable || event.isComposing) {
-    return null;
-  }
-
-  const text = event.dataTransfer?.getData("text/plain") ?? event.data;
-  const [range] = event.getTargetRanges();
-  const selection = $getSelection();
-  if (text === null || !range || !$isRangeSelection(selection)) return null;
-
-  const replacement = selection.clone();
-  replacement.applyDOMRange(range);
-
-  const replacedText = replacement.getTextContent();
-  if (isSmartPunctuation(replacedText, text)) {
-    event.preventDefault();
-    const end = replacement.isBackward() ? replacement.anchor : replacement.focus;
-    selection.anchor.set(end.key, end.offset, end.type);
-    selection.focus.set(end.key, end.offset, end.type);
-    return replacedText.length - text.length;
-  }
-
-  if (text !== ". " || (replacedText !== " " && replacedText !== "\u00a0")) return null;
-
-  const end = replacement.focus;
-  const caretAfterSpace = selection.isCollapsed() && selection.anchor.is(end);
-  if (!caretAfterSpace && !selection.is(replacement)) return null;
-
-  event.preventDefault();
-  selection.anchor.set(end.key, end.offset, end.type);
-  selection.insertText(" ");
-
-  return 0;
-}
-
-function $moveCaret(distance: number) {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
-
-  const node = selection.focus.getNode();
-  if (!$isTextNode(node)) return;
-
-  const offset = Math.min(
-    Math.max(selection.focus.offset + distance, 0),
-    node.getTextContentSize(),
-  );
-  node.select(offset, offset);
-}
-
 interface ComposerEditorPluginProps {
   readonly onKeyDown: (event: KeyboardEvent) => boolean;
   readonly onPaste: (event: ClipboardEvent) => boolean;
@@ -388,32 +328,8 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   const update = useEffectEvent(onUpdate);
 
   useEffect(() => {
-    // WebKit restores the caret as if a cancelled substitution had applied, so it lands
-    // short by the length difference; put it back once the key's input event lands.
-    let caretLag = 0;
-
     return mergeRegister(
-      editor.registerCommand(
-        BEFORE_INPUT_COMMAND,
-        (event) => {
-          if (event.inputType !== "insertReplacementText") caretLag = 0;
-          const lag = $keepTypedText(event);
-          if (lag === null) return false;
-          caretLag += lag;
-          return true;
-        },
-        COMMAND_PRIORITY_HIGH,
-      ),
-      editor.registerCommand(
-        INPUT_COMMAND,
-        () => {
-          const lag = caretLag;
-          caretLag = 0;
-          if (lag !== 0) editor.update(() => $moveCaret(lag));
-          return false;
-        },
-        COMMAND_PRIORITY_HIGH,
-      ),
+      registerSmartPunctuationGuard(editor),
       editor.registerCommand(
         KEY_DOWN_COMMAND,
         (event) => {
