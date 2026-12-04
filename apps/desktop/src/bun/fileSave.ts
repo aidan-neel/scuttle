@@ -26,7 +26,6 @@ const truncateToBytes = (text: string, maxBytes: number): string => {
   return result;
 };
 
-/** Reduces an untrusted name to one safe file name with no directory part. */
 export const sanitizeDownloadFileName = (raw: string): string => {
   const base = raw.split(/[/\\]/).at(-1) ?? "";
   const cleaned = base
@@ -55,7 +54,6 @@ const candidateName = (fileName: string, attempt: number): string => {
 const isAlreadyExists = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "EEXIST";
 
-/** Writes bytes to a new file in `directory`, adding " (n)" to the name instead of overwriting. */
 export const writeUniqueFile = async (input: {
   readonly directory: string;
   readonly fileName: string;
