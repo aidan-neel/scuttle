@@ -46,8 +46,8 @@
   --color-canvas-edge: oklch(100% 0 0 / 8.5%);
   --color-fg: oklch(94.1% 0 0);
   --color-fg-secondary: color-mix(in oklch, var(--color-fg) 78%, var(--color-canvas));
-  --color-fg-muted: color-mix(in oklch, var(--color-fg) 61%, var(--color-canvas));
-  --color-fg-faint: color-mix(in oklch, var(--color-fg) 36%, var(--color-canvas));
+  --color-fg-muted: color-mix(in oklch, var(--color-fg) 69%, var(--color-canvas));
+  --color-fg-faint: color-mix(in oklch, var(--color-fg) 60%, var(--color-canvas));
   --color-primary: oklch(58% 0.213 267.8);
   --color-primary-top: oklch(61.5% 0.205 267.8);
   --color-on-primary: #ffffff;
