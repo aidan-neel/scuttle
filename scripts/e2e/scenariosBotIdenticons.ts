@@ -239,7 +239,13 @@ const botIdenticons: Scenario = {
     await ctx.shot("sidebar-states-mid-animation");
 
     const working = await sampleTransforms(page, ROW_IDENTICON("Bolt Builds"));
-    check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
+    if ((await page.eval("document.documentElement.dataset.render")) === "software") {
+      check("Software rendering keeps sidebar loops still", working.size === 1, {
+        frames: [...working],
+      });
+    } else {
+      check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
+    }
     const idle = await sampleTransforms(page, ROW_IDENTICON("Ivy Idle"));
     check("A resting idle row stays still", idle.size === 1, { frames: [...idle] });
 
@@ -254,6 +260,9 @@ const botIdenticons: Scenario = {
     await waitForIdle(h, nap.threadId);
 
     await checkHeaderMood(ctx, pip.agentId, "streaming");
+    const bobbing = await sampleTransforms(page, HEADER_IDENTICON);
+    check("The streaming bot header visibly bobs", bobbing.size >= 3, { frames: [...bobbing] });
+    await ctx.shot("header-streaming-mid-animation");
     await checkHeaderMood(ctx, nap.agentId, "sleeping");
     await checkHeaderMood(ctx, oops.agentId, "error");
     await checkHeaderMood(ctx, ask.agentId, "waiting");
