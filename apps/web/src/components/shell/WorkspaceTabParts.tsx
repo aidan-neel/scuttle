@@ -65,7 +65,7 @@ export interface TabMenuActions {
 export const tabClass = (active: boolean) =>
   cn(
     "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label",
-    active ? "shrink-0" : "min-w-20 shrink",
+    active ? "shrink-0" : "min-w-28 shrink",
   );
 
 export function WorkspaceTabButton({
@@ -91,6 +91,7 @@ export function WorkspaceTabButton({
             type="button"
             role="tab"
             aria-selected={active}
+            title={label}
             onClick={onSelect}
             onMouseEnter={onPrefetch}
             onFocus={onPrefetch}

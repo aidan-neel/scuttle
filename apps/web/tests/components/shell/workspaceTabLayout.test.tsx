@@ -86,10 +86,16 @@ describe("WorkspaceTabButton layout", () => {
     expect(classes).not.toContain("shrink");
   });
 
-  test("lets inactive tabs shrink to a readable minimum instead of overflowing", () => {
+  test("stops inactive tabs shrinking at a readable floor so the strip scrolls instead", () => {
     const classes = classesOf(tabMarkup(false));
     expect(classes).toContain("shrink");
-    expect(classes).toContain("min-w-20");
+    expect(classes).toContain("min-w-28");
     expect(classes).not.toContain("shrink-0");
+  });
+
+  test("shows the full tab label on hover whether or not the tab is active", () => {
+    for (const active of [true, false]) {
+      expect(tabMarkup(active)).toContain('title="Fix the release pipeline"');
+    }
   });
 });
