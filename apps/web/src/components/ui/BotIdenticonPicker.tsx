@@ -45,7 +45,7 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
         aria-label="Bot shape"
         value={value.shape}
         onValueChange={(shape) => onChange(withShape(value, shape))}
-        className="grid grid-cols-7 gap-1"
+        className="grid grid-cols-7 gap-1.5"
       >
         {BOT_SHAPES.map((shape) => (
           <Radio.Root
@@ -55,10 +55,10 @@ export function BotIdenticonPicker({ value, onChange, className }: BotIdenticonP
             data-bot-shape={shape}
             className={cn(
               OPTION_CLASS,
-              "size-11 hover:bg-fg/6 data-[checked]:bg-fg/8 data-[checked]:shadow-[inset_0_0_0_1.5px_var(--color-fg-faint)]",
+              "size-12 hover:bg-fg/6 data-[checked]:bg-fg/8 data-[checked]:shadow-[inset_0_0_0_1.5px_var(--color-fg-faint)]",
             )}
           >
-            <BotIdenticon avatar={{ shape, color: value.color }} size="lg" />
+            <BotIdenticon avatar={{ shape, color: value.color }} size="lg" className="size-9" />
           </Radio.Root>
         ))}
       </RadioGroup>
