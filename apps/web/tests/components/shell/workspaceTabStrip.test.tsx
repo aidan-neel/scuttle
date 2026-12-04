@@ -84,15 +84,15 @@ const LAST_TAB = TAB_COUNT - 1;
 const SCROLL_END = TAB_COUNT * TAB_PX - BAR_PX;
 
 const layOutTabs = (list: HTMLElement) => {
-  const bar = { width: BAR_PX };
+  const bar = { width: BAR_PX, content: TAB_COUNT * TAB_PX };
   let scrollLeft = 0;
   Object.defineProperty(list, "clientWidth", { configurable: true, get: () => bar.width });
-  Object.defineProperty(list, "scrollWidth", { configurable: true, value: TAB_COUNT * TAB_PX });
+  Object.defineProperty(list, "scrollWidth", { configurable: true, get: () => bar.content });
   Object.defineProperty(list, "scrollLeft", {
     configurable: true,
     get: () => scrollLeft,
     set: (value: number) => {
-      scrollLeft = Math.min(Math.max(value, 0), TAB_COUNT * TAB_PX - bar.width);
+      scrollLeft = Math.min(Math.max(value, 0), bar.content - bar.width);
     },
   });
   for (const [index, tab] of [...list.querySelectorAll('[role="tab"]')].entries()) {
@@ -127,6 +127,50 @@ const remountHeaderActions = async (
     slot.append(headerActionsButton());
   });
 };
+
+const RENAME_GROWTH_PX = 13;
+
+const widenLastTab = (list: HTMLElement, bar: { content: number }) => {
+  const tab = list.querySelectorAll('[role="tab"]')[LAST_TAB];
+  if (tab === undefined) throw new Error("The tab strip did not render its last tab.");
+  Object.defineProperty(tab, "offsetWidth", {
+    configurable: true,
+    value: TAB_PX + RENAME_GROWTH_PX,
+  });
+  bar.content += RENAME_GROWTH_PX;
+  return tab;
+};
+
+const renameLastTab = async (list: HTMLElement, bar: { content: number }) => {
+  await act(async () => {
+    const label = widenLastTab(list, bar).lastChild;
+    if (label === null) throw new Error("The last tab rendered no label text.");
+    label.nodeValue = `${LAST_TAB} renamed`;
+  });
+};
+
+const scrolledToStart = async (list: HTMLElement) => {
+  list.scrollLeft = 0;
+  await act(async () => list.dispatchEvent(new Event("scroll")));
+};
+
+const resizeCallbacks: Array<() => void> = [];
+const resizeTargets = new Set<Element>();
+
+class RecordingResizeObserver implements ResizeObserver {
+  constructor(callback: ResizeObserverCallback) {
+    resizeCallbacks.push(() => callback([], this));
+  }
+  observe(target: Element) {
+    resizeTargets.add(target);
+  }
+  unobserve(target: Element) {
+    resizeTargets.delete(target);
+  }
+  disconnect() {
+    resizeTargets.clear();
+  }
+}
 
 describe("WorkspaceTabStrip", () => {
   test("keeps New thread outside the scrolling tab list so overflow never hides it", async () => {
@@ -193,5 +237,58 @@ describe("WorkspaceTabStrip", () => {
     await remountHeaderActions(header, list, bar);
 
     expect(list.scrollLeft).toBe(0);
+  });
+
+  test("scrolls the renamed active last tab fully into view when it widens in view", async () => {
+    const { list } = await renderStrip();
+    const bar = layOutTabs(list);
+    await activate(LAST_TAB);
+    expect(list.scrollLeft).toBe(SCROLL_END);
+
+    await renameLastTab(list, bar);
+
+    expect(list.scrollLeft).toBe(SCROLL_END + RENAME_GROWTH_PX);
+    expect(list.hasAttribute("data-overflow-end")).toBe(false);
+  });
+
+  test("leaves the bar where the user scrolled it when the active tab is renamed", async () => {
+    const { list } = await renderStrip();
+    const bar = layOutTabs(list);
+    await activate(LAST_TAB);
+    await scrolledToStart(list);
+
+    await renameLastTab(list, bar);
+
+    expect(list.scrollLeft).toBe(0);
+    expect(list.hasAttribute("data-overflow-end")).toBe(true);
+  });
+
+  test("scrolls the active last tab into view when it resizes without a DOM change", async () => {
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = RecordingResizeObserver;
+    try {
+      const { list } = await renderStrip();
+      const bar = layOutTabs(list);
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      const lastTab = tabs[LAST_TAB];
+      if (lastTab === undefined) throw new Error(`Expected tab ${LAST_TAB} to render`);
+
+      await activate(0);
+      await activate(LAST_TAB);
+      expect(resizeTargets.has(list)).toBe(true);
+      expect(tabs.filter((tab) => resizeTargets.has(tab))).toEqual([lastTab]);
+
+      await act(async () => {
+        widenLastTab(list, bar);
+        for (const callback of resizeCallbacks) callback();
+      });
+
+      expect(list.scrollLeft).toBe(SCROLL_END + RENAME_GROWTH_PX);
+      expect(list.hasAttribute("data-overflow-end")).toBe(false);
+    } finally {
+      globalThis.ResizeObserver = original;
+      resizeCallbacks.length = 0;
+      resizeTargets.clear();
+    }
   });
 });
