@@ -59,16 +59,14 @@ const make = Effect.gen(function* () {
   const status = Effect.fn("ThreadWorktreeService.status")(function* (threadId: ThreadId) {
     const { thread, project } = yield* requireThreadAndProject(threadId);
     const settings = yield* worktrees.getSettings();
-    const path =
-      thread.runtime === "worktree" &&
-      thread.worktreePath !== undefined &&
-      NodeFS.existsSync(thread.worktreePath)
-        ? thread.worktreePath
-        : null;
-    const changed = yield* worktrees.changedFiles(path ?? thread.cwd);
+    const path = thread.runtime === "worktree" ? (thread.worktreePath ?? null) : null;
+    const checkout = path ?? thread.cwd;
+    const exists = NodeFS.existsSync(checkout);
+    const changed = exists ? yield* worktrees.changedFiles(checkout) : [];
     return {
       attached: path !== null,
       path,
+      exists,
       branch: thread.branch,
       projectRoot: project.path,
       startFromOriginDefault: settings.startFromOrigin,
@@ -76,7 +74,7 @@ const make = Effect.gen(function* () {
       changedFileCount: changed.length,
       changedFiles: changed.slice(0, 20),
       cwd: thread.cwd,
-      movesAtNextTurn: path !== null && canonicalPath(thread.cwd) !== canonicalPath(path),
+      movesAtNextTurn: path !== null && exists && canonicalPath(thread.cwd) !== canonicalPath(path),
     };
   });
 
@@ -85,13 +83,18 @@ const make = Effect.gen(function* () {
     input: WorktreeHandoffInput,
   ) {
     const { thread, project } = yield* requireThreadAndProject(threadId);
-    if (thread.runtime === "worktree") {
+    const currentWorktree =
+      thread.runtime === "worktree" ? (thread.worktreePath ?? thread.cwd) : null;
+    if (currentWorktree !== null && NodeFS.existsSync(currentWorktree)) {
       return yield* new WorktreeServiceError({
         reason: "conflict",
-        detail: `Thread is already in worktree ${thread.worktreePath ?? thread.cwd}.`,
+        detail: `Thread is already in worktree ${currentWorktree}.`,
       });
     }
-    const carryChanges = input.baseRef === undefined && input.startFromOrigin !== true;
+    if (currentWorktree !== null)
+      yield* worktrees.release(project.path, currentWorktree, thread.id);
+    const carryChanges =
+      currentWorktree === null && input.baseRef === undefined && input.startFromOrigin !== true;
     const created = yield* worktrees.provision({
       project,
       baseBranch: thread.branch || project.defaultBranch,

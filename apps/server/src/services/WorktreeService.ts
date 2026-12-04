@@ -20,6 +20,7 @@ import {
   addWorktree,
   dropUntouchedBranch,
   readHeadSha,
+  refExists,
   canonicalPath,
   carryChangesInto,
   describeHead,
@@ -121,6 +122,35 @@ export class WorktreeService extends Context.Service<WorktreeService, WorktreeSe
   "scuttle/server/WorktreeService",
 ) {}
 
+const MAX_NAME_ATTEMPTS = 20;
+
+const pickFreeName = Effect.fn("WorktreeService.pickFreeName")(function* (input: {
+  readonly root: string;
+  readonly settings: WorktreeSettings;
+  readonly leaf: string;
+  readonly requestedBranch: string | undefined;
+}) {
+  const { root, settings, requestedBranch } = input;
+  const dir = NodePath.join(settings.worktreeRoot, sanitizeSlug(NodePath.basename(root)));
+  const candidate = (attempt: number) => {
+    const leaf = attempt === 1 ? input.leaf : `${input.leaf}-${attempt}`;
+    return {
+      branch: requestedBranch ?? `${settings.branchPrefix}${leaf}`,
+      worktreePath: NodePath.join(dir, leaf),
+    };
+  };
+
+  for (let attempt = 1; attempt <= MAX_NAME_ATTEMPTS; attempt++) {
+    const next = candidate(attempt);
+    if (NodeFS.existsSync(next.worktreePath)) continue;
+    if (requestedBranch === undefined && (yield* refExists(root, `refs/heads/${next.branch}`))) {
+      continue;
+    }
+    return next;
+  }
+  return candidate(1);
+});
+
 const invalid = (detail: string) => new WorktreeServiceError({ reason: "invalid", detail });
 const conflict = (detail: string) => new WorktreeServiceError({ reason: "conflict", detail });
 
@@ -167,15 +197,15 @@ const make = Effect.gen(function* () {
     const settings = readWorktreeSettings(db, config.worktreeRoot);
     const shortId = input.threadId.slice(0, 6).toLowerCase();
     const slug = sanitizeSlug(input.branch ?? input.titleHint);
-    const branch = input.branch?.trim() || `${settings.branchPrefix}${slug}-${shortId}`;
+    const { branch, worktreePath } = yield* pickFreeName({
+      root,
+      settings,
+      leaf: `${slug}-${shortId}`,
+      requestedBranch: input.branch?.trim() || undefined,
+    });
     if (!(yield* isValidBranchName(root, branch))) {
       return yield* invalid(`"${branch}" is not a valid branch name.`);
     }
-    const worktreePath = NodePath.join(
-      settings.worktreeRoot,
-      sanitizeSlug(NodePath.basename(root)),
-      `${slug}-${shortId}`,
-    );
     if (NodeFS.existsSync(worktreePath)) {
       return yield* conflict(`Worktree path already exists: ${worktreePath}`);
     }

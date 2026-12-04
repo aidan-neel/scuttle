@@ -45,7 +45,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_worktree_status",
     title: "Worktree Status",
     description:
-      "Report whether a thread (echoed as threadId, with its agentId and threadRole: agent-primary, worker, or thread) runs in a Git worktree: attached path, branch, project root, dirty plus changedFileCount and up to 20 changedFiles, and startFromOriginDefault, plus `delegatedWorktrees` (the worktrees of the 10 latest workers that thread delegated). changedFileCount counts each untracked file on its own (`git status --porcelain --untracked-files=all`), so it can exceed the line count of `git status --short`, which folds untracked directories. That default applies to new threads and delegated workers; scuttle_worktree_handoff carries HEAD and uncommitted changes unless you pass startFromOrigin or baseRef.",
+      "Report whether a thread (echoed as threadId, with its agentId and threadRole: agent-primary, worker, or thread) runs in a Git worktree: attached path, whether that checkout still `exists` on disk, branch, project root, dirty plus changedFileCount and up to 20 changedFiles, and startFromOriginDefault, plus `delegatedWorktrees` (the worktrees of the 10 latest workers that thread delegated). changedFileCount counts each untracked file on its own (`git status --porcelain --untracked-files=all`), so it can exceed the line count of `git status --short`, which folds untracked directories. That default applies to new threads and delegated workers; scuttle_worktree_handoff carries HEAD and uncommitted changes unless you pass startFromOrigin or baseRef.",
     inputSchema: { type: "object", properties: { threadId: threadIdProp }, required: [] },
   },
   {
