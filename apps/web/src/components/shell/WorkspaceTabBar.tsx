@@ -1,10 +1,7 @@
-import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -32,9 +29,7 @@ import {
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
-import { ExpandSidebarButton } from "./SidebarContext.tsx";
 import { useTabListScroll } from "./useTabListScroll.ts";
-import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
   ActiveTabIndicator,
@@ -47,6 +42,7 @@ import {
   WorkspaceTabButton,
   WorkspaceTabEditor,
 } from "./WorkspaceTabParts.tsx";
+import { WorkspaceTabStrip } from "./WorkspaceTabStrip.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
   const cache = new WeakMap<ReadonlyArray<T>, ReadonlyMap<string, T>>();
@@ -206,131 +202,108 @@ export function WorkspaceTabBar({
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
 
   return (
-    <header
-      onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
-    >
-      <ExpandSidebarButton className="-mr-1.5 shrink-0" contentClassName="pr-1.5" divider />
-      <div
-        ref={setTabList}
-        role="tablist"
-        aria-label="Open sessions"
-        className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1 [--fade-end:0px] [--fade-start:0px] mask-[linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)] data-overflow-end:[--fade-end:1.5rem] data-overflow-start:[--fade-start:1.5rem]"
-      >
-        <ActiveTabIndicator
-          list={tabList}
-          activeKey={activeKey}
-          layoutKey={tabs}
-          software={software}
-        />
-        {tabs.map((tab, index) => {
-          const key = tabKey(tab);
-          const isActive = key === activeKey;
-          if (tab.kind === "agent") {
-            const agent = agentMap.get(tab.agentId);
-            if (!agent) {
-              if (!loading) return null;
-              return (
-                <TabSkeleton
-                  key={key}
-                  active={isActive}
-                  label={tab.label ?? "Workspace bot"}
-                  labelClassName="max-w-[10.5rem]"
-                />
-              );
-            }
-            const agentThread = threadMap.get(agent.primaryThreadId);
-            const agentStatus = resolveAgentActivityStatus(
-              agent,
-              agentThread,
-              agentWork[agent.id]?.delegations,
-            );
-            const cue = agentTabCue(agent, agentStatus);
-            return (
-              <WorkspaceTabButton
-                key={key}
-                label={agent.name}
-                active={isActive}
-                menu={tabMenu(key, index, false)}
-                onSelect={() =>
-                  void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
-                }
-                onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
-              >
-                <LiveBotIdenticon
-                  agent={agent}
-                  status={agentStatus}
-                  thread={agentThread}
-                  size="sm"
-                  className="size-[1.125rem]"
-                />
-                <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
-                <TabStatus cue={cue} />
-              </WorkspaceTabButton>
-            );
-          }
-
-          const thread = threadMap.get(tab.threadId);
-          if (!thread) {
+    <WorkspaceTabStrip listRef={setTabList} slotRef={setSlot} onNewThread={onNewThread}>
+      <ActiveTabIndicator
+        list={tabList}
+        activeKey={activeKey}
+        layoutKey={tabs}
+        software={software}
+      />
+      {tabs.map((tab, index) => {
+        const key = tabKey(tab);
+        const isActive = key === activeKey;
+        if (tab.kind === "agent") {
+          const agent = agentMap.get(tab.agentId);
+          if (!agent) {
             if (!loading) return null;
             return (
               <TabSkeleton
                 key={key}
                 active={isActive}
-                label={tab.label ?? "Workspace thread"}
-                labelClassName="max-w-[11rem]"
+                label={tab.label ?? "Workspace bot"}
+                labelClassName="max-w-[10.5rem]"
               />
             );
           }
-          const workerParent = workerParents.get(thread.id);
-          const leading = (
-            <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
+          const agentThread = threadMap.get(agent.primaryThreadId);
+          const agentStatus = resolveAgentActivityStatus(
+            agent,
+            agentThread,
+            agentWork[agent.id]?.delegations,
           );
-
-          if (key === renamingKey) {
-            return (
-              <WorkspaceTabEditor
-                key={key}
-                active={isActive}
-                title={thread.title}
-                onDone={(title) => finishRename(thread.id, title)}
-              >
-                {leading}
-              </WorkspaceTabEditor>
-            );
-          }
-
+          const cue = agentTabCue(agent, agentStatus);
           return (
             <WorkspaceTabButton
               key={key}
-              label={thread.title}
+              label={agent.name}
               active={isActive}
-              menu={tabMenu(key, index, true)}
+              menu={tabMenu(key, index, false)}
               onSelect={() =>
-                void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
+                void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
               }
-              onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
+              onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
             >
-              {leading}
-              <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
-              <TabStatus cue={threadTabCue(thread)} />
+              <LiveBotIdenticon
+                agent={agent}
+                status={agentStatus}
+                thread={agentThread}
+                size="sm"
+                className="size-[1.125rem]"
+              />
+              <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
+              <TabStatus cue={cue} />
             </WorkspaceTabButton>
           );
-        })}
+        }
 
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="New thread"
-          onClick={onNewThread}
-          className="desktop-no-drag shrink-0 text-fg-muted hover:text-fg"
-        >
-          <Icon icon={PlusIcon} />
-        </Button>
-      </div>
+        const thread = threadMap.get(tab.threadId);
+        if (!thread) {
+          if (!loading) return null;
+          return (
+            <TabSkeleton
+              key={key}
+              active={isActive}
+              label={tab.label ?? "Workspace thread"}
+              labelClassName="max-w-[11rem]"
+            />
+          );
+        }
+        const workerParent = workerParents.get(thread.id);
+        const leading = (
+          <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
+        );
 
-      <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-0.5" />
-    </header>
+        if (key === renamingKey) {
+          return (
+            <WorkspaceTabEditor
+              key={key}
+              active={isActive}
+              title={thread.title}
+              onDone={(title) => finishRename(thread.id, title)}
+            >
+              {leading}
+            </WorkspaceTabEditor>
+          );
+        }
+
+        return (
+          <WorkspaceTabButton
+            key={key}
+            label={thread.title}
+            active={isActive}
+            menu={tabMenu(key, index, true)}
+            onSelect={() =>
+              void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
+            }
+            onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
+          >
+            {leading}
+            <span className="max-w-[11rem] truncate font-medium">{thread.title}</span>
+            <TabStatus cue={threadTabCue(thread)} />
+          </WorkspaceTabButton>
+        );
+      })}
+    </WorkspaceTabStrip>
   );
 }
 
