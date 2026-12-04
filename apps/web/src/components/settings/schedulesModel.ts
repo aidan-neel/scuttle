@@ -1,3 +1,4 @@
+import { checkCronExpression } from "@scuttle/shared/cron";
 import { omitUndefined } from "@scuttle/shared/object";
 import type {
   CreateScheduledTaskInput,
@@ -22,24 +23,18 @@ export const CRON_PRESETS: ReadonlyArray<CronPreset> = [
 ];
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const CRON_FIELD = /^[\d*/,\-A-Za-z?]+$/u;
 const INTEGER = /^\d+$/u;
 const STEP = /^\*\/(\d+)$/u;
 
 export const splitCron = (expression: string): ReadonlyArray<string> =>
   expression.trim().split(/\s+/u).filter(Boolean);
 
-export const isCronShape = (expression: string): boolean => {
-  const fields = splitCron(expression);
-  return fields.length === 5 && fields.every((field) => CRON_FIELD.test(field));
-};
+const normalizeCron = (expression: string) => splitCron(expression).join(" ");
 
 const clock = (hour: string, minute: string) => `${Number(hour)}:${minute.padStart(2, "0")}`;
 
-export const describeCron = (expression: string): string => {
-  const fields = splitCron(expression);
+const summarizeFields = (fields: ReadonlyArray<string>): string => {
   const [minute = "", hour = "", dayOfMonth = "", month = "", dayOfWeek = ""] = fields;
-  if (fields.length !== 5) return `Cron ${expression.trim()}`;
   const everyDay = dayOfMonth === "*" && month === "*";
   const minuteStep = STEP.exec(minute)?.[1];
   const hourStep = STEP.exec(hour)?.[1];
@@ -67,6 +62,23 @@ export const describeCron = (expression: string): string => {
     }
   }
   return `Cron ${fields.join(" ")}`;
+};
+
+export type CronHint =
+  | { readonly kind: "valid"; readonly summary: string }
+  | { readonly kind: "invalid"; readonly message: string };
+
+export const checkCron = (expression: string): CronHint => {
+  const checked = checkCronExpression(normalizeCron(expression));
+  if (!checked.ok) return { kind: "invalid", message: checked.message };
+
+  return { kind: "valid", summary: summarizeFields(splitCron(checked.cron.expanded)) };
+};
+
+export const describeCron = (expression: string): string => {
+  const hint = checkCron(expression);
+
+  return hint.kind === "valid" ? hint.summary : hint.message;
 };
 
 const formatInstant = (iso: string, timeZone: string): string => {
@@ -195,10 +207,11 @@ type Timing =
 
 const resolveTiming = (draft: ScheduleDraft, earliest: number | null): Timing => {
   if (draft.kind === "recurring") {
-    const cron = splitCron(draft.cron).join(" ");
-    return isCronShape(cron)
+    const cron = normalizeCron(draft.cron);
+    const hint = checkCron(cron);
+    return hint.kind === "valid"
       ? { ok: true, cronExpression: cron, runAt: null }
-      : { ok: false, message: "Cron needs five fields: minute hour day month weekday." };
+      : { ok: false, message: hint.message };
   }
   const runAt = fromDateTimeLocal(draft.runAtLocal);
   if (runAt === null) return { ok: false, message: "Pick a date and time to run." };
@@ -212,8 +225,10 @@ export type DraftResult<Input> =
   | { readonly ok: true; readonly input: Input }
   | { readonly ok: false; readonly message: string };
 
+export const isNameMissing = (draft: ScheduleDraft) => draft.name.trim().length === 0;
+
 const checkText = (draft: ScheduleDraft): string | null => {
-  if (draft.name.trim().length === 0) return "Give the schedule a name.";
+  if (isNameMissing(draft)) return "Give the schedule a name.";
   if (draft.prompt.trim().length === 0) return "Write the prompt to run.";
   return null;
 };

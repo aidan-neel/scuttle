@@ -113,6 +113,8 @@ interface ThreadTurnListProps {
   readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
+  /** The composer that takes focus back once a permission card is answered. */
+  readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -135,6 +137,7 @@ export function ThreadTurnList({
   endContent = null,
   hidePromptTurnId = null,
   agentPromptAuthor,
+  returnFocusId,
   onRespondApproval,
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -193,7 +196,7 @@ export function ThreadTurnList({
   if (empty && !endContent) return null;
 
   return (
-    <div ref={listRef} className="flex flex-col gap-8">
+    <div ref={listRef} data-approval-scope="" className="flex flex-col gap-8">
       {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button
@@ -229,6 +232,7 @@ export function ThreadTurnList({
                 hidePrompt={turn.id === hidePromptTurnId}
                 agentPromptAuthor={agentPromptAuthor}
                 afterContent={renderAfterTurn?.(turn.id)}
+                returnFocusId={returnFocusId}
                 onRespondApproval={onRespondApproval}
               />
             ))}
@@ -248,6 +252,7 @@ export function ThreadTurnList({
         <ApprovalCard
           key={approval.id}
           approval={approval}
+          returnFocusId={returnFocusId}
           onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
         />
       ))}

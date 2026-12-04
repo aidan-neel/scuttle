@@ -1,4 +1,4 @@
-import type { Agent, AgentDelegationStatus } from "@scuttle/contracts";
+import type { Agent, AgentDelegationStatus, Thread } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   DialogBody,
@@ -13,6 +13,7 @@ import {
   formatWorkerCost,
   isWorkerActive,
   useAgentWorkers,
+  useThreadWorkers,
   WORKER_STATUS_LABEL,
 } from "./agentWorkers.ts";
 
@@ -33,7 +34,7 @@ const countLabel = (workers: ReadonlyArray<AgentWorker>): string => {
 };
 
 interface AgentWorkersDialogProps {
-  readonly agentName: string;
+  readonly ownerName: string;
   readonly workers: ReadonlyArray<AgentWorker>;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -42,7 +43,7 @@ interface AgentWorkersDialogProps {
 }
 
 export function AgentWorkersDialog({
-  agentName,
+  ownerName,
   workers,
   open,
   onOpenChange,
@@ -62,16 +63,16 @@ export function AgentWorkersDialog({
     >
       <DialogCloseButton />
       <header className="flex shrink-0 flex-col gap-0.5 border-b border-dialog-line px-5 pt-4 pb-3.5">
-        <DialogTitle>{agentName} workers</DialogTitle>
+        <DialogTitle className="truncate pr-8">{ownerName} workers</DialogTitle>
         <p className="text-label text-fg-muted tabular-nums">{countLabel(workers)}</p>
       </header>
       <DialogBody>
         {workers.length === 0 ? (
           <p className="px-5 py-8 text-center text-label text-fg-muted">
-            {agentName} has not started any workers yet.
+            {ownerName} has not started any workers yet.
           </p>
         ) : (
-          <ul aria-label={`${agentName} workers`} className="flex flex-col gap-px p-1.5">
+          <ul aria-label={`${ownerName} workers`} className="flex flex-col gap-px p-1.5">
             {workers.map((worker) => (
               <li key={worker.threadId}>
                 <button
@@ -123,6 +124,26 @@ export function AgentWorkersDialog({
   );
 }
 
+interface WorkersModalProps {
+  readonly ownerName: string;
+  readonly workers: ReadonlyArray<AgentWorker>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+function WorkersModal(props: WorkersModalProps) {
+  const { loadThreadDetail } = useWorkspaceActions();
+  const navigate = useNavigate();
+
+  return (
+    <AgentWorkersDialog
+      {...props}
+      onOpenWorker={(threadId) => void navigate({ to: "/threads/$threadId", params: { threadId } })}
+      onPrefetchWorker={(threadId) => void loadThreadDetail(threadId).catch(() => undefined)}
+    />
+  );
+}
+
 interface AgentWorkersModalProps {
   readonly agent: Pick<Agent, "id" | "name" | "primaryThreadId">;
   readonly open: boolean;
@@ -131,17 +152,32 @@ interface AgentWorkersModalProps {
 
 export function AgentWorkersModal({ agent, open, onOpenChange }: AgentWorkersModalProps) {
   const workers = useAgentWorkers(agent);
-  const { loadThreadDetail } = useWorkspaceActions();
-  const navigate = useNavigate();
 
   return (
-    <AgentWorkersDialog
-      agentName={agent.name}
+    <WorkersModal
+      ownerName={agent.name}
       workers={workers}
       open={open}
       onOpenChange={onOpenChange}
-      onOpenWorker={(threadId) => void navigate({ to: "/threads/$threadId", params: { threadId } })}
-      onPrefetchWorker={(threadId) => void loadThreadDetail(threadId).catch(() => undefined)}
+    />
+  );
+}
+
+interface ThreadWorkersModalProps {
+  readonly thread: Pick<Thread, "id" | "title">;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}
+
+export function ThreadWorkersModal({ thread, open, onOpenChange }: ThreadWorkersModalProps) {
+  const workers = useThreadWorkers(thread.id);
+
+  return (
+    <WorkersModal
+      ownerName={thread.title}
+      workers={workers}
+      open={open}
+      onOpenChange={onOpenChange}
     />
   );
 }

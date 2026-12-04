@@ -75,4 +75,13 @@ describe("ReviewDeskPanel", () => {
     expect(markup).toContain(`aria-labelledby="${deskTabId("review")}"`);
     expect(markup).toContain("Coming soon");
   });
+
+  test("shows a decorative dithered horizon above the coming-soon copy", () => {
+    const markup = renderToStaticMarkup(<ReviewDeskPanel />);
+    const accent = markup.indexOf("data-dither-accent");
+
+    expect(accent).toBeGreaterThan(-1);
+    expect(accent).toBeLessThan(markup.indexOf("Coming soon"));
+    expect(markup.match(/<div[^>]*data-dither-accent[^>]*>/)?.[0]).toContain('aria-hidden="true"');
+  });
 });

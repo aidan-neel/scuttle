@@ -178,6 +178,7 @@ function ActiveThreadPanels({
         >
           <section
             ref={threadRef}
+            data-thread-view=""
             inert={covered}
             data-panel-layout={stacked ? "stacked" : undefined}
             className={cn(

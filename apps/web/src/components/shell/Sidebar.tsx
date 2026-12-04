@@ -10,7 +10,7 @@ import type { ConnectionState } from "@scuttle/client-runtime";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
-import { lazy, type RefObject, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import { SkeletonSuspense } from "skullet/react";
 import type { SectionId } from "@/components/settings/sections.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
@@ -28,7 +28,6 @@ import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
 import { type Desk, DeskSwitch, deskPanelId, deskTabId, ReviewDeskPanel } from "./DeskSwitch.tsx";
-import { SearchDialog } from "./SearchDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
@@ -50,7 +49,7 @@ interface SidebarProps {
   readonly settingsSection: SectionId;
   readonly onCollapse: () => void;
   readonly onNewThread: () => void;
-  readonly searchToggleRef: RefObject<(() => void) | null>;
+  readonly onSearch: () => void;
 }
 
 export function Sidebar({
@@ -62,7 +61,7 @@ export function Sidebar({
   settingsSection,
   onCollapse,
   onNewThread,
-  searchToggleRef,
+  onSearch,
 }: SidebarProps) {
   const contentOpacity = useTransform(collapseProgress, sidebarContentOpacity);
   const contentX = useTransform(collapseProgress, [SIDEBAR_CONTENT_FADE_START, 1], [0, -8]);
@@ -79,7 +78,6 @@ export function Sidebar({
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [desk, setDesk] = useState<Desk>("build");
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
@@ -95,15 +93,6 @@ export function Sidebar({
     const timer = window.setTimeout(warm, 900);
     return () => window.clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    searchToggleRef.current = () => {
-      setSearchOpen((prev) => !prev);
-    };
-    return () => {
-      searchToggleRef.current = null;
-    };
-  }, [searchToggleRef]);
 
   const openCreateAgent = () => {
     setCreateAgentMounted(true);
@@ -154,7 +143,7 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               aria-label={`Search (${formatShortcut(IS_MAC, ["mod"], "K")})`}
-              onClick={() => setSearchOpen(true)}
+              onClick={onSearch}
             >
               <Icon icon={SearchIcon} />
             </Button>
@@ -280,7 +269,6 @@ export function Sidebar({
       {(createAgentMounted || createAgentOpen) && (
         <CreateAgentDialog open={createAgentOpen} onOpenChange={setCreateAgentOpen} />
       )}
-      <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
     </>
   );
 }

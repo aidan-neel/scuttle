@@ -44,21 +44,35 @@ const markEdges = (list: HTMLElement) => {
   list.toggleAttribute("data-overflow-end", edges.end);
 };
 
+const revealTabScrollLeft = (list: HTMLElement, tab: HTMLElement) =>
+  revealScrollLeft(list, { left: tab.offsetLeft, width: tab.offsetWidth });
+
 export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
   const revealedRef = useRef<Element | null>(null);
+  const revealedWidthRef = useRef(0);
+  const shownRef = useRef(false);
 
-  // Only a new active tab or a narrower bar scrolls, so closing another tab never moves it back.
+  const settle = () => {
+    if (list === null) return;
+    const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+    shownRef.current =
+      active !== null && Math.abs(revealTabScrollLeft(list, active) - list.scrollLeft) < 1;
+    markEdges(list);
+  };
+
+  // Only a new active tab, a narrower bar, a header clamp, or a resize of the active tab while it
+  // was in view scrolls; closing a tab never does.
   const reveal = () => {
     if (list === null) return;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-    if (active !== null && active !== revealedRef.current) {
-      list.scrollLeft = revealScrollLeft(list, {
-        left: active.offsetLeft,
-        width: active.offsetWidth,
-      });
+    const width = active?.offsetWidth ?? 0;
+    const resized = shownRef.current && width !== revealedWidthRef.current;
+    if (active !== null && (active !== revealedRef.current || resized)) {
+      list.scrollLeft = revealTabScrollLeft(list, active);
     }
     revealedRef.current = active;
-    markEdges(list);
+    revealedWidthRef.current = width;
+    settle();
   };
 
   useLayoutEffect(() => {
@@ -77,9 +91,22 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
       event.preventDefault();
       list.scrollLeft += delta;
     };
-    const onScroll = () => markEdges(list);
-    const mutation = new MutationObserver(reveal);
-    mutation.observe(list, {
+    let tracked: Element | null = null;
+    const follow = () => {
+      reveal();
+      if (revealedRef.current === tracked) return;
+      if (tracked !== null) resize.unobserve(tracked);
+      tracked = revealedRef.current;
+      if (tracked !== null) resize.observe(tracked);
+    };
+    // Header actions that remount within one frame widen the bar long enough for the browser to
+    // clamp scrollLeft, but ResizeObserver never reports the round trip, so mutations restore it.
+    const mutation = new MutationObserver((records) => {
+      const headerChanged = records.some((record) => !list.contains(record.target));
+      if (headerChanged && shownRef.current) revealedRef.current = null;
+      follow();
+    });
+    mutation.observe(list.parentElement ?? list, {
       childList: true,
       subtree: true,
       characterData: true,
@@ -88,22 +115,19 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     });
     let width = list.clientWidth;
     const resize = new ResizeObserver(() => {
-      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) {
-        revealedRef.current = null;
-        reveal();
-      }
+      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) revealedRef.current = null;
       width = list.clientWidth;
-      markEdges(list);
+      follow();
     });
     resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
-    list.addEventListener("scroll", onScroll, { passive: true });
-    reveal();
+    list.addEventListener("scroll", settle, { passive: true });
+    follow();
     return () => {
       mutation.disconnect();
       resize.disconnect();
       list.removeEventListener("wheel", onWheel);
-      list.removeEventListener("scroll", onScroll);
+      list.removeEventListener("scroll", settle);
     };
   }, [list]);
 }

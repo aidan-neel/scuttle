@@ -18,7 +18,6 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
-  succeeds,
   typeInComposer,
   within,
 } from "./scenarioKit.ts";
@@ -36,7 +35,6 @@ import {
   waitForText,
 } from "./voiceKit.ts";
 import { DEFAULT_YETI, HEADSET, stubVoice, YETI } from "./voiceStubs.ts";
-import { disconnectsWhileSwitching } from "./voiceSwitching.ts";
 
 const DRAFT = "Ship it on Friday";
 const PREFERENCES = "scuttle.preferences.v1";
@@ -277,10 +275,18 @@ const voiceStates: Scenario = {
   },
 };
 
+const SETTINGS = "main";
+
+const openVoiceSettings = async (ctx: ScenarioContext) => {
+  await ctx.page.goto(ctx.url("/settings/voice"));
+  await ctx.page.waitForSelector(PICKER, 10_000);
+  await Bun.sleep(400);
+};
+
 const chooseByKeyboard = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  await page.click(COMPOSER);
-  check("Keyboard reaches the microphone menu", await tabTo(page, PICKER));
+  await openVoiceSettings(ctx);
+  await page.focus(PICKER);
   await page.press("Enter");
   await page.waitForSelector(MENU, 5_000);
   await Bun.sleep(300);
@@ -294,7 +300,6 @@ const chooseByKeyboard = async (ctx: ScenarioContext) => {
   );
   await ctx.shot("menu");
   await page.press("End");
-  await page.press("ArrowUp");
   await page.press("Enter");
   await page.waitForGone(MENU, 5_000);
   check(
@@ -306,37 +311,29 @@ const chooseByKeyboard = async (ctx: ScenarioContext) => {
 
 const microphoneChoice: Scenario = {
   id: 45,
-  name: "Microphone menu: choose, remember, unplug, replug, and withheld names",
+  name: "Microphone choice in Settings: choose, remember, unplug, replug, and withheld names",
   run: async (ctx) => {
     const { page, check } = ctx;
     const threadId = await openVoiceThread(ctx, "Microphone choice");
+    check(
+      "The composer has the dictation button and no microphone menu",
+      (await page.exists(MIC)) && !(await page.exists(PICKER)),
+    );
     await chooseByKeyboard(ctx);
     await openThread(ctx, threadId);
     await record(page);
     check(
-      "The choice survives a reload and is the one recorded",
+      "The choice made in Settings is the one recorded in the thread",
       (await opened(page)) === "headset",
     );
 
-    await page.click(PICKER);
-    await page.waitForSelector(MENU, 5_000);
     await plug(page, [DEFAULT_YETI, YETI]);
     check(
       "Unplugging mid-recording moves to the default and says so",
       await waitForText(page, NOTICE, `${HEADSET.label} disconnected`),
     );
     check("Recording continues on the default", (await opened(page)) === "headset,default");
-    check(
-      "The open menu drops the unplugged microphone",
-      await waitForText(page, MENU, "available"),
-    );
     await ctx.shot("unplugged");
-    await page.press("Escape");
-    await page.waitForGone(MENU, 5_000);
-    check(
-      "Escape closes the menu without canceling dictation",
-      await page.exists('[aria-label="Stop dictation"]'),
-    );
     await page.click(MIC);
     check("What was said reaches the composer", await waitForText(page, COMPOSER, "release notes"));
 
@@ -348,25 +345,12 @@ const microphoneChoice: Scenario = {
     await ctx.shot("missing");
     await page.press("Escape");
     await plug(page, [DEFAULT_YETI, YETI, HEADSET]);
+    await record(page);
     check(
       "Plugging it back in restores the choice",
-      await succeeds(
-        page.waitForSelector(`[aria-label=${js(`Microphone: ${HEADSET.label}`)}]`, 5_000),
-      ),
+      (await opened(page)).endsWith("headset"),
+      await opened(page),
     );
-
-    await record(page);
-    await page.click(PICKER);
-    await page.waitForSelector(MENU, 5_000);
-    await Bun.sleep(300);
-    const yeti = await page.pick('[role="menuitemradio"]', { text: "Yeti Nano", exact: true });
-    if (yeti !== null) await page.click(yeti);
-    await page.waitFor(`window.__voice.opened.at(-1) === "yeti"`, 5_000);
-    check(
-      "Choosing another microphone switches the recording",
-      await waitForText(page, "[data-voice-status]", "Listening on Yeti Nano"),
-    );
-    await disconnectsWhileSwitching(ctx);
     await plug(page, []);
     check(
       "Losing the last microphone keeps what was heard and says so",
@@ -374,32 +358,40 @@ const microphoneChoice: Scenario = {
     );
     await ctx.shot("gone");
 
-    await openThread(ctx, threadId);
-    await plug(page, []);
-    await page.click(PICKER);
-    check("The menu says when none is connected", await waitForText(page, MENU, "No microphone"));
-    await page.press("Escape");
+    await openVoiceSettings(ctx);
+    await plug(page, [DEFAULT_YETI, YETI]);
+    check(
+      "Settings says the saved microphone is not available",
+      await waitForText(page, SETTINGS, "Not available. Using the system default."),
+    );
 
     await page.eval(`localStorage.removeItem(${js(PREFERENCES)})`);
-    await openThread(ctx, threadId);
+    await openVoiceSettings(ctx);
+    await plug(page, []);
+    check(
+      "Settings says when none is connected",
+      await waitForText(page, SETTINGS, "No microphone connected"),
+    );
+    await plug(page, [DEFAULT_YETI, YETI, HEADSET]);
     await setVoice(page, "voice.answer('prompt');");
-    await page.click(PICKER);
     check(
       "Names stay hidden until access is allowed",
-      (await waitForText(page, MENU, "Allow access")) &&
-        !(await textOf(page, MENU)).includes(YETI.label),
+      await waitForText(page, SETTINGS, "allow access and list microphones"),
     );
+    await page.click(PICKER);
+    await page.waitForSelector(MENU, 5_000);
+    check("The menu lists no microphone by name", !(await textOf(page, MENU)).includes(YETI.label));
     await ctx.shot("names-hidden");
-    const allow = await page.pick('[role="menuitem"]', { text: "Allow access" });
-    if (allow !== null) await page.click(allow);
-    await Bun.sleep(300);
+    await page.press("Escape");
+    await page.waitForGone(MENU, 5_000);
     await setVoice(page, "voice.answer('granted');");
-    check("Allowing access fills the open menu", await waitForText(page, MENU, HEADSET.label));
+    await Bun.sleep(300);
+    await page.click(PICKER);
+    check("Allowing access fills the menu", await waitForText(page, MENU, HEADSET.label));
     check("No microphone stays open", (await page.eval("window.__voice.live.size")) === 0);
     await page.press("Escape");
+    await page.waitForGone(MENU, 5_000);
 
-    await page.goto(ctx.url("/settings/voice"));
-    await page.waitForSelector('[aria-label^="Microphone:"]', 10_000);
     await setVoice(page, "voice.transcript = { text: '' };");
     await page.waitFor(
       `[...document.querySelectorAll("button")].some((button) => button.innerText.trim() === "Record")`,

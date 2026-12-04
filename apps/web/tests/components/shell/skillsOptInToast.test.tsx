@@ -58,7 +58,10 @@ const makeServer = () => {
   };
 };
 
-const mount = async (server: ReturnType<typeof makeServer>) => {
+const mount = async (
+  server: ReturnType<typeof makeServer>,
+  placement: "corner" | "above-composer" = "corner",
+) => {
   const { SkillsOptInToast } = toast;
   const { SkillsToggleGroup } = section;
   function App() {
@@ -73,6 +76,7 @@ const mount = async (server: ReturnType<typeof makeServer>) => {
         />
         <SkillsOptInToast
           visible={shouldShowSkillsOptIn(settings)}
+          placement={placement}
           onEnable={() => update({ enabled: true, optInPromptResolved: true })}
           onDismiss={() => update({ optInPromptResolved: true })}
         />
@@ -86,8 +90,9 @@ const mount = async (server: ReturnType<typeof makeServer>) => {
   await act(async () => root?.render(<App />));
 };
 
+const toastSection = () => document.querySelector<HTMLElement>('section[aria-label="Skills"]');
 const skillsSwitch = () => document.querySelector<HTMLElement>('[role="switch"]');
-const toastShown = () => document.querySelector('section[aria-label="Skills"]') !== null;
+const toastShown = () => toastSection() !== null;
 
 const click = async (label: string) => {
   const button = [...document.querySelectorAll("button")].find((b) => b.textContent === label);
@@ -114,7 +119,10 @@ describe("skills opt-in", () => {
     const server = makeServer();
     await mount(server);
     expect(toastShown()).toBe(true);
-    expect(document.body.textContent).toContain("Use these skills to increase your productivity");
+    expect(document.body.textContent).toContain("Enable Scuttle skills?");
+    expect(document.body.textContent).toContain(
+      "Turn on built-in workflows like /scuttle:go. Change anytime in Settings.",
+    );
 
     await click("Enable");
     expect(toastShown()).toBe(false);
@@ -126,18 +134,38 @@ describe("skills opt-in", () => {
     expect(toastShown()).toBe(false);
   });
 
-  test("the toast anchors top-right below the tab strip, away from the bottom composer", async () => {
+  test("the toast anchors bottom-right with an equal inset on both edges", async () => {
     await mount(makeServer());
-    const classes = document.querySelector('section[aria-label="Skills"]')?.classList;
-    expect(classes?.contains("top-25")).toBe(true);
-    expect(classes?.contains("md:top-16")).toBe(true);
-    expect(classes?.contains("bottom-4")).toBe(false);
+    const classes = toastSection()?.classList;
+    expect(classes?.contains("right-5")).toBe(true);
+    expect(classes?.contains("bottom-5")).toBe(true);
+    expect([...(classes ?? [])].some((name) => name.includes("top-"))).toBe(false);
   });
 
-  test("Dismiss keeps skills off and the toast stays gone after a reload", async () => {
+  test("above a docked composer the toast keeps its right inset and sits over the dock clearance", async () => {
+    await mount(makeServer(), "above-composer");
+    const section = toastSection();
+    expect(section?.classList.contains("right-5")).toBe(true);
+    expect(section?.classList.contains("bottom-5")).toBe(false);
+    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0px) + 1.25rem)");
+    expect(document.body.textContent).toContain("Enable Scuttle skills?");
+  });
+
+  test("placement is the corner on home, above the composer on thread and bot pages, and hidden in Settings", () => {
+    const { skillsToastPlacement } = toast;
+    expect(skillsToastPlacement("/")).toBe("corner");
+    expect(skillsToastPlacement("/issues")).toBe("corner");
+    expect(skillsToastPlacement("/threads/thread-1")).toBe("above-composer");
+    expect(skillsToastPlacement("/bots/bot-1")).toBe("above-composer");
+    expect(skillsToastPlacement("/agents/bot-1")).toBe("above-composer");
+    expect(skillsToastPlacement("/settings")).toBeNull();
+    expect(skillsToastPlacement("/settings/skills")).toBeNull();
+  });
+
+  test("Not now keeps skills off and the toast stays gone after a reload", async () => {
     const server = makeServer();
     await mount(server);
-    await click("Dismiss");
+    await click("Not now");
     expect(toastShown()).toBe(false);
     expect(skillsSwitch()?.getAttribute("aria-checked")).toBe("false");
 

@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { parseAssistantAttachments } from "./assistantAttachments.ts";
+import { parseThreadAttachments } from "./rowDecoders.ts";
 
 // Columns that can keep an attachment in use: lists of stored ids, and written text that links or paths to the file.
 const REFERENCE_COLUMNS = [
@@ -45,6 +47,37 @@ export const listProjectIssueAttachmentIds = (
     )
     .all(projectId)
     .map((row) => row.id);
+
+interface ThreadImageRow {
+  readonly attachments_json: string | null;
+  readonly assistant_attachments_json: string | null;
+  readonly assistant_message: string | null;
+  readonly final_report: string | null;
+}
+
+// Only links the server wrote into replies count, so a user can't mark an unsent upload by pasting it.
+const ATTACHMENT_LINK = /\/api\/attachments\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})/gi;
+
+/** The images the turns and queued messages of these threads sent, or their replies show. */
+export const listThreadAttachmentIds = (
+  db: Database,
+  threadIds: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const rows = db.query<ThreadImageRow, [string]>(
+    `SELECT attachments_json, assistant_attachments_json, assistant_message, final_report
+     FROM turns WHERE thread_id = ?1
+     UNION ALL
+     SELECT attachments_json, NULL, NULL, NULL FROM queued_turns WHERE thread_id = ?1`,
+  );
+  const ids = new Set<string>();
+  for (const row of threadIds.flatMap((threadId) => rows.all(threadId))) {
+    for (const { id } of parseThreadAttachments(row.attachments_json)) if (id) ids.add(id);
+    for (const { id } of parseAssistantAttachments(row.assistant_attachments_json)) ids.add(id);
+    const replies = [row.assistant_message, row.final_report].join("\n");
+    for (const [, id] of replies.matchAll(ATTACHMENT_LINK)) ids.add(id!.toLowerCase());
+  }
+  return [...ids];
+};
 
 const selectRows = ([table, columns]: (typeof REFERENCE_COLUMNS)[number], where: string) =>
   `SELECT rowid, ${columns.map((column) => `CAST(${column} AS TEXT)`).join(", ")}

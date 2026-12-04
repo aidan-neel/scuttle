@@ -58,7 +58,7 @@ export const IssueCard = memo(function IssueCard({
       }}
       onClick={() => onSelect(issue)}
       className={cn(
-        "group/card flex w-full cursor-pointer flex-col gap-2 overflow-hidden rounded-card bg-panel p-3 text-left shadow-raised outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
+        "group/card flex w-full cursor-pointer flex-col items-stretch gap-2 overflow-hidden rounded-card bg-panel p-3 text-left shadow-raised outline-none transition-[background-color,box-shadow] duration-(--dur-hover) ease-hover hover:bg-raised focus-visible:shadow-focus",
         hasFooter ? "h-[7.625rem]" : "h-[5.625rem]",
         selected && "bg-raised ring-1 ring-primary/60",
       )}
@@ -68,8 +68,10 @@ export const IssueCard = memo(function IssueCard({
           icon={priorityMeta.icon}
           className={cn("size-[0.9375rem] shrink-0", priorityMeta.iconClass)}
         />
-        <span className="font-mono text-meta font-medium text-fg-muted">{issue.key}</span>
-        {agent && <span className="truncate text-meta text-fg-faint">· {agent.name}</span>}
+        <span className="shrink-0 font-mono text-meta font-medium whitespace-nowrap text-fg-muted">
+          {issue.key}
+        </span>
+        {agent && <span className="min-w-0 truncate text-meta text-fg-faint">· {agent.name}</span>}
         <div className="flex-1" />
         {issue.assignee.kind === "user" && (
           <span

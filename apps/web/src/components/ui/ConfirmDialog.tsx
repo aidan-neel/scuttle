@@ -27,6 +27,7 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
 }: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -55,7 +56,7 @@ export function ConfirmDialog({
       open={open}
       onOpenChange={requestOpenChange}
       onExitComplete={() => setFailed(false)}
-      initialFocus={confirmRef}
+      initialFocus={tone === "danger" ? cancelRef : confirmRef}
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
     >
       <div className="flex flex-col gap-2 px-5 pt-5 pb-1">
@@ -69,6 +70,7 @@ export function ConfirmDialog({
           {failed && <DialogAlert message="Something went wrong." />}
         </div>
         <Button
+          ref={cancelRef}
           type="button"
           variant="ghost"
           size="dialog"

@@ -1,6 +1,9 @@
+import { Check as CheckIcon } from "@mynaui/icons-react";
 import type { Token, Tokens } from "marked";
 import { useReducedMotion } from "motion/react";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { openExternalLinkClick } from "@/components/git/gitApi.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
@@ -14,6 +17,7 @@ import {
 } from "./markdownStream.ts";
 import { lexMarkdown } from "./markdownLex.ts";
 import { groupImageBlocks, toGalleryImage } from "./markdownImages.ts";
+import { withoutTaskCheckbox } from "./markdownTasks.ts";
 import {
   InlineMarkdownImage,
   MarkdownGalleryScope,
@@ -168,6 +172,7 @@ const renderInline = (
             href={link.href}
             target="_blank"
             rel="noreferrer"
+            onClick={openExternalLinkClick}
             className="text-input underline decoration-input/40 underline-offset-2 transition-colors hover:decoration-input"
           >
             {renderInline(link.tokens, key, false)}
@@ -195,6 +200,27 @@ const BODY_CLASS =
 
 const TITLE_CLASS =
   "font-display font-medium tracking-[var(--prose-heading-tracking,-0.025em)] text-fg";
+
+const listIndentClass = (list: Tokens.List) => {
+  if (!list.ordered || list.items.length < 10) return "pl-5";
+
+  return list.items.length < 100 ? "pl-7" : "pl-9";
+};
+
+function TaskCheckbox({ checked }: { readonly checked: boolean }) {
+  return (
+    <span className="grid h-lh shrink-0 place-items-center *:[grid-area:1/1]">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled
+        readOnly
+        className="size-3.5 appearance-none rounded-[0.25rem] bg-fg/4 shadow-[inset_0_0_0_1px_var(--color-edge-strong)] checked:bg-primary checked:shadow-none"
+      />
+      {checked && <Icon icon={CheckIcon} strokeWidth={2.5} className="size-3 text-on-primary" />}
+    </span>
+  );
+}
 
 const renderBlock = (token: Token, key: string, streaming = false, openEnd = false): ReactNode => {
   switch (token.type) {
@@ -239,18 +265,28 @@ const renderBlock = (token: Token, key: string, streaming = false, openEnd = fal
       return (
         <Tag
           key={key}
-          className={`my-3.5 space-y-1.5 pl-5 text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
+          className={`my-3.5 space-y-1.5 ${listIndentClass(list)} text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
         >
-          {list.items.map((item, itemIdx) => (
-            <li key={`${key}-li-${itemIdx}`} className="leading-[1.6] pl-0.5">
-              {renderBlocks(
-                item.tokens,
-                `${key}-li-${itemIdx}`,
-                streaming,
-                openEnd && itemIdx === list.items.length - 1,
-              )}
-            </li>
-          ))}
+          {list.items.map((item, itemIdx) => {
+            const itemKey = `${key}-li-${itemIdx}`;
+            const body = renderBlocks(
+              item.task ? withoutTaskCheckbox(item.tokens) : item.tokens,
+              itemKey,
+              streaming,
+              openEnd && itemIdx === list.items.length - 1,
+            );
+
+            return item.task ? (
+              <li key={itemKey} className="-ml-5 flex list-none gap-2 leading-[1.6]">
+                <TaskCheckbox checked={item.checked === true} />
+                <div className="min-w-0 flex-1">{body}</div>
+              </li>
+            ) : (
+              <li key={itemKey} className="leading-[1.6] pl-0.5">
+                {body}
+              </li>
+            );
+          })}
         </Tag>
       );
     }

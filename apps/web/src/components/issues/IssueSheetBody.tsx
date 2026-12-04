@@ -1,10 +1,7 @@
-import { Play as PlayIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/Button.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { ActivityFilter, ActivityLoad } from "./IssueActivityFeed.tsx";
@@ -18,6 +15,7 @@ import {
   IssuePriorityPicker,
   IssueStatePicker,
 } from "./IssuePropertyPickers.tsx";
+import { IssueRunButton } from "./IssueRunButton.tsx";
 import { IssueSheetTitle } from "./IssueSheetTitle.tsx";
 
 const CHIP_CLASS =
@@ -174,16 +172,11 @@ export function IssueSheetBody({
             />
           </div>
           {issue.assignedThreadId === undefined && runner !== undefined && (
-            <Button
-              variant="secondary"
-              size="md"
-              className="mt-2"
-              disabled={running}
-              onClick={() => void runWithAgent()}
-            >
-              <Icon icon={PlayIcon} />
-              {running ? "Starting…" : `Run with ${runner.name}`}
-            </Button>
+            <IssueRunButton
+              botName={runner.name}
+              running={running}
+              onRun={() => void runWithAgent()}
+            />
           )}
           {visibleError !== null && (
             <p role="alert" className="mt-2 text-label text-danger">

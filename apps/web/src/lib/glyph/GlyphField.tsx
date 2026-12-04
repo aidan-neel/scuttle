@@ -4,8 +4,13 @@ import { resolveColor, subscribeToTheme } from "@/lib/dither/color";
 import { useFrameLoop } from "@/lib/dither/motion";
 import type { FrameLoopState } from "@/lib/dither/motion";
 import type { DitherColor } from "@/lib/dither/tokens";
-import { deviceCellSize, drawGlyphAtlas, glyphCount } from "@/lib/glyph/atlas";
-import type { CellSize, GlyphCharset } from "@/lib/glyph/atlas";
+import { getThresholdMap } from "@/lib/dither/matrices";
+import { drawGlyphAtlas, glyphCount } from "@/lib/glyph/atlas";
+import type { CellSize } from "@/lib/glyph/atlas";
+import { modeCellSize } from "@/lib/glyph/mode";
+import type { GlyphMode } from "@/lib/glyph/mode";
+import { NO_SCRIM, pickGlyphInk } from "@/lib/glyph/palette";
+import type { GlyphPalette, GlyphScrim } from "@/lib/glyph/palette";
 import { createGlyphRenderer } from "@/lib/glyph/program";
 import type { GlyphRenderer } from "@/lib/glyph/program";
 import { cn } from "@/lib/utils";
@@ -14,9 +19,10 @@ export type GlyphFieldState = "fallback" | FrameLoopState;
 
 export interface GlyphFieldProps extends Omit<ComponentProps<"div">, "children"> {
   readonly field: string;
-  readonly charset: GlyphCharset;
-  readonly inks: readonly [DitherColor, ...DitherColor[]];
-  readonly accent: DitherColor;
+  readonly mode: GlyphMode;
+  readonly palette: GlyphPalette;
+  readonly surface?: DitherColor;
+  readonly scrim?: GlyphScrim;
   readonly seed: number;
   readonly cellHeight?: number;
   readonly speed?: number;
@@ -39,9 +45,10 @@ const CANVAS_CLASS =
 
 export function GlyphField({
   field,
-  charset,
-  inks,
-  accent,
+  mode,
+  palette,
+  surface = "var(--color-canvas)",
+  scrim = NO_SCRIM,
   seed,
   cellHeight = 12,
   speed = 1,
@@ -65,7 +72,11 @@ export function GlyphField({
       setHasFrame(drawn);
     }
   };
-  const paletteKey = [...inks, accent].join("|");
+  const paletteRef = useRef({ palette, scrim, surface });
+  useEffect(() => {
+    paletteRef.current = { palette, scrim, surface };
+  });
+  const paletteKey = JSON.stringify({ palette, scrim, surface });
 
   const draw = () => {
     const renderer = rendererRef.current;
@@ -116,25 +127,33 @@ export function GlyphField({
     if (!gl) {
       return;
     }
-    const renderer = createGlyphRenderer(gl, field);
+    const renderer = createGlyphRenderer(gl, field, mode);
     if (!renderer) {
       return;
+    }
+    if (mode.kind === "dither") {
+      renderer.setMatrix(getThresholdMap(mode.matrix));
     }
     root.append(canvas);
     rendererRef.current = renderer;
 
     const applyPalette = () => {
-      renderer.setPalette(paletteKey.split("|").map((color) => resolveColor(color, root)));
+      const current = paletteRef.current;
+      const ink = pickGlyphInk(current.palette, resolveColor(current.surface, root));
+      const colors = [...ink.ramp, ink.accent].map((color) => resolveColor(color, root));
+      renderer.setPalette(colors, ink);
     };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const cell = deviceCellSize(cellHeight, dpr);
+      const cell = modeCellSize(mode, cellHeight, dpr);
       const style = getComputedStyle(root);
       const width = (Number.parseFloat(style.width) || root.offsetWidth) * dpr;
       const height = (Number.parseFloat(style.height) || root.offsetHeight) * dpr;
       const columns = Math.max(1, Math.ceil(width / cell.width));
       const rows = Math.max(1, Math.ceil(height / cell.height));
+      const { scrim: area } = paletteRef.current;
+      renderer.setScrim({ ...area, height: area.height * dpr, width: area.width * dpr });
       const previous = gridRef.current;
       if (
         previous.columns === columns &&
@@ -144,8 +163,8 @@ export function GlyphField({
         return;
       }
 
-      if (previous.cell.height !== cell.height) {
-        renderer.setAtlas(drawGlyphAtlas(charset, cell), glyphCount(charset));
+      if (mode.kind === "glyph" && previous.cell.height !== cell.height) {
+        renderer.setAtlas(drawGlyphAtlas(mode.charset, cell), glyphCount(mode.charset));
       }
       gridRef.current = { cell, columns, rows };
       canvas.width = columns * cell.width;
@@ -176,7 +195,7 @@ export function GlyphField({
       canvas.remove();
       markFrame(false);
     };
-  }, [field, charset, cellHeight, paletteKey]);
+  }, [field, mode, cellHeight, paletteKey]);
 
   const state: GlyphFieldState = hasFrame ? loopState : "fallback";
 

@@ -94,6 +94,20 @@ describe("computeNextPinned", () => {
     ).toBe(true);
   });
 
+  test("stays pinned when content grows past the threshold while the reader stays put", () => {
+    expect(
+      computeNextPinned({
+        currentlyPinned: true,
+        prevScrollTop: 1550,
+        prevDistanceFromBottom: 0,
+        scrollTop: 1550,
+        distanceFromBottom: STICK_THRESHOLD_PX + 180,
+        nowMs: 3000,
+        suppressPinUntilMs: 0,
+      }),
+    ).toBe(true);
+  });
+
   test("stays pinned while streaming grows content and keeps scrollTop non-decreasing", () => {
     expect(
       computeNextPinned({

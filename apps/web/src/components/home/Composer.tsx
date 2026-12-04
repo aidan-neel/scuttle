@@ -2,13 +2,16 @@ import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import type {
   InteractionMode,
   ModelSelection,
+  PendingApproval,
   ProviderSnapshot,
+  RespondApprovalInput,
   RuntimeMode,
   ThreadAttachment,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { Ref } from "react";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { QuestionTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import {
   type ActiveDispatchMode,
@@ -28,6 +31,11 @@ export interface ComposerSubmitPayload {
   readonly modelSelection: ModelSelection;
   readonly attachments: ReadonlyArray<ThreadAttachment>;
   readonly mode?: ActiveDispatchMode | undefined;
+}
+
+export interface ComposerQuestion {
+  readonly approval: PendingApproval;
+  readonly onRespond: (approvalId: string, input: RespondApprovalInput) => Promise<void>;
 }
 
 interface ComposerProps {
@@ -55,7 +63,7 @@ interface ComposerProps {
   readonly contextUsage?: ComposerContextUsage | undefined;
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
-  readonly compact?: boolean;
+  readonly question?: ComposerQuestion | null;
 }
 
 export function Composer({
@@ -73,6 +81,7 @@ export function Composer({
   contextUsage,
   threadCompactAtTokens,
   onCompactAtChange,
+  question = null,
   running = false,
   disabled = false,
   ...surface
@@ -99,6 +108,16 @@ export function Composer({
             ),
         }}
         onSubmit={(draft) => onSubmit({ ...draft, modelSelection })}
+        takeover={
+          question && (
+            <QuestionTakeover
+              key={question.approval.id}
+              approval={question.approval}
+              returnFocusId={surface.id ?? COMPOSER_ID}
+              onRespond={question.onRespond}
+            />
+          )
+        }
         footer={
           <ComposerBottomBar
             project={project}

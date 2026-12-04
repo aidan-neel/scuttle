@@ -63,15 +63,6 @@ export const pickDefaultModelSelection = (
   };
 };
 
-export const formatAgentName = (projectName: string): string => {
-  const words = projectName
-    .trim()
-    .split(/[-_\s]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1));
-  return words.length > 0 ? words.join(" ") : "Agent";
-};
-
 export const defaultInstructionsMd = (
   agentName: string,
   projectName: string,

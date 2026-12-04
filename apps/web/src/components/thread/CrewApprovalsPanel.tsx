@@ -54,12 +54,14 @@ function CrewApprovalRow({
         </span>
       </div>
       {question ? (
-        <QuestionWizard
-          approval={approval}
-          returnFocusId={returnFocusId}
-          scoped
-          onRespond={(approvalId, input) => onRespond(childThreadId, approvalId, input)}
-        />
+        <div className="rounded-composer shadow-[inset_0_0_0_1px_var(--color-edge)]">
+          <QuestionWizard
+            approval={approval}
+            returnFocusId={returnFocusId}
+            scoped
+            onRespond={(approvalId, input) => onRespond(childThreadId, approvalId, input)}
+          />
+        </div>
       ) : (
         <PermissionPrompt
           approval={approval}

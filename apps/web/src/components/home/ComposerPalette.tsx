@@ -37,6 +37,7 @@ export interface PaletteContent {
   readonly label: string;
   readonly title?: string;
   readonly onBack?: () => void;
+  readonly currentId?: string | undefined;
   readonly sections: ReadonlyArray<PaletteSection>;
   readonly loading?: boolean;
   readonly emptyText: string;

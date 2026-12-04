@@ -121,7 +121,11 @@ describe("scroll pill", () => {
 describe("permission card", () => {
   it("can take focus and names what it asks for", () => {
     const html = renderToStaticMarkup(
-      <ApprovalCard approval={approval("first")} onRespond={async () => undefined} />,
+      <ApprovalCard
+        approval={approval("first")}
+        returnFocusId="composer"
+        onRespond={async () => undefined}
+      />,
     );
     expect(html).toContain('data-approval-id="first"');
     expect(html).toContain('tabindex="-1"');
@@ -137,6 +141,7 @@ describe("permission card", () => {
             title,
             description: "# Search\n\n## Verify\n\n- Run `bun test`.\n\n<script>alert(1)</script>",
           })}
+          returnFocusId="composer"
           onRespond={async () => undefined}
         />,
       );
@@ -159,6 +164,7 @@ describe("permission card", () => {
           title: "Delegate worker: Fix login redirect",
           description: "Role: small · new worktree from main\nBrief: Stop the redirect loop.",
         })}
+        returnFocusId="composer"
         onRespond={async () => undefined}
       />,
     );

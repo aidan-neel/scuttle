@@ -6,6 +6,7 @@
 @import "@fontsource/geist-mono/latin-500.css";
 @import "@fontsource/geist-mono/latin-600.css";
 @import "./themes.css";
+@import "./components/ui/botIdenticonIdle.css";
 @import "./components/ui/botIdenticon.css";
 
 @property --button-top {
@@ -91,6 +92,7 @@
 
   --animate-spinner: spinner 800ms linear infinite;
   --animate-check-pop: check-pop 260ms var(--ease-out-quint) both;
+  --animate-stop-release: stop-release 240ms var(--ease-hover) both;
 
   @keyframes check-pop {
     from {
@@ -100,6 +102,12 @@
     to {
       opacity: 1;
       transform: scale(1);
+    }
+  }
+
+  @keyframes stop-release {
+    to {
+      opacity: 0;
     }
   }
 
@@ -278,6 +286,7 @@
     --desktop-controls-inset: 0px;
     --desktop-controls-top-inset: 0px;
     --desktop-mac-top-inset: 0px;
+    --desktop-mac-left-inset: 0px;
   }
 
   html {

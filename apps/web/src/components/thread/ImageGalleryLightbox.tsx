@@ -11,18 +11,25 @@ import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
+type SaveStatus = { readonly key: string } & (
+  | { readonly kind: "saving" }
+  | { readonly kind: "saved"; readonly path: string }
+  | { readonly kind: "failed"; readonly message: string }
+);
+
 // A cached <img> response carries no CORS headers, so the desktop window must refetch it.
-const downloadImage = async (src: string, name: string): Promise<void> => {
+const fetchImage = async (src: string): Promise<Blob | null> => {
   try {
     const response = await fetch(src, { cache: "no-store" });
-    if (!response.ok) throw new Error(`Image request failed with ${response.status}.`);
-    saveBlob(await response.blob(), name);
+
+    return response.ok ? await response.blob() : null;
   } catch {
-    openExternalUrl(new URL(src, window.location.href).href);
+    return null;
   }
 };
 
@@ -31,12 +38,14 @@ export function ImageGalleryLightbox({
   index,
   onIndexChange,
   onClose,
+  returnFocus,
 }: {
   readonly images: ReadonlyArray<GalleryImage>;
   /** The open image, or null while closed. */
   readonly index: number | null;
   readonly onIndexChange: (index: number) => void;
   readonly onClose: () => void;
+  readonly returnFocus: OpenerReturnFocus;
 }) {
   // Keeps the last image on screen while the dialog animates out.
   const [lastIndex, setLastIndex] = useState(0);
@@ -46,6 +55,31 @@ export function ImageGalleryLightbox({
   const multiple = images.length > 1;
   const image = images[shown];
   const attachmentSrc = useAttachmentSrc(image?.source.kind === "attachment");
+  const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
+  if (!open && saveStatus !== null) setSaveStatus(null);
+  const shownStatus =
+    image !== undefined && saveStatus?.key === imageKey(image) ? saveStatus : null;
+
+  const download = async (target: GalleryImage, from: string) => {
+    const key = imageKey(target);
+    if (saveStatus?.key === key && saveStatus.kind === "saving") return;
+
+    setSaveStatus({ key, kind: "saving" });
+    const blob = await fetchImage(from);
+    if (blob === null) {
+      setSaveStatus(null);
+      openExternalUrl(new URL(from, window.location.href).href);
+      return;
+    }
+
+    try {
+      const result = await saveBlob(blob, target.name);
+      setSaveStatus(result.kind === "saved" ? { key, kind: "saved", path: result.path } : null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The image could not be saved.";
+      setSaveStatus({ key, kind: "failed", message });
+    }
+  };
 
   const step = (delta: number) => onIndexChange((shown + delta + images.length) % images.length);
 
@@ -75,10 +109,12 @@ export function ImageGalleryLightbox({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]"
     >
       {image && (
-        <div data-image-lightbox="" className="flex min-h-0 flex-1 flex-col">
+        <div data-image-lightbox="" className="flex min-h-0 flex-auto flex-col">
           <header className="flex h-11 shrink-0 items-center gap-2 border-b border-dialog-line pr-1.5 pl-4">
             <Icon icon={ImageIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
             <Dialog.Title className="min-w-0 truncate text-label font-medium text-fg">
@@ -99,6 +135,24 @@ export function ImageGalleryLightbox({
               </span>
             )}
             <span className="flex-1" />
+            {shownStatus?.kind === "saved" && (
+              <span
+                role="status"
+                title={shownStatus.path}
+                className="shrink-0 text-meta text-fg-muted"
+              >
+                Saved to Downloads
+              </span>
+            )}
+            {shownStatus?.kind === "failed" && (
+              <span
+                role="status"
+                title={shownStatus.message}
+                className="min-w-0 truncate text-meta text-fg-muted"
+              >
+                Couldn't save: {shownStatus.message}
+              </span>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -106,7 +160,7 @@ export function ImageGalleryLightbox({
               aria-label="Download image"
               disabled={src === undefined}
               onClick={() => {
-                if (src !== undefined) void downloadImage(src, image.name);
+                if (src !== undefined) void download(image, src);
               }}
             >
               <Icon icon={DownloadIcon} />
@@ -118,7 +172,7 @@ export function ImageGalleryLightbox({
               <Icon icon={XIcon} />
             </Dialog.Close>
           </header>
-          <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
+          <div className="relative flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
             {src === undefined ? (
               <span className="h-[min(50dvh,24rem)]" />
             ) : (

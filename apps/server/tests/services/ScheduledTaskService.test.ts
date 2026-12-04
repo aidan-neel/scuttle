@@ -8,6 +8,7 @@ import type {
   Thread,
   TurnOrigin,
 } from "@scuttle/contracts";
+import { parseCronExpression } from "@scuttle/shared/cron";
 import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,7 +23,7 @@ import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
-import { computeNextCronRun, parseCronExpression } from "../../src/services/schedule/cronParser.ts";
+import { computeNextCronRun } from "../../src/services/schedule/cronParser.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
 
 const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {

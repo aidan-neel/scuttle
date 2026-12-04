@@ -4,6 +4,8 @@ import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
@@ -93,6 +95,8 @@ export function ThreadList({
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [renamingId, setRenamingId] = useState<Thread["id"] | null>(null);
+  const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
+  const [workersOpen, setWorkersOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -112,6 +116,8 @@ export function ThreadList({
     filterProjectId,
   );
   const open = sortThreads(visible, sort);
+  const workerCounts = countWorkersByParent(links, threadDelegations);
+  const workersThread = threads.find((thread) => thread.id === workersThreadId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -152,6 +158,10 @@ export function ThreadList({
     },
     remove: setDeleting,
     rename: (thread) => setRenamingId(thread.id),
+    openWorkers: (thread) => {
+      setWorkersThreadId(thread.id);
+      setWorkersOpen(true);
+    },
     finishRename: (thread, title) => {
       setRenamingId(null);
       if (title !== null) void renameThread(thread.id, title);
@@ -223,6 +233,7 @@ export function ThreadList({
                         selected={selected}
                         unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
                         renaming={thread.id === renamingId}
+                        workerCount={workerCounts.get(thread.id) ?? 0}
                         actions={rowActions}
                         onPrefetch={prefetchThreadById}
                       />
@@ -237,11 +248,22 @@ export function ThreadList({
               </ul>
             </ContextMenu.Trigger>
             {menuThread !== null && (
-              <ThreadContextMenuContent thread={menuThread} actions={rowActions} />
+              <ThreadContextMenuContent
+                thread={menuThread}
+                actions={rowActions}
+                workerCount={workerCounts.get(menuThread.id) ?? 0}
+              />
             )}
           </ContextMenu.Root>
         )}
       </Skeleton>
+      {workersThread !== undefined && (
+        <ThreadWorkersModal
+          thread={workersThread}
+          open={workersOpen}
+          onOpenChange={setWorkersOpen}
+        />
+      )}
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}

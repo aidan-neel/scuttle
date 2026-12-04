@@ -26,7 +26,7 @@ const pastePng = `const bytes = Uint8Array.from(atob(${js(PNG)}), (c) => c.charC
     data.items.add(new File([bytes], "pasted.png", { type: "image/png" }));`;
 
 const issueImagePaste: Scenario = {
-  id: 60,
+  id: 65,
   name: "Pasting an image into an existing issue's description attaches it",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

@@ -129,8 +129,8 @@ const click = async (element: HTMLElement | undefined) => {
 };
 
 const modelRow = (name: string) =>
-  buttons(document.body).find(
-    (button) => !button.hasAttribute("aria-expanded") && button.textContent?.trim() === name,
+  Array.from(document.body.querySelectorAll<HTMLElement>("[role='option']")).find(
+    (option) => option.textContent?.trim() === name,
   );
 
 describe("withAllModelSizes", () => {

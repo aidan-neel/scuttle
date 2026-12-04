@@ -55,6 +55,15 @@ export const upsertOpenTab = (
   return next.length <= MAX_TABS ? next : next.slice(next.length - MAX_TABS);
 };
 
+export const LAST_TAB_SHORTCUT_INDEX = 8;
+
+export const shortcutTabIndex = (index: number, tabCount: number): number | null => {
+  if (tabCount === 0) return null;
+  if (index === LAST_TAB_SHORTCUT_INDEX) return tabCount - 1;
+
+  return index < tabCount ? index : null;
+};
+
 export interface TabCloseResult {
   readonly tabs: ReadonlyArray<WorkspaceTab>;
   readonly nextActive: WorkspaceTab | null;

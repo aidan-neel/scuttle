@@ -2,6 +2,7 @@ import { Image as ImageIcon } from "@mynaui/icons-react";
 import type { AssistantAttachment } from "@scuttle/contracts";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils";
 import { ImageGalleryLightbox } from "./ImageGalleryLightbox.tsx";
 import {
@@ -14,7 +15,7 @@ import {
 } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
-type OpenImage = (image: GalleryImage) => void;
+type OpenImage = (image: GalleryImage, opener: HTMLElement) => void;
 
 const GalleryContext = createContext<OpenImage | null>(null);
 
@@ -44,8 +45,10 @@ export function ImageGalleryProvider({
 }) {
   const [gallery, setGallery] = useState<ReadonlyArray<GalleryImage>>([]);
   const [index, setIndex] = useState<number | null>(null);
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
 
-  const openImage: OpenImage = (image) => {
+  const openImage: OpenImage = (image, opener) => {
+    rememberOpener(opener);
     const images = collectGalleryImages(markdown, attachments);
     const position = images.findIndex((candidate) => imageKey(candidate) === imageKey(image));
     setGallery(position === -1 ? [image] : images);
@@ -61,6 +64,7 @@ export function ImageGalleryProvider({
           index={index}
           onIndexChange={setIndex}
           onClose={() => setIndex(null)}
+          returnFocus={returnFocus}
         />
       )}
     </GalleryContext.Provider>
@@ -122,9 +126,10 @@ function ImageCard({
   return (
     <button
       type="button"
+      tabIndex={0}
       data-image-card={variant}
       aria-label={`View ${image.name}`}
-      onClick={() => openImage?.(image)}
+      onClick={(event) => openImage?.(image, event.currentTarget)}
       className={cn(
         "cursor-zoom-in overflow-hidden rounded-card border border-edge/70 bg-chrome/60 text-left align-top transition-[border-color] duration-(--dur-hover) hover:border-edge-strong focus-visible:shadow-focus focus-visible:outline-none",
         tile ? "flex min-w-0 flex-col" : "block w-fit max-w-full",

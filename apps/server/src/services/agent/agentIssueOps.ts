@@ -17,7 +17,7 @@ import type {
 import { type AgentId, AgentIssueActivityId, AgentIssueId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { withUnreferencedAttachments } from "../attachmentReferences.ts";
-import { deleteUnreferencedAttachments } from "../AttachmentService.ts";
+import { pruneAttachments } from "../AttachmentService.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitService from "../GitService.ts";
 import type { FetchFn } from "../gitForge/forgeHttp.ts";
@@ -403,7 +403,7 @@ export const makeAgentIssueOps = (deps: {
     dismissLinkForIssue(db, issueId, new Date().toISOString());
     deleteIssueRow(db, agentId, issueId);
     eventBus.publishSync({ kind: "agent.issue.deleted", agentId, issueId });
-    yield* Effect.promise(() => deleteUnreferencedAttachments(db, issueAttachmentIds([existing])));
+    yield* pruneAttachments(db, issueAttachmentIds([existing]));
   });
 
   const listAttachmentFiles = Effect.fn("AgentService.listIssueAttachmentFiles")(function* (

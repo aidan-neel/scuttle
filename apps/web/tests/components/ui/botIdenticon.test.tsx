@@ -6,11 +6,17 @@ import {
   BOT_COLOR_SWATCHES,
   BOT_SHAPE_GEOMETRY,
 } from "../../../src/components/ui/botIdenticonShapes.ts";
-import { BOT_MOODS } from "../../../src/lib/botMood.ts";
+import { BOT_IDLE_BEAT_MS } from "../../../src/lib/botIdleBeats.ts";
+import { BOT_IDLE_ROUTINES, BOT_MOODS, botIdlePersonality } from "../../../src/lib/botMood.ts";
+import { PAUSED_ATTRIBUTE } from "../../../src/lib/botMotion.ts";
 
-const CSS = await Bun.file(
-  new URL("../../../src/components/ui/botIdenticon.css", import.meta.url),
-).text();
+const readCss = (name: string) =>
+  Bun.file(new URL(`../../../src/components/ui/${name}`, import.meta.url)).text();
+
+const MOOD_CSS = await readCss("botIdenticon.css");
+const IDLE_CSS = await readCss("botIdenticonIdle.css");
+const CSS = `${IDLE_CSS}\n${MOOD_CSS}`;
+const INDEX_CSS = await readCss("../../index.css");
 
 const channel = (hex: string, offset: number) => {
   const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
@@ -27,6 +33,66 @@ const contrast = (a: string, b: string) => {
 
 const gazeMarkup = (html: string) => html.slice(html.indexOf('class="bi-gaze"'));
 
+type Point = readonly [number, number];
+type Curve = readonly [start: Point, leave: Point, arrive: Point, end: Point];
+
+const FRAME_AREA = 100 * 100;
+const WIDEST_EYES: ReadonlyArray<Point> = [
+  [16.5, 6],
+  [15, 10.5],
+];
+
+const curvesOf = (path: string): ReadonlyArray<Curve> => {
+  const [startX = 0, startY = 0, ...rest] = path.match(/\d+(\.\d+)?/g)?.map(Number) ?? [];
+  const curves: Array<Curve> = [];
+  let start: Point = [startX, startY];
+
+  for (let index = 0; index < rest.length; index += 6) {
+    const [ax = 0, ay = 0, bx = 0, by = 0, x = 0, y = 0] = rest.slice(index, index + 6);
+    curves.push([start, [ax, ay], [bx, by], [x, y]]);
+    start = [x, y];
+  }
+
+  return curves;
+};
+
+const outlineOf = (path: string): ReadonlyArray<Point> =>
+  curvesOf(path).flatMap(([start, leave, arrive, end]) =>
+    Array.from({ length: 16 }, (_, step): Point => {
+      const t = (step + 1) / 16;
+      const u = 1 - t;
+      const blend = (axis: 0 | 1) =>
+        u ** 3 * start[axis] +
+        3 * u ** 2 * t * leave[axis] +
+        3 * u * t ** 2 * arrive[axis] +
+        t ** 3 * end[axis];
+
+      return [blend(0), blend(1)];
+    }),
+  );
+
+const edgesOf = (outline: ReadonlyArray<Point>) =>
+  outline.map((point, index) => [point, outline[(index + 1) % outline.length] ?? point] as const);
+
+const areaOf = (outline: ReadonlyArray<Point>) =>
+  Math.abs(edgesOf(outline).reduce((sum, [[x, y], [nx, ny]]) => sum + (x * ny - nx * y) / 2, 0));
+
+const contains = (outline: ReadonlyArray<Point>, [px, py]: Point) => {
+  const crossings = edgesOf(outline).filter(
+    ([[x, y], [nx, ny]]) => y > py !== ny > py && px < ((nx - x) * (py - y)) / (ny - y) + x,
+  );
+
+  return crossings.length % 2 === 1;
+};
+
+const turnBetween = (from: Point, corner: Point, to: Point) => {
+  const before = Math.atan2(corner[1] - from[1], corner[0] - from[0]);
+  const after = Math.atan2(to[1] - corner[1], to[0] - corner[0]);
+  const turn = Math.abs(after - before) % (Math.PI * 2);
+
+  return (Math.min(turn, Math.PI * 2 - turn) * 180) / Math.PI;
+};
+
 describe("bot identicon geometry", () => {
   test("draws a closed, finite path and keeps the eyes inside the frame for every shape", () => {
     expect(Object.keys(BOT_SHAPE_GEOMETRY).toSorted()).toEqual([...BOT_SHAPES].toSorted());
@@ -42,6 +108,53 @@ describe("bot identicon geometry", () => {
       expect(eyes[0]).toBeLessThan(75);
       expect(eyes[1]).toBeGreaterThan(25);
       expect(eyes[1]).toBeLessThan(75);
+    }
+  });
+
+  test("draws every silhouette as one closed run of cubic curves", () => {
+    for (const shape of BOT_SHAPES) {
+      expect(BOT_SHAPE_GEOMETRY[shape].path).toMatch(/^M[\d.]+ [\d.]+(C[\d. ]+)+Z$/);
+    }
+  });
+
+  test("joins every curve to the next without a kink", () => {
+    for (const shape of BOT_SHAPES) {
+      const curves = curvesOf(BOT_SHAPE_GEOMETRY[shape].path);
+      const kinks = curves.map(([, , arrive, end], index) => {
+        const [, leave] = curves[(index + 1) % curves.length] ?? [end, end];
+        return turnBetween(arrive, end, leave);
+      });
+
+      expect(Math.max(...kinks)).toBeLessThan(2);
+    }
+  });
+
+  test("gives every shape a similar optical mass inside the frame", () => {
+    for (const shape of BOT_SHAPES) {
+      const outline = outlineOf(BOT_SHAPE_GEOMETRY[shape].path);
+      const xs = outline.map(([x]) => x);
+      const ys = outline.map(([, y]) => y);
+      const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+
+      expect(areaOf(outline) / FRAME_AREA).toBeGreaterThan(0.45);
+      expect(areaOf(outline) / FRAME_AREA).toBeLessThan(0.49);
+      expect(extent).toBeGreaterThan(74);
+      expect(extent).toBeLessThan(94.5);
+    }
+  });
+
+  test("keeps the widest mood eyes inside every silhouette", () => {
+    for (const shape of BOT_SHAPES) {
+      const { path, eyes } = BOT_SHAPE_GEOMETRY[shape];
+      const outline = outlineOf(path);
+      const corners = WIDEST_EYES.flatMap(([dx, dy]): ReadonlyArray<Point> => [
+        [eyes[0] - dx, eyes[1] - dy],
+        [eyes[0] + dx, eyes[1] - dy],
+        [eyes[0] - dx, eyes[1] + dy],
+        [eyes[0] + dx, eyes[1] + dy],
+      ]);
+
+      expect(corners.every((corner) => contains(outline, corner))).toBe(true);
     }
   });
 
@@ -81,64 +194,122 @@ describe("BotIdenticon", () => {
     expect(new Set(expressions).size).toBe(BOT_MOODS.length);
   });
 
-  test("exposes a label as an image role and marks lively previews", () => {
+  test("exposes a label as an image role", () => {
     const html = renderToStaticMarkup(
-      <BotIdenticon
-        avatar={{ shape: "orb", color: "white" }}
-        size="hero"
-        lively
-        label="White orb bot"
-      />,
+      <BotIdenticon avatar={{ shape: "orb", color: "white" }} size="hero" label="White orb bot" />,
     );
 
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="White orb bot"');
-    expect(html).toContain('data-lively=""');
     expect(html).not.toContain("aria-hidden");
+  });
+
+  test("seeds the idle routine and motion phase from the bot id", () => {
+    const render = (seed: string) =>
+      renderToStaticMarkup(
+        <BotIdenticon avatar={{ shape: "orb", color: "blue" }} size="lg" seed={seed} />,
+      );
+    const { routine, phase } = botIdlePersonality("agent-7");
+    const html = render("agent-7");
+
+    expect(html).toContain(`data-idle="${routine}"`);
+    expect(html).toContain(`--bi-phase:${Math.round(-phase * 1000)}ms`);
+    expect(html).not.toContain("data-beat");
+    expect(render("agent-7")).toBe(html);
+    expect(render("agent-8")).not.toBe(html);
   });
 });
 
 describe("bot identicon motion", () => {
-  test("animates every non-idle mood and the idle hover", () => {
-    for (const mood of BOT_MOODS.filter((candidate) => candidate !== "idle")) {
-      expect(CSS).toMatch(
-        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: bi-`),
+  test("loops every busy or waiting mood with a per-bot phase", () => {
+    for (const mood of ["thinking", "working", "streaming", "waiting"]) {
+      expect(MOOD_CSS).toMatch(
+        new RegExp(
+          `\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: bi-[a-z-]+ [^;]*var\\(--bi-phase\\) infinite;`,
+        ),
       );
     }
-    expect(CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
   });
 
-  test("keeps idle rows still unless the identicon is a lively preview", () => {
-    const idleLoops = CSS.match(/\[data-mood="idle"\][^{]*\{\s*animation: [^;]*infinite/g) ?? [];
+  test("keeps happy and error bots moving with eye motion of their own", () => {
+    for (const mood of ["happy", "error"]) {
+      expect(MOOD_CSS).toMatch(
+        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:[^;]*infinite`),
+      );
+      expect(MOOD_CSS).toMatch(
+        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-gaze \\{\\s*animation:[^;]*infinite`),
+      );
+    }
+  });
 
-    expect(idleLoops).toEqual([
-      '[data-mood="idle"] .bi-gaze {\n  animation: bi-blink 5.2s ease-in-out infinite',
-    ]);
-    expect(CSS).toContain('.bot-identicon[data-lively][data-mood="idle"] .bi-gaze');
+  test("never loops an idle or sleeping bot so resting bots stop repainting", () => {
+    const sleeping = MOOD_CSS.match(/\[data-mood="sleeping"\][^{]*\{[^}]*\}/g) ?? [];
+
+    expect(IDLE_CSS).not.toContain("infinite");
+    expect(MOOD_CSS).not.toMatch(/\[data-mood="idle"\][^{]*\{[^}]*infinite/);
+    expect(sleeping.length).toBeGreaterThan(0);
+    for (const rule of sleeping) {
+      expect(rule).not.toContain("infinite");
+    }
+  });
+
+  test("plays each idle beat once for exactly as long as the scheduler holds it", () => {
+    for (const routine of BOT_IDLE_ROUTINES) {
+      for (const part of ["bi-figure", "bi-gaze"]) {
+        expect(IDLE_CSS).toMatch(
+          new RegExp(
+            `\\[data-mood="idle"\\]\\[data-beat="${routine}"\\] \\.${part} \\{\\s*animation: bi-[a-z-]+ ${BOT_IDLE_BEAT_MS[routine]}ms ease-in-out;`,
+          ),
+        );
+      }
+    }
+    expect(IDLE_CSS).toContain(
+      `[data-beat="blink"] .bi-lids {\n  animation: bi-double-blink ${BOT_IDLE_BEAT_MS.blink}ms ease-in-out;`,
+    );
+    expect(IDLE_CSS).not.toContain("data-idle");
+  });
+
+  test("pauses every bot animation while the page is hidden", () => {
+    expect(MOOD_CSS).toContain(
+      `:root[${PAUSED_ATTRIBUTE}] .bot-identicon :is(.bi-figure, .bi-gaze, .bi-lids) {\n  animation-play-state: paused;`,
+    );
+  });
+
+  test("keeps resting identicons off the compositor", () => {
+    expect(CSS).not.toContain("will-change");
+  });
+
+  test("loads the idle beats before the hover wiggle and wink so hover wins", () => {
+    expect(INDEX_CSS.indexOf("botIdenticonIdle.css")).toBeLessThan(
+      INDEX_CSS.indexOf("botIdenticon.css"),
+    );
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-gaze');
   });
 
   test("animates only transform in every keyframe", () => {
     const keyframes = CSS.match(/@keyframes [\s\S]*?\n\}/g) ?? [];
 
-    expect(keyframes.length).toBeGreaterThan(10);
+    expect(keyframes.length).toBeGreaterThan(20);
     for (const block of keyframes) {
       const properties = block.match(/^\s+([a-z-]+):/gm)?.map((line) => line.trim()) ?? [];
       expect(properties.every((property) => property === "transform:")).toBe(true);
     }
   });
 
-  test("stops ambient loops on software rendering but keeps lively previews", () => {
-    expect(CSS).toContain(
-      'html[data-render="software"] .bot-identicon:not([data-lively]) :is(.bi-figure, .bi-gaze)',
-    );
+  test("never pauses identicons for software rendering", () => {
+    expect(CSS).not.toContain("data-render");
   });
 
-  test("turns every animation off under reduced motion", () => {
-    const reduced = CSS.slice(CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
+  test("turns every animation off under reduced motion but keeps the static mood poses", () => {
+    const reduced = MOOD_CSS.slice(MOOD_CSS.indexOf("@media (prefers-reduced-motion: reduce)"));
 
-    expect(reduced).toContain(".bot-identicon,");
-    expect(reduced).toContain(".bot-identicon .bi-figure");
-    expect(reduced).toContain(".bot-identicon .bi-gaze");
+    for (const part of [".bot-identicon,", ".bi-figure", ".bi-gaze", ".bi-lids"]) {
+      expect(reduced).toContain(part);
+    }
     expect(reduced).toContain("animation: none !important;");
+    expect(reduced).not.toContain("transform");
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="waiting"] .bi-figure {\n  transform:');
+    expect(IDLE_CSS).not.toContain("prefers-reduced-motion");
   });
 });

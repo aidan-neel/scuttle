@@ -5,6 +5,7 @@ import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -15,16 +16,20 @@ import { ISSUE_IMAGE_PASTE_SCENARIOS } from "./scenariosIssueImagePaste.ts";
 import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
+import { MARKDOWN_SCENARIOS } from "./scenariosMarkdown.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
+import { NARROW_SIDEBAR_SCENARIOS } from "./scenariosNarrowSidebar.ts";
 import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
 import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
+import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
+import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
 import { VIEW_BOT_SCENARIOS } from "./scenariosViewBot.ts";
@@ -67,6 +72,11 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...TURN_FILL_SCENARIOS,
   ...BOT_IDENTICON_SCENARIOS,
   ...RENAME_SCENARIOS,
+  ...THREAD_WORKER_SCENARIOS,
+  ...COMPOSER_UNIFIED_SCENARIOS,
+  ...MARKDOWN_SCENARIOS,
+  ...SKILLS_TOAST_SCENARIOS,
+  ...NARROW_SIDEBAR_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

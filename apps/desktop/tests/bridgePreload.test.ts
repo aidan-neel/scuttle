@@ -169,3 +169,60 @@ describe("desktop bridge preload", () => {
     unsubscribe?.();
   });
 });
+
+describe("desktop bridge saveFile", () => {
+  const OPTIONS = { platform: "darwin", appVersion: "0.1.0-dev", serverUrl: "" } as const;
+
+  const loadBridge = () => {
+    const { win, sentMessages } = evalPreload(OPTIONS);
+    const bridge = win.scuttleDesktop;
+    const emit = win.__scuttleDesktopEmit;
+    if (!bridge?.saveFile || !emit) throw new Error("Expected the bridge to expose saveFile");
+
+    return { saveFile: bridge.saveFile, emit, sentMessages };
+  };
+
+  it("posts a file.save request and resolves with the saved file", async () => {
+    const { saveFile, emit, sentMessages } = loadBridge();
+    const pending = saveFile({ fileName: "shot.png", base64: "iVBORw==" });
+
+    expect(sentMessages).toEqual([
+      { kind: "file.save", requestId: "save-1", fileName: "shot.png", base64: "iVBORw==" },
+    ]);
+
+    emit({
+      kind: "file-save-reply",
+      requestId: "save-1",
+      saved: { path: "/Users/me/Downloads/shot.png", fileName: "shot.png" },
+    });
+
+    expect(await pending).toEqual({ path: "/Users/me/Downloads/shot.png", fileName: "shot.png" });
+  });
+
+  it("rejects with the host's error message", async () => {
+    const { saveFile, emit } = loadBridge();
+    const pending = saveFile({ fileName: "shot.png", base64: "" });
+
+    emit({ kind: "file-save-reply", requestId: "save-1", error: "Disk full." });
+
+    await expect(pending).rejects.toThrow("Disk full.");
+  });
+
+  it("rejects when the host replies without a saved file", async () => {
+    const { saveFile, emit } = loadBridge();
+    const pending = saveFile({ fileName: "shot.png", base64: "" });
+
+    emit({ kind: "file-save-reply", requestId: "save-1" });
+
+    await expect(pending).rejects.toThrow("could not save the file");
+  });
+
+  it("rejects instead of resolving when there is no host to post to", async () => {
+    const win: FakePreloadWindow = {};
+    new Function("window", buildDesktopBridgePreload(OPTIONS))(win);
+
+    await expect(win.scuttleDesktop?.saveFile?.({ fileName: "a.png", base64: "" })).rejects.toThrow(
+      "bridge is not available",
+    );
+  });
+});

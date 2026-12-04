@@ -1,5 +1,4 @@
 import {
-  Chat as ChatIcon,
   Check as CheckIcon,
   CheckCircle as CheckCircleIcon,
   DangerTriangle as DangerTriangleIcon,
@@ -20,7 +19,17 @@ import { threadRowSurface } from "./sidebarRow.ts";
 import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
 import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
 
-const CUE_ICON_SIZE = "size-[1.0625rem]";
+const CUE_ICON_SIZE = "size-3.5";
+
+function CueSlot({ cue }: { readonly cue: ThreadRowCue | null }) {
+  if (cue === null) return null;
+
+  return (
+    <span className="grid size-4 shrink-0 place-items-center">
+      <CueIcon cue={cue} />
+    </span>
+  );
+}
 
 function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
   switch (cue) {
@@ -42,8 +51,6 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
       return (
         <Icon icon={CheckCircleIcon} label="Finished" className={`${CUE_ICON_SIZE} text-success`} />
       );
-    case "idle":
-      return <Icon icon={ChatIcon} className={`${CUE_ICON_SIZE} text-fg-muted`} />;
   }
 }
 
@@ -68,6 +75,7 @@ interface ThreadRowProps {
   readonly selected: boolean;
   readonly unread: boolean;
   readonly renaming: boolean;
+  readonly workerCount: number;
   readonly actions: ThreadRowActions;
   readonly onPrefetch?: (threadId: Thread["id"]) => void;
 }
@@ -77,23 +85,24 @@ export const ThreadRow = memo(function ThreadRow({
   selected,
   unread,
   renaming,
+  workerCount,
   actions,
   onPrefetch,
 }: ThreadRowProps) {
   const tone = threadTitleTone(thread.status, { unread, selected });
-  const cue = <CueIcon cue={threadRowCue(thread.status, unread)} />;
+  const cue = <CueSlot cue={threadRowCue(thread.status, unread)} />;
 
   if (renaming) {
     return (
       <div
         className={`relative flex h-9 items-center gap-2 rounded-row px-2 ${threadRowSurface(selected)}`}
       >
-        <span className="grid size-5 shrink-0 place-items-center">{cue}</span>
         <ThreadTitleInput
           title={thread.title}
           onDone={(title) => actions.finishRename(thread, title)}
           className="-ml-1.5 h-7 flex-1 text-body"
         />
+        {cue}
       </div>
     );
   }
@@ -114,11 +123,11 @@ export const ThreadRow = memo(function ThreadRow({
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ${FADE_TITLE_WHEN_ENGAGED}`}
       >
-        <span className="grid size-5 shrink-0 place-items-center">{cue}</span>
         <span className={`min-w-0 flex-1 truncate text-body ${TITLE_TONE[tone]}`}>
           {thread.title}
         </span>
         <span className={`flex shrink-0 items-center gap-1.5 ${HIDE_WHEN_ENGAGED}`}>
+          {cue}
           {unread && (
             <span role="img" aria-label="Unread" className="size-1.5 rounded-full bg-input" />
           )}
@@ -139,7 +148,7 @@ export const ThreadRow = memo(function ThreadRow({
         >
           <Icon icon={CheckIcon} />
         </Button>
-        <ThreadRowMenu thread={thread} actions={actions} />
+        <ThreadRowMenu thread={thread} actions={actions} workerCount={workerCount} />
       </span>
     </div>
   );

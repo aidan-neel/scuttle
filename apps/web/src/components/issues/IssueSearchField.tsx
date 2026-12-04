@@ -1,0 +1,42 @@
+import { Search as SearchIcon, X as XIcon } from "@mynaui/icons-react";
+import { Icon } from "@/components/ui/Icon.tsx";
+
+export function IssueSearchField({
+  value,
+  onChange,
+  onClose,
+}: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly onClose: () => void;
+}) {
+  return (
+    <div className="desktop-no-drag flex h-7 items-center gap-1.5 rounded-control border border-edge-strong bg-panel px-2">
+      <Icon icon={SearchIcon} className="size-[0.9375rem] text-fg-muted" />
+      <input
+        type="text"
+        autoFocus
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onClose();
+        }}
+        placeholder="Search issues…"
+        aria-label="Search issues"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        className="w-44 bg-transparent text-label text-fg outline-none placeholder:text-fg-faint"
+      />
+      <button
+        type="button"
+        aria-label="Clear search"
+        onClick={onClose}
+        className="text-fg-muted hover:text-fg"
+      >
+        <Icon icon={XIcon} className="size-[0.8125rem]" />
+      </button>
+    </div>
+  );
+}
