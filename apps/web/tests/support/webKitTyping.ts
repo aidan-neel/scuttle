@@ -57,16 +57,21 @@ export function webKitKeys(
   });
 }
 
-export const readDraft = (editor: LexicalEditor) =>
-  editor.getEditorState().read(() => $getRoot().getTextContent());
+// Lexical binds queueMicrotask when it loads. When another test file loaded it under a happy-dom
+// window that has since closed, its queued commits never run, so the editor is read through
+// editor.read, which commits them first, as a browser would have by the next event.
+const commitPending = (editor: LexicalEditor) => editor.read(() => {});
 
-const caretIn = (state: EditorState) =>
-  state.read(() => {
-    const selection = $getSelection();
-    return $isRangeSelection(selection) && selection.isCollapsed() ? selection.focus.offset : null;
-  });
+export const readDraft = (editor: LexicalEditor) => editor.read(() => $getRoot().getTextContent());
 
-export const readCaret = (editor: LexicalEditor) => caretIn(editor.getEditorState());
+function $readCaret() {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) && selection.isCollapsed() ? selection.focus.offset : null;
+}
+
+const caretIn = (state: EditorState) => state.read($readCaret);
+
+export const readCaret = (editor: LexicalEditor) => editor.read($readCaret);
 
 export function $selectText(start: number, end = start) {
   const node = $getRoot().getFirstDescendant();
@@ -96,8 +101,8 @@ function beforeInputEvent(inputType: string, data: string, range?: Range) {
   });
 }
 
-// Lexical only reads and writes the DOM selection when it loaded after a DOM existed, and tests
-// share a Lexical that loaded first. This does that part the way a browser build would: plain
+// Lexical skips the DOM selection when it loaded before any DOM existed, which depends on the
+// test file that loaded it first. This does that part the way a browser build would: plain
 // typing goes to the DOM natively, and Lexical's caret is written back to the DOM.
 export function syncLexicalWithDOM(editor: LexicalEditor, editable: HTMLElement) {
   return mergeRegister(
@@ -173,6 +178,7 @@ function substitute(
 
 export function typeLikeWebKit(editor: LexicalEditor, editable: HTMLElement, step: WebKitKey) {
   const { key, substitutions, beforeInput } = step;
+  commitPending(editor);
   dispatchInEditor(editor, KEY_DOWN_COMMAND, new KeyboardEvent("keydown", { key }));
 
   const typing = beforeInputEvent("insertText", key);
