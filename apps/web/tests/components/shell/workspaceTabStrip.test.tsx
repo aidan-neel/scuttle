@@ -29,13 +29,19 @@ afterAll(async () => {
 
 const TAB_COUNT = 15;
 
-function Strip({ onNewThread }: { readonly onNewThread: () => void }) {
+function Strip({
+  onNewThread,
+  active = null,
+}: {
+  readonly onNewThread: () => void;
+  readonly active?: number | null;
+}) {
   const [list, setList] = useState<HTMLDivElement | null>(null);
-  useTabListScroll(list, null);
+  useTabListScroll(list, active === null ? null : `tab-${active}`);
   return (
     <WorkspaceTabStrip listRef={setList} slotRef={null} onNewThread={onNewThread}>
       {Array.from({ length: TAB_COUNT }, (_, index) => (
-        <button key={index} type="button" role="tab" aria-selected={false}>
+        <button key={index} type="button" role="tab" aria-selected={index === active}>
           Tab {index}
         </button>
       ))}
@@ -69,6 +75,57 @@ const scrollTo = async (list: HTMLElement, scrollLeft: number) => {
     start: list.hasAttribute("data-overflow-start"),
     end: list.hasAttribute("data-overflow-end"),
   };
+};
+
+const TAB_PX = 120;
+const BAR_PX = 600;
+const ACTIONS_PX = 28;
+const LAST_TAB = TAB_COUNT - 1;
+const SCROLL_END = TAB_COUNT * TAB_PX - BAR_PX;
+
+const layOutTabs = (list: HTMLElement) => {
+  const bar = { width: BAR_PX };
+  let scrollLeft = 0;
+  Object.defineProperty(list, "clientWidth", { configurable: true, get: () => bar.width });
+  Object.defineProperty(list, "scrollWidth", { configurable: true, value: TAB_COUNT * TAB_PX });
+  Object.defineProperty(list, "scrollLeft", {
+    configurable: true,
+    get: () => scrollLeft,
+    set: (value: number) => {
+      scrollLeft = Math.min(Math.max(value, 0), TAB_COUNT * TAB_PX - bar.width);
+    },
+  });
+  for (const [index, tab] of [...list.querySelectorAll('[role="tab"]')].entries()) {
+    Object.defineProperty(tab, "offsetLeft", { configurable: true, value: index * TAB_PX });
+    Object.defineProperty(tab, "offsetWidth", { configurable: true, value: TAB_PX });
+  }
+  return bar;
+};
+
+const activate = async (index: number) => {
+  await act(async () => root?.render(<Strip onNewThread={() => undefined} active={index} />));
+};
+
+const headerActionsButton = () => {
+  const button = document.createElement("button");
+  button.setAttribute("aria-label", "Bot actions");
+  return button;
+};
+
+const remountHeaderActions = async (
+  header: HTMLElement,
+  list: HTMLElement,
+  bar: { width: number },
+) => {
+  const slot = header.lastElementChild;
+  if (slot === null) throw new Error("The tab strip did not render its header actions slot.");
+  await act(async () => {
+    slot.replaceChildren();
+    bar.width = BAR_PX + ACTIONS_PX;
+    list.scrollLeft = Math.min(list.scrollLeft, list.scrollWidth - list.clientWidth);
+    bar.width = BAR_PX;
+    slot.append(headerActionsButton());
+  });
 };
 
 describe("WorkspaceTabStrip", () => {
@@ -111,5 +168,30 @@ describe("WorkspaceTabStrip", () => {
     expect(await scrollTo(list, 0)).toEqual({ start: false, end: true });
     expect(await scrollTo(list, 600)).toEqual({ start: true, end: true });
     expect(await scrollTo(list, 1200)).toEqual({ start: true, end: false });
+  });
+
+  test("keeps the active last tab clear of New thread when header actions remount within a frame", async () => {
+    const { header, list } = await renderStrip();
+    header.lastElementChild?.append(headerActionsButton());
+    const bar = layOutTabs(list);
+    await activate(LAST_TAB);
+    expect(list.scrollLeft).toBe(SCROLL_END);
+
+    await remountHeaderActions(header, list, bar);
+
+    expect(list.scrollLeft).toBe(SCROLL_END);
+    expect(list.hasAttribute("data-overflow-end")).toBe(false);
+  });
+
+  test("leaves the bar where the user scrolled it when header actions remount", async () => {
+    const { header, list } = await renderStrip();
+    const bar = layOutTabs(list);
+    await activate(LAST_TAB);
+    list.scrollLeft = 0;
+    await act(async () => list.dispatchEvent(new Event("scroll")));
+
+    await remountHeaderActions(header, list, bar);
+
+    expect(list.scrollLeft).toBe(0);
   });
 });
