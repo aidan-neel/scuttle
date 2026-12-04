@@ -49,6 +49,7 @@ const revealTabScrollLeft = (list: HTMLElement, tab: HTMLElement) =>
 
 export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
   const revealedRef = useRef<Element | null>(null);
+  const revealedWidthRef = useRef(0);
   const shownRef = useRef(false);
 
   const settle = () => {
@@ -59,14 +60,18 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     markEdges(list);
   };
 
-  // Only a new active tab, a narrower bar, or a header clamp scrolls; closing a tab never does.
+  // Only a new active tab, a narrower bar, a header clamp, or a resize of the active tab while it
+  // was in view scrolls; closing a tab never does.
   const reveal = () => {
     if (list === null) return;
     const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-    if (active !== null && active !== revealedRef.current) {
+    const width = active?.offsetWidth ?? 0;
+    const resized = shownRef.current && width !== revealedWidthRef.current;
+    if (active !== null && (active !== revealedRef.current || resized)) {
       list.scrollLeft = revealTabScrollLeft(list, active);
     }
     revealedRef.current = active;
+    revealedWidthRef.current = width;
     settle();
   };
 
@@ -86,12 +91,20 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
       event.preventDefault();
       list.scrollLeft += delta;
     };
+    let tracked: Element | null = null;
+    const follow = () => {
+      reveal();
+      if (revealedRef.current === tracked) return;
+      if (tracked !== null) resize.unobserve(tracked);
+      tracked = revealedRef.current;
+      if (tracked !== null) resize.observe(tracked);
+    };
     // Header actions that remount within one frame widen the bar long enough for the browser to
     // clamp scrollLeft, but ResizeObserver never reports the round trip, so mutations restore it.
     const mutation = new MutationObserver((records) => {
       const headerChanged = records.some((record) => !list.contains(record.target));
       if (headerChanged && shownRef.current) revealedRef.current = null;
-      reveal();
+      follow();
     });
     mutation.observe(list.parentElement ?? list, {
       childList: true,
@@ -102,17 +115,14 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     });
     let width = list.clientWidth;
     const resize = new ResizeObserver(() => {
-      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) {
-        revealedRef.current = null;
-        reveal();
-      }
+      if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) revealedRef.current = null;
       width = list.clientWidth;
-      settle();
+      follow();
     });
     resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
     list.addEventListener("scroll", settle, { passive: true });
-    reveal();
+    follow();
     return () => {
       mutation.disconnect();
       resize.disconnect();
