@@ -27,6 +27,12 @@ import { isEditableElement, resolveGlobalShortcut } from "@/lib/globalShortcuts.
 import { spring } from "@/lib/motion";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
+import {
+  NARROW_VIEWPORT_QUERY,
+  OTHER_OPEN_DIALOG,
+  toggleSidebarVisibility,
+  useMediaQuery,
+} from "@/lib/sidebarDrawer.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
 import {
   clampSidebarWidth,
@@ -40,11 +46,13 @@ import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
+import { SearchDialog } from "./SearchDialog.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { desktopChromeVars } from "./desktopChromeVars.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
+import { NarrowSidebarButton, SidebarDrawer } from "./SidebarDrawer.tsx";
 import {
   DesktopDragStrip,
   handleDesktopDragDoubleClick,
@@ -90,6 +98,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const settingsSection = parseSectionId(settingsPathSegment) ?? DEFAULT_SECTION;
 
   const [open, setOpen] = useState(true);
+  const isNarrow = useMediaQuery(NARROW_VIEWPORT_QUERY);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  if (!isNarrow && drawerOpen) setDrawerOpen(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null);
   const { insets } = desktopChrome.windowState;
   const chromeStyle = {
     ...desktopChromeVars(desktopChrome),
@@ -105,6 +118,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const frameWidth = useTransform(() =>
     sidebarFrameWidth(contentWidth.get(), collapseProgress.get()),
   );
+  const drawerWidth = useMotionValue<number>(SIDEBAR.initial);
+  const drawerProgress = useMotionValue(0);
   const reduceMotion = useReducedMotion() === true;
 
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
@@ -129,7 +144,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     writeSidebarWidth(SIDEBAR.initial);
   };
 
-  const searchToggleRef = useRef<(() => void) | null>(null);
+  const toggleSidebar = (otherDialogOpen: boolean) => {
+    const next = toggleSidebarVisibility(
+      { railOpen: open, drawerOpen },
+      { isNarrow, otherDialogOpen },
+    );
+    setDrawerOpen(next.drawerOpen);
+    if (next.railOpen !== open) toggle(next.railOpen);
+  };
+
+  const openSearch = () => {
+    setDrawerOpen(false);
+    setSearchOpen(true);
+  };
+
   const tabActionsRef = useRef<WorkspaceTabActions | null>(null);
   const leaveSettingsRef = useRef<(() => void) | null>(null);
 
@@ -139,8 +167,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     );
   };
 
+  const sidebarProps = {
+    connection,
+    isSettings,
+    settingsSection,
+    onNewThread: newThread,
+    onSearch: openSearch,
+  };
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      const otherDialogOpen = document.querySelector(OTHER_OPEN_DIALOG) !== null;
       const action = resolveGlobalShortcut(event, {
         isMac: IS_MAC,
         isDesktop: desktopChrome.isDesktop,
@@ -158,10 +195,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       event.preventDefault();
       switch (action.kind) {
         case "toggle-search":
-          searchToggleRef.current?.();
+          if (!otherDialogOpen) setDrawerOpen(false);
+          setSearchOpen((prev) => !prev);
           break;
         case "toggle-sidebar":
-          toggle(!open);
+          toggleSidebar(otherDialogOpen);
           break;
         case "new-thread":
           newThread();
@@ -201,7 +239,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   progress={collapseProgress}
                   onExpand={() => toggle(true)}
                 >
-                  <div style={chromeStyle} className="relative flex h-dvh bg-chrome text-fg">
+                  <div
+                    ref={setShellElement}
+                    style={chromeStyle}
+                    className="relative flex h-dvh bg-chrome text-fg"
+                  >
                     {desktopChrome.isDesktop && (
                       <div
                         aria-hidden
@@ -209,30 +251,44 @@ export function AppShell({ children }: { children: ReactNode }) {
                         className="desktop-drag absolute inset-x-0 top-0 z-20 hidden h-2 md:block"
                       />
                     )}
-                    <motion.aside
-                      style={{ width: frameWidth }}
-                      className="relative z-10 hidden shrink-0 overflow-x-clip md:block"
-                    >
-                      <Sidebar
-                        connection={connection}
-                        open={open}
-                        contentWidth={contentWidth}
-                        collapseProgress={collapseProgress}
-                        isSettings={isSettings}
-                        settingsSection={settingsSection}
-                        onCollapse={() => toggle(false)}
-                        onNewThread={newThread}
-                        searchToggleRef={searchToggleRef}
-                      />
-                      {open && (
-                        <ResizeHandle
-                          width={width}
-                          onResize={resize}
-                          onResizeEnd={() => writeSidebarWidth(contentWidth.get())}
-                          onReset={resetWidth}
+                    {isNarrow ? (
+                      shellElement !== null && (
+                        <SidebarDrawer
+                          open={drawerOpen}
+                          onOpenChange={setDrawerOpen}
+                          container={shellElement}
+                        >
+                          <Sidebar
+                            {...sidebarProps}
+                            open
+                            contentWidth={drawerWidth}
+                            collapseProgress={drawerProgress}
+                            onCollapse={() => setDrawerOpen(false)}
+                          />
+                        </SidebarDrawer>
+                      )
+                    ) : (
+                      <motion.aside
+                        style={{ width: frameWidth }}
+                        className="relative z-10 hidden shrink-0 overflow-x-clip md:block"
+                      >
+                        <Sidebar
+                          {...sidebarProps}
+                          open={open}
+                          contentWidth={contentWidth}
+                          collapseProgress={collapseProgress}
+                          onCollapse={() => toggle(false)}
                         />
-                      )}
-                    </motion.aside>
+                        {open && (
+                          <ResizeHandle
+                            width={width}
+                            onResize={resize}
+                            onResizeEnd={() => writeSidebarWidth(contentWidth.get())}
+                            onReset={resetWidth}
+                          />
+                        )}
+                      </motion.aside>
+                    )}
                     <main className="relative flex min-w-0 flex-1 flex-col md:p-2 md:pl-0">
                       {desktopChrome.showWindowControls && (
                         <WindowControls maximized={desktopChrome.windowState.maximized} />
@@ -242,6 +298,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                           onDoubleClick={handleDesktopDragDoubleClick}
                           className="desktop-drag relative z-10 flex h-11 shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
                         >
+                          <NarrowSidebarButton
+                            open={drawerOpen}
+                            onToggle={() => setDrawerOpen(!drawerOpen)}
+                          />
                           <Link
                             {...NEW_THREAD_LOCATION}
                             className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
@@ -266,6 +326,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </div>
                     </main>
                   </div>
+                  <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
                 </SidebarChromeProvider>
               </WorkspaceHeaderProvider>
               <VoiceQuickSetupDialog />
