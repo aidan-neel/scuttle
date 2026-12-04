@@ -16,7 +16,7 @@ import { activeQueuedTurns } from "@/lib/threadDetailReducer.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import type { ComposerHandle, ComposerSubmitPayload } from "./Composer.tsx";
-import type { ComposerSubmitOutcome } from "./ComposerBottomBar.tsx";
+import { COMPOSER_SHELF, type ComposerSubmitOutcome } from "./ComposerBottomBar.tsx";
 
 interface QueuedTurnsTrayProps {
   readonly items: ReadonlyArray<QueuedTurn>;
@@ -84,7 +84,7 @@ function QueuedTurnRow({
     <div
       data-editing={editing ? "" : undefined}
       className={cn(
-        "group flex items-start gap-2 rounded-row py-1 pr-1 pl-2 transition-[background-color,opacity]",
+        "group flex items-start rounded-chip py-1 pr-1 pl-[0.4375rem] transition-[background-color,opacity]",
         EASE,
         editing ? "bg-input/10" : "hover:bg-(--wash) focus-within:bg-(--wash)",
         busy && "opacity-60",
@@ -92,13 +92,13 @@ function QueuedTurnRow({
     >
       <span
         className={cn(
-          "flex h-6 min-w-3.5 shrink-0 items-center font-mono text-[0.6875rem] tabular-nums",
+          "flex h-6 w-[1.125rem] shrink-0 items-center font-mono text-[0.6875rem] tabular-nums",
           editing ? "text-input" : "text-fg-muted",
         )}
       >
         {index + 1}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+      <div className="mr-2 flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
         {snippet.length > 0 && (
           <p
             className={cn(
@@ -188,10 +188,13 @@ export function QueuedTurnsTray({
           key="queued-tray"
           aria-label="Queued messages"
           {...queuedTrayMotion(still)}
-          className="mx-3 -mb-px origin-bottom overflow-hidden rounded-t-card bg-panel shadow-raised"
+          className={cn(
+            "-mb-px origin-bottom overflow-hidden rounded-t-[0.625rem]",
+            COMPOSER_SHELF,
+          )}
         >
           <div className="@container/tray px-1 pb-1">
-            <header className="flex h-8 items-center justify-between gap-2 px-2">
+            <header className="flex h-[2.125rem] items-center justify-between gap-2 pr-2 pl-[0.4375rem]">
               <h3 className="flex items-baseline gap-1.5 text-meta font-medium text-fg-secondary">
                 Queued
                 <span className="font-mono text-[0.6875rem] font-normal text-fg-muted tabular-nums">

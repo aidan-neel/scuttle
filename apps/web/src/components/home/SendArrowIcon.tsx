@@ -1,21 +1,17 @@
-const COLUMN = 12;
-const STEP = 4.5;
-const DOT_RADIUS = 1.55;
-
-const SHAFT = [-2, -1, 0, 1, 2].map((row) => [COLUMN, COLUMN + row * STEP] as const);
-const HEAD = [
-  [COLUMN - STEP, COLUMN - STEP],
-  [COLUMN + STEP, COLUMN - STEP],
-  [COLUMN - 2 * STEP, COLUMN],
-  [COLUMN + 2 * STEP, COLUMN],
-] as const;
-
 export function SendArrowIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden data-send-arrow="">
-      {[...SHAFT, ...HEAD].map(([cx, cy]) => (
-        <circle key={`${cx}:${cy}`} cx={cx} cy={cy} r={DOT_RADIUS} />
-      ))}
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      data-send-arrow=""
+      className="size-[1.125rem]"
+    >
+      <path d="M9 13.5v-9M5.5 8 9 4.5 12.5 8" />
     </svg>
   );
 }

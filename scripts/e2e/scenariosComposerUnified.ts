@@ -1,0 +1,391 @@
+import type { Page } from "./cdpDriver.ts";
+import {
+  createThread,
+  threadStatus,
+  waitForIdle,
+  waitForRunning,
+  waitForThread,
+} from "./fixtures.ts";
+import { asRecord } from "./json.ts";
+import { STOP } from "./panelLayoutKit.ts";
+import {
+  COMPOSER,
+  composerText,
+  js,
+  mcpDirective,
+  openThread,
+  type Scenario,
+  type ScenarioContext,
+  typeInComposer,
+  within,
+} from "./scenarioKit.ts";
+import { MIC, PICKER } from "./voiceKit.ts";
+import { stubVoice } from "./voiceStubs.ts";
+
+const PREFERENCES = "scuttle.preferences.v1";
+const FORM = `form:has(${COMPOSER})`;
+const SEND = '[aria-label="Send message"]';
+const TRAY = '[aria-label="Queued messages"]';
+const DRAWER = "[data-composer-tray]";
+const QUESTION = '[aria-label="Question from the agent"]';
+const RECEIPT = '[aria-label="Answered question"]';
+const COMPOSER_HEIGHT_PX = 109;
+const SHELF_INSET_PX = 16;
+/** The shortest thread a stacked panel leaves, from STACKED_HALF_REM in panelLayout.ts. */
+const STACKED_THREAD_PX = 480;
+const OPTION_ROW_PX = 56;
+
+const QUESTIONS_PROMPT = `Retry policy ${mcpDirective("scuttle_ask_user", {
+  questions: [
+    {
+      header: "Scope",
+      question: "Which sync should the retry policy cover?",
+      options: [
+        { label: "Thread sync only", description: "Leaves issue sync on today's policy." },
+        { label: "Everything", description: "One policy for threads, issues and settings." },
+      ],
+    },
+    {
+      header: "Retry cap",
+      question: "How long should a failed sync keep retrying before it gives up?",
+      options: [
+        { label: "30 seconds", description: "Matches today's cap. Fails fast." },
+        { label: "2 minutes", description: "Rides out a server restart." },
+        { label: "Until reconnect", description: "Never gives up." },
+      ],
+    },
+    {
+      header: "Surfaces",
+      question: "Where should a paused sync show up?",
+      multiSelect: true,
+      options: [
+        { label: "Sidebar status dot", description: "Amber while retrying." },
+        { label: "Thread header", description: "A one-line banner with Retry now." },
+        { label: "Desktop tray", description: "A badge on the tray icon." },
+        { label: "Toast", description: "Once, on the first failure." },
+      ],
+    },
+  ],
+})}`;
+
+const useTheme = async (page: Page, theme: string) => {
+  await page.eval(
+    `localStorage.setItem(${js(PREFERENCES)}, JSON.stringify({ theme: ${js(theme)} }))`,
+  );
+};
+
+const leftOf = async (page: Page, selector: string) => (await page.rect(selector))?.x ?? Number.NaN;
+
+const checkComposerBox = async (ctx: ScenarioContext, where: string) => {
+  const { page, check } = ctx;
+  const form = await page.rect(FORM);
+  check(
+    `${where}: the composer is ${COMPOSER_HEIGHT_PX}px tall with the draft above the action row`,
+    form !== null && within(form.height, COMPOSER_HEIGHT_PX, 1),
+    form,
+  );
+  const [input, send] = await Promise.all([page.rect(COMPOSER), page.rect(SEND)]);
+  check(
+    `${where}: Send sits on its own row under the draft`,
+    input !== null && send !== null && send.y >= input.y + input.height - 1,
+    { input, send },
+  );
+  check(
+    `${where}: Send is a 30px tile`,
+    send !== null && within(send.width, 30, 0.5) && within(send.height, 30, 0.5),
+    send,
+  );
+  check(`${where}: the dictation button is there`, await page.exists(MIC));
+  check(`${where}: no microphone chevron beside it`, !(await page.exists(`${FORM} ${PICKER}`)));
+  const edge = await page.style(FORM, ["border-top-width", "padding-top", "box-shadow"]);
+  check(
+    `${where}: one 1px border and no bezel`,
+    edge["border-top-width"] === "1px" &&
+      edge["padding-top"] === "0px" &&
+      edge["box-shadow"] === "none",
+    edge,
+  );
+  return form;
+};
+
+const checkShelves = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  const [form, tray, drawer] = await Promise.all([
+    page.rect(FORM),
+    page.rect(TRAY),
+    page.rect(DRAWER),
+  ]);
+  if (form === null || tray === null || drawer === null) {
+    check("The tray and the drawer are both on screen", false, { form, tray, drawer });
+    return;
+  }
+  for (const [name, shelf] of [
+    ["tray", tray],
+    ["drawer", drawer],
+  ] as const) {
+    check(
+      `The ${name} is inset ${SHELF_INSET_PX}px on both sides`,
+      within(shelf.x - form.x, SHELF_INSET_PX, 0.5) &&
+        within(form.x + form.width - (shelf.x + shelf.width), SHELF_INSET_PX, 0.5),
+      { form, shelf },
+    );
+  }
+  const lanes = {
+    queueNumber: await leftOf(page, `${TRAY} li span`),
+    queueText: await leftOf(page, `${TRAY} li p`),
+    queueHeading: await leftOf(page, `${TRAY} h3`),
+    drawerIcon: await leftOf(page, `${DRAWER} svg`),
+    drawerLabel: await leftOf(page, `${DRAWER} button span, ${DRAWER} span span`),
+  };
+  check(
+    "Queue numbers, the Queued heading and the drawer's first icon share a lane",
+    within(lanes.queueNumber, lanes.drawerIcon, 1) &&
+      within(lanes.queueHeading, lanes.drawerIcon, 1),
+    lanes,
+  );
+  check(
+    "Queue text and the drawer's first label share a lane",
+    within(lanes.queueText, lanes.drawerLabel, 1),
+    lanes,
+  );
+};
+
+const steering = async (ctx: ScenarioContext) => {
+  const { h, fx, page, check } = ctx;
+  const id = await createThread(h, fx, "Refactor the composer tray [slow:40]");
+  await waitForRunning(h, id);
+  await openThread(ctx, id);
+  for (const prompt of ["Then check the hover state", "After that, compare the sidebar"]) {
+    await typeInComposer(page, prompt);
+    await page.press("Enter", ["Alt"]);
+    await page.waitFor(`document.querySelector(${js(TRAY)})?.innerText.includes(${js(prompt)})`);
+  }
+  check("With no draft, Stop and an empty Send both show", await page.exists(`${FORM} ${STOP}`));
+  check(
+    "The empty Send is disabled",
+    (await page.eval(`document.querySelector(${js(SEND)}).disabled`)) === true,
+  );
+  await typeInComposer(page, "Skip the wash tokens");
+  const [stop, send] = await Promise.all([page.rect(`${FORM} ${STOP}`), page.rect(SEND)]);
+  check(
+    "With a draft, Stop sits left of a ready Send",
+    stop !== null &&
+      send !== null &&
+      stop.x + stop.width <= send.x &&
+      (await page.eval(`document.querySelector(${js(SEND)}).dataset.sendState`)) === "ready",
+    { stop, send },
+  );
+  await checkShelves(ctx);
+  await ctx.shot("steer");
+};
+
+const answerQuestions = async (ctx: ScenarioContext, id: string) => {
+  const { h, page, check } = ctx;
+  await page.waitForSelector(QUESTION, 15_000);
+  await Bun.sleep(300);
+  check(
+    "The question takes over the composer and hides the draft editor",
+    (await page.eval(
+      `(() => { const q = document.querySelector(${js(QUESTION)}); const body = document.querySelector("[data-composer-body]"); return q.closest("form") === body.closest("form") && body.hidden && body.inert; })()`,
+    )) === true,
+  );
+  check("The drawer stays under the question", await page.exists(DRAWER));
+  check(
+    "It opens on question 1 of 3 with the key hint",
+    (await page.text(QUESTION))?.includes("Question 1 of 3") === true &&
+      (await page.text(`${QUESTION} footer`))?.includes("1–2 to pick · Enter for next") === true,
+    await page.text(`${QUESTION} footer`),
+  );
+  await page.press("1");
+  await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("2 of 3")`);
+  check("A number key picks and moves on", true);
+  await page.press("2");
+  await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("3 of 3")`);
+  await page.press("ArrowLeft");
+  await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("2 of 3")`);
+  check(
+    "ArrowLeft goes back and the pick is still checked",
+    (await page.text(`${QUESTION} [role="radio"][aria-checked="true"]`))?.includes("2 minutes") ===
+      true,
+  );
+  await ctx.shot("question");
+
+  const next = await page.pick(`${QUESTION} button`, { text: "Next" });
+  if (next !== null) await page.click(next);
+  await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("Pick any")`);
+  await page.press("1");
+  await page.press("2");
+  check(
+    "Number keys toggle checkboxes on a multi-select question",
+    (await page.count(`${QUESTION} [role="checkbox"][aria-checked="true"]`)) === 2,
+  );
+  await page.click(`${QUESTION} input[aria-label="Custom answer"]`);
+  await page.type("only after the third failed attempt");
+  check(
+    "The hint counts the picks and the typed answer",
+    (await page.text(QUESTION))?.includes("2 picked + your own · Enter sends") === true,
+    await page.text(`${QUESTION} footer`),
+  );
+  await ctx.shot("question-last");
+  await page.press("Enter");
+  await page.waitForGone(QUESTION, 10_000);
+  await page.waitForSelector(RECEIPT, 10_000);
+  const receipt = (await page.text(RECEIPT)) ?? "";
+  check(
+    "The answers land as a reply receipt with each header and answer",
+    ["Scope", "Thread sync only", "Retry cap", "2 minutes", "Surfaces", "Thread header"].every(
+      (text) => receipt.includes(text),
+    ) && receipt.includes("only after the third failed attempt"),
+    receipt,
+  );
+  await waitForIdle(h, id);
+  await page.waitFor(`document.querySelector("[data-composer-body]").hidden === false`);
+  check(
+    "The composer comes back with focus",
+    (await page.eval(`document.activeElement?.matches(${js(COMPOSER)}) === true`)) === true,
+  );
+  await ctx.shot("receipt");
+};
+
+const askThread = async (ctx: ScenarioContext) => {
+  const id = await createThread(ctx.h, ctx.fx, QUESTIONS_PROMPT);
+  await waitForThread(ctx.h, id, (detail) => threadStatus(detail) === "needs-input");
+  return id;
+};
+
+const skipping = async (ctx: ScenarioContext, id: string) => {
+  const { h, page, check } = ctx;
+  await openThread(ctx, id);
+  await typeInComposer(page, "keep this draft 2");
+  await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: QUESTIONS_PROMPT });
+  await page.waitForSelector(QUESTION, 15_000);
+  await Bun.sleep(300);
+  await page.press("2");
+  check(
+    "A digit typed mid-draft does not pick an option",
+    (await page.count(`${QUESTION} [aria-checked="true"]`)) === 0 &&
+      (await page.text(QUESTION))?.includes("Question 1 of 3") === true,
+  );
+  check(
+    "The card says the draft is kept",
+    (await page.text(`${QUESTION} footer`))?.includes("Your draft is kept") === true,
+    await page.text(`${QUESTION} footer`),
+  );
+  await page.click(`${QUESTION} p`);
+  await page.press("Escape");
+  await page.waitForGone(QUESTION, 10_000);
+  check("Escape skips the question", await page.exists('[aria-label="Skipped question"]'));
+  await waitForIdle(h, id);
+  check(
+    "Skipping answers the agent and does not stop the turn",
+    (await page.eval(`document.body.innerText.includes('"dismissed":true')`)) === true,
+  );
+  const draft = await composerText(page);
+  check("The draft survives the takeover", draft.endsWith("keep this draft 2"), draft);
+};
+
+const squeezing = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await openThread(ctx, await askThread(ctx));
+  await page.waitForSelector(QUESTION, 15_000);
+  await page.press("ArrowLeft");
+  await page.press("ArrowRight");
+  await page.press("ArrowRight");
+  await page.resize(390, STACKED_THREAD_PX + 60);
+  await page.eval(
+    `document.querySelector(".composer-dock").parentElement.dataset.panelLayout = "stacked"`,
+  );
+  await Bun.sleep(400);
+  const fit = await page.eval(`(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const list = document.querySelector(${js(`${QUESTION} [role="group"]`)});
+    const send = [...document.querySelectorAll(${js(`${QUESTION} button`)})].at(-1).getBoundingClientRect();
+    return {
+      top: box(${js(QUESTION)}).top,
+      drawerBottom: box(${js(DRAWER)}).bottom,
+      sendBottom: send.bottom,
+      viewport: innerHeight,
+      listHeight: list.clientHeight,
+      scrolls: list.scrollHeight > list.clientHeight,
+      sideways: document.documentElement.scrollWidth > innerWidth,
+    };
+  })()`);
+  const box = asRecord(fit, "fit");
+  check(
+    "In a short stacked thread the question shrinks and its options scroll",
+    Number(box.top) >= 0 &&
+      Number(box.drawerBottom) <= Number(box.viewport) &&
+      Number(box.sendBottom) <= Number(box.viewport) &&
+      Number(box.listHeight) >= OPTION_ROW_PX &&
+      box.scrolls === true &&
+      box.sideways === false,
+    fit,
+  );
+  await ctx.shot("question-short");
+  await page.resize(1440, 900);
+};
+
+const unifiedComposer: Scenario = {
+  id: 61,
+  name: "Unified composer: two rows, send and stop, shared inset, question takeover",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    await stubVoice(page);
+    await page.goto(ctx.url("/"));
+    await page.waitForSelector(COMPOSER, 20_000);
+    await useTheme(page, "obsidian");
+    await page.goto(ctx.url("/"));
+    await page.waitForSelector(COMPOSER, 20_000);
+    await page.click('button[aria-label="New thread"]');
+    await page.waitFor(`location.pathname === "/"`, 10_000);
+    await page.waitForSelector(COMPOSER, 20_000);
+    await Bun.sleep(600);
+    const hero = await checkComposerBox(ctx, "New thread");
+    check(
+      "The send arrow is one stroked path, not dots",
+      (await page.eval(
+        `(() => { const svg = document.querySelector(${js(`${SEND} svg[data-send-arrow]`)}); return svg.querySelectorAll("path").length === 1 && svg.querySelector("circle") === null && svg.getAttribute("stroke-width") === "2"; })()`,
+      )) === true,
+    );
+    await ctx.shot("hero");
+
+    const idle = await createThread(h, fx, "Tidy the composer footer");
+    await waitForIdle(h, idle);
+    await openThread(ctx, idle);
+    const thread = await checkComposerBox(ctx, "In a thread");
+    check(
+      "The thread composer is as tall as the new-thread one",
+      hero !== null && thread !== null && within(hero.height, thread.height, 0.5),
+      { hero, thread },
+    );
+    await typeInComposer(page, "Also keep the send button reachable");
+    await ctx.shot("thread");
+
+    await steering(ctx);
+
+    const asking = await askThread(ctx);
+    await openThread(ctx, asking);
+    await answerQuestions(ctx, asking);
+    await skipping(ctx, idle);
+    await squeezing(ctx);
+
+    await useTheme(page, "daylight");
+    const light = await askThread(ctx);
+    await openThread(ctx, light);
+    await page.waitForSelector(QUESTION, 15_000);
+    await page.press("1");
+    await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("2 of 3")`);
+    await page.press("ArrowLeft");
+    await Bun.sleep(300);
+    check(
+      "Daylight keeps the takeover in the light theme",
+      (await page.eval("document.documentElement.dataset.appearance")) === "light",
+    );
+    await ctx.shot("daylight-question");
+    await openThread(ctx, idle);
+    await ctx.shot("daylight-thread");
+    await useTheme(page, "obsidian");
+  },
+};
+
+export const COMPOSER_UNIFIED_SCENARIOS: ReadonlyArray<Scenario> = [unifiedComposer];

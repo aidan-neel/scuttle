@@ -1,4 +1,4 @@
-import { Lamp as LampIcon, Stop as StopIcon } from "@mynaui/icons-react";
+import { Lamp as LampIcon } from "@mynaui/icons-react";
 import type {
   GitBranchInfo,
   ModelSelection,
@@ -10,7 +10,6 @@ import type {
 } from "@scuttle/contracts";
 import type { ComponentProps, ReactNode } from "react";
 import type { ActiveTurnDispatch } from "@/components/settings/preferences.ts";
-import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
 import { cn } from "@/lib/utils";
@@ -22,11 +21,11 @@ import {
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
 import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
+import { ComposerSendButton, ComposerStopButton } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { RuntimeModeChip } from "./RuntimeModeChip.tsx";
-import { SendArrowIcon } from "./SendArrowIcon.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 
 export type ActiveDispatchMode = ActiveTurnDispatch;
@@ -98,10 +97,9 @@ export function ComposerActionRow({
   voice,
   voicePill,
 }: ComposerActionRowProps) {
-  const showStop = running && onStop !== undefined;
   return (
     <>
-      <div className="flex max-w-1/2 min-w-0 items-center gap-1 pb-1.5 pl-1.5">
+      <div className="flex max-w-1/2 min-w-0 items-center gap-1 pb-2 pl-2">
         <ComposerPlusMenu {...plusMenu} />
         {onPlanOff && (
           <Tooltip content="Plan mode is on. Click to turn it off.">
@@ -123,8 +121,9 @@ export function ComposerActionRow({
         />
       </div>
       <div
+        data-composer-actions=""
         className={cn(
-          "ml-auto flex min-w-0 items-center gap-1 pr-1.5 pb-1.5",
+          "ml-auto flex min-w-0 items-center gap-1.5 pr-2 pb-2",
           compact && COMPOSER_INLINE_TRAILING,
         )}
       >
@@ -133,30 +132,8 @@ export function ComposerActionRow({
           {voice}
         </div>
         <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
-          {showStop && (
-            <Button
-              type="button"
-              variant="destructive"
-              size="icon"
-              aria-label="Stop running turn"
-              onClick={onStop}
-              className="pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-            >
-              <Icon icon={StopIcon} />
-            </Button>
-          )}
-          {(!showStop || hasDraft) && (
-            <Button
-              type="submit"
-              variant={hasDraft ? "primary" : "secondary"}
-              size="icon"
-              aria-label={sendLabel}
-              disabled={!canSend}
-              className="disabled:opacity-50 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-            >
-              <SendArrowIcon />
-            </Button>
-          )}
+          {running && onStop !== undefined && <ComposerStopButton onStop={onStop} />}
+          <ComposerSendButton label={sendLabel} ready={hasDraft} disabled={!canSend} />
         </div>
       </div>
     </>
@@ -175,6 +152,9 @@ export interface ComposerStatus {
   readonly location?: ThreadLocationControl;
   readonly locationSlot?: ReactNode;
 }
+
+export const COMPOSER_SHELF =
+  "mx-4 bg-[color-mix(in_oklch,var(--color-panel),var(--color-canvas))] shadow-[inset_0_0_0_1px_var(--color-edge)]";
 
 // One truncating row; a tray too narrow for that wraps each group onto its own row.
 const TRAY_GROUP =
@@ -210,9 +190,12 @@ export function ComposerBottomBar({
   return (
     <div
       data-composer-tray=""
-      className="@container/tray mx-[max(0.75rem,3%)] -mt-2 overflow-hidden rounded-b-composer bg-panel pt-2 shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      className={cn(
+        "@container/tray -mt-2 shrink-0 overflow-hidden rounded-b-[0.625rem] pt-2",
+        COMPOSER_SHELF,
+      )}
     >
-      <div className="flex min-h-8 items-center gap-0.5 px-1.5 @max-sm/tray:flex-wrap @max-sm/tray:py-1">
+      <div className="flex min-h-[2.125rem] items-center gap-0.5 px-[0.3125rem] @max-sm/tray:flex-wrap @max-sm/tray:py-1">
         {(project || status) && (
           <div className={cn(TRAY_GROUP, "@max-sm/tray:w-full")}>
             {project && (

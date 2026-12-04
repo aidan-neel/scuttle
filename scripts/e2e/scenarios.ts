@@ -5,6 +5,7 @@ import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
+import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -67,6 +68,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...BOT_IDENTICON_SCENARIOS,
   ...RENAME_SCENARIOS,
   ...THREAD_WORKER_SCENARIOS,
+  ...COMPOSER_UNIFIED_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
