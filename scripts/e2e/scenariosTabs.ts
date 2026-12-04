@@ -36,6 +36,18 @@ const activeTabInView = (page: Page) =>
     return t.left >= l.left - 1 && t.right <= l.right + 1;
   })()`);
 
+const newThreadPinned = (page: Page) =>
+  page.eval(`(() => {
+    const list = document.querySelector(${js(TABLIST)});
+    const plus = list.parentElement.querySelector(':scope > [aria-label="New thread"]');
+    if (!plus || list.contains(plus)) return false;
+    const actions = [...list.parentElement.lastElementChild.querySelectorAll("button")];
+    const l = list.getBoundingClientRect(), p = plus.getBoundingClientRect();
+    const clear = actions.every((button) => p.right <= button.getBoundingClientRect().left + 0.5);
+    const hit = document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2);
+    return p.left >= l.right - 1 && p.right <= innerWidth && clear && plus.contains(hit);
+  })()`);
+
 // Headless Linux never autoscrolls, so the observable contract is that the default was prevented.
 const MIDDLE_PROBE = `(() => {
   window.__middle = [];
@@ -101,12 +113,10 @@ const tabOverflow: Scenario = {
     );
     check("Every tab shows its full title on hover", getNumber(labels, "untitled") === 0, labels);
     check("Newly opened tab is scrolled into view", (await activeTabInView(page)) === true, opened);
-    const plusInView = await page.eval(`(() => {
-      const list = document.querySelector(${js(TABLIST)});
-      const plus = list.querySelector('[aria-label="New thread"]').getBoundingClientRect();
-      return plus.right <= list.getBoundingClientRect().right + 1;
-    })()`);
-    check("New thread button stays visible after the last tab", plusInView === true);
+    check(
+      "New thread button stays pinned beside the tabs with the last tab active",
+      (await newThreadPinned(page)) === true,
+    );
     await ctx.shot("overflow-end");
 
     await page.eval(
@@ -123,6 +133,11 @@ const tabOverflow: Scenario = {
     check(
       "Switching to an off-screen tab scrolls it into view",
       (await activeTabInView(page)) === true,
+      await listMetrics(page),
+    );
+    check(
+      "New thread button stays pinned beside the tabs with the first tab active",
+      (await newThreadPinned(page)) === true,
       await listMetrics(page),
     );
 
