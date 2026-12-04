@@ -17,6 +17,7 @@ import {
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
   type EditorState,
+  INPUT_COMMAND,
   KEY_DOWN_COMMAND,
   type LexicalEditor,
   type LexicalNode,
@@ -325,15 +326,15 @@ const canonicalPunctuation = (text: string): string =>
 const isSmartPunctuation = (typed: string, replacement: string): boolean =>
   typed !== replacement && canonicalPunctuation(typed) === canonicalPunctuation(replacement);
 
-function $keepTypedText(event: InputEvent): boolean {
+function $keepTypedText(event: InputEvent): number | null {
   if (event.inputType !== "insertReplacementText" || !event.cancelable || event.isComposing) {
-    return false;
+    return null;
   }
 
   const text = event.dataTransfer?.getData("text/plain") ?? event.data;
   const [range] = event.getTargetRanges();
   const selection = $getSelection();
-  if (text === null || !range || !$isRangeSelection(selection)) return false;
+  if (text === null || !range || !$isRangeSelection(selection)) return null;
 
   const replacement = selection.clone();
   replacement.applyDOMRange(range);
@@ -341,20 +342,37 @@ function $keepTypedText(event: InputEvent): boolean {
   const replacedText = replacement.getTextContent();
   if (isSmartPunctuation(replacedText, text)) {
     event.preventDefault();
-    return true;
+    const end = replacement.isBackward() ? replacement.anchor : replacement.focus;
+    selection.anchor.set(end.key, end.offset, end.type);
+    selection.focus.set(end.key, end.offset, end.type);
+    return replacedText.length - text.length;
   }
 
-  if (text !== ". " || (replacedText !== " " && replacedText !== "\u00a0")) return false;
+  if (text !== ". " || (replacedText !== " " && replacedText !== "\u00a0")) return null;
 
   const end = replacement.focus;
   const caretAfterSpace = selection.isCollapsed() && selection.anchor.is(end);
-  if (!caretAfterSpace && !selection.is(replacement)) return false;
+  if (!caretAfterSpace && !selection.is(replacement)) return null;
 
   event.preventDefault();
   selection.anchor.set(end.key, end.offset, end.type);
   selection.insertText(" ");
 
-  return true;
+  return 0;
+}
+
+function $moveCaret(distance: number) {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+
+  const node = selection.focus.getNode();
+  if (!$isTextNode(node)) return;
+
+  const offset = Math.min(
+    Math.max(selection.focus.offset + distance, 0),
+    node.getTextContentSize(),
+  );
+  node.select(offset, offset);
 }
 
 interface ComposerEditorPluginProps {
@@ -369,41 +387,63 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   const paste = useEffectEvent(onPaste);
   const update = useEffectEvent(onUpdate);
 
-  useEffect(
-    () =>
-      mergeRegister(
-        editor.registerCommand(BEFORE_INPUT_COMMAND, $keepTypedText, COMMAND_PRIORITY_HIGH),
-        editor.registerCommand(
-          KEY_DOWN_COMMAND,
-          (event) => {
-            if (keyDown(event)) return true;
-            if (event.key !== "Backspace" && event.key !== "Delete") return false;
-            if (!$deleteSelectedEmbeds()) return false;
-            event.preventDefault();
-            return true;
-          },
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerCommand(
-          PASTE_COMMAND,
-          (event) => event instanceof ClipboardEvent && paste(event),
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerCommand(
-          DROP_COMMAND,
-          (event) => {
-            if (!event.dataTransfer?.types.includes("Files")) return false;
-            event.preventDefault();
-            return true;
-          },
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerUpdateListener(({ editorState, tags }) => {
-          update(editorState.read($readSnapshot, { editor }), tags);
-        }),
+  useEffect(() => {
+    // WebKit restores the caret as if a cancelled substitution had applied, so it lands
+    // short by the length difference; put it back once the key's input event lands.
+    let caretLag = 0;
+
+    return mergeRegister(
+      editor.registerCommand(
+        BEFORE_INPUT_COMMAND,
+        (event) => {
+          if (event.inputType !== "insertReplacementText") caretLag = 0;
+          const lag = $keepTypedText(event);
+          if (lag === null) return false;
+          caretLag += lag;
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
       ),
-    [editor],
-  );
+      editor.registerCommand(
+        INPUT_COMMAND,
+        () => {
+          const lag = caretLag;
+          caretLag = 0;
+          if (lag !== 0) editor.update(() => $moveCaret(lag));
+          return false;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (keyDown(event)) return true;
+          if (event.key !== "Backspace" && event.key !== "Delete") return false;
+          if (!$deleteSelectedEmbeds()) return false;
+          event.preventDefault();
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        PASTE_COMMAND,
+        (event) => event instanceof ClipboardEvent && paste(event),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        DROP_COMMAND,
+        (event) => {
+          if (!event.dataTransfer?.types.includes("Files")) return false;
+          event.preventDefault();
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerUpdateListener(({ editorState, tags }) => {
+        update(editorState.read($readSnapshot, { editor }), tags);
+      }),
+    );
+  }, [editor]);
 
   return null;
 }
