@@ -36,7 +36,7 @@ import { makeTurnRecorder } from "./turnRecorder.ts";
 import {
   ingestReplyImages,
   persistSettledTurn,
-  refreshThreadTitleOnSettle,
+  titleThreadFromFirstUserTurn,
 } from "./turnRunnerHelpers.ts";
 import { runWithTurnTimeout, type TurnTimeoutError } from "./turnTimeout.ts";
 
@@ -227,7 +227,7 @@ export const launchTurnExecution = (
           effects: launchOptions.pendingEffects,
         });
       }
-      if (turn.origin !== "bounce") refreshThreadTitleOnSettle(db, eventBus, thread.id);
+      if (activeRun.origin === "user") titleThreadFromFirstUserTurn(db, eventBus, thread.id);
       if (deps.checkpointService) {
         await capturePostTurnCheckpoint({
           db,

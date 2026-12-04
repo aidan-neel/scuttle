@@ -76,6 +76,7 @@ export const ThreadSearchMatch = Schema.Struct({
   turnId: Schema.optionalKey(TurnId),
   role: ThreadSearchRole,
   origin: Schema.optionalKey(TurnOrigin),
+  authorName: Schema.optionalKey(Schema.String),
   snippet: Schema.String,
   matchedAt: Schema.String,
 });

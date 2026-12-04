@@ -303,26 +303,17 @@ export const readTurnFinalReport = (db: Database, turnId: string): string | unde
     )
     .get(turnId)?.final_report ?? undefined;
 
-export const readCompletedTurnCount = (db: Database, threadId: string): number => {
-  const row = db
-    .query<{ readonly count: number }, [string]>(
-      "SELECT COUNT(*) AS count FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce'",
-    )
-    .get(threadId);
-  return row?.count ?? 0;
-};
-
-export const readRecentCompletedTitleTurns = (
+export const readCompletedUserTitleTurns = (
   db: Database,
   threadId: string,
   limit: number,
 ): ReadonlyArray<TitleTurn> => {
   const rows = db
     .query<{ readonly user_message: string; readonly assistant_message: string }, [string, number]>(
-      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' AND origin <> 'bounce' ORDER BY seq DESC LIMIT ?",
+      "SELECT user_message, assistant_message FROM turns WHERE thread_id = ? AND status = 'completed' AND origin = 'user' ORDER BY seq ASC LIMIT ?",
     )
     .all(threadId, limit);
-  return rows.reverse().map((row) => ({
+  return rows.map((row) => ({
     userMessage: row.user_message,
     assistantMessage: row.assistant_message,
   }));
