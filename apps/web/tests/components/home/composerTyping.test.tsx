@@ -5,7 +5,14 @@ import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
-import { $getRoot, $isTextNode, BEFORE_INPUT_COMMAND, type LexicalEditor } from "lexical";
+import {
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  $isTextNode,
+  BEFORE_INPUT_COMMAND,
+  type LexicalEditor,
+} from "lexical";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import {
@@ -118,6 +125,7 @@ describe("composer typing", () => {
     expect(handled).toBe(true);
     expect(event.defaultPrevented).toBe(true);
     expect(readDraft(editor)).toBe(typed);
+    expect(readCaret(editor)).toBe(end);
   });
 
   test.each([
@@ -147,6 +155,27 @@ describe("composer typing", () => {
       });
 
       expect(readDraft(editor)).toBe(expected);
+    },
+  );
+
+  test.each([
+    ["a smart dash", "ab", "--cd ef"],
+    ["a smart ellipsis", "wait", "... ok"],
+    ["smart dashes and an ellipsis", "ls", " --all wait... ok"],
+  ])(
+    "keeps the caret after the typed key when WebKit pulls it back after cancelled %s",
+    async (_name, draft, keys) => {
+      const { editor, editable } = await mountComposer();
+      await act(async () => {
+        editable.focus();
+        editor.update(() => $setComposerPlainText(draft), { discrete: true });
+      });
+      for (const key of keys) await typeLikeWebKit(editor, editable, key);
+
+      const typed = draft + keys;
+      expect(readDraft(editor)).toBe(typed);
+      expect(editable.textContent).toBe(typed);
+      expect(readCaret(editor)).toBe(typed.length);
     },
   );
 });
@@ -199,3 +228,71 @@ async function dispatchBeforeInput(
 
 const readDraft = (editor: LexicalEditor) =>
   editor.getEditorState().read(() => $getRoot().getTextContent());
+
+const readCaret = (editor: LexicalEditor) =>
+  editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    return $isRangeSelection(selection) && selection.isCollapsed() ? selection.focus.offset : null;
+  });
+
+function webKitSubstitution(beforeCaret: string) {
+  const dash = /--[^-]$/.exec(beforeCaret);
+  if (dash) return { start: dash.index, end: dash.index + 2, data: "\u2014" };
+
+  const ellipsis = /\.\.\.\s$/.exec(beforeCaret);
+  if (ellipsis) return { start: ellipsis.index, end: ellipsis.index + 3, data: "\u2026" };
+
+  return null;
+}
+
+function inputEvent(type: string, inputType: string, data: string, range?: Range) {
+  return Object.assign(new InputEvent(type, { inputType, data, cancelable: true, bubbles: true }), {
+    getTargetRanges: () => (range ? [range] : []),
+  });
+}
+
+function $selectText(start: number, end = start) {
+  const node = $getRoot().getFirstDescendant();
+  if (!$isTextNode(node)) throw new Error("Composer text is missing");
+  node.select(start, end);
+}
+
+async function typeLikeWebKit(editor: LexicalEditor, editable: HTMLElement, key: string) {
+  await act(async () => {
+    const caret = readCaret(editor);
+    if (caret === null) throw new Error("Composer has no caret");
+    editor.update(
+      () => {
+        $selectText(caret);
+        $getSelection()?.insertText(key);
+      },
+      { discrete: true },
+    );
+
+    const typedTo = caret + key.length;
+    const substitution = webKitSubstitution(readDraft(editor).slice(0, typedTo));
+    if (substitution) {
+      const { start, end, data } = substitution;
+      const text = editable.querySelector("[data-lexical-text]")?.firstChild;
+      if (!(text instanceof Text)) throw new Error("Composer text failed to render");
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, end);
+
+      const replace = inputEvent("beforeinput", "insertReplacementText", data, range);
+      editor.update(
+        () => {
+          $selectText(start, end);
+          editor.dispatchCommand(BEFORE_INPUT_COMMAND, replace);
+        },
+        { discrete: true },
+      );
+      expect(replace.defaultPrevented).toBe(true);
+
+      const pulledBack = typedTo - (end - start - data.length);
+      editor.update(() => $selectText(pulledBack), { discrete: true });
+    }
+
+    editable.dispatchEvent(inputEvent("input", "insertText", key));
+  });
+}
