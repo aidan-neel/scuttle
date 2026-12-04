@@ -8,6 +8,8 @@ import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import {
   type AgentWorker,
   collectAgentWorkers,
+  collectThreadWorkers,
+  countWorkersByParent,
   formatWorkerCost,
 } from "../../../src/components/agents/agentWorkers.ts";
 import {
@@ -122,6 +124,42 @@ describe("collectAgentWorkers", () => {
   });
 });
 
+describe("collectThreadWorkers", () => {
+  const parent = "t-plain";
+  const linked = makeDelegation("d1", {
+    parentThreadId: ThreadId.make(parent),
+    childThreadId: ThreadId.make("worker-1"),
+    status: "completed",
+  });
+  const loaded = makeDelegation("d2", {
+    parentThreadId: ThreadId.make(parent),
+    childThreadId: ThreadId.make("worker-2"),
+    status: "running",
+  });
+  const other = makeDelegation("d3", { childThreadId: ThreadId.make("worker-3") });
+  const sources = {
+    links: [linkOf(linked), linkOf(other)],
+    threadDelegations: { [parent]: [linked, loaded] },
+    threads: [],
+    providers: [PROVIDER],
+  };
+
+  test("lists a plain thread's linked and loaded workers once each, active first", () => {
+    expect(collectThreadWorkers(parent, sources).map((w) => [w.threadId, w.status])).toEqual([
+      ["worker-2", "running"],
+      ["worker-1", "completed"],
+    ]);
+  });
+
+  test("counts the same workers per parent that the modal lists", () => {
+    const counts = countWorkersByParent(sources.links, sources.threadDelegations);
+
+    expect(counts.get(parent)).toBe(collectThreadWorkers(parent, sources).length);
+    expect(counts.get(other.parentThreadId)).toBe(1);
+    expect(counts.get("t-none")).toBeUndefined();
+  });
+});
+
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
   Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
@@ -166,7 +204,7 @@ const renderDialog = async (workers: ReadonlyArray<AgentWorker>) => {
   await act(async () => {
     root?.render(
       <modal.AgentWorkersDialog
-        agentName="Sivi"
+        ownerName="Sivi"
         workers={workers}
         open
         onOpenChange={onOpenChange}

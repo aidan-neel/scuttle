@@ -24,6 +24,7 @@ import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
+import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
 import { UI_SCENARIOS } from "./scenariosUi.ts";
 import { VIEW_BOT_SCENARIOS } from "./scenariosViewBot.ts";
@@ -65,6 +66,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...TURN_FILL_SCENARIOS,
   ...BOT_IDENTICON_SCENARIOS,
   ...RENAME_SCENARIOS,
+  ...THREAD_WORKER_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

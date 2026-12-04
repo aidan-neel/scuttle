@@ -36,6 +36,7 @@ import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.ts
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
+import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
@@ -132,6 +133,7 @@ function ThreadPage() {
     <ThreadPanels
       thread={thread}
       turns={detail?.turns}
+      headerMenu={<ThreadHeaderMenu thread={thread} />}
       onSendToThread={async (prompt) => {
         await sendTurn(thread.id, { prompt, modelSelection: thread.modelSelection });
       }}
