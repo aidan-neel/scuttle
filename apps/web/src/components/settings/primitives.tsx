@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerProps } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils";
+import { AnchoredGroup } from "./AnchoredGroup.tsx";
 
 export function SettingsHeader({ title }: { readonly title: string }) {
   return (
@@ -34,16 +35,18 @@ export function SettingsGroupHeading({
 export function SettingsGroup({
   title,
   action,
+  anchor,
   children,
   className,
 }: {
   readonly title?: string;
   readonly action?: ReactNode;
+  readonly anchor?: string;
   readonly children: ReactNode;
   readonly className?: string;
 }) {
-  return (
-    <section className="space-y-2">
+  const body = (
+    <>
       {(title !== undefined || action !== undefined) && (
         <SettingsGroupHeading title={title} action={action} />
       )}
@@ -55,7 +58,15 @@ export function SettingsGroup({
       >
         {children}
       </div>
-    </section>
+    </>
+  );
+
+  return anchor === undefined ? (
+    <section className="space-y-2">{body}</section>
+  ) : (
+    <AnchoredGroup anchor={anchor} className="space-y-2">
+      {body}
+    </AnchoredGroup>
   );
 }
 

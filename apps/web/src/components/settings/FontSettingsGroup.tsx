@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/Button.tsx";
 import { usePreferences, writePreference } from "./preferences.ts";
 import { PickerRow, SettingsGroup } from "./primitives.tsx";
+import { settingsGroupAnchor } from "./sections.ts";
 
 const SANS_OPTIONS: ReadonlyArray<PickerOption<SansFontId>> = SANS_FONTS.map((f) => ({
   value: f.id,
@@ -49,6 +50,7 @@ export function FontSettingsGroup() {
   return (
     <SettingsGroup
       title="Typography"
+      anchor={settingsGroupAnchor("appearance", "typography")}
       action={
         hasCustomFonts ? (
           <Button

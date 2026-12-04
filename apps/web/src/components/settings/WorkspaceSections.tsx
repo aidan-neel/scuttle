@@ -25,6 +25,7 @@ import {
   writePreference,
 } from "./preferences.ts";
 import { Kbd, PickerRow, SettingsGroup, SettingsRow, SwitchRow } from "./primitives.tsx";
+import { settingsGroupAnchor } from "./sections.ts";
 
 const ENTER_OPTIONS: ReadonlyArray<PickerOption<EnterBehavior>> = [
   { value: "enter", label: "Enter sends" },
@@ -62,7 +63,7 @@ function NotificationsGroup() {
   };
 
   return (
-    <SettingsGroup title="Notifications">
+    <SettingsGroup title="Notifications" anchor={settingsGroupAnchor("general", "notifications")}>
       <SettingsRow
         title="Desktop notifications"
         description={permission === "denied" ? "Blocked in browser settings." : undefined}
@@ -98,7 +99,7 @@ export function GeneralSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
   return (
     <>
-      <SettingsGroup title="Composer">
+      <SettingsGroup title="Composer" anchor={settingsGroupAnchor("general", "composer")}>
         <PickerRow
           title="Enter behavior"
           description={
@@ -113,7 +114,7 @@ export function GeneralSection() {
         <ActiveTurnDispatchRow value={activeTurnDispatch} isMac={IS_MAC} />
       </SettingsGroup>
       <NotificationsGroup />
-      <SettingsGroup title="New threads">
+      <SettingsGroup title="New threads" anchor={settingsGroupAnchor("general", "new-threads")}>
         <DefaultModelRow />
       </SettingsGroup>
     </>
@@ -224,7 +225,7 @@ export function AppearanceSection() {
 
   return (
     <>
-      <SettingsGroup title="Theme">
+      <SettingsGroup title="Theme" anchor={settingsGroupAnchor("appearance", "theme")}>
         <div
           role="radiogroup"
           aria-label="Theme"
@@ -248,14 +249,14 @@ export function AppearanceSection() {
         </div>
       </SettingsGroup>
       <FontSettingsGroup />
-      <SettingsGroup title="Background">
+      <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
           title="Horizon dither"
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
       </SettingsGroup>
-      <SettingsGroup title="Motion">
+      <SettingsGroup title="Motion" anchor={settingsGroupAnchor("appearance", "motion")}>
         <SettingsRow
           title="Reduced motion"
           control={
