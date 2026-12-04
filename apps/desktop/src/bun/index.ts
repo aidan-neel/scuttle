@@ -17,6 +17,7 @@ import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
+import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
@@ -244,6 +245,7 @@ const mainWindow = new BrowserWindow({
   ),
 });
 activeMainWindow = mainWindow;
+installWebViewFocusOnLoad({ platform: process.platform, host: mainWindow });
 const windowFrame = persistWindowFrame(mainWindow, userDataDir);
 
 let isMainWindowFocused = true;
