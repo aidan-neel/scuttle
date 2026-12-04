@@ -8,6 +8,7 @@ import { COMPOSER_SHELF } from "../../../src/components/home/ComposerBottomBar.t
 import { COMPOSER_ACTION_SIZE } from "../../../src/components/home/ComposerSendControls.tsx";
 import { QueuedTurnsTray } from "../../../src/components/home/QueuedTurnsTray.tsx";
 import { ComposerVoiceButton } from "../../../src/components/speech/ComposerVoiceButton.tsx";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import type { ComposerVoice } from "../../../src/speech/useComposerVoice.ts";
 import { createTestVoiceController, READY_SPEECH_STATUS } from "../../support/voiceFixtures.ts";
 
@@ -36,6 +37,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
