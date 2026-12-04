@@ -9,6 +9,7 @@ import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
@@ -16,13 +17,14 @@ import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
   formatAgentWorkingLabel,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
+import { botMoodFor } from "@/lib/botMood.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
@@ -214,7 +216,14 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       }
                     >
                       <span className="relative inline-flex shrink-0">
-                        <Identicon name={agent.name} style={agent.identiconStyle} size="lg" />
+                        <BotIdenticon
+                          avatar={botAvatarFor(agent)}
+                          size="lg"
+                          mood={botMoodFor({
+                            status,
+                            thread: threadsById.get(agent.primaryThreadId),
+                          })}
+                        />
                         {status.kind !== "idle" && (
                           <span
                             aria-hidden

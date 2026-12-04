@@ -22,7 +22,6 @@ import * as GitForgeService from "./services/GitForgeService.ts";
 import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
 import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
-import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
@@ -89,7 +88,6 @@ export const makeAppLayer = (
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
   );
-  const identiconCacheLayer = IdenticonCacheService.layer.pipe(Layer.provide(configLayer));
   const skillLayer = SkillService.layer.pipe(
     Layer.provide(configLayer),
     Layer.provide(sqliteLayer),
@@ -212,7 +210,6 @@ export const makeAppLayer = (
     modelPerformanceLayer,
     healthLayer,
     attachmentLayer,
-    identiconCacheLayer,
     skillLayer,
     usageLayer,
     modelTierLayer,

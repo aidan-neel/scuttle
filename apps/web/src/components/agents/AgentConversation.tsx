@@ -8,6 +8,7 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { useRef, useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   Composer,
   type ComposerHandle,
@@ -39,7 +40,9 @@ import {
   WaitingLine,
 } from "@/components/thread/WaitingLine.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import { botMoodFor } from "@/lib/botMood.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
@@ -75,6 +78,11 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
   const waiting = useWaitingOn(thread, detail.turns);
+  const botMood = botMoodFor({
+    status: resolveAgentActivityStatus(agent, thread, work?.delegations),
+    thread,
+    lastTurn: detail.turns.at(-1),
+  });
   const crewByTurn = groupDelegationsByTurn(
     turns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
@@ -177,12 +185,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
               <header className="flex flex-col items-center pt-2 pb-7 text-center">
-                <Identicon
-                  name={agent.name}
-                  style={agent.identiconStyle}
-                  size="xl"
-                  className="size-16 rounded-dialog"
-                />
+                <BotIdenticon avatar={botAvatarFor(agent)} size="xl" mood={botMood} lively />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>

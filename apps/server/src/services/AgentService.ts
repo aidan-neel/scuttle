@@ -1,4 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type {
   Agent,
   AgentDetail,
@@ -129,7 +130,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
       function* (input: {
         readonly project: Project;
         readonly name: string;
-        readonly identiconStyle?: Agent["identiconStyle"];
+        readonly avatar?: Agent["avatar"];
         readonly purpose?: string;
         readonly runtime?: Agent["runtime"];
         readonly modelSelection?: ModelSelection;
@@ -155,13 +156,14 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           .pipe(Effect.mapError(toRejectedError));
 
         const now = new Date().toISOString();
+        const id = AgentId.make(crypto.randomUUID());
         const agent: Agent = {
-          id: AgentId.make(crypto.randomUUID()),
+          id,
           projectId: input.project.id,
           projectName: input.project.name,
           projectPath: input.project.path,
           name: input.name,
-          ...omitUndefined({ identiconStyle: input.identiconStyle }),
+          avatar: input.avatar ?? deriveBotAvatar(id),
           purpose: input.purpose?.trim() ?? "",
           primaryThreadId: primaryThread.id,
           runtime,
@@ -320,7 +322,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         project,
         name: input.name.trim(),
         ...omitUndefined({
-          identiconStyle: input.identiconStyle,
+          avatar: input.avatar,
           purpose: input.purpose,
           runtime: input.runtime,
           modelSelection: input.modelSelection,

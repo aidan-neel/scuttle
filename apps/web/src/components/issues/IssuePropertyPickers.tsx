@@ -14,8 +14,9 @@ import type {
   AgentIssueState,
 } from "@scuttle/contracts";
 import { type ReactNode, useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { cn } from "@/lib/utils.ts";
 import {
@@ -132,7 +133,7 @@ export function IssueAssigneePicker({
       >
         {assignedAgent ? (
           <>
-            <Identicon name={assignedAgent.name} style={assignedAgent.identiconStyle} size="sm" />
+            <BotIdenticon avatar={botAvatarFor(assignedAgent)} size="sm" />
             <span className="max-w-28 truncate">{assignedAgent.name}</span>
           </>
         ) : (
@@ -172,7 +173,7 @@ export function IssueAssigneePicker({
               onClick={() => onChange({ kind: "agent", agentId: agent.id })}
               className={cn(MENU_ITEM_CLASS, active && "bg-selected text-fg")}
             >
-              <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
+              <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
               <span className="min-w-0 flex-1 truncate">{agent.name}</span>
               {active && <Icon icon={CheckIcon} className="size-[0.9375rem] text-fg-muted" />}
             </Menu.Item>

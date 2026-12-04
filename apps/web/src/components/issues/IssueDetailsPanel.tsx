@@ -6,8 +6,9 @@ import {
 import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { IssueLabelsPicker } from "./IssuePropertyPickers.tsx";
@@ -167,7 +168,7 @@ export function IssueDetailsPanel({
             params={{ agentId: owner.id }}
             className={cn(LINK_CLASS, "flex items-center gap-1.5")}
           >
-            <Identicon name={owner.name} style={owner.identiconStyle} size="sm" />
+            <BotIdenticon avatar={botAvatarFor(owner)} size="sm" />
             {owner.name}
           </Link>
         ) : (

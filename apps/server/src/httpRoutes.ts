@@ -13,7 +13,6 @@ import {
   UsageProviderFilter,
   UsageRange,
 } from "@scuttle/contracts";
-import { isIdenticonStyle } from "@scuttle/shared/identicon";
 import { ApprovalId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -42,7 +41,6 @@ import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
 import * as HealthService from "./services/HealthService.ts";
-import * as IdenticonCacheService from "./services/IdenticonCacheService.ts";
 import type * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ModelTierService from "./services/ModelTierService.ts";
 import type * as PreviewService from "./services/PreviewService.ts";
@@ -75,7 +73,6 @@ type ApiServices =
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
   | HealthService.HealthService
-  | IdenticonCacheService.IdenticonCacheService
   | ModelPerformanceService.ModelPerformanceService
   | ModelTierService.ModelTierService
   | PreviewService.PreviewService
@@ -175,28 +172,6 @@ export const handleApiRequest = (
     if (method === "GET" && pathname === "/api/health") {
       const health = yield* HealthService.HealthService;
       return Response.json(yield* health.check());
-    }
-
-    const identiconByStyle = matchRoute(pathname, /^\/api\/identicons\/([^/]+)$/);
-    if (method === "GET" && identiconByStyle !== null) {
-      const style = identiconByStyle[0]!;
-      if (!isIdenticonStyle(style)) {
-        return jsonError("Unknown identicon style.", 400);
-      }
-      const seed = url.searchParams.get("seed") ?? "";
-      const identiconCache = yield* IdenticonCacheService.IdenticonCacheService;
-      const result = yield* identiconCache.getSvg(style, seed);
-      return new Response(result.svg, {
-        status: 200,
-        headers: {
-          "Content-Type": "image/svg+xml; charset=utf-8",
-          "Cache-Control": result.cached
-            ? "public, max-age=31536000, immutable"
-            : "private, max-age=30",
-          "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
     }
 
     if (method === "POST" && pathname === "/api/attachments") {

@@ -1,10 +1,11 @@
 import { Refresh as RefreshIcon, User as UserIcon } from "@mynaui/icons-react";
 import type { Agent, AgentIssueActivity } from "@scuttle/contracts";
 import { Skeleton } from "skullet/react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { cn } from "@/lib/utils.ts";
@@ -38,9 +39,8 @@ function ActorMark({
 }) {
   if (agent) {
     return (
-      <Identicon
-        name={agent.name}
-        style={agent.identiconStyle}
+      <BotIdenticon
+        avatar={botAvatarFor(agent)}
         size="sm"
         className={small ? "size-3.5" : undefined}
       />

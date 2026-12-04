@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./botAvatar": {
+      "types": "./src/botAvatar.ts",
+      "default": "./src/botAvatar.ts"
+    },
     "./identicon": {
       "types": "./src/identicon.ts",
       "default": "./src/identicon.ts"

@@ -1,8 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Check as CheckIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { Agent, IdenticonStyle, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
-import { DEFAULT_IDENTICON_STYLE } from "@scuttle/shared/identicon";
+import type { Agent, BotAvatar, ModelSelection, ThreadRuntime } from "@scuttle/contracts";
+import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +19,8 @@ import {
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon, identiconStyleOptions } from "@/components/ui/Identicon.tsx";
+import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
+import { Identicon } from "@/components/ui/Identicon.tsx";
 import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { formatAgentName } from "@/lib/format.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -46,7 +47,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
-  const [identiconStyle, setIdenticonStyle] = useState<IdenticonStyle>(DEFAULT_IDENTICON_STYLE);
+  const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
   const [projectChoice, setProjectChoice] = useState<ProjectId | null>(null);
   const [runtime, setRuntime] = useState<ThreadRuntime>("local");
   const [modelChoice, setModelChoice] = useState<ModelSelection | null>(null);
@@ -72,10 +73,11 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const modelSelection = modelChoice ?? defaultModelSelection;
   const fallbackName = project === null ? "Bot" : formatAgentName(project.name);
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
+  const avatar = avatarChoice ?? deriveBotAvatar(finalName);
 
   const reset = () => {
     setName("");
-    setIdenticonStyle(DEFAULT_IDENTICON_STYLE);
+    setAvatarChoice(null);
     setProjectChoice(null);
     setRuntime("local");
     setModelChoice(null);
@@ -96,7 +98,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
       const agent = await createAgent({
         projectId: project.id,
         name: finalName,
-        identiconStyle,
+        avatar,
         runtime,
         modelSelection,
         startOnboarding: true,
@@ -126,12 +128,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
         <DialogCloseButton />
 
         <div className="flex flex-col items-center px-8 pt-11 pb-7">
-          <Identicon
-            name={finalName}
-            style={identiconStyle}
-            size="xl"
-            className="size-16 rounded-dialog"
-          />
+          <BotIdenticonPreview avatar={avatar} />
           <input
             ref={nameRef}
             value={name}
@@ -139,20 +136,12 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             placeholder={fallbackName}
             aria-label="Bot name"
             spellCheck={false}
-            className="mt-3.5 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
+            className="mt-3 w-full rounded-control bg-transparent px-2 py-0.5 text-center text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-fg caret-fg outline-none transition-colors duration-(--dur-hover) placeholder:text-fg-faint hover:bg-fg/3 focus-visible:bg-fg/4"
           />
+          <BotIdenticonPicker value={avatar} onChange={setAvatarChoice} className="mt-5" />
         </div>
 
         <DialogSettings className="pb-1.5">
-          <DialogSettingRow label="Avatar">
-            <Picker
-              label="Avatar style"
-              value={identiconStyle}
-              options={identiconStyleOptions(finalName)}
-              onValueChange={setIdenticonStyle}
-              variant="field"
-            />
-          </DialogSettingRow>
           <DialogSettingRow label="Project">
             {project === null ? (
               <button

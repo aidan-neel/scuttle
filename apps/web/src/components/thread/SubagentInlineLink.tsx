@@ -11,6 +11,7 @@ import {
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   crewKeyLabel,
   findDelegationForThread,
@@ -20,7 +21,7 @@ import {
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -156,12 +157,7 @@ export function SubagentInlineLink({
       <div className="flex flex-col gap-2">
         <div className="flex min-w-0 items-center gap-1.5 text-meta text-fg-muted">
           {parent !== undefined && (
-            <Identicon
-              name={parent.name}
-              style={parent.identiconStyle}
-              size="sm"
-              className="size-3.5"
-            />
+            <BotIdenticon avatar={botAvatarFor(parent)} size="sm" className="size-3.5" />
           )}
           <Icon icon={CircleIcon} className="size-[0.8125rem] shrink-0" />
           <span className="truncate font-mono text-[0.6875rem] tracking-tight">{key}</span>

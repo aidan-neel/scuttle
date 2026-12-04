@@ -19,11 +19,12 @@ import type {
 import type { AgentId } from "@scuttle/shared/ids";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
+import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { ComposerDropOverlay, ComposerUploadStatus } from "@/components/home/ComposerEmbedNode.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -193,11 +194,7 @@ export function CreateIssueDialog({
             {effectiveAgent ? (
               <Menu.Root>
                 <Menu.Trigger className="inline-flex h-7 -ml-2 cursor-pointer items-center gap-1.5 rounded-control px-2 text-label font-medium text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus">
-                  <Identicon
-                    name={effectiveAgent.name}
-                    style={effectiveAgent.identiconStyle}
-                    size="sm"
-                  />
+                  <BotIdenticon avatar={botAvatarFor(effectiveAgent)} size="sm" />
                   <span className="max-w-44 truncate">{effectiveAgent.name}</span>
                   <Icon icon={ChevronDownIcon} className="size-[0.8125rem] text-fg-faint" />
                 </Menu.Trigger>
@@ -211,7 +208,7 @@ export function CreateIssueDialog({
                           onClick={() => selectWorkspaceAgent(agent)}
                           className={cn(MENU_ITEM_CLASS, active && "bg-selected text-fg")}
                         >
-                          <Identicon name={agent.name} style={agent.identiconStyle} size="sm" />
+                          <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
                           <span className="min-w-0 flex-1 truncate">{agent.name}</span>
                           <span className="max-w-24 truncate text-meta text-fg-faint">
                             {agent.projectName}
