@@ -19,30 +19,14 @@ import type { IssueDescriptionController } from "./useIssueDescription.ts";
 
 const EDITOR_CONFIG = { ...COMPOSER_EDITOR_CONFIG, namespace: "scuttle-issue-description" };
 
-const runAfterLexicalCommand = (run: () => void) => queueMicrotask(run);
-
 interface IssueDescriptionComposerProps {
   readonly controller: IssueDescriptionController;
-  readonly onSubmit: () => void;
   readonly children: ReactNode;
 }
 
 // Holds the editor above the dialog so its content outlives the popup closing.
-export function IssueDescriptionComposer({
-  controller,
-  onSubmit,
-  children,
-}: IssueDescriptionComposerProps) {
+export function IssueDescriptionComposer({ controller, children }: IssueDescriptionComposerProps) {
   const { editorRef, setSnapshot, addFiles } = controller;
-
-  const onKeyDown = (event: KeyboardEvent): boolean => {
-    if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) {
-      return false;
-    }
-    event.preventDefault();
-    runAfterLexicalCommand(onSubmit);
-    return true;
-  };
 
   const onPaste = (event: ClipboardEvent): boolean => {
     const paste = classifyComposerPaste(event);
@@ -55,7 +39,7 @@ export function IssueDescriptionComposer({
   return (
     <LexicalComposer initialConfig={EDITOR_CONFIG}>
       <EditorRefPlugin editorRef={editorRef} />
-      <ComposerEditorPlugin onKeyDown={onKeyDown} onPaste={onPaste} onUpdate={setSnapshot} />
+      <ComposerEditorPlugin onPaste={onPaste} onUpdate={setSnapshot} />
       <HistoryPlugin />
       {children}
     </LexicalComposer>
