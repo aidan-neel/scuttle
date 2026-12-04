@@ -129,7 +129,10 @@ export function useComposerPalette({
   const dismissKey = `${key}|${query}`;
   const atRoot = activeView.kind === "root";
   const open =
-    focused && trigger !== null && dismissed !== dismissKey && (items.length > 0 || !atRoot);
+    focused &&
+    trigger !== null &&
+    dismissed !== dismissKey &&
+    (items.length > 0 || !atRoot || content.loading === true);
 
   const indexKey = `${key}|${viewId(activeView)}|${query}`;
   const activeIndex =
