@@ -73,4 +73,12 @@ describe("narrow headers", () => {
     expect(className).toContain("self-start");
     expect(className).not.toContain("w-full");
   });
+
+  it("lifts the Settings back button above the desktop drag strip", async () => {
+    const settingsNav = await source("settings/SettingsNav.tsx");
+    const backButton = settingsNav.slice(settingsNav.indexOf("onClick={leaveSettings}"));
+    const className = /className="([^"]*)"/.exec(backButton)?.[1]?.split(" ") ?? [];
+
+    expect(className).toEqual(expect.arrayContaining(["desktop-no-drag", "relative", "z-30"]));
+  });
 });
