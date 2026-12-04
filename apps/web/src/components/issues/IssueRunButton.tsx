@@ -10,9 +10,16 @@ interface IssueRunButtonProps {
 
 export function IssueRunButton({ botName, running, onRun }: IssueRunButtonProps) {
   return (
-    <Button variant="secondary" size="md" className="mt-2" disabled={running} onClick={onRun}>
+    <Button
+      variant="secondary"
+      size="md"
+      className="mt-2 max-w-full"
+      morphWidth={false}
+      disabled={running}
+      onClick={onRun}
+    >
       <Icon icon={PlayIcon} />
-      {running ? "Starting…" : `Run with ${botName}`}
+      <span className="min-w-0 truncate">{running ? "Starting…" : `Run with ${botName}`}</span>
     </Button>
   );
 }
