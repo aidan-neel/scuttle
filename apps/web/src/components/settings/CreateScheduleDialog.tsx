@@ -29,6 +29,7 @@ import {
   type DraftResult,
   draftFromTask,
   emptyDraft,
+  isNameMissing,
   type ScheduleDraft,
   type ScheduleKind,
   splitCron,
@@ -141,8 +142,10 @@ function CronField({
           aria-label="Cron expression"
           aria-invalid={!valid}
           placeholder="m h dom mon dow"
-          spellCheck={false}
           autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           className={cn(FIELD, "w-40 shrink-0 font-mono")}
         />
         <span
@@ -208,6 +211,7 @@ function ScheduleForm({
     const request = prepare(Date.now());
     if (!request.ok) {
       setError(request.message);
+      if (isNameMissing(draft)) nameRef.current?.focus();
       return;
     }
     setSaving(true);
@@ -247,6 +251,9 @@ function ScheduleForm({
               placeholder="Nightly dependency check"
               aria-label="Name"
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               ref={nameRef}
               className={cn(FIELD, "w-60")}
             />
@@ -289,6 +296,10 @@ function ScheduleForm({
               onChange={(event) => patch({ prompt: event.target.value })}
               placeholder="Check for outdated dependencies and open a PR with safe upgrades."
               aria-label="Prompt"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               className="w-full resize-none rounded-control bg-chrome p-2.5 text-label leading-5 text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
             />
           </div>
