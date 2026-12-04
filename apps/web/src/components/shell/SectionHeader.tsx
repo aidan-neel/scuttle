@@ -81,18 +81,28 @@ function MenuEntry({ entry }: { readonly entry: SectionMenuEntry }) {
   }
 }
 
+const TITLE_TONE = { strong: "text-fg", calm: "text-fg-muted" } as const;
+
 interface SectionHeaderProps {
   id: string;
   title: string;
   addLabel: string;
+  tone?: keyof typeof TITLE_TONE;
   onAdd?: () => void;
   menu?: ReadonlyArray<SectionMenuEntry>;
 }
 
-export function SectionHeader({ id, title, addLabel, onAdd, menu }: SectionHeaderProps) {
+export function SectionHeader({
+  id,
+  title,
+  addLabel,
+  tone = "strong",
+  onAdd,
+  menu,
+}: SectionHeaderProps) {
   return (
     <div className="group/header flex h-8 items-center gap-0.5 pr-1 pl-2">
-      <h2 id={id} className="flex-1 text-button font-medium text-fg">
+      <h2 id={id} className={`flex-1 text-button font-medium ${TITLE_TONE[tone]}`}>
         {title}
       </h2>
       <Button variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>
