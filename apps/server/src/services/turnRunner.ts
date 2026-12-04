@@ -23,6 +23,7 @@ import {
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
+import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
@@ -114,6 +115,7 @@ export const launchTurnExecution = (
     donePromise: done.promise,
   };
   activeRuns.set(thread.id, activeRun);
+  logRuntimeEvent({ event: "turn.started", threadId: thread.id, turnId: turn.id });
 
   const startedMs = Date.parse(turn.startedAt);
   let timeout: TurnTimeoutError | undefined;
@@ -137,8 +139,15 @@ export const launchTurnExecution = (
     }
   };
 
+  const finishReason = (status: Exclude<TurnStatus, "running">) => {
+    if (status === "completed") return "completed";
+    if (status === "failed") return timeout ? "time_limit" : "turn_error";
+    if (activeRun.superseded) return "superseded";
+    return controller.signal.aborted ? "aborted" : "provider_interrupted";
+  };
+
   const settleTurn = async (outcome: {
-    readonly status: TurnStatus;
+    readonly status: Exclude<TurnStatus, "running">;
     readonly finalMessage: string;
     readonly usage?: TurnUsage | undefined;
     readonly result?: HarnessTurnResult;
@@ -215,6 +224,14 @@ export const launchTurnExecution = (
       return { settledTurn, performance };
     })();
     liveTurnBuffer.delete(turn.id);
+    logRuntimeEvent({
+      event: "turn.finished",
+      threadId: thread.id,
+      turnId: turn.id,
+      status: outcome.status,
+      reason: finishReason(outcome.status),
+      durationMs,
+    });
 
     if (outcome.commitEffects) {
       if (launchOptions?.pendingEffects) {

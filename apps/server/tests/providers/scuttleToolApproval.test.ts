@@ -149,17 +149,13 @@ describe("Scuttle tool approval cards", () => {
     ]);
   });
 
-  it("includes the proposed plan in the ExitPlanMode approval", () => {
-    const { emitted } = requestTool(
-      "ExitPlanMode",
-      { plan: "1. Update the search.\n2. Run the tests." },
-      plan,
-    );
+  it("asks to approve the plan by name and includes its Markdown", () => {
+    const { emitted } = requestTool("ExitPlanMode", { plan: "## Search\n\nRun `bun test`." }, plan);
 
     expect(emitted).toMatchObject([
       {
-        title: "Approve ExitPlanMode",
-        description: "1. Update the search.\n2. Run the tests.",
+        title: "Approve plan",
+        description: "## Search\n\nRun `bun test`.",
       },
     ]);
   });

@@ -11,6 +11,7 @@ import { ApprovalId, type ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type { ApprovalDecision } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
+import { logRuntimeEvent } from "./runtimeLog.ts";
 import type { AskUserInput, AskUserResult } from "./threadServiceTypes.ts";
 import { readApprovalById, readTurnStartedAt } from "./turnQueries.ts";
 import type { ActiveRun, PendingApprovalResolver } from "./turnRunner.ts";
@@ -18,6 +19,14 @@ import { insertApprovalRow } from "./turnRunnerHelpers.ts";
 
 export const isValidApprovalResponse = (response: RespondApprovalInput): boolean =>
   response.optionId !== undefined || response.answers !== undefined || response.dismissed === true;
+
+const approvalOutcome = (kind: PendingApproval["kind"], response: RespondApprovalInput) => {
+  if (response.dismissed) return "dismissed";
+  if (kind === "question") return "answered";
+  if (response.optionId === "allow") return "allowed";
+  if (response.optionId === "deny" || response.optionId === "decline") return "denied";
+  return "selected";
+};
 
 export const resolvePendingApproval = (input: {
   readonly db: Database;
@@ -41,7 +50,16 @@ export const resolvePendingApproval = (input: {
     "UPDATE approvals SET status = 'resolved', selected_option_id = ?, answers_json = ?, dismissed = ?, resolved_at = ? WHERE id = ?",
   ).run(selectedOptionId, answersJson, dismissedFlag, new Date().toISOString(), approvalId);
   const approval = readApprovalById(db, approvalId);
-  if (approval) eventBus.publishSync({ kind: "approval.updated", approval });
+  if (approval) {
+    logRuntimeEvent({
+      event: "approval.resolved",
+      threadId,
+      approvalId,
+      kind: approval.kind,
+      outcome: approvalOutcome(approval.kind, response),
+    });
+    eventBus.publishSync({ kind: "approval.updated", approval });
+  }
   const startedAt = readTurnStartedAt(db, resolver.turnId);
   if (startedAt !== null) {
     updateThreadStatus(threadId, { kind: "running", startedAt, phase: "working" });
@@ -135,6 +153,13 @@ export const askUserOnThread = Effect.fn("threadApprovals.askUserOnThread")(func
       )
       .run(approvalId);
     if (changed.changes > 0) {
+      logRuntimeEvent({
+        event: "approval.resolved",
+        threadId,
+        approvalId,
+        kind: "question",
+        outcome: "dismissed",
+      });
       const updated = readApprovalById(db, approvalId);
       if (updated) eventBus.publishSync({ kind: "approval.updated", approval: updated });
     }

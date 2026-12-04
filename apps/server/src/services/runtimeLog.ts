@@ -1,0 +1,52 @@
+import * as Schema from "effect/Schema";
+
+const Id = Schema.String.check(Schema.isUUID());
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const WakeupReason = Schema.Literals(["stop_all", "worker_settled", "all_workers_settled"]);
+const RuntimeEvent = Schema.Union([
+  Schema.Struct({ event: Schema.Literal("turn.started"), threadId: Id, turnId: Id }),
+  Schema.Struct({
+    event: Schema.Literal("turn.finished"),
+    threadId: Id,
+    turnId: Id,
+    status: Schema.Literals(["completed", "interrupted", "failed"]),
+    reason: Schema.Literals([
+      "completed",
+      "aborted",
+      "superseded",
+      "provider_interrupted",
+      "time_limit",
+      "turn_error",
+    ]),
+    durationMs: Count,
+  }),
+  Schema.Struct({
+    event: Schema.Literal("workers.stopped"),
+    threadId: Id,
+    stoppedCount: Count,
+    delegationIds: Schema.Array(Id),
+  }),
+  Schema.Struct({ event: Schema.Literal("worker.resumed"), threadId: Id, delegationId: Id }),
+  Schema.Struct({
+    event: Schema.Literal("approval.resolved"),
+    threadId: Id,
+    approvalId: Id,
+    kind: Schema.Literals(["permission", "question"]),
+    outcome: Schema.Literals(["allowed", "denied", "dismissed", "answered", "selected"]),
+  }),
+  Schema.Struct({
+    event: Schema.Literals(["wakeup.queued", "wakeup.sent"]),
+    threadId: Id,
+    reason: WakeupReason,
+  }),
+]);
+
+const decodeEvent = Schema.decodeUnknownOption(RuntimeEvent, { onExcessProperty: "error" });
+
+export const logRuntimeEvent = (event: typeof RuntimeEvent.Type): void => {
+  const decoded = decodeEvent(event);
+  if (decoded._tag === "None") return;
+
+  const fields = Object.entries(decoded.value).map(([key, value]) => `${key}=${value}`);
+  console.info(`[scuttle] ${fields.join(" ")}`);
+};

@@ -4,6 +4,7 @@ import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { ResolvedQuestionCard } from "./ResolvedQuestionCard.tsx";
 
@@ -11,6 +12,9 @@ interface ApprovalCardProps {
   readonly approval: PendingApproval;
   readonly onRespond: (input: RespondApprovalInput) => Promise<void>;
 }
+
+const approvalTitle = (approval: PendingApproval) =>
+  approval.title === "Approve ExitPlanMode" ? "Approve plan" : approval.title;
 
 export function ApprovalCard({ approval, onRespond }: ApprovalCardProps) {
   if (isQuestionApproval(approval)) {
@@ -22,7 +26,7 @@ export function ApprovalCard({ approval, onRespond }: ApprovalCardProps) {
     <div
       data-approval-id={approval.id}
       role="group"
-      aria-label={`Input needed: ${approval.title}`}
+      aria-label={`Input needed: ${approvalTitle(approval)}`}
       tabIndex={-1}
       className="my-4 rounded-card bg-panel p-4 shadow-raised outline-none focus-visible:shadow-focus"
     >
@@ -40,6 +44,7 @@ const optionVariant = (optionId: string, index: number) => {
 };
 
 export function PermissionPrompt({ approval, onRespond }: ApprovalCardProps) {
+  const title = approvalTitle(approval);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,10 +59,13 @@ export function PermissionPrompt({ approval, onRespond }: ApprovalCardProps) {
 
   return (
     <div className="min-w-0 flex-1 space-y-2">
-      <div className="text-body font-medium text-fg">{approval.title}</div>
-      {approval.description && (
-        <p className="whitespace-pre-line text-label text-fg-secondary">{approval.description}</p>
-      )}
+      <div className="text-body font-medium text-fg">{title}</div>
+      {approval.description &&
+        (title === "Approve plan" ? (
+          <MarkdownView content={approval.description} />
+        ) : (
+          <p className="whitespace-pre-line text-label text-fg-secondary">{approval.description}</p>
+        ))}
       {approval.command && (
         <pre className="overflow-x-auto rounded-control bg-chrome px-3 py-2 font-mono text-[0.8125rem] text-fg-secondary">
           {approval.command}
