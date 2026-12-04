@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { initTheme } from "./components/settings/preferences.ts";
+import { getDesktopBridge } from "./lib/desktopBridge.ts";
 import { initRenderMode } from "./lib/renderMode.ts";
 import { clearStaleSkulletShapes } from "./lib/skeletonLayout.ts";
 import { prefetchInitialWorkspace } from "./lib/workspace.tsx";
@@ -17,6 +18,10 @@ const router = createRouter({
   routeTree,
   defaultPreload: "intent",
   ...(window.location.protocol === "views:" ? { history: createHashHistory() } : {}),
+});
+
+getDesktopBridge()?.onNavigate?.((href) => {
+  void router.navigate({ href });
 });
 
 declare module "@tanstack/react-router" {

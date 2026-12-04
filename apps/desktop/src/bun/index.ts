@@ -18,6 +18,7 @@ import { createDesktopFileSaver } from "./fileSave.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
+import { attachNewWindowOpen } from "./newWindowOpen.ts";
 import { installWebViewFocusOnLoad } from "./webviewFocus.ts";
 import { attachWindowControls, DESKTOP_WINDOW_CHROME } from "./windowControls.ts";
 import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
@@ -149,6 +150,7 @@ const appVersion =
       : releaseVersion;
 
 let activeMainWindow: BrowserWindow | null = null;
+let activeAppUrl = "";
 
 const userDataDir = Utils.paths.userData;
 const serverLogDir = NodePath.join(userDataDir, "logs");
@@ -193,6 +195,7 @@ const runtimeController =
           });
         },
         onNavigate: (nextUrl) => {
+          activeAppUrl = nextUrl;
           try {
             activeMainWindow?.webview?.executeJavascript(
               `window.location.replace(${JSON.stringify(nextUrl)});`,
@@ -215,6 +218,7 @@ const windowUrl = isDevServer
   : resolvedServerUrl.length > 0 && webDistDir !== undefined
     ? resolvedServerUrl
     : "views://mainview/index.html";
+activeAppUrl = windowUrl;
 
 const preload = buildDesktopBridgePreload({
   platform: resolveDesktopPlatform(process.platform),
@@ -248,6 +252,12 @@ const mainWindow = new BrowserWindow({
 activeMainWindow = mainWindow;
 installWebViewFocusOnLoad({ platform: process.platform, host: mainWindow });
 const windowFrame = persistWindowFrame(mainWindow, userDataDir);
+attachNewWindowOpen({
+  window: mainWindow,
+  appUrl: () => activeAppUrl,
+  subscribe: (eventName, listener) => Electrobun.events.on(eventName, listener),
+  openExternal: (url) => Utils.openExternal(url),
+});
 
 let isMainWindowFocused = true;
 mainWindow.on("focus", () => {
