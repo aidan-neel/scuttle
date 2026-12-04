@@ -6,6 +6,7 @@ import type {
   RewindThreadInput,
   RewindThreadResult,
   Thread,
+  ThreadAttachment,
   ThreadCheckpoint,
   ThreadTurn,
 } from "@scuttle/contracts";
@@ -17,6 +18,7 @@ import { pruneAttachments } from "./AttachmentService.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProjectService from "./ProjectService.ts";
+import { parseThreadAttachments } from "./rowDecoders.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { listAllThreads, readThreadById, readTurnsForThread } from "./threadStore.ts";
@@ -84,6 +86,8 @@ const executeRewindDbState = (input: {
   readonly checkpoints: ReadonlyArray<ThreadCheckpoint>;
   readonly deletedRefs: ReadonlyArray<string>;
   readonly restoredPrompt: string;
+  readonly restoredAttachments: ReadonlyArray<ThreadAttachment>;
+  readonly imageIdsBefore: ReadonlyArray<string>;
   readonly agent: Agent | null;
 } => {
   const { db, thread, checkpoint } = input;
@@ -91,9 +95,16 @@ const executeRewindDbState = (input: {
   return db.transaction(() => {
     const turnRows = db
       .query<
-        { readonly id: string; readonly seq: number; readonly user_message: string },
+        {
+          readonly id: string;
+          readonly seq: number;
+          readonly user_message: string;
+          readonly attachments_json: string | null;
+        },
         [string]
-      >("SELECT id, seq, user_message FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+      >(
+        "SELECT id, seq, user_message, attachments_json FROM turns WHERE thread_id = ? ORDER BY seq ASC",
+      )
       .all(thread.id);
     const byId = checkpoint.turnId ? turnRows.find((r) => r.id === checkpoint.turnId) : undefined;
     const cutoffSeq =
@@ -101,6 +112,11 @@ const executeRewindDbState = (input: {
         ? 0
         : (byId?.seq ?? turnRows[checkpoint.ordinal - 1]?.seq ?? turnRows.length);
     const turnsAfter = turnRows.filter((r) => r.seq > cutoffSeq);
+    const restored = turnsAfter[0];
+    const restoredAttachments = parseThreadAttachments(restored?.attachments_json).filter(
+      (attachment) => attachment.kind === "image" && attachment.id !== undefined,
+    );
+    const imageIdsBefore = turnsAfter.length > 0 ? listThreadAttachmentIds(db, [thread.id]) : [];
     for (const row of turnsAfter) {
       db.query("DELETE FROM activities WHERE turn_id = ?").run(row.id);
       db.query("DELETE FROM approvals WHERE turn_id = ?").run(row.id);
@@ -136,7 +152,9 @@ const executeRewindDbState = (input: {
       turns,
       checkpoints: listCheckpointsByThread(db, thread.id),
       deletedRefs,
-      restoredPrompt: turnsAfter[0]?.user_message ?? "",
+      restoredPrompt: restored?.user_message ?? "",
+      restoredAttachments,
+      imageIdsBefore,
       agent,
     };
   })();
@@ -184,11 +202,17 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
   });
   eventBus.publishSync({ kind: "thread.upserted", thread: rewound.thread });
   if (rewound.agent) eventBus.publishSync({ kind: "agent.upserted", agent: rewound.agent });
+  const restoredIds = new Set(rewound.restoredAttachments.map(({ id }) => id));
+  yield* pruneAttachments(
+    db,
+    rewound.imageIdsBefore.filter((id) => !restoredIds.has(id)),
+  );
   return {
     thread: rewound.thread,
     turns: rewound.turns,
     checkpoints: rewound.checkpoints,
     restoredPrompt: rewound.restoredPrompt,
+    restoredAttachments: rewound.restoredAttachments,
     filesRestored,
   } satisfies RewindThreadResult;
 });

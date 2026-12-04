@@ -38,7 +38,9 @@ import {
 import {
   type ComposerEmbed,
   type ComposerSegment,
+  type StoredImage,
   shouldEmbedPastedText,
+  storedImageEmbed,
 } from "./composerEmbeds.ts";
 import { createDraftAutosave, readComposerDraft } from "./composerDrafts.ts";
 import {
@@ -281,6 +283,11 @@ export function $setComposerPlainText(text: string, placeAtStart = false): void 
   $clearComposer();
   $rangeSelection().insertRawText(text);
   if (placeAtStart) $getRoot().selectStart();
+}
+
+export function $setComposerDraft(text: string, images: ReadonlyArray<StoredImage>): void {
+  $setComposerPlainText(text);
+  $insertEmbedsAtSelection(images.map((image) => storedImageEmbed(image)));
 }
 
 export const snapshotPlainText = (snapshot: EditorSnapshot): string =>

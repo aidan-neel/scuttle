@@ -4,6 +4,7 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { ThreadDetail } from "@scuttle/contracts";
 import { type RefObject, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
+import { resolveAttachmentBaseUrl } from "@/components/home/composerEmbeds.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -11,6 +12,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { planRewind, type RewindPlan } from "@/lib/threadDetailReducer.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { cn } from "@/lib/utils";
+import { isImageAttachment } from "./ImageAttachments.tsx";
 
 const CHOICES = [
   {
@@ -166,8 +168,10 @@ export function useRewindFlow({
       checkpointOrdinal: plan.target.ordinal,
       restoreFiles,
     });
+    const images = result.restoredAttachments.filter(isImageAttachment);
+    if (images.length > 0) await resolveAttachmentBaseUrl().catch(() => undefined);
     setTargetTurnId(null);
-    composerRef.current?.setDraft(result.restoredPrompt);
+    composerRef.current?.setDraft(result.restoredPrompt, images);
   };
 
   return {

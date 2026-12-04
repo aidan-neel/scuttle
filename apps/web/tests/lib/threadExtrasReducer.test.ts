@@ -179,6 +179,7 @@ describe("rewind helpers", () => {
       turns: [turn("t1")],
       checkpoints: [checkpoint(0), checkpoint(1, "t1")],
       restoredPrompt: "t2",
+      restoredAttachments: [],
       filesRestored: true,
     });
     expect(next.turns).toHaveLength(1);
