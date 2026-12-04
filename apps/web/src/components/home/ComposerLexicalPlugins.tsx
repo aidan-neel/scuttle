@@ -327,7 +327,7 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
 }
 
 interface ComposerEditorPluginProps {
-  readonly onKeyDown: (event: KeyboardEvent) => boolean;
+  readonly onKeyDown?: (event: KeyboardEvent) => boolean;
   readonly onPaste: (event: ClipboardEvent) => boolean;
   readonly onUpdate: (snapshot: EditorSnapshot, tags: ReadonlySet<string>) => void;
 }
@@ -341,7 +341,7 @@ const isAppShortcut = (event: KeyboardEvent) =>
 
 export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerEditorPluginProps) {
   const [editor] = useLexicalComposerContext();
-  const keyDown = useEffectEvent(onKeyDown);
+  const keyDown = useEffectEvent((event: KeyboardEvent) => onKeyDown?.(event) ?? false);
   const paste = useEffectEvent(onPaste);
   const update = useEffectEvent(onUpdate);
 

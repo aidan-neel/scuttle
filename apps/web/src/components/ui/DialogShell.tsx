@@ -16,6 +16,7 @@ interface DialogShellProps {
   readonly onExitComplete?: () => void;
   readonly initialFocus?: PopupProps["initialFocus"];
   readonly finalFocus?: PopupProps["finalFocus"];
+  readonly onKeyDownCapture?: PopupProps["onKeyDownCapture"];
   readonly popupRef?: Ref<HTMLDivElement>;
   readonly className: string;
   readonly children: ReactNode;
@@ -27,6 +28,7 @@ export function DialogShell({
   onExitComplete,
   initialFocus,
   finalFocus,
+  onKeyDownCapture,
   popupRef,
   className,
   children,
@@ -53,6 +55,7 @@ export function DialogShell({
               ref={popupRef}
               initialFocus={initialFocus}
               finalFocus={finalFocus}
+              onKeyDownCapture={onKeyDownCapture}
               render={
                 <motion.div
                   initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}

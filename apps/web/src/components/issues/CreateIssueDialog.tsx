@@ -189,11 +189,16 @@ export function CreateIssueDialog({
     void submitIssue();
   };
 
-  const handleTitleKeyDown = (event: KeyboardEvent) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      event.preventDefault();
-      void submitIssue();
-    }
+  // Runs in the capture phase so a focused pill never sees the Enter and reopens its menu. Portaled
+  // menus, popovers and the image preview bubble here through React, so the DOM check skips them.
+  const submitOnModEnter = (event: KeyboardEvent<HTMLDivElement>) => {
+    const modEnter =
+      (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === "Enter";
+    if (!modEnter || event.nativeEvent.isComposing) return;
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void submitIssue();
   };
 
   const selectWorkspaceAgent = (nextAgent: Agent) => {
@@ -213,13 +218,14 @@ export function CreateIssueDialog({
   };
 
   return (
-    <IssueDescriptionComposer controller={description} onSubmit={() => void submitIssue()}>
+    <IssueDescriptionComposer controller={description}>
       <DialogShell
         open={open}
         onOpenChange={(next) => {
           if (submitting && !next) return;
           onOpenChange(next);
         }}
+        onKeyDownCapture={submitOnModEnter}
         className="top-[12vh] max-h-[calc(88dvh-0.75rem)] w-[min(43rem,calc(100vw-2rem))]"
       >
         <form
@@ -304,7 +310,6 @@ export function CreateIssueDialog({
                 setTitle(e.target.value);
                 if (error !== null) setError(null);
               }}
-              onKeyDown={handleTitleKeyDown}
               placeholder="Issue title"
               className="w-full bg-transparent font-display text-[1.25rem] leading-snug font-medium tracking-[-0.015em] text-fg outline-none placeholder:text-fg-faint"
             />
