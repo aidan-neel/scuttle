@@ -1,6 +1,7 @@
 import { Copy as CopyIcon, Check as CheckIcon } from "@mynaui/icons-react";
 import { useState } from "react";
 import { useTheme } from "@/components/settings/preferences.ts";
+import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useHighlightedCode } from "./codeHighlight.ts";
 
@@ -25,17 +26,19 @@ export function CodeBlock({
   };
 
   return (
-    <div className="group/code relative my-3 overflow-hidden rounded-card border border-edge bg-chrome/90 font-sans">
-      <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
+    <div className="relative my-3 overflow-hidden rounded-card bg-chrome font-sans">
+      <div className="absolute top-3 right-2.5 flex items-center gap-1 rounded-chip bg-chrome pl-1">
         <span className="font-mono text-meta text-fg-muted">{lang || "text"}</span>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={copied ? "Copied" : "Copy code"}
           onClick={copy}
-          className="inline-flex items-center gap-1 rounded-chip px-1.5 py-0.5 text-meta text-fg-muted transition-colors hover:bg-fg/6 hover:text-fg"
+          className="text-fg-muted"
         >
           <Icon icon={copied ? CheckIcon : CopyIcon} className="size-[0.8125rem]" />
-          {copied ? "Copied" : "Copy"}
-        </button>
+        </Button>
       </div>
       <pre className="overflow-x-auto p-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
         <code>
