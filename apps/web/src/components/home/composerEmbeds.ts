@@ -238,6 +238,26 @@ export const reconcileTrackedBlobUrls = (
   }
 };
 
+export type StoredImage = Pick<ThreadAttachment, "name" | "mimeType" | "sizeBytes"> & {
+  readonly id: string;
+};
+
+export const storedImageEmbed = (
+  image: StoredImage,
+  previewUrl = attachmentUrl(image.id),
+): EmbedOf<"image"> => {
+  const details = omitUndefined({ mimeType: image.mimeType, sizeBytes: image.sizeBytes });
+  return {
+    kind: "image",
+    id: image.id,
+    name: image.name,
+    ...details,
+    sizeBytes: image.sizeBytes ?? 0,
+    previewUrl,
+    attachment: { id: image.id, kind: "image", name: image.name, ...details },
+  };
+};
+
 interface LoadFileEmbedsOptions {
   readonly uploadAttachment?: (file: File) => Promise<UploadedAttachment>;
   readonly onError?: (message: string, file: File) => void;
@@ -254,21 +274,7 @@ export async function loadFileEmbeds(
       if (options?.uploadAttachment) {
         try {
           const uploaded = await options.uploadAttachment(file);
-          loaded.push({
-            kind: "image",
-            id: uploaded.id,
-            name: uploaded.name,
-            mimeType: uploaded.mimeType,
-            sizeBytes: uploaded.sizeBytes,
-            previewUrl: createPreviewUrl(file) ?? attachmentUrl(uploaded.id),
-            attachment: {
-              id: uploaded.id,
-              kind: "image",
-              name: uploaded.name,
-              mimeType: uploaded.mimeType,
-              sizeBytes: uploaded.sizeBytes,
-            },
-          });
+          loaded.push(storedImageEmbed(uploaded, createPreviewUrl(file) ?? undefined));
         } catch (error) {
           options.onError?.(describeApiError(error, `Failed to upload ${file.name}.`), file);
         }

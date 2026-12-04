@@ -47,7 +47,7 @@ import {
   $replaceRangeWithText,
   $readDraftText,
   $readSnapshot,
-  $setComposerPlainText,
+  $setComposerDraft,
   COMPOSER_HISTORY_TAG,
   ComposerDraftPlugin,
   ComposerEditorPlugin,
@@ -68,6 +68,7 @@ import {
   extractInlineSkillCommand,
   reconcileTrackedBlobUrls,
   serializeComposerSegments,
+  type StoredImage,
 } from "./composerEmbeds.ts";
 import { deleteComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
@@ -81,7 +82,7 @@ interface ComposerDraftPayload {
 }
 
 export interface ComposerHandle {
-  readonly setDraft: (text: string) => void;
+  readonly setDraft: (text: string, images?: ReadonlyArray<StoredImage>) => void;
   readonly focus: () => void;
 }
 
@@ -189,7 +190,7 @@ export function ComposerSurface({
   });
 
   useImperativeHandle(ref, () => ({
-    setDraft: (text) => edit(() => $setComposerPlainText(text)),
+    setDraft: (text, images = []) => edit(() => $setComposerDraft(text, images)),
     focus: () => editorRef.current?.focus(),
   }));
 
