@@ -52,6 +52,7 @@ export function useMentionContent({
 }: MentionContentOptions): PaletteContent {
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
+  const currentThreadId = useWorkspaceSelector((s) => s.activeThreadId);
   const { listDirectory } = useWorkspaceActions();
   const filesDir = enabled && view.kind === "files" ? view.dir : null;
   const [listing, setListing] = useState<FolderListing | null>(null);
@@ -74,7 +75,9 @@ export function useMentionContent({
     };
   }, [filesDir]);
 
-  const plainThreads = threads.filter((thread) => !isAgentThread(agents, thread.id));
+  const plainThreads = threads.filter(
+    (thread) => thread.id !== currentThreadId && !isAgentThread(agents, thread.id),
+  );
 
   const agentItem = (agent: Agent): PaletteItem => ({
     id: `agent:${agent.id}`,
