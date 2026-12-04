@@ -37,6 +37,9 @@ const BRANCHES: ReadonlyArray<GitBranchInfo> = [
 
 const noop = () => undefined;
 const homeRoute = await Bun.file(new URL("../../../src/routes/index.tsx", import.meta.url)).text();
+const composerSurface = await Bun.file(
+  new URL("../../../src/components/home/ComposerSurface.tsx", import.meta.url),
+).text();
 
 let client: ClientModule;
 let root: Root | null = null;
@@ -235,5 +238,15 @@ describe("new-thread hero", () => {
   test("renders the composer with no Scuttle logo above it", () => {
     expect(homeRoute).toContain("<Composer");
     expect(homeRoute).not.toMatch(/ScuttleLogo|ScuttleMark|BrandLogo|<img\b|<svg\b/);
+  });
+});
+
+describe("composer card", () => {
+  test("draws one 1px edge with no padded frame or nested well inside it", () => {
+    const form = composerSurface.match(/<form[\s\S]*?className="([^"]+)"/)?.[1]?.split(" ") ?? [];
+    expect(form).toEqual(expect.arrayContaining(["rounded-composer", "border", "border-edge"]));
+    expect(form.filter((name) => /^p-|shadow-composer/.test(name))).toEqual([]);
+    expect(composerSurface).not.toContain("data-composer-well");
+    expect(composerSurface).not.toMatch(/rounded-control bg-canvas/);
   });
 });

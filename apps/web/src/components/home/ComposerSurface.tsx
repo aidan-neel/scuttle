@@ -370,7 +370,7 @@ export function ComposerSurface({
         }}
         onKeyDown={onFormKeyDown}
         {...ingest.dropHandlers}
-        className="relative rounded-composer bg-panel p-1.5 shadow-composer transition-shadow duration-150 ease-out focus-within:shadow-composer-focus"
+        className="relative rounded-composer border border-edge bg-panel transition-[background-color,border-color] duration-150 ease-out focus-within:border-edge-strong focus-within:bg-raised"
       >
         {palette.content && (
           <ComposerPalette
@@ -380,10 +380,7 @@ export function ComposerSurface({
             onActiveIndexChange={palette.setActiveIndex}
           />
         )}
-        <div
-          data-composer-well=""
-          className="@container/composer flex flex-wrap items-end rounded-control bg-canvas"
-        >
+        <div className="@container/composer flex flex-wrap items-end">
           <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
             <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
               <PlainTextPlugin
