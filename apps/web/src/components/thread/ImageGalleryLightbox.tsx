@@ -12,20 +12,23 @@ import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { type SavedBlob, saveBlob } from "@/lib/saveBlob.ts";
+import { saveBlob } from "@/lib/saveBlob.ts";
 import { type GalleryImage, imageKey } from "./markdownImages.ts";
 import { useAttachmentSrc } from "./useAttachmentSrc.ts";
 
+type SaveStatus = { readonly key: string } & (
+  | { readonly kind: "saving" }
+  | { readonly kind: "saved"; readonly path: string }
+  | { readonly kind: "failed"; readonly message: string }
+);
+
 // A cached <img> response carries no CORS headers, so the desktop window must refetch it.
-const downloadImage = async (src: string, name: string): Promise<SavedBlob | null> => {
+const fetchImage = async (src: string): Promise<Blob | null> => {
   try {
     const response = await fetch(src, { cache: "no-store" });
-    if (!response.ok) throw new Error(`Image request failed with ${response.status}.`);
 
-    return await saveBlob(await response.blob(), name);
+    return response.ok ? await response.blob() : null;
   } catch {
-    openExternalUrl(new URL(src, window.location.href).href);
-
     return null;
   }
 };
@@ -52,13 +55,30 @@ export function ImageGalleryLightbox({
   const multiple = images.length > 1;
   const image = images[shown];
   const attachmentSrc = useAttachmentSrc(image?.source.kind === "attachment");
-  const [saved, setSaved] = useState<{ readonly key: string; readonly path: string } | null>(null);
-  if (!open && saved !== null) setSaved(null);
-  const savedPath = image !== undefined && saved?.key === imageKey(image) ? saved.path : null;
+  const [saveStatus, setSaveStatus] = useState<SaveStatus | null>(null);
+  if (!open && saveStatus !== null) setSaveStatus(null);
+  const shownStatus =
+    image !== undefined && saveStatus?.key === imageKey(image) ? saveStatus : null;
 
   const download = async (target: GalleryImage, from: string) => {
-    const result = await downloadImage(from, target.name);
-    if (result?.kind === "saved") setSaved({ key: imageKey(target), path: result.path });
+    const key = imageKey(target);
+    if (saveStatus?.key === key && saveStatus.kind === "saving") return;
+
+    setSaveStatus({ key, kind: "saving" });
+    const blob = await fetchImage(from);
+    if (blob === null) {
+      setSaveStatus(null);
+      openExternalUrl(new URL(from, window.location.href).href);
+      return;
+    }
+
+    try {
+      const result = await saveBlob(blob, target.name);
+      setSaveStatus(result.kind === "saved" ? { key, kind: "saved", path: result.path } : null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The image could not be saved.";
+      setSaveStatus({ key, kind: "failed", message });
+    }
   };
 
   const step = (delta: number) => onIndexChange((shown + delta + images.length) % images.length);
@@ -115,9 +135,22 @@ export function ImageGalleryLightbox({
               </span>
             )}
             <span className="flex-1" />
-            {savedPath !== null && (
-              <span role="status" title={savedPath} className="shrink-0 text-meta text-fg-muted">
+            {shownStatus?.kind === "saved" && (
+              <span
+                role="status"
+                title={shownStatus.path}
+                className="shrink-0 text-meta text-fg-muted"
+              >
                 Saved to Downloads
+              </span>
+            )}
+            {shownStatus?.kind === "failed" && (
+              <span
+                role="status"
+                title={shownStatus.message}
+                className="min-w-0 truncate text-meta text-fg-muted"
+              >
+                Couldn't save: {shownStatus.message}
               </span>
             )}
             <Button

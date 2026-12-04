@@ -147,18 +147,18 @@ describe("parseHostCommand file.save", () => {
     ).toEqual({ kind: "file.save", requestId: "save-1", fileName: "a.png", base64: "" });
   });
 
-  it("rejects a request with a missing id or wrong field types", () => {
+  it("drops a request with no id and flags a bad request that has one", () => {
     expect(parseHostCommand({ kind: "file.save", fileName: "a.png", base64: "" })).toBeNull();
     expect(
       parseHostCommand({ kind: "file.save", requestId: "s", fileName: 3, base64: "" }),
-    ).toBeNull();
+    ).toEqual({ kind: "file.save.invalid", requestId: "s" });
   });
 
-  it("rejects a payload longer than the size limit allows", () => {
+  it("flags a payload longer than the size limit allows", () => {
     const base64 = "A".repeat(Math.ceil(DESKTOP_SAVE_FILE_MAX_BYTES / 3) * 4 + 4);
 
     expect(
       parseHostCommand({ kind: "file.save", requestId: "s", fileName: "a.png", base64 }),
-    ).toBeNull();
+    ).toEqual({ kind: "file.save.invalid", requestId: "s" });
   });
 });

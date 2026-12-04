@@ -56,6 +56,30 @@ describe("saveBlob in a browser", () => {
   });
 });
 
+describe("saveBlob file names", () => {
+  test("adds an extension from the blob type when the name has none", async () => {
+    const anchors = trackAnchorClicks();
+    await saveBlob(new Blob(["x"], { type: "image/png" }), "Dashboard screenshot");
+    await saveBlob(new Blob(["x"], { type: "image/jpeg" }), "photo.jpeg");
+    await saveBlob(new Blob(["x"]), "unknown");
+    anchors.restore();
+
+    expect(anchors.clicks.map((click) => click.download)).toEqual([
+      "Dashboard screenshot.png",
+      "photo.jpeg",
+      "unknown",
+    ]);
+  });
+
+  test("caps a long name before saving", async () => {
+    const anchors = trackAnchorClicks();
+    await saveBlob(new Blob(["x"], { type: "image/png" }), "a".repeat(5000));
+    anchors.restore();
+
+    expect(anchors.clicks[0]?.download).toBe(`${"a".repeat(200)}.png`);
+  });
+});
+
 describe("saveBlob in the desktop app", () => {
   test("hands the bytes to the bridge as base64 and never clicks a blob link", async () => {
     const requests: DesktopSaveFileInput[] = [];

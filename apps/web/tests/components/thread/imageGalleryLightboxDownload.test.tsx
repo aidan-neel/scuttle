@@ -171,7 +171,7 @@ describe("ImageGalleryLightbox download", () => {
     expect(document.querySelector('[role="status"]')).toBeNull();
   });
 
-  test("opens the image externally when the desktop save fails", async () => {
+  test("shows why a desktop save failed instead of leaving the app", async () => {
     serveImage();
     const opened = installBridge(async () => {
       throw new Error("Disk full.");
@@ -179,7 +179,43 @@ describe("ImageGalleryLightbox download", () => {
 
     await press(await openLightbox());
 
+    expect(opened).toEqual([]);
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(
+      "Couldn't save: Disk full.",
+    );
+  });
+
+  test("opens the image externally when it cannot be fetched", async () => {
+    serveImage(404);
+    const saved: DesktopSaveFileInput[] = [];
+    const opened = installBridge(async (input) => {
+      saved.push(input);
+      return { path: "", fileName: "" };
+    });
+
+    await press(await openLightbox());
+
+    expect(saved).toEqual([]);
     expect(opened).toEqual(["https://example.com/shot.png"]);
-    expect(document.querySelector('[role="status"]')).toBeNull();
+  });
+
+  test("ignores a second press while a save is in flight", async () => {
+    serveImage();
+    let finish: () => void = noop;
+    const saved: DesktopSaveFileInput[] = [];
+    installBridge(
+      (input) =>
+        new Promise((resolve) => {
+          saved.push(input);
+          finish = () => resolve({ path: "/Users/me/Downloads/shot.png", fileName: "shot.png" });
+        }),
+    );
+    const download = await openLightbox();
+
+    await press(download);
+    await press(download);
+    await act(async () => finish());
+
+    expect(saved).toHaveLength(1);
   });
 });

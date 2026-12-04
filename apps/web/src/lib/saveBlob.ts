@@ -5,6 +5,25 @@ export type SavedBlob =
   | { readonly kind: "downloaded" }
   | { readonly kind: "saved"; readonly path: string; readonly fileName: string };
 
+const EXTENSION_BY_TYPE: Readonly<Record<string, string>> = {
+  "image/avif": ".avif",
+  "image/gif": ".gif",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/svg+xml": ".svg",
+  "image/webp": ".webp",
+};
+const MAX_FILE_NAME_LENGTH = 200;
+
+// Gallery images are named after their alt text, which rarely ends in an extension.
+const downloadFileNameFor = (name: string, type: string): string => {
+  const clamped = name.slice(0, MAX_FILE_NAME_LENGTH);
+  const extension = EXTENSION_BY_TYPE[type.split(";")[0]?.trim().toLowerCase() ?? ""];
+  if (extension === undefined || /\.[a-z0-9]{1,8}$/i.test(clamped)) return clamped;
+
+  return `${clamped}${extension}`;
+};
+
 const blobToBase64 = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -36,7 +55,8 @@ const saveOnDesktop = async (
   return { kind: "saved", ...saved };
 };
 
-export const saveBlob = async (blob: Blob, fileName: string): Promise<SavedBlob> => {
+export const saveBlob = async (blob: Blob, name: string): Promise<SavedBlob> => {
+  const fileName = downloadFileNameFor(name, blob.type);
   const bridge = getDesktopBridge();
   if (bridge !== null) return saveOnDesktop(bridge, blob, fileName);
 

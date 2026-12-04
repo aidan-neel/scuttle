@@ -379,6 +379,13 @@ export const attachWindowControls = (
           (saved) => ({ saved }),
         );
         break;
+      case "file.save.invalid":
+        emitToWebview({
+          kind: "file-save-reply",
+          requestId: command.requestId,
+          error: "The desktop app rejected the file to save. Check that it is under 32 MB.",
+        });
+        break;
       case "runtime.sync":
         pushRuntimeState();
         break;

@@ -286,7 +286,7 @@ describe("attachWindowControls file.save IPC", () => {
     ]);
   });
 
-  it("ignores a malformed request", async () => {
+  it("answers a malformed request with an error instead of dropping it", async () => {
     const requests: unknown[] = [];
     const { executedScripts, send } = attachHost(83, {
       save: async (input) => {
@@ -295,9 +295,11 @@ describe("attachWindowControls file.save IPC", () => {
       },
     });
 
-    await send({ kind: "file.save", fileName: "a.png", base64: 42 });
+    await send({ kind: "file.save", requestId: "save-3", fileName: "a.png", base64: 42 });
+    await send({ kind: "file.save", fileName: "a.png", base64: "" });
 
     expect(requests).toEqual([]);
-    expect(executedScripts).toEqual([]);
+    expect(executedScripts).toHaveLength(1);
+    expect(executedScripts[0]).toContain('"kind":"file-save-reply","requestId":"save-3","error":');
   });
 });

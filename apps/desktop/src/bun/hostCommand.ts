@@ -40,7 +40,8 @@ export type HostCommand =
       readonly accelerator: string | null;
     }
   | { readonly kind: "voice.hud"; readonly state: VoiceHudState }
-  | typeof SaveFileCommand.Type;
+  | typeof SaveFileCommand.Type
+  | { readonly kind: "file.save.invalid"; readonly requestId: string };
 
 export const parseHostCommand = (raw: unknown): HostCommand | null => {
   if (typeof raw !== "object" || raw === null || !("kind" in raw)) {
@@ -102,7 +103,10 @@ export const parseHostCommand = (raw: unknown): HostCommand | null => {
     };
   }
   if (kind === "file.save") {
-    return decodeSaveFileCommand(raw) ?? null;
+    const requestId = (raw as { readonly requestId?: unknown }).requestId;
+    const command = decodeSaveFileCommand(raw);
+    if (command !== undefined) return command;
+    return typeof requestId === "string" ? { kind: "file.save.invalid", requestId } : null;
   }
   if (kind === "voice.hud") {
     const state = parseVoiceHudState((raw as { readonly state?: unknown }).state);
