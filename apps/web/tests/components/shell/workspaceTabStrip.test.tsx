@@ -155,14 +155,21 @@ const scrolledToStart = async (list: HTMLElement) => {
 };
 
 const resizeCallbacks: Array<() => void> = [];
+const resizeTargets = new Set<Element>();
 
 class RecordingResizeObserver implements ResizeObserver {
   constructor(callback: ResizeObserverCallback) {
     resizeCallbacks.push(() => callback([], this));
   }
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe(target: Element) {
+    resizeTargets.add(target);
+  }
+  unobserve(target: Element) {
+    resizeTargets.delete(target);
+  }
+  disconnect() {
+    resizeTargets.clear();
+  }
 }
 
 describe("WorkspaceTabStrip", () => {
@@ -262,7 +269,11 @@ describe("WorkspaceTabStrip", () => {
     try {
       const { list } = await renderStrip();
       const bar = layOutTabs(list);
+      const tabs = [...list.querySelectorAll('[role="tab"]')];
+      await activate(0);
       await activate(LAST_TAB);
+      expect(resizeTargets.has(list)).toBe(true);
+      expect(tabs.filter((tab) => resizeTargets.has(tab))).toEqual([tabs[LAST_TAB]]);
 
       await act(async () => {
         widenLastTab(list, bar);
@@ -274,6 +285,7 @@ describe("WorkspaceTabStrip", () => {
     } finally {
       globalThis.ResizeObserver = original;
       resizeCallbacks.length = 0;
+      resizeTargets.clear();
     }
   });
 });
