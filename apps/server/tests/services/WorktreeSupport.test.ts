@@ -262,6 +262,7 @@ describe("worktree support", () => {
           projectRoot: repo,
           startFromOriginDefault: true,
           dirty: true,
+          ownedByThread: true,
           changedFileCount: 2,
           changedFiles: ["README.md", "new-file.txt"],
           cwd: result.worktreePath,

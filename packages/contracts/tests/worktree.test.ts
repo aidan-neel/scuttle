@@ -9,6 +9,7 @@ const status = {
   projectRoot: "/repo",
   startFromOriginDefault: true,
   dirty: false,
+  ownedByThread: true,
   changedFileCount: 0,
   changedFiles: [],
   cwd: "/repo/worktrees/feature",

@@ -14,6 +14,7 @@ interface ConfirmDialogProps {
   readonly tone?: "danger" | "primary";
   readonly busy?: boolean;
   readonly onConfirm: () => Promise<void> | void;
+  readonly children?: ReactNode;
 }
 
 export function ConfirmDialog({
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   tone = "danger",
   busy = false,
   onConfirm,
+  children,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -64,6 +66,7 @@ export function ConfirmDialog({
         <Dialog.Description className="text-label leading-5 text-fg-muted">
           {description}
         </Dialog.Description>
+        {children}
       </div>
       <div className="flex items-center gap-2 py-4 pr-4 pl-5">
         <div className="min-w-0 flex-1">

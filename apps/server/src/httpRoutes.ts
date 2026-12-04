@@ -455,7 +455,8 @@ export const handleApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* notFound.respondEmpty(threadService.remove(id));
+        const discardWorktreeChanges = url.searchParams.get("discardWorktreeChanges") === "1";
+        return yield* notFound.respondEmpty(threadService.remove(id, { discardWorktreeChanges }));
       }
     }
 
