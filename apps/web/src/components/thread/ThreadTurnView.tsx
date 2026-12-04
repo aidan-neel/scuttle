@@ -35,6 +35,7 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly afterContent?: ReactNode;
+  readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -88,6 +89,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   afterContent = null,
+  returnFocusId,
   onRespondApproval,
 }: ThreadTurnViewProps) {
   const imageAttachments = (turn.attachments ?? []).filter(isImageAttachment);
@@ -107,6 +109,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     <ApprovalCard
       key={approval.id}
       approval={approval}
+      returnFocusId={returnFocusId}
       onRespond={(input) => onRespondApproval(turn.threadId, approval.id, input)}
     />
   );
