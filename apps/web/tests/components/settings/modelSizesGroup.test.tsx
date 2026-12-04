@@ -88,7 +88,11 @@ const render = async () => {
       <ModelSizesGroup
         providers={[PROVIDER]}
         layer={layer}
-        resolved={resolveEffectiveModelTiers({ ...EMPTY_SCOPED_MODEL_TIERS, global: layer })}
+        resolved={resolveEffectiveModelTiers({
+          ...EMPTY_SCOPED_MODEL_TIERS,
+          enabled: true,
+          global: layer,
+        })}
         scopeKind="global"
         projectName={undefined}
         onSizeChange={(size, next) => {

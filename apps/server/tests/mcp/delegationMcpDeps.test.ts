@@ -9,6 +9,7 @@ import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
@@ -65,6 +66,7 @@ describe("delegation MCP responses", () => {
     const result = await runtime.runPromise(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
+        yield* (yield* ModelTierService.ModelTierService).setEnabled(true);
         const agents = yield* AgentService.AgentService;
         const project = yield* Effect.flatMap(ProjectService.ProjectService, (p) =>
           p.create({ path: makeTempGitRepo(root, "deleg"), name: "deleg" }),

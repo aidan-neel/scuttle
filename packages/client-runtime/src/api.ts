@@ -146,6 +146,7 @@ export interface ScuttleApiClient {
     scope: ModelTierScope,
     config: ModelTierConfig,
   ) => Promise<ScopedModelTierConfigs>;
+  readonly setModelStackEnabled: (enabled: boolean) => Promise<ScopedModelTierConfigs>;
   readonly createProject: (input: CreateProjectInput) => Promise<Project>;
   readonly deleteProject: (projectId: string) => Promise<void>;
   readonly listBranches: (projectId: string) => Promise<ReadonlyArray<GitBranchInfo>>;
@@ -313,6 +314,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     getModelTiers: () => json("/api/model-tiers", undefined, decodeModelTiers),
     updateModelTiers: (scope, config) =>
       json("/api/model-tiers", putJson({ scope, config }), decodeModelTiers),
+    setModelStackEnabled: (enabled) =>
+      json("/api/model-tiers/enabled", putJson({ enabled }), decodeModelTiers),
     createProject: (input) => json("/api/projects", postJson(input), decodeProject),
     deleteProject: (projectId) =>
       empty(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" }),

@@ -27,7 +27,10 @@ import { listDelegationsByParentThread } from "../../src/services/agent/agentWor
 import type { CompletionProbe } from "../../src/services/agent/completionCheck.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
-import { writeModelTierScope } from "../../src/services/ModelTierService.ts";
+import {
+  writeModelStackEnabled,
+  writeModelTierScope,
+} from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "./gitRepo.ts";
@@ -176,7 +179,10 @@ export const makeCrewHarness = async (
       promise.catch(() => undefined);
       reject(new Error(`${key} crashed`));
     },
-    useStack: (config: ModelTierConfig) => writeModelTierScope(db, { kind: "global" }, config),
+    useStack: (config: ModelTierConfig) => {
+      writeModelStackEnabled(db, true);
+      writeModelTierScope(db, { kind: "global" }, config);
+    },
     useCaptainModel: (selection: ModelSelection) =>
       db
         .query("UPDATE threads SET provider_id = ?, provider_kind = ?, model = ? WHERE id = ?")

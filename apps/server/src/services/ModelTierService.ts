@@ -26,6 +26,19 @@ interface ModelTierRow {
 
 const decodeConfig = Schema.decodeUnknownOption(ModelTierConfig);
 
+const ENABLED_META_KEY = "model_stack.enabled";
+
+export const readModelStackEnabled = (db: Database): boolean =>
+  db
+    .query<{ readonly value: string }, [string]>("SELECT value FROM scuttle_meta WHERE key = ?")
+    .get(ENABLED_META_KEY)?.value === "1";
+
+export const writeModelStackEnabled = (db: Database, enabled: boolean): void => {
+  db.prepare(
+    "INSERT INTO scuttle_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(ENABLED_META_KEY, enabled ? "1" : "0");
+};
+
 const parseConfigJson = (raw: string): ModelTierConfig => {
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -89,7 +102,13 @@ export const readScopedModelTierConfigs = (db: Database): ScopedModelTierConfigs
   }
 
   const astack = readAstackModelsFallback(db);
-  return { global, projects, agents, ...omitUndefined({ astack }) };
+  return {
+    enabled: readModelStackEnabled(db),
+    global,
+    projects,
+    agents,
+    ...omitUndefined({ astack }),
+  };
 };
 
 export const writeModelTierScope = (
@@ -124,6 +143,7 @@ export class ModelTierService extends Context.Service<
       scope: ModelTierScope,
       config: ModelTierConfig,
     ) => Effect.Effect<ScopedModelTierConfigs>;
+    readonly setEnabled: (enabled: boolean) => Effect.Effect<ScopedModelTierConfigs>;
     readonly resolveFor: (target?: {
       readonly projectId?: string | undefined;
       readonly agentId?: string | undefined;
@@ -148,12 +168,19 @@ const make = Effect.gen(function* () {
     return next;
   });
 
+  const setEnabled = Effect.fn("ModelTierService.setEnabled")(function* (enabled: boolean) {
+    writeModelStackEnabled(db, enabled);
+    const next = readScopedModelTierConfigs(db);
+    yield* eventBus.publish({ kind: "modelTiers.updated", modelTiers: next });
+    return next;
+  });
+
   const resolveFor = (target?: {
     readonly projectId?: string | undefined;
     readonly agentId?: string | undefined;
   }) => Effect.sync(() => resolveEffectiveModelTiers(readScopedModelTierConfigs(db), target));
 
-  return { getAll, setScope, resolveFor };
+  return { getAll, setScope, setEnabled, resolveFor };
 });
 
 export const layer = Layer.effect(ModelTierService, make);

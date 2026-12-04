@@ -5,6 +5,7 @@ import {
   RespondApprovalInput,
   SendTurnInput,
   SettleThreadInput,
+  UpdateModelStackEnabledInput,
   UpdateModelTierConfigInput,
   UpdateProjectInput,
   UpdateThreadInput,
@@ -296,6 +297,15 @@ export const handleApiRequest = (
       return yield* badRequest.respond(
         readAndDecode(request, UpdateModelTierConfigInput).pipe(
           Effect.flatMap((input) => modelTierService.setScope(input.scope, input.config)),
+        ),
+      );
+    }
+
+    if (method === "PUT" && pathname === "/api/model-tiers/enabled") {
+      const modelTierService = yield* ModelTierService.ModelTierService;
+      return yield* badRequest.respond(
+        readAndDecode(request, UpdateModelStackEnabledInput).pipe(
+          Effect.flatMap((input) => modelTierService.setEnabled(input.enabled)),
         ),
       );
     }

@@ -10,6 +10,7 @@ import { Picker } from "@/components/ui/Picker.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
+import { ModelStackGate } from "./ModelStackGate.tsx";
 import { ModelSizesGroup, withAllModelSizes } from "./ModelSizesGroup.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { SeatGroupRow } from "./SeatGroupRow.tsx";
@@ -38,8 +39,15 @@ export function ModelStackSection({
   initialProjectId,
   initialAgentId,
 }: ModelStackSectionProps) {
-  const { providers, projects, agents, modelTiers, defaultModelSelection, updateModelTiers } =
-    useWorkspace();
+  const {
+    providers,
+    projects,
+    agents,
+    modelTiers,
+    defaultModelSelection,
+    updateModelTiers,
+    setModelStackEnabled,
+  } = useWorkspace();
 
   const [scopeKind, setScopeKind] = useState<StackScopeKind>(initialScope);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -91,12 +99,16 @@ export function ModelStackSection({
 
   const hasAnyOverrides = Object.keys(currentLayer).length > 0;
 
-  const persist = (nextConfig: ModelTierConfig) => {
-    if (activeScope === null) return;
+  const save = (request: Promise<unknown>) => {
     setSaveError(null);
-    void updateModelTiers(activeScope, nextConfig).catch((error: unknown) => {
+    void request.catch((error: unknown) => {
       setSaveError(error instanceof Error ? error.message : "Could not save model stack.");
     });
+  };
+
+  const persist = (nextConfig: ModelTierConfig) => {
+    if (activeScope === null) return;
+    save(updateModelTiers(activeScope, nextConfig));
   };
 
   const patchLayer = <K extends keyof ModelTierConfig>(
@@ -108,7 +120,11 @@ export function ModelStackSection({
   };
 
   return (
-    <div className="space-y-6">
+    <ModelStackGate
+      enabled={modelTiers.enabled}
+      onEnabledChange={(enabled) => save(setModelStackEnabled(enabled))}
+      error={saveError}
+    >
       <div className="flex flex-wrap items-center gap-2">
         <div
           role="group"
@@ -180,12 +196,6 @@ export function ModelStackSection({
         )}
       </div>
 
-      {saveError && (
-        <div className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
-          {saveError}
-        </div>
-      )}
-
       {activeScope === null ? (
         <div className="rounded-card bg-panel px-4 py-5 text-label text-fg-muted shadow-raised">
           {scopeKind === "project"
@@ -227,6 +237,6 @@ export function ModelStackSection({
           </SettingsGroup>
         </>
       )}
-    </div>
+    </ModelStackGate>
   );
 }

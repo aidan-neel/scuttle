@@ -7,6 +7,7 @@ import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler, type ScuttleMcpDeps } from "../../src/mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { gitSync, makeTempGitRepo } from "../support/gitRepo.ts";
 import { waitForTaskStatus } from "../support/taskStatus.ts";
@@ -45,6 +46,7 @@ describe("delegation friction fixes", () => {
     const result = await app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
+        yield* (yield* ModelTierService.ModelTierService).setEnabled(true);
         const agents = yield* AgentService.AgentService;
         const repo = makeTempGitRepo(app.root(), "friction");
         // Sorts ahead of main on the same commit, so the warning must not just take the first ref.
@@ -159,6 +161,7 @@ describe("delegation friction fixes", () => {
     const { deps, projectId, threadId } = await app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
+        yield* (yield* ModelTierService.ModelTierService).setEnabled(true);
         const agents = yield* AgentService.AgentService;
         const repo = makeTempGitRepo(app.root(), "decoding");
         const project = yield* Effect.flatMap(ProjectService.ProjectService, (p) =>
