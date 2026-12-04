@@ -226,6 +226,7 @@ export function buildSlashContent(
         label: "Model",
         title: "Model",
         onBack: back,
+        currentId: `model:${currentKey}`,
         sections: [
           {
             items: rankByQuery(entries, normalizedQuery, (entry) =>
@@ -249,6 +250,7 @@ export function buildSlashContent(
         label: "Reasoning",
         title: currentEntry ? `Reasoning · ${currentEntry.displayName}` : "Reasoning",
         onBack: back,
+        currentId: currentEffort ? `effort:${currentEffort}` : undefined,
         sections: [
           {
             items: rankByQuery(efforts, normalizedQuery, (effort) =>
