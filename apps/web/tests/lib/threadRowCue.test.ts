@@ -28,8 +28,8 @@ describe("threadRowCue", () => {
     expect(threadRowCue(IDLE, true)).toBe("finished");
   });
 
-  test("shows an idle thread that has been read as idle", () => {
-    expect(threadRowCue(IDLE, false)).toBe("idle");
+  test("shows no cue for an idle thread that has been read", () => {
+    expect(threadRowCue(IDLE, false)).toBeNull();
   });
 });
 
