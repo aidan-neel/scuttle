@@ -104,6 +104,8 @@ describe("slash menu ranking", () => {
 
   test("leads with skills when a skill matches better than every command", () => {
     expect(ids("de")).toEqual(["skill:design", "skill:deslop", "plan", "model"]);
+    expect(content("de").sections.map((section) => section.label)).toEqual(["Skills", "Commands"]);
+    expect(content("mo").sections.map((section) => section.label)).toEqual([undefined]);
   });
 
   test("keeps commands first when the best command and skill match tie", () => {

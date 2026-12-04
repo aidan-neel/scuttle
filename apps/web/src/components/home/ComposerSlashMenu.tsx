@@ -206,9 +206,11 @@ export function buildSlashContent(
         description: skill.description || undefined,
         onSelect: () => embed(createSkillEmbed(skill)),
       }));
-      const commandSection: PaletteSection = { items: rankedCommands.items };
-      const skillSection: PaletteSection = { label: "Skills", items: skillItems };
       const skillsLead = skillsOutrankCommands(rankedSkills.bestTier, rankedCommands.bestTier);
+      const commandSection: PaletteSection = skillsLead
+        ? { label: "Commands", items: rankedCommands.items }
+        : { items: rankedCommands.items };
+      const skillSection: PaletteSection = { label: "Skills", items: skillItems };
       const sections = (
         skillsLead ? [skillSection, commandSection] : [commandSection, skillSection]
       ).filter((section) => section.items.length > 0);
