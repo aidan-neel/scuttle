@@ -102,6 +102,7 @@ describe("Agent delegation bounce-back", () => {
         expect(turn1Input!.extraEnv?.SCUTTLE_API_URL).toContain("http://");
         expect(turn1Input!.prompt).toContain(`Delegation ID: ${delWithBudget.id}`);
         expect(turn1Input!.prompt).toContain("## Asking Your Parent Agent");
+        expect(turn1Input!.prompt).toContain("## Before You Reply");
         expect(turn1Input!.prompt).toContain("--max-time 300");
         expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/ask");
         expect(turn1Input!.prompt).toContain("/delegations/$SCUTTLE_DELEGATION_ID/questions");

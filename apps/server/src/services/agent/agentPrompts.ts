@@ -15,7 +15,12 @@ import {
   isAntigravityInstance,
 } from "../../providers/antigravityPolicy.ts";
 import { truncate } from "./agentText.ts";
-import { ASK_PARENT_TOOL_HINT, prWorkflowSection, worktreeBoundarySection } from "./workerBrief.ts";
+import {
+  ASK_PARENT_TOOL_HINT,
+  finishBeforeReplySection,
+  prWorkflowSection,
+  worktreeBoundarySection,
+} from "./workerBrief.ts";
 
 const FALLBACK_SELECTION: ModelSelection = {
   providerId: ProviderId.make("claude"),
@@ -150,6 +155,7 @@ export const buildDelegationBrief = (input: {
   sections.push(
     ...worktreeBoundarySection(input.isWorktree === true, input.sharedBranch),
     ...prWorkflowSection(input.kind),
+    ...finishBeforeReplySection,
     ...(input.crewSection ?? []),
   );
 

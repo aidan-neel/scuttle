@@ -24,11 +24,12 @@ import {
   writeClaudeMcpConfigFile,
 } from "./claudeMcpAndSteer.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
+import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
 import { asString, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
 import { readLines } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
-import type { ApprovalDecision, HarnessTurnInput, HarnessTurnResult } from "./types.ts";
+import type { HarnessTurnInput, HarnessTurnResult } from "./types.ts";
 import {
   addTurnUsage,
   parseClaudeModelCosts,
@@ -98,48 +99,6 @@ const probeClaude: ProbeableAdapter["probe"] = (config, options) =>
       ...(authed ? {} : { message: "Run `claude login` to authenticate Claude Code." }),
     };
   });
-
-const makeClaudeStdin = (sink: Bun.FileSink) => {
-  let closed = false;
-  let turnEnded = false;
-  const pendingApprovals = new Set<(decision: ApprovalDecision) => void>();
-
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    try {
-      void sink.end();
-    } catch {}
-  };
-
-  return {
-    pendingApprovals,
-    write: (payload: unknown): boolean => {
-      if (closed || turnEnded) return false;
-      try {
-        sink.write(`${JSON.stringify(payload)}\n`);
-        void sink.flush();
-        return true;
-      } catch {
-        closed = true;
-        return false;
-      }
-    },
-    finishTurn: () => {
-      turnEnded = true;
-      close();
-    },
-    /** Ends the turn early and denies the approvals still waiting on the user. */
-    endTurn: (reason: string) => {
-      turnEnded = true;
-      for (const resolve of pendingApprovals) {
-        resolve({ optionId: "deny", customText: reason });
-      }
-      pendingApprovals.clear();
-      close();
-    },
-  };
-};
 
 const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult> => {
   const spec = getBuiltInProviderSpec("claude");
@@ -328,7 +287,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         }
       }
 
-      stdin.finishTurn();
+      stdin.replySettled();
       compaction.turnEnded();
     };
 
@@ -339,7 +298,11 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         input.emit({ kind: "session", providerSessionId: sessionId });
       }
 
-      switch (asString(parsed.type)) {
+      const type = asString(parsed.type);
+      if (type === "control_request" || type === "stream_event" || type === "assistant") {
+        stdin.replyStarted();
+      }
+      switch (type) {
         case "control_request":
           void handleClaudeControlRequest({
             parsed,
@@ -351,6 +314,10 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
           });
           return;
         case "system":
+          if (parsed.subtype === "init") stdin.replyStarted();
+          else if (parsed.subtype === "background_tasks_changed") {
+            stdin.backgroundTasksChanged(countLiveBackgroundTasks(parsed.tasks));
+          }
           compaction.handleSystemEvent(parsed);
           return;
         case "stream_event":
