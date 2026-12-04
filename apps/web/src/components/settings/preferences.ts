@@ -42,7 +42,8 @@ const StoredPreferences = Schema.Struct({
   notifyOnlyWhenUnfocused: Schema.optionalKey(Schema.Boolean),
 });
 
-type Preferences = Required<typeof StoredPreferences.Type>;
+type StoredPreferences = typeof StoredPreferences.Type;
+type Preferences = Required<StoredPreferences>;
 
 const DEFAULTS: Preferences = {
   enterBehavior: "enter",
@@ -60,20 +61,21 @@ const DEFAULTS: Preferences = {
 
 const decodeStored = Schema.decodeUnknownOption(StoredPreferences);
 
-const parsePreferences = (raw: string | null): Preferences => {
-  if (raw === null) return DEFAULTS;
+const parseStored = (raw: string | null): StoredPreferences => {
+  if (raw === null) return {};
   try {
     const stored = decodeStored(JSON.parse(raw));
-    return Option.isSome(stored) ? { ...DEFAULTS, ...stored.value } : DEFAULTS;
+    return Option.isSome(stored) ? stored.value : {};
   } catch {
-    return DEFAULTS;
+    return {};
   }
 };
 
-let cache: { readonly raw: string | null; readonly value: Preferences } = {
-  raw: null,
-  value: DEFAULTS,
-};
+let cache: {
+  readonly raw: string | null;
+  readonly stored: StoredPreferences;
+  readonly value: Preferences;
+} = { raw: null, stored: {}, value: DEFAULTS };
 
 const readRaw = (): string | null => {
   try {
@@ -83,17 +85,23 @@ const readRaw = (): string | null => {
   }
 };
 
-export const readPreferences = (): Preferences => {
+const readCache = () => {
   const raw = readRaw();
-  if (raw !== cache.raw) cache = { raw, value: parsePreferences(raw) };
-  return cache.value;
+  if (raw !== cache.raw) {
+    const stored = parseStored(raw);
+    cache = { raw, stored, value: { ...DEFAULTS, ...stored } };
+  }
+  return cache;
 };
+
+export const readPreferences = (): Preferences => readCache().value;
 
 export const writePreference = <Key extends keyof Preferences>(
   key: Key,
   value: Preferences[Key],
 ): void => {
-  const next = { ...readPreferences(), [key]: value };
+  const stored = { ...readCache().stored, [key]: value };
+  const next = { ...DEFAULTS, ...stored };
   if (key === "theme") {
     applyTheme(next.theme);
   }
@@ -101,7 +109,7 @@ export const writePreference = <Key extends keyof Preferences>(
     applyFonts(next);
   }
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
   } catch {
     return;
   }

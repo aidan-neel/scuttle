@@ -101,6 +101,18 @@ describe("sendTurnWithOptimism while a turn is running", () => {
     ]);
   });
 
+  test("treats a message with no mode as a steer, matching the server default", async () => {
+    const { send, turns, resolve } = setup();
+    const pending = send({ prompt: "use the other file" });
+    expect(turns().map((t) => t.userMessage)).toEqual(["first ask", "use the other file"]);
+    resolve({ kind: "steered", turn: serverTurn("turn-steer", "use the other file") });
+    await pending;
+    expect(turns().map((t) => t.id)).toEqual([
+      TurnId.make("turn-active"),
+      TurnId.make("turn-steer"),
+    ]);
+  });
+
   test("does not add an optimistic turn when the message is queued", async () => {
     const { send, turns, resolve } = setup();
     const pending = send({ prompt: "later", mode: "queue" });
