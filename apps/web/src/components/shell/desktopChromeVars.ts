@@ -17,5 +17,5 @@ export const desktopChromeVars = ({ showWindowControls, isMacInset }: DesktopChr
   "--desktop-controls-inset": showWindowControls ? "9.125rem" : "0px",
   "--desktop-controls-top-inset": showWindowControls ? "2.75rem" : "0px",
   "--desktop-mac-top-inset": isMacInset ? "32px" : "0px",
-  "--desktop-mac-left-inset": isMacInset ? "64px" : "0px",
+  "--desktop-mac-left-inset": isMacInset ? "80px" : "0px",
 });

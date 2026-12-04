@@ -296,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {!isSettings && (
                         <div
                           onDoubleClick={handleDesktopDragDoubleClick}
-                          className="desktop-drag relative z-10 flex h-11 shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
+                          className="desktop-drag relative z-10 flex h-[max(2.75rem,calc(var(--desktop-mac-top-inset)+1.5rem))] shrink-0 items-center bg-sidebar pr-[calc(0.5rem+var(--desktop-controls-inset))] pl-[calc(0.5rem+var(--desktop-mac-left-inset))] shadow-[inset_0_-1px_0_rgb(0_0_0/55%),0_1px_0_var(--color-edge)] md:hidden"
                         >
                           <NarrowSidebarButton
                             open={drawerOpen}
