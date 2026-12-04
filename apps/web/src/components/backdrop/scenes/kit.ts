@@ -42,8 +42,8 @@ float sk_fbm(vec2 p) {
 }
 
 float sk_calm(vec2 uv, float aspect) {
-  vec2 d = vec2((uv.x - 0.5) * aspect / 0.5, (uv.y - 0.53) / 0.17);
-  return 1.0 - 0.8 * exp(-dot(d, d) * 0.7);
+  vec2 d = vec2((uv.x - 0.5) * aspect / 0.52, (uv.y - 0.5) / 0.2);
+  return 1.0 - 0.88 * exp(-dot(d, d) * 0.8);
 }
 
 float sk_stars(vec2 p, float t, float density) {
