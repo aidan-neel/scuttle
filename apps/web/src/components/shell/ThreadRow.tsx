@@ -1,5 +1,4 @@
 import {
-  Chat as ChatIcon,
   Check as CheckIcon,
   CheckCircle as CheckCircleIcon,
   DangerTriangle as DangerTriangleIcon,
@@ -22,6 +21,16 @@ import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
 
 const CUE_ICON_SIZE = "size-[1.0625rem]";
 
+function CueSlot({ cue }: { readonly cue: ThreadRowCue | null }) {
+  if (cue === null) return null;
+
+  return (
+    <span className="grid size-5 shrink-0 place-items-center">
+      <CueIcon cue={cue} />
+    </span>
+  );
+}
+
 function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
   switch (cue) {
     case "running":
@@ -42,8 +51,6 @@ function CueIcon({ cue }: { readonly cue: ThreadRowCue }) {
       return (
         <Icon icon={CheckCircleIcon} label="Finished" className={`${CUE_ICON_SIZE} text-success`} />
       );
-    case "idle":
-      return <Icon icon={ChatIcon} className={`${CUE_ICON_SIZE} text-fg-muted`} />;
   }
 }
 
@@ -83,14 +90,14 @@ export const ThreadRow = memo(function ThreadRow({
   onPrefetch,
 }: ThreadRowProps) {
   const tone = threadTitleTone(thread.status, { unread, selected });
-  const cue = <CueIcon cue={threadRowCue(thread.status, unread)} />;
+  const cue = <CueSlot cue={threadRowCue(thread.status, unread)} />;
 
   if (renaming) {
     return (
       <div
         className={`relative flex h-9 items-center gap-2 rounded-row px-2 ${threadRowSurface(selected)}`}
       >
-        <span className="grid size-5 shrink-0 place-items-center">{cue}</span>
+        {cue}
         <ThreadTitleInput
           title={thread.title}
           onDone={(title) => actions.finishRename(thread, title)}
@@ -116,7 +123,7 @@ export const ThreadRow = memo(function ThreadRow({
       <span
         className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ${FADE_TITLE_WHEN_ENGAGED}`}
       >
-        <span className="grid size-5 shrink-0 place-items-center">{cue}</span>
+        {cue}
         <span className={`min-w-0 flex-1 truncate text-body ${TITLE_TONE[tone]}`}>
           {thread.title}
         </span>

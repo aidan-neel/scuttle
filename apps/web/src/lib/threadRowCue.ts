@@ -1,11 +1,11 @@
 import type { ThreadStatus } from "@scuttle/contracts";
 
-export type ThreadRowCue = "running" | "needs-input" | "error" | "finished" | "idle";
+export type ThreadRowCue = "running" | "needs-input" | "error" | "finished";
 
-export const threadRowCue = (status: ThreadStatus, unread: boolean): ThreadRowCue => {
+export const threadRowCue = (status: ThreadStatus, unread: boolean): ThreadRowCue | null => {
   if (status.kind !== "idle") return status.kind;
 
-  return unread ? "finished" : "idle";
+  return unread ? "finished" : null;
 };
 
 export type ThreadTitleTone = "unread" | "active" | "quiet";

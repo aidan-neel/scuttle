@@ -36,6 +36,8 @@ const render = (
     />,
   );
 
+const leadingMarkup = (markup: string, title: string) => markup.split(`>${title}</span>`)[0] ?? "";
+
 const labels = (entries: ReturnType<typeof threadMenuEntries>) =>
   entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
 
@@ -50,7 +52,7 @@ describe("ThreadRow", () => {
     expect(markup).not.toContain("Scuttle");
   });
 
-  test("labels the status cue for running, waiting, failed and finished threads", () => {
+  test("leads the title with a labeled cue for running, waiting, failed and finished threads", () => {
     const running = makeThread("a", {
       status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
     });
@@ -59,10 +61,31 @@ describe("ThreadRow", () => {
     });
     const failed = makeThread("c", { status: { kind: "error", message: "Provider failed" } });
 
-    expect(render(running)).toContain('aria-label="Running"');
-    expect(render(waiting)).toContain('aria-label="Needs input"');
-    expect(render(failed)).toContain('aria-label="Error"');
-    expect(render(makeThread("d"), { unread: true })).toContain('aria-label="Finished"');
+    const finished = makeThread("d");
+    const leading = (thread: Thread, unread = false) =>
+      leadingMarkup(render(thread, { unread }), thread.title);
+
+    expect(leading(running)).toContain('aria-label="Running"');
+    expect(leading(waiting)).toContain('aria-label="Needs input"');
+    expect(leading(failed)).toContain('aria-label="Error"');
+    expect(leading(finished, true)).toContain('aria-label="Finished"');
+  });
+
+  test("renders nothing before the title of a read idle thread", () => {
+    const thread = makeThread("a", { title: "Add rate limits" });
+
+    for (const markup of [render(thread), render(thread, { selected: true })]) {
+      const leading = leadingMarkup(markup, "Add rate limits");
+      expect(leading).not.toContain("<svg");
+      expect(leading).not.toContain('role="img"');
+    }
+  });
+
+  test("renders no cue before the rename field of a read idle thread", () => {
+    const markup = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
+
+    expect(markup).not.toContain("<svg");
+    expect(markup).not.toContain('role="img"');
   });
 
   test("shows the unread dot and a stronger title only when unread", () => {
