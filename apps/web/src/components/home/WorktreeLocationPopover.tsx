@@ -152,7 +152,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       <Popover.Trigger
         aria-label={`Location: ${locationChipLabel(thread, missing)}`}
         className={pillTriggerClass(
-          cn("max-w-[min(18rem,50vw)]", TRAY_YIELDS_FIRST, "min-w-18"),
+          cn("max-w-[min(18rem,50vw)]", TRAY_YIELDS_FIRST, "min-w-[4.5625rem]"),
           "ghost",
         )}
       >
