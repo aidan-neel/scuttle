@@ -289,7 +289,7 @@ export const makeDelegateTaskHandlers = (deps: {
         ? [
             {
               code: "single_seat" as const,
-              message: singleSeatWarning(input.role, choice.configured, described[0]?.model),
+              message: singleSeatWarning(input.role, choice, described[0]?.model),
             },
           ]
         : []),

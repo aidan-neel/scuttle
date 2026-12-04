@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import type { McpSessionContext } from "../../src/mcp/McpSessionRegistry.ts";
 import { buildScuttleMcpDeps } from "../../src/mcp/wireMcpDeps.ts";
 import * as AgentService from "../../src/services/AgentService.ts";
+import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
 import { makeTempGitRepo } from "../support/gitRepo.ts";
@@ -19,6 +20,7 @@ describe("effort on a delegation with no model", () => {
     app.run(
       Effect.gen(function* () {
         const deps = yield* buildScuttleMcpDeps;
+        yield* (yield* ModelTierService.ModelTierService).setEnabled(true);
         const agents = yield* AgentService.AgentService;
         const threads = yield* ThreadService.ThreadService;
         const projects = yield* ProjectService.ProjectService;

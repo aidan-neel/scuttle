@@ -16,6 +16,7 @@ import { registerAstackModelsFallback } from "../../src/services/astackModelsFal
 import * as ModelTierService from "../../src/services/ModelTierService.ts";
 import {
   readScopedModelTierConfigs,
+  writeModelStackEnabled,
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
 
@@ -35,6 +36,7 @@ describe("astack models.md fallback", () => {
     path = NodePath.join(root, "models.md");
     db = new Database(":memory:");
     applyScuttleMigrations(db);
+    writeModelStackEnabled(db, true);
     const insert = db.prepare(
       "INSERT INTO provider_configs (id, kind, name, created_at, updated_at) VALUES (?, ?, ?, '', '')",
     );
@@ -138,6 +140,7 @@ describe("astack models.md fallback", () => {
             .query("UPDATE provider_configs SET binary_path = ? WHERE id = 'claude'")
             .run(process.execPath);
           const tiers = yield* ModelTierService.ModelTierService;
+          yield* tiers.setEnabled(true);
           return (yield* tiers.resolveFor()).sizes.nano;
         }),
       );

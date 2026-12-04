@@ -378,6 +378,11 @@ const createWorkspaceController = (): WorkspaceController => {
       dispatchPush({ kind: "modelTiers.updated", modelTiers });
       return modelTiers;
     },
+    setModelStackEnabled: async (enabled) => {
+      const modelTiers = await api.setModelStackEnabled(enabled);
+      dispatchPush({ kind: "modelTiers.updated", modelTiers });
+      return modelTiers;
+    },
   };
 
   const start = (): (() => void) => {

@@ -172,11 +172,20 @@ describe("delegating to a panel or council", () => {
   });
 
   it("falls back to the captain's own model when the stack is empty", async () => {
+    crew.useStack({});
     const result = await fanOut();
     expect(result.delegations).toMatchObject([
       { model: crew.agent.modelSelection.model, modelSource: "agent-default" },
     ]);
     expect(result.warnings?.map((w) => w.code)).toEqual(["single_seat"]);
+  });
+
+  it("runs one worker on the captain's own model when the model stack is off", async () => {
+    const result = await fanOut();
+    expect(result.delegations).toMatchObject([
+      { model: crew.agent.modelSelection.model, modelSource: "model-stack-off" },
+    ]);
+    expect(result.warnings?.[0]?.message).toContain("Settings → Model stack");
   });
 
   it("warns that a one-seat panel is not independent", async () => {

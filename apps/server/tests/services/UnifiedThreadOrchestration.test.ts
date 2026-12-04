@@ -163,6 +163,7 @@ describe("Unified thread orchestration", () => {
       expect(projRes.status).toBe(201);
       const proj = (await projRes.json()) as { id: string };
 
+      await fetch(`${server.url}/api/model-tiers/enabled`, jsonReq("PUT", { enabled: true }));
       await fetch(
         `${server.url}/api/model-tiers`,
         jsonReq("PUT", {
@@ -327,6 +328,7 @@ describe("Unified thread orchestration", () => {
           const tiers = yield* ModelTierService.ModelTierService;
 
           const proj = yield* projects.create({ path: repo, name: "svc-orch" });
+          yield* tiers.setEnabled(true);
           yield* tiers.setScope(
             { kind: "global" },
             {
