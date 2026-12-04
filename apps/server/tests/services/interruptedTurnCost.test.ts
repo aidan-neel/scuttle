@@ -7,7 +7,6 @@ import type { TurnUsage } from "@scuttle/contracts";
 import { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import { parseTurnUsage } from "../../src/services/rowDecoders.ts";
 import { readThreadById, recoverInterruptedThreads } from "../../src/services/threadStore.ts";
@@ -328,7 +327,6 @@ describe("settling a streamed Claude reply", () => {
           updateThreadStatus: () => null,
           onProjectActivity: () => {},
           maxTurnMs: 3_000,
-          crewLimits: DEFAULT_CREW_LIMITS,
         },
         thread,
         turn,

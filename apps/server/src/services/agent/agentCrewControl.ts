@@ -1,33 +1,21 @@
 import type { Database } from "bun:sqlite";
 import {
-  type ActivityItem,
   type AgentDelegation,
   type CrewApproval,
   isActiveDelegationStatus,
 } from "@scuttle/contracts";
 import type { AgentDelegationId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import type { CrewLimits } from "../../serverLimits.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
 import { checkParentControl } from "../antigravityOrchestration.ts";
 import { type ApprovalRow, rowToApproval } from "../turnQueries.ts";
 import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
-import {
-  exhaustedBudget,
-  exhaustedCrewBudget,
-  overrunBudget,
-  readWorkerUsage,
-} from "./agentBudget.ts";
 import { listActiveDescendants } from "./agentCrew.ts";
 import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import { readAgentById } from "./agentStore.ts";
-import {
-  readActiveDelegationByChildThread,
-  readDelegationByDelegationId,
-  updateDelegationRow,
-} from "./agentWorkStore.ts";
+import { readDelegationByDelegationId, updateDelegationRow } from "./agentWorkStore.ts";
 import { AgentServiceError } from "./errors.ts";
 
 export const STEER_PREFIX = "Message from your parent while you work:";
@@ -44,10 +32,6 @@ export const stopAllNote = (stopped: ReadonlyArray<AgentDelegation>): string =>
     "Tell the user in one short line which workers stopped.",
   ].join("\n");
 
-type WorkerEnd =
-  | { readonly status: "canceled"; readonly reason?: string | undefined }
-  | { readonly status: "failed"; readonly reason: string };
-
 const rejected = (detail: string) => new AgentServiceError({ reason: "rejected", detail });
 
 const notFound = (delegationId: string) =>
@@ -61,31 +45,28 @@ export const makeCrewControl = (deps: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly bounceOps: Pick<ReturnType<typeof makeAgentBounceOps>, "cancelForDelegation">;
-  readonly limits: CrewLimits;
   readonly delegationLeftActive: (parentThreadId: ThreadId) => void;
   readonly silenceWakeup: (threadId: ThreadId) => void;
   readonly noteStoppedWorkers: (threadId: ThreadId, note: string) => void;
 }) => {
-  const { db, eventBus, threads, bounceOps, limits, delegationLeftActive } = deps;
+  const { db, eventBus, threads, bounceOps, delegationLeftActive } = deps;
 
   const endOne = Effect.fn("AgentService.endWorker")(function* (
     existing: AgentDelegation,
-    end: WorkerEnd,
+    reason?: string,
   ) {
     bounceOps.cancelForDelegation(existing.id, "Delegation canceled.", {
       restoreDelegation: false,
-      ...(end.reason ? { answer: end.reason } : {}),
+      ...(reason ? { answer: reason } : {}),
     });
     yield* threads.interrupt(existing.childThreadId).pipe(Effect.ignore);
     const latest = readDelegationByDelegationId(db, existing.id) ?? existing;
     if (!isActiveDelegationStatus(latest.status)) return latest;
     const resultSummary =
-      end.status === "failed"
-        ? `Scuttle stopped this worker because ${end.reason}.`
-        : (latest.resultSummary ?? (end.reason ? `Canceled: ${end.reason}` : "Canceled by user."));
+      latest.resultSummary ?? (reason ? `Canceled: ${reason}` : "Canceled by user.");
     const ended: AgentDelegation = {
       ...latest,
-      status: end.status,
+      status: "canceled",
       resultSummary,
       completedAt: new Date().toISOString(),
     };
@@ -102,19 +83,16 @@ export const makeCrewControl = (deps: {
     return ended;
   });
 
-  const endWithCrew = Effect.fn("AgentService.endWorkerWithCrew")(function* (
+  const cancelExisting = Effect.fn("AgentService.cancelWorkerWithCrew")(function* (
     existing: AgentDelegation,
-    end: WorkerEnd,
+    reason?: string,
   ) {
-    const ended = yield* endOne(existing, end);
+    const ended = yield* endOne(existing, reason);
     const nestedReason = `Parent worker ${existing.key ?? existing.id} stopped.`;
     for (const nested of listActiveDescendants(db, existing.childThreadId))
-      yield* endOne(nested, { status: "canceled", reason: end.reason ?? nestedReason });
+      yield* endOne(nested, reason ?? nestedReason);
     return ended;
   });
-
-  const cancelExisting = (existing: AgentDelegation, reason?: string) =>
-    endWithCrew(existing, { status: "canceled", reason });
 
   const cancelById = Effect.fn("AgentService.cancelDelegationById")(function* (
     delegationId: AgentDelegationId,
@@ -129,8 +107,7 @@ export const makeCrewControl = (deps: {
     const workers = listActiveDescendants(db, threadId);
     const reason = "The user stopped the thread that started this worker.";
     const stopped: AgentDelegation[] = [];
-    for (const worker of workers)
-      stopped.push(yield* endOne(worker, { status: "canceled", reason }));
+    for (const worker of workers) stopped.push(yield* endOne(worker, reason));
     deps.silenceWakeup(threadId);
     yield* threads.interrupt(threadId).pipe(Effect.mapError((err) => rejected(err.message)));
     return stopped;
@@ -139,26 +116,10 @@ export const makeCrewControl = (deps: {
   const stopWorkers = Effect.fn("AgentService.stopWorkers")(function* (threadId: ThreadId) {
     const stopped: AgentDelegation[] = [];
     for (const worker of listActiveDescendants(db, threadId))
-      stopped.push(yield* endOne(worker, { status: "canceled", reason: STOP_ALL_REASON }));
+      stopped.push(yield* endOne(worker, STOP_ALL_REASON));
     if (stopped.length > 0) deps.noteStoppedWorkers(threadId, stopAllNote(stopped));
     return stopped;
   });
-
-  const admitRun = (delegation: AgentDelegation): string | null =>
-    exhaustedBudget(delegation.budget, readWorkerUsage(db, delegation.childThreadId)) ??
-    exhaustedCrewBudget(db, delegation.parentThreadId, limits);
-
-  const stopForBudget = (delegation: AgentDelegation, why: string) =>
-    endWithCrew(delegation, { status: "failed", reason: why });
-
-  const handleActivity = (activity: ActivityItem): void => {
-    if (activity.status !== "running" || activity.kind === "thinking") return;
-    if (activity.kind === "compaction") return;
-    const delegation = readActiveDelegationByChildThread(db, activity.threadId);
-    if (delegation?.status !== "running" || delegation.budget?.maxTurns == null) return;
-    const why = overrunBudget(delegation.budget, readWorkerUsage(db, activity.threadId));
-    if (why !== null) Effect.runFork(stopForBudget(delegation, why).pipe(Effect.ignore));
-  };
 
   const steerDelegation = Effect.fn("AgentService.steerDelegation")(function* (
     delegationId: AgentDelegationId,
@@ -181,9 +142,6 @@ export const makeCrewControl = (deps: {
       return yield* rejected(
         `Worker ${label} is not running a turn. Use scuttle_task_message to send a settled worker a follow-up.`,
       );
-    const overBudget = admitRun(delegation);
-    if (overBudget !== null)
-      return yield* rejected(`Worker ${label} cannot take more work because ${overBudget}.`);
     const turn = yield* threads
       .steerRun(delegation.childThreadId, {
         prompt: `${STEER_PREFIX}\n\n${message}`,
@@ -227,9 +185,6 @@ export const makeCrewControl = (deps: {
     cancelById,
     stopThread,
     stopWorkers,
-    admitRun,
-    stopForBudget,
-    handleActivity,
     steerDelegation,
     listCrewApprovals,
   };

@@ -63,8 +63,6 @@ interface DelegationRow {
   readonly parent_notified_at: string | null;
   readonly created_at: string;
   readonly completed_at: string | null;
-  readonly max_turns: number | null;
-  readonly max_cost_usd: number | null;
 }
 
 const AGENT_MODEL_ROLES = {
@@ -101,7 +99,7 @@ const DELEGATION_STATUSES = {
 } as const satisfies Record<AgentDelegationStatus, AgentDelegationStatus>;
 
 const DELEGATION_COLS =
-  "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at, max_turns, max_cost_usd";
+  "id, agent_id, parent_thread_id, child_thread_id, key, role, kind, title, brief, model_selection_json, status, bounce_count, max_bounces, issue_id, pr_url, result_summary, parent_notified_at, created_at, completed_at";
 export const formatDelegationLink = (
   d: Pick<AgentDelegation, "key" | "title" | "childThreadId">,
 ): string => formatThreadLink(d.key ?? d.title, d.childThreadId);
@@ -125,9 +123,6 @@ const rowToDelegation = (row: DelegationRow): AgentDelegation => ({
   status: lookupEnum(DELEGATION_STATUSES, row.status) ?? "running",
   bounceCount: row.bounce_count ?? 0,
   maxBounces: row.max_bounces ?? 3,
-  ...(row.max_turns !== null || row.max_cost_usd !== null
-    ? { budget: { maxTurns: row.max_turns, maxCostUsd: row.max_cost_usd } }
-    : {}),
   ...(row.issue_id !== null ? { issueId: AgentIssueId.make(row.issue_id) } : {}),
   ...omitUndefined({
     prUrl: row.pr_url ?? undefined,
@@ -284,7 +279,7 @@ export const readAgentIdForThread = (db: Database, threadId: string): string | n
 export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: string): void => {
   ensureDelegationSchema(db);
   db.prepare(
-    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agent_delegations (${DELEGATION_COLS.replace(", parent_notified_at", "")}, batch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     d.id,
     d.agentId ?? null,
@@ -304,8 +299,6 @@ export const insertDelegation = (db: Database, d: AgentDelegation, batchId?: str
     d.resultSummary ?? null,
     d.createdAt,
     d.completedAt ?? null,
-    d.budget?.maxTurns ?? null,
-    d.budget?.maxCostUsd ?? null,
     batchId ?? null,
   );
 };

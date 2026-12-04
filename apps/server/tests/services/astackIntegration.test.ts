@@ -17,7 +17,6 @@ import {
   writeModelTierScope,
 } from "../../src/services/ModelTierService.ts";
 import { matchSkillInvocation, scanVendoredSkills } from "../../src/services/SkillService.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const VENDORED_ROOT = NodePath.resolve(import.meta.dir, "../../../../vendor/astack");
 
@@ -137,7 +136,6 @@ describe("astack vendored skills and scoped model tiers", () => {
       },
       userPrompt: "/scuttle:go wire model tiers",
       apiBaseUrl: "http://127.0.0.1:4310",
-      crewLimits: DEFAULT_CREW_LIMITS,
       skillsRoot: VENDORED_ROOT,
     });
 

@@ -18,7 +18,6 @@ import {
   omitRetiredVoiceSection,
 } from "../../src/services/agent/agentVoice.ts";
 import { insertThreadRow, updateThreadContextHash } from "../../src/services/threadStore.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const NOW = "2026-11-29T00:00:00.000Z";
 const API = "http://127.0.0.1:4310";
@@ -95,7 +94,6 @@ describe("agent voice", () => {
       thread,
       userPrompt: "hey",
       apiBaseUrl: API,
-      crewLimits: DEFAULT_CREW_LIMITS,
       providerKind: kind,
     });
     expect(occurrences(delivered(wrapped), AGENT_VOICE_GUIDELINES)).toBe(1);
@@ -112,7 +110,6 @@ describe("agent voice", () => {
         thread,
         userPrompt: "hey",
         apiBaseUrl: API,
-        crewLimits: DEFAULT_CREW_LIMITS,
         providerKind: kind,
       });
       updateThreadContextHash(db, thread.id, first.pendingEffects.contextHash!, 0);
@@ -124,7 +121,6 @@ describe("agent voice", () => {
         thread: { ...thread, providerSessionId: "session-1" },
         userPrompt: "status?",
         apiBaseUrl: API,
-        crewLimits: DEFAULT_CREW_LIMITS,
         providerKind: kind,
       });
       expect(resumed.pendingEffects.contextHash).toBeUndefined();

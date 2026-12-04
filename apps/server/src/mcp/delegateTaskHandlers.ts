@@ -210,8 +210,6 @@ export const makeDelegateTaskHandlers = (deps: {
           headBranch: input.headBranch || undefined,
           shareWorktreeWith: input.shareWorktreeWith || undefined,
           helperModels: input.helperModels,
-          maxTurns: input.maxTurns,
-          maxCostUsd: input.maxCostUsd,
         }),
         ...(agentId && input.issueId ? { issueId: resolveIssueId(agentId, input.issueId) } : {}),
       },

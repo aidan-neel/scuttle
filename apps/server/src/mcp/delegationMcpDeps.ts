@@ -23,7 +23,7 @@ import type * as WorktreeService from "../services/WorktreeService.ts";
 import { makeDelegateTaskHandlers } from "./delegateTaskHandlers.ts";
 import { findDel, linkedIssueRef, threadLocation } from "./delegationRows.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
-import { describeTaskBudget, listTaskApprovals } from "./taskBudgetView.ts";
+import { listTaskApprovals } from "./taskApprovalsView.ts";
 import { blockedOnParentMs, describeRunningRun, describeWorkerActivity } from "./taskProgress.ts";
 
 const APPROVALS_NOTE =
@@ -189,7 +189,6 @@ export const makeDelegationMcpHandlers = (deps: {
           ? await measuredRunTelemetry(measuredRun, detail?.turns, selection?.model, blockedFor)
           : undefined;
     const issue = linkedIssueRef(db, delegation?.agent_id, delegation?.issue_id);
-    const budget = delegation ? describeTaskBudget(db, delegation.id, childThreadId) : undefined;
     const approvals = listTaskApprovals(db, childThreadId);
     const resolvedApprovals = listResolvedPermissionApprovals(db, childThreadId);
     return {
@@ -226,7 +225,7 @@ export const makeDelegationMcpHandlers = (deps: {
         : {}),
       ...(detail?.turns[0] ? { startedAt: detail.turns[0].startedAt } : {}),
       ...(turn ? { runStartedAt: turn.startedAt } : {}),
-      ...omitUndefined({ issue, budget }),
+      ...(issue ? { issue } : {}),
       ...(approvals.length > 0
         ? { pendingApprovals: approvals, pendingApprovalsNote: APPROVALS_NOTE }
         : {}),

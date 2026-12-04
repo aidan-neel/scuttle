@@ -43,7 +43,6 @@ export const makeDelegationFollowUpOps = (deps: {
   readonly eventBus: EventBus.EventBus["Service"];
   readonly threads: ThreadService.ThreadService["Service"];
   readonly slots: Pick<WorkerSlots, "requireFree">;
-  readonly admitRun: (delegation: AgentDelegation) => string | null;
   readonly settleWorker: SettleWorker;
 }) => {
   const { db, eventBus, threads, slots } = deps;
@@ -74,12 +73,6 @@ export const makeDelegationFollowUpOps = (deps: {
       return yield* new AgentServiceError({
         reason: "rejected",
         detail: `Worker ${delegation.key ?? delegation.id} is still running. End your turn; Scuttle wakes you when it settles, then send the follow-up.`,
-      });
-    const overBudget = deps.admitRun(delegation);
-    if (overBudget !== null)
-      return yield* new AgentServiceError({
-        reason: "rejected",
-        detail: `Worker ${delegation.key ?? delegation.id} cannot take more work because ${overBudget}. Delegate a fresh worker if the work still matters.`,
       });
     // Only an explicit follow-up resumes a canceled worker; automatic turns must not.
     const resumes = isReopenable(delegation) || delegation.status === "canceled";

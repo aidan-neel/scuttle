@@ -18,7 +18,6 @@ import { insertAgent } from "../../src/services/agent/agentStore.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import * as ProviderService from "../../src/services/ProviderService.ts";
 import { insertThreadRow } from "../../src/services/threadStore.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const writeFakeAcpScript = (dir: string, filename: string, body: string): string => {
   const scriptPath = NodePath.join(dir, filename);
@@ -241,7 +240,6 @@ rl.on("line", (line) => {
       thread,
       userPrompt: "fix the build",
       apiBaseUrl: "http://127.0.0.1:4310",
-      crewLimits: DEFAULT_CREW_LIMITS,
       providerKind: "antigravity",
     });
     expect(agyWrapped.prompt).toBe("fix the build");
@@ -255,7 +253,6 @@ rl.on("line", (line) => {
       thread,
       userPrompt: "fix the build",
       apiBaseUrl: "http://127.0.0.1:4310",
-      crewLimits: DEFAULT_CREW_LIMITS,
       providerKind: "claude",
     });
     expect(claudeWrapped.systemPromptAppend).toBeUndefined();

@@ -4,12 +4,7 @@ import * as NodePath from "node:path";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import {
-  type CrewLimits,
-  readCrewLimits,
-  readServerLimits,
-  type ServerLimits,
-} from "./serverLimits.ts";
+import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
 
 export interface ServerConfigValues {
   readonly host: string;
@@ -24,7 +19,6 @@ export interface ServerConfigValues {
   readonly seedCwdProject: boolean;
   readonly version: string;
   readonly limits: ServerLimits;
-  readonly crewLimits: CrewLimits;
   readonly apiBaseUrlRef: { url: string };
 }
 
@@ -101,7 +95,6 @@ export const defaultServerConfig = (
     seedCwdProject: overrides?.seedCwdProject ?? process.env.SCUTTLE_SEED_CWD_PROJECT !== "0",
     version: overrides?.version ?? "0.1.0",
     limits: overrides?.limits ?? readServerLimits(process.env),
-    crewLimits: overrides?.crewLimits ?? readCrewLimits(process.env),
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,
     },

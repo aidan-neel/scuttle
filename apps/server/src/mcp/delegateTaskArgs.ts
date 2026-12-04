@@ -26,12 +26,6 @@ const DelegateTaskArgsSchema = Schema.Struct({
   headBranch: Schema.optionalKey(NonEmpty),
   shareWorktreeWith: Schema.optionalKey(NonEmpty),
   issueId: Schema.optionalKey(NonEmpty),
-  maxTurns: Schema.optionalKey(
-    Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 100_000 })),
-  ),
-  maxCostUsd: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0.01, maximum: 100_000 })),
-  ),
 });
 export type DelegateTaskMcpInput = typeof DelegateTaskArgsSchema.Type;
 export type DelegateSeatsMcpInput = DelegateTaskMcpInput & { readonly role: MultiSeatRole };

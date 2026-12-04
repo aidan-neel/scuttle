@@ -12,7 +12,6 @@ import {
   launchTurnExecution,
   type PendingApprovalResolver,
 } from "../../src/services/turnRunner.ts";
-import { DEFAULT_CREW_LIMITS } from "../../src/serverLimits.ts";
 
 const turn = (userMessage: string, assistantMessage = "") => ({ userMessage, assistantMessage });
 
@@ -250,7 +249,6 @@ const makeRunnerHarness = () => {
     updateThreadStatus: (): Thread | null => null,
     onProjectActivity: () => {},
     maxTurnMs: null,
-    crewLimits: DEFAULT_CREW_LIMITS,
   };
 
   const runTurn = async (seq: number, prompt: string): Promise<void> => {

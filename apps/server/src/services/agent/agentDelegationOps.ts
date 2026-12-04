@@ -13,7 +13,6 @@ import {
 } from "@scuttle/contracts";
 import type { AgentDelegationId, AgentId, AgentIssueId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
-import type { CrewLimits } from "../../serverLimits.ts";
 import type * as EventBus from "../EventBus.ts";
 import type * as GitForgeService from "../GitForgeService.ts";
 import type * as GitService from "../GitService.ts";
@@ -27,7 +26,6 @@ import type { makeAgentBounceOps } from "./agentBounceOps.ts";
 import { hasRunningTurnOnThread } from "./agentBounceHelpers.ts";
 import { makeAgentCheckInOp } from "./agentCheckInOps.ts";
 import { type DelegationRequest, makeAgentDelegationCore } from "./agentDelegationCore.ts";
-import { exhaustedCrewBudget } from "./agentBudget.ts";
 import { makeCrewControl } from "./agentCrewControl.ts";
 import { makeWorkerResume } from "./agentWorkerResume.ts";
 import { makeWorkerSettle } from "./agentWorkerSettle.ts";
@@ -50,7 +48,6 @@ import {
 } from "./agentWorkStore.ts";
 import { makeWorkerSlots } from "./agentWorkerSlots.ts";
 import { AgentServiceError, notFound } from "./errors.ts";
-import { isReviewRequest, reviewRoundLimitReached } from "./reviewRounds.ts";
 
 const defaultIssueBrief = (issue: AgentIssue): string =>
   issue.github === undefined
@@ -77,7 +74,6 @@ export const makeAgentDelegationOps = (deps: {
   >;
   readonly wakeupDebounceMs?: number;
   readonly maxActiveWorkers: number | null;
-  readonly crewLimits: CrewLimits;
   readonly completionProbe: CompletionProbe;
 }) => {
   const {
@@ -129,7 +125,6 @@ export const makeAgentDelegationOps = (deps: {
     eventBus,
     threads,
     bounceOps,
-    limits: deps.crewLimits,
     delegationLeftActive: leftActive,
     silenceWakeup: wakeup.silence,
     noteStoppedWorkers: wakeup.noteStoppedWorkers,
@@ -146,7 +141,6 @@ export const makeAgentDelegationOps = (deps: {
     eventBus,
     threads,
     slots,
-    admitRun: crew.admitRun,
     delegationLeftActive: leftActive,
   });
   const followUp = makeDelegationFollowUpOps({
@@ -154,7 +148,6 @@ export const makeAgentDelegationOps = (deps: {
     eventBus,
     threads,
     slots,
-    admitRun: crew.admitRun,
     settleWorker,
   });
   const core = makeAgentDelegationCore({
@@ -164,7 +157,6 @@ export const makeAgentDelegationOps = (deps: {
     threads,
     git,
     slots,
-    limits: deps.crewLimits,
     delegationLeftActive: leftActive,
   });
   const fanOutSeats = makeSeatFanOut({ core, providers });
@@ -273,23 +265,6 @@ export const makeAgentDelegationOps = (deps: {
     } satisfies DelegationRequest & Partial<DelegationCaller>;
   });
 
-  const admitRequest = (request: Pick<DelegationRequest, "parentThreadId" | "kind" | "role">) => {
-    const overBudget = exhaustedCrewBudget(db, request.parentThreadId, deps.crewLimits);
-    const tooManyReviews = isReviewRequest(request)
-      ? reviewRoundLimitReached(db, request.parentThreadId, deps.crewLimits.maxReviewRounds)
-      : null;
-    if (overBudget !== null)
-      return Effect.fail(
-        new AgentServiceError({
-          reason: "rejected",
-          detail: `No new worker started: ${overBudget}.`,
-        }),
-      );
-    return tooManyReviews === null
-      ? Effect.void
-      : Effect.fail(new AgentServiceError({ reason: "rejected", detail: tooManyReviews }));
-  };
-
   const delegateOne = Effect.fn("AgentService.delegateOne")(function* (request: DelegationRequest) {
     if (
       isMultiSeatRole(request.role) &&
@@ -301,7 +276,6 @@ export const makeAgentDelegationOps = (deps: {
         reason: "invalid",
         detail: `Role "${request.role}" starts one worker per seat, which only the scuttle_delegate_task MCP tool does. Use that tool, or name a model to start a single worker.`,
       });
-    yield* admitRequest(request);
     return yield* core.delegate(request);
   });
 
@@ -331,7 +305,6 @@ export const makeAgentDelegationOps = (deps: {
       parent.kind === "agent"
         ? yield* agentRequest(parent.agentId, task, caller)
         : yield* threadRequest(parent.threadId, task, caller);
-    yield* admitRequest({ ...request, role: input.role });
     return yield* fanOutSeats({ ...request, role: input.role }, seats);
   });
 
@@ -448,7 +421,6 @@ export const makeAgentDelegationOps = (deps: {
     stopWorkers: crew.stopWorkers,
     steerDelegation: crew.steerDelegation,
     listCrewApprovals: (threadId: ThreadId) => Effect.sync(() => crew.listCrewApprovals(threadId)),
-    handleActivity: crew.handleActivity,
     messageDelegation: followUp.messageDelegation,
     messagePeer: peers.messagePeer,
     runCheckIn,
