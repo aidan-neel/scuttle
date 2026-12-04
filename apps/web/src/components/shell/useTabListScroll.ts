@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { ACTIVE_TAB_SELECTOR } from "./WorkspaceTabParts.tsx";
+import { ACTIVE_TAB_SELECTOR, TAB_SELECTION_ATTRIBUTES } from "./WorkspaceTabParts.tsx";
 
 const WHEEL_LINE_PX = 16;
 export const TAB_LIST_FADE_PX = 24;
@@ -111,7 +111,7 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
       subtree: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["aria-selected"],
+      attributeFilter: TAB_SELECTION_ATTRIBUTES,
     });
     let width = list.clientWidth;
     const resize = new ResizeObserver(() => {
