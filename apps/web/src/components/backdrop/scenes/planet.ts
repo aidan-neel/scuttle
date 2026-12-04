@@ -9,7 +9,7 @@ export const RINGED_PLANET: BackdropScene = {
   stillTime: 30,
   field: `${SCENE_KIT}
 vec3 rp_ring(vec2 q, float radius, float t) {
-  float tilt = -0.32;
+  float tilt = -0.2;
   vec2 r = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * q;
   float e = length(vec2(r.x, r.y / 0.24)) / radius;
   float inBand = smoothstep(1.28, 1.32, e) * smoothstep(2.2, 2.12, e);
@@ -21,8 +21,8 @@ vec3 rp_ring(vec2 q, float radius, float t) {
 
 vec3 field(vec2 uv, float aspect, float t) {
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
-  vec2 center = vec2(-0.4, 0.08);
-  float radius = 0.3;
+  vec2 center = vec2(-0.5, 0.19);
+  float radius = 0.25;
   vec2 q = p - center;
 
   float nebula = smoothstep(0.6, 0.9, sk_fbm(p * 2.4 + vec2(t * 0.008, u_seed * 0.1)));

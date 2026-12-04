@@ -18,6 +18,8 @@ import {
   type ComposerSubmitOutcome,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
+import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
+import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
@@ -184,7 +186,13 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
         >
           <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
-              <header className="flex flex-col items-center pt-2 pb-7 text-center">
+              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
+                {detail.turns.length === 0 && !isRunning && (
+                  <DitherAccent
+                    accent={HALO_ACCENT}
+                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
+                  />
+                )}
                 <BotIdenticon
                   avatar={botAvatarFor(agent)}
                   size="xl"

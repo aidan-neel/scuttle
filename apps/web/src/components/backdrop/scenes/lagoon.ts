@@ -20,11 +20,12 @@ vec3 lg_land(vec2 p, float t) {
   float crest = lg_crest(p.x);
   float below = crest - p.y;
   if (below < 0.0) {
-    float curtain = 0.74 + 0.05 * sin(p.x * 2.4 + t * 0.12) + (sk_fbm(vec2(p.x * 1.4 - t * 0.02, 1.0)) - 0.5) * 0.12;
+    float curtain = 0.66 + 0.07 * sin(p.x * 2.1 + t * 0.1) + (sk_fbm(vec2(p.x * 1.2 - t * 0.02, 1.0)) - 0.5) * 0.18;
     float dy = p.y - curtain;
-    float rays = 0.6 + 0.4 * sin(p.x * 21.0 + sk_noise(vec2(p.x * 2.0, t * 0.15)) * 6.0);
-    float folds = sk_fbm(vec2(p.x * 3.0 - t * 0.02, p.y * 2.0));
-    float aurora = smoothstep(-0.06, 0.02, dy) * exp(-max(dy, 0.0) * 5.5) * rays * (0.5 + folds * 0.5) * 0.48;
+    float sway = sk_noise(vec2(p.x * 1.6, t * 0.1)) * 4.0;
+    float rays = 0.35 + 0.65 * pow(sk_noise(vec2(p.x * 28.0 + sway, t * 0.18)), 1.5);
+    float folds = sk_fbm(vec2(p.x * 2.4 - t * 0.02, p.y * 1.4));
+    float aurora = smoothstep(-0.025, 0.0, dy) * exp(-max(dy, 0.0) * 6.5) * rays * (0.6 + folds * 0.4) * 0.5;
     float stars = sk_stars(p, t, 0.1) * smoothstep(0.42, 0.7, p.y);
     float sky = mix(1.0, 2.4, smoothstep(0.98, LG_SHORE + 0.1, p.y)) + aurora * 6.5;
     return vec3(0.06 + aurora + stars * 0.85, sk_stop(sky + stars * 2.0), aurora * rays * 0.6);

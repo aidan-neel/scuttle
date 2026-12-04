@@ -1,28 +1,32 @@
 import { useEffect, useState } from "react";
-import { BACKDROP_SCENE_IDS, getBackdropScene } from "@/components/backdrop/catalog";
-import type { BackdropScene } from "@/components/backdrop/scenes/kit";
+import {
+  BACKDROP_VARIANT_IDS,
+  backdropSceneOf,
+  getBackdropVariant,
+} from "@/components/backdrop/catalog";
+import type { BackdropVariant } from "@/components/backdrop/catalog";
 import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle";
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
 import { GlyphField } from "@/lib/glyph/GlyphField";
 import type { GlyphScrim } from "@/lib/glyph/palette";
 
-const BAG_KEY = "scuttle.backdrop.bag.v1";
+const BAG_KEY = "scuttle.backdrop.bag.v2";
 
 const COMPOSER_SCRIM: GlyphScrim = { height: 120, strength: 0.6, width: 470 };
 
 export interface BackdropPick {
-  readonly scene: BackdropScene;
+  readonly variant: BackdropVariant;
   readonly seed: number;
   readonly bag: ShuffleBag;
 }
 
 export const pickBackdrop = (bag: ShuffleBag, random: () => number): BackdropPick => {
-  const draw = drawFromBag(bag, BACKDROP_SCENE_IDS, random);
+  const draw = drawFromBag(bag, BACKDROP_VARIANT_IDS, random, backdropSceneOf);
 
   return {
     bag: draw.bag,
-    scene: getBackdropScene(draw.id),
     seed: Math.floor(unitRandom(random) * 997),
+    variant: getBackdropVariant(draw.id),
   };
 };
 
@@ -47,17 +51,21 @@ export function GlyphBackdrop({ className }: { readonly className?: string }) {
     }
   }, [pick]);
 
+  const { variant } = pick;
+
   return (
     <GlyphField
       className={className}
-      data-backdrop={pick.scene.id}
-      field={pick.scene.field}
-      charset={pick.scene.charset}
-      palette={pick.scene.palette}
+      data-backdrop={variant.id}
+      data-backdrop-mode={variant.mode.kind}
+      field={variant.scene.field}
+      mode={variant.mode}
+      cellHeight={variant.cellHeight}
+      palette={variant.scene.palette}
       scrim={COMPOSER_SCRIM}
       seed={pick.seed}
-      speed={pick.scene.speed}
-      stillTime={pick.scene.stillTime}
+      speed={variant.scene.speed}
+      stillTime={variant.scene.stillTime}
     />
   );
 }
