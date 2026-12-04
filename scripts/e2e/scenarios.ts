@@ -16,6 +16,7 @@ import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
+import { NARROW_SIDEBAR_SCENARIOS } from "./scenariosNarrowSidebar.ts";
 import { PANEL_LAYOUT_SCENARIOS } from "./scenariosPanelLayout.ts";
 import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
@@ -69,6 +70,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...RENAME_SCENARIOS,
   ...THREAD_WORKER_SCENARIOS,
   ...COMPOSER_UNIFIED_SCENARIOS,
+  ...NARROW_SIDEBAR_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
