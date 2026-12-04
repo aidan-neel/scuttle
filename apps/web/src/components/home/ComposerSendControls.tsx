@@ -67,7 +67,6 @@ function ComposerStopButton({ onStop }: { readonly onStop: () => void }) {
   );
 }
 
-// A click that lands just after Stop unmounts must hit dead space, not the mic sliding into its place.
 function useStopSlotHold(showStop: boolean): boolean {
   const [previous, setPrevious] = useState(showStop);
   const [holding, setHolding] = useState(false);
