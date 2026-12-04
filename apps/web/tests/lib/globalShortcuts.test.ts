@@ -71,6 +71,28 @@ describe("resolveGlobalShortcut", () => {
     ).toBeNull();
   });
 
+  test.each([
+    ["BracketLeft", "“", { kind: "cycle-tab", delta: -1 }],
+    ["BracketRight", "‘", { kind: "cycle-tab", delta: 1 }],
+    ["KeyW", "∑", { kind: "close-tab" }],
+  ] satisfies Array<[string, string, ReturnType<typeof resolveGlobalShortcut>]>)(
+    "resolves Option+%s when macOS reports a modified character",
+    (code, key, action) => {
+      expect(resolveGlobalShortcut({ ...baseEvent, code, key, altKey: true }, macDesktop)).toEqual(
+        action,
+      );
+    },
+  );
+
+  test("allows Option+W to type its character in editable fields", () => {
+    expect(
+      resolveGlobalShortcut(
+        { ...baseEvent, code: "KeyW", key: "∑", altKey: true },
+        { ...macDesktop, isEditableTarget: true },
+      ),
+    ).toBeNull();
+  });
+
   test("focuses composer on plain / outside editable fields and dialogs", () => {
     expect(resolveGlobalShortcut({ ...baseEvent, key: "/" }, macDesktop)).toEqual({
       kind: "focus-composer",
