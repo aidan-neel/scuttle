@@ -15,6 +15,7 @@ const makeActions = () => ({
   stop: mock<ThreadRowActions["stop"]>(),
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
+  openWorkers: mock<ThreadRowActions["openWorkers"]>(),
   finishRename: mock<ThreadRowActions["finishRename"]>(),
 });
 
@@ -30,6 +31,7 @@ const render = (
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
       renaming={flags.renaming ?? false}
+      workerCount={0}
       actions={makeActions()}
     />,
   );
@@ -91,7 +93,7 @@ describe("ThreadRow", () => {
 
 describe("threadMenuEntries", () => {
   test("offers Settle for a thread that is not working", () => {
-    const entries = threadMenuEntries(makeThread("a"), makeActions());
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 0);
 
     expect(labels(entries)).toEqual([
       "Open thread",
@@ -111,7 +113,7 @@ describe("threadMenuEntries", () => {
     });
 
     for (const thread of [running, waiting]) {
-      const entries = labels(threadMenuEntries(thread, makeActions()));
+      const entries = labels(threadMenuEntries(thread, makeActions(), 0));
       expect(entries).toContain("Stop turn");
       expect(entries).not.toContain("Settle thread");
     }
@@ -121,7 +123,7 @@ describe("threadMenuEntries", () => {
     const thread = makeThread("a");
     const actions = makeActions();
 
-    for (const entry of threadMenuEntries(thread, actions)) {
+    for (const entry of threadMenuEntries(thread, actions, 2)) {
       if (entry.kind === "item" && entry.id !== "copy-title") entry.onSelect();
     }
 
@@ -129,6 +131,22 @@ describe("threadMenuEntries", () => {
     expect(actions.settle).toHaveBeenCalledWith(thread);
     expect(actions.remove).toHaveBeenCalledWith(thread);
     expect(actions.rename).toHaveBeenCalledWith(thread);
+    expect(actions.openWorkers).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
+  });
+
+  test("offers Workers with its count only when the thread has delegated workers", () => {
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 3);
+    const workers = entries.find((entry) => entry.kind === "item" && entry.id === "workers");
+
+    expect(labels(entries)).toEqual([
+      "Open thread",
+      "Workers",
+      "Rename thread",
+      "Copy title",
+      "Settle thread",
+      "Delete thread",
+    ]);
+    expect(workers?.kind === "item" ? workers.detail : null).toBe("3");
   });
 });
