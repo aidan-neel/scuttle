@@ -268,9 +268,12 @@ export const pruneAttachments = Effect.fn("AttachmentService.pruneAttachments")(
   db: Database,
   ids: ReadonlyArray<string>,
 ) {
-  yield* Effect.tryPromise(() => deleteUnreferencedAttachments(db, ids)).pipe(
-    Effect.catch((error) =>
-      Effect.logWarning(`Unused images were kept and can be deleted later: ${error.message}`),
+  yield* Effect.tryPromise({
+    try: () => deleteUnreferencedAttachments(db, ids),
+    catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
+  }).pipe(
+    Effect.catch((detail) =>
+      Effect.logWarning(`Unused images ${ids.join(", ")} were not fully deleted: ${detail}`),
     ),
   );
 });

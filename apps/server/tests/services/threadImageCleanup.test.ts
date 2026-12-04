@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import type { UploadedAttachment } from "@scuttle/contracts";
 import type { ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
+import * as AgentService from "../../src/services/AgentService.ts";
 import * as ProjectService from "../../src/services/ProjectService.ts";
 import { removeProjectCascade } from "../../src/services/projectRemoval.ts";
 import * as ThreadService from "../../src/services/ThreadService.ts";
@@ -20,12 +22,25 @@ describe("images of deleted threads", () => {
 
   const asSent = ({ url: _url, ...image }: UploadedAttachment) => image;
 
+  const settle = async (threadId: ThreadId, prompt: string) => {
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const { turns } = await run(
+        Effect.flatMap(ThreadService.ThreadService, (threads) => threads.getDetail(threadId)),
+      );
+      const turn = turns.find((entry) => entry.userMessage.includes(prompt));
+      if (turn && turn.status !== "running") return threadId;
+      await Bun.sleep(10);
+    }
+    throw new Error(`The turn "${prompt}" did not settle.`);
+  };
+
   const sendImages = async (projectId: ProjectId, images: ReadonlyArray<UploadedAttachment>) => {
+    const prompt = `Look at these ${crypto.randomUUID()}`;
     const { thread } = await run(
       Effect.flatMap(ThreadService.ThreadService, (threads) =>
         threads.create({
           projectId,
-          prompt: "Look at these",
+          prompt,
           attachments: images.map(asSent),
           runtime: "local",
           branch: "main",
@@ -33,14 +48,17 @@ describe("images of deleted threads", () => {
         }),
       ),
     );
-    for (let attempt = 0; attempt < 300; attempt++) {
-      const { turns } = await run(
-        Effect.flatMap(ThreadService.ThreadService, (threads) => threads.getDetail(thread.id)),
-      );
-      if (turns.length > 0 && turns.every((turn) => turn.status !== "running")) return thread.id;
-      await Bun.sleep(10);
-    }
-    throw new Error("The image turn did not settle.");
+    return settle(thread.id, prompt);
+  };
+
+  const sendImagesTo = async (threadId: ThreadId, images: ReadonlyArray<UploadedAttachment>) => {
+    const prompt = `Look at these ${crypto.randomUUID()}`;
+    await run(
+      Effect.flatMap(ThreadService.ThreadService, (threads) =>
+        threads.sendTurn(threadId, { prompt, attachments: images.map(asSent) }),
+      ),
+    );
+    return settle(threadId, prompt);
   };
 
   const removeThread = (threadId: ThreadId) =>
@@ -51,6 +69,11 @@ describe("images of deleted threads", () => {
     const row = db.query("SELECT id FROM attachments WHERE id = ?").get(id);
     return { row: row !== null, file: NodeFS.existsSync(imagePath(id)) };
   };
+
+  const threadExists = async (threadId: ThreadId) =>
+    (await run(Effect.flatMap(ThreadService.ThreadService, (threads) => threads.list()))).some(
+      (thread) => thread.id === threadId,
+    );
 
   const gone = { row: false, file: false };
   const kept = { row: true, file: true };
@@ -115,6 +138,21 @@ describe("images of deleted threads", () => {
     },
   );
 
+  it.each(["bot", "project"] as const)(
+    "deletes the images on a bot's own thread when the %s is removed",
+    async (owner) => {
+      const { project, agent } = await run(app.newProjectAgent(`bot-${owner}`));
+      const image = await upload();
+      await sendImagesTo(agent.primaryThreadId, [image]);
+
+      await (owner === "bot"
+        ? run(Effect.flatMap(AgentService.AgentService, (agents) => agents.remove(agent.id)))
+        : run(removeProjectCascade(project.id)));
+
+      expect(await stored(image.id)).toEqual(gone);
+    },
+  );
+
   it("deletes the thread and the image row when the image file is already gone", async () => {
     const { project } = await run(app.newProjectAgent("four"));
     const image = await upload();
@@ -124,7 +162,22 @@ describe("images of deleted threads", () => {
     await removeThread(threadId);
 
     expect(await stored(image.id)).toEqual(gone);
-    const threads = await run(Effect.flatMap(ThreadService.ThreadService, (t) => t.list()));
-    expect(threads.some((thread) => thread.id === threadId)).toBe(false);
+    expect(await threadExists(threadId)).toBe(false);
+  });
+
+  it("still deletes the thread when its image file can't be removed", async () => {
+    const { project } = await run(app.newProjectAgent("five"));
+    const image = await upload();
+    const threadId = await sendImages(project.id, [image]);
+    const attachmentsDir = NodePath.dirname(imagePath(image.id));
+    NodeFS.chmodSync(attachmentsDir, 0o555);
+    try {
+      await removeThread(threadId);
+    } finally {
+      NodeFS.chmodSync(attachmentsDir, 0o755);
+    }
+
+    expect((await stored(image.id)).row).toBe(false);
+    expect(await threadExists(threadId)).toBe(false);
   });
 });
