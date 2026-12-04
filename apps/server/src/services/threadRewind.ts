@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
+  Agent,
   RewindThreadInput,
   RewindThreadResult,
   Thread,
@@ -10,6 +11,7 @@ import type {
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { resetAgentSummaryToTurns } from "./agent/agentReplySummary.ts";
 import { listThreadAttachmentIds } from "./attachmentReferences.ts";
 import { pruneAttachments } from "./AttachmentService.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
@@ -82,6 +84,7 @@ const executeRewindDbState = (input: {
   readonly checkpoints: ReadonlyArray<ThreadCheckpoint>;
   readonly deletedRefs: ReadonlyArray<string>;
   readonly restoredPrompt: string;
+  readonly agent: Agent | null;
 } => {
   const { db, thread, checkpoint } = input;
   const now = new Date().toISOString();
@@ -124,12 +127,17 @@ const executeRewindDbState = (input: {
       status: { kind: "idle" as const },
       updatedAt: now,
     };
+    const turns = readTurnsForThread(db, updatedThread);
+    const agent =
+      turnsAfter.length > 0 ? resetAgentSummaryToTurns(db, thread.id, turns, now) : null;
+
     return {
       thread: updatedThread,
-      turns: readTurnsForThread(db, updatedThread),
+      turns,
       checkpoints: listCheckpointsByThread(db, thread.id),
       deletedRefs,
       restoredPrompt: turnsAfter[0]?.user_message ?? "",
+      agent,
     };
   })();
 };
@@ -175,6 +183,7 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
     checkpointOrdinal: input.checkpointOrdinal,
   });
   eventBus.publishSync({ kind: "thread.upserted", thread: rewound.thread });
+  if (rewound.agent) eventBus.publishSync({ kind: "agent.upserted", agent: rewound.agent });
   return {
     thread: rewound.thread,
     turns: rewound.turns,
