@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon, X as XIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 import { easeOut, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ interface DialogShellProps {
   readonly onExitComplete?: () => void;
   readonly initialFocus?: PopupProps["initialFocus"];
   readonly finalFocus?: PopupProps["finalFocus"];
+  readonly popupRef?: Ref<HTMLDivElement>;
   readonly className: string;
   readonly children: ReactNode;
 }
@@ -26,6 +27,7 @@ export function DialogShell({
   onExitComplete,
   initialFocus,
   finalFocus,
+  popupRef,
   className,
   children,
 }: DialogShellProps) {
@@ -48,6 +50,7 @@ export function DialogShell({
               className="scrim-backdrop fixed inset-0 z-50"
             />
             <Dialog.Popup
+              ref={popupRef}
               initialFocus={initialFocus}
               finalFocus={finalFocus}
               render={

@@ -5,6 +5,7 @@ import { useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { SIDEBAR_DRAWER_ATTRIBUTE } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
@@ -19,6 +20,7 @@ interface SidebarDrawerProps {
 export function SidebarDrawer({ open, onOpenChange, container, children }: SidebarDrawerProps) {
   const router = useRouter();
   const still = useReducedMotion() === true || isSoftwareRenderer();
+  const returnFocus = useEditorReturnFocus(open);
 
   useEffect(() => {
     if (!open) return;
@@ -36,7 +38,9 @@ export function SidebarDrawer({ open, onOpenChange, container, children }: Sideb
         />
         <Drawer.Viewport className="pointer-events-none fixed inset-0 z-40 flex items-stretch justify-start">
           <Drawer.Popup
+            ref={returnFocus.popupRef}
             aria-label="Sidebar"
+            finalFocus={returnFocus.finalFocus}
             {...{ [SIDEBAR_DRAWER_ATTRIBUTE]: "" }}
             {...(open ? {} : { role: "none" })}
             className={cn(
