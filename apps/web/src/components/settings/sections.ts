@@ -16,6 +16,7 @@ import {
   Cog as CogIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
+import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
 
 export const SECTION_IDS = [
   "general",
@@ -175,7 +176,21 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "Shortcuts",
         description: "Keyboard shortcuts available across Scuttle.",
         icon: KeyboardIcon,
-        keywords: ["keyboard", "hotkey", "search", "stop", "escape", "keybinding", "dictation"],
+        keywords: [
+          "keyboard",
+          "hotkey",
+          "keybinding",
+          "shortcuts",
+          "stop",
+          "escape",
+          "dictation",
+          "send message",
+          "new line",
+          "steer",
+          "queue",
+          "reasoning effort",
+          ...shortcutSearchTerms(),
+        ],
       },
       {
         id: "voice",

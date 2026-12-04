@@ -54,3 +54,45 @@ describe("settings search group matching", () => {
     expect(new Set(anchors).size).toBe(anchors.length);
   });
 });
+
+describe("settings search shortcut matching", () => {
+  it.each([
+    "sidebar",
+    "toggle sidebar",
+    "cmd b",
+    "cmd+b",
+    "ctrl b",
+    "Ctrl+B",
+    "⌘B",
+    "new thread",
+    "cmd n",
+    "close tab",
+    "cmd w",
+    "alt w",
+    "switch tab",
+    "cmd 9",
+    "last tab",
+    "search",
+    "settings",
+    "shortcuts",
+    "steer",
+    "queue",
+    "quit",
+    "minimize",
+  ])("lists the Shortcuts section when searching %s", (query) => {
+    expect(visibleSectionIds(query)).toContain("shortcuts");
+  });
+
+  it.each([
+    { query: "projects", first: "projects" },
+    { query: "agent", first: "providers" },
+    { query: "mic", first: "voice" },
+    { query: "desktop", first: "general" },
+    { query: "steer", first: "general" },
+    { query: "enter", first: "general" },
+    { query: "dither", first: "appearance" },
+    { query: "model", first: "general" },
+  ])("keeps $first as the first match for $query", ({ query, first }) => {
+    expect(visibleSectionIds(query)[0]).toBe(first);
+  });
+});
