@@ -41,12 +41,12 @@ import {
   WaitingAnnouncement,
   WaitingLine,
 } from "@/components/thread/WaitingLine.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
 import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
@@ -178,6 +178,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     void stopWorkers(thread.id);
   };
 
+  const introduce: IntroduceAction =
+    detail.turns.length === 0 && !isRunning
+      ? {
+          kind: "ready",
+          busy: introTask.busy,
+          onIntroduce: () =>
+            void introTask.run(() => startAgentSetup(agent.id), "Could not start introduction."),
+        }
+      : { kind: "hidden" };
+
   return (
     <>
       <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
@@ -203,33 +213,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>
-                <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                  <button
-                    type="button"
-                    onClick={(event) => onViewAgent(event.currentTarget)}
-                    className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
-                  >
-                    View Bot
-                  </button>
-                  {detail.turns.length === 0 && !isRunning && (
-                    <button
-                      type="button"
-                      disabled={introTask.busy}
-                      onClick={() =>
-                        void introTask.run(
-                          () => startAgentSetup(agent.id),
-                          "Could not start introduction.",
-                        )
-                      }
-                      className="inline-flex cursor-pointer items-center gap-1.5 text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
-                    >
-                      {introTask.busy && (
-                        <DotSpinner variant="working" label="Starting introduction" />
-                      )}
-                      Introduce
-                    </button>
-                  )}
-                </div>
+                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}
