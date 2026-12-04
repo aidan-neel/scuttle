@@ -196,6 +196,12 @@ const BODY_CLASS =
 const TITLE_CLASS =
   "font-display font-medium tracking-[var(--prose-heading-tracking,-0.025em)] text-fg";
 
+const listIndentClass = (list: Tokens.List) => {
+  if (!list.ordered || list.items.length < 10) return "pl-5";
+
+  return list.items.length < 100 ? "pl-7" : "pl-9";
+};
+
 const renderBlock = (token: Token, key: string, streaming = false, openEnd = false): ReactNode => {
   switch (token.type) {
     case "space":
@@ -239,7 +245,7 @@ const renderBlock = (token: Token, key: string, streaming = false, openEnd = fal
       return (
         <Tag
           key={key}
-          className={`my-3.5 space-y-1.5 pl-5 text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
+          className={`my-3.5 space-y-1.5 ${listIndentClass(list)} text-fg first:mt-0 last:mb-0 ${list.ordered ? "list-decimal" : "list-disc"} marker:text-fg-muted`}
         >
           {list.items.map((item, itemIdx) => (
             <li key={`${key}-li-${itemIdx}`} className="leading-[1.6] pl-0.5">
