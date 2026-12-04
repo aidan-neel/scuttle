@@ -30,7 +30,6 @@ export function IssueConversation({
   onSaveDescription,
 }: IssueConversationProps) {
   const images = (issue.attachments ?? []).filter(isImageAttachment);
-  const pasted = useIssueImageAttach(issue);
   const opener = issue.createdBy === "agent" ? (owner?.name ?? "A bot") : "You";
 
   return (
@@ -39,22 +38,12 @@ export function IssueConversation({
         {opener} opened this{" "}
         <time dateTime={issue.createdAt}>{formatRelativeIssueTime(issue.createdAt)}</time>
       </p>
-      <IssueDescription
+      <PastableDescription
+        key={`description-${issue.id}`}
         issue={issue}
         ownerName={owner?.name ?? "A bot"}
         onSave={onSaveDescription}
-        onPasteImages={pasted.addImages}
       />
-      {(pasted.uploadingCount > 0 || pasted.uploadError !== null) && (
-        <div className="-mx-2 mt-2 flex">
-          <ComposerUploadStatus
-            uploadingCount={pasted.uploadingCount}
-            uploadError={pasted.uploadError}
-            onDismissError={pasted.clearUploadError}
-            messageClassName="break-words"
-          />
-        </div>
-      )}
       {images.length > 0 && (
         <ImageAttachmentList key={issue.id} attachments={images} className="mt-3" />
       )}
@@ -68,5 +57,38 @@ export function IssueConversation({
         issueAgent={owner}
       />
     </div>
+  );
+}
+
+function PastableDescription({
+  issue,
+  ownerName,
+  onSave,
+}: {
+  readonly issue: AgentIssue;
+  readonly ownerName: string;
+  readonly onSave: (description: string) => Promise<boolean>;
+}) {
+  const pasted = useIssueImageAttach(issue);
+
+  return (
+    <>
+      <IssueDescription
+        issue={issue}
+        ownerName={ownerName}
+        onSave={onSave}
+        onPasteImages={pasted.addImages}
+      />
+      {(pasted.uploadingCount > 0 || pasted.uploadError !== null) && (
+        <div className="-mx-2 mt-2 flex">
+          <ComposerUploadStatus
+            uploadingCount={pasted.uploadingCount}
+            uploadError={pasted.uploadError}
+            onDismissError={pasted.clearUploadError}
+            messageClassName="break-words"
+          />
+        </div>
+      )}
+    </>
   );
 }

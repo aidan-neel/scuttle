@@ -83,9 +83,14 @@ describe("issue images", () => {
     const other = await createIssue(agent.id, { title: "Other" });
     expect(
       await outcome(
-        updateIssue(agent.id, other.id, { addAttachmentIds: [shared.id], notifyAgent: false }),
+        updateIssue(agent.id, other.id, {
+          description: "Should not save",
+          addAttachmentIds: [shared.id],
+          notifyAgent: false,
+        }),
       ),
     ).toContain("already belongs");
+    expect((await readIssue(agent.id, other.id))?.description).toBe("");
 
     const full: Array<string> = [];
     for (let n = 0; n < MAX_ISSUE_ATTACHMENTS; n++) full.push((await upload()).id);
