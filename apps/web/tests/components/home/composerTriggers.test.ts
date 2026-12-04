@@ -68,7 +68,7 @@ describe("detectTrigger", () => {
     expect(detectTrigger("cc @ the team", 13)).toBeNull();
   });
 
-  test("ends the mention query at a newline, another @, or 64 characters", () => {
+  test("ends the mention query at a newline, another @, or 64 characters with spaces", () => {
     expect(detectTrigger("@Sivir\nB", 8)).toBeNull();
     expect(detectTrigger("@Sivir @Lo", 10)).toEqual({
       kind: "mention",
@@ -76,8 +76,11 @@ describe("detectTrigger", () => {
       start: 7,
       end: 10,
     });
-    expect(detectTrigger(`@${"a".repeat(64)}`, 65)?.query).toHaveLength(64);
-    expect(detectTrigger(`@${"a".repeat(65)}`, 66)).toBeNull();
+    const words = `a ${"b".repeat(62)}`;
+    expect(detectTrigger(`@${words}`, 65)?.query).toBe(words);
+    expect(detectTrigger(`@${words}c`, 66)).toBeNull();
+    const deepPath = `packages/${"nested/".repeat(10)}file.ts`;
+    expect(detectTrigger(`@${deepPath}`, deepPath.length + 1)?.query).toBe(deepPath);
   });
 });
 
