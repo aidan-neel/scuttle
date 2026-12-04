@@ -128,6 +128,30 @@ describe("permission card", () => {
     expect(html).toContain('aria-label="Input needed: Run bun test"');
   });
 
+  it.each(["Approve plan", "Approve ExitPlanMode"])(
+    "renders the Markdown for %s and uses the plan title",
+    (title) => {
+      const html = renderToStaticMarkup(
+        <ApprovalCard
+          approval={approval("plan", {
+            title,
+            description: "# Search\n\n## Verify\n\n- Run `bun test`.\n\n<script>alert(1)</script>",
+          })}
+          onRespond={async () => undefined}
+        />,
+      );
+
+      expect(html).toContain('aria-label="Input needed: Approve plan"');
+      expect(html).not.toContain("ExitPlanMode");
+      expect(html).toMatch(/<div[^>]*>Search<\/div>/);
+      expect(html).not.toContain("# Search");
+      expect(html).toMatch(/<div[^>]*>Verify<\/div>/);
+      expect(html).not.toContain("## Verify");
+      expect(html).toMatch(/<li[^>]*><span>Run <code[^>]*>bun test<\/code>\./);
+      expect(html).not.toContain("<script>");
+    },
+  );
+
   it("keeps a multi-line description on separate lines", () => {
     const html = renderToStaticMarkup(
       <ApprovalCard

@@ -6,7 +6,7 @@ import { applyScuttleMigrations } from "../../src/persistence/migrations.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
 import { readThreadById } from "../../src/services/threadStore.ts";
-import { deriveThreadTitle, shouldRefreshThreadTitle } from "../../src/services/threadTitle.ts";
+import { deriveThreadTitle } from "../../src/services/threadTitle.ts";
 import {
   type ActiveRun,
   launchTurnExecution,
@@ -14,13 +14,6 @@ import {
 } from "../../src/services/turnRunner.ts";
 
 const turn = (userMessage: string, assistantMessage = "") => ({ userMessage, assistantMessage });
-
-describe("shouldRefreshThreadTitle", () => {
-  test("refreshes on the first turn and every third turn after", () => {
-    const refreshed = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12].filter(shouldRefreshThreadTitle);
-    expect(refreshed).toEqual([1, 3, 6, 9, 12]);
-  });
-});
 
 describe("deriveThreadTitle", () => {
   test("returns an empty string when there are no turns", () => {
@@ -251,7 +244,11 @@ const makeRunnerHarness = () => {
     maxTurnMs: null,
   };
 
-  const runTurn = async (seq: number, prompt: string): Promise<void> => {
+  const runTurn = async (
+    seq: number,
+    prompt: string,
+    origin: ThreadTurn["origin"] = "user",
+  ): Promise<void> => {
     const thread = readThreadById(db, "thread-1");
     if (!thread) throw new Error("thread missing");
     const startedAt = new Date().toISOString();
@@ -266,11 +263,20 @@ const makeRunnerHarness = () => {
       modelSelection: thread.modelSelection,
       activities: [],
       approvals: [],
+      ...(origin === "user" ? {} : { origin }),
     };
     db.prepare(
-      `INSERT INTO turns (id, thread_id, seq, user_message, status, started_at, model_selection_json)
-       VALUES (?, ?, ?, ?, 'running', ?, ?)`,
-    ).run(turn.id, "thread-1", seq, prompt, startedAt, JSON.stringify(thread.modelSelection));
+      `INSERT INTO turns (id, thread_id, seq, user_message, status, started_at, model_selection_json, origin)
+       VALUES (?, ?, ?, ?, 'running', ?, ?, ?)`,
+    ).run(
+      turn.id,
+      "thread-1",
+      seq,
+      prompt,
+      startedAt,
+      JSON.stringify(thread.modelSelection),
+      origin ?? "user",
+    );
     launchTurnExecution(deps, thread, turn, prompt, providerConfig);
     while (activeRuns.size > 0) await Bun.sleep(1);
   };
@@ -282,24 +288,37 @@ const makeRunnerHarness = () => {
 };
 
 describe("turn runner title refresh", () => {
-  test("refreshes the title on turns 1 and 3 and publishes thread.upserted", async () => {
+  test("titles the thread from its first user turn and keeps that title afterwards", async () => {
     const spy = spyOn(claudeAdapter, "runTurn").mockResolvedValue({ finalText: "Done." });
     try {
       const { db, runTurn, titleEvents } = makeRunnerHarness();
 
       await runTurn(1, "please set up sqlite for the server");
       expect(readThreadById(db, "thread-1")?.title).toBe("Set up sqlite for the server");
-      expect(titleEvents()).toEqual(["Set up sqlite for the server"]);
 
       await runTurn(2, "fix the reasoning slider alignment");
-      expect(readThreadById(db, "thread-1")?.title).toBe("Set up sqlite for the server");
-
       await runTurn(3, "polish the sidebar animation");
-      expect(readThreadById(db, "thread-1")?.title).toBe("Polish the sidebar animation");
-      expect(titleEvents()).toEqual([
-        "Set up sqlite for the server",
-        "Polish the sidebar animation",
-      ]);
+      expect(readThreadById(db, "thread-1")?.title).toBe("Set up sqlite for the server");
+      expect(titleEvents()).toEqual(["Set up sqlite for the server"]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("never titles a thread from a system wakeup or an agent message", async () => {
+    const spy = spyOn(claudeAdapter, "runTurn").mockResolvedValue({ finalText: "Done." });
+    try {
+      const { db, runTurn, titleEvents } = makeRunnerHarness();
+
+      await runTurn(1, "Scuttle woke you: every worker you delegated has settled.", "system");
+      await runTurn(2, "Steer from the parent: rename the sync worker", "agent");
+      expect(readThreadById(db, "thread-1")?.title).toBe("Original title");
+
+      await runTurn(3, "add retry logic to the sync worker");
+      await runTurn(4, "Scuttle woke you: every worker you delegated has settled.", "system");
+      await runTurn(5, "ok continue");
+      expect(readThreadById(db, "thread-1")?.title).toBe("Add retry logic to the sync worker");
+      expect(titleEvents()).toEqual(["Add retry logic to the sync worker"]);
     } finally {
       spy.mockRestore();
     }

@@ -4,6 +4,7 @@ import type { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "../EventBus.ts";
 import type * as ThreadService from "../ThreadService.ts";
+import { logRuntimeEvent } from "../runtimeLog.ts";
 import { readThreadById } from "../threadStore.ts";
 import { advanceLinkedIssue } from "./agentIssueTransitions.ts";
 import {
@@ -56,11 +57,18 @@ export const makeWorkerResume = (deps: {
     const sent = yield* threads
       .sendTurn(queued.childThreadId, { prompt: RESUME_PROMPT }, { origin: "system" })
       .pipe(Effect.result);
-    if (sent._tag === "Failure") {
-      const latest = readDelegationByDelegationId(db, queued.id) ?? running;
-      if (latest.status === "running")
-        settle(latest, "failed", `Scuttle could not resume this worker: ${sent.failure.message}`);
+    if (sent._tag === "Success") {
+      logRuntimeEvent({
+        event: "worker.resumed",
+        threadId: queued.childThreadId,
+        delegationId: queued.id,
+      });
+      return;
     }
+
+    const latest = readDelegationByDelegationId(db, queued.id) ?? running;
+    if (latest.status === "running")
+      settle(latest, "failed", `Scuttle could not resume this worker: ${sent.failure.message}`);
   });
 
   const drainOnce = Effect.fn("AgentService.drainQueuedWorkers")(function* () {

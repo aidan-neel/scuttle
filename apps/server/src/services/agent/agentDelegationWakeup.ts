@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { QueuedTurn, SendTurnInput, Thread, ThreadTurn, TurnOrigin } from "@scuttle/contracts";
 import type { AgentId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { logRuntimeEvent } from "../runtimeLog.ts";
 import { listQueuedTurnsByThread } from "../threadQueueStore.ts";
 import { readThreadById } from "../threadStore.ts";
 import { readLatestTurnPrompt } from "../turnQueries.ts";
@@ -110,10 +111,14 @@ export const makeDelegationWakeup = (deps: {
   const isCanceledWorker = (threadId: ThreadId): boolean =>
     readDelegationByChildThreadId(db, threadId)?.status === "canceled";
 
+  const wakeupReason = (threadId: ThreadId, hasActiveWorkers: boolean) => {
+    if (stopNotes.has(threadId)) return "stop_all";
+    return hasActiveWorkers ? "worker_settled" : "all_workers_settled";
+  };
+
   const startTimer = (parentThreadId: ThreadId) => {
-    const delayMs = hasActiveDelegations(db, parentThreadId)
-      ? debounceMs * PARTIAL_DEBOUNCE_FACTOR
-      : debounceMs;
+    const hasActiveWorkers = hasActiveDelegations(db, parentThreadId);
+    const delayMs = hasActiveWorkers ? debounceMs * PARTIAL_DEBOUNCE_FACTOR : debounceMs;
     const dueAt = performance.now() + delayMs;
     const pending = timers.get(parentThreadId);
     if (pending && pending.dueAt <= dueAt) return;
@@ -132,6 +137,11 @@ export const makeDelegationWakeup = (deps: {
       );
     }, delayMs);
     timers.set(parentThreadId, { timer, dueAt });
+    logRuntimeEvent({
+      event: "wakeup.queued",
+      threadId: parentThreadId,
+      reason: wakeupReason(parentThreadId, hasActiveWorkers),
+    });
   };
 
   const cancelTimer = (parentThreadId: ThreadId) => {
@@ -179,7 +189,8 @@ export const makeDelegationWakeup = (deps: {
     deferred.delete(parentThreadId);
     sending.add(parentThreadId);
     const stopNote = stopNotes.get(parentThreadId);
-    const isPartial = stopNote === undefined && hasActiveDelegations(db, parentThreadId);
+    const reason = wakeupReason(parentThreadId, hasActiveDelegations(db, parentThreadId));
+    const isPartial = reason === "worker_settled";
     const input: SendTurnInput = {
       prompt: stopNote ?? (isPartial ? PARTIAL_WAKEUP_PROMPT : DELEGATION_WAKEUP_PROMPT),
     };
@@ -191,6 +202,7 @@ export const makeDelegationWakeup = (deps: {
       send.pipe(
         Effect.tap(() =>
           Effect.sync(() => {
+            logRuntimeEvent({ event: "wakeup.sent", threadId: parentThreadId, reason });
             if (stopNote !== undefined) stopNotes.delete(parentThreadId);
             if (isPartial) awaitFinalWakeup(db, parentThreadId);
           }),

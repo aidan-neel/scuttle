@@ -24,8 +24,7 @@ import {
 } from "../../src/services/threadStore.ts";
 import {
   readApprovalById,
-  readCompletedTurnCount,
-  readRecentCompletedTitleTurns,
+  readCompletedUserTitleTurns,
   readTurnById,
   readTurnChildren,
   readTurnStartedAt,
@@ -266,10 +265,9 @@ describe("turnStore performance and query invariants", () => {
       expect(readApprovalById(db, "app-1")).toEqual(approval);
       expect(readTurnStartedAt(db, "turn-2")).toBe("2026-11-26T00:01:00.000Z");
 
-      expect(readCompletedTurnCount(db, "thread-1")).toBe(3);
-      expect(readRecentCompletedTitleTurns(db, "thread-1", 2)).toEqual([
+      expect(readCompletedUserTitleTurns(db, "thread-1", 2)).toEqual([
+        { userMessage: "Prompt 1", assistantMessage: "Reply 1" },
         { userMessage: "Prompt 2", assistantMessage: "Reply 2" },
-        { userMessage: "Prompt 3", assistantMessage: "Reply 3" },
       ]);
 
       const listed = listAllThreads(db);

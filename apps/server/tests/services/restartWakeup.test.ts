@@ -145,6 +145,7 @@ describe("restarting the server while delegated workers run", () => {
     )[0]?.status;
 
   it("resumes every interrupted worker and wakes the captain once they finish", async () => {
+    using info = spyOn(console, "info").mockImplementation(() => undefined);
     const parser = await host.delegate(captain, "Parser");
     const lexer = await host.delegate(captain, "Lexer");
     await host.restart();
@@ -153,6 +154,11 @@ describe("restarting the server while delegated workers run", () => {
     expect(host.prompts.filter((prompt) => prompt.includes(RESUME_PROMPT))).toHaveLength(2);
     expect(statusOf(parser.id)).toBe("completed");
     expect(statusOf(lexer.id)).toBe("completed");
+    for (const worker of [parser, lexer]) {
+      expect(info.mock.calls).toContainEqual([
+        `[scuttle] event=worker.resumed threadId=${worker.childThreadId} delegationId=${worker.id}`,
+      ]);
+    }
     const prompt = host.prompts.at(-1) ?? "";
     expect(prompt).toContain("Newly settled delegations:");
     expect(prompt).toContain("[completed]");

@@ -18,10 +18,9 @@ import type * as EventBus from "./EventBus.ts";
 import { readAgentByPrimaryThreadId } from "./agent/agentStore.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
 import { readThreadById } from "./threadStore.ts";
-import { deriveThreadTitle, shouldRefreshThreadTitle } from "./threadTitle.ts";
+import { deriveThreadTitle } from "./threadTitle.ts";
 import {
-  readCompletedTurnCount,
-  readRecentCompletedTitleTurns,
+  readCompletedUserTitleTurns,
   readTurnChildren,
   updateTurnOutcomeRow,
 } from "./turnQueries.ts";
@@ -87,7 +86,7 @@ export const insertApprovalRow = (db: Database, approval: PendingApproval): void
   );
 };
 
-export const refreshThreadTitleOnSettle = (
+export const titleThreadFromFirstUserTurn = (
   db: Database,
   eventBus: EventBus.EventBus["Service"],
   threadId: ThreadId,
@@ -95,10 +94,11 @@ export const refreshThreadTitleOnSettle = (
   try {
     if (readAgentByPrimaryThreadId(db, threadId) !== null) return;
     if (readDelegationByChildThreadId(db, threadId)?.key !== undefined) return;
-    if (!shouldRefreshThreadTitle(readCompletedTurnCount(db, threadId))) return;
+    const userTurns = readCompletedUserTitleTurns(db, threadId, 2);
+    if (userTurns.length !== 1) return;
     const current = readThreadById(db, threadId);
     if (!current) return;
-    const nextTitle = deriveThreadTitle(readRecentCompletedTitleTurns(db, threadId, 3));
+    const nextTitle = deriveThreadTitle(userTurns);
     if (nextTitle.length === 0 || nextTitle === current.title) return;
     db.query("UPDATE threads SET title = ?, updated_at = ? WHERE id = ?").run(
       nextTitle,
