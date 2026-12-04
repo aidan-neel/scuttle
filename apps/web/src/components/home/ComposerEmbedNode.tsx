@@ -113,6 +113,9 @@ const FILE_TEXT = "text-[#56b6e0]";
 const NEUTRAL_WASH = "bg-fg/[0.045]";
 const HOVER_WASH = "hover:bg-fg/[0.07]";
 const MAX_LABEL = 42;
+// macOS WebKit spell-checks every DOM text node in an edited paragraph, ignoring spellcheck="false"
+// on non-editable descendants. Chip text drawn as generated content has no text node to underline.
+const LABEL_CONTENT = "after:content-[attr(data-label)]";
 
 const BADGE_TONE: Record<FileBadgeTone, string> = {
   ts: "bg-[#33445c] text-[#c3d3ea]",
@@ -145,14 +148,14 @@ export function FileBadgeMark({
   return (
     <span
       aria-hidden
+      data-label={badge.code}
       className={cn(
         "inline-flex h-4 min-w-4 items-center justify-center rounded-[0.25rem] px-[0.1875rem] align-middle font-mono text-[0.53125rem] leading-none font-bold tracking-[-0.02em]",
+        LABEL_CONTENT,
         BADGE_TONE[badge.tone],
         className,
       )}
-    >
-      {badge.code}
-    </span>
+    />
   );
 }
 
@@ -300,7 +303,7 @@ function InlineEmbedToken({
       )}
     >
       {look.lead}
-      <span className={cn("ml-1", look.labelClass)}>{clip(look.label)}</span>
+      <span data-label={clip(look.label)} className={cn("ml-1", LABEL_CONTENT, look.labelClass)} />
     </span>
   );
 }
