@@ -197,7 +197,7 @@ export function CrewRail({
       data-crew-rail=""
       className={cn("flex min-h-0 w-[22rem] max-w-full shrink-0 flex-col bg-canvas", className)}
     >
-      <header className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="text-body font-semibold text-fg">Crew</h2>
         <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
           {crewSummary(countCrew(crew.members)) || "No workers yet"}
@@ -212,7 +212,7 @@ export function CrewRail({
         >
           <Icon icon={XIcon} />
         </Button>
-      </header>
+      </div>
       <div className="scrollbar-none max-h-[55%] shrink-0 overflow-y-auto px-2 pb-2">
         <RailRow
           name={leadName}

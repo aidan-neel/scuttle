@@ -32,17 +32,23 @@ import { type CrewMember, useCrew } from "./useCrew.ts";
 
 const STACK_MAX = 4;
 
-/** True for a short while after `since`, so a finished turn says "Done" before the dock folds. */
-function useLinger(since: string | null): boolean {
+/**
+ * True for a short while after a turn finishes in view, so it says "Done" before the dock folds.
+ * A thread opened already finished never lingers, so opening it cannot shift the transcript.
+ */
+function useLinger(threadId: string, since: string | null): boolean {
   const [shown, setShown] = useState<string | null>(null);
+  const [opened, setOpened] = useState({ threadId, since });
+  if (opened.threadId !== threadId) setOpened({ threadId, since });
+  const watched = opened.threadId === threadId && since !== opened.since;
   useEffect(() => {
-    if (since === null) return;
+    if (since === null || !watched) return;
     const left = SETTLED_LINGER_MS - (Date.now() - Date.parse(since));
     if (left <= 0) return;
     setShown(since);
     const timer = setTimeout(() => setShown(null), left);
     return () => clearTimeout(timer);
-  }, [since]);
+  }, [since, watched]);
   return since !== null && shown === since;
 }
 
@@ -121,7 +127,7 @@ export function CrewDock({
   const presence = resolveLeadPresence(live, crew.members);
   const settledSince =
     presence?.kind === "settled" && live?.activity.kind === "settled" ? live.activity.since : null;
-  const lingering = useLinger(settledSince);
+  const lingering = useLinger(threadId, settledSince);
   const asking = crew.members.filter((member) => member.ask !== undefined);
   const waitingShown = waiting !== null;
   const headline = presence?.kind === "workers" ? null : presence;
@@ -150,7 +156,7 @@ export function CrewDock({
               {headline.phrase}
             </p>
           )}
-          <header className="flex min-h-[2.375rem] items-center gap-2 py-1 pr-1.5 pl-3">
+          <div className="flex min-h-[2.375rem] items-center gap-2 py-1 pr-1.5 pl-3">
             {waitingShown ? (
               <WaitingLine
                 waiting={waiting}
@@ -202,7 +208,7 @@ export function CrewDock({
               </button>
             )}
             <RailToggle />
-          </header>
+          </div>
           {expanded && crew.members.length > 0 && (
             <ul
               aria-label="Workers"
