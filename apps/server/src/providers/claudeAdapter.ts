@@ -231,7 +231,6 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       } else if (innerType === "message_delta") {
         const call = parseClaudeStreamedCall(inner, currentCall?.usage);
         if (call) {
-          startContextTokens ??= promptTokens(call);
           const priorTotals = currentCall ? currentCall.priorTotals : turnTotals;
           if (currentCall) currentCall.usage = call;
           lastCallUsage = call;

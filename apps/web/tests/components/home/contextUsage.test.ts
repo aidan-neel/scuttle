@@ -14,7 +14,7 @@ const turn = (userMessage: string, assistantMessage: string, detail: string) => 
   userMessage,
   assistantMessage,
   thinkingText: "",
-  activities: [{ kind: "file", label: "Read", detail }],
+  activities: [{ kind: "file" as const, label: "Read", detail }],
   approvals: [],
 });
 
@@ -80,7 +80,7 @@ describe("estimateContextUsage", () => {
     };
     const hugeUnsentDetail = {
       ...beforeCompact,
-      activities: [{ kind: "file", label: "Diff", detail: "d".repeat(400_000) }],
+      activities: [{ kind: "file" as const, label: "Diff", detail: "d".repeat(400_000) }],
     };
     const usage = estimateContextUsage({
       turns: [beforeCompact, interrupted, laterInSession, hugeUnsentDetail],
@@ -165,7 +165,7 @@ describe("estimateContextUsage", () => {
       get thinkingText(): string {
         throw new Error("should not scan streaming thinkingText on cached lastUsage");
       },
-      get activities(): ReadonlyArray<{ readonly kind: string; readonly label: string }> {
+      get activities(): ReadonlyArray<{ readonly kind: "tool"; readonly label: string }> {
         throw new Error("should not scan streaming activities on cached lastUsage");
       },
       get approvals(): ReadonlyArray<{ readonly title: string }> {
@@ -269,7 +269,7 @@ describe("estimateContextUsage", () => {
 describe("estimateContextUsage after a rewind leaves only a tool turn", () => {
   const toolTurn = {
     ...turn("Append the line turn1-edit to a.txt using a shell command.", "DONE", ""),
-    activities: [{ kind: "command", label: "Ran", detail: "echo turn1-edit >> a.txt" }],
+    activities: [{ kind: "command" as const, label: "Ran", detail: "echo turn1-edit >> a.txt" }],
     modelSelection: { model: "claude-opus-5-5" },
     sessionEpoch: 0,
     status: "completed",
@@ -309,7 +309,7 @@ describe("estimateContextUsage after a rewind leaves only a tool turn", () => {
       turns: [
         {
           ...toolTurn,
-          activities: [{ kind: "thinking", label: "Thought" }],
+          activities: [{ kind: "thinking" as const, label: "Thought" }],
           usage: { inputTokens: 2, outputTokens: 20, cacheReadTokens: 33_700 },
         },
       ],

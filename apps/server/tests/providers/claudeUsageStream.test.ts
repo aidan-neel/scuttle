@@ -102,7 +102,6 @@ rl.on("line", () => {
       outputTokens: 50,
       cacheReadTokens: 500,
       contextWindowTokens: 1_000_000,
-      startContextTokens: 102,
     });
     expect(outcome.turnTotals).toEqual({ inputTokens: 5, outputTokens: 70, cacheReadTokens: 600 });
   });
@@ -147,6 +146,12 @@ rl.on("line", () => {
       cacheReadTokens: 20_000,
       cacheCreationTokens: 3_000,
     });
+  });
+
+  it("takes the first-request context from the main thread, not a subagent call", async () => {
+    const subagentStart = { ...callStart(9, 90_000, 0), parent_tool_use_id: "toolu_subagent" };
+    const { outcome } = await runFake([subagentStart, callStart(2, 30_000, 4_000), result]);
+    expect(outcome.usage?.startContextTokens).toBe(34_002);
   });
 
   it("records a tool turn's first-request context beside its last request and summed totals", async () => {

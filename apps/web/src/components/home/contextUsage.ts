@@ -1,4 +1,5 @@
 import {
+  type ActivityKind,
   type ContextWindowEvidence,
   contextOccupancyTokens,
   defaultCompactAtTokens,
@@ -28,7 +29,7 @@ interface ContextTurn extends ContextWindowEvidence {
   readonly assistantMessage: string;
   readonly thinkingText: string;
   readonly activities: ReadonlyArray<{
-    readonly kind: string;
+    readonly kind: ActivityKind;
     readonly label: string;
     readonly detail?: string;
   }>;
@@ -114,9 +115,8 @@ function sumTurns(
 const ranTools = (turn: ContextTurn) =>
   turn.approvals.length > 0 || turn.activities.some((activity) => activity.kind !== "thinking");
 
-// A turn's first request holds the system prompt, tool definitions, and the prompt. Tool output
-// joins only later requests, and the char count never sees it, so a stored tool turn without the
-// first-request figure cannot measure the overhead.
+// Tool output joins only a turn's later requests, and the char count never sees it, so a stored
+// tool turn without the first-request figure cannot measure the overhead.
 function fixedContextTokens(turn: ContextTurn, usage: TurnUsage): number | undefined {
   if (usage.startContextTokens !== undefined) {
     return usage.startContextTokens - toTokens(turn.userMessage.length);
