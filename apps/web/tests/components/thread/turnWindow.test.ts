@@ -18,6 +18,7 @@ import {
   loadEarlierTurns,
   openTurnWindow,
   rendersEagerly,
+  revealTurn,
   type TurnWindow,
   turnsToCover,
   turnWindowFor,
@@ -127,6 +128,19 @@ describe("TurnWindow", () => {
     expect(isFilling(ended)).toBe(false);
     expect(ended.start).toBe(24);
     expect(loadEarlierTurns(ended).start).toBe(0);
+  });
+
+  test("mounts a revealed turn above the window and ends the fill", () => {
+    const revealed = revealTurn(openTurnWindow("t", 200), 4);
+    expect(revealed).toMatchObject({ start: 4, fillTo: 4 });
+    expect(isFilling(revealed)).toBe(false);
+    expect(loadEarlierTurns(revealed).start).toBe(0);
+  });
+
+  test("leaves the window alone for a turn it already mounts or no turn", () => {
+    const opened = openTurnWindow("t", 200);
+    expect(revealTurn(opened, 199)).toBe(opened);
+    expect(revealTurn(opened, -1)).toBe(opened);
   });
 
   test("keeps its start when turns are added to the same thread", () => {

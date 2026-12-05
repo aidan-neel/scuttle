@@ -114,6 +114,12 @@ class FakeResizeObserver {
 
 let client: ClientModule;
 let root: Root | null = null;
+const teardowns: Array<() => void> = [];
+
+/** Runs `undo` after the current test, for a harness that patches a shared DOM prototype. */
+export const afterThisTest = (undo: () => void) => {
+  teardowns.push(undo);
+};
 
 /** Registers a DOM whose resize observers and animation frames the test drives by hand. */
 export const installStickToBottomDom = () => {
@@ -150,6 +156,7 @@ export const installStickToBottomDom = () => {
     document.body.innerHTML = "";
     observers.clear();
     frameCallbacks.clear();
+    for (const undo of teardowns.splice(0)) undo();
     globalThis.ResizeObserver = realGlobals.ResizeObserver;
     globalThis.requestAnimationFrame = realGlobals.requestAnimationFrame;
     globalThis.cancelAnimationFrame = realGlobals.cancelAnimationFrame;

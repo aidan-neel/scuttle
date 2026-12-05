@@ -25,6 +25,7 @@ import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
+import { messageDestination } from "./searchDestination.ts";
 import { SearchMessagePreview } from "./SearchMessagePreview.tsx";
 
 const DEFAULT_AGENT_LIMIT = 8;
@@ -223,11 +224,7 @@ function SearchDialogContent({
       void navigate({ to: "/threads/$threadId", params: { threadId: result.thread.id } });
     } else if (result.kind === "message") {
       const owningAgent = agentByPrimaryThread.get(result.match.threadId);
-      if (owningAgent) {
-        void navigate({ to: "/bots/$agentId", params: { agentId: owningAgent.id } });
-      } else {
-        void navigate({ to: "/threads/$threadId", params: { threadId: result.match.threadId } });
-      }
+      void navigate(messageDestination(result.match, owningAgent?.id));
     } else {
       selectProject(result.project.id);
       void navigate(NEW_THREAD_LOCATION);

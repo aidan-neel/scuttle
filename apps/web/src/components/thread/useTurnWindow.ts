@@ -9,6 +9,7 @@ import {
   isFilling,
   loadEarlierTurns,
   openTurnWindow,
+  revealTurn,
   type TurnWindow,
   turnsToCover,
   turnWindowFor,
@@ -44,6 +45,8 @@ interface TurnWindowInput {
   readonly scrollRef: RefObject<HTMLElement | null>;
   readonly listRef: RefObject<HTMLElement | null>;
   readonly scrollHold: ScrollHold;
+  /** A turn that must be mounted, or -1. */
+  readonly revealIndex: number;
 }
 
 interface TurnWindowView {
@@ -64,9 +67,10 @@ export function useTurnWindow({
   scrollRef,
   listRef,
   scrollHold,
+  revealIndex,
 }: TurnWindowInput): TurnWindowView {
   const [stored, setStored] = useState(() => openTurnWindow(threadId, total));
-  const current = turnWindowFor(stored, threadId, total);
+  const current = revealTurn(turnWindowFor(stored, threadId, total), revealIndex);
   if (current !== stored) setStored(current);
   const filling = isFilling(current);
   const covering = isCovering(current);

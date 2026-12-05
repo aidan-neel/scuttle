@@ -11,6 +11,7 @@ import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
+import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/bots/$agentId")({
   pendingMs: 0,
   pendingMinMs: 0,
   pendingComponent: RoutePendingSkeleton,
+  validateSearch: parseTurnSearch,
   component: AgentPage,
 });
 
@@ -62,6 +64,8 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const profileFocus = useOpenerReturnFocus();
+  const { turnId: jumpTurnId } = Route.useSearch();
+  const navigate = Route.useNavigate();
 
   const openProfile = (opener: HTMLElement | null) => {
     profileFocus.rememberOpener(opener);
@@ -117,7 +121,16 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   // Only the placeholder goes in a <Skeleton>: see ThreadPage for why.
   const content =
     agent !== undefined && work !== undefined && detail !== undefined ? (
-      <AgentConversation agent={agent} detail={detail} onViewAgent={openProfile} />
+      <AgentConversation
+        agent={agent}
+        detail={detail}
+        onViewAgent={openProfile}
+        jump={{
+          turnId: jumpTurnId,
+          settled: detailEpoch === syncEpoch,
+          onHandled: () => void navigate({ search: {}, replace: true }),
+        }}
+      />
     ) : (
       <Skeleton loading label="Loading bot" className="skullet-fill">
         <ConversationPageSkeleton

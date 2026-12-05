@@ -75,6 +75,12 @@ export const loadEarlierTurns = (window: TurnWindow): TurnWindow => {
   return { ...window, start, fillTo: start };
 };
 
+/** Mounts every turn from `index` on and ends the fill, so a jump to an earlier turn can reach it. */
+export const revealTurn = (window: TurnWindow, index: number): TurnWindow => {
+  if (index < 0 || index >= window.start) return window;
+  return { ...window, start: index, fillTo: index };
+};
+
 /** How many more turns to mount so the mounted ones are at least as tall as the viewport. */
 export const turnsToCover = (
   mounted: number,
