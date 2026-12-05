@@ -81,7 +81,7 @@ export const toDraftEmbed = (
   imagesBefore: number,
 ): DraftEmbed => ({ at, imagesBefore, embed });
 
-export const draftEmbedContentSize = ({ embed }: DraftEmbed): number => {
+const draftEmbedContentSize = ({ embed }: DraftEmbed): number => {
   if (embed.kind === "snippet") return embed.content.length;
   if (embed.kind === "file") return embed.attachment.content?.length ?? 0;
 
