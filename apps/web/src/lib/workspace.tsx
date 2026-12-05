@@ -16,11 +16,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { projectDraftKeys, threadDraftKey } from "@/components/home/composerDrafts.ts";
 import {
   discardComposerDrafts,
-  projectDraftKeys,
-  threadDraftKey,
-} from "@/components/home/composerDrafts.ts";
+  drainImageDiscards,
+} from "@/components/home/composerImageDiscards.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { liveStore } from "./liveStore.ts";
@@ -144,6 +144,7 @@ const createWorkspaceController = (): WorkspaceController => {
         modelTiers: snapshot.modelTiers,
       });
       liveStore.seed(snapshot.live ?? []);
+      drainImageDiscards(api.deleteAttachment);
       return true;
     } catch (error) {
       if (activeGeneration !== fetchGen) return false;
@@ -270,6 +271,7 @@ const createWorkspaceController = (): WorkspaceController => {
       const drafts = projectDraftKeys(projectId, store.getState());
       await api.deleteProject(projectId);
       discardComposerDrafts(drafts, api.deleteAttachment);
+      drainImageDiscards(api.deleteAttachment);
       branchCacheMeta.delete(projectId);
       dispatchPush({ kind: "project.deleted", projectId });
     },

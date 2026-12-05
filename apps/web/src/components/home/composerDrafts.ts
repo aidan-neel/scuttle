@@ -117,22 +117,11 @@ export const readComposerDraft = (
   return { text: entry.text, images: entry.images ?? [] };
 };
 
-const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<string> => {
+export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<string> => {
   if (storage === null) return new Set();
   const entries = readEntries(storage);
 
   return new Set(entries.flatMap((entry) => (entry.images ?? []).map((image) => image.id)));
-};
-
-export const deleteUnsavedImages = (
-  ids: Iterable<string>,
-  remove: (id: string) => Promise<void>,
-  storage: DraftStorage | null = browserStorage(),
-): void => {
-  const saved = listDraftImageIds(storage);
-  for (const id of ids) {
-    if (!saved.has(id)) remove(id).catch(() => undefined);
-  }
 };
 
 export const saveComposerDraft = (
@@ -157,20 +146,6 @@ export const deleteComposerDraft = (
   storage: DraftStorage | null = browserStorage(),
 ): void => {
   saveComposerDraft(key, EMPTY_DRAFT, storage);
-};
-
-export const discardComposerDrafts = (
-  keys: ReadonlyArray<string>,
-  remove: (id: string) => Promise<void>,
-  storage: DraftStorage | null = browserStorage(),
-): void => {
-  const images = keys.flatMap((key) => readComposerDraft(key, storage)?.images ?? []);
-  for (const key of keys) deleteComposerDraft(key, storage);
-  deleteUnsavedImages(
-    images.map((image) => image.id),
-    remove,
-    storage,
-  );
 };
 
 export const createDraftAutosave = ({

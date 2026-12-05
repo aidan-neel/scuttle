@@ -67,6 +67,7 @@ export function setupComposerHarness() {
   const calls: FetchCall[] = [];
   const deleted: string[] = [];
   const uploads: UploadedAttachment[] = [];
+  let serverGone = false;
 
   beforeAll(async () => {
     originalWorkspace = { ...(await import(WORKSPACE)) };
@@ -85,6 +86,7 @@ export function setupComposerHarness() {
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         calls.push({ url, init });
+        if (serverGone) throw new TypeError("Failed to fetch");
         const id = url.split("/api/attachments/")[1];
         if (init?.method === "DELETE" && id !== undefined) deleted.push(decodeURIComponent(id));
         if (init?.method === "POST" && url.endsWith("/api/attachments")) {
@@ -108,6 +110,7 @@ export function setupComposerHarness() {
     calls.length = 0;
     deleted.length = 0;
     uploads.length = 0;
+    serverGone = false;
     localStorage.clear();
   });
 
@@ -260,6 +263,10 @@ export function setupComposerHarness() {
     await settle();
   };
 
+  const stopServer = (gone: boolean) => {
+    serverGone = gone;
+  };
+
   const savedDrafts = (): unknown => JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "[]");
 
   return {
@@ -277,6 +284,7 @@ export function setupComposerHarness() {
     removeChipFromPreview,
     pickFiles,
     send,
+    stopServer,
     savedDrafts,
   };
 }
