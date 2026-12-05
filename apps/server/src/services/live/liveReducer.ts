@@ -8,6 +8,10 @@ import type {
   ThreadTurn,
 } from "@scuttle/contracts";
 import { approvalPhrase, liveToolPhrase } from "@scuttle/shared/livePhrase";
+import { classifyApprovalChoice } from "../approvalOutcomes.ts";
+
+type LiveTool = Extract<LiveActivity, { kind: "tool" }>;
+type LiveBlocked = Extract<LiveActivity, { kind: "blocked" }>;
 
 const withActivity = (live: ThreadLive, activity: LiveActivity): ThreadLive => ({
   ...live,
@@ -80,10 +84,49 @@ const onTurn = (prev: ThreadLive | undefined, turn: ThreadTurn, now: string) => 
   return settle(prev, outcome, since, turn.durationMs);
 };
 
+const toolOf = (activity: ActivityItem): LiveTool => {
+  const { phrase, note } = liveToolPhrase({
+    activityKind: activity.kind,
+    activeLabel: activity.activeLabel,
+    detail: activity.detail,
+  });
+  return {
+    kind: "tool",
+    since: activity.startedAt,
+    activityId: activity.id,
+    activityKind: activity.kind,
+    phrase,
+    ...(note === undefined ? {} : { note }),
+  };
+};
+
+const sameTool = (a: LiveTool, b: LiveTool) =>
+  a.activityId === b.activityId && a.phrase === b.phrase && a.note === b.note;
+
+const withoutPaused = (blocked: LiveBlocked): LiveBlocked => {
+  const { paused: _, ...rest } = blocked;
+  return rest;
+};
+
+const onActivityWhileBlocked = (live: ThreadLive, blocked: LiveBlocked, activity: ActivityItem) => {
+  if (activity.status !== "running") {
+    const endedPaused = blocked.paused?.activityId === activity.id;
+    return endedPaused ? withActivity(live, withoutPaused(blocked)) : live;
+  }
+  if (activity.kind === "thinking") return live;
+  const paused = toolOf(activity);
+  if (blocked.paused !== undefined && sameTool(blocked.paused, paused)) return live;
+  return withActivity(live, { ...blocked, paused });
+};
+
 const onActivity = (prev: ThreadLive | undefined, activity: ActivityItem, now: string) => {
   const live = prev ?? startLive(activity.threadId, activity.startedAt);
   const current = live.activity;
-  if (current.kind === "settled" || current.kind === "blocked") return prev;
+  if (current.kind === "settled") return prev;
+  if (current.kind === "blocked") {
+    const next = onActivityWhileBlocked(live, current, activity);
+    return next === live ? prev : next;
+  }
   if (activity.status !== "running") {
     const endedCurrentTool = current.kind === "tool" && current.activityId === activity.id;
     return endedCurrentTool ? thinkingAgain(live, activity.completedAt ?? now) : prev;
@@ -91,44 +134,43 @@ const onActivity = (prev: ThreadLive | undefined, activity: ActivityItem, now: s
   if (activity.kind === "thinking") {
     return current.kind === "tool" ? prev : thinkingAgain(live, activity.startedAt);
   }
-  const { phrase, note } = liveToolPhrase({
-    activityKind: activity.kind,
-    activeLabel: activity.activeLabel,
-    detail: activity.detail,
-  });
-  if (
-    current.kind === "tool" &&
-    current.activityId === activity.id &&
-    current.phrase === phrase &&
-    current.note === note
-  ) {
-    return prev;
-  }
-  return withActivity(live, {
-    kind: "tool",
-    since: activity.startedAt,
-    activityId: activity.id,
-    activityKind: activity.kind,
-    phrase,
-    ...(note === undefined ? {} : { note }),
-  });
+  const tool = toolOf(activity);
+  if (current.kind === "tool" && sameTool(current, tool)) return prev;
+  return withActivity(live, tool);
 };
+
+const pausedToolOf = (activity: LiveActivity): LiveTool | undefined => {
+  if (activity.kind === "blocked") return activity.paused;
+  if (activity.kind !== "tool") return undefined;
+  const { output: _, ...tool } = activity;
+  return tool;
+};
+
+/** Only a permission answered with a non-denying option lets the paused tool run. */
+const resumesTool = (approval: PendingApproval) =>
+  approval.kind === "permission" &&
+  approval.dismissed !== true &&
+  approval.selectedOptionId !== undefined &&
+  classifyApprovalChoice(approval.selectedOptionId) !== "denied";
 
 const onApproval = (prev: ThreadLive | undefined, approval: PendingApproval, now: string) => {
   if (approval.status === "pending") {
     const live = prev ?? startLive(approval.threadId, approval.createdAt);
     if (live.activity.kind === "blocked" && live.activity.approvalId === approval.id) return prev;
+    const paused = pausedToolOf(live.activity);
     return withActivity(live, {
       kind: "blocked",
       since: approval.createdAt,
       approvalId: approval.id,
       approvalKind: approval.kind,
       phrase: approvalPhrase(approval.kind, approval.title),
+      ...(paused === undefined ? {} : { paused }),
     });
   }
-  const wasBlockedOnThis =
-    prev?.activity.kind === "blocked" && prev.activity.approvalId === approval.id;
-  return wasBlockedOnThis ? thinkingAgain(prev, now) : prev;
+  if (prev?.activity.kind !== "blocked" || prev.activity.approvalId !== approval.id) return prev;
+  const paused = prev.activity.paused;
+  if (paused === undefined || !resumesTool(approval)) return thinkingAgain(prev, now);
+  return withActivity(prev, { ...paused, since: now });
 };
 
 const onDelta = (prev: ThreadLive | undefined, channel: "assistant" | "thinking", now: string) => {
