@@ -154,7 +154,7 @@ describe("CrewApprovalList", () => {
   test("answers the worker's question in place when an option is picked and submitted", async () => {
     const { container, onRespond, onOpenWorker } = await renderList([question]);
     await click(buttonNamed(container, "2Magic link"));
-    await click(buttonNamed(container, "Submit"));
+    await click(buttonNamed(container, "Send answer"));
     expect(onRespond).toHaveBeenCalledTimes(1);
     expect(onRespond).toHaveBeenCalledWith(CHILD_THREAD, "question-1", {
       answers: { provider: "magic" },

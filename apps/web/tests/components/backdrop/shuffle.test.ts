@@ -57,6 +57,25 @@ describe("drawFromBag", () => {
     expect(draw.bag.queue).toHaveLength(IDS.length - 1);
   });
 
+  test("never puts two ids of the same group side by side, even across a refill", () => {
+    const pairs: readonly [string, ...string[]] = ["a", "a~", "b", "b~", "c", "c~", "d", "d~"];
+    const groupOf = (id: string) => id.replace("~", "");
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const random = seeded(seed);
+      let bag = EMPTY_BAG;
+      const ids: string[] = [];
+      for (let index = 0; index < pairs.length * 4; index += 1) {
+        const draw = drawFromBag(bag, pairs, random, groupOf);
+        ids.push(draw.id);
+        bag = draw.bag;
+      }
+      for (let index = 1; index < ids.length; index += 1) {
+        expect(groupOf(ids[index] ?? "")).not.toBe(groupOf(ids[index - 1] ?? ""));
+      }
+      expect(ids.slice(0, pairs.length).toSorted()).toEqual([...pairs].toSorted());
+    }
+  });
+
   test("drops stored scene ids that are no longer in the catalog", () => {
     const draw = drawFromBag({ last: null, queue: ["retired", "c"] }, IDS, seeded(3));
 

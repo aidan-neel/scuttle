@@ -148,6 +148,52 @@ rl.on("line", () => {
     });
   });
 
+  it("takes the first-request context from the main thread, not a subagent call", async () => {
+    const subagentStart = { ...callStart(9, 90_000, 0), parent_tool_use_id: "toolu_subagent" };
+    const { outcome } = await runFake([subagentStart, callStart(2, 30_000, 4_000), result]);
+    expect(outcome.usage?.startContextTokens).toBe(34_002);
+  });
+
+  it("records a tool turn's first-request context beside its last request and summed totals", async () => {
+    const request = (input: number, cacheRead: number, cacheWrite: number, output: number) => ({
+      input_tokens: input,
+      cache_read_input_tokens: cacheRead,
+      cache_creation_input_tokens: cacheWrite,
+      output_tokens: output,
+    });
+    const delta = (usage: ReturnType<typeof request>) => ({
+      type: "stream_event",
+      parent_tool_use_id: null,
+      event: { type: "message_delta", usage },
+    });
+    const lastRequest = request(2, 45_717, 16_084, 107);
+    const { outcome } = await runFake([
+      callStart(2, 24_975, 20_742),
+      delta(request(2, 24_975, 20_742, 91)),
+      callStart(2, 45_717, 16_084),
+      delta(lastRequest),
+      {
+        ...result,
+        usage: { ...request(4, 70_692, 36_826, 198), iterations: [lastRequest] },
+      },
+    ]);
+
+    expect(outcome.usage).toEqual({
+      inputTokens: 2,
+      outputTokens: 107,
+      cacheReadTokens: 45_717,
+      cacheCreationTokens: 16_084,
+      contextWindowTokens: 1_000_000,
+      startContextTokens: 45_719,
+    });
+    expect(outcome.turnTotals).toEqual({
+      inputTokens: 4,
+      outputTokens: 198,
+      cacheReadTokens: 70_692,
+      cacheCreationTokens: 36_826,
+    });
+  });
+
   it("keeps the summed totals of finished calls when the turn is interrupted", async () => {
     const { outcome } = await runFake([callEnd(2, 100, 20)], true);
     expect(outcome.interrupted).toBe(true);

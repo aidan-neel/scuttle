@@ -231,17 +231,27 @@ export const handleApiRequest = (
       const agentService = yield* AgentService.AgentService;
       const skillService = yield* SkillService.SkillService;
       const modelTierService = yield* ModelTierService.ModelTierService;
-      const [projects, threads, providers, agents, issues, skills, skillSettings, modelTiers] =
-        yield* Effect.all([
-          projectService.list(),
-          threadService.list(),
-          providerService.listSnapshots(),
-          agentService.list(),
-          agentService.listAllIssues(),
-          skillService.list(),
-          skillService.getSettings(),
-          modelTierService.getAll(),
-        ]);
+      const [
+        projects,
+        threads,
+        live,
+        providers,
+        agents,
+        issues,
+        skills,
+        skillSettings,
+        modelTiers,
+      ] = yield* Effect.all([
+        projectService.list(),
+        threadService.list(),
+        threadService.listLive(),
+        providerService.listSnapshots(),
+        agentService.list(),
+        agentService.listAllIssues(),
+        skillService.list(),
+        skillService.getSettings(),
+        modelTierService.getAll(),
+      ]);
       return Response.json({
         projects,
         threads,
@@ -251,6 +261,7 @@ export const handleApiRequest = (
         skills,
         skillSettings,
         modelTiers,
+        live,
       });
     }
 
@@ -455,7 +466,8 @@ export const handleApiRequest = (
         );
       }
       if (method === "DELETE") {
-        return yield* notFound.respondEmpty(threadService.remove(id));
+        const discardWorktreeChanges = url.searchParams.get("discardWorktreeChanges") === "1";
+        return yield* notFound.respondEmpty(threadService.remove(id, { discardWorktreeChanges }));
       }
     }
 

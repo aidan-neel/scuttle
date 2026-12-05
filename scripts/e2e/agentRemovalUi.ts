@@ -86,6 +86,32 @@ export const removeAgentFromProfile = async (page: Page, agentName: string) => {
   await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
 };
 
+/** Opens a dialog from the sidebar's New bot and closes it, so focus returns to New bot. */
+export const openAndCloseNewBot = async (page: Page) => {
+  await page.click('button[aria-label="New bot"]');
+  await page.waitFor(`document.querySelector(${js(DIALOG)}) !== null`, 5_000);
+  await Bun.sleep(300);
+  await closeDialog(page);
+  await page.waitFor(`document.activeElement?.getAttribute("aria-label") === "New bot"`, 3_000);
+};
+
+/** Picks Remove bot from the bot's own tab menu, confirms it, and waits for the home route. */
+export const removeAgentFromTabMenu = async (page: Page, agentName: string) => {
+  const title = `Remove ${agentName}?`;
+  const trigger = `button[aria-label=${js(`${agentName} options`)}]`;
+  await page.waitForSelector(trigger, 20_000);
+  await page.click(trigger);
+  await page.waitFor(`document.querySelector('[role="menuitem"]') !== null`, 5_000);
+  const item = await page.pick('[role="menuitem"]', { text: "Remove bot", exact: true });
+  if (item === null) throw new Error("The agent menu has no Remove bot item");
+  await page.click(item);
+  await page.waitFor(`${dialogWith(title)} !== undefined`, 5_000);
+  await Bun.sleep(300);
+  await clickInDialog(page, title, "Remove bot");
+  await page.waitFor(`location.pathname === "/"`, 60_000);
+  await page.waitFor(`document.querySelector(${js(DIALOG)}) === null`, 10_000);
+};
+
 export const openTabLabels = async (page: Page): Promise<ReadonlyArray<string>> => {
   const value = await page.eval(
     `[...document.querySelectorAll(${js(TAB)})].map((tab) => (tab.textContent ?? "").trim())`,

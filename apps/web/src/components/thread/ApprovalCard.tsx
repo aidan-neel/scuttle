@@ -4,35 +4,69 @@ import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { cn } from "@/lib/utils.ts";
+import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { ResolvedQuestionCard } from "./ResolvedQuestionCard.tsx";
 
-interface ApprovalCardProps {
+interface PermissionPromptProps {
   readonly approval: PendingApproval;
   readonly onRespond: (input: RespondApprovalInput) => Promise<void>;
+}
+
+interface ApprovalCardProps extends PermissionPromptProps {
+  /** The composer that takes focus back once the last card here is answered. */
+  readonly returnFocusId: string;
 }
 
 const approvalTitle = (approval: PendingApproval) =>
   approval.title === "Approve ExitPlanMode" ? "Approve plan" : approval.title;
 
-export function ApprovalCard({ approval, onRespond }: ApprovalCardProps) {
+export function ApprovalCard({ approval, returnFocusId, onRespond }: ApprovalCardProps) {
   if (isQuestionApproval(approval)) {
     return approval.status === "resolved" ? <ResolvedQuestionCard approval={approval} /> : null;
   }
   if (approval.status === "resolved") return null;
 
   return (
+    <PermissionCard
+      variant="turn"
+      approval={approval}
+      returnFocusId={returnFocusId}
+      onRespond={onRespond}
+    />
+  );
+}
+
+type PermissionCardProps = ApprovalCardProps &
+  ({ readonly variant: "turn" } | { readonly variant: "crew"; readonly asker: string });
+
+export function PermissionCard(props: PermissionCardProps) {
+  const { approval, returnFocusId, onRespond } = props;
+  const { cardRef, respond } = useApprovalFocusReturn(returnFocusId, onRespond);
+  const title = approvalTitle(approval);
+  const turn = props.variant === "turn";
+  const label = turn ? `Input needed: ${title}` : `${props.asker} needs approval: ${title}`;
+
+  return (
     <div
-      data-approval-id={approval.id}
+      ref={cardRef}
+      data-approval-id={turn ? approval.id : undefined}
+      data-permission-card=""
       role="group"
-      aria-label={`Input needed: ${approvalTitle(approval)}`}
+      aria-label={label}
       tabIndex={-1}
-      className="my-4 rounded-card bg-panel p-4 shadow-raised outline-none focus-visible:shadow-focus"
+      className={cn(
+        "outline-none focus-visible:shadow-focus",
+        turn ? "my-4 rounded-card bg-panel p-4 shadow-raised" : "rounded-control",
+      )}
     >
       <div className="flex items-start gap-2.5">
-        <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
-        <PermissionPrompt approval={approval} onRespond={onRespond} />
+        {turn && (
+          <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
+        )}
+        <PermissionPrompt approval={approval} onRespond={respond} />
       </div>
     </div>
   );
@@ -43,7 +77,7 @@ const optionVariant = (optionId: string, index: number) => {
   return index === 0 ? "primary" : "secondary";
 };
 
-export function PermissionPrompt({ approval, onRespond }: ApprovalCardProps) {
+export function PermissionPrompt({ approval, onRespond }: PermissionPromptProps) {
   const title = approvalTitle(approval);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

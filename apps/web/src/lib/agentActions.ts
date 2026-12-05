@@ -140,10 +140,12 @@ export const createAgentActions = (
     createIssue: async (agentId, input) =>
       upsertIssue(await api().createAgentIssue(agentId, input)),
     updateIssue: async (agentId, issueId, input) => {
-      const previous = getIssues().find((candidate) => candidate.id === issueId);
+      const findIssue = () => getIssues().find((candidate) => candidate.id === issueId);
+      const previous = findIssue();
+      let optimistic: AgentIssue | undefined;
       if (previous !== undefined) {
         const { dueDate: previousDue, ...rest } = previous;
-        upsertIssue({
+        optimistic = upsertIssue({
           ...rest,
           ...omitUndefined({
             title: input.title,
@@ -160,7 +162,7 @@ export const createAgentActions = (
       try {
         return upsertIssue(await api().updateAgentIssue(agentId, issueId, input));
       } catch (error) {
-        if (previous !== undefined) upsertIssue(previous);
+        if (previous !== undefined && findIssue() === optimistic) upsertIssue(previous);
         throw error;
       }
     },

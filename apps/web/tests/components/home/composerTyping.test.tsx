@@ -5,7 +5,7 @@ import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
-import { $getRoot, $isTextNode, BEFORE_INPUT_COMMAND, type LexicalEditor } from "lexical";
+import { BEFORE_INPUT_COMMAND, type LexicalEditor } from "lexical";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import {
@@ -13,6 +13,17 @@ import {
   ComposerEditorPlugin,
 } from "../../../src/components/home/ComposerLexicalPlugins.tsx";
 import { COMPOSER_TYPING_PROPS } from "../../../src/components/home/ComposerSurface.tsx";
+import {
+  $selectText,
+  dash,
+  ellipsis,
+  quote,
+  readCaret,
+  readDraft,
+  syncLexicalWithDOM,
+  typeLikeWebKit,
+  webKitKeys,
+} from "../../support/webKitTyping.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
@@ -69,6 +80,31 @@ async function mountComposer() {
   return { editor, editable };
 }
 
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const MAC_TRACES = [
+  [
+    "ab--cd ef",
+    { 4: [dash("after-input", 2)], 5: [dash("before-input", 2)], 6: [dash("before-input", 2)] },
+  ],
+  ["wait... ok", { 7: [ellipsis("after-input", 4)] }],
+  [
+    `ls --all 'x' "y" wait... ok`,
+    {
+      5: [dash("after-input", 3)],
+      8: [dash("after-input", 3)],
+      10: [quote("after-input", 9, "\u2018")],
+      11: [quote("before-input", 9, "\u2018")],
+      12: [quote("before-input", 9, "\u2018")],
+      14: [quote("after-input", 11, "\u2019")],
+      15: [quote("before-input", 13, "\u201c")],
+      16: [quote("before-input", 13, "\u201c")],
+      21: [quote("after-input", 15, "\u201d")],
+      24: [ellipsis("after-input", 21)],
+    },
+  ],
+] as const;
+
 describe("composer typing", () => {
   test("turn off autocorrect and autocapitalize but keep spellcheck on the editable", async () => {
     const { editable } = await mountComposer();
@@ -98,27 +134,32 @@ describe("composer typing", () => {
   );
 
   test.each([
-    ["an em dash", "ls --all", 3, 5, "\u2014"],
-    ["an en dash", "ls --all", 3, 5, "\u2013"],
-    ["an opening single quote", "echo 'x'", 5, 6, "\u2018"],
-    ["a closing single quote", "echo 'x'", 7, 8, "\u2019"],
-    ["an opening double quote", 'echo "x"', 5, 6, "\u201c"],
-    ["a closing double quote", 'echo "x"', 7, 8, "\u201d"],
-    ["an ellipsis", "wait... ok", 4, 7, "\u2026"],
-  ])("keeps typed ASCII when WebKit substitutes %s", async (_name, typed, start, end, smart) => {
-    const { editor, editable } = await mountComposer();
+    ["an em dash", "ls --all", 3, 5, 6, "\u2014"],
+    ["an en dash", "ls --all", 3, 5, 6, "\u2013"],
+    ["an opening single quote", "echo 'x'", 5, 6, 7, "\u2018"],
+    ["a closing single quote", "echo 'x'", 7, 8, 8, "\u2019"],
+    ["an opening double quote", 'echo "x"', 5, 6, 7, "\u201c"],
+    ["a closing double quote", 'echo "x"', 7, 8, 8, "\u201d"],
+    ["an ellipsis", "wait... ok", 4, 7, 8, "\u2026"],
+  ])(
+    "keeps typed ASCII and the caret when WebKit substitutes %s",
+    async (_name, typed, start, end, caret, smart) => {
+      const { editor, editable } = await mountComposer();
 
-    const { handled, event } = await dispatchBeforeInput(editor, editable, typed, {
-      inputType: "insertReplacementText",
-      data: smart,
-      start,
-      end,
-    });
+      const { handled, event } = await dispatchBeforeInput(editor, editable, typed, {
+        inputType: "insertReplacementText",
+        data: smart,
+        start,
+        end,
+        caret,
+      });
 
-    expect(handled).toBe(true);
-    expect(event.defaultPrevented).toBe(true);
-    expect(readDraft(editor)).toBe(typed);
-  });
+      expect(handled).toBe(true);
+      expect(event.defaultPrevented).toBe(true);
+      expect(readDraft(editor)).toBe(typed);
+      expect(readCaret(editor)).toBe(caret);
+    },
+  );
 
   test.each([
     ["a spelling fix", "insertReplacementText", "teh cat", 0, 3, "the", false, "the cat"],
@@ -149,6 +190,30 @@ describe("composer typing", () => {
       expect(readDraft(editor)).toBe(expected);
     },
   );
+
+  test.each(
+    [
+      ["the next key arrives first", false],
+      ["WebKit settles between keys", true],
+    ].flatMap(([timing, settle]) =>
+      MAC_TRACES.map(([typed, firings]) => [typed, timing, settle, firings] as const),
+    ),
+  )("keeps %j exactly when %s", async (typed, _timing, settle, firings) => {
+    const { editor, editable } = await mountComposer();
+    syncLexicalWithDOM(editor, editable);
+
+    for (const step of webKitKeys(typed, firings)) {
+      await act(async () => {
+        typeLikeWebKit(editor, editable, step);
+        if (settle) await nextTask();
+      });
+    }
+    await act(nextTask);
+
+    expect(readDraft(editor)).toBe(typed);
+    expect(editable.textContent).toBe(typed);
+    expect(document.getSelection()?.anchorOffset).toBe(typed.length);
+  });
 });
 
 interface BeforeInput {
@@ -157,13 +222,14 @@ interface BeforeInput {
   readonly start: number;
   readonly end: number;
   readonly isComposing?: boolean;
+  readonly caret?: number;
 }
 
 async function dispatchBeforeInput(
   editor: LexicalEditor,
   editable: HTMLElement,
   draft: string,
-  { inputType, data, start, end, isComposing = false }: BeforeInput,
+  { inputType, data, start, end, isComposing = false, caret }: BeforeInput,
 ) {
   await act(async () => {
     editable.focus();
@@ -172,6 +238,7 @@ async function dispatchBeforeInput(
 
   const text = editable.querySelector("[data-lexical-text]")?.firstChild;
   if (!(text instanceof Text)) throw new Error("Composer text failed to render");
+  if (caret !== undefined) document.getSelection()?.collapse(text, caret);
 
   const range = document.createRange();
   range.setStart(text, start);
@@ -185,9 +252,7 @@ async function dispatchBeforeInput(
   await act(async () => {
     editor.update(
       () => {
-        const node = $getRoot().getFirstDescendant();
-        if (!$isTextNode(node)) throw new Error("Composer text is missing");
-        node.select(start, end);
+        $selectText(caret ?? start, caret ?? end);
         handled = editor.dispatchCommand(BEFORE_INPUT_COMMAND, event);
       },
       { discrete: true },
@@ -196,6 +261,3 @@ async function dispatchBeforeInput(
 
   return { handled, event };
 }
-
-const readDraft = (editor: LexicalEditor) =>
-  editor.getEditorState().read(() => $getRoot().getTextContent());

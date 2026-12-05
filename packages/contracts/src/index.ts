@@ -5,6 +5,7 @@ export * from "./design.ts";
 export * from "./desktop.ts";
 export * from "./git.ts";
 export * from "./githubIssues.ts";
+export * from "./live.ts";
 export * from "./mcpServer.ts";
 export * from "./performance.ts";
 export * from "./preview.ts";

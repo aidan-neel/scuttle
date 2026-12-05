@@ -1,4 +1,9 @@
-import type { ForgeAuthSource, ForgeKind, PullRequest } from "@scuttle/contracts";
+import type {
+  ForgeAuthSource,
+  ForgeKind,
+  PullRequest,
+  PullRequestStatus,
+} from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { CLI_BINARY } from "./forgeCli.ts";
@@ -103,6 +108,8 @@ const GitlabMergeRequest = Schema.Struct({
 
 const RepoInfo = Schema.Struct({ default_branch: Schema.String });
 
+export const UNKNOWN_STATUS: PullRequestStatus = { kind: "unknown" };
+
 const githubPullToPullRequest = (pull: typeof GithubPull.Type): PullRequest => ({
   number: pull.number,
   title: pull.title,
@@ -118,6 +125,7 @@ const githubPullToPullRequest = (pull: typeof GithubPull.Type): PullRequest => (
   headBranch: pull.head.ref,
   baseBranch: pull.base.ref,
   updatedAt: pull.updated_at,
+  status: UNKNOWN_STATUS,
 });
 
 const gitlabMergeRequestToPullRequest = (mr: typeof GitlabMergeRequest.Type): PullRequest => ({
@@ -130,6 +138,7 @@ const gitlabMergeRequestToPullRequest = (mr: typeof GitlabMergeRequest.Type): Pu
   headBranch: mr.source_branch,
   baseBranch: mr.target_branch,
   updatedAt: mr.updated_at,
+  status: UNKNOWN_STATUS,
 });
 
 const decodeOrFail = <A>(schema: Schema.Decoder<A>, payload: unknown) =>

@@ -1,12 +1,14 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Chat as ChatIcon, GitMerge as GitMergeIcon } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
+import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 
 type TabStatusCue =
@@ -45,6 +47,23 @@ const CUE_DOT = {
   attention: { label: "Needs attention", className: "bg-input" },
 } as const;
 
+export function TabLiveElapsed({
+  threadId,
+  active,
+}: {
+  readonly threadId: string;
+  readonly active: boolean;
+}) {
+  const live = useThreadLive(threadId);
+  if (active || !isLiveActive(live) || live.activity.kind === "blocked") return null;
+  return (
+    <LiveElapsed
+      since={live.turnStartedAt}
+      className="min-w-6 shrink-0 text-right text-meta text-fg-muted"
+    />
+  );
+}
+
 export function TabStatus({ cue }: { readonly cue: TabStatusCue }) {
   if (cue.kind === "idle" || cue.kind === "working") return null;
   const dot = CUE_DOT[cue.kind];
@@ -72,6 +91,7 @@ export const tabClass = (active: boolean) =>
   );
 
 export function WorkspaceTabButton({
+  ref,
   label,
   active,
   menu,
@@ -79,6 +99,7 @@ export function WorkspaceTabButton({
   onPrefetch,
   children,
 }: {
+  readonly ref?: Ref<HTMLButtonElement>;
   readonly label: string;
   readonly active: boolean;
   readonly menu: TabMenuActions;
@@ -91,6 +112,7 @@ export function WorkspaceTabButton({
       <ContextMenu.Trigger
         render={
           <button
+            ref={ref}
             type="button"
             role="tab"
             aria-selected={active}
@@ -172,3 +194,39 @@ export function ThreadTabLeading({
 }
 
 export const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
+export const TAB_SELECTION_ATTRIBUTES = ["aria-selected"];
+
+export function ThreadTab({
+  title,
+  active,
+  cue,
+  menu,
+  onSelect,
+  onPrefetch,
+  threadId,
+  children,
+}: {
+  readonly title: string;
+  readonly threadId: string;
+  readonly active: boolean;
+  readonly cue: TabStatusCue;
+  readonly menu: TabMenuActions;
+  readonly onSelect: () => void;
+  readonly onPrefetch: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <WorkspaceTabButton
+      label={title}
+      active={active}
+      menu={menu}
+      onSelect={onSelect}
+      onPrefetch={onPrefetch}
+    >
+      {children}
+      <span className="max-w-[11rem] truncate font-medium">{title}</span>
+      <TabLiveElapsed threadId={threadId} active={active} />
+      <TabStatus cue={cue} />
+    </WorkspaceTabButton>
+  );
+}

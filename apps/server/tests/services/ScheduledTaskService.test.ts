@@ -1,218 +1,16 @@
-import type { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import type {
-  CreateThreadInput,
-  Project,
-  SendTurnInput,
-  ServerPushEvent,
-  Thread,
-  TurnOrigin,
-} from "@scuttle/contracts";
-import { ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import type { ServerPushEvent } from "@scuttle/contracts";
+import { parseCronExpression } from "@scuttle/shared/cron";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as ServerConfig from "../../src/config.ts";
 import { makeAntigravityGuard } from "../../src/mcp/antigravityGuard.ts";
 import { makeMcpSessionRegistry } from "../../src/mcp/McpSessionRegistry.ts";
 import { SCHEDULE_MCP_TOOLS, dispatchScheduleMcpTool } from "../../src/mcp/scheduleMcpTools.ts";
 import * as Sqlite from "../../src/persistence/Sqlite.ts";
 import { handleScheduleApiRequest } from "../../src/scheduleRoutes.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
-import * as ProjectService from "../../src/services/ProjectService.ts";
-import * as ProviderService from "../../src/services/ProviderService.ts";
 import * as ScheduledTaskService from "../../src/services/ScheduledTaskService.ts";
-import * as ThreadService from "../../src/services/ThreadService.ts";
-import { computeNextCronRun, parseCronExpression } from "../../src/services/schedule/cronParser.ts";
-import { insertThreadRow } from "../../src/services/threadStore.ts";
-
-const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
-  let currentNow = initialNow;
-  let failThreadDispatch = false;
-  let boundDb: Database | null = null;
-  const createdThreads: CreateThreadInput[] = [];
-  const dispatchedTurns: Array<{
-    readonly threadId: ThreadId;
-    readonly input: SendTurnInput;
-    readonly origin: TurnOrigin | undefined;
-  }> = [];
-  const storedThreads = new Map<string, Thread>();
-
-  const project: Project = {
-    id: ProjectId.make("proj-1"),
-    name: "scuttle",
-    path: "/tmp/scuttle",
-    isGitRepo: true,
-    defaultBranch: "main",
-    createdAt: initialNow.toISOString(),
-    updatedAt: initialNow.toISOString(),
-  };
-
-  const persistFakeThread = (
-    id: ThreadId,
-    title: string,
-    branch: string,
-    modelSelection: Thread["modelSelection"],
-  ): Thread => {
-    const thread = insertThreadRow(boundDb!, {
-      id,
-      projectId: project.id,
-      projectName: project.name,
-      title,
-      runtime: "local",
-      branch,
-      cwd: project.path,
-      modelSelection,
-      runtimeMode: "auto",
-      interactionMode: "default",
-      status: { kind: "idle" },
-      now: currentNow.toISOString(),
-    })!;
-    storedThreads.set(id, thread);
-    return thread;
-  };
-
-  const unused = () => Effect.die("unused");
-  const configLayer = ServerConfig.layer({ dbPath: ":memory:", seedCwdProject: false });
-  const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
-  const eventBusLayer = EventBus.layer;
-  const projectLayer = Layer.succeed(ProjectService.ProjectService, {
-    list: () => Effect.succeed([project]),
-    get: (id) =>
-      id === project.id
-        ? Effect.succeed(project)
-        : Effect.fail(
-            new ProjectService.ProjectServiceError({ detail: `Project "${id}" was not found.` }),
-          ),
-    create: unused,
-    update: unused,
-    remove: unused,
-    listBranches: unused,
-    touchActivity: () => Effect.void,
-    listDirectory: unused,
-  });
-  const providerLayer = ProviderService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const threadLayer = Layer.succeed(ThreadService.ThreadService, {
-    list: () => Effect.succeed([...storedThreads.values()]),
-    getDetail: (threadId) => {
-      const thread = storedThreads.get(threadId);
-      return thread
-        ? Effect.succeed({ thread, turns: [] })
-        : Effect.fail(
-            new ThreadService.ThreadServiceError({ detail: `Thread "${threadId}" was not found.` }),
-          );
-    },
-    create: (input) => {
-      if (failThreadDispatch)
-        return Effect.fail(new ThreadService.ThreadServiceError({ detail: "Provider crashed." }));
-      createdThreads.push(input);
-      const id = ThreadId.make(`thread-${createdThreads.length}`);
-      return Effect.succeed({
-        thread: persistFakeThread(
-          id,
-          input.title ?? "Scheduled",
-          input.branch,
-          input.modelSelection,
-        ),
-        turns: [],
-      });
-    },
-    createIdle: unused,
-    sendTurn: unused,
-    dispatchTurn: (threadId, input, opts) => {
-      if (failThreadDispatch)
-        return Effect.fail(new ThreadService.ThreadServiceError({ detail: "Dispatch failed." }));
-      dispatchedTurns.push({ threadId, input, origin: opts?.origin });
-      return Effect.succeed({
-        kind: "started",
-        turn: {
-          id: TurnId.make(crypto.randomUUID()),
-          threadId,
-          ...(opts?.origin ? { origin: opts.origin } : {}),
-          userMessage: input.prompt,
-          assistantMessage: "",
-          thinkingText: "",
-          status: "running",
-          startedAt: currentNow.toISOString(),
-          modelSelection: input.modelSelection ?? {
-            providerId: ProviderId.make("claude"),
-            providerKind: "claude",
-            model: "claude-opus-5-5",
-          },
-          activities: [],
-          approvals: [],
-        },
-      });
-    },
-    interrupt: unused,
-    settle: unused,
-    rename: unused,
-    compact: unused,
-    rewindThread: unused,
-    listQueuedTurns: unused,
-    editQueuedTurn: unused,
-    cancelQueuedTurn: unused,
-    promoteQueuedTurn: unused,
-    steerRun: unused,
-    listVisualizations: unused,
-    update: unused,
-    remove: unused,
-    respondApproval: unused,
-    askUser: unused,
-  });
-
-  const scheduleLayer = ScheduledTaskService.layer({
-    enableScheduler: false,
-    now: () => currentNow,
-  }).pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(threadLayer),
-  );
-
-  const seedProjectRow = (db: Database) => {
-    boundDb = db;
-    const iso = currentNow.toISOString();
-    db.prepare(
-      `INSERT OR IGNORE INTO projects (id, name, path, is_git_repo, default_branch, created_at, updated_at)
-       VALUES (?, ?, ?, 1, 'main', ?, ?)`,
-    ).run(project.id, project.name, project.path, iso, iso);
-  };
-
-  return {
-    appLayer: Layer.mergeAll(
-      configLayer,
-      sqliteLayer,
-      eventBusLayer,
-      projectLayer,
-      providerLayer,
-      threadLayer,
-      scheduleLayer,
-    ),
-    project,
-    createdThreads,
-    dispatchedTurns,
-    setNow: (next: Date) => {
-      currentNow = next;
-    },
-    setFailDispatch: (fail: boolean) => {
-      failThreadDispatch = fail;
-    },
-    seedProjectRow,
-    seedExistingThread: (db: Database, threadId = ThreadId.make("existing-thread-1")) => {
-      seedProjectRow(db);
-      return persistFakeThread(threadId, "Existing Thread", "main", {
-        providerId: ProviderId.make("claude"),
-        providerKind: "claude",
-        model: "claude-opus-5-5",
-      });
-    },
-  };
-};
+import { computeNextCronRun } from "../../src/services/schedule/cronParser.ts";
+import { makeScheduleHarness } from "../support/scheduleHarness.ts";
 
 describe("cronParser", () => {
   it("parses steps, ranges, stepped ranges, lists, Sunday 0/7, and presets", () => {
@@ -273,7 +71,7 @@ describe("cronParser", () => {
 
 describe("ScheduledTaskService", () => {
   it("validates inputs, supports CRUD, pause/resume, and emits EventBus notifications", async () => {
-    const h = makeHarness();
+    const h = makeScheduleHarness();
     const events: ServerPushEvent[] = [];
 
     await Effect.runPromise(
@@ -329,7 +127,7 @@ describe("ScheduledTaskService", () => {
   });
 
   it("auto-disables one-shot runAt tasks and enforces maxIterations and tick idempotency", async () => {
-    const h = makeHarness();
+    const h = makeScheduleHarness();
 
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -361,7 +159,7 @@ describe("ScheduledTaskService", () => {
         expect(afterOneShot.enabled).toBe(false);
         expect(afterOneShot.runCount).toBe(1);
         expect(afterOneShot.nextRunAt).toBeUndefined();
-        expect(afterOneShot.lastStatus).toBe("completed");
+        expect(afterOneShot.lastStatus).toBe("running");
 
         expect((yield* svc.get(capped.id)).nextRunAt).toBe("2026-06-01T12:10:00.000Z");
 
@@ -378,7 +176,7 @@ describe("ScheduledTaskService", () => {
   });
 
   it("dispatches to existing threadId on runNow, records run history, and captures failures", async () => {
-    const h = makeHarness();
+    const h = makeScheduleHarness();
 
     await Effect.runPromise(
       Effect.gen(function* () {
@@ -394,7 +192,7 @@ describe("ScheduledTaskService", () => {
         });
 
         const okRun = yield* svc.runNow(task.id);
-        expect(okRun.status).toBe("completed");
+        expect(okRun.status).toBe("running");
         expect(okRun.threadId).toBe(existingThread.id);
         expect(h.dispatchedTurns[0]?.origin).toBe("system");
 
@@ -409,7 +207,7 @@ describe("ScheduledTaskService", () => {
   });
 
   it("handles HTTP routes and MCP schedule tools", async () => {
-    const h = makeHarness();
+    const h = makeScheduleHarness();
     const callRoute = (method: string, path: string, body?: unknown) => {
       const req = new Request(`http://localhost${path}`, {
         method,
@@ -475,7 +273,7 @@ describe("ScheduledTaskService", () => {
         ).toBe(false);
         expect(
           field(yield* callMcp("scuttle_run_scheduled_task_now", { taskId: mcpId }), "status"),
-        ).toBe("completed");
+        ).toBe("running");
         expect(
           field(yield* callMcp("scuttle_delete_scheduled_task", { taskId: mcpId }), "deleted"),
         ).toBe(true);

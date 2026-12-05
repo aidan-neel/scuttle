@@ -1,7 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon, X as XIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
+import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,8 @@ interface DialogShellProps {
   readonly onExitComplete?: () => void;
   readonly initialFocus?: PopupProps["initialFocus"];
   readonly finalFocus?: PopupProps["finalFocus"];
+  readonly onKeyDownCapture?: PopupProps["onKeyDownCapture"];
+  readonly popupRef?: Ref<HTMLDivElement>;
   readonly className: string;
   readonly children: ReactNode;
 }
@@ -26,6 +29,8 @@ export function DialogShell({
   onExitComplete,
   initialFocus,
   finalFocus,
+  onKeyDownCapture,
+  popupRef,
   className,
   children,
 }: DialogShellProps) {
@@ -48,8 +53,11 @@ export function DialogShell({
               className="scrim-backdrop fixed inset-0 z-50"
             />
             <Dialog.Popup
+              ref={popupRef}
               initialFocus={initialFocus}
               finalFocus={finalFocus}
+              onKeyDownCapture={onKeyDownCapture}
+              onKeyDown={containSelectAll}
               render={
                 <motion.div
                   initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}
@@ -163,11 +171,25 @@ export function DialogFooter({ children }: { readonly children: ReactNode }) {
   );
 }
 
-export function DialogAlert({ message }: { readonly message: string }) {
+export function DialogAlert({
+  message,
+  wrap = false,
+}: {
+  readonly message: string;
+  readonly wrap?: boolean;
+}) {
   return (
-    <p role="alert" className="flex min-w-0 items-center gap-1.5 text-label text-danger">
-      <Icon icon={DangerTriangleIcon} className="size-[0.9375rem] shrink-0" />
-      <span className="truncate">{message}</span>
+    <p
+      role="alert"
+      className={cn(
+        "flex min-w-0 gap-1.5 text-label text-danger",
+        wrap ? "items-start" : "items-center",
+      )}
+    >
+      <span className="grid h-lh shrink-0 place-items-center">
+        <Icon icon={DangerTriangleIcon} className="size-[0.9375rem]" />
+      </span>
+      <span className={wrap ? "min-w-0 text-pretty break-words" : "truncate"}>{message}</span>
     </p>
   );
 }

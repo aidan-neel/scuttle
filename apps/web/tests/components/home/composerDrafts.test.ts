@@ -7,11 +7,15 @@ import {
   createDraftAutosave,
   deleteComposerDraft,
   type DraftStorage,
+  projectDraftKeys,
   parseComposerDrafts,
   readComposerDraft,
   saveComposerDraft,
   upsertDraftEntry,
 } from "../../../src/components/home/composerDrafts.ts";
+
+const text = (value: string) => ({ text: value, images: [], embeds: [] });
+const SHOT = { id: "shot", name: "shot.png", mimeType: "image/png", sizeBytes: 2048, at: 4 };
 
 const memoryStorage = (initial: Record<string, string> = {}) => {
   const data = new Map(Object.entries(initial));
@@ -38,19 +42,19 @@ const throwingStorage: DraftStorage = {
 describe("composerDrafts", () => {
   test("saves and reads drafts per key", () => {
     const { storage } = memoryStorage();
-    saveComposerDraft("thread:a", "hello", storage);
-    saveComposerDraft("agent:b", "world", storage);
-    expect(readComposerDraft("thread:a", storage)).toBe("hello");
-    expect(readComposerDraft("agent:b", storage)).toBe("world");
+    saveComposerDraft("thread:a", text("hello"), storage);
+    saveComposerDraft("agent:b", text("world"), storage);
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("hello");
+    expect(readComposerDraft("agent:b", storage)?.text).toBe("world");
     expect(readComposerDraft("home", storage)).toBeNull();
   });
 
   test("empty or whitespace drafts remove the key", () => {
     const { storage, data } = memoryStorage();
-    saveComposerDraft("home", "draft", storage);
-    saveComposerDraft("home", "   \n", storage);
+    saveComposerDraft("home", text("draft"), storage);
+    saveComposerDraft("home", text("   \n"), storage);
     expect(readComposerDraft("home", storage)).toBeNull();
-    saveComposerDraft("thread:a", "keep", storage);
+    saveComposerDraft("thread:a", text("keep"), storage);
     deleteComposerDraft("thread:a", storage);
     expect(readComposerDraft("thread:a", storage)).toBeNull();
     expect(parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null)).toEqual([]);
@@ -65,20 +69,20 @@ describe("composerDrafts", () => {
   test("evicts least recently saved drafts past the limit", () => {
     const { storage } = memoryStorage();
     for (let i = 0; i <= COMPOSER_DRAFT_LIMIT; i += 1) {
-      saveComposerDraft(`thread:${i}`, `draft ${i}`, storage);
+      saveComposerDraft(`thread:${i}`, text(`draft ${i}`), storage);
     }
     expect(readComposerDraft("thread:0", storage)).toBeNull();
-    expect(readComposerDraft("thread:1", storage)).toBe("draft 1");
-    expect(readComposerDraft(`thread:${COMPOSER_DRAFT_LIMIT}`, storage)).toBe(
+    expect(readComposerDraft("thread:1", storage)?.text).toBe("draft 1");
+    expect(readComposerDraft(`thread:${COMPOSER_DRAFT_LIMIT}`, storage)?.text).toBe(
       `draft ${COMPOSER_DRAFT_LIMIT}`,
     );
   });
 
   test("re-saving a key moves it to most recent", () => {
     const entries = upsertDraftEntry(
-      upsertDraftEntry(upsertDraftEntry([], "a", "1"), "b", "2"),
+      upsertDraftEntry(upsertDraftEntry([], "a", text("1")), "b", text("2")),
       "a",
-      "3",
+      text("3"),
     );
     expect(entries).toEqual([
       { key: "b", text: "2" },
@@ -87,9 +91,10 @@ describe("composerDrafts", () => {
   });
 
   test("caps draft length", () => {
-    const { storage } = memoryStorage();
-    saveComposerDraft("home", "x".repeat(COMPOSER_DRAFT_MAX_CHARS + 100), storage);
-    expect(readComposerDraft("home", storage)?.length).toBe(COMPOSER_DRAFT_MAX_CHARS);
+    const { storage, data } = memoryStorage();
+    saveComposerDraft("home", text("x".repeat(COMPOSER_DRAFT_MAX_CHARS + 100)), storage);
+    const stored = parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null);
+    expect(stored[0]?.text.length).toBe(COMPOSER_DRAFT_MAX_CHARS);
   });
 
   test("ignores malformed stored data", () => {
@@ -98,22 +103,72 @@ describe("composerDrafts", () => {
     expect(parseComposerDrafts(JSON.stringify([{ key: "a", text: 1 }]))).toEqual([]);
     const { storage } = memoryStorage({ [COMPOSER_DRAFTS_KEY]: "{" });
     expect(readComposerDraft("home", storage)).toBeNull();
-    saveComposerDraft("home", "fresh", storage);
-    expect(readComposerDraft("home", storage)).toBe("fresh");
+    saveComposerDraft("home", text("fresh"), storage);
+    expect(readComposerDraft("home", storage)?.text).toBe("fresh");
   });
 
   test("degrades gracefully when storage throws or is unavailable", () => {
     expect(readComposerDraft("home", throwingStorage)).toBeNull();
-    expect(() => saveComposerDraft("home", "text", throwingStorage)).not.toThrow();
+    expect(() => saveComposerDraft("home", text("text"), throwingStorage)).not.toThrow();
     expect(() => deleteComposerDraft("home", throwingStorage)).not.toThrow();
     expect(readComposerDraft("home", null)).toBeNull();
-    expect(() => saveComposerDraft("home", "text", null)).not.toThrow();
+    expect(() => saveComposerDraft("home", text("text"), null)).not.toThrow();
+  });
+
+  test("keeps image chips with their place in the text", () => {
+    const { storage } = memoryStorage();
+    saveComposerDraft("thread:a", { text: "see  here", images: [SHOT], embeds: [] }, storage);
+    expect(readComposerDraft("thread:a", storage)).toEqual({
+      text: "see  here",
+      images: [SHOT],
+      embeds: [],
+    });
+  });
+
+  test("lists the thread and bot drafts a project owns", () => {
+    const owners = {
+      threads: [
+        { id: "t1", projectId: "p1" },
+        { id: "t2", projectId: "p2" },
+      ],
+      agents: [{ id: "a1", projectId: "p1" }],
+    };
+    expect(projectDraftKeys("p1", owners)).toEqual(["thread:t1", "agent:a1"]);
+  });
+
+  test("keeps a draft that holds only an image", () => {
+    const { storage } = memoryStorage();
+    saveComposerDraft("thread:a", { text: " ", images: [{ ...SHOT, at: 0 }], embeds: [] }, storage);
+    expect(readComposerDraft("thread:a", storage)?.images).toEqual([{ ...SHOT, at: 0 }]);
+  });
+
+  test("loads drafts saved before images were kept", () => {
+    const { storage } = memoryStorage({
+      [COMPOSER_DRAFTS_KEY]: JSON.stringify([{ key: "home", text: "older draft" }]),
+    });
+    expect(readComposerDraft("home", storage)).toEqual({
+      text: "older draft",
+      images: [],
+      embeds: [],
+    });
+  });
+
+  test("drops images placed past the length cap", () => {
+    const { storage, data } = memoryStorage();
+    const long = "x".repeat(COMPOSER_DRAFT_MAX_CHARS + 10);
+    const images = [
+      { ...SHOT, at: 1 },
+      { ...SHOT, id: "late", at: long.length },
+    ];
+    saveComposerDraft("home", { text: long, images, embeds: [] }, storage);
+    const stored = parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null);
+    expect(stored[0]?.images).toEqual([{ ...SHOT, at: 1 }]);
   });
 
   test("reports a draft as saved only when storage accepted it", () => {
-    expect(saveComposerDraft("home", "text", memoryStorage().storage)).toBe(true);
-    expect(saveComposerDraft("home", "text", throwingStorage)).toBe(false);
-    expect(saveComposerDraft("home", "text", null)).toBe(false);
+    expect(saveComposerDraft("home", text("text"), memoryStorage().storage)).toBe(true);
+    expect(saveComposerDraft("home", text("text"), throwingStorage)).toBe(false);
+    expect(saveComposerDraft("home", text("text"), null)).toBe(false);
   });
 });
 
@@ -122,10 +177,10 @@ describe("createDraftAutosave", () => {
     const { storage } = memoryStorage();
     const page = new EventTarget();
     const autosave = createDraftAutosave({ key: "thread:a", storage, page });
-    autosave.queue("typed just before reload");
+    autosave.queue(text("typed just before reload"));
     expect(readComposerDraft("thread:a", storage)).toBeNull();
     page.dispatchEvent(new Event("pagehide"));
-    expect(readComposerDraft("thread:a", storage)).toBe("typed just before reload");
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("typed just before reload");
     autosave.dispose();
   });
 
@@ -133,7 +188,7 @@ describe("createDraftAutosave", () => {
     const { storage } = memoryStorage();
     const page = new EventTarget();
     const autosave = createDraftAutosave({ key: "thread:a", storage, page });
-    autosave.queue("sent message");
+    autosave.queue(text("sent message"));
     page.dispatchEvent(new Event("pagehide"));
     deleteComposerDraft("thread:a", storage);
     page.dispatchEvent(new Event("pagehide"));
@@ -145,12 +200,49 @@ describe("createDraftAutosave", () => {
     const { storage, writes } = memoryStorage();
     const page = new EventTarget();
     const autosave = createDraftAutosave({ key: "thread:a", storage, page });
-    autosave.queue("kept on unmount");
+    autosave.queue(text("kept on unmount"));
     autosave.dispose();
-    expect(readComposerDraft("thread:a", storage)).toBe("kept on unmount");
-    autosave.queue("after dispose");
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("kept on unmount");
+    autosave.queue(text("after dispose"));
     page.dispatchEvent(new Event("pagehide"));
     expect(writes()).toBe(1);
+    autosave.dispose();
+  });
+
+  test("saves at once, without waiting for the delay, when a chip changes", () => {
+    const { storage } = memoryStorage();
+    const autosave = createDraftAutosave({ key: "thread:a", storage, page: null });
+    autosave.queue(text("typed"));
+    autosave.saveNow({ text: "typed ", images: [{ ...SHOT, at: 6 }], embeds: [] });
+    expect(readComposerDraft("thread:a", storage)?.images).toEqual([{ ...SHOT, at: 6 }]);
+    autosave.dispose();
+  });
+
+  test("persists a waiting draft when the desktop app is about to quit", () => {
+    const { storage } = memoryStorage();
+    const listeners = new Set<() => void>();
+    const onQuit = (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    };
+    const autosave = createDraftAutosave({ key: "thread:a", storage, page: null, onQuit });
+    autosave.queue(text("typed just before quit"));
+    for (const listener of listeners) listener();
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("typed just before quit");
+    autosave.dispose();
+    expect(listeners.size).toBe(0);
+  });
+
+  test("persists a waiting draft when the page is hidden from view", () => {
+    const { storage } = memoryStorage();
+    const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    const autosave = createDraftAutosave({ key: "thread:a", storage, page: null, document: doc });
+    autosave.queue(text("typed before switching away"));
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(readComposerDraft("thread:a", storage)).toBeNull();
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("typed before switching away");
     autosave.dispose();
   });
 });

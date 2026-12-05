@@ -1,21 +1,21 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { isAgentId } from "@scuttle/shared/ids";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
+import { AgentPageRemoveConfirm } from "@/components/agents/AgentPageRemoveConfirm.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
-import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
 export const Route = createFileRoute("/bots/$agentId")({
@@ -36,7 +36,6 @@ function AgentPage() {
 }
 
 function AgentView({ agentId }: { readonly agentId: string }) {
-  const navigate = useNavigate();
   const agent = useWorkspaceSelector((s) => s.agents.find((candidate) => candidate.id === agentId));
   const work = useWorkspaceSelector((s) => s.agentWork[agentId]);
   const primaryThreadId = agent?.primaryThreadId ?? null;
@@ -55,14 +54,19 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     detail !== undefined &&
     workEpoch === syncEpoch &&
     detailEpoch === syncEpoch;
-  const { loadAgentDetail, updateAgent, deleteAgent, setActiveThread, sendAgentTurn } =
-    useWorkspaceActions();
+  const { loadAgentDetail, updateAgent, setActiveThread, sendAgentTurn } = useWorkspaceActions();
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
   const [profileOpen, setProfileOpen] = useState(false);
   const [workersOpen, setWorkersOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const profileFocus = useOpenerReturnFocus();
+
+  const openProfile = (opener: HTMLElement | null) => {
+    profileFocus.rememberOpener(opener);
+    setProfileOpen(true);
+  };
 
   useEffect(() => {
     if (!isAgentId(agentId)) {
@@ -113,7 +117,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
   // Only the placeholder goes in a <Skeleton>: see ThreadPage for why.
   const content =
     agent !== undefined && work !== undefined && detail !== undefined ? (
-      <AgentConversation agent={agent} detail={detail} onViewAgent={() => setProfileOpen(true)} />
+      <AgentConversation agent={agent} detail={detail} onViewAgent={openProfile} />
     ) : (
       <Skeleton loading label="Loading bot" className="skullet-fill">
         <ConversationPageSkeleton
@@ -142,7 +146,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
             primaryThread={thread}
             delegations={work?.delegations ?? []}
             handlers={{
-              onOpenProfile: () => setProfileOpen(true),
+              onOpenProfile: openProfile,
               onRequestRemove: () => setConfirmRemove(true),
               onOpenWorkers: () => setWorkersOpen(true),
             }}
@@ -162,19 +166,10 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         onRequestRemove={() => setConfirmRemove(true)}
+        returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
-      <ConfirmDialog
-        open={confirmRemove}
-        onOpenChange={setConfirmRemove}
-        title={`Remove ${agent.name}?`}
-        description={REMOVE_AGENT_DESCRIPTION}
-        confirmLabel="Remove bot"
-        onConfirm={async () => {
-          await deleteAgent(agent.id);
-          void navigate({ to: "/" });
-        }}
-      />
+      <AgentPageRemoveConfirm agent={agent} open={confirmRemove} onOpenChange={setConfirmRemove} />
     </>
   );
 }

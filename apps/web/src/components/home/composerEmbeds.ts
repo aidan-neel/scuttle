@@ -1,14 +1,34 @@
+import { botAvatarFor, deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   createScuttleApiClient,
   describeApiError,
   resolveBaseHttpUrl,
 } from "@scuttle/client-runtime";
-import type { ScuttleSkill, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import {
+  type Agent,
+  BotAvatar,
+  type ScuttleSkill,
+  type ThreadAttachment,
+  type UploadedAttachment,
+} from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
 import { getDesktopBridge } from "@/lib/desktopBridge.ts";
 import { formatMention } from "./composerTriggers.ts";
 
-type ContextTarget = "agent" | "thread" | "folder" | "file";
+type ContextTarget = "thread" | "folder" | "file";
+
+interface ContextEmbedFields {
+  readonly kind: "context";
+  readonly id: string;
+  readonly key: string;
+  readonly label: string;
+  readonly path?: string;
+  readonly subtitle?: string;
+  readonly token: string;
+}
+
+type AgentEmbed = ContextEmbedFields & { readonly target: "agent"; readonly avatar: BotAvatar };
 
 export type ComposerEmbed =
   | {
@@ -42,16 +62,8 @@ export type ComposerEmbed =
       readonly command: "plan";
       readonly label: string;
     }
-  | {
-      readonly kind: "context";
-      readonly id: string;
-      readonly target: ContextTarget;
-      readonly key: string;
-      readonly label: string;
-      readonly path?: string;
-      readonly subtitle?: string;
-      readonly token: string;
-    }
+  | (ContextEmbedFields & { readonly target: ContextTarget })
+  | AgentEmbed
   | {
       readonly kind: "snippet";
       readonly id: string;
@@ -158,9 +170,15 @@ export const uploadImageAttachment = async (file: File): Promise<UploadedAttachm
   return createScuttleApiClient(baseUrl).uploadAttachment(file);
 };
 
-export const deleteImageAttachment = async (id: string): Promise<void> => {
-  const baseUrl = await resolveAttachmentBaseUrl();
-  await createScuttleApiClient(baseUrl).deleteAttachment(id);
+// Sends the request in the same task when the base URL is known, so a page being torn down still gets it out.
+export const deleteImageAttachment = (id: string): Promise<void> => {
+  const remove = (baseUrl: string | undefined) =>
+    createScuttleApiClient(baseUrl).deleteAttachment(id);
+  if (getDesktopBridge() === null || cachedDesktopBaseUrl !== undefined) {
+    return remove(cachedDesktopBaseUrl);
+  }
+
+  return resolveAttachmentBaseUrl().then(remove);
 };
 
 export const trackLoadedBlobUrls = (
@@ -226,6 +244,26 @@ export const reconcileTrackedBlobUrls = (
   }
 };
 
+export type StoredImage = Pick<ThreadAttachment, "name" | "mimeType" | "sizeBytes"> & {
+  readonly id: string;
+};
+
+export const storedImageEmbed = (
+  image: StoredImage,
+  previewUrl: string | null = attachmentUrl(image.id),
+): EmbedOf<"image"> => {
+  const details = omitUndefined({ mimeType: image.mimeType, sizeBytes: image.sizeBytes });
+  return {
+    kind: "image",
+    id: image.id,
+    name: image.name,
+    ...details,
+    sizeBytes: image.sizeBytes ?? 0,
+    previewUrl,
+    attachment: { id: image.id, kind: "image", name: image.name, ...details },
+  };
+};
+
 interface LoadFileEmbedsOptions {
   readonly uploadAttachment?: (file: File) => Promise<UploadedAttachment>;
   readonly onError?: (message: string, file: File) => void;
@@ -242,21 +280,7 @@ export async function loadFileEmbeds(
       if (options?.uploadAttachment) {
         try {
           const uploaded = await options.uploadAttachment(file);
-          loaded.push({
-            kind: "image",
-            id: uploaded.id,
-            name: uploaded.name,
-            mimeType: uploaded.mimeType,
-            sizeBytes: uploaded.sizeBytes,
-            previewUrl: createPreviewUrl(file) ?? attachmentUrl(uploaded.id),
-            attachment: {
-              id: uploaded.id,
-              kind: "image",
-              name: uploaded.name,
-              mimeType: uploaded.mimeType,
-              sizeBytes: uploaded.sizeBytes,
-            },
-          });
+          loaded.push(storedImageEmbed(uploaded, createPreviewUrl(file) ?? undefined));
         } catch (error) {
           options.onError?.(describeApiError(error, `Failed to upload ${file.name}.`), file);
         }
@@ -335,6 +359,34 @@ export const createContextEmbed = (input: {
     token:
       input.target === "file" ? `[${label}](${input.path ?? input.label})` : formatMention(label),
   };
+};
+
+const AGENT_KEY_PREFIX = "agent:";
+const isBotAvatar = Schema.is(BotAvatar);
+
+export const createAgentEmbed = (
+  agent: Pick<Agent, "name" | "purpose" | "projectName" | "avatar"> & { readonly id: string },
+): AgentEmbed => ({
+  kind: "context",
+  id: newId(),
+  target: "agent",
+  key: `${AGENT_KEY_PREFIX}${agent.id}`,
+  label: agent.name,
+  ...omitUndefined({ subtitle: agent.purpose || agent.projectName || undefined }),
+  token: formatMention(agent.name),
+  avatar: botAvatarFor(agent),
+});
+
+export type StoredComposerEmbed = ComposerEmbed | Omit<AgentEmbed, "avatar">;
+
+export const restoreComposerEmbed = (embed: StoredComposerEmbed): ComposerEmbed => {
+  if (embed.kind !== "context" || embed.target !== "agent") return embed;
+  const stored: unknown = "avatar" in embed ? embed.avatar : undefined;
+  const agentId = embed.key.startsWith(AGENT_KEY_PREFIX)
+    ? embed.key.slice(AGENT_KEY_PREFIX.length)
+    : embed.key;
+
+  return { ...embed, avatar: isBotAvatar(stored) ? stored : deriveBotAvatar(agentId) };
 };
 
 export function embedText(embed: ComposerEmbed): string {

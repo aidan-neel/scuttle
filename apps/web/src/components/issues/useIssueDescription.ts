@@ -21,6 +21,7 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
     createIssueImageDraft({ upload: uploadImageAttachment, remove: deleteImageAttachment }),
   );
   const editorRef = useRef<LexicalEditor | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onPageHide = (event: PageTransitionEvent) => {
@@ -63,14 +64,23 @@ export function useIssueDescription({ locked }: { readonly locked: boolean }) {
     ingest.revokeBlobUrls();
   };
 
+  const discard = () => {
+    clear();
+    ingest.clearUploadError();
+    imageDraft.discard();
+    imageDraft.open();
+  };
+
   return {
     ...ingest,
     editorRef,
+    contentRef,
     snapshot,
     setSnapshot,
     edit,
     read,
     clear,
+    discard,
     submitImages: imageDraft.submit,
   };
 }

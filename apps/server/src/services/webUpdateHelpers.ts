@@ -1,4 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { isWebReloadNeeded } from "@scuttle/shared/webBuildId";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type { AppUpdateComponentStatus } from "@scuttle/contracts";
@@ -71,14 +72,8 @@ export const buildWebUpdateStatus = async (opts: {
     runner,
   } = opts;
   const serverBuildId = computeWebBuildId(activeWebDistDir);
-  const reloadNeeded =
-    clientBuildId !== undefined &&
-    clientBuildId.length > 0 &&
-    clientBuildId !== "dev" &&
-    serverBuildId !== "dev" &&
-    clientBuildId !== serverBuildId;
 
-  if (reloadNeeded) {
+  if (isWebReloadNeeded(clientBuildId, serverBuildId)) {
     return {
       component: "web",
       currentVersion,

@@ -10,10 +10,11 @@ import {
 } from "../../../src/components/home/contextUsage.ts";
 
 const turn = (userMessage: string, assistantMessage: string, detail: string) => ({
+  modelSelection: { model: "claude-sonnet-4-5" },
   userMessage,
   assistantMessage,
   thinkingText: "",
-  activities: [{ label: "Read", detail }],
+  activities: [{ kind: "file" as const, label: "Read", detail }],
   approvals: [],
 });
 
@@ -59,6 +60,58 @@ describe("estimateContextUsage", () => {
     expect(usage.segments.reduce((sum, s) => sum + s.tokens, 0)).toBe(50_000);
   });
 
+  test("keeps the reported window and the measured overhead after a compact clears usage", () => {
+    const beforeCompact = {
+      ...turn("a".repeat(4_000), "b".repeat(4_000), ""),
+      activities: [],
+      modelSelection: { model: "claude-opus-5-5" },
+      sessionEpoch: 0,
+      status: "completed",
+      usage: { inputTokens: 31_700, outputTokens: 2_000, contextWindowTokens: 1_000_000 },
+    };
+    const interrupted = {
+      ...beforeCompact,
+      status: "interrupted",
+      usage: { inputTokens: 0, outputTokens: 40 },
+    };
+    const laterInSession = {
+      ...beforeCompact,
+      usage: { inputTokens: 40_000, outputTokens: 2_000, contextWindowTokens: 1_000_000 },
+    };
+    const hugeUnsentDetail = {
+      ...beforeCompact,
+      activities: [{ kind: "file" as const, label: "Diff", detail: "d".repeat(400_000) }],
+    };
+    const usage = estimateContextUsage({
+      turns: [beforeCompact, interrupted, laterInSession, hugeUnsentDetail],
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+      activeSummary: "s".repeat(2_000),
+    });
+    expect(usage.windowTokens).toBe(1_000_000);
+    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(31_700);
+    expect(usage.usedTokens).toBe(32_200);
+  });
+
+  test("uses the switched-to model's window and overhead, not the previous model's", () => {
+    const opusTurn = {
+      ...turn("a".repeat(400), "b".repeat(400), ""),
+      modelSelection: { model: "claude-opus-5-5" },
+      sessionEpoch: 0,
+      status: "completed",
+      usage: { inputTokens: 60_000, outputTokens: 1_000, contextWindowTokens: 1_000_000 },
+    };
+    const usage = estimateContextUsage({
+      turns: [opusTurn],
+      systemChars: 4_000,
+      model: "claude-haiku-4-5",
+      sessionEpoch: 1,
+    });
+    expect(usage.windowTokens).toBe(200_000);
+    expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(1_000);
+  });
+
   test("scopes fallback char estimation to active sessionEpoch plus activeSummary", () => {
     const oldTurn = { ...turn("old ".repeat(200), "old ".repeat(200), ""), sessionEpoch: 0 };
     const newTurn = {
@@ -100,6 +153,9 @@ describe("estimateContextUsage", () => {
 
     const poisonedStreamingTurn = {
       status: "running",
+      get modelSelection(): { readonly model: string } {
+        throw new Error("should not scan streaming modelSelection on cached lastUsage");
+      },
       get userMessage(): string {
         throw new Error("should not scan streaming userMessage on cached lastUsage");
       },
@@ -109,7 +165,7 @@ describe("estimateContextUsage", () => {
       get thinkingText(): string {
         throw new Error("should not scan streaming thinkingText on cached lastUsage");
       },
-      get activities(): ReadonlyArray<{ readonly label: string }> {
+      get activities(): ReadonlyArray<{ readonly kind: "tool"; readonly label: string }> {
         throw new Error("should not scan streaming activities on cached lastUsage");
       },
       get approvals(): ReadonlyArray<{ readonly title: string }> {
@@ -170,6 +226,7 @@ describe("estimateContextUsage", () => {
     // Reusing cached turn references hits turnCharCache rather than re-reading turn fields.
     let readCount = 0;
     const trackedCompleted = {
+      modelSelection: { model: "claude-sonnet-4-5" },
       sessionEpoch: 0,
       status: "completed",
       get userMessage(): string {
@@ -206,6 +263,61 @@ describe("estimateContextUsage", () => {
     });
     expect(epochScoped.segments.find((s) => s.key === "tools")?.tokens).toBe(101);
     expect(epochScoped.segments.find((s) => s.key === "conversation")?.tokens).toBe(301);
+  });
+});
+
+describe("estimateContextUsage after a rewind leaves only a tool turn", () => {
+  const toolTurn = {
+    ...turn("Append the line turn1-edit to a.txt using a shell command.", "DONE", ""),
+    activities: [{ kind: "command" as const, label: "Ran", detail: "echo turn1-edit >> a.txt" }],
+    modelSelection: { model: "claude-opus-5-5" },
+    sessionEpoch: 0,
+    status: "completed",
+  };
+  const lastRequest = {
+    inputTokens: 2,
+    outputTokens: 120,
+    cacheReadTokens: 33_700,
+    cacheCreationTokens: 14_539,
+    contextWindowTokens: 1_000_000,
+  };
+  const systemTokens = (usage: ReturnType<typeof estimateContextUsage>) =>
+    usage.segments.find((s) => s.key === "system")?.tokens;
+
+  test("learns the overhead from the turn's first request, not its tool-laden last one", () => {
+    const usage = estimateContextUsage({
+      turns: [{ ...toolTurn, usage: { ...lastRequest, startContextTokens: 33_713 } }],
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(33_698);
+    expect(usage.usedTokens).toBeLessThan(34_000);
+  });
+
+  test("does not learn overhead from a stored tool turn that predates the first-request figure", () => {
+    const usage = estimateContextUsage({
+      turns: [{ ...toolTurn, usage: lastRequest }],
+      systemChars: 4_000,
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(1_000);
+  });
+
+  test("still learns overhead from a stored turn whose only activity is thinking", () => {
+    const usage = estimateContextUsage({
+      turns: [
+        {
+          ...toolTurn,
+          activities: [{ kind: "thinking" as const, label: "Thought" }],
+          usage: { inputTokens: 2, outputTokens: 20, cacheReadTokens: 33_700 },
+        },
+      ],
+      systemChars: 4_000,
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(33_704);
   });
 });
 

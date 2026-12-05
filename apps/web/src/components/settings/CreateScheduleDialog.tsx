@@ -25,11 +25,11 @@ import {
   buildCreateInput,
   buildUpdateInput,
   CRON_PRESETS,
-  describeCron,
+  checkCron,
   type DraftResult,
   draftFromTask,
   emptyDraft,
-  isCronShape,
+  isNameMissing,
   type ScheduleDraft,
   type ScheduleKind,
   splitCron,
@@ -108,7 +108,8 @@ function CronField({
   readonly onChange: (next: string) => void;
 }) {
   const normalized = splitCron(cron).join(" ");
-  const valid = isCronShape(cron);
+  const hint = checkCron(cron);
+  const valid = hint.kind === "valid";
   return (
     <div className={BLOCK}>
       <span className="text-label text-fg-muted">Repeat</span>
@@ -133,7 +134,7 @@ function CronField({
           );
         })}
       </div>
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-start gap-2.5">
         <input
           type="text"
           value={cron}
@@ -141,15 +142,20 @@ function CronField({
           aria-label="Cron expression"
           aria-invalid={!valid}
           placeholder="m h dom mon dow"
-          spellCheck={false}
           autoComplete="off"
-          className={cn(FIELD, "w-40 font-mono")}
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className={cn(FIELD, "w-40 shrink-0 font-mono")}
         />
         <span
           aria-live="polite"
-          className={cn("min-w-0 truncate text-label", valid ? "text-fg-secondary" : "text-danger")}
+          className={cn(
+            "min-w-0 py-[0.4375rem] text-label text-pretty break-words",
+            valid ? "text-fg-secondary" : "text-danger",
+          )}
         >
-          {valid ? describeCron(cron) : "Needs five fields"}
+          {valid ? hint.summary : hint.message}
         </span>
       </div>
     </div>
@@ -205,6 +211,7 @@ function ScheduleForm({
     const request = prepare(Date.now());
     if (!request.ok) {
       setError(request.message);
+      if (isNameMissing(draft)) nameRef.current?.focus();
       return;
     }
     setSaving(true);
@@ -244,6 +251,9 @@ function ScheduleForm({
               placeholder="Nightly dependency check"
               aria-label="Name"
               autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               ref={nameRef}
               className={cn(FIELD, "w-60")}
             />
@@ -286,6 +296,10 @@ function ScheduleForm({
               onChange={(event) => patch({ prompt: event.target.value })}
               placeholder="Check for outdated dependencies and open a PR with safe upgrades."
               aria-label="Prompt"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               className="w-full resize-none rounded-control bg-chrome p-2.5 text-label leading-5 text-fg shadow-raised outline-none placeholder:text-fg-faint focus:shadow-focus"
             />
           </div>
@@ -332,8 +346,13 @@ function ScheduleForm({
         </DialogSettings>
       </div>
 
+      {error !== null && (
+        <div className="px-5 pb-3">
+          <DialogAlert message={error} wrap />
+        </div>
+      )}
       <DialogFooter>
-        <div className="min-w-0 flex-1">{error !== null && <DialogAlert message={error} />}</div>
+        <div className="flex-1" />
         <Button
           type="button"
           variant="ghost"

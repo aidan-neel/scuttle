@@ -76,12 +76,14 @@ const insertCheckpointRow = (db: Database, cp: ThreadCheckpoint): ThreadCheckpoi
   return readCheckpointByOrdinal(db, cp.threadId, cp.ordinal) ?? cp;
 };
 
-export const ensureBaselineCheckpoint = async (input: {
+interface PreTurnInput {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
   readonly thread: Thread;
-}): Promise<ThreadCheckpoint | null> => {
+}
+
+const ensureBaselineCheckpoint = async (input: PreTurnInput): Promise<ThreadCheckpoint | null> => {
   const { db, eventBus, checkpointService, thread } = input;
   if (readCheckpointByOrdinal(db, thread.id, 0) !== null) return null;
   try {
@@ -109,12 +111,30 @@ export const ensureBaselineCheckpoint = async (input: {
   }
 };
 
+const captureWorktreeSnapshot = async (input: PreTurnInput): Promise<string | null> => {
+  try {
+    const snapshot = await Effect.runPromise(
+      input.checkpointService.captureSnapshot({ cwd: input.thread.cwd }),
+    );
+    return snapshot?.commitOid ?? null;
+  } catch {
+    return null;
+  }
+};
+
+/** Returns the commit the turn's diff starts from, so edits made between turns stay out of it. */
+export const capturePreTurnSnapshot = async (input: PreTurnInput): Promise<string | null> => {
+  const baseline = await ensureBaselineCheckpoint(input);
+  return baseline?.commitOid ?? captureWorktreeSnapshot(input);
+};
+
 export const capturePostTurnCheckpoint = async (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
   readonly thread: Thread;
   readonly turnId: TurnId;
+  readonly preTurnCommitOid: string | null;
 }): Promise<ThreadCheckpoint | null> => {
   const { db, eventBus, checkpointService, thread, turnId } = input;
   try {
@@ -129,10 +149,11 @@ export const capturePostTurnCheckpoint = async (input: {
       checkpointService.captureCheckpoint({ cwd: thread.cwd, threadId: thread.id, ordinal }),
     );
     if (!captured || !readThreadById(db, thread.id)) return null;
-    const diff = prev
+    const fromRef = input.preTurnCommitOid ?? prev?.ref;
+    const diff = fromRef
       ? await Effect.runPromise(
           checkpointService
-            .diffCheckpointSummary({ cwd: thread.cwd, fromRef: prev.ref, toRef: captured.ref })
+            .diffCheckpointSummary({ cwd: thread.cwd, fromRef, toRef: captured.ref })
             .pipe(
               Effect.catch(() => Effect.succeed({ filesChanged: 0, insertions: 0, deletions: 0 })),
             ),

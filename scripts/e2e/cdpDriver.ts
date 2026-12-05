@@ -224,6 +224,36 @@ export class Page {
     await cdp.send("Input.dispatchMouseEvent", { ...base, type: "mouseReleased", buttons: 0 });
   }
 
+  async drag(from: { x: number; y: number }, to: { x: number; y: number }, steps = 8) {
+    const cdp = this.handle.cdp;
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...from });
+    await cdp.send("Input.dispatchMouseEvent", {
+      ...from,
+      type: "mousePressed",
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
+    });
+    for (let step = 1; step <= steps; step++) {
+      const x = from.x + ((to.x - from.x) * step) / steps;
+      const y = from.y + ((to.y - from.y) * step) / steps;
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x,
+        y,
+        button: "left",
+        buttons: 1,
+      });
+    }
+    await cdp.send("Input.dispatchMouseEvent", {
+      ...to,
+      type: "mouseReleased",
+      button: "left",
+      buttons: 0,
+      clickCount: 1,
+    });
+  }
+
   async click(selector: string, button: MouseButton = "left") {
     const { x, y } = await this.center(selector);
     await this.mouse(x, y, button);

@@ -121,7 +121,7 @@ function HomePage() {
   const reducedMotion = useReducedMotion() === true;
 
   return (
-    <section className="group/home flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12">
+    <div className="group/home relative flex min-h-0 flex-1 flex-col">
       {ditherBackground && !software && (
         <motion.div
           initial={reducedMotion ? false : { opacity: 0 }}
@@ -136,63 +136,65 @@ function HomePage() {
           </div>
         </motion.div>
       )}
-      <h1 className="sr-only">New thread</h1>
-      <motion.div
-        initial={software ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={
-          software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
-        }
-        className="my-auto w-full max-w-composer shrink-0"
-      >
-        {submitError && (
-          <div className="mb-2 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
-            {submitError}
+      <section className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12">
+        <h1 className="sr-only">New thread</h1>
+        <motion.div
+          initial={software ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={
+            software ? { duration: 0 } : { duration: reducedMotion ? 0.16 : 0.36, ease: easeOut }
+          }
+          className="my-auto w-full max-w-composer shrink-0"
+        >
+          {submitError && (
+            <div className="mb-2 rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-label text-danger">
+              {submitError}
+            </div>
+          )}
+          <div className="mb-7 flex justify-center">
+            <ScuttleLogo
+              animated
+              className="gap-3 text-fg"
+              markClassName="size-8 translate-y-0.5"
+              wordmarkClassName="h-6 w-auto"
+            />
           </div>
-        )}
-        <div className="mb-7 flex justify-center">
-          <ScuttleLogo
-            animated
-            className="gap-3 text-fg"
-            markClassName="size-8 translate-y-0.5"
-            wordmarkClassName="h-6 w-auto"
+          <Composer
+            draftKey="home"
+            providers={providers}
+            modelSelection={defaultModelSelection}
+            onModelSelectionChange={setDefaultModelSelection}
+            disabled={!activeProject}
+            onSubmit={handleSubmit}
+            interactionMode={interactionMode}
+            onInteractionModeChange={setInteractionMode}
+            runtimeMode={runtimeMode}
+            onRuntimeModeChange={setRuntimeMode}
+            project={{
+              projects,
+              activeProject,
+              onSelectProject: (project) => selectProject(project.id),
+              onAddProject: openAddProject,
+            }}
+            status={{
+              runtime: checkout.fields(effectiveBranch).runtime,
+              ...(activeProject?.isGitRepo === false ? { gitRepo: false } : {}),
+              locationSlot: activeProject ? (
+                <NewThreadCheckoutControls
+                  checkout={checkout}
+                  branches={branches}
+                  branch={effectiveBranch}
+                  onBranchChange={setBranch}
+                />
+              ) : undefined,
+            }}
+            filesRoot={activeProject?.path}
           />
-        </div>
-        <Composer
-          draftKey="home"
-          providers={providers}
-          modelSelection={defaultModelSelection}
-          onModelSelectionChange={setDefaultModelSelection}
-          disabled={!activeProject}
-          onSubmit={handleSubmit}
-          interactionMode={interactionMode}
-          onInteractionModeChange={setInteractionMode}
-          runtimeMode={runtimeMode}
-          onRuntimeModeChange={setRuntimeMode}
-          project={{
-            projects,
-            activeProject,
-            onSelectProject: (project) => selectProject(project.id),
-            onAddProject: openAddProject,
-          }}
-          status={{
-            runtime: checkout.fields(effectiveBranch).runtime,
-            ...(activeProject?.isGitRepo === false ? { gitRepo: false } : {}),
-            locationSlot: activeProject ? (
-              <NewThreadCheckoutControls
-                checkout={checkout}
-                branches={branches}
-                branch={effectiveBranch}
-                onBranchChange={setBranch}
-              />
-            ) : undefined,
-          }}
-          filesRoot={activeProject?.path}
-        />
-      </motion.div>
-      {(addProjectMounted || addProjectOpen) && (
-        <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
-      )}
-    </section>
+        </motion.div>
+        {(addProjectMounted || addProjectOpen) && (
+          <AddProjectDialog open={addProjectOpen} onOpenChange={setAddProjectOpen} />
+        )}
+      </section>
+    </div>
   );
 }

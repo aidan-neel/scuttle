@@ -26,6 +26,7 @@ export function RuntimeModeChip({ mode, onChange, disabled = false }: RuntimeMod
     <Tooltip content={HINTS[mode]}>
       <button
         type="button"
+        tabIndex={0}
         aria-pressed={asking}
         aria-label={`Approvals: ${RUNTIME_MODE_LABELS[mode]}`}
         disabled={disabled}

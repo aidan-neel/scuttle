@@ -57,12 +57,31 @@ export const computeNextPinned = ({
   nowMs,
   suppressPinUntilMs,
 }: PinTransitionInput): boolean => {
-  if (distanceFromBottom > STICK_THRESHOLD_PX) return false;
   if (nowMs < suppressPinUntilMs) return false;
   if (scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom) return false;
+  // Content that grows after the view's own scroll leaves the bottom without the reader moving.
   if (currentlyPinned) return true;
-  return scrollTop > prevScrollTop;
+  return scrollTop > prevScrollTop && distanceFromBottom <= STICK_THRESHOLD_PX;
 };
+
+interface ResizePinInput {
+  readonly viewportShrinkPx: number;
+  readonly distanceFromBottom: number;
+  readonly overflowPx: number;
+}
+
+/**
+ * A dock, Peek or tray that grows under the view moves it off the end without the reader
+ * scrolling. A view that was at the end before the shrink follows again, as does one with
+ * nothing left to scroll.
+ */
+export const shouldRepinAfterResize = ({
+  viewportShrinkPx,
+  distanceFromBottom,
+  overflowPx,
+}: ResizePinInput): boolean =>
+  overflowPx <= AT_BOTTOM_PX ||
+  (viewportShrinkPx > 0 && distanceFromBottom - viewportShrinkPx <= AT_BOTTOM_PX);
 
 type TrackedTurn = Pick<ThreadTurn, "id" | "origin">;
 
@@ -218,8 +237,21 @@ export function useStickToBottom(
     const target = contentRef?.current ?? el.firstElementChild;
     if (!target) return;
 
+    let viewportPx = el.clientHeight;
     const observer = new ResizeObserver(() => {
-      if (!pinnedRef.current) return;
+      const viewportShrinkPx = viewportPx - el.clientHeight;
+      viewportPx = el.clientHeight;
+      if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
+        pinnedRef.current = shouldRepinAfterResize({
+          viewportShrinkPx,
+          distanceFromBottom: distanceFromBottom(el),
+          overflowPx: el.scrollHeight - el.clientHeight,
+        });
+      }
+      if (!pinnedRef.current) {
+        setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
+        return;
+      }
       scroller.follow(el);
       if (scroller.isActive()) return;
       prevScrollTopRef.current = el.scrollTop;

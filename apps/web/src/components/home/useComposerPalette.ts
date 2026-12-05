@@ -4,7 +4,12 @@ import { type SlashOptions, type SlashView, useSlashContent } from "./ComposerSl
 import { flattenSections, type PaletteContent } from "./ComposerPalette.tsx";
 import type { EditorCaret } from "./ComposerLexicalPlugins.tsx";
 import type { ComposerEmbed } from "./composerEmbeds.ts";
-import { type ComposerTrigger, detectTrigger, type TriggerChar } from "./composerTriggers.ts";
+import {
+  type ComposerTrigger,
+  detectTrigger,
+  isMultiWordQuery,
+  type TriggerChar,
+} from "./composerTriggers.ts";
 
 export type MentionCategory = "agents" | "threads" | "files";
 
@@ -46,6 +51,7 @@ const MENTION_ROOT: MentionView = { kind: "root" };
 const SLASH_ROOT: SlashView = { kind: "root" };
 const INITIAL_NAV: NavState = { key: "", mention: MENTION_ROOT, slash: SLASH_ROOT };
 const PENDING_KEY = "pending";
+const NO_INDEX = { key: "", index: 0 };
 
 const viewId = (view: MentionView | SlashView) =>
   view.kind === "files" ? `files:${view.dir}` : view.kind;
@@ -69,7 +75,7 @@ export function useComposerPalette({
   const key = trigger ? `${trigger.nodeKey}:${trigger.kind}:${trigger.start}` : "";
   const [nav, setNav] = useState<NavState>(INITIAL_NAV);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const [indexState, setIndexState] = useState({ key: "", index: 0 });
+  const [indexState, setIndexState] = useState(NO_INDEX);
   const [previousKey, setPreviousKey] = useState(key);
   if (previousKey !== key) {
     setPreviousKey(key);
@@ -126,14 +132,25 @@ export function useComposerPalette({
   const activeView = trigger?.kind === "slash" ? current.slash : current.mention;
   const content = trigger?.kind === "slash" ? slashContent : mentionContent;
   const items = flattenSections(content.sections);
-  const dismissKey = `${key}|${query}`;
-  const atRoot = activeView.kind === "root";
+  const holdsEmptyView = activeView.kind !== "root" && !isMultiWordQuery(query);
   const open =
-    focused && trigger !== null && dismissed !== dismissKey && (items.length > 0 || !atRoot);
+    focused &&
+    trigger !== null &&
+    dismissed !== key &&
+    (items.length > 0 || holdsEmptyView || content.loading === true);
 
   const indexKey = `${key}|${viewId(activeView)}|${query}`;
+  const [previousIndexKey, setPreviousIndexKey] = useState(indexKey);
+  if (previousIndexKey !== indexKey) {
+    setPreviousIndexKey(indexKey);
+    if (indexState.key === indexKey && content.currentId !== undefined) setIndexState(NO_INDEX);
+  }
+
+  const currentIndex = query === "" ? items.findIndex((item) => item.id === content.currentId) : -1;
   const activeIndex =
-    indexState.key === indexKey ? Math.min(indexState.index, Math.max(items.length - 1, 0)) : 0;
+    indexState.key === indexKey
+      ? Math.min(indexState.index, Math.max(items.length - 1, 0))
+      : Math.max(currentIndex, 0);
   const setActiveIndex = (index: number) => setIndexState({ key: indexKey, index });
 
   const handleKeyDown = (event: KeyboardEvent): boolean => {
@@ -145,7 +162,7 @@ export function useComposerPalette({
     };
     switch (event.key) {
       case "Escape":
-        return consume(() => setDismissed(dismissKey));
+        return consume(() => setDismissed(key));
       case "Backspace":
         if (query.length > 0 || !content.onBack) return false;
         return consume(content.onBack);

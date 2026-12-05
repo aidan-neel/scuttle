@@ -12,8 +12,6 @@ import {
   $isRangeSelection,
   $isRootNode,
   $isTextNode,
-  BEFORE_INPUT_COMMAND,
-  CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
   type EditorState,
@@ -28,6 +26,9 @@ import {
   SKIP_SELECTION_FOCUS_TAG,
 } from "lexical";
 import { useEffect, useEffectEvent } from "react";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { resolveGlobalShortcut } from "@/lib/globalShortcuts.ts";
+import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import {
   $createComposerEmbedNode,
   $isComposerEmbedNode,
@@ -36,15 +37,17 @@ import {
 import {
   type ComposerEmbed,
   type ComposerSegment,
+  type StoredImage,
   shouldEmbedPastedText,
+  storedImageEmbed,
 } from "./composerEmbeds.ts";
-import { createDraftAutosave, readComposerDraft } from "./composerDrafts.ts";
 import {
   type HistoryBrowse,
   readComposerHistory,
   stepHistoryDown,
   stepHistoryUp,
 } from "./composerHistory.ts";
+import { registerSmartPunctuationGuard } from "./composerSmartPunctuation.ts";
 import { type TriggerChar, triggerInsertion } from "./composerTriggers.ts";
 
 export interface EditorCaret {
@@ -76,6 +79,7 @@ export const COMPOSER_EDITOR_CONFIG: InitialConfigType = {
 
 export const COMPOSER_HISTORY_TAG = "composer-history";
 export const DRAFT_RESTORE_TAG = "composer-draft-restore";
+export const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 export type ComposerHistoryBrowse = HistoryBrowse<EditorState>;
 
 const $inlineChildren = (): ReadonlyArray<ReadonlyArray<LexicalNode>> =>
@@ -121,7 +125,7 @@ export function $readSnapshot(): EditorSnapshot {
   return { segments, embeds, caret: $readCaret() };
 }
 
-const $rangeSelection = (): RangeSelection => {
+export const $rangeSelection = (): RangeSelection => {
   const selection = $getSelection();
   if ($isRangeSelection(selection)) return selection;
   $getRoot().selectEnd();
@@ -175,7 +179,15 @@ export function $insertTriggerAtSelection(char: TriggerChar): void {
 
 const $removeWithTrailingSpace = (node: ComposerEmbedNode) => {
   const next = node.getNextSibling();
-  if ($isTextNode(next) && next.getTextContent().startsWith(" ")) next.spliceText(0, 1, "");
+  if ($isTextNode(next) && next.getTextContent().startsWith(" ")) {
+    next.spliceText(0, 1, "");
+    const selection = $getSelection();
+    const points = $isRangeSelection(selection) ? [selection.anchor, selection.focus] : [];
+    for (const point of points) {
+      if (point.key !== next.getKey() || point.offset === 0) continue;
+      point.set(point.key, point.offset - 1, "text");
+    }
+  }
   node.remove();
 };
 
@@ -272,6 +284,11 @@ export function $setComposerPlainText(text: string, placeAtStart = false): void 
   if (placeAtStart) $getRoot().selectStart();
 }
 
+export function $setComposerDraft(text: string, images: ReadonlyArray<StoredImage>): void {
+  $setComposerPlainText(text);
+  $insertEmbedsAtSelection(images.map((image) => storedImageEmbed(image)));
+}
+
 export const snapshotPlainText = (snapshot: EditorSnapshot): string =>
   snapshot.segments.map((segment) => (segment.kind === "text" ? segment.text : "\uFFFC")).join("");
 
@@ -315,135 +332,65 @@ export function classifyComposerPaste(event: ClipboardEvent): ComposerPaste | nu
   return { kind: "snippet", text };
 }
 
-const canonicalPunctuation = (text: string): string =>
-  text
-    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
-    .replace(/[\u201c\u201d\u201e\u201f]/g, '"')
-    .replace(/\u2026/g, "...")
-    .replace(/[-\u2010-\u2015]+/g, "-");
-
-const isSmartPunctuation = (typed: string, replacement: string): boolean =>
-  typed !== replacement && canonicalPunctuation(typed) === canonicalPunctuation(replacement);
-
-function $keepTypedText(event: InputEvent): boolean {
-  if (event.inputType !== "insertReplacementText" || !event.cancelable || event.isComposing) {
-    return false;
-  }
-
-  const text = event.dataTransfer?.getData("text/plain") ?? event.data;
-  const [range] = event.getTargetRanges();
-  const selection = $getSelection();
-  if (text === null || !range || !$isRangeSelection(selection)) return false;
-
-  const replacement = selection.clone();
-  replacement.applyDOMRange(range);
-
-  const replacedText = replacement.getTextContent();
-  if (isSmartPunctuation(replacedText, text)) {
-    event.preventDefault();
-    return true;
-  }
-
-  if (text !== ". " || (replacedText !== " " && replacedText !== "\u00a0")) return false;
-
-  const end = replacement.focus;
-  const caretAfterSpace = selection.isCollapsed() && selection.anchor.is(end);
-  if (!caretAfterSpace && !selection.is(replacement)) return false;
-
-  event.preventDefault();
-  selection.anchor.set(end.key, end.offset, end.type);
-  selection.insertText(" ");
-
-  return true;
-}
-
 interface ComposerEditorPluginProps {
-  readonly onKeyDown: (event: KeyboardEvent) => boolean;
+  readonly onKeyDown?: (event: KeyboardEvent) => boolean;
   readonly onPaste: (event: ClipboardEvent) => boolean;
   readonly onUpdate: (snapshot: EditorSnapshot, tags: ReadonlySet<string>) => void;
 }
 
+const isAppShortcut = (event: KeyboardEvent) =>
+  resolveGlobalShortcut(event, {
+    isMac: IS_MAC,
+    isDesktop: getDesktopBridge() !== null,
+    isEditableTarget: true,
+  }) !== null;
+
 export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerEditorPluginProps) {
   const [editor] = useLexicalComposerContext();
-  const keyDown = useEffectEvent(onKeyDown);
+  const keyDown = useEffectEvent((event: KeyboardEvent) => onKeyDown?.(event) ?? false);
   const paste = useEffectEvent(onPaste);
   const update = useEffectEvent(onUpdate);
 
-  useEffect(
-    () =>
-      mergeRegister(
-        editor.registerCommand(BEFORE_INPUT_COMMAND, $keepTypedText, COMMAND_PRIORITY_HIGH),
-        editor.registerCommand(
-          KEY_DOWN_COMMAND,
-          (event) => {
-            if (keyDown(event)) return true;
-            if (event.key !== "Backspace" && event.key !== "Delete") return false;
-            if (!$deleteSelectedEmbeds()) return false;
-            event.preventDefault();
-            return true;
-          },
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerCommand(
-          PASTE_COMMAND,
-          (event) => event instanceof ClipboardEvent && paste(event),
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerCommand(
-          DROP_COMMAND,
-          (event) => {
-            if (!event.dataTransfer?.types.includes("Files")) return false;
-            event.preventDefault();
-            return true;
-          },
-          COMMAND_PRIORITY_HIGH,
-        ),
-        editor.registerUpdateListener(({ editorState, tags }) => {
-          update(editorState.read($readSnapshot, { editor }), tags);
-        }),
+  useEffect(() => {
+    return mergeRegister(
+      registerSmartPunctuationGuard(editor),
+      editor.registerCommand(
+        KEY_DOWN_COMMAND,
+        (event) => {
+          if (keyDown(event)) return true;
+          // Lexical's own keymap would preventDefault mod+B as bold; skip it so AppShell still sees the chord.
+          if (isAppShortcut(event)) return true;
+          if (event.key !== "Backspace" && event.key !== "Delete") return false;
+          if (!$deleteSelectedEmbeds()) return false;
+          event.preventDefault();
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
       ),
-    [editor],
-  );
+      editor.registerCommand(
+        PASTE_COMMAND,
+        (event) => event instanceof ClipboardEvent && paste(event),
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerCommand(
+        DROP_COMMAND,
+        (event) => {
+          if (!event.dataTransfer?.types.includes("Files")) return false;
+          event.preventDefault();
+          return true;
+        },
+        COMMAND_PRIORITY_HIGH,
+      ),
+      editor.registerUpdateListener(({ editorState, tags }) => {
+        update(editorState.read($readSnapshot, { editor }), tags);
+      }),
+    );
+  }, [editor]);
 
   return null;
 }
-
-export const $readDraftText = (): string =>
-  $readSnapshot()
-    .segments.map((segment) => (segment.kind === "text" ? segment.text : ""))
-    .join("");
 
 export const keepFocusTags = (editor: LexicalEditor) =>
   editor.getRootElement()?.contains(document.activeElement)
     ? []
     : [SKIP_SELECTION_FOCUS_TAG, SKIP_DOM_SELECTION_TAG];
-
-export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string }) {
-  const [editor] = useLexicalComposerContext();
-
-  useEffect(() => {
-    const saved = readComposerDraft(draftKey);
-    const hasContent = editor.getEditorState().read(() => $readSnapshot().segments.length > 0);
-    if (saved !== null || hasContent) {
-      editor.update(() => $setComposerPlainText(saved ?? ""), {
-        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
-      });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-    }
-    let lastText = saved ?? "";
-    const autosave = createDraftAutosave({ key: draftKey });
-    const unregister = editor.registerUpdateListener(({ editorState, tags }) => {
-      if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
-      const text = editorState.read($readDraftText, { editor });
-      if (text === lastText) return;
-      lastText = text;
-      autosave.queue(text);
-    });
-    return () => {
-      unregister();
-      autosave.dispose();
-    };
-  }, [editor, draftKey]);
-
-  return null;
-}

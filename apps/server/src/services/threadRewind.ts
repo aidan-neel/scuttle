@@ -2,17 +2,25 @@ import type { Database } from "bun:sqlite";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import type {
+  Agent,
+  RewindPreflight,
   RewindThreadInput,
   RewindThreadResult,
   Thread,
+  ThreadAttachment,
   ThreadCheckpoint,
   ThreadTurn,
+  WorkingTreeDiff,
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
+import { resetAgentSummaryToTurns } from "./agent/agentReplySummary.ts";
+import { listThreadAttachmentIds } from "./attachmentReferences.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as ProjectService from "./ProjectService.ts";
+import { parseThreadAttachments } from "./rowDecoders.ts";
 import { listCheckpointsByThread, readCheckpointByOrdinal } from "./threadCheckpointStore.ts";
 import { ThreadServiceError } from "./threadServiceTypes.ts";
 import { listAllThreads, readThreadById, readTurnsForThread } from "./threadStore.ts";
@@ -54,6 +62,107 @@ const findConflictingLocalCwdThread = (
   return null;
 };
 
+const findRestoreFilesConflict = (
+  db: Database,
+  thread: Thread,
+  activeRuns: ReadonlyMap<string, unknown>,
+): Thread | null =>
+  thread.runtime === "local" ? findConflictingLocalCwdThread(db, thread, activeRuns) : null;
+
+type CheckpointApi = CheckpointService.CheckpointService["Service"];
+
+const UNKNOWN_WORKING_TREE = { workingTreeDiff: null, hasUncheckpointedEdits: false } as const;
+
+const toDiffStats = (diff: WorkingTreeDiff): WorkingTreeDiff => ({
+  filesChanged: diff.filesChanged,
+  insertions: diff.insertions,
+  deletions: diff.deletions,
+});
+
+const sameDiffStats = (a: WorkingTreeDiff, b: WorkingTreeDiff) =>
+  a.filesChanged === b.filesChanged && a.insertions === b.insertions && a.deletions === b.deletions;
+
+// Each checkpoint stores only its own turn's edits, so a gap between that and the full diff from
+// the previous checkpoint means someone else changed files between the two turns.
+const findUncheckpointedEdits = Effect.fn("threadRewind.findUncheckpointedEdits")(function* (
+  diff: (
+    fromRef: string,
+    toRef: string,
+  ) => Effect.Effect<WorkingTreeDiff, CheckpointService.CheckpointError>,
+  checkpoints: ReadonlyArray<ThreadCheckpoint>,
+  target: ThreadCheckpoint,
+  liveCommitOid: string,
+) {
+  const latest = checkpoints.at(-1) ?? target;
+  if ((yield* diff(latest.ref, liveCommitOid)).filesChanged > 0) return true;
+  for (const [index, checkpoint] of checkpoints.entries()) {
+    const previous = checkpoints[index - 1];
+    if (previous === undefined || checkpoint.ordinal <= target.ordinal) continue;
+    if (!sameDiffStats(yield* diff(previous.ref, checkpoint.ref), checkpoint)) return true;
+  }
+
+  return false;
+});
+
+const readWorkingTreeChanges = Effect.fn("threadRewind.readWorkingTreeChanges")(function* (
+  checkpointService: CheckpointApi,
+  cwd: string,
+  checkpoints: ReadonlyArray<ThreadCheckpoint>,
+  target: ThreadCheckpoint,
+) {
+  const snapshot = yield* checkpointService.captureSnapshot({ cwd });
+  if (snapshot === null) return UNKNOWN_WORKING_TREE;
+  const diff = (fromRef: string, toRef: string) =>
+    checkpointService.diffCheckpointSummary({ cwd, fromRef, toRef }).pipe(Effect.map(toDiffStats));
+
+  return {
+    workingTreeDiff: yield* diff(target.ref, snapshot.commitOid),
+    hasUncheckpointedEdits: yield* findUncheckpointedEdits(
+      diff,
+      checkpoints,
+      target,
+      snapshot.commitOid,
+    ),
+  };
+});
+
+export const readRewindPreflight = Effect.fn("threadRewind.readRewindPreflight")(function* (deps: {
+  readonly db: Database;
+  readonly checkpointService: CheckpointApi;
+  readonly activeRuns: ReadonlyMap<string, unknown>;
+  readonly thread: Thread;
+  readonly checkpointOrdinal: number | undefined;
+}) {
+  const { db, thread, checkpointOrdinal } = deps;
+  const conflict = findRestoreFilesConflict(db, thread, deps.activeRuns);
+  const checkoutSharedWith = conflict === null ? null : { id: conflict.id, title: conflict.title };
+  if (checkpointOrdinal === undefined) {
+    return { checkoutSharedWith, ...UNKNOWN_WORKING_TREE } satisfies RewindPreflight;
+  }
+
+  const target = readCheckpointByOrdinal(db, thread.id, checkpointOrdinal);
+  if (target === null) {
+    return yield* new ThreadServiceError({
+      detail: `Checkpoint ordinal ${checkpointOrdinal} was not found for thread "${thread.id}".`,
+    });
+  }
+  const workingTree = yield* readWorkingTreeChanges(
+    deps.checkpointService,
+    thread.cwd,
+    listCheckpointsByThread(db, thread.id),
+    target,
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning(`Rewind preflight could not compare the working tree: ${error.message}`),
+        UNKNOWN_WORKING_TREE,
+      ),
+    ),
+  );
+
+  return { checkoutSharedWith, ...workingTree } satisfies RewindPreflight;
+});
+
 const deleteGitCheckpointRefs = async (cwd: string, refs: ReadonlyArray<string>): Promise<void> => {
   for (const ref of refs) {
     try {
@@ -80,15 +189,25 @@ const executeRewindDbState = (input: {
   readonly checkpoints: ReadonlyArray<ThreadCheckpoint>;
   readonly deletedRefs: ReadonlyArray<string>;
   readonly restoredPrompt: string;
+  readonly restoredAttachments: ReadonlyArray<ThreadAttachment>;
+  readonly imageIdsBefore: ReadonlyArray<string>;
+  readonly agent: Agent | null;
 } => {
   const { db, thread, checkpoint } = input;
   const now = new Date().toISOString();
   return db.transaction(() => {
     const turnRows = db
       .query<
-        { readonly id: string; readonly seq: number; readonly user_message: string },
+        {
+          readonly id: string;
+          readonly seq: number;
+          readonly user_message: string;
+          readonly attachments_json: string | null;
+        },
         [string]
-      >("SELECT id, seq, user_message FROM turns WHERE thread_id = ? ORDER BY seq ASC")
+      >(
+        "SELECT id, seq, user_message, attachments_json FROM turns WHERE thread_id = ? ORDER BY seq ASC",
+      )
       .all(thread.id);
     const byId = checkpoint.turnId ? turnRows.find((r) => r.id === checkpoint.turnId) : undefined;
     const cutoffSeq =
@@ -96,6 +215,11 @@ const executeRewindDbState = (input: {
         ? 0
         : (byId?.seq ?? turnRows[checkpoint.ordinal - 1]?.seq ?? turnRows.length);
     const turnsAfter = turnRows.filter((r) => r.seq > cutoffSeq);
+    const restored = turnsAfter[0];
+    const restoredAttachments = parseThreadAttachments(restored?.attachments_json).filter(
+      (attachment) => attachment.kind === "image" && attachment.id !== undefined,
+    );
+    const imageIdsBefore = turnsAfter.length > 0 ? listThreadAttachmentIds(db, [thread.id]) : [];
     for (const row of turnsAfter) {
       db.query("DELETE FROM activities WHERE turn_id = ?").run(row.id);
       db.query("DELETE FROM approvals WHERE turn_id = ?").run(row.id);
@@ -122,12 +246,19 @@ const executeRewindDbState = (input: {
       status: { kind: "idle" as const },
       updatedAt: now,
     };
+    const turns = readTurnsForThread(db, updatedThread);
+    const agent =
+      turnsAfter.length > 0 ? resetAgentSummaryToTurns(db, thread.id, turns, now) : null;
+
     return {
       thread: updatedThread,
-      turns: readTurnsForThread(db, updatedThread),
+      turns,
       checkpoints: listCheckpointsByThread(db, thread.id),
       deletedRefs,
-      restoredPrompt: turnsAfter[0]?.user_message ?? "",
+      restoredPrompt: restored?.user_message ?? "",
+      restoredAttachments,
+      imageIdsBefore,
+      agent,
     };
   })();
 };
@@ -150,8 +281,8 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
       `Checkpoint ordinal ${input.checkpointOrdinal} was not found for thread "${thread.id}".`,
     );
   }
-  if (input.restoreFiles && thread.runtime === "local") {
-    const conflict = findConflictingLocalCwdThread(db, thread, activeRuns);
+  if (input.restoreFiles) {
+    const conflict = findRestoreFilesConflict(db, thread, activeRuns);
     if (conflict) {
       return yield* Effect.fail(
         `Cannot restore files on local thread because "${conflict.title}" shares "${thread.cwd}". Settle it or use worktree runtime isolation.`,
@@ -173,11 +304,18 @@ export const runThreadRewind = Effect.fn("threadRewind.runThreadRewind")(functio
     checkpointOrdinal: input.checkpointOrdinal,
   });
   eventBus.publishSync({ kind: "thread.upserted", thread: rewound.thread });
+  if (rewound.agent) eventBus.publishSync({ kind: "agent.upserted", agent: rewound.agent });
+  const restoredIds = new Set(rewound.restoredAttachments.map(({ id }) => id));
+  yield* pruneAttachments(
+    db,
+    rewound.imageIdsBefore.filter((id) => !restoredIds.has(id)),
+  );
   return {
     thread: rewound.thread,
     turns: rewound.turns,
     checkpoints: rewound.checkpoints,
     restoredPrompt: rewound.restoredPrompt,
+    restoredAttachments: rewound.restoredAttachments,
     filesRestored,
   } satisfies RewindThreadResult;
 });
@@ -191,6 +329,7 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
     readonly checkpointService: CheckpointService.CheckpointService["Service"];
     readonly existing: Thread;
     readonly threadId: ThreadId;
+    readonly discardWorktreeChanges: boolean;
   }) {
     const project = yield* deps.projects.get(deps.existing.projectId).pipe(Effect.option);
     const projectPath = project._tag === "Some" ? project.value.path : undefined;
@@ -204,10 +343,14 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
       })
       .pipe(Effect.ignore);
     if (deps.existing.worktreePath && projectPath !== undefined) {
-      yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId);
+      yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId, {
+        discardChanges: deps.discardWorktreeChanges,
+      });
     }
+    const imageIds = listThreadAttachmentIds(deps.db, [deps.threadId]);
     deps.db.query("DELETE FROM threads WHERE id = ?").run(deps.threadId);
     deps.eventBus.publishSync({ kind: "thread.deleted", threadId: deps.threadId });
+    yield* pruneAttachments(deps.db, imageIds);
   },
 );
 

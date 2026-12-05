@@ -16,8 +16,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { projectDraftKeys, threadDraftKey } from "@/components/home/composerDrafts.ts";
+import {
+  discardComposerDrafts,
+  drainImageDiscards,
+} from "@/components/home/composerImageDiscards.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
+import { liveStore } from "./liveStore.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
 import { createThreadActions } from "./threadActions.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
@@ -137,6 +143,8 @@ const createWorkspaceController = (): WorkspaceController => {
         skillSettings: snapshot.skillSettings,
         modelTiers: snapshot.modelTiers,
       });
+      liveStore.seed(snapshot.live ?? []);
+      drainImageDiscards(api.deleteAttachment);
       return true;
     } catch (error) {
       if (activeGeneration !== fetchGen) return false;
@@ -260,7 +268,10 @@ const createWorkspaceController = (): WorkspaceController => {
       return project;
     },
     deleteProject: async (projectId) => {
+      const drafts = projectDraftKeys(projectId, store.getState());
       await api.deleteProject(projectId);
+      discardComposerDrafts(drafts, api.deleteAttachment);
+      drainImageDiscards(api.deleteAttachment);
       branchCacheMeta.delete(projectId);
       dispatchPush({ kind: "project.deleted", projectId });
     },
@@ -310,6 +321,8 @@ const createWorkspaceController = (): WorkspaceController => {
       });
       return result;
     },
+    getRewindPreflight: (threadId, checkpointOrdinal) =>
+      api.getRewindPreflight(threadId, checkpointOrdinal),
     editQueuedTurn: async (threadId, queuedId, input) => {
       const updated = await api.editQueuedTurn(threadId, queuedId, input);
       replaceQueue(threadId, (queued) => queued.map((q) => (q.id === updated.id ? updated : q)));
@@ -342,7 +355,10 @@ const createWorkspaceController = (): WorkspaceController => {
       pushThread(result.thread);
       return result;
     },
-    deleteThread: (threadId) => api.deleteThread(threadId),
+    deleteThread: async (threadId, options) => {
+      await api.deleteThread(threadId, options);
+      discardComposerDrafts([threadDraftKey(threadId)], api.deleteAttachment);
+    },
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
     refreshProviders: async () => {
@@ -387,6 +403,7 @@ const createWorkspaceController = (): WorkspaceController => {
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       store.dispatch({ kind: "pushBatch", events });
+      liveStore.applyEvents(events);
       emitPlatformEvents(events);
       const state = store.getState();
       notifications.handleEvents(events, {

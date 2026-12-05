@@ -5,6 +5,7 @@ import { ProjectId, ProviderId } from "@scuttle/shared/ids";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import {
+  COMPOSER_SHELF,
   ComposerActionRow,
   ComposerBottomBar,
 } from "../../../src/components/home/ComposerBottomBar.tsx";
@@ -110,25 +111,68 @@ const SEND = '[aria-label="Send message"]';
 const STOP = '[aria-label="Stop running turn"]';
 
 describe("composer send controls", () => {
-  test("the send button draws the dotted arrow from the Well design", async () => {
+  test("the send button draws one 2px stroked up-arrow in an 18px glyph", async () => {
     const container = await mountActions({ running: false, hasDraft: false });
     const arrow = find(container, `${SEND} svg[data-send-arrow]`);
-    expect(arrow.querySelectorAll("circle")).toHaveLength(9);
-    expect(arrow.querySelector("path, line, polyline")).toBeNull();
+    expect(arrow.getAttribute("viewBox")).toBe("0 0 18 18");
+    expect(arrow.getAttribute("stroke-width")).toBe("2");
+    expect(arrow.querySelectorAll("path")).toHaveLength(1);
+    expect(arrow.querySelector("circle")).toBeNull();
     expect(arrow.getAttribute("aria-hidden")).toBe("true");
+    expect(classesOf(arrow)).toContain("size-[1.125rem]");
   });
 
-  test("an idle composer offers Send alone, disabled until there is a draft", async () => {
+  test("Send and Stop are 30px tiles with a 6px radius and an offset focus ring", async () => {
+    const container = await mountActions({ running: true, hasDraft: true });
+    for (const selector of [SEND, STOP]) {
+      expect(classesOf(find(container, selector))).toEqual(
+        expect.arrayContaining([
+          "size-[1.875rem]",
+          "rounded-control",
+          "focus-visible:outline-2",
+          "focus-visible:outline-offset-2",
+          "focus-visible:outline-input",
+        ]),
+      );
+    }
+  });
+
+  test("an idle composer offers a flat, disabled Send until there is a draft", async () => {
     const container = await mountActions({ running: false, hasDraft: false });
+    const send = find(container, SEND);
     expect(container.querySelector(STOP)).toBeNull();
-    expect(find(container, SEND).hasAttribute("disabled")).toBe(true);
-    expect(find(container, SEND).getAttribute("data-variant")).toBe("secondary");
+    expect(send.hasAttribute("disabled")).toBe(true);
+    expect(send.getAttribute("data-send-state")).toBe("empty");
+    expect(classesOf(send)).toEqual(
+      expect.arrayContaining(["bg-(--wash)", "text-fg-muted", "disabled:opacity-100"]),
+    );
   });
 
-  test("a running turn with no draft shows only Stop", async () => {
+  test("a draft turns Send primary, and it sinks to 0.97 when pressed", async () => {
+    const container = await mountActions({ running: false, hasDraft: true });
+    const send = find(container, SEND);
+    expect(send.getAttribute("data-send-state")).toBe("ready");
+    expect(send.getAttribute("data-variant")).toBe("primary");
+    expect(send.hasAttribute("disabled")).toBe(false);
+    expect(classesOf(send)).toContain("active:scale-[0.97]");
+  });
+
+  test("a running turn with no draft shows Stop beside the disabled Send", async () => {
     const container = await mountActions({ running: true, hasDraft: false });
     expect(find(container, STOP).getAttribute("type")).toBe("button");
-    expect(container.querySelector(SEND)).toBeNull();
+    expect(find(container, SEND).hasAttribute("disabled")).toBe(true);
+    expect(find(container, SEND).getAttribute("data-send-state")).toBe("empty");
+  });
+
+  test("Stop is neutral glass with a red glyph and a danger tint on hover", async () => {
+    const stop = find(await mountActions({ running: true, hasDraft: false }), STOP);
+    expect(classesOf(stop)).toEqual(
+      expect.arrayContaining(["bg-(--wash)", "text-danger", "hover:bg-danger/14"]),
+    );
+    expect(classesOf(stop).some((name) => name.startsWith("bg-danger"))).toBe(false);
+    expect(classesOf(find(stop, "[data-stop-glyph]"))).toEqual(
+      expect.arrayContaining(["size-2.5", "bg-current"]),
+    );
   });
 
   test("a running turn with a draft keeps Stop to the left of the primary Send", async () => {
@@ -181,10 +225,11 @@ const mountTray = () =>
   );
 
 describe("composer tray", () => {
-  test("sits narrower than the composer, inset equally on both sides", async () => {
+  test("tucks under the composer on the shared 16px inset", async () => {
     const tray = find(await mountTray(), "[data-composer-tray]");
-    expect(classesOf(tray)).toContain("mx-[max(0.75rem,3%)]");
-    expect(classesOf(tray)).toContain("overflow-hidden");
+    expect(classesOf(tray)).toEqual(expect.arrayContaining(COMPOSER_SHELF.split(" ")));
+    expect(classesOf(tray)).toEqual(expect.arrayContaining(["mx-4", "-mt-2", "overflow-hidden"]));
+    expect(classesOf(tray).some((name) => name.includes("font-mono"))).toBe(false);
   });
 
   test("keeps one row and only wraps when the tray is too narrow for it", async () => {
@@ -244,7 +289,7 @@ describe("new-thread hero", () => {
 
 describe("composer card", () => {
   test("draws one 1px edge with no padded frame or nested well inside it", () => {
-    const form = composerSurface.match(/<form[\s\S]*?className="([^"]+)"/)?.[1]?.split(" ") ?? [];
+    const form = composerSurface.match(/<form[\s\S]*?"(relative [^"]+)"/)?.[1]?.split(" ") ?? [];
     expect(form).toEqual(expect.arrayContaining(["rounded-composer", "border", "border-edge"]));
     expect(form.filter((name) => /^p-|shadow-composer/.test(name))).toEqual([]);
     expect(composerSurface).not.toContain("data-composer-well");

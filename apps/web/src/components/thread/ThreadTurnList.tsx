@@ -110,9 +110,10 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
-  readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
+  /** The composer that takes focus back once a permission card is answered. */
+  readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
     approvalId: string,
@@ -132,9 +133,9 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
-  endContent = null,
   hidePromptTurnId = null,
   agentPromptAuthor,
+  returnFocusId,
   onRespondApproval,
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -190,10 +191,10 @@ export function ThreadTurnList({
   }
 
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
-  if (empty && !endContent) return null;
+  if (empty) return null;
 
   return (
-    <div ref={listRef} className="flex flex-col gap-8">
+    <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
       {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button
@@ -205,7 +206,7 @@ export function ThreadTurnList({
           </button>
         </div>
       )}
-      {groupTurns(turns, turnWindow.start).map((group, groupIndex, groups) => {
+      {groupTurns(turns, turnWindow.start).map((group) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         return (
           <div
@@ -229,14 +230,13 @@ export function ThreadTurnList({
                 hidePrompt={turn.id === hidePromptTurnId}
                 agentPromptAuthor={agentPromptAuthor}
                 afterContent={renderAfterTurn?.(turn.id)}
+                returnFocusId={returnFocusId}
                 onRespondApproval={onRespondApproval}
               />
             ))}
-            {groupIndex === groups.length - 1 && endContent}
           </div>
         );
       })}
-      {turns.length === 0 && endContent}
       {unlinked.length > 0 && (
         <div className="flex flex-col gap-3">
           {unlinked.map((viz) => (
@@ -248,6 +248,7 @@ export function ThreadTurnList({
         <ApprovalCard
           key={approval.id}
           approval={approval}
+          returnFocusId={returnFocusId}
           onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
         />
       ))}

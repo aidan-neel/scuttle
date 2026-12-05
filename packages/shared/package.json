@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agentName": {
+      "types": "./src/agentName.ts",
+      "default": "./src/agentName.ts"
+    },
     "./botAvatar": {
       "types": "./src/botAvatar.ts",
       "default": "./src/botAvatar.ts"
+    },
+    "./cron": {
+      "types": "./src/cron.ts",
+      "default": "./src/cron.ts"
     },
     "./crewSteer": {
       "types": "./src/crewSteer.ts",
@@ -19,6 +27,10 @@
     "./ids": {
       "types": "./src/ids.ts",
       "default": "./src/ids.ts"
+    },
+    "./livePhrase": {
+      "types": "./src/livePhrase.ts",
+      "default": "./src/livePhrase.ts"
     },
     "./markdownPlainText": {
       "types": "./src/markdownPlainText.ts",
@@ -39,6 +51,10 @@
     "./speech": {
       "types": "./src/speech.ts",
       "default": "./src/speech.ts"
+    },
+    "./webBuildId": {
+      "types": "./src/webBuildId.ts",
+      "default": "./src/webBuildId.ts"
     }
   },
   "dependencies": {

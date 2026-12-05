@@ -84,6 +84,8 @@ export const TurnUsage = Schema.Struct({
   cacheReadTokens: Schema.optionalKey(Schema.Number),
   cacheCreationTokens: Schema.optionalKey(Schema.Number),
   contextWindowTokens: Schema.optionalKey(Schema.Number),
+  /** Context the turn's first request held, before any tool output joined it. */
+  startContextTokens: Schema.optionalKey(Schema.Number),
 });
 export type TurnUsage = typeof TurnUsage.Type;
 
@@ -371,9 +373,26 @@ export const RewindThreadResult = Schema.Struct({
   turns: Schema.Array(ThreadTurn),
   checkpoints: Schema.Array(ThreadCheckpoint),
   restoredPrompt: Schema.String,
+  restoredAttachments: Schema.Array(ThreadAttachment),
   filesRestored: Schema.Boolean,
 });
 export type RewindThreadResult = typeof RewindThreadResult.Type;
+
+export const WorkingTreeDiff = Schema.Struct({
+  filesChanged: Schema.Number,
+  insertions: Schema.Number,
+  deletions: Schema.Number,
+});
+export type WorkingTreeDiff = typeof WorkingTreeDiff.Type;
+
+export const RewindPreflight = Schema.Struct({
+  checkoutSharedWith: Schema.NullOr(Schema.Struct({ id: ThreadId, title: Schema.String })),
+  /** What restoring the requested checkpoint would change; null without an ordinal or when Git cannot compare. */
+  workingTreeDiff: Schema.NullOr(WorkingTreeDiff),
+  /** Whether restoring would discard edits no checkpointed turn made, such as hand edits. */
+  hasUncheckpointedEdits: Schema.Boolean,
+});
+export type RewindPreflight = typeof RewindPreflight.Type;
 
 export const SettleThreadInput = Schema.Struct({
   settled: Schema.Boolean,

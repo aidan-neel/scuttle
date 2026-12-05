@@ -4,33 +4,36 @@ import {
   Pin as PinIcon,
   QuestionCircle as QuestionCircleIcon,
 } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
+  findWorkersNeedingYou,
+  formatAgentNeedsYouLabel,
   formatAgentWorkingLabel,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
-import { botMoodFor } from "@/lib/botMood.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
-import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
+import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentLiveSubtitle } from "./AgentLiveSubtitle.tsx";
+import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
@@ -48,29 +51,6 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
       ? a.name.localeCompare(b.name)
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
-
-const agentSubtitle = (agent: Agent) =>
-  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
-
-function AgentRowIdenticon({
-  agent,
-  status,
-  thread,
-}: {
-  readonly agent: Agent;
-  readonly status: AgentActivityStatus;
-  readonly thread: Thread | undefined;
-}) {
-  const mood = useWorkspaceSelector((s) =>
-    botMoodFor({
-      status,
-      thread,
-      lastTurn: s.threadDetails[agent.primaryThreadId]?.turns.at(-1),
-    }),
-  );
-
-  return <BotIdenticon avatar={botAvatarFor(agent)} size="lg" mood={mood} />;
-}
 
 function AgentRowStatus({
   status,
@@ -93,7 +73,7 @@ function AgentRowStatus({
       return (
         <span className="flex h-5 shrink-0 items-center gap-1 text-label font-medium text-input">
           <Icon icon={QuestionCircleIcon} className="size-[0.9375rem]" />
-          Input
+          {formatAgentNeedsYouLabel(status.needsYou)}
         </span>
       );
     case "error":
@@ -122,6 +102,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const loading = useWorkspaceSelector((s) => s.loading);
   const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
   const navigate = useNavigate();
@@ -130,7 +111,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const [sort, setSort] = useState<AgentSort>("recent");
   const [profileAgent, setProfileAgent] = useState<Agent | null>(null);
   const [profileMounted, setProfileMounted] = useState(false);
+  const profileFocus = useOpenerReturnFocus();
+  const menuRowRef = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<Agent | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const newBotRef = useRef<HTMLButtonElement | null>(null);
+  const removalFocus = useRemovalFocus();
   const [workersAgent, setWorkersAgent] = useState<Agent | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
 
@@ -138,19 +124,30 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
     void loadAgentDetail(agent.id).catch(() => undefined);
   };
 
-  const openProfile = (agent: Agent) => {
+  const openProfile = (agent: Agent, opener: HTMLElement | null) => {
     prefetchAgent(agent);
+    profileFocus.rememberOpener(opener);
     setProfileMounted(true);
     setProfileAgent(agent);
   };
 
   const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
 
-  const statusForAgent = (agent: Agent): AgentActivityStatus =>
+  const agentsByThread = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
+
+  const workersNeedingYou = (agent: Agent): ReadonlyArray<string> =>
+    findWorkersNeedingYou(
+      agent,
+      [...delegationLinks, ...(agentWork[agent.id]?.delegations ?? [])],
+      threadsById,
+    ).map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker));
+
+  const statusForAgent = (agent: Agent, waitingWorkers: number): AgentActivityStatus =>
     resolveAgentActivityStatus(
       agent,
       threadsById.get(agent.primaryThreadId),
       agentWork[agent.id]?.delegations,
+      waitingWorkers,
     );
 
   const clearFilter: SectionMenuEntry = {
@@ -202,6 +199,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         title="Bots"
         addLabel="New bot"
         onAdd={onCreateAgent}
+        addRef={newBotRef}
         menu={menu}
       />
 
@@ -209,12 +207,13 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         {showSkeleton ? (
           <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
-          <ul className="mt-0.5 flex flex-col gap-px">
+          <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
             {orderedAgents.map((agent) => {
               const isFiltered = filterProjectId === agent.projectId;
               const isCurrent = pathname === `/bots/${agent.id}`;
               const isSelected = isCurrent || isFiltered;
-              const status = statusForAgent(agent);
+              const waitingWorkers = workersNeedingYou(agent);
+              const status = statusForAgent(agent, waitingWorkers.length);
               return (
                 <li key={agent.id}>
                   <ContextMenu.Root>
@@ -222,8 +221,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       render={
                         <button
                           type="button"
+                          data-agent-row={agent.id}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => openAgent(agent)}
+                          onContextMenu={(event) => {
+                            menuRowRef.current = event.currentTarget;
+                          }}
                           onMouseEnter={() => prefetchAgent(agent)}
                           onFocus={() => prefetchAgent(agent)}
                           className={cn(
@@ -236,10 +239,11 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       }
                     >
                       <span className="relative inline-flex shrink-0">
-                        <AgentRowIdenticon
+                        <LiveBotIdenticon
                           agent={agent}
                           status={status}
                           thread={threadsById.get(agent.primaryThreadId)}
+                          size="lg"
                         />
                         {status.kind !== "idle" && (
                           <span
@@ -259,14 +263,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
                         </span>
                         <span className="flex items-center gap-1.5 text-label">
-                          <span
-                            className={cn(
-                              "min-w-0 flex-1 truncate",
-                              agent.needsAttention ? "text-input" : "text-fg-muted",
-                            )}
-                          >
-                            {agentSubtitle(agent)}
-                          </span>
+                          <AgentLiveSubtitle agent={agent} workersNeedingYou={waitingWorkers} />
                           {agent.pinned && (
                             <Icon
                               icon={PinIcon}
@@ -279,8 +276,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                     </ContextMenu.Trigger>
                     <AgentContextMenuContent
                       agent={agent}
+                      opener={() => menuRowRef.current}
                       handlers={{
-                        onOpenProfile: () => openProfile(agent),
+                        onOpenProfile: (opener) => openProfile(agent, opener),
                         onRequestRemove: () => setRemoving(agent),
                         onOpenWorkers: () => {
                           setWorkersAgent(agent);
@@ -311,6 +309,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
           onRequestRemove={
             liveProfileAgent === null ? undefined : () => setRemoving(liveProfileAgent)
           }
+          returnFocus={profileFocus.returnFocus}
         />
       )}
 
@@ -328,9 +327,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         title={`Remove ${removing?.name ?? "bot"}?`}
         description={REMOVE_AGENT_DESCRIPTION}
         confirmLabel="Remove bot"
+        returnFocus={removalFocus.returnFocus}
         onConfirm={async () => {
           if (removing === null) return;
+          const rows = [
+            ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
+          ];
+          const neighbors = removalNeighbors(rows, (row) => row.dataset.agentRow === removing.id);
           await deleteAgent(removing.id);
+          removalFocus.afterRemoval([...neighbors, newBotRef.current]);
           if (filterProjectId === removing.projectId) onFilterChange(null);
           if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
         }}

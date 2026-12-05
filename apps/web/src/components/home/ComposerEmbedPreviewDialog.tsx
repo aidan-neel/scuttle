@@ -8,6 +8,8 @@ import { type RefObject, useRef } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
+import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { type EmbedOf, formatByteSize } from "./composerEmbeds.ts";
 
 export type PreviewableEmbed = EmbedOf<"image"> | EmbedOf<"snippet">;
@@ -27,28 +29,34 @@ const describe = (embed: PreviewableEmbed) =>
         new Blob([embed.content]).size,
       )}`;
 
+function ImagePreview({ embed }: { readonly embed: EmbedOf<"image"> }) {
+  const { src, onError } = useEmbedImageSrc(embed);
+
+  return (
+    <div className="flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
+      {src ? (
+        <img
+          src={src}
+          alt={embed.name}
+          onError={onError}
+          className="max-h-[min(68dvh,45rem,calc(100dvh-10rem))] max-w-full rounded-row object-contain"
+        />
+      ) : (
+        <p className="py-10 text-label text-fg-muted">No preview available.</p>
+      )}
+    </div>
+  );
+}
+
 function PreviewBody({ embed }: { readonly embed: PreviewableEmbed }) {
-  if (embed.kind === "image") {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/20 p-4">
-        {embed.previewUrl ? (
-          <img
-            src={embed.previewUrl}
-            alt={embed.name}
-            className="max-h-[min(68dvh,45rem)] max-w-full rounded-row object-contain"
-          />
-        ) : (
-          <p className="py-10 text-label text-fg-muted">No preview available.</p>
-        )}
-      </div>
-    );
-  }
+  if (embed.kind === "image") return <ImagePreview embed={embed} />;
 
   return (
     <pre
+      data-dialog-select-all=""
       tabIndex={0}
       aria-label={`${embed.label} contents`}
-      className="max-h-[min(60dvh,35rem)] min-h-0 flex-1 overflow-auto bg-black/20 px-4 py-3 font-mono text-meta leading-[1.65] whitespace-pre text-fg-secondary outline-none focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"
+      className="max-h-[min(60dvh,35rem)] min-h-0 flex-auto overflow-auto bg-black/20 px-4 py-3 font-mono text-meta leading-[1.65] whitespace-pre text-fg-secondary outline-none focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"
     >
       {embed.content}
     </pre>
@@ -133,15 +141,18 @@ export function ComposerEmbedPreviewDialog({
   onMoveToInput,
 }: ComposerEmbedPreviewDialogProps) {
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const open = embed !== null;
+  const returnFocus = useEditorReturnFocus(open, returnFocusRef);
 
   return (
     <DialogShell
-      open={embed !== null}
+      open={open}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       initialFocus={primaryRef}
-      finalFocus={returnFocusRef}
+      popupRef={returnFocus.popupRef}
+      finalFocus={returnFocus.finalFocus}
       className="inset-y-0 my-auto h-fit max-h-[calc(100dvh-2rem)] w-[min(47.5rem,calc(100vw-2rem))]"
     >
       {embed && (

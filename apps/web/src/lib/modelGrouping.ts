@@ -20,7 +20,7 @@ export interface UpstreamGroup {
   readonly entries: ReadonlyArray<ModelEntry>;
 }
 
-type HarnessSection =
+export type HarnessSection =
   | {
       readonly kind: "flat";
       readonly provider: ProviderSnapshot;
@@ -148,15 +148,17 @@ export function buildModelEntries(
   );
 }
 
+export const entrySearchFields = (entry: ModelEntry): ReadonlyArray<string> => [
+  entry.displayName,
+  entry.model.name,
+  entry.model.slug,
+  entry.provider.name,
+  ...(entry.upstream ? [entry.upstream.label] : []),
+];
+
 export function entryMatches(entry: ModelEntry, normalizedQuery: string): boolean {
   if (normalizedQuery.length === 0) return true;
-  return (
-    entry.displayName.toLowerCase().includes(normalizedQuery) ||
-    entry.model.name.toLowerCase().includes(normalizedQuery) ||
-    entry.model.slug.toLowerCase().includes(normalizedQuery) ||
-    entry.provider.name.toLowerCase().includes(normalizedQuery) ||
-    (entry.upstream?.label.toLowerCase().includes(normalizedQuery) ?? false)
-  );
+  return entrySearchFields(entry).some((field) => field.toLowerCase().includes(normalizedQuery));
 }
 
 function compareUpstreams(a: Upstream, b: Upstream): number {

@@ -18,6 +18,9 @@ import {
   type ComposerSubmitOutcome,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
+import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
+import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
+import { agentDraftKey } from "@/components/home/composerDrafts.ts";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
@@ -28,31 +31,28 @@ import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
-import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
-import { QuestionPromptPanel } from "@/components/thread/QuestionPromptPanel.tsx";
+import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
+import { CrewDock } from "@/components/thread/crew/CrewDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
-import {
-  useWaitingOn,
-  WaitingAnnouncement,
-  WaitingLine,
-} from "@/components/thread/WaitingLine.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
 import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
+import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
 interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
-  readonly onViewAgent: () => void;
+  readonly onViewAgent: (opener: HTMLElement) => void;
 }
 
 export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
@@ -175,6 +175,16 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     void stopWorkers(thread.id);
   };
 
+  const introduce: IntroduceAction =
+    detail.turns.length === 0 && !isRunning
+      ? {
+          kind: "ready",
+          busy: introTask.busy,
+          onIntroduce: () =>
+            void introTask.run(() => startAgentSetup(agent.id), "Could not start introduction."),
+        }
+      : { kind: "hidden" };
+
   return (
     <>
       <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
@@ -184,38 +194,23 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
         >
           <BareKeyProjectContext value={thread.projectId}>
             <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
-              <header className="flex flex-col items-center pt-2 pb-7 text-center">
-                <BotIdenticon avatar={botAvatarFor(agent)} size="xl" mood={botMood} lively />
+              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
+                {showsWelcomeHalo(turns) && (
+                  <DitherAccent
+                    accent={HALO_ACCENT}
+                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
+                  />
+                )}
+                <BotIdenticon
+                  avatar={botAvatarFor(agent)}
+                  size="xl"
+                  mood={botMood}
+                  seed={agent.id}
+                />
                 <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
                   {agent.name}
                 </h2>
-                <div className="mt-2 flex items-center justify-center gap-4 text-label">
-                  <button
-                    type="button"
-                    onClick={onViewAgent}
-                    className="cursor-pointer font-medium text-input outline-none transition-colors hover:underline focus-visible:shadow-focus"
-                  >
-                    View Bot
-                  </button>
-                  {detail.turns.length === 0 && !isRunning && (
-                    <button
-                      type="button"
-                      disabled={introTask.busy}
-                      onClick={() =>
-                        void introTask.run(
-                          () => startAgentSetup(agent.id),
-                          "Could not start introduction.",
-                        )
-                      }
-                      className="inline-flex cursor-pointer items-center gap-1.5 text-fg-muted outline-none transition-colors hover:text-fg focus-visible:shadow-focus disabled:opacity-50"
-                    >
-                      {introTask.busy && (
-                        <DotSpinner variant="working" label="Starting introduction" />
-                      )}
-                      Introduce
-                    </button>
-                  )}
-                </div>
+                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
                 {introTask.error !== null && (
                   <p role="alert" className="mt-2 text-label text-danger">
                     {introTask.error}
@@ -244,9 +239,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     />
                   );
                 }}
-                endContent={
-                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
-                }
+                returnFocusId={composerId}
                 onRespondApproval={respondApproval}
               />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
@@ -262,56 +255,61 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
         />
       </div>
 
-      <div className="composer-dock shrink-0 px-4 pt-0 pb-6">
-        <div className="mx-auto w-full max-w-composer space-y-2">
-          {status.location?.setupFailure != null && (
-            <WorktreeSetupNotice
-              setup={status.location.setupFailure}
-              onDismiss={status.location.onDismissSetupFailure}
-            />
-          )}
-          <ThreadNotices
-            notices={threadNotices({
-              submitError,
-              status: thread.status,
-              turns: detail.turns,
-            })}
+      <ComposerDock>
+        {status.location?.setupFailure != null && (
+          <WorktreeSetupNotice
+            setup={status.location.setupFailure}
+            onDismiss={status.location.onDismissSetupFailure}
           />
-          <VoiceNoticeStack>
-            <QueuedTurnsTray {...queue.tray} />
-            <CrewApprovalsPanel threadId={thread.id} returnFocusId={composerId} />
-            <QuestionPromptPanel
-              approval={pendingQuestion}
-              returnFocusId={composerId}
-              onRespond={(approvalId, input) => respondApproval(thread.id, approvalId, input)}
-            />
-            <Composer
-              ref={composerRef}
-              id={composerId}
-              draftKey={`agent:${agent.id}`}
-              placeholder={`Message ${agent.name}, / for commands, @ for context`}
-              providers={providers}
-              modelSelection={thread.modelSelection}
-              onModelSelectionChange={handleModelSelectionChange}
-              interactionMode={thread.interactionMode}
-              onInteractionModeChange={handleInteractionModeChange}
-              runtimeMode={thread.runtimeMode}
-              onRuntimeModeChange={handleRuntimeModeChange}
-              onCompact={compacting ? undefined : handleCompact}
-              filesRoot={thread.cwd}
-              status={status}
-              contextUsage={contextUsage}
-              threadCompactAtTokens={thread.compactAtTokens}
-              onCompactAtChange={(tokens) =>
-                updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+        )}
+        <ThreadNotices
+          notices={threadNotices({
+            submitError,
+            status: thread.status,
+            turns: detail.turns,
+          })}
+        />
+        <VoiceNoticeStack>
+          <CrewDock
+            threadId={thread.id}
+            returnFocusId={composerId}
+            waiting={waiting}
+            onStopWorkers={handleStopWorkers}
+            leadAvatar={{ avatar: botAvatarFor(agent), seed: agent.id }}
+          />
+          <QueuedTurnsTray {...queue.tray} />
+          <Composer
+            ref={composerRef}
+            id={composerId}
+            draftKey={agentDraftKey(agent.id)}
+            question={
+              pendingQuestion && {
+                approval: pendingQuestion,
+                onRespond: (approvalId, input) => respondApproval(thread.id, approvalId, input),
               }
-              running={isRunning}
-              onSubmit={handleSubmit}
-              onStop={handleStop}
-            />
-          </VoiceNoticeStack>
-        </div>
-      </div>
+            }
+            placeholder={`Message ${agent.name}, / for commands, @ for context`}
+            providers={providers}
+            modelSelection={thread.modelSelection}
+            onModelSelectionChange={handleModelSelectionChange}
+            interactionMode={thread.interactionMode}
+            onInteractionModeChange={handleInteractionModeChange}
+            runtimeMode={thread.runtimeMode}
+            onRuntimeModeChange={handleRuntimeModeChange}
+            onCompact={compacting ? undefined : handleCompact}
+            filesRoot={thread.cwd}
+            status={status}
+            contextUsage={contextUsage}
+            threadCompactAtTokens={thread.compactAtTokens}
+            onCompactAtChange={(tokens) =>
+              updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
+            }
+            running={isRunning}
+            onSubmit={handleSubmit}
+            onStop={handleStop}
+          />
+        </VoiceNoticeStack>
+      </ComposerDock>
       <RewindDialog {...rewind.dialog} />
     </>
   );

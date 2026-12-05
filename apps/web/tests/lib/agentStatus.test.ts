@@ -8,7 +8,12 @@ import {
   ProviderId,
   ThreadId,
 } from "@scuttle/shared/ids";
-import { formatAgentWorkingLabel, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import {
+  findWorkersNeedingYou,
+  formatAgentNeedsYouLabel,
+  formatAgentWorkingLabel,
+  resolveAgentActivityStatus,
+} from "@/lib/agentStatus.ts";
 
 const MODEL = {
   providerId: ProviderId.make("claude"),
@@ -99,7 +104,27 @@ describe("resolveAgentActivityStatus", () => {
       makeAgent({ activeDelegationCount: 1 }),
       makeThread({ kind: "needs-input", approvalId: ApprovalId.make("app-1") }),
     );
-    expect(status).toEqual({ kind: "needs-input" });
+    expect(status).toEqual({ kind: "needs-input", needsYou: 1 });
+  });
+
+  test("returns needs-input when workers wait on the user while the lead is idle", () => {
+    const status = resolveAgentActivityStatus(
+      makeAgent({ activeDelegationCount: 2 }),
+      makeThread({ kind: "idle" }),
+      undefined,
+      2,
+    );
+    expect(status).toEqual({ kind: "needs-input", needsYou: 2 });
+  });
+
+  test("adds the lead's own ask to its waiting workers", () => {
+    const status = resolveAgentActivityStatus(
+      makeAgent({ activeDelegationCount: 1 }),
+      makeThread({ kind: "needs-input", approvalId: ApprovalId.make("app-1") }),
+      undefined,
+      1,
+    );
+    expect(status).toEqual({ kind: "needs-input", needsYou: 2 });
   });
 
   test("surfaces error status when idle with no active delegations", () => {
@@ -113,5 +138,55 @@ describe("resolveAgentActivityStatus", () => {
   test("formats working label with active delegation count when present", () => {
     expect(formatAgentWorkingLabel(0)).toBe("Working");
     expect(formatAgentWorkingLabel(2)).toBe("Working · 2");
+  });
+
+  test("formats the needs-you label with a count only when more than one thing waits", () => {
+    expect(formatAgentNeedsYouLabel(1)).toBe("Needs you");
+    expect(formatAgentNeedsYouLabel(2)).toBe("Needs you · 2");
+  });
+});
+
+describe("findWorkersNeedingYou", () => {
+  const agent = makeAgent();
+  const delegation = (id: string, childThreadId: string, status: AgentDelegation["status"]) => ({
+    ...makeDelegation(status),
+    id: AgentDelegationId.make(id),
+    childThreadId: ThreadId.make(childThreadId),
+  });
+  const statusById = (entries: ReadonlyArray<[string, Thread["status"]]>) =>
+    new Map(entries.map(([id, status]) => [id, { status }]));
+  const waiting: Thread["status"] = { kind: "needs-input", approvalId: ApprovalId.make("ap-1") };
+  const running: Thread["status"] = {
+    kind: "running",
+    startedAt: "2026-11-27T00:00:00.000Z",
+    phase: "working",
+  };
+
+  test("keeps active workers whose thread waits on the user", () => {
+    const workers = findWorkersNeedingYou(
+      agent,
+      [
+        delegation("d1", "w1", "running"),
+        delegation("d2", "w2", "running"),
+        delegation("d3", "w3", "completed"),
+      ],
+      statusById([
+        ["w1", waiting],
+        ["w2", running],
+        ["w3", waiting],
+      ]),
+    );
+    expect(workers.map((worker) => worker.childThreadId)).toEqual([ThreadId.make("w1")]);
+  });
+
+  test("ignores workers another thread started", () => {
+    const other = { ...delegation("d1", "w1", "running"), parentThreadId: ThreadId.make("x") };
+    expect(findWorkersNeedingYou(agent, [other], statusById([["w1", waiting]]))).toEqual([]);
+  });
+
+  test("counts a worker once when it appears in several sources", () => {
+    const worker = delegation("d1", "w1", "running");
+    const workers = findWorkersNeedingYou(agent, [worker, worker], statusById([["w1", waiting]]));
+    expect(workers).toHaveLength(1);
   });
 });

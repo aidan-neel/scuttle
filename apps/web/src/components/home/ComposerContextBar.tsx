@@ -38,7 +38,12 @@ export function ProjectPicker({ project, side = "top", className }: ProjectPicke
   const { projects, activeProject, onSelectProject, onAddProject } = project;
   if (!activeProject) {
     return (
-      <button type="button" onClick={onAddProject} className={pillTriggerClass(className, "ghost")}>
+      <button
+        type="button"
+        tabIndex={0}
+        onClick={onAddProject}
+        className={pillTriggerClass(className, "ghost")}
+      >
         <Icon icon={PlusIcon} />
         <PillLabel>Add project</PillLabel>
       </button>

@@ -1,6 +1,12 @@
 import type { Database } from "bun:sqlite";
-import type { AgentIssue, ThreadAttachment, UploadedAttachment } from "@scuttle/contracts";
+import {
+  type AgentIssue,
+  MAX_ISSUE_ATTACHMENTS,
+  type ThreadAttachment,
+  type UploadedAttachment,
+} from "@scuttle/contracts";
 import { findStoredAttachment } from "../AttachmentService.ts";
+import { readIssueById, updateIssueAttachmentsRow } from "./agentIssueStore.ts";
 
 type ResolvedIssueAttachments =
   | { readonly kind: "ok"; readonly attachments: ReadonlyArray<UploadedAttachment> }
@@ -17,7 +23,7 @@ export const resolveIssueAttachments = (
     if (!stored) {
       return {
         kind: "invalid",
-        detail: `Image "${rawId}" was not found. Upload it again, then create the issue.`,
+        detail: `Image "${rawId}" was not found. Upload it again.`,
       };
     }
     const { attachment } = stored;
@@ -30,6 +36,35 @@ export const resolveIssueAttachments = (
     attachments.set(attachment.id, attachment);
   }
   return { kind: "ok", attachments: [...attachments.values()] };
+};
+
+type AttachedIssueImages =
+  | { readonly kind: "attached"; readonly added: number }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "invalid"; readonly detail: string };
+
+/** Synchronous so the issue and images it checks can't change before the write. */
+export const attachIssueImages = (
+  db: Database,
+  agentId: string,
+  issueId: string,
+  ids: ReadonlyArray<string>,
+  unreferenced: ReadonlySet<string>,
+): AttachedIssueImages => {
+  const issue = readIssueById(db, agentId, issueId);
+  if (!issue) return { kind: "not-found" };
+  const resolved = resolveIssueAttachments(db, ids, unreferenced);
+  if (resolved.kind === "invalid") return resolved;
+
+  const attachments = [...(issue.attachments ?? []), ...resolved.attachments];
+  if (attachments.length > MAX_ISSUE_ATTACHMENTS) {
+    return {
+      kind: "invalid",
+      detail: `An issue can have up to ${MAX_ISSUE_ATTACHMENTS} images.`,
+    };
+  }
+  updateIssueAttachmentsRow(db, { ...issue, attachments, updatedAt: new Date().toISOString() });
+  return { kind: "attached", added: resolved.attachments.length };
 };
 
 export interface IssueAttachmentFile {

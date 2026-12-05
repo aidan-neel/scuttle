@@ -156,7 +156,25 @@ const makeAcpNotificationHandler = (
         : {}),
       ...(presentation.detail ? { detail: presentation.detail } : {}),
     });
+    const output = acpToolContentText(update.content);
+    if (output !== null)
+      input.emit({ kind: "activity.output", key, text: output, mode: "replace" });
   };
+};
+
+// ACP sends a tool call's whole content on each update, so it replaces what came before.
+const acpToolContentText = (content: unknown): string | null => {
+  if (!Array.isArray(content)) return null;
+  const texts = content.flatMap((entry) =>
+    isObject(entry) &&
+    entry.type === "content" &&
+    isObject(entry.content) &&
+    entry.content.type === "text" &&
+    typeof entry.content.text === "string"
+      ? [entry.content.text]
+      : [],
+  );
+  return texts.length > 0 ? texts.join("\n") : null;
 };
 
 const selectedOutcome = (optionId: string) => ({ outcome: { outcome: "selected", optionId } });

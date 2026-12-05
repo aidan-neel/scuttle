@@ -21,9 +21,10 @@ import {
   commitTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
+import type { LiveTracker } from "./live/liveTracker.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
-import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
+import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
@@ -61,6 +62,7 @@ export interface TurnRunnerDeps {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer?: LiveTurnBuffer;
+  readonly recordLiveOutput?: LiveTracker["recordOutput"];
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly ingestImages?: IngestAssistantImages;
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
@@ -117,10 +119,12 @@ export const launchTurnExecution = (
 
   const startedMs = Date.parse(turn.startedAt);
   let timeout: TurnTimeoutError | undefined;
+  let preTurnCommitOid: string | null = null;
   const recorder = makeTurnRecorder({
     db,
     eventBus,
     liveTurnBuffer,
+    recordLiveOutput: deps.recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
     thread,
@@ -245,6 +249,7 @@ export const launchTurnExecution = (
           checkpointService: deps.checkpointService,
           thread,
           turnId: turn.id,
+          preTurnCommitOid,
         });
       }
     }
@@ -275,7 +280,7 @@ export const launchTurnExecution = (
   const runAdapter = async (): Promise<HarnessTurnResult> => {
     if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
     if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
-      await ensureBaselineCheckpoint({
+      preTurnCommitOid = await capturePreTurnSnapshot({
         db,
         eventBus,
         checkpointService: deps.checkpointService,

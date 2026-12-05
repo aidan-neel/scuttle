@@ -1,3 +1,5 @@
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import {
   createAgent,
   createThread,
@@ -229,4 +231,97 @@ const composerImages: Scenario = {
   },
 };
 
-export const COMPOSER_IMAGE_SCENARIOS: ReadonlyArray<Scenario> = [composerImages];
+const firstImageId = (turn: JsonRecord | undefined) =>
+  String(records(turn?.attachments ?? [], "attachments")[0]?.id ?? "");
+
+const rewindImages: Scenario = {
+  id: 65,
+  name: "Rewinding puts an image-only message back in the composer and deletes later images",
+  run: async (ctx) => {
+    const { h, fx, page, check } = ctx;
+    const threadId = await createThread(h, fx, "Rewind images base");
+    await waitForIdle(h, threadId);
+    await openThread(ctx, threadId);
+
+    await pasteImage(ctx);
+    await page.press("Enter");
+    await composerEmpty(ctx);
+    await waitForThread(h, threadId, hasMessage(""));
+    await waitForIdle(h, threadId);
+    await pasteImage(ctx);
+    await page.type("a later look");
+    await page.press("Enter");
+    await composerEmpty(ctx);
+    await waitForThread(h, threadId, hasMessage("a later look"));
+    const [, imageOnly, later] = turnsOf(await waitForIdle(h, threadId));
+    const [kept, dropped] = [firstImageId(imageOnly), firstImageId(later)];
+
+    const rewindButton = `[data-turn-id=${js(String(imageOnly?.id))}] button[aria-label="Rewind to before this message"]`;
+    await page.waitForSelector(rewindButton, 10_000);
+    await page.eval(
+      `document.querySelector(${js(rewindButton)}).scrollIntoView({ block: "center" })`,
+    );
+    await Bun.sleep(200);
+    await page.click(rewindButton);
+    await page.waitForSelector('[aria-label="What to rewind"]', 10_000);
+    const focusOnChecked = `document.activeElement === document.querySelector("[role=radio][aria-checked=true]")`;
+    await page.waitFor(focusOnChecked, 5_000);
+    const checkedBefore = await page.text("[role=radio][aria-checked=true]");
+    await page.press("ArrowDown");
+    await page.waitFor(
+      `${focusOnChecked} && document.activeElement.textContent !== ${js(checkedBefore)}`,
+      5_000,
+    );
+    await page.press("ArrowUp");
+    await page.waitFor(
+      `${focusOnChecked} && document.activeElement.textContent === ${js(checkedBefore)}`,
+      5_000,
+    );
+    const choose = (label: string, exact: boolean) =>
+      page.eval(
+        `[...document.querySelectorAll("[role=dialog] button")].find((b) => ${
+          exact ? `b.textContent.trim() === ${js(label)}` : `b.textContent.includes(${js(label)})`
+        }).click()`,
+      );
+    await choose("Rewind conversation only", false);
+    await page.waitFor(
+      `[...document.querySelectorAll("[role=radio][aria-checked=true]")].some((b) => b.textContent.includes("conversation only"))`,
+      5_000,
+    );
+    await choose("Rewind", true);
+    await page.waitFor(loaded(`${EMBEDDED}[src$=${js(`/api/attachments/${kept}`)}]`), 10_000);
+    await ctx.shot("rewound");
+
+    const db = h.sqlite();
+    const rows = db
+      .query<{ id: string }, []>("SELECT id FROM attachments")
+      .all()
+      .map((row) => row.id);
+    db.close();
+    const onDisk = (id: string) =>
+      NodeFS.existsSync(NodePath.join(h.dataDir, "attachments", `${id}.png`));
+    check(
+      "The restored image stays stored and the dropped turn's image is deleted",
+      rows.includes(kept) && onDisk(kept) && !rows.includes(dropped) && !onDisk(dropped),
+      { kept, dropped, rows },
+    );
+    check(
+      "The composer holds only the image chip",
+      (await page.eval(
+        `(document.querySelector(${js(COMPOSER)})?.innerText ?? "").replace(/\\u200b/g, "").trim()`,
+      )) === "",
+    );
+
+    await page.press("Enter");
+    await composerEmpty(ctx);
+    const resent = await waitForThread(h, threadId, (detail) => turnsOf(detail).length === 2);
+    await checkSent(ctx, "Resent after rewind", await waitForIdle(h, threadId), null);
+    check(
+      "The resent message reuses the restored image",
+      firstImageId(turnsOf(resent)[1]) === kept,
+      turnsOf(resent).map((turn) => turn.attachments),
+    );
+  },
+};
+
+export const COMPOSER_IMAGE_SCENARIOS: ReadonlyArray<Scenario> = [composerImages, rewindImages];

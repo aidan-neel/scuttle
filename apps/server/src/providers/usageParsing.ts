@@ -124,6 +124,9 @@ export const addTurnUsage = (total: TurnUsage | undefined, call: TurnUsage): Tur
   });
 };
 
+export const promptTokens = (usage: TurnUsage): number =>
+  usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
+
 export const parseClaudeTurnTotals = (parsed: Record<string, unknown>): TurnUsage | undefined =>
   isObject(parsed.usage) ? parseClaudeUsageRecord(parsed.usage) : undefined;
 

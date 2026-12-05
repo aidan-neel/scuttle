@@ -16,6 +16,8 @@ import {
   Cog as CogIcon,
 } from "@mynaui/icons-react";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
+import { composerShortcutSearchTerms } from "@/lib/composerShortcutList.ts";
+import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
 
 export const SECTION_IDS = [
   "general",
@@ -122,7 +124,11 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
               "roboto",
             ],
           },
-          { id: "background", label: "Background", keywords: ["dither", "horizon"] },
+          {
+            id: "background",
+            label: "Background",
+            keywords: ["backdrop", "glyph", "ascii", "dither"],
+          },
           { id: "motion", label: "Motion", keywords: ["animation", "reduced motion"] },
         ],
       },
@@ -171,7 +177,18 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         label: "Shortcuts",
         description: "Keyboard shortcuts available across Scuttle.",
         icon: KeyboardIcon,
-        keywords: ["keyboard", "hotkey", "search", "stop", "escape", "keybinding", "dictation"],
+        keywords: [
+          "keyboard",
+          "hotkey",
+          "keybinding",
+          "shortcuts",
+          "stop",
+          "escape",
+          "dictation",
+          "reasoning effort",
+          ...composerShortcutSearchTerms(),
+          ...shortcutSearchTerms(),
+        ],
       },
       {
         id: "voice",

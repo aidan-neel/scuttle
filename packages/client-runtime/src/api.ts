@@ -40,6 +40,7 @@ import {
   type RateModelRunInput,
   type RenameThreadInput,
   type RespondApprovalInput,
+  RewindPreflight,
   type RewindThreadInput,
   RewindThreadResult,
   ScopedModelTierConfigs,
@@ -115,6 +116,7 @@ const decodeModelTiers = lazyDecode(ScopedModelTierConfigs);
 const decodeUsageReport = lazyDecode(UsageReport);
 const decodeSendTurnResponse = lazyDecode(Schema.Union([SendTurnResult, ThreadTurn]));
 const decodeRewindResult = lazyDecode(RewindThreadResult);
+const decodeRewindPreflight = lazyDecode(RewindPreflight);
 const decodeQueuedTurn = lazyDecode(QueuedTurn);
 const decodeQueuedTurns = lazyDecode(Schema.Array(QueuedTurn));
 const decodeSendTurnResult = lazyDecode(SendTurnResult);
@@ -179,6 +181,10 @@ export interface ScuttleApiClient {
     threadId: string,
     input: RewindThreadInput,
   ) => Promise<RewindThreadResult>;
+  readonly getRewindPreflight: (
+    threadId: string,
+    checkpointOrdinal: number,
+  ) => Promise<RewindPreflight>;
   readonly listQueuedTurns: (threadId: string) => Promise<ReadonlyArray<QueuedTurn>>;
   readonly editQueuedTurn: (
     threadId: string,
@@ -204,7 +210,10 @@ export interface ScuttleApiClient {
     input?: CompactThreadInput,
   ) => Promise<CompactThreadResult>;
   readonly updateThread: (threadId: string, input: UpdateThreadInput) => Promise<Thread>;
-  readonly deleteThread: (threadId: string) => Promise<void>;
+  readonly deleteThread: (
+    threadId: string,
+    options?: { readonly discardWorktreeChanges: boolean },
+  ) => Promise<void>;
   readonly respondApproval: (
     threadId: string,
     approvalId: string,
@@ -355,6 +364,12 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       ),
     rewindThread: (threadId, input) =>
       json(threadPath(threadId, "/rewind"), postJson(input), decodeRewindResult),
+    getRewindPreflight: (threadId, checkpointOrdinal) =>
+      json(
+        threadPath(threadId, `/rewind-preflight?checkpointOrdinal=${checkpointOrdinal}`),
+        undefined,
+        decodeRewindPreflight,
+      ),
     listQueuedTurns: (threadId) =>
       json(threadPath(threadId, "/queue"), undefined, decodeQueuedTurns),
     editQueuedTurn: (threadId, queuedId, input) =>
@@ -390,7 +405,11 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     compactThread: (threadId, input) =>
       json(threadPath(threadId, "/compact"), postJson(input ?? {}), decodeCompactThreadResult),
     updateThread: (threadId, input) => json(threadPath(threadId), patchJson(input), decodeThread),
-    deleteThread: (threadId) => empty(threadPath(threadId), { method: "DELETE" }),
+    deleteThread: (threadId, options) =>
+      empty(
+        threadPath(threadId, options?.discardWorktreeChanges ? "?discardWorktreeChanges=1" : ""),
+        { method: "DELETE" },
+      ),
     respondApproval: (threadId, approvalId, input) =>
       empty(threadPath(threadId, `/approvals/${encodeURIComponent(approvalId)}`), postJson(input)),
     listAgents: () => json("/api/agents", undefined, decodeAgents),

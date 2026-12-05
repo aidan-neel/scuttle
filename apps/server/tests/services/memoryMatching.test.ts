@@ -169,10 +169,10 @@ describe("memories matched to a user's message", () => {
     await save("Worker rule", "Every worker that settled needs a review of its results.");
     await crew.delegate("One");
     crew.finish("One");
-    await until(async () => (await crew.wakeups()).length === 1);
-    expect(crew.prompts.find((prompt) => prompt.includes("Scuttle woke you"))).not.toContain(
-      "scuttle_matched_memories",
-    );
+    const wakeup = () => crew.prompts.find((prompt) => prompt.includes("Scuttle woke you"));
+    await until(() => wakeup() !== undefined);
+    expect(wakeup()).toBeDefined();
+    expect(wakeup()).not.toContain("scuttle_matched_memories");
   });
 
   it("handle a message far longer than SQLite's LIKE limit", async () => {

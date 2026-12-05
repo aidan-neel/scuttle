@@ -79,6 +79,18 @@ const issueSheet: Scenario = {
     check("Opening the sheet moves focus into it", focused);
     const header = String(await page.eval(sheetText));
     check("The header shows the column position", header.includes("1 of 2 in In review"), header);
+    const sheetName = await page.eval(
+      `document.getElementById(document.querySelector(${js(SHEET)})?.getAttribute("aria-labelledby") ?? "")?.textContent`,
+    );
+    check(
+      "The sheet is named by the issue title alone",
+      sheetName === "First in review",
+      sheetName,
+    );
+    await page.focus(SHEET);
+    await page.press("a", ["Control"]);
+    const selected = String(await page.eval("window.getSelection()?.toString() ?? ''"));
+    check("Ctrl+A on the sheet does not select the page behind it", selected === "", selected);
     const failed = await waitTrue(
       page.waitFor(`(${sheetText}).includes("Activity did not load.")`, 6_000),
     );

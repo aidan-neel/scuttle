@@ -57,12 +57,13 @@ const expectFinalUsage = (
   status: "completed" | "interrupted",
   finalizedUsage: TurnUsage,
   costUsd: number,
+  turnTotals: TurnUsage = finalizedUsage,
 ) => {
   const turn = turnRow(db);
   expect(turn?.status).toBe(status);
   expect(turn?.cost_usd).toBe(costUsd);
   expect(parseTurnUsage(turn?.usage)).toEqual(finalizedUsage);
-  expect(parseTurnUsage(turn?.totals)).toEqual(finalizedUsage);
+  expect(parseTurnUsage(turn?.totals)).toEqual(turnTotals);
   const performance = db
     .query(
       `SELECT cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
@@ -157,13 +158,24 @@ describe("startup recovery", () => {
 
 describe("settling a streamed Claude reply", () => {
   it.each([
-    { status: "interrupted", usage: estimatedUsage, costUsd: ESTIMATED_USD },
-    { status: "completed", usage: { inputTokens: 1_000, outputTokens: 2 }, costUsd: 0.00505 },
+    {
+      status: "interrupted",
+      usage: estimatedUsage,
+      totals: estimatedUsage,
+      costUsd: ESTIMATED_USD,
+    },
+    {
+      status: "completed",
+      usage: { inputTokens: 1_000, outputTokens: 2, startContextTokens: 3_800 },
+      totals: { inputTokens: 1_000, outputTokens: 2 },
+      costUsd: 0.00505,
+    },
   ] satisfies ReadonlyArray<{
     status: "interrupted" | "completed";
     usage: TurnUsage;
+    totals: TurnUsage;
     costUsd: number;
-  }>)("records the expected output usage when $status", async ({ status, usage, costUsd }) => {
+  }>)("records the expected usage when $status", async ({ status, usage, totals, costUsd }) => {
     const dir = mkdtempSync(join(tmpdir(), "scuttle-interrupted-cost-"));
     using db = makeDb("s1", dir);
     try {
@@ -208,7 +220,7 @@ describe("settling a streamed Claude reply", () => {
         },
       });
 
-      expectFinalUsage(db, status, usage, costUsd);
+      expectFinalUsage(db, status, usage, costUsd, totals);
       expect(readThreadById(db, threadId)?.lastUsage).toEqual(
         status === "interrupted" ? streamedUsage : usage,
       );

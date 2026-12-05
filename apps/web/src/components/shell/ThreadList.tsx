@@ -4,7 +4,8 @@ import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
@@ -12,6 +13,7 @@ import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
@@ -94,6 +96,8 @@ export function ThreadList({
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [renaming, setRenaming] = useState<RenameThreadTarget | null>(null);
+  const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
+  const [workersOpen, setWorkersOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -113,6 +117,8 @@ export function ThreadList({
     filterProjectId,
   );
   const open = sortThreads(visible, sort);
+  const workerCounts = countWorkersByParent(links, threadDelegations);
+  const workersThread = threads.find((thread) => thread.id === workersThreadId);
 
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
@@ -153,6 +159,10 @@ export function ThreadList({
     },
     remove: setDeleting,
     rename: (thread) => setRenaming({ id: thread.id, title: thread.title }),
+    openWorkers: (thread) => {
+      setWorkersThreadId(thread.id);
+      setWorkersOpen(true);
+    },
   };
 
   const menu: ReadonlyArray<SectionMenuEntry> = [
@@ -183,10 +193,9 @@ export function ThreadList({
     },
   ];
 
-  const confirmDelete = async () => {
-    if (deleting === null) return;
-    await deleteThread(deleting.id);
-    if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
+  const confirmDelete = async (thread: Thread, options: DeleteThreadOptions) => {
+    await deleteThread(thread.id, options);
+    if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
   };
 
   return (
@@ -219,6 +228,7 @@ export function ThreadList({
                         thread={thread}
                         selected={selected}
                         unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
+                        workerCount={workerCounts.get(thread.id) ?? 0}
                         actions={rowActions}
                         onPrefetch={prefetchThreadById}
                       />
@@ -233,18 +243,27 @@ export function ThreadList({
               </ul>
             </ContextMenu.Trigger>
             {menuThread !== null && (
-              <ThreadContextMenuContent thread={menuThread} actions={rowActions} />
+              <ThreadContextMenuContent
+                thread={menuThread}
+                actions={rowActions}
+                workerCount={workerCounts.get(menuThread.id) ?? 0}
+              />
             )}
           </ContextMenu.Root>
         )}
       </Skeleton>
-      <ConfirmDialog
+      {workersThread !== undefined && (
+        <ThreadWorkersModal
+          thread={workersThread}
+          open={workersOpen}
+          onOpenChange={setWorkersOpen}
+        />
+      )}
+      <DeleteThreadDialog
+        thread={deleting}
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
-        title="Delete thread?"
-        description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
-        confirmLabel="Delete thread"
-        onConfirm={confirmDelete}
+        onDelete={confirmDelete}
       />
       <RenameThreadDialog
         thread={renaming}

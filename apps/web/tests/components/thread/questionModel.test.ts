@@ -4,11 +4,7 @@ import { ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalCard } from "../../../src/components/thread/ApprovalCard.tsx";
-import { QuestionPromptPanel } from "../../../src/components/thread/QuestionPromptPanel.tsx";
-import {
-  questionKeyAction,
-  type QuestionKeyInput,
-} from "../../../src/components/thread/QuestionWizard.tsx";
+import { QuestionTakeover } from "../../../src/components/thread/QuestionTakeover.tsx";
 import {
   buildRespondInput,
   buildSubmissionAnswers,
@@ -26,6 +22,10 @@ import {
   updateDraft,
 } from "../../../src/components/thread/questionModel.ts";
 import { ResolvedQuestionCard } from "../../../src/components/thread/ResolvedQuestionCard.tsx";
+import {
+  questionKeyAction,
+  type QuestionKeyInput,
+} from "../../../src/components/thread/useQuestionFlow.ts";
 
 const AT = "2026-11-27T00:00:00.000Z";
 const THREAD_ID = ThreadId.make("thread-1");
@@ -325,50 +325,60 @@ describe("questionKeyAction", () => {
 });
 
 describe("rendering", () => {
-  test("the docked panel shows the first question with numbered options and step progress", () => {
+  test("the takeover shows the first question with numbered options and step progress", () => {
     const html = renderToStaticMarkup(
-      createElement(QuestionPromptPanel, {
+      createElement(QuestionTakeover, {
         approval: structured(),
         returnFocusId: "composer",
         onRespond: noopRespond,
       }),
     );
+    expect(html).toContain('aria-label="Question from the agent"');
     expect(html).toContain("Which auth provider?");
     expect(html).toContain('role="radiogroup"');
     expect(html).toContain("Sign in with GitHub");
-    expect(html).toContain("1 / 3");
-    expect(html).toContain("Send answers");
-    expect(html).toContain("Type a custom answer");
+    expect(html).toContain("Question 1 of 3");
+    expect(html).toContain("Next");
+    expect(html).not.toContain("Send answers");
+    expect(html).toContain("Or type your own answer");
     expect(html).not.toContain("Which features ship first?");
   });
 
-  test("the docked panel renders nothing without a pending question", () => {
-    const html = renderToStaticMarkup(
-      createElement(QuestionPromptPanel, {
-        approval: null,
-        returnFocusId: "composer",
-        onRespond: noopRespond,
-      }),
-    );
-    expect(html).toBe("");
-  });
-
-  test("the resolved card lists each question with its answers", () => {
+  test("the receipt lists each question's header beside its answers", () => {
     const html = renderToStaticMarkup(
       createElement(ResolvedQuestionCard, {
-        approval: structured({ status: "resolved", answers: { auth: "magic", features: [] } }),
+        approval: structured({
+          status: "resolved",
+          answers: { auth: "magic", features: ["search", "only on mobile"] },
+        }),
       }),
     );
-    expect(html).toContain("Answered");
-    expect(html).toContain("3 questions");
-    expect(html).toContain("Magic link");
+    expect(html).toContain('aria-label="Answered question"');
+    expect(html).toContain('data-question-receipt="answered"');
+    expect(html).toMatch(/<dt[^>]*>Auth<\/dt><dd[^>]*><span[^>]*>Magic link<\/span>/);
+    expect(html).toMatch(/Search, <\/span><span class="[^"]*italic[^"]*">only on mobile/);
+    expect(html).toMatch(/<dt[^>]*>Which database\?<\/dt>/);
     expect(html).toContain("No answer recorded");
+  });
+
+  test("a skipped question keeps its own receipt", () => {
+    const html = renderToStaticMarkup(
+      createElement(ResolvedQuestionCard, {
+        approval: structured({ status: "resolved", dismissed: true }),
+      }),
+    );
+    expect(html).toContain('aria-label="Skipped question"');
+    expect(html.match(/Skipped/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
   test("the timeline hides pending questions and shows resolved ones", () => {
     const render = (value: PendingApproval) =>
       renderToStaticMarkup(
-        createElement(ApprovalCard, { approval: value, onRespond: noopRespond }),
+        createElement(ApprovalCard, {
+          approval: value,
+          returnFocusId: "composer",
+          onRespond: noopRespond,
+        }),
       );
     expect(render(approval())).toBe("");
     expect(render(approval({ status: "resolved", dismissed: true }))).toContain("Skipped");

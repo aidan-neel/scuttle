@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  BACKDROP_SCENE_IDS,
   BACKDROP_SCENES,
-  getBackdropScene,
+  BACKDROP_VARIANT_IDS,
+  BACKDROP_VARIANTS,
+  backdropSceneOf,
+  getBackdropVariant,
 } from "../../../src/components/backdrop/catalog.ts";
 import { pickBackdrop } from "../../../src/components/backdrop/GlyphBackdrop.tsx";
 import { EMPTY_BAG } from "../../../src/components/backdrop/shuffle.ts";
@@ -17,7 +19,6 @@ describe("backdrop catalog", () => {
 
     expect(BACKDROP_SCENES.length).toBeGreaterThanOrEqual(5);
     expect(new Set(ids).size).toBe(ids.length);
-    expect([...BACKDROP_SCENE_IDS]).toEqual(ids);
   });
 
   test("gives every scene a supported charset and a positive speed and still moment", () => {
@@ -51,9 +52,43 @@ describe("backdrop catalog", () => {
       expect(scene.field).not.toContain("void main");
     }
   });
+});
 
-  test("falls back to the first scene for an unknown id", () => {
-    expect(getBackdropScene("retired-scene")).toBe(BACKDROP_SCENES[0]);
+describe("backdrop variants", () => {
+  test("offers every scene once as ASCII glyphs and once as an ordered dither", () => {
+    const ascii = BACKDROP_VARIANTS.filter((variant) => variant.mode.kind === "glyph");
+    const dither = BACKDROP_VARIANTS.filter((variant) => variant.mode.kind === "dither");
+
+    expect(ascii.map((variant) => variant.scene)).toEqual([...BACKDROP_SCENES]);
+    expect(dither.map((variant) => variant.scene)).toEqual([...BACKDROP_SCENES]);
+    expect(new Set(BACKDROP_VARIANT_IDS).size).toBe(BACKDROP_SCENES.length * 2);
+    expect([...BACKDROP_VARIANT_IDS]).toEqual(BACKDROP_VARIANTS.map((variant) => variant.id));
+  });
+
+  test("keeps the scene id for ASCII variants so stored bags stay valid", () => {
+    for (const scene of BACKDROP_SCENES) {
+      expect(getBackdropVariant(scene.id).mode).toEqual({ charset: scene.charset, kind: "glyph" });
+    }
+  });
+
+  test("dithers with a Bayer matrix on small square cells", () => {
+    for (const variant of BACKDROP_VARIANTS) {
+      if (variant.mode.kind !== "dither") {
+        continue;
+      }
+      expect(variant.mode.matrix).toStartWith("bayer");
+      expect(variant.cellHeight).toBeLessThan(8);
+    }
+  });
+
+  test("maps every variant back to its scene", () => {
+    for (const variant of BACKDROP_VARIANTS) {
+      expect(backdropSceneOf(variant.id)).toBe(variant.scene.id);
+    }
+  });
+
+  test("falls back to the first variant for an unknown id", () => {
+    expect(getBackdropVariant("retired-scene")).toBe(BACKDROP_VARIANTS[0]);
   });
 });
 
@@ -63,10 +98,32 @@ describe("pickBackdrop", () => {
     const first = pickBackdrop(EMPTY_BAG, random);
     const second = pickBackdrop(EMPTY_BAG, random);
 
-    expect(second.scene.id).toBe(first.scene.id);
+    expect(second.variant.id).toBe(first.variant.id);
     expect(second.seed).toBe(first.seed);
-    expect(first.bag.last).toBe(first.scene.id);
-    expect(first.bag.queue).toHaveLength(BACKDROP_SCENES.length - 1);
+    expect(first.bag.last).toBe(first.variant.id);
+    expect(first.bag.queue).toHaveLength(BACKDROP_VARIANTS.length - 1);
+  });
+
+  test("draws both ASCII and dithered variants and never the same scene twice in a row", () => {
+    let state = 11;
+    const random = () => {
+      state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+      return state / 4_294_967_296;
+    };
+    let bag = EMPTY_BAG;
+    const picks = Array.from({ length: BACKDROP_VARIANTS.length * 4 }, () => {
+      const pick = pickBackdrop(bag, random);
+      bag = pick.bag;
+      return pick.variant;
+    });
+
+    expect(new Set(picks.map((variant) => variant.mode.kind))).toEqual(
+      new Set(["glyph", "dither"]),
+    );
+    expect(new Set(picks.map((variant) => variant.id)).size).toBe(BACKDROP_VARIANTS.length);
+    for (let index = 1; index < picks.length; index += 1) {
+      expect(picks[index]?.scene.id).not.toBe(picks[index - 1]?.scene.id);
+    }
   });
 
   test("keeps the seed a whole number inside the shader's range", () => {

@@ -8,7 +8,7 @@ import {
   WAITING_LINE,
 } from "./scenariosCrew.ts";
 
-const CREW_APPROVALS = 'section[aria-label="Subagents waiting on you"]';
+const CREW_APPROVALS = "[data-crew-dock] [data-crew-ask]";
 
 const delegationStatus = async (
   ctx: Parameters<Scenario["run"]>[0],
@@ -44,7 +44,7 @@ const crewApprovals: Scenario = {
     await Bun.sleep(300);
     const panel = asRecord(
       await page.eval(`(() => {
-        const el = document.querySelector(${js(CREW_APPROVALS)});
+        const el = document.querySelector(${js(CREW_APPROVALS)}).closest("[data-crew-member]");
         return {
           text: el.innerText,
           buttons: [...el.querySelectorAll("button")].map((b) => b.textContent.trim()),
@@ -76,6 +76,15 @@ const crewApprovals: Scenario = {
       .then(() => true)
       .catch(() => false);
     check("Answering removes the request from the bot's thread", gone);
+    await Bun.sleep(300);
+    const focused = String(
+      await page.eval(`document.activeElement?.id || document.activeElement?.tagName`),
+    );
+    check(
+      "Answering the last request hands focus back to the composer",
+      focused.startsWith("composer-"),
+      focused,
+    );
     await waitForIdle(h, seed.childThreadId);
     const status = await delegationStatus(ctx, seed.delegationId);
     check("The worker continues and completes", status === "completed", status);
@@ -89,12 +98,22 @@ const crewApprovals: Scenario = {
       .catch(() => false);
     check("The waiting line offers Stop all while a worker runs", offered);
     if (!offered) return;
-    await page.click(stopAll);
+    await page.eval(`document.querySelector(${js(stopAll)}).focus()`);
+    await page.press("Enter");
     const stopped = await page
       .waitForGone(WAITING_LINE, 15_000)
       .then(() => true)
       .catch(() => false);
     check("Stop all clears the waiting line", stopped);
+    await Bun.sleep(300);
+    const afterStop = String(
+      await page.eval(`document.activeElement?.id || document.activeElement?.tagName`),
+    );
+    check(
+      "Stopping all from the keyboard hands focus back to the composer",
+      afterStop.startsWith("composer-"),
+      afterStop,
+    );
     const slowStatus = await delegationStatus(ctx, slow.delegationId);
     check("Stop all cancels the running worker", slowStatus === "canceled", slowStatus);
   },

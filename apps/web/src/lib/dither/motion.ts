@@ -32,6 +32,23 @@ export const useDocumentVisible = (): boolean =>
     () => true,
   );
 
+const subscribeToWindowFocus = (onChange: () => void) => {
+  window.addEventListener("focus", onChange);
+  window.addEventListener("blur", onChange);
+  return () => {
+    window.removeEventListener("focus", onChange);
+    window.removeEventListener("blur", onChange);
+  };
+};
+
+/** Whether the window has focus. `true` on the server. */
+const useWindowFocused = (): boolean =>
+  useSyncExternalStore(
+    subscribeToWindowFocus,
+    () => document.hasFocus(),
+    () => true,
+  );
+
 /**
  * Whether the element is on screen, or within `rootMargin` of it.
  * `false` until the first observation.
@@ -59,7 +76,8 @@ export const useInView = (
 };
 
 /**
- * `running`: drawing every frame. `paused`: offscreen or the tab is hidden.
+ * `running`: drawing every frame. `paused`: offscreen, the tab is hidden, or
+ * the window lost focus.
  * `static`: motion is off (reduced motion or `enabled: false`), so the
  * callback ran once for a still frame.
  */
@@ -91,8 +109,9 @@ const MAX_DELTA = 0.1;
 
 /**
  * A requestAnimationFrame loop that runs only when it can be seen. It
- * pauses offscreen and in hidden tabs, and under reduced motion (or
- * `enabled: false`) it calls `callback` once with `stillTime` instead.
+ * pauses offscreen, in hidden tabs and in unfocused windows. Under reduced
+ * motion (or `enabled: false`) it calls `callback` once with `stillTime`
+ * instead.
  * Returns the loop state, which changes rarely, never per frame.
  */
 export const useFrameLoop = (
@@ -106,11 +125,12 @@ export const useFrameLoop = (
 
   const reducedMotion = usePrefersReducedMotion();
   const visible = useDocumentVisible();
+  const focused = useWindowFocused();
   const inView = useInView(target ?? NO_TARGET);
   const onScreen = target ? inView : true;
 
   const isStatic = reducedMotion || !enabled;
-  const isRunning = !isStatic && visible && onScreen;
+  const isRunning = !isStatic && visible && focused && onScreen;
   const timeRef = useRef(0);
 
   useEffect(() => {

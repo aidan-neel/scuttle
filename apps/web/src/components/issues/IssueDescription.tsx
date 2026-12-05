@@ -1,6 +1,7 @@
 import type { AgentIssue } from "@scuttle/contracts";
 import { type SyntheticEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { classifyComposerPaste } from "@/components/home/ComposerLexicalPlugins.tsx";
 import { MarkdownView } from "@/components/thread/MarkdownView.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -22,9 +23,15 @@ interface IssueDescriptionProps {
   readonly issue: AgentIssue;
   readonly ownerName: string;
   readonly onSave: (description: string) => Promise<boolean>;
+  readonly onPasteImages: (files: ReadonlyArray<File>) => void;
 }
 
-export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionProps) {
+export function IssueDescription({
+  issue,
+  ownerName,
+  onSave,
+  onPasteImages,
+}: IssueDescriptionProps) {
   const [draft, setDraftState] = useState<TextDraft | undefined>(() =>
     descriptionDrafts.get(issue.id),
   );
@@ -150,6 +157,12 @@ export function IssueDescription({ issue, ownerName, onSave }: IssueDescriptionP
         }}
         value={draft.text}
         onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+        onPaste={(e) => {
+          const paste = classifyComposerPaste(e.nativeEvent);
+          if (paste?.kind !== "files") return;
+          e.preventDefault();
+          onPasteImages(paste.files);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();

@@ -263,6 +263,21 @@ export const deleteUnreferencedAttachments = async (
   return new Set(files.map((file) => file.id));
 };
 
+/** Deletes the images nothing references any more, after the rows that showed them are gone. */
+export const pruneAttachments = Effect.fn("AttachmentService.pruneAttachments")(function* (
+  db: Database,
+  ids: ReadonlyArray<string>,
+) {
+  yield* Effect.tryPromise({
+    try: () => deleteUnreferencedAttachments(db, ids),
+    catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
+  }).pipe(
+    Effect.catch((detail) =>
+      Effect.logWarning(`Unused images ${ids.join(", ")} were not fully deleted: ${detail}`),
+    ),
+  );
+});
+
 export const tryReadStoredAttachment = (
   db: Database,
   rawId: string,

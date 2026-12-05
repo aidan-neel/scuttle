@@ -1,0 +1,115 @@
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { CLEAR_HISTORY_COMMAND } from "lexical";
+import { useEffect } from "react";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { $createComposerEmbedNode } from "./ComposerEmbedNode.tsx";
+import {
+  $rangeSelection,
+  $readSnapshot,
+  $setComposerPlainText,
+  COMPOSER_HISTORY_TAG,
+  DRAFT_RESTORE_TAG,
+  keepFocusTags,
+} from "./ComposerLexicalPlugins.tsx";
+import {
+  orderDraftChips,
+  sameDraftChips,
+  sameDraftOffsets,
+  toDraftEmbed,
+} from "./composerDraftEmbeds.ts";
+import {
+  createDraftAutosave,
+  type DraftEmbed,
+  type DraftImage,
+  EMPTY_DRAFT,
+  readComposerDraft,
+  sameDraft,
+  type SavedDraft,
+} from "./composerDrafts.ts";
+import { type ComposerEmbed, restoreComposerEmbed, storedImageEmbed } from "./composerEmbeds.ts";
+
+export function $readSavedDraft(): SavedDraft {
+  let text = "";
+  const images: DraftImage[] = [];
+  const embeds: DraftEmbed[] = [];
+  for (const segment of $readSnapshot().segments) {
+    if (segment.kind === "text") {
+      text += segment.text;
+      continue;
+    }
+    const { embed } = segment;
+    if (embed.kind !== "image") {
+      embeds.push(toDraftEmbed(embed, text.length, images.length));
+      continue;
+    }
+    if (embed.attachment.id === undefined) continue;
+    const mimeType = embed.mimeType === undefined ? {} : { mimeType: embed.mimeType };
+    images.push({
+      id: embed.attachment.id,
+      name: embed.name,
+      ...mimeType,
+      sizeBytes: embed.sizeBytes,
+      at: text.length,
+    });
+  }
+
+  return { text, images, embeds };
+}
+
+export function $setSavedDraft({ text, images, embeds }: SavedDraft): void {
+  $setComposerPlainText("");
+  let from = 0;
+  for (const chip of orderDraftChips(images, embeds)) {
+    const at = Math.min(Math.max(chip.at, from), text.length);
+    if (at > from) $rangeSelection().insertRawText(text.slice(from, at));
+    const embed: ComposerEmbed =
+      chip.kind === "image"
+        ? storedImageEmbed(chip.image, null)
+        : restoreComposerEmbed(chip.embed.embed);
+    $rangeSelection().insertNodes([$createComposerEmbedNode(embed)]);
+    from = at;
+  }
+
+  if (from < text.length) $rangeSelection().insertRawText(text.slice(from));
+}
+
+const desktopQuitSignal = () => {
+  const bridge = getDesktopBridge();
+  const onBeforeQuit = bridge?.onBeforeQuit;
+
+  return onBeforeQuit === undefined ? undefined : (listener: () => void) => onBeforeQuit(listener);
+};
+
+export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string }) {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    const saved = readComposerDraft(draftKey);
+    const hasContent = editor.getEditorState().read(() => $readSnapshot().segments.length > 0);
+    if (saved !== null || hasContent) {
+      editor.update(() => $setSavedDraft(saved ?? EMPTY_DRAFT), {
+        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
+      });
+      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+    }
+    let last = saved ?? EMPTY_DRAFT;
+    const autosave = createDraftAutosave({ key: draftKey, onQuit: desktopQuitSignal() });
+    const unregister = editor.registerUpdateListener(({ editorState, tags }) => {
+      if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
+      const draft = editorState.read($readSavedDraft, { editor });
+      if (sameDraft(draft, last)) return;
+      const chipsChanged =
+        !sameDraftChips(draft, last) ||
+        (draft.text === last.text && !sameDraftOffsets(draft, last));
+      last = draft;
+      if (chipsChanged) autosave.saveNow(draft);
+      else autosave.queue(draft);
+    });
+    return () => {
+      unregister();
+      autosave.dispose();
+    };
+  }, [editor, draftKey]);
+
+  return null;
+}

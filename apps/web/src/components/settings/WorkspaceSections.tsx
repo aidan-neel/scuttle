@@ -11,7 +11,10 @@ import {
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
 } from "@/lib/turnNotifications.ts";
-import { formatShortcut, shortcutKeys } from "@/lib/shortcutLabels.ts";
+import { getDesktopBridge } from "@/lib/desktopBridge.ts";
+import { composerShortcutRows } from "@/lib/composerShortcutList.ts";
+import { appMenuShortcutRows, globalShortcutRows } from "@/lib/globalShortcutList.ts";
+import { formatShortcut } from "@/lib/shortcutLabels.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -251,7 +254,8 @@ export function AppearanceSection() {
       <FontSettingsGroup />
       <SettingsGroup title="Background" anchor={settingsGroupAnchor("appearance", "background")}>
         <SwitchRow
-          title="Horizon dither"
+          title="Animated backdrop"
+          description="Show animated glyph art behind the home screen. When off, dithered accents hold still."
           checked={ditherBackground}
           onCheckedChange={(checked) => writePreference("ditherBackground", checked)}
         />
@@ -300,38 +304,16 @@ function ShortcutGroup({
 
 export function ShortcutsSection() {
   const { enterBehavior, activeTurnDispatch } = usePreferences();
-  const send = shortcutKeys(IS_MAC, enterBehavior === "enter" ? [] : ["mod"], "Enter");
-  const newline = shortcutKeys(IS_MAC, enterBehavior === "enter" ? ["shift"] : [], "Enter");
+  const environment = { isMac: IS_MAC, isDesktop: getDesktopBridge() !== null };
+  const menuRows = appMenuShortcutRows(environment);
+
   return (
     <>
-      <ShortcutGroup
-        title="Anywhere"
-        shortcuts={[
-          { action: "Focus composer", keys: ["/"] },
-          { action: "Search threads and projects", keys: shortcutKeys(IS_MAC, ["mod"], "K") },
-          { action: "Toggle sidebar", keys: shortcutKeys(IS_MAC, ["mod"], "B") },
-          { action: "New thread", keys: shortcutKeys(IS_MAC, ["mod", "shift"], "N") },
-          { action: "Open or close settings", keys: shortcutKeys(IS_MAC, ["mod"], ",") },
-          { action: "Next open tab", keys: shortcutKeys(IS_MAC, ["ctrl"], "Tab") },
-          { action: "Previous open tab", keys: shortcutKeys(IS_MAC, ["ctrl", "shift"], "Tab") },
-          { action: "Cycle tabs", keys: shortcutKeys(IS_MAC, ["alt"], "[", "]") },
-          { action: "Close active tab", keys: shortcutKeys(IS_MAC, ["alt"], "W") },
-        ]}
-      />
+      <ShortcutGroup title="Anywhere" shortcuts={globalShortcutRows(environment)} />
+      {menuRows.length > 0 && <ShortcutGroup title="Window" shortcuts={menuRows} />}
       <ShortcutGroup
         title="Composer"
-        shortcuts={[
-          { action: "Send message", keys: send },
-          { action: "New line", keys: newline },
-          {
-            action:
-              activeTurnDispatch === "steer"
-                ? "Queue message while running"
-                : "Steer turn while running",
-            keys: shortcutKeys(IS_MAC, ["alt"], "Enter"),
-          },
-          { action: "Stop the running agent", keys: ["Esc"] },
-        ]}
+        shortcuts={composerShortcutRows({ isMac: IS_MAC, enterBehavior, activeTurnDispatch })}
       />
       <DictationShortcutGroup />
       <ShortcutGroup

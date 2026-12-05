@@ -1,4 +1,4 @@
-type GlobalShortcutAction =
+export type GlobalShortcutAction =
   | { readonly kind: "toggle-search" }
   | { readonly kind: "toggle-sidebar" }
   | { readonly kind: "new-thread" }
@@ -33,6 +33,72 @@ export const isEditableElement = (target: EventTarget | null): boolean => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
   return target.closest('[contenteditable="true"], [role="textbox"]') !== null;
 };
+
+const TEXT_ENTRY_INPUT_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "password",
+  "search",
+  "tel",
+  "text",
+  "time",
+  "url",
+  "week",
+]);
+
+const isTextField = (
+  target: EventTarget | null,
+): target is HTMLInputElement | HTMLTextAreaElement =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && TEXT_ENTRY_INPUT_TYPES.has(target.type));
+
+const acceptsTextEntry = (target: EventTarget | null): boolean => {
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return isTextField(target) && !target.readOnly;
+};
+
+// Read-only fields still select their own text, so ⌘A stays native in them.
+export const selectsOwnText = (target: EventTarget | null): boolean =>
+  (target instanceof HTMLElement && target.isContentEditable) || isTextField(target);
+
+export const isSelectAllChord = (
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): boolean =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "a";
+
+const SELECT_ALL_REGION = "[data-dialog-select-all]";
+
+// The browser's own select-all spans the whole page behind a dialog or sheet. It stays native in
+// text fields; elsewhere it selects the surface's marked text region, or nothing.
+export const containSelectAll = (
+  event: Parameters<typeof isSelectAllChord>[0] & {
+    readonly target: EventTarget | null;
+    readonly currentTarget: Element;
+    readonly preventDefault: () => void;
+  },
+) => {
+  if (!isSelectAllChord(event) || selectsOwnText(event.target)) return;
+  event.preventDefault();
+  const region = event.currentTarget.querySelector(SELECT_ALL_REGION);
+  if (region !== null) window.getSelection()?.selectAllChildren(region);
+};
+
+// WKWebView maps a bare Backspace to history Back (Shift+Backspace to Forward) when the
+// focused element does not take text, which drops the user out of their thread.
+export const isHistoryBackspace = (
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "target">,
+): boolean =>
+  event.key === "Backspace" &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey &&
+  !acceptsTextEntry(event.target);
 
 const digitIndexFromKey = (key: string, code?: string): number | null => {
   if (key >= "1" && key <= "9") return Number(key) - 1;

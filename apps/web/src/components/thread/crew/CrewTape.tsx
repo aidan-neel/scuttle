@@ -1,0 +1,138 @@
+import type { ThreadLive } from "@scuttle/contracts";
+import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { useState } from "react";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
+import { cn } from "@/lib/utils.ts";
+
+export type TapeFilter = "all" | "needs-me" | "workers";
+
+export interface TapeActor {
+  readonly name: string;
+  readonly avatar: BotAvatar;
+  readonly seed: string;
+  readonly isLead: boolean;
+}
+
+const FILTERS: ReadonlyArray<{ readonly id: TapeFilter; readonly label: string }> = [
+  { id: "all", label: "All" },
+  { id: "needs-me", label: "Needs me" },
+  { id: "workers", label: "Workers" },
+];
+
+export const filterTape = (
+  tape: ReadonlyArray<LiveTapeEntry>,
+  actors: ReadonlyMap<string, TapeActor>,
+  byThread: ReadonlyMap<string, ThreadLive>,
+  filter: TapeFilter,
+): ReadonlyArray<LiveTapeEntry> =>
+  tape.filter((entry) => {
+    const actor = actors.get(entry.threadId);
+    if (actor === undefined) return false;
+    if (filter === "needs-me") return isOpenAsk(entry, byThread);
+    if (filter === "workers") return !actor.isLead;
+    return true;
+  });
+
+const CLOCK = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+export function CrewTape({
+  tape,
+  byThread,
+  actors,
+}: {
+  readonly tape: ReadonlyArray<LiveTapeEntry>;
+  readonly byThread: ReadonlyMap<string, ThreadLive>;
+  readonly actors: ReadonlyMap<string, TapeActor>;
+}) {
+  const [filter, setFilter] = useState<TapeFilter>("all");
+  const counts = new Map(
+    FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
+  );
+  const entries = filterTape(tape, actors, byThread, filter).toReversed();
+
+  return (
+    <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+        <h3 id="crew-tape-heading" className="text-label font-semibold text-fg">
+          Activity
+        </h3>
+      </div>
+      <div
+        role="group"
+        aria-label="Filter activity"
+        className="mx-3 mb-2 grid grid-cols-3 gap-0.5 rounded-control bg-fg/5 p-0.5"
+      >
+        {FILTERS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            tabIndex={0}
+            aria-pressed={filter === id}
+            onClick={() => setFilter(id)}
+            className={cn(
+              "flex h-7 cursor-pointer items-center justify-center gap-1 rounded-chip text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus motion-reduce:transition-none",
+              filter === id
+                ? "bg-raised font-medium text-fg shadow-raised"
+                : "text-fg-secondary hover:text-fg",
+            )}
+          >
+            {label}
+            <span
+              className={cn(
+                "tabular-nums",
+                id === "needs-me" && (counts.get(id) ?? 0) > 0 ? "text-input" : "text-fg-muted",
+              )}
+            >
+              {counts.get(id)}
+            </span>
+          </button>
+        ))}
+      </div>
+      {entries.length === 0 ? (
+        <p className="px-4 py-3 text-label text-fg-muted">
+          {filter === "needs-me"
+            ? "Nothing is waiting on you."
+            : "Activity shows here as it happens."}
+        </p>
+      ) : (
+        <ol
+          aria-label="Activity"
+          className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+        >
+          {entries.map((entry) => {
+            const actor = actors.get(entry.threadId);
+            if (actor === undefined) return null;
+            return (
+              <li
+                key={entry.id}
+                className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
+              >
+                <time
+                  dateTime={new Date(entry.at).toISOString()}
+                  className="shrink-0 font-mono text-[0.75rem] text-fg-muted tabular-nums"
+                >
+                  {CLOCK.format(entry.at)}
+                </time>
+                <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
+                <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
+                  <span className="font-medium text-fg">{actor.name}</span>{" "}
+                  <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
+                    {lowerFirst(entry.phrase)}
+                  </span>
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

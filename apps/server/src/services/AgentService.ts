@@ -1,4 +1,5 @@
 import { omitUndefined } from "@scuttle/shared/object";
+import { formatAgentName } from "@scuttle/shared/agentName";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import type {
   Agent,
@@ -17,7 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
-import { deleteUnreferencedAttachments } from "./AttachmentService.ts";
+import { pruneAttachments } from "./AttachmentService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitForgeService from "./GitForgeService.ts";
 import * as GitService from "./GitService.ts";
@@ -36,7 +37,6 @@ import { makeAgentScratchpadOps } from "./agent/agentScratchpadOps.ts";
 import {
   buildSetupStartPrompt,
   defaultInstructionsMd,
-  formatAgentName,
   pickDefaultModelSelection,
 } from "./agent/agentPrompts.ts";
 import { supportedRuntime } from "./agent/agentRuntime.ts";
@@ -192,7 +192,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
         if (project._tag !== "Some") continue;
         yield* createAgentForProject({
           project: project.value,
-          name: formatAgentName(project.value.name),
+          name: formatAgentName(project.value.name, "Agent"),
         }).pipe(Effect.ignore);
       }
     });
@@ -391,7 +391,7 @@ export const makeAgentService = (options: AgentServiceOptions = DEFAULT_OPTIONS)
           );
       }
       eventBus.publishSync({ kind: "agent.deleted", agentId: existing.id });
-      yield* Effect.promise(() => deleteUnreferencedAttachments(db, imageIds));
+      yield* pruneAttachments(db, imageIds);
     });
 
     const startSetup = Effect.fn("AgentService.startSetup")(function* (

@@ -12,6 +12,7 @@ import { ActivityId, ApprovalId, type ThreadId } from "@scuttle/shared/ids";
 import { paragraphSeparator } from "../providers/assistantTextJoin.ts";
 import type { HarnessEvent } from "../providers/types.ts";
 import type * as EventBus from "./EventBus.ts";
+import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { readThreadById, readTurnById } from "./threadStore.ts";
 import { carryContextWindow, recordTurnTotals } from "./turnCost.ts";
@@ -29,6 +30,7 @@ export const makeTurnRecorder = (input: {
   readonly db: Database;
   readonly eventBus: EventBus.EventBus["Service"];
   readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly recordLiveOutput?: LiveTracker["recordOutput"] | undefined;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly thread: Thread;
@@ -41,6 +43,7 @@ export const makeTurnRecorder = (input: {
     db,
     eventBus,
     liveTurnBuffer,
+    recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
     thread,
@@ -223,6 +226,12 @@ export const makeTurnRecorder = (input: {
     eventBus.publishSync({ kind: "turn.activity", activity: updated });
   };
 
+  const recordOutput = (event: HarnessEventOf<"activity.output">) => {
+    const item = activitiesByKey.get(event.key);
+    if (item?.status !== "running") return;
+    recordLiveOutput?.(thread.id, item.id, event.text, event.mode);
+  };
+
   const requestApproval = (event: HarnessEventOf<"approval.requested">) => {
     const approvalId = ApprovalId.make(crypto.randomUUID());
     const approval: PendingApproval = {
@@ -289,6 +298,8 @@ export const makeTurnRecorder = (input: {
         return startActivity(event);
       case "activity.updated":
         return updateActivity(event);
+      case "activity.output":
+        return recordOutput(event);
       case "approval.requested":
         return requestApproval(event);
       case "usage":

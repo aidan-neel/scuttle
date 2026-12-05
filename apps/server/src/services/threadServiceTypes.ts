@@ -5,12 +5,14 @@ import type {
   EditQueuedTurnInput,
   QueuedTurn,
   RespondApprovalInput,
+  RewindPreflight,
   RewindThreadInput,
   RewindThreadResult,
   SendTurnInput,
   SendTurnResult,
   Thread,
   ThreadDetail,
+  ThreadLive,
   ThreadTurn,
   ThreadVisualization,
   TurnOrigin,
@@ -57,6 +59,7 @@ export interface AskUserResult {
 
 export interface ThreadServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
+  readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly create: (input: CreateThreadInput) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly createIdle: (input: {
@@ -97,6 +100,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: RewindThreadInput,
   ) => Effect.Effect<RewindThreadResult, ThreadServiceError>;
+  readonly rewindPreflight: (
+    threadId: ThreadId,
+    checkpointOrdinal?: number,
+  ) => Effect.Effect<RewindPreflight, ThreadServiceError>;
   readonly listQueuedTurns: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<QueuedTurn>, ThreadServiceError>;
@@ -125,7 +132,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: UpdateThreadInput,
   ) => Effect.Effect<Thread, ThreadServiceError>;
-  readonly remove: (threadId: ThreadId) => Effect.Effect<void, ThreadServiceError>;
+  readonly remove: (
+    threadId: ThreadId,
+    options?: { readonly discardWorktreeChanges: boolean },
+  ) => Effect.Effect<void, ThreadServiceError>;
   readonly respondApproval: (
     threadId: ThreadId,
     approvalId: ApprovalId,

@@ -214,7 +214,7 @@ const inlineLinkAndHoverCard: Scenario = {
           rowCount: rows.length,
           rows: rows.map((el) => ({ ...box(el), tag: el.tagName, text: el.textContent.trim() })),
           headerHasKey: Boolean(keySpan),
-          avatarBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && (avatar.tagName === "svg" || avatar.tagName === "IMG") && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
+          avatarBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && (avatar.tagName === "svg" || avatar.tagName === "IMG" || avatar.classList.contains("bot-identicon")) && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
           headerText: header?.textContent ?? "",
           titleWeight: title ? Number(getComputedStyle(title).fontWeight) : 0,
           metaWeight: meta ? Number(getComputedStyle(meta).fontWeight) : 0,
@@ -339,10 +339,27 @@ const lifecycleAndBriefCard: Scenario = {
       `${phrase} [slow:6]`,
     );
     await openCaptain(ctx, seed);
-    await checkCrewLine(ctx, seed, "Waiting on", WAITING_LINE);
+    const docked = await succeeds(
+      page.waitFor(
+        `document.querySelector(${js(`[data-crew-dock] ${WAITING_LINE}`)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        10_000,
+      ),
+    );
+    check("The waiting line docks on the composer and names the worker", docked);
     check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
     await ctx.shot("waiting");
     await settleCrew(ctx, seed);
+    const roundDone = await succeeds(
+      page.waitFor(
+        `document.querySelector("[data-crew-dock]")?.innerText.includes("Done · 1 worker finished")`,
+        5_000,
+      ),
+    );
+    check(
+      "After the wake-up reply the dock briefly says the round is done and counts the worker",
+      roundDone,
+      await page.text("[data-crew-dock]"),
+    );
     const finished = await succeeds(
       page.waitFor(
         `document.querySelector(${js(`${CREW_LIST} [role="listitem"]`)})?.textContent.includes("finished")`,

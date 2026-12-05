@@ -1,9 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { ThreadDetail } from "@scuttle/contracts";
-import { type RefObject, useState } from "react";
+import type { RewindPreflight, ThreadDetail, WorkingTreeDiff } from "@scuttle/contracts";
+import { type RefObject, useRef, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
+import { resolveAttachmentBaseUrl } from "@/components/home/composerEmbeds.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -11,6 +14,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { planRewind, type RewindPlan } from "@/lib/threadDetailReducer.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { cn } from "@/lib/utils";
+import { isImageAttachment } from "./ImageAttachments.tsx";
 
 const CHOICES = [
   {
@@ -25,19 +29,92 @@ const CHOICES = [
   },
 ] as const;
 
+type CheckoutPeer = RewindPreflight["checkoutSharedWith"];
+
+const fileCount = (count: number) => (count === 1 ? "1 file" : `${count} files`);
+
+function ChangesSince({ diff }: { readonly diff: WorkingTreeDiff | null }) {
+  if (diff === null) return <span>file changes unknown</span>;
+  if (diff.filesChanged === 0) return <span>no file changes since</span>;
+
+  return (
+    <span title="What restoring files would change, including untracked files">
+      {fileCount(diff.filesChanged)} <span className="text-success">+{diff.insertions}</span>{" "}
+      <span className="text-danger">−{diff.deletions}</span> since
+    </span>
+  );
+}
+
+function RewindChoice({
+  choice,
+  checked,
+  blockedBy,
+}: {
+  readonly choice: (typeof CHOICES)[number];
+  readonly checked: boolean;
+  readonly blockedBy: CheckoutPeer;
+}) {
+  return (
+    <Radio.Root
+      value={choice.restoreFiles}
+      disabled={blockedBy !== null}
+      nativeButton
+      render={<button type="button" />}
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-not-allowed",
+        checked ? "bg-primary/8 ring-1 ring-primary/35" : "ring-1 ring-line enabled:hover:bg-fg/4",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full ring-1",
+          checked ? "ring-primary" : "ring-edge-strong",
+        )}
+      >
+        {checked && <span className="size-1.5 rounded-full bg-primary" />}
+      </span>
+      <span className="min-w-0">
+        <span
+          className={cn(
+            "block text-label font-medium",
+            blockedBy === null ? "text-fg" : "text-fg-muted",
+          )}
+        >
+          {choice.title}
+        </span>
+        <span className="block text-meta text-fg-muted">{choice.body}</span>
+        {blockedBy !== null && (
+          <span className="mt-1 block text-meta text-warning">
+            {`Unavailable while "${blockedBy.title}" shares this checkout.`}
+          </span>
+        )}
+      </span>
+    </Radio.Root>
+  );
+}
+
 function RewindBody({
   plan,
+  preflight,
   onCancel,
   onConfirm,
 }: {
   readonly plan: RewindPlan;
+  readonly preflight: RewindPreflight | null;
   readonly onCancel: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
-  const [restoreFiles, setRestoreFiles] = useState(plan.target.ref.length > 0);
+  const checkoutSharedWith = preflight?.checkoutSharedWith ?? null;
+  const hasUncheckpointedEdits = preflight?.hasUncheckpointedEdits ?? false;
+  const workingTreeDiff = preflight?.workingTreeDiff ?? null;
+  const restoreIsSafe = workingTreeDiff !== null && !hasUncheckpointedEdits;
+  const [restoreFiles, setRestoreFiles] = useState(
+    plan.target.ref.length > 0 && checkoutSharedWith === null && restoreIsSafe,
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const hasEdits = plan.insertions + plan.deletions > 0;
+  const discardsEdits = workingTreeDiff === null || workingTreeDiff.filesChanged > 0;
   const messages = plan.turnsRemoved === 1 ? "1 message" : `${plan.turnsRemoved} messages`;
 
   const confirm = async () => {
@@ -68,58 +145,31 @@ function RewindBody({
         <p className="mt-1.5 flex items-center gap-2 font-mono text-meta text-fg-muted tabular-nums">
           <span>Checkpoint #{plan.target.ordinal}</span>
           <span aria-hidden>·</span>
-          {hasEdits ? (
-            <span title="Line changes made after this checkpoint">
-              <span className="text-success">+{plan.insertions}</span>{" "}
-              <span className="text-danger">−{plan.deletions}</span> since
-            </span>
-          ) : (
-            <span>no file changes since</span>
-          )}
+          <ChangesSince diff={workingTreeDiff} />
         </p>
       </div>
-      <div
-        role="radiogroup"
+      <RadioGroup
         aria-label="What to rewind"
+        value={restoreFiles}
+        onValueChange={setRestoreFiles}
+        disabled={pending}
         className="flex flex-col gap-1.5 px-5 pt-3"
       >
-        {CHOICES.map((choice) => {
-          const checked = choice.restoreFiles === restoreFiles;
-          return (
-            <button
-              key={choice.title}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              disabled={pending}
-              onClick={() => setRestoreFiles(choice.restoreFiles)}
-              className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus",
-                checked ? "bg-primary/8 ring-1 ring-primary/35" : "ring-1 ring-line hover:bg-fg/4",
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full ring-1",
-                  checked ? "ring-primary" : "ring-edge-strong",
-                )}
-              >
-                {checked && <span className="size-1.5 rounded-full bg-primary" />}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-label font-medium text-fg">{choice.title}</span>
-                <span className="block text-meta text-fg-muted">{choice.body}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {restoreFiles && hasEdits && (
+        {CHOICES.map((choice) => (
+          <RewindChoice
+            key={choice.title}
+            choice={choice}
+            checked={choice.restoreFiles === restoreFiles}
+            blockedBy={choice.restoreFiles ? checkoutSharedWith : null}
+          />
+        ))}
+      </RadioGroup>
+      {restoreFiles && discardsEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
           <Icon icon={DangerTriangleIcon} className="mt-px size-[0.9375rem] shrink-0" />
-          Restoring files discards the {plan.changedCheckpoints === 1 ? "edit" : "edits"} made after
-          this checkpoint, including any you made by hand.
+          {hasUncheckpointedEdits
+            ? "Restoring files discards edits made after this checkpoint, including edits no checkpoint saved, such as hand edits. They cannot be recovered."
+            : "Restoring files discards edits made after this checkpoint, including any you made by hand."}
         </p>
       )}
       <div className="flex items-center gap-2 py-4 pr-4 pl-5">
@@ -155,10 +205,24 @@ export function useRewindFlow({
   readonly detail: ThreadDetail;
   readonly composerRef: RefObject<ComposerHandle | null>;
 }) {
-  const { rewindThread } = useWorkspaceActions();
-  const [targetTurnId, setTargetTurnId] = useState<string | null>(null);
-  const plan =
-    targetTurnId === null ? null : planRewind(detail.turns, detail.checkpoints ?? [], targetTurnId);
+  const { rewindThread, getRewindPreflight } = useWorkspaceActions();
+  const [target, setTarget] = useState<{
+    readonly turnId: string;
+    readonly preflight: RewindPreflight | null;
+  } | null>(null);
+  const checkpoints = detail.checkpoints ?? [];
+  const plan = target === null ? null : planRewind(detail.turns, checkpoints, target.turnId);
+
+  const latestRequest = useRef(0);
+
+  const openRewind = async (turnId: string) => {
+    const request = ++latestRequest.current;
+    const ordinal = planRewind(detail.turns, checkpoints, turnId)?.target.ordinal;
+    if (ordinal === undefined) return;
+    const preflight = await getRewindPreflight(detail.thread.id, ordinal).catch(() => null);
+    if (request !== latestRequest.current) return;
+    setTarget({ turnId, preflight });
+  };
 
   const confirm = async (restoreFiles: boolean) => {
     if (plan === null) return;
@@ -166,22 +230,31 @@ export function useRewindFlow({
       checkpointOrdinal: plan.target.ordinal,
       restoreFiles,
     });
-    setTargetTurnId(null);
-    composerRef.current?.setDraft(result.restoredPrompt);
+    const images = result.restoredAttachments.filter(isImageAttachment);
+    if (images.length > 0) await resolveAttachmentBaseUrl().catch(() => undefined);
+    setTarget(null);
+    composerRef.current?.setDraft(result.restoredPrompt, images);
   };
 
   return {
-    requestRewind: (turnId: string) => setTargetTurnId(turnId),
-    dialog: { plan, onClose: () => setTargetTurnId(null), onConfirm: confirm },
+    requestRewind: openRewind,
+    dialog: {
+      plan,
+      preflight: target?.preflight ?? null,
+      onClose: () => setTarget(null),
+      onConfirm: confirm,
+    },
   };
 }
 
 export function RewindDialog({
   plan,
+  preflight,
   onClose,
   onConfirm,
 }: {
   readonly plan: RewindPlan | null;
+  readonly preflight: RewindPreflight | null;
   readonly onClose: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
@@ -194,7 +267,13 @@ export function RewindDialog({
       className="top-[16vh] w-[min(28rem,calc(100vw-2rem))]"
     >
       {plan && (
-        <RewindBody key={plan.turn.id} plan={plan} onCancel={onClose} onConfirm={onConfirm} />
+        <RewindBody
+          key={plan.turn.id}
+          plan={plan}
+          preflight={preflight}
+          onCancel={onClose}
+          onConfirm={onConfirm}
+        />
       )}
     </DialogShell>
   );

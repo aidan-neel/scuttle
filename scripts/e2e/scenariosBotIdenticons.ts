@@ -12,9 +12,9 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 
 const THEME_KEY = "scuttle.preferences.v1";
 const ROW_IDENTICON = (name: string) =>
-  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))?.querySelector("svg.bot-identicon")`;
-const SIDEBAR_IDENTICON = 'section[aria-labelledby="agents-heading"] svg.bot-identicon';
-const HEADER_IDENTICON = `document.querySelector("main header svg.bot-identicon[data-lively]")`;
+  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))?.querySelector(".bot-identicon")`;
+const SIDEBAR_IDENTICON = 'section[aria-labelledby="agents-heading"] .bot-identicon';
+const HEADER_IDENTICON = `document.querySelector("main header:has(h2) .bot-identicon")`;
 const DIALOG = '[role="dialog"]';
 
 interface ShowcaseBot {
@@ -74,6 +74,97 @@ const sampleTransforms = async (page: Page, selector: string) => {
     await Bun.sleep(90);
   }
   return samples;
+};
+
+const RESTING = '.bot-identicon:is([data-mood="idle"], [data-mood="sleeping"]):not([data-beat])';
+const BEATING = ".bot-identicon[data-beat]";
+
+const restingLoops = (page: Page, mood: string) =>
+  page.eval(`(() => {
+    const bots = [...document.querySelectorAll(${js(RESTING)})];
+    return {
+      resting: bots.filter((bot) => bot.dataset.mood === ${js(mood)}).length,
+      running: bots.flatMap((bot) =>
+        bot
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === "running")
+          .map((animation) => bot.dataset.mood + ":" + animation.animationName),
+      ),
+    };
+  })()`) as Promise<{ readonly resting: number; readonly running: ReadonlyArray<string> }>;
+
+const stillWhileResting = ({
+  resting,
+  running,
+}: {
+  readonly resting: number;
+  readonly running: ReadonlyArray<string>;
+}) => resting > 0 && running.length === 0;
+
+const otherLoops = (page: Page) =>
+  page.eval(`document
+    .getAnimations()
+    .filter((animation) => animation.playState === "running" && animation.effect.getTiming().iterations === Infinity)
+    .filter((animation) => animation.effect.target?.closest?.(".bot-identicon") === null)
+    .map((animation) => (animation.animationName ?? "transition") + " on " + animation.effect.target?.tagName)`) as Promise<
+    ReadonlyArray<string>
+  >;
+
+const idleBeat = (page: Page) =>
+  page.eval(`(() => {
+    const beating = [...document.querySelectorAll(${js(BEATING)})];
+    const bot = beating[0];
+    return {
+      count: beating.length,
+      beat: bot?.dataset.beat ?? null,
+      mood: bot?.dataset.mood ?? null,
+      animations: (bot?.getAnimations({ subtree: true }) ?? []).map((animation) => ({
+        name: animation.animationName,
+        iterations: animation.effect.getTiming().iterations,
+      })),
+    };
+  })()`) as Promise<{
+    readonly count: number;
+    readonly beat: string | null;
+    readonly mood: string | null;
+    readonly animations: ReadonlyArray<{ readonly name: string; readonly iterations: number }>;
+  }>;
+
+const checkIdleBeats = async (ctx: ScenarioContext) => {
+  const { page, check } = ctx;
+  await page.moveAway();
+  const focused = await page.eval("document.hasFocus()");
+  const resting = await restingLoops(page, "idle");
+  check("Resting idle bots run no animations between beats", stillWhileResting(resting), {
+    resting,
+  });
+  const loops = await otherLoops(page);
+  check("Nothing outside the bot identicons loops forever", loops.length === 0, { loops });
+  const fired = await succeeds(
+    page.waitFor(`document.querySelector(${js(BEATING)}) !== null`, 16_000, 30),
+  );
+  const beat = await idleBeat(page);
+  check(
+    "The shared scheduler gives one idle bot an occasional beat",
+    fired && beat.count === 1 && beat.mood === "idle",
+    { beat, focused },
+  );
+  check(
+    "The idle beat plays once and never loops",
+    beat.animations.length > 0 && beat.animations.every((animation) => animation.iterations === 1),
+    { beat },
+  );
+  await ctx.shot("idle-beat");
+  const cleared = await succeeds(
+    page.waitFor(`document.querySelector(${js(BEATING)}) === null`, 3_000, 30),
+  );
+  await Bun.sleep(100);
+  const after = await restingLoops(page, "idle");
+  check(
+    "The beat ends and the bot rests again with no running animation",
+    cleared && stillWhileResting(after),
+    { after },
+  );
 };
 
 const setTheme = async (ctx: ScenarioContext, theme: string) => {
@@ -150,14 +241,23 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
 
   await pickRadio(ctx, "Bot shape", "Clover");
   await pickRadio(ctx, "Bot color", "Green");
-  const preview = `document.querySelector('${DIALOG} svg.bot-identicon[role="img"]')`;
+  const preview = `document.querySelector('${DIALOG} .bot-identicon[role="img"]')`;
   check(
     "The preview follows the picked shape and color",
     (await page.eval(`${preview}?.dataset.shape + ":" + ${preview}?.dataset.color`)) ===
       "clover:green",
   );
-  await page.hover(`${DIALOG} [aria-label="Bot shape"] [aria-label="Heart"]`);
+  const heart = `${DIALOG} [aria-label="Bot shape"] [aria-label="Heart"]`;
+  await page.hover(heart);
   await Bun.sleep(180);
+  const hoverMotion = await page.eval(
+    `(document.querySelector(${js(`${heart} .bi-figure`)})?.getAnimations() ?? []).map((animation) => animation.animationName)`,
+  );
+  check(
+    "Hovering an idle bot still wiggles it",
+    Array.isArray(hoverMotion) && hoverMotion.includes("bi-wiggle"),
+    { hoverMotion },
+  );
   await ctx.shot("create-bot-hover-wiggle");
 
   await page.focus('[aria-label="Bot name"]');
@@ -211,6 +311,45 @@ const editBotWithPicker = async (ctx: ScenarioContext, agentId: string) => {
   check("The sidebar row redraws with the edited avatar", recolored);
 };
 
+const openBotFromSidebar = async (ctx: ScenarioContext, name: string, mood: string) => {
+  await ctx.page.eval(`${ROW_IDENTICON(name)}?.closest("button")?.click()`);
+  await ctx.page.moveAway();
+  await ctx.page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === ${js(mood)}`, 20_000);
+};
+
+const captureLiveMotion = async (ctx: ScenarioContext) => {
+  const { page, h, check } = ctx;
+  await openBotFromSidebar(ctx, "Pip Ponders", "streaming");
+  await openBotFromSidebar(ctx, "Ivy Idle", "idle");
+  const hop = await createAgent(h, ctx.fx, "Hop Hooray", {
+    runtime: "local",
+    avatar: { shape: "delta", color: "green" },
+  });
+  await page.waitFor(`${ROW_IDENTICON("Hop Hooray")} !== undefined`, 10_000);
+  await h.apiOk("POST", `/api/agents/${hop.agentId}/turns`, { prompt: "Quick win [slow:1]" });
+  await page.waitFor(`${ROW_IDENTICON("Hop Hooray")}?.dataset.mood === "happy"`, 15_000, 30);
+  const sidebarMoods = await page.eval(
+    `[...document.querySelectorAll(${js(SIDEBAR_IDENTICON)})].map((bot) => bot.dataset.mood)`,
+  );
+  const tabMoods = await page.eval(
+    `[...document.querySelectorAll("main header:not(:has(h2)) .bot-identicon")].map((bot) => bot.dataset.mood)`,
+  );
+  for (let frame = 1; frame <= 4; frame += 1) {
+    const started = Date.now();
+    await ctx.shot(`live-motion-frame-${frame}`);
+    await Bun.sleep(Math.max(0, 200 - (Date.now() - started)));
+  }
+  const shown = new Set(Array.isArray(sidebarMoods) ? sidebarMoods : []);
+  check(
+    "The proof frames show thinking, working, streaming, waiting, happy, error and idle bots",
+    ["thinking", "working", "streaming", "waiting", "happy", "error", "idle"].every((mood) =>
+      shown.has(mood),
+    ),
+    { sidebarMoods },
+  );
+  check("Bot tabs follow live mood", js(tabMoods) === js(["streaming", "idle"]), { tabMoods });
+};
+
 const botIdenticons: Scenario = {
   id: 58,
   name: "Bot identicons follow live bot state and the Create Bot picker saves a shape and color",
@@ -239,15 +378,9 @@ const botIdenticons: Scenario = {
     await ctx.shot("sidebar-states-mid-animation");
 
     const working = await sampleTransforms(page, ROW_IDENTICON("Bolt Builds"));
-    if ((await page.eval("document.documentElement.dataset.render")) === "software") {
-      check("Software rendering keeps sidebar loops still", working.size === 1, {
-        frames: [...working],
-      });
-    } else {
-      check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
-    }
-    const idle = await sampleTransforms(page, ROW_IDENTICON("Ivy Idle"));
-    check("A resting idle row stays still", idle.size === 1, { frames: [...idle] });
+    check("The working identicon visibly hops", working.size >= 3, { frames: [...working] });
+    await checkIdleBeats(ctx);
+    await captureLiveMotion(ctx);
 
     await page.goto(ctx.url(`/bots/${nap.agentId}`));
     await page.waitFor(`${HEADER_IDENTICON}?.dataset.mood === "streaming"`, 20_000);
@@ -258,6 +391,9 @@ const botIdenticons: Scenario = {
       moods: napMoods,
     });
     await waitForIdle(h, nap.threadId);
+    await Bun.sleep(1_800);
+    const dozing = await restingLoops(page, "sleeping");
+    check("A sleeping bot settles into a still pose", stillWhileResting(dozing), { dozing });
 
     await checkHeaderMood(ctx, pip.agentId, "streaming");
     const bobbing = await sampleTransforms(page, HEADER_IDENTICON);

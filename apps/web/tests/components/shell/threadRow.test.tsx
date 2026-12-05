@@ -15,6 +15,7 @@ const makeActions = () => ({
   stop: mock<ThreadRowActions["stop"]>(),
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
+  openWorkers: mock<ThreadRowActions["openWorkers"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
@@ -25,9 +26,16 @@ const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } 
       thread={thread}
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
+      workerCount={0}
       actions={makeActions()}
     />,
   );
+
+const splitAtTitle = (markup: string, title: string) => {
+  const [leading = "", trailing = ""] = markup.split(`>${title}</span>`);
+
+  return [leading, trailing] as const;
+};
 
 const labels = (entries: ReturnType<typeof threadMenuEntries>) =>
   entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
@@ -43,7 +51,7 @@ describe("ThreadRow", () => {
     expect(markup).not.toContain("Scuttle");
   });
 
-  test("labels the status cue for running, waiting, failed and finished threads", () => {
+  test("places a labeled cue after the title for running, waiting, failed and finished threads", () => {
     const running = makeThread("a", {
       status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
     });
@@ -51,11 +59,40 @@ describe("ThreadRow", () => {
       status: { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
     });
     const failed = makeThread("c", { status: { kind: "error", message: "Provider failed" } });
+    const finished = makeThread("d");
+    const cases = [
+      { thread: running, unread: false, label: "Running" },
+      { thread: waiting, unread: false, label: "Needs input" },
+      { thread: failed, unread: false, label: "Error" },
+      { thread: finished, unread: true, label: "Finished" },
+    ];
 
-    expect(render(running)).toContain('aria-label="Running"');
-    expect(render(waiting)).toContain('aria-label="Needs input"');
-    expect(render(failed)).toContain('aria-label="Error"');
-    expect(render(makeThread("d"), { unread: true })).toContain('aria-label="Finished"');
+    for (const { thread, unread, label } of cases) {
+      const [leading, trailing] = splitAtTitle(render(thread, { unread }), thread.title);
+      expect(leading).not.toContain(`aria-label="${label}"`);
+      expect(trailing).toContain(`aria-label="${label}"`);
+    }
+  });
+
+  test("starts every title at the same left edge whatever the status or selection", () => {
+    const title = "Add rate limits";
+    const statuses: Thread["status"][] = [
+      { kind: "idle" },
+      { kind: "running", startedAt: NOW_ISO, phase: "working" },
+      { kind: "needs-input", approvalId: ApprovalId.make("ap-1") },
+      { kind: "error", message: "Provider failed" },
+    ];
+    const titleOpensRow =
+      /pointer-events-none relative flex [^"]*"><span class="min-w-0 flex-1 truncate [^"]*"$/;
+
+    for (const status of statuses) {
+      const thread = makeThread("a", { title, status });
+
+      for (const flags of [{}, { unread: true }, { selected: true }]) {
+        const [leading] = splitAtTitle(render(thread, flags), title);
+        expect(leading).toMatch(titleOpensRow);
+      }
+    }
   });
 
   test("shows the unread dot and a stronger title only when unread", () => {
@@ -75,7 +112,7 @@ describe("ThreadRow", () => {
 
 describe("threadMenuEntries", () => {
   test("offers Settle for a thread that is not working", () => {
-    const entries = threadMenuEntries(makeThread("a"), makeActions());
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 0);
 
     expect(labels(entries)).toEqual([
       "Open thread",
@@ -95,7 +132,7 @@ describe("threadMenuEntries", () => {
     });
 
     for (const thread of [running, waiting]) {
-      const entries = labels(threadMenuEntries(thread, makeActions()));
+      const entries = labels(threadMenuEntries(thread, makeActions(), 0));
       expect(entries).toContain("Stop turn");
       expect(entries).not.toContain("Settle thread");
     }
@@ -105,7 +142,7 @@ describe("threadMenuEntries", () => {
     const thread = makeThread("a");
     const actions = makeActions();
 
-    for (const entry of threadMenuEntries(thread, actions)) {
+    for (const entry of threadMenuEntries(thread, actions, 2)) {
       if (entry.kind === "item" && entry.id !== "copy-title") entry.onSelect();
     }
 
@@ -113,6 +150,22 @@ describe("threadMenuEntries", () => {
     expect(actions.settle).toHaveBeenCalledWith(thread);
     expect(actions.remove).toHaveBeenCalledWith(thread);
     expect(actions.rename).toHaveBeenCalledWith(thread);
+    expect(actions.openWorkers).toHaveBeenCalledWith(thread);
     expect(actions.stop).not.toHaveBeenCalled();
+  });
+
+  test("offers Workers with its count only when the thread has delegated workers", () => {
+    const entries = threadMenuEntries(makeThread("a"), makeActions(), 3);
+    const workers = entries.find((entry) => entry.kind === "item" && entry.id === "workers");
+
+    expect(labels(entries)).toEqual([
+      "Open thread",
+      "Workers",
+      "Rename thread",
+      "Copy title",
+      "Settle thread",
+      "Delete thread",
+    ]);
+    expect(workers?.kind === "item" ? workers.detail : null).toBe("3");
   });
 });

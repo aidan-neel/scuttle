@@ -31,6 +31,7 @@ import {
   DesignSelection,
 } from "./design.ts";
 import { GithubSyncUpdatedEvent } from "./githubIssues.ts";
+import { ThreadLive } from "./live.ts";
 import { ExternalMcpServer } from "./mcpServer.ts";
 import { ModelPerfRun } from "./performance.ts";
 import { PreviewTab } from "./preview.ts";
@@ -126,6 +127,11 @@ export const TurnDeltaEvent = Schema.Struct({
 const TurnActivityEvent = Schema.Struct({
   kind: Schema.Literals(["turn.activity"]),
   activity: ActivityItem,
+});
+
+const ThreadLiveEvent = Schema.Struct({
+  kind: Schema.Literals(["thread.live"]),
+  live: ThreadLive,
 });
 
 const ApprovalUpdatedEvent = Schema.Struct({
@@ -339,6 +345,7 @@ export const ServerPushEvent = Schema.Union([
   TurnUpsertedEvent,
   TurnDeltaEvent,
   TurnActivityEvent,
+  ThreadLiveEvent,
   ApprovalUpdatedEvent,
   ProviderUpdatedEvent,
   AgentUpsertedEvent,

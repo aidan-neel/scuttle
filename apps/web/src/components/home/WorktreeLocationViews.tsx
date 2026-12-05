@@ -8,6 +8,7 @@ import type { WorktreeInfo } from "@scuttle/contracts";
 import { useState } from "react";
 import { GitInput } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
@@ -32,12 +33,8 @@ export const attachableWorktrees = (
 
 type Removability =
   | { readonly kind: "removable" }
-  | {
-      readonly kind: "blocked";
-      readonly tone: "neutral" | "warning";
-      readonly reason: string;
-      readonly detail: string;
-    };
+  | { readonly kind: "needs-force"; readonly reason: string; readonly detail: string }
+  | { readonly kind: "blocked"; readonly reason: string; readonly detail: string };
 
 export const worktreeRemovability = (
   entry: WorktreeInfo,
@@ -46,7 +43,6 @@ export const worktreeRemovability = (
   if (entry.isMain) {
     return {
       kind: "blocked",
-      tone: "neutral",
       reason: "Main checkout",
       detail: "The project's main checkout can't be removed.",
     };
@@ -55,7 +51,6 @@ export const worktreeRemovability = (
   if (entry.path === currentPath || users.length > 0) {
     return {
       kind: "blocked",
-      tone: "neutral",
       reason: "In use",
       detail:
         users.length > 0
@@ -65,14 +60,32 @@ export const worktreeRemovability = (
   }
   if (entry.isDirty === true) {
     return {
-      kind: "blocked",
-      tone: "warning",
+      kind: "needs-force",
       reason: "Uncommitted",
-      detail: "Has uncommitted changes. Commit or discard them in the worktree before removing it.",
+      detail: "Has uncommitted changes. Removing it discards them.",
     };
   }
   return { kind: "removable" };
 };
+
+const worktreeRef = (entry: WorktreeInfo) => entry.branch ?? entry.head?.slice(0, 8) ?? "detached";
+
+function GuardBadge({ state }: { readonly state: Exclude<Removability, { kind: "removable" }> }) {
+  return (
+    <span
+      data-worktree-guard
+      title={state.detail}
+      className={
+        state.kind === "needs-force"
+          ? "shrink-0 rounded-chip bg-warning/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-warning"
+          : "shrink-0 text-meta text-fg-faint"
+      }
+    >
+      {state.reason}
+      <span className="sr-only">: {state.detail}</span>
+    </span>
+  );
+}
 
 function SubViewHeader({ title, onBack }: { readonly title: string; readonly onBack: () => void }) {
   return (
@@ -105,9 +118,7 @@ function ListState({ state }: { readonly state: Loadable<unknown> }) {
 function WorktreeIdentity({ entry }: { readonly entry: WorktreeInfo }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block truncate font-mono text-label text-fg">
-        {entry.branch ?? entry.head?.slice(0, 8) ?? "detached"}
-      </span>
+      <span className="block truncate font-mono text-label text-fg">{worktreeRef(entry)}</span>
       <span title={entry.path} className="block truncate text-[0.6875rem] text-fg-faint">
         {worktreeLabel(entry.path)}
       </span>
@@ -228,6 +239,10 @@ export function ManageWorktreesView({
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [discard, setDiscard] = useState<{
+    readonly entry: WorktreeInfo;
+    readonly open: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const remove = (path: string) => {
@@ -248,7 +263,19 @@ export function ManageWorktreesView({
       });
   };
 
+  const discardAndRemove = async (path: string) => {
+    setError(null);
+    try {
+      const api = await getPlatformApi();
+      await api.removeProjectWorktree(projectId, { path, force: true });
+      onRemoved();
+    } catch (cause) {
+      setError(describeApiError(cause, "Could not remove worktree."));
+    }
+  };
+
   const entries = worktrees.kind === "ready" ? worktrees.value.filter((e) => !e.isBare) : null;
+  const discardRef = discard === null ? "" : worktreeRef(discard.entry);
   return (
     <div className="flex flex-col">
       <SubViewHeader title="Manage worktrees" onBack={onBack} />
@@ -259,6 +286,7 @@ export function ManageWorktreesView({
         <div className="max-h-64 overflow-y-auto">
           {entries.map((entry) => {
             const state = worktreeRemovability(entry, currentPath);
+            const label = worktreeLabel(entry.path);
             return (
               <div
                 key={entry.path}
@@ -267,26 +295,29 @@ export function ManageWorktreesView({
               >
                 <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
                 <WorktreeIdentity entry={entry} />
-                {state.kind === "blocked" ? (
-                  <span
-                    data-worktree-guard
-                    title={state.detail}
-                    className={
-                      state.tone === "warning"
-                        ? "shrink-0 rounded-chip bg-warning/12 px-1.5 py-0.5 text-[0.6875rem] font-medium text-warning"
-                        : "shrink-0 text-meta text-fg-faint"
-                    }
+                {state.kind !== "removable" && <GuardBadge state={state} />}
+                {state.kind === "needs-force" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={removing !== null}
+                    aria-label={`Discard changes and remove worktree ${label}`}
+                    onClick={() => {
+                      setConfirming(null);
+                      setDiscard({ entry, open: true });
+                    }}
                   >
-                    {state.reason}
-                    <span className="sr-only">: {state.detail}</span>
-                  </span>
-                ) : (
+                    <Icon icon={TrashIcon} />
+                  </Button>
+                )}
+                {state.kind === "removable" && (
                   <Button
                     type="button"
                     variant={confirming === entry.path ? "destructive" : "ghost"}
                     size="sm"
                     disabled={removing !== null}
-                    aria-label={`Remove worktree ${worktreeLabel(entry.path)}`}
+                    aria-label={`Remove worktree ${label}`}
                     onClick={() => remove(entry.path)}
                   >
                     {removing === entry.path ? (
@@ -302,6 +333,21 @@ export function ManageWorktreesView({
           })}
         </div>
       )}
+      <ConfirmDialog
+        open={discard?.open === true}
+        onOpenChange={(open) => setDiscard((prev) => (prev === null ? null : { ...prev, open }))}
+        title="Discard changes and remove worktree?"
+        description={
+          <>
+            <span className="font-mono text-fg">{discardRef}</span> has uncommitted changes.
+            Removing the worktree deletes them permanently.
+          </>
+        }
+        confirmLabel="Discard & remove"
+        onConfirm={() => (discard === null ? undefined : discardAndRemove(discard.entry.path))}
+      >
+        <p className="break-all font-mono text-meta text-fg-faint">{discard?.entry.path}</p>
+      </ConfirmDialog>
     </div>
   );
 }

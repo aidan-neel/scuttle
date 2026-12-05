@@ -115,6 +115,7 @@ describe("worktree integration", () => {
       projectRoot: repo,
       startFromOriginDefault: false,
       dirty: false,
+      ownedByThread: false,
       changedFileCount: 0,
       changedFiles: [],
       cwd: repo,

@@ -24,6 +24,7 @@ const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
     headBranch: "feat/skullet-loading",
     baseBranch: "main",
     updatedAt: "2026-11-26T22:00:00.000Z",
+    status: { kind: "unknown" },
   },
   {
     number: 139,
@@ -35,6 +36,7 @@ const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
     headBranch: "feat/model-stack",
     baseBranch: "main",
     updatedAt: "2026-11-26T20:00:00.000Z",
+    status: { kind: "unknown" },
   },
   {
     number: 134,
@@ -46,6 +48,7 @@ const SAMPLE_PULL_REQUESTS: ReadonlyArray<PullRequest> = [
     headBranch: "feat/composer-strip",
     baseBranch: "main",
     updatedAt: "2026-11-26T18:00:00.000Z",
+    status: { kind: "unknown" },
   },
 ];
 

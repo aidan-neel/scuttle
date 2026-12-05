@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   attachmentUrl,
+  type EmbedOf,
   getCachedAttachmentBaseUrl,
   resolveAttachmentBaseUrl,
 } from "@/components/home/composerEmbeds.ts";
@@ -24,4 +25,27 @@ export const useAttachmentSrc = (needed: boolean): ((id: string) => string | und
   }, [pending]);
 
   return (id) => (!isDesktop || baseUrl !== undefined ? attachmentUrl(id, baseUrl) : undefined);
+};
+
+interface EmbedImageSrc {
+  readonly src: string | undefined;
+  readonly onError: () => void;
+}
+
+/** A local preview that stops loading, such as a released blob URL, falls back to the stored upload. */
+export const useEmbedImageSrc = (embed: EmbedOf<"image">): EmbedImageSrc => {
+  const id = embed.attachment.id;
+  const [failed, setFailed] = useState<ReadonlyArray<string>>([]);
+  const preview =
+    embed.previewUrl !== null && !failed.includes(embed.previewUrl) ? embed.previewUrl : null;
+  const storedSrc = useAttachmentSrc(preview === null && id !== undefined);
+  const candidate = preview ?? (id === undefined ? undefined : storedSrc(id));
+  const src = candidate !== undefined && failed.includes(candidate) ? undefined : candidate;
+
+  return {
+    src,
+    onError: () => {
+      if (src !== undefined) setFailed((previous) => [...previous, src]);
+    },
+  };
 };

@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import { publishObjectDirectory } from "./checkpointObjects.ts";
 import { isSafeRepoPath } from "./gitForge/gitParse.ts";
 
 export class CheckpointError extends Schema.TaggedError<CheckpointError>()("CheckpointError", {
@@ -253,48 +254,9 @@ const filterExcludePathspecs = (cwd: string, excludePaths?: ReadonlyArray<string
     return pathspecs.filter((pathspec) => !ignored.has(pathspec.slice(EXCLUDE_PATHSPEC.length)));
   });
 
-const linkOrMove = (from: string, to: string) => {
-  try {
-    NodeFS.linkSync(from, to);
-  } catch (err) {
-    if (err instanceof Error && "code" in err && err.code === "EEXIST") return;
-    if (!NodeFS.existsSync(to)) NodeFS.renameSync(from, to);
-  }
-};
-
-const publishLooseObjects = (src: string, dst: string, names: ReadonlyArray<string>) => {
-  for (const name of names) {
-    if (/^(?:[0-9a-f]{38}|[0-9a-f]{62})$/.test(name)) {
-      linkOrMove(NodePath.join(src, name), NodePath.join(dst, name));
-    }
-  }
-};
-
-const publishPacks = (src: string, dst: string, names: ReadonlyArray<string>) => {
-  const present = new Set(names);
-  for (const name of names) {
-    const base = /^pack-(?:[0-9a-f]{40}|[0-9a-f]{64})\.pack$/.test(name) ? name.slice(0, -5) : null;
-    if (!base || !present.has(`${base}.idx`)) continue;
-    for (const ext of words(".keep .promisor .rev .idx .pack")) {
-      const file = `${base}${ext}`;
-      if (present.has(file)) linkOrMove(NodePath.join(src, file), NodePath.join(dst, file));
-    }
-  }
-};
-
 const publishPrivateObjects = (privateDir: string, sharedDir: string) =>
   Effect.try({
-    try: () => {
-      for (const dir of NodeFS.readdirSync(privateDir)) {
-        if (dir !== "pack" && !/^[0-9a-f]{2}$/.test(dir)) continue;
-        const src = NodePath.join(privateDir, dir);
-        const dst = NodePath.join(sharedDir, dir);
-        NodeFS.mkdirSync(dst, { recursive: true });
-        const names = NodeFS.readdirSync(src);
-        if (dir === "pack") publishPacks(src, dst, names);
-        else publishLooseObjects(src, dst, names);
-      }
-    },
+    try: () => publishObjectDirectory(privateDir, sharedDir),
     catch: (err) =>
       new CheckpointError({
         operation: "publishObjects",
@@ -378,6 +340,24 @@ const commitWorkingTree = (repo: GitWorktree, excludePaths: ReadonlyArray<string
     );
   });
 
+export const captureSnapshot = Effect.fn("CheckpointService.captureSnapshot")(function* (input: {
+  readonly cwd: string;
+  readonly excludePaths?: ReadonlyArray<string>;
+}) {
+  const repo = yield* inspectWorktree(input.cwd);
+  if (!repo) return null;
+
+  const status = yield* captureGit(repo.topLevel, STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" });
+  const parsed = parsePorcelainStatus(status.stdout);
+  const headIsClean = parsed.isClean && parsed.headOid === repo.headOid;
+  const commitOid =
+    repo.headOid && headIsClean
+      ? yield* commitHeadTree(repo.topLevel, repo.headOid)
+      : yield* commitWorkingTree(repo, input.excludePaths);
+
+  return { repoRoot: repo.topLevel, commitOid, headOid: repo.headOid };
+});
+
 export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint")(
   function* (input: {
     readonly cwd: string;
@@ -386,19 +366,12 @@ export const captureCheckpoint = Effect.fn("CheckpointService.captureCheckpoint"
     readonly excludePaths?: ReadonlyArray<string>;
   }) {
     const ref = yield* buildCheckpointRef(input.threadId, input.ordinal);
-    const repo = yield* inspectWorktree(input.cwd);
-    if (!repo) return null;
+    const snapshot = yield* captureSnapshot(input);
+    if (!snapshot) return null;
 
-    const status = yield* captureGit(repo.topLevel, STATUS_ARGS, { GIT_OPTIONAL_LOCKS: "0" });
-    const parsed = parsePorcelainStatus(status.stdout);
-    const headIsClean = parsed.isClean && parsed.headOid === repo.headOid;
-    const commitOid =
-      repo.headOid && headIsClean
-        ? yield* commitHeadTree(repo.topLevel, repo.headOid)
-        : yield* commitWorkingTree(repo, input.excludePaths);
-
-    yield* captureGit(repo.topLevel, ["update-ref", ref, commitOid]);
-    return { ref, commitOid, headOid: repo.headOid, capturedAt: new Date().toISOString() };
+    const { repoRoot, commitOid, headOid } = snapshot;
+    yield* captureGit(repoRoot, ["update-ref", ref, commitOid]);
+    return { ref, commitOid, headOid, capturedAt: new Date().toISOString() };
   },
 );
 
@@ -465,6 +438,7 @@ export const deleteThreadCheckpoints = Effect.fn("CheckpointService.deleteThread
 export class CheckpointService extends Context.Service<
   CheckpointService,
   {
+    readonly captureSnapshot: typeof captureSnapshot;
     readonly captureCheckpoint: typeof captureCheckpoint;
     readonly restoreCheckpoint: typeof restoreCheckpoint;
     readonly diffCheckpointSummary: typeof diffCheckpointSummary;
@@ -476,6 +450,7 @@ export const layer = Layer.effect(
   CheckpointService,
   Effect.sync(() =>
     CheckpointService.of({
+      captureSnapshot,
       captureCheckpoint,
       restoreCheckpoint,
       diffCheckpointSummary,

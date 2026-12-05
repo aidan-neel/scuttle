@@ -51,3 +51,30 @@ export const botMoodFor = ({ status, thread, lastTurn }: BotMoodInput): BotMood 
 
 export const celebratesAfter = (previous: BotMood, next: BotMood): boolean =>
   next === "idle" && BUSY_MOODS.has(previous);
+
+export const BOT_IDLE_ROUTINES = ["look", "peek", "stretch"] as const;
+
+export type BotIdleRoutine = (typeof BOT_IDLE_ROUTINES)[number];
+
+export interface BotIdlePersonality {
+  readonly routine: BotIdleRoutine;
+  readonly phase: number;
+}
+
+const hashSeed = (seed: string): number => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = Math.imul(hash ^ seed.charCodeAt(index), 0x01000193);
+  }
+
+  return hash >>> 0;
+};
+
+export const botIdlePersonality = (seed: string): BotIdlePersonality => {
+  const hash = hashSeed(seed);
+
+  return {
+    routine: BOT_IDLE_ROUTINES[hash % BOT_IDLE_ROUTINES.length] ?? "look",
+    phase: ((hash >>> 16) % 1000) / 1000,
+  };
+};

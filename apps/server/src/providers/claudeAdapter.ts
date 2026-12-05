@@ -36,6 +36,7 @@ import {
   parseClaudeStreamedCall,
   parseClaudeTurnTotals,
   parseClaudeUsage,
+  promptTokens,
 } from "./usageParsing.ts";
 
 const mapPermissionMode = (input: HarnessTurnInput): string => {
@@ -151,6 +152,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       | { priorTotals: TurnUsage | undefined; usage: TurnUsage | undefined }
       | undefined;
     let lastCallUsage: TurnUsage | undefined;
+    let startContextTokens: number | undefined;
     const seenToolIds = new Set<string>();
     const compaction = makeClaudeCompactionTracker(input.emit);
 
@@ -222,6 +224,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
         const call = parseClaudeStreamedCall(inner.message);
         currentCall = { priorTotals: turnTotals, usage: call };
         if (call) {
+          startContextTokens ??= promptTokens(call);
           turnTotals = addTurnUsage(currentCall.priorTotals, call);
           input.emit({ kind: "usage", usage: call, turnTotals });
         }
@@ -274,8 +277,8 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
       sessionModelCosts = parseClaudeModelCosts(parsed);
       const parsedUsage = parseClaudeUsage(parsed, input.model, lastCallUsage);
       if (parsedUsage) {
-        turnUsage = parsedUsage;
-        input.emit({ kind: "usage", usage: parsedUsage });
+        turnUsage = { ...parsedUsage, ...omitUndefined({ startContextTokens }) };
+        input.emit({ kind: "usage", usage: turnUsage });
       }
 
       if (parsed.is_error === true) {
