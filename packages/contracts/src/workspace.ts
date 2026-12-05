@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import { Agent } from "./agent.ts";
 import { AgentIssue } from "./agentIssue.ts";
 import { ScopedModelTierConfigs, ScuttleSkill, SkillSettings } from "./astack.ts";
+import { ThreadLive } from "./live.ts";
 import { ProviderSnapshot } from "./provider.ts";
 import { Project, Thread } from "./thread.ts";
 
@@ -16,5 +17,6 @@ export const WorkspaceSnapshot = Schema.Struct({
   skills: Schema.optionalKey(Schema.Array(ScuttleSkill)),
   skillSettings: Schema.optionalKey(SkillSettings),
   modelTiers: Schema.optionalKey(ScopedModelTierConfigs),
+  live: Schema.optionalKey(Schema.Array(ThreadLive)),
 });
 export type WorkspaceSnapshot = typeof WorkspaceSnapshot.Type;

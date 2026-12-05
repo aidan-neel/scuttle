@@ -231,10 +231,11 @@ export const handleApiRequest = (
       const agentService = yield* AgentService.AgentService;
       const skillService = yield* SkillService.SkillService;
       const modelTierService = yield* ModelTierService.ModelTierService;
-      const [projects, threads, providers, agents, issues, skills, skillSettings, modelTiers] =
+      const [projects, threads, live, providers, agents, issues, skills, skillSettings, modelTiers] =
         yield* Effect.all([
           projectService.list(),
           threadService.list(),
+          threadService.listLive(),
           providerService.listSnapshots(),
           agentService.list(),
           agentService.listAllIssues(),
@@ -251,6 +252,7 @@ export const handleApiRequest = (
         skills,
         skillSettings,
         modelTiers,
+        live,
       });
     }
 

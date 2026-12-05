@@ -28,6 +28,10 @@
       "types": "./src/ids.ts",
       "default": "./src/ids.ts"
     },
+    "./livePhrase": {
+      "types": "./src/livePhrase.ts",
+      "default": "./src/livePhrase.ts"
+    },
     "./markdownPlainText": {
       "types": "./src/markdownPlainText.ts",
       "default": "./src/markdownPlainText.ts"

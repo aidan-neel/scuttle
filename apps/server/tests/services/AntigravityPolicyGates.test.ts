@@ -126,6 +126,7 @@ describe("Antigravity unattended policy gates", () => {
     });
     const threadLayer = Layer.succeed(ThreadService.ThreadService, {
       list: () => Effect.succeed([consumerThread, apiThread]),
+      listLive: () => Effect.succeed([]),
       getDetail: (id) =>
         id === consumerThreadId
           ? Effect.succeed(detailOf(consumerThread))

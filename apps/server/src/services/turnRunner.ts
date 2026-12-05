@@ -21,6 +21,7 @@ import {
   commitTurnContextEffects,
   type PendingContextEffects,
 } from "./agent/turnContextEffects.ts";
+import type { LiveTracker } from "./live/liveTracker.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
 import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
@@ -61,6 +62,7 @@ export interface TurnRunnerDeps {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer?: LiveTurnBuffer;
+  readonly recordLiveOutput?: LiveTracker["recordOutput"];
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly ingestImages?: IngestAssistantImages;
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
@@ -122,6 +124,7 @@ export const launchTurnExecution = (
     db,
     eventBus,
     liveTurnBuffer,
+    recordLiveOutput: deps.recordLiveOutput,
     pendingApprovals,
     updateThreadStatus,
     thread,
