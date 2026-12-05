@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
+import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { UpdateWorktreeSettingsInput, WorktreeSettings } from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
 import { canonicalPath, isInsideDir } from "./gitWorktree.ts";
 
 const ROOT_KEY = "worktree.root";
@@ -90,6 +92,28 @@ export const readCreatedBranch = (db: Database, path: string): CreatedBranch | n
 export const forgetOwnedWorktree = (db: Database, path: string): void => {
   db.prepare("DELETE FROM scuttle_worktrees WHERE path = ?").run(canonicalPath(path));
 };
+
+const FOLDER_KEPT_CODES = new Set(["ENOENT", "ENOTEMPTY", "EEXIST"]);
+
+const isFolderKept = (cause: unknown) =>
+  cause instanceof Error && "code" in cause && FOLDER_KEPT_CODES.has(String(cause.code));
+
+export const removeEmptyWorktreeFolder = (worktreePath: string, worktreeRoot: string) =>
+  Effect.try({
+    try: () => {
+      if (NodeFS.existsSync(worktreePath)) return;
+      const folder = canonicalPath(NodePath.dirname(worktreePath));
+      const roots = [worktreeRoot, LEGACY_WORKTREE_ROOT].map(canonicalPath);
+      if (!roots.includes(folder)) NodeFS.rmdirSync(folder);
+    },
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.catch((cause) =>
+      isFolderKept(cause)
+        ? Effect.void
+        : Effect.logWarning("Could not remove an empty worktree folder", { worktreePath, cause }),
+    ),
+  );
 
 export const isOwnedWorktree = (db: Database, path: string): boolean => {
   const recorded =
