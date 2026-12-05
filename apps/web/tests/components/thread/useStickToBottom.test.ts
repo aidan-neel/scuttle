@@ -8,6 +8,7 @@ import {
   isAnchorableTurn,
   SCROLL_VERTICAL_PADDING_PX,
   STICK_THRESHOLD_PX,
+  shouldRepinAfterResize,
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
 } from "../../../src/components/thread/useStickToBottom.ts";
@@ -186,5 +187,35 @@ describe("classifyTurnChange", () => {
     expect(
       classifyTurnChange(track("a", 1, "thread-1"), track("c", 3, "thread-2"), turn("c")),
     ).toBe("none");
+  });
+});
+
+describe("shouldRepinAfterResize", () => {
+  test("re-pins a view that sat at the end before the dock grew over it", () => {
+    expect(
+      shouldRepinAfterResize({ viewportShrinkPx: 180, distanceFromBottom: 180, overflowPx: 1_580 }),
+    ).toBe(true);
+  });
+
+  test("leaves a reader who scrolled up unpinned when the dock grows over the view", () => {
+    expect(
+      shouldRepinAfterResize({ viewportShrinkPx: 180, distanceFromBottom: 580, overflowPx: 1_580 }),
+    ).toBe(false);
+  });
+
+  test("leaves a reader who scrolled up unpinned when the view grows taller", () => {
+    expect(
+      shouldRepinAfterResize({
+        viewportShrinkPx: -180,
+        distanceFromBottom: 220,
+        overflowPx: 1_220,
+      }),
+    ).toBe(false);
+  });
+
+  test("re-pins a view whose content no longer overflows", () => {
+    expect(
+      shouldRepinAfterResize({ viewportShrinkPx: 0, distanceFromBottom: 0, overflowPx: 0 }),
+    ).toBe(true);
   });
 });
