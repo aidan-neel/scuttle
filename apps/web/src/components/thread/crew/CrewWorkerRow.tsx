@@ -67,7 +67,9 @@ export function OutputPeek({
         <p className="mb-0.5 truncate font-sans text-meta text-fg-muted">{caption}</p>
       )}
       {output.tail.map((line, index) => (
-        <p key={`${index}:${line}`} className="truncate whitespace-pre">
+        // Keyed by slot so new output updates text in place: remounted lines make WebKit clamp
+        // the transcript's scroll offset, which drops a pinned view off the end.
+        <p key={index} className="truncate whitespace-pre">
           {line}
         </p>
       ))}
