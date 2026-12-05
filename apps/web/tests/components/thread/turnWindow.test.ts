@@ -139,6 +139,13 @@ describe("TurnWindow", () => {
     expect(turnWindowFor(done, "b", 40)).toEqual(openTurnWindow("b", 40));
   });
 
+  test("renders a turn that arrives after a rewind eagerly", () => {
+    const rewound = turnWindowFor(filled(openTurnWindow("t", 10)), "t", 3);
+    const grown = turnWindowFor(rewound, "t", 5);
+    expect(rendersEagerly(grown, 3)).toBe(true);
+    expect(rendersEagerly(grown, 4)).toBe(true);
+  });
+
   test("clamps to the turns that remain when the thread gets shorter", () => {
     const opened = openTurnWindow("t", 30);
     expect(turnWindowFor(opened, "t", 3)).toMatchObject({ start: 3, fillTo: 3 });

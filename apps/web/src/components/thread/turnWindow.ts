@@ -34,8 +34,13 @@ export const openTurnWindow = (threadId: string, total: number): TurnWindow => {
 
 export const turnWindowFor = (window: TurnWindow, threadId: string, total: number): TurnWindow => {
   if (window.threadId !== threadId) return openTurnWindow(threadId, total);
-  if (window.start <= total) return window;
-  return { ...window, start: total, fillTo: Math.min(window.fillTo, total) };
+  if (window.eagerFrom <= total) return window;
+  return {
+    ...window,
+    start: Math.min(window.start, total),
+    fillTo: Math.min(window.fillTo, total),
+    eagerFrom: total,
+  };
 };
 
 export const isFilling = (window: TurnWindow): boolean => window.start > window.fillTo;

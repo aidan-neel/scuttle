@@ -67,7 +67,7 @@ export function useTurnWindow({
 }: TurnWindowInput): TurnWindowView {
   const [stored, setStored] = useState(() => openTurnWindow(threadId, total));
   const current = turnWindowFor(stored, threadId, total);
-  if (stored.threadId !== threadId) setStored(current);
+  if (current !== stored) setStored(current);
   const filling = isFilling(current);
   const covering = isCovering(current);
   const { start } = current;
