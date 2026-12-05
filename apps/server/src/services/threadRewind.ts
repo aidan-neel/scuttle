@@ -226,6 +226,7 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
     readonly checkpointService: CheckpointService.CheckpointService["Service"];
     readonly existing: Thread;
     readonly threadId: ThreadId;
+    readonly discardWorktreeChanges: boolean;
   }) {
     const project = yield* deps.projects.get(deps.existing.projectId).pipe(Effect.option);
     const projectPath = project._tag === "Some" ? project.value.path : undefined;
@@ -239,7 +240,9 @@ export const removeThreadResources = Effect.fn("threadRewind.removeThreadResourc
       })
       .pipe(Effect.ignore);
     if (deps.existing.worktreePath && projectPath !== undefined) {
-      yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId);
+      yield* deps.worktrees.release(projectPath, deps.existing.worktreePath, deps.threadId, {
+        discardChanges: deps.discardWorktreeChanges,
+      });
     }
     const imageIds = listThreadAttachmentIds(deps.db, [deps.threadId]);
     deps.db.query("DELETE FROM threads WHERE id = ?").run(deps.threadId);

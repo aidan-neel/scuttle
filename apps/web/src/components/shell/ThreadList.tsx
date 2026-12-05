@@ -6,7 +6,6 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
@@ -14,6 +13,7 @@ import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -196,10 +196,9 @@ export function ThreadList({
     },
   ];
 
-  const confirmDelete = async () => {
-    if (deleting === null) return;
-    await deleteThread(deleting.id);
-    if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
+  const confirmDelete = async (thread: Thread, options: DeleteThreadOptions) => {
+    await deleteThread(thread.id, options);
+    if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
   };
 
   return (
@@ -264,13 +263,11 @@ export function ThreadList({
           onOpenChange={setWorkersOpen}
         />
       )}
-      <ConfirmDialog
+      <DeleteThreadDialog
+        thread={deleting}
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
-        title="Delete thread?"
-        description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
-        confirmLabel="Delete thread"
-        onConfirm={confirmDelete}
+        onDelete={confirmDelete}
       />
     </section>
   );

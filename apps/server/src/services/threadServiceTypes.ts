@@ -125,7 +125,10 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: UpdateThreadInput,
   ) => Effect.Effect<Thread, ThreadServiceError>;
-  readonly remove: (threadId: ThreadId) => Effect.Effect<void, ThreadServiceError>;
+  readonly remove: (
+    threadId: ThreadId,
+    options?: { readonly discardWorktreeChanges: boolean },
+  ) => Effect.Effect<void, ThreadServiceError>;
   readonly respondApproval: (
     threadId: ThreadId,
     approvalId: ApprovalId,

@@ -12,7 +12,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
@@ -22,6 +21,7 @@ import { heightReveal } from "@/lib/motion";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { DeleteThreadDialog } from "./DeleteThreadDialog.tsx";
 import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
@@ -174,15 +174,13 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
         </div>
       )}
       {deleting !== null && (
-        <ConfirmDialog
+        <DeleteThreadDialog
+          thread={deleting}
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
-          title="Delete thread?"
-          description={`“${deleting.title}” and its conversation history will be permanently deleted.`}
-          confirmLabel="Delete thread"
-          onConfirm={async () => {
-            await deleteThread(deleting.id);
-            if (pathname === `/threads/${deleting.id}`) void navigate({ to: "/" });
+          onDelete={async (thread, options) => {
+            await deleteThread(thread.id, options);
+            if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
           }}
         />
       )}

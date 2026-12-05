@@ -25,6 +25,7 @@ import {
   carryChangesInto,
   describeHead,
   type ChangedFile,
+  isDirty,
   isValidBranchName,
   listChangedFiles,
   listLocalChanges,
@@ -106,10 +107,12 @@ interface WorktreeServiceShape {
     projectId: ProjectId,
     input: RemoveWorktreeInput,
   ) => Effect.Effect<void, WorktreeServiceError>;
+  readonly ownedByThread: (worktreePath: string, threadId: string) => boolean;
   readonly release: (
     projectPath: string,
     worktreePath: string,
     threadId: string,
+    options: { readonly discardChanges: boolean },
   ) => Effect.Effect<void>;
   readonly localChanges: (cwd: string) => Effect.Effect<ReadonlyArray<ChangedFile>>;
   readonly describeHead: (cwd: string, baseBranch: string) => Effect.Effect<string | undefined>;
@@ -321,13 +324,26 @@ const make = Effect.gen(function* () {
     setupResults.delete(canonicalPath(match.path));
   });
 
+  const ownedByThread = (worktreePath: string, threadId: string) =>
+    isOwnedWorktree(db, worktreePath) &&
+    threadsUsingWorktree(db, worktreePath, threadId).length === 0;
+
   const release = Effect.fn("WorktreeService.release")(function* (
     projectPath: string,
     worktreePath: string,
     threadId: string,
+    options: { readonly discardChanges: boolean },
   ) {
-    if (!isOwnedWorktree(db, worktreePath)) return;
-    if (threadsUsingWorktree(db, worktreePath, threadId).length > 0) return;
+    if (!ownedByThread(worktreePath, threadId)) return;
+    const keep =
+      !options.discardChanges && NodeFS.existsSync(worktreePath) && (yield* isDirty(worktreePath));
+    if (keep) {
+      yield* Effect.logInfo("Kept a released worktree that has uncommitted changes", {
+        worktreePath,
+      });
+      return;
+    }
+
     const created = readCreatedBranch(db, worktreePath);
     yield* removeWorktree(projectPath, worktreePath, true).pipe(Effect.ignore);
     forgetOwnedWorktree(db, worktreePath);
@@ -344,6 +360,7 @@ const make = Effect.gen(function* () {
     resolveAttached,
     listProjectWorktrees,
     removeProjectWorktree,
+    ownedByThread,
     release,
     localChanges: listLocalChanges,
     describeHead,

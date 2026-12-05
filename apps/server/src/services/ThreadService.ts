@@ -413,7 +413,10 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
   });
 
-  const remove = Effect.fn("ThreadService.remove")(function* (threadId: ThreadId) {
+  const remove = Effect.fn("ThreadService.remove")(function* (
+    threadId: ThreadId,
+    options?: { readonly discardWorktreeChanges: boolean },
+  ) {
     const existing = yield* requireThread(threadId);
     deletingThreads.add(threadId);
     try {
@@ -426,6 +429,7 @@ const make = Effect.gen(function* () {
         checkpointService,
         existing,
         threadId,
+        discardWorktreeChanges: options?.discardWorktreeChanges === true,
       });
     } finally {
       deletingThreads.delete(threadId);
