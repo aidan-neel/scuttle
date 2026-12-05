@@ -64,6 +64,7 @@ export function SettingsSidebarNav({ active }: { readonly active: SectionId }) {
                   to="/settings/$section"
                   params={{ section: section.id }}
                   {...groupHash(section, query)}
+                  tabIndex={0}
                   aria-current={selected ? "page" : undefined}
                   className={cn(
                     ITEM,
@@ -97,6 +98,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
     <div className="flex shrink-0 flex-col gap-2 border-b border-line px-2 pt-[max(0.5rem,calc(var(--desktop-mac-top-inset)-1.25rem))] pb-2 md:hidden">
       <button
         type="button"
+        tabIndex={0}
         onClick={leaveSettings}
         className="ml-(--desktop-mac-left-inset) desktop-no-drag relative z-30 flex h-8 self-start cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
       >
@@ -116,6 +118,7 @@ export function SettingsNavCompact({ active }: { readonly active: SectionId }) {
               ref={selected ? revealInline : undefined}
               to="/settings/$section"
               params={{ section: section.id }}
+              tabIndex={0}
               aria-current={selected ? "page" : undefined}
               className={cn(
                 ITEM,

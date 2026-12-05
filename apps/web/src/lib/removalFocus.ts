@@ -18,6 +18,10 @@ export const removalNeighbors = <T>(
   return [items[index + 1], items[index - 1]].filter((item): item is T => item !== undefined);
 };
 
+export const focusFirstAvailable = (targets: ReadonlyArray<FocusTarget>) => {
+  targets.find(canTakeFocus)?.focus();
+};
+
 // A confirmed removal unmounts the row its dialog would hand focus back to, which drops focus to
 // <body>. After a removal succeeds, callers name where focus goes instead, in order of preference.
 export function useRemovalFocus() {

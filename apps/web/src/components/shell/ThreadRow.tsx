@@ -118,6 +118,8 @@ export const ThreadRow = memo(function ThreadRow({
       <button
         ref={returnFocus.target}
         type="button"
+        tabIndex={0}
+        data-thread-row={thread.id}
         aria-label={thread.title}
         aria-current={selected}
         onClick={() => actions.open(thread.id)}
