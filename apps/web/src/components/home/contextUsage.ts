@@ -108,21 +108,24 @@ function sumTurns(
 }
 
 // The provider's smallest measured context for this model, minus that turn's own content, is
-// the fixed system and tool-definition overhead a fresh session starts with.
-function measuredOverheadTokens(
+// the fixed system and tool-definition overhead a fresh session starts with. Values under the
+// static system estimate come from content the char count saw but the prompt did not.
+function systemOverheadTokens(
   turns: ReadonlyArray<ContextTurn>,
   model: string,
-): number | undefined {
+  estSystem: number,
+): number {
   let overhead: number | undefined;
   for (const turn of turns) {
     if (turn.status !== "completed" || turn.usage === undefined) continue;
     if (turn.modelSelection.model !== model) continue;
     const chars = getTurnChars(turn);
     const fixed = contextOccupancyTokens(turn.usage) - toTokens(chars.tools + chars.convo);
+    if (fixed < estSystem) continue;
     overhead = overhead === undefined ? fixed : Math.min(overhead, fixed);
   }
 
-  return overhead;
+  return overhead ?? estSystem;
 }
 
 interface LastUsageCacheEntry {
@@ -166,7 +169,7 @@ export function estimateContextUsage({
     }
 
     const windowTokens = sessionWindowTokens(model, lastUsage, turns);
-    const baseSystem = Math.max(estSystem, measuredOverheadTokens(turns, model) ?? 0);
+    const baseSystem = systemOverheadTokens(turns, model, estSystem);
     const usedTokens = contextOccupancyTokens(lastUsage);
     const systemTokens = usedTokens === 0 ? 0 : Math.min(usedTokens, baseSystem);
     const remaining = Math.max(0, usedTokens - systemTokens);
@@ -208,7 +211,7 @@ export function estimateContextUsage({
   }
 
   const windowTokens = sessionWindowTokens(model, undefined, turns);
-  const systemTokens = Math.max(estSystem, measuredOverheadTokens(turns, model) ?? 0);
+  const systemTokens = systemOverheadTokens(turns, model, estSystem);
   const totals = sumTurns(turns, turns.length, sessionEpoch);
   const summaryChars = activeSummary?.trim().length ?? 0;
 

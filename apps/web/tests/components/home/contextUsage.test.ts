@@ -74,8 +74,16 @@ describe("estimateContextUsage", () => {
       status: "interrupted",
       usage: { inputTokens: 0, outputTokens: 40 },
     };
+    const laterInSession = {
+      ...beforeCompact,
+      usage: { inputTokens: 40_000, outputTokens: 2_000, contextWindowTokens: 1_000_000 },
+    };
+    const hugeUnsentDetail = {
+      ...beforeCompact,
+      activities: [{ label: "Diff", detail: "d".repeat(400_000) }],
+    };
     const usage = estimateContextUsage({
-      turns: [beforeCompact, interrupted],
+      turns: [beforeCompact, interrupted, laterInSession, hugeUnsentDetail],
       model: "claude-opus-5-5",
       sessionEpoch: 1,
       activeSummary: "s".repeat(2_000),
