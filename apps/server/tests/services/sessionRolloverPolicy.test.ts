@@ -74,7 +74,7 @@ describe("decideAutoRollover", () => {
     expect(
       decideAutoRollover(thread({ lastUsage: usage(199_000), compactAtTokens: 200_000 }), twoTurns),
     ).toMatchObject({ reason: "disabled" });
-    expect(compactBudgetTokens(thread({ compactAtTokens: 250_000 }))).toBeNull();
+    expect(compactBudgetTokens(thread({ compactAtTokens: 250_000 }), twoTurns)).toBeNull();
   });
 
   it("does not reset a fresh epoch again before it has two completed turns", () => {
@@ -86,6 +86,20 @@ describe("decideAutoRollover", () => {
     expect(decideAutoRollover(thread({ lastUsage: usage(170_000) }), hidden)).toMatchObject({
       reason: "too-few-turns",
     });
+  });
+
+  it("budgets a 1M-window model at 800K when its usage omits the window", () => {
+    const opus = thread({
+      modelSelection: { ...thread().modelSelection, model: "claude-opus-5-5" },
+      lastUsage: { inputTokens: 170_000, outputTokens: 1_000 },
+    });
+    expect(compactBudgetTokens(opus, [])).toBe(800_000);
+    expect(decideAutoRollover(opus, twoTurns)).toMatchObject({ reason: "under-budget" });
+  });
+
+  it("keeps the window a model last reported after a reset cleared the session's usage", () => {
+    const reported = [turn(1, { usage: { ...usage(30_000), contextWindowTokens: 500_000 } })];
+    expect(compactBudgetTokens(thread(), reported)).toBe(400_000);
   });
 
   it("does not loop when the epoch already started near the budget", () => {
