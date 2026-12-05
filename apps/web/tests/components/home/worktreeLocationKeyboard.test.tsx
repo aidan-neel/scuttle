@@ -182,8 +182,7 @@ describe("Location popover keyboard", () => {
   test("puts every row in the tab order, which WebKit needs to reach buttons by Tab", async () => {
     await openPopover();
 
-    for (const label of MAIN_ROWS) expect(rowNamed(label).tabIndex).toBe(0);
-    expect(rowNamed("Manage worktrees").getAttribute("tabindex")).toBe("0");
+    for (const label of MAIN_ROWS) expect(rowNamed(label).getAttribute("tabindex")).toBe("0");
   });
 
   test("moves focus across every row with the arrow keys, Home and End", async () => {

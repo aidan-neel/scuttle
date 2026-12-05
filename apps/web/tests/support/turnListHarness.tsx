@@ -3,7 +3,13 @@ import { useRef } from "react";
 import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
 import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "../../src/components/thread/useTurnJump.ts";
-import { deliverFrame, FakeScrollBox, mountRoot, notifyResize } from "./stickToBottomHarness.tsx";
+import {
+  afterThisTest,
+  deliverFrame,
+  FakeScrollBox,
+  mountRoot,
+  notifyResize,
+} from "./stickToBottomHarness.tsx";
 
 const INTRINSIC_PX = 320;
 const LAZY_CLASS = "content-visibility";
@@ -133,6 +139,11 @@ function TurnListConversation({
 
 /** happy-dom has no layout, so a turn scrolled into view goes to the top of the fake box. */
 const scrollTurnsIntoView = (layout: TurnLayout, box: FakeScrollBox) => {
+  const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+  afterThisTest(() => {
+    if (own === undefined) Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    else Object.defineProperty(HTMLElement.prototype, "scrollIntoView", own);
+  });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
     configurable: true,
     value(this: HTMLElement) {
