@@ -203,10 +203,11 @@ function TraceStep({
     <li>
       <button
         type="button"
+        tabIndex={0}
         disabled={!canExpand}
         aria-expanded={canExpand ? open : undefined}
         onClick={() => setOpen((prev) => !prev)}
-        className="group/step inline-flex max-w-full items-baseline py-0.5 text-left text-[0.875rem] leading-[1.5] tabular-nums enabled:cursor-pointer"
+        className="group/step inline-flex max-w-full items-baseline rounded-[0.25rem] py-0.5 text-left text-[0.875rem] leading-[1.5] tabular-nums outline-none enabled:cursor-pointer focus-visible:shadow-focus"
       >
         <span
           className={cn(
@@ -253,12 +254,13 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
       <div className="flex items-center justify-center">
         <button
           type="button"
+          tabIndex={0}
           disabled={!hasTrace}
           aria-expanded={hasTrace ? open : undefined}
           aria-controls={hasTrace ? panelId : undefined}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "inline-flex max-w-full items-center gap-1.5 py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums transition-colors",
+            "inline-flex max-w-full items-center gap-1.5 rounded-[0.25rem] py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums outline-none transition-colors focus-visible:shadow-focus",
             turn.status === "failed" ? "text-danger/80" : "text-fg-muted",
             "enabled:cursor-pointer enabled:hover:text-fg-secondary",
           )}

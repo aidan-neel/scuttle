@@ -187,7 +187,7 @@ function PrInlineLink({ pr, label }: { readonly pr: PrRef; readonly label?: Reac
     <HoverCard
       onOpen={() => loadPr(pr.canonicalUrl)}
       trigger={
-        <a href={pr.url} onClick={open} className={LINK_CLASS}>
+        <a href={pr.url} tabIndex={0} onClick={open} className={LINK_CLASS}>
           <Icon
             icon={meta?.icon ?? GitPullRequestIcon}
             className={cn(INLINE_ICON_CLASS, meta?.iconClass ?? "text-fg-muted")}
@@ -234,7 +234,12 @@ function IssueInlineLink({
     void navigate({ to: "/issues", search: { issue: issueKey } });
   };
   const trigger = (
-    <a href={`/issues?issue=${encodeURIComponent(issueKey)}`} onClick={go} className={LINK_CLASS}>
+    <a
+      href={`/issues?issue=${encodeURIComponent(issueKey)}`}
+      tabIndex={0}
+      onClick={go}
+      className={LINK_CLASS}
+    >
       <Icon icon={icon} className={cn(INLINE_ICON_CLASS, className)} />
       {label ?? issueKey}
     </a>

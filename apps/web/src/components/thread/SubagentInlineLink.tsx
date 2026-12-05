@@ -130,7 +130,12 @@ export function SubagentInlineLink({
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
   const trigger = (
-    <a href={`/threads/${threadId}`} onClick={go} className={cn(LINK_CLASS, "font-medium")}>
+    <a
+      href={`/threads/${threadId}`}
+      tabIndex={0}
+      onClick={go}
+      className={cn(LINK_CLASS, "font-medium")}
+    >
       {glyph === "status" && (
         <SubagentGlyph
           status={source?.status}
