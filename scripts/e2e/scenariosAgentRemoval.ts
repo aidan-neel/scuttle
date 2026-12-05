@@ -11,6 +11,7 @@ import { createAgent, gitWorktrees, waitForIdle } from "./fixtures.ts";
 import { asRecord, getArray, getString, records } from "./json.ts";
 import {
   bodyIncludes,
+  js,
   navigateClient,
   networkFailuresOf,
   type Scenario,
@@ -18,6 +19,14 @@ import {
 } from "./scenarioKit.ts";
 
 const NAME = "Purge Captain";
+const HOME_COMPOSER = "#composer-prompt";
+const SIDEBAR_FOCUS = '[data-agent-row], button[aria-label="New bot"]';
+
+const focusSettlesOn = (page: ScenarioContext["page"], selector: string) =>
+  page.waitFor(`document.activeElement?.matches(${js(selector)}) === true`, 3_000).then(
+    () => true,
+    () => false,
+  );
 
 const seedAgent = async ({ h, fx }: ScenarioContext) => {
   const { agentId, primaryThreadId } = await createAgent(h, fx, NAME, { runtime: "worktree" });
@@ -69,6 +78,11 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
   const body = String(await page.eval("document.body.innerText"));
   check("Remove bot works from the sidebar's profile dialog", status === 404, status);
   check("The sidebar drops the removed agent", !body.includes(name));
+  check(
+    "Focus moves to a surviving sidebar control after Remove bot",
+    await focusSettlesOn(page, SIDEBAR_FOCUS),
+    await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
+  );
 };
 
 const purge: Scenario = {
@@ -119,6 +133,11 @@ const purge: Scenario = {
       check("The agent and its worker are open as tabs", tabsBefore.length >= 2, tabsBefore);
 
       await removeAgentFromProfile(page, NAME);
+      check(
+        "Focus lands on the Home composer after Remove bot on the bot's page",
+        await focusSettlesOn(page, HOME_COMPOSER),
+        await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
+      );
       // Long enough for stale effects, socket events, and refetches to surface.
       await Bun.sleep(5_000);
       await shot("removed");

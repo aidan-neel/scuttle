@@ -1,7 +1,7 @@
 import { Plus as PlusIcon, TrashTwo as TrashTwoIcon } from "@mynaui/icons-react";
 import type { Project } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
+import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
 import { useWorkspace } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
@@ -20,6 +21,9 @@ export function ProjectsSection() {
   const { loading, projects, modelTiers, deleteProject } = useWorkspace();
   const [addOpen, setAddOpen] = useState(false);
   const [removing, setRemoving] = useState<Project | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const addRef = useRef<HTMLButtonElement | null>(null);
+  const removalFocus = useRemovalFocus();
   const [setupId, setSetupId] = useState<string | null>(null);
   const setupProject = projects.find((project) => project.id === setupId) ?? null;
   const isInitialLoading = loading && projects.length === 0;
@@ -33,7 +37,7 @@ export function ProjectsSection() {
             : `${projects.length} project${projects.length === 1 ? "" : "s"}`
         }
         action={
-          <Button variant="secondary" size="md" onClick={() => setAddOpen(true)}>
+          <Button ref={addRef} variant="secondary" size="md" onClick={() => setAddOpen(true)}>
             <Icon icon={PlusIcon} />
             Add project
           </Button>
@@ -45,7 +49,7 @@ export function ProjectsSection() {
           ) : isInitialLoading ? null : projects.length === 0 ? (
             <div className="px-4 py-6 text-label text-fg-muted">No projects yet.</div>
           ) : (
-            <div className="divide-y divide-line">
+            <div ref={listRef} className="divide-y divide-line">
               {projects.map((project) => {
                 const age = formatRelativeAge(project.lastActivityAt);
                 return (
@@ -99,6 +103,7 @@ export function ProjectsSection() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      data-project-remove={project.id}
                       aria-label={`Remove ${project.name} from Scuttle`}
                       onClick={() => setRemoving(project)}
                       className="hover:text-danger"
@@ -123,8 +128,18 @@ export function ProjectsSection() {
         title={`Remove ${removing?.name ?? "project"}?`}
         description="This removes the project and all of its threads from Scuttle. Files on disk are not touched."
         confirmLabel="Remove project"
+        returnFocus={removalFocus.returnFocus}
         onConfirm={async () => {
-          if (removing !== null) await deleteProject(removing.id);
+          if (removing === null) return;
+          const buttons = [
+            ...(listRef.current?.querySelectorAll<HTMLElement>("[data-project-remove]") ?? []),
+          ];
+          const neighbors = removalNeighbors(
+            buttons,
+            (button) => button.dataset.projectRemove === removing.id,
+          );
+          await deleteProject(removing.id);
+          removalFocus.afterRemoval([...neighbors, addRef.current]);
         }}
       />
     </>

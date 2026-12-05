@@ -1,5 +1,5 @@
 import { type RefObject, useRef } from "react";
-import { focusEditorElement } from "./editorReturnFocus.ts";
+import { focusEditorElement, focusLeft } from "./editorReturnFocus.ts";
 
 const THREAD_VIEW = "[data-thread-view]";
 const COMPOSER = "[data-composer-input]";
@@ -27,10 +27,7 @@ export function useOpenerReturnFocus() {
   // A `finalFocus` function turns off Base UI's own check, so this keeps it: focus that already
   // left the popup for the page stays where it went.
   const finalFocus = () => {
-    const active = document.activeElement;
-    if (active !== null && active !== document.body && !popupRef.current?.contains(active)) {
-      return false;
-    }
+    if (focusLeft(popupRef.current)) return false;
 
     const opener = openerRef.current;
     if (opener === null) return true;

@@ -2,8 +2,10 @@ import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import { memberSeparator } from "@/components/agents/crewModel.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { returnFocusToComposer } from "./approvalFocus.ts";
 import { SubagentInlineLink } from "./SubagentInlineLink.tsx";
 import {
   askingText,
@@ -38,13 +40,23 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
   ));
 }
 
+// Stop all unmounts once the workers stop, which drops focus to <body> if it held it.
+const returnFocusOnUnmount = (returnFocusId: string) => (button: HTMLButtonElement) => () => {
+  if (document.activeElement !== button) return;
+  queueMicrotask(() => {
+    if (!button.isConnected && focusIsLost()) returnFocusToComposer(returnFocusId);
+  });
+};
+
 export function WaitingLine({
   waiting,
+  returnFocusId,
   onStop,
   elapsed,
   className,
 }: {
   readonly waiting: WaitingOn;
+  readonly returnFocusId: string;
   readonly onStop: () => void;
   readonly elapsed?: ReactNode;
   readonly className?: string;
@@ -74,6 +86,7 @@ export function WaitingLine({
       {elapsed}
       {" · "}
       <button
+        ref={returnFocusOnUnmount(returnFocusId)}
         type="button"
         aria-label="Stop all workers"
         onClick={onStop}

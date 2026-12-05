@@ -28,6 +28,7 @@ import {
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
+import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -113,6 +114,9 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const profileFocus = useOpenerReturnFocus();
   const menuRowRef = useRef<HTMLElement | null>(null);
   const [removing, setRemoving] = useState<Agent | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const newBotRef = useRef<HTMLButtonElement | null>(null);
+  const removalFocus = useRemovalFocus();
   const [workersAgent, setWorkersAgent] = useState<Agent | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
 
@@ -195,6 +199,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         title="Bots"
         addLabel="New bot"
         onAdd={onCreateAgent}
+        addRef={newBotRef}
         menu={menu}
       />
 
@@ -202,7 +207,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         {showSkeleton ? (
           <SidebarAgentListSkeleton count={skeletonCount} />
         ) : (
-          <ul className="mt-0.5 flex flex-col gap-px">
+          <ul ref={listRef} className="mt-0.5 flex flex-col gap-px">
             {orderedAgents.map((agent) => {
               const isFiltered = filterProjectId === agent.projectId;
               const isCurrent = pathname === `/bots/${agent.id}`;
@@ -216,6 +221,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       render={
                         <button
                           type="button"
+                          data-agent-row={agent.id}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => openAgent(agent)}
                           onContextMenu={(event) => {
@@ -321,9 +327,15 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
         title={`Remove ${removing?.name ?? "bot"}?`}
         description={REMOVE_AGENT_DESCRIPTION}
         confirmLabel="Remove bot"
+        returnFocus={removalFocus.returnFocus}
         onConfirm={async () => {
           if (removing === null) return;
+          const rows = [
+            ...(listRef.current?.querySelectorAll<HTMLElement>("[data-agent-row]") ?? []),
+          ];
+          const neighbors = removalNeighbors(rows, (row) => row.dataset.agentRow === removing.id);
           await deleteAgent(removing.id);
+          removalFocus.afterRemoval([...neighbors, newBotRef.current]);
           if (filterProjectId === removing.projectId) onFilterChange(null);
           if (pathname === `/bots/${removing.id}`) void navigate({ to: "/" });
         }}

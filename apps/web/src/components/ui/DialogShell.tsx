@@ -1,7 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon, X as XIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode, Ref } from "react";
+import { isSelectAllChord, selectsOwnText } from "@/lib/globalShortcuts.ts";
 import { easeOut, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,17 @@ import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 
 type PopupProps = ComponentProps<typeof Dialog.Popup>;
+
+const SELECT_ALL_REGION = "[data-dialog-select-all]";
+
+// The browser's own select-all spans the whole page behind the modal. It stays native in text
+// fields; elsewhere it selects the dialog's marked text region, or nothing.
+const containSelectAll = (event: KeyboardEvent<HTMLDivElement>) => {
+  if (!isSelectAllChord(event) || selectsOwnText(event.target)) return;
+  event.preventDefault();
+  const region = event.currentTarget.querySelector(SELECT_ALL_REGION);
+  if (region !== null) window.getSelection()?.selectAllChildren(region);
+};
 
 interface DialogShellProps {
   readonly open: boolean;
@@ -56,6 +68,7 @@ export function DialogShell({
               initialFocus={initialFocus}
               finalFocus={finalFocus}
               onKeyDownCapture={onKeyDownCapture}
+              onKeyDown={containSelectAll}
               render={
                 <motion.div
                   initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.985 }}

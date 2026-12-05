@@ -1,0 +1,166 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { Agent } from "@scuttle/contracts";
+import { act, useLayoutEffect, useSyncExternalStore } from "react";
+import type { Root } from "react-dom/client";
+import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
+import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
+import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
+import { makeAgent } from "../../support/workspaceFixtures.ts";
+
+type ClientModule = typeof import("react-dom/client");
+type AgentListModule = typeof import("../../../src/components/shell/AgentList.tsx");
+
+const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
+const ROUTER = Bun.resolveSync("@tanstack/react-router", import.meta.dir);
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/context-menu", import.meta.dir),
+);
+
+const ADA = makeAgent("ada", "t-ada", { name: "Ada" });
+const BEA = makeAgent("bea", "t-bea", { name: "Bea" });
+const CY = makeAgent("cy", "t-cy", { name: "Cy" });
+
+const navigate = mock((_options: unknown) => Promise.resolve());
+const listeners = new Set<() => void>();
+let state: WorkspaceState = createInitialWorkspaceState();
+let originals: { workspace: object; router: object; isoLayoutEffect: object };
+let client: ClientModule;
+let agentList: AgentListModule;
+let motion: typeof import("motion/react");
+let root: Root | null = null;
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+const removeAgent = async (agentId: string) => {
+  state = { ...state, agents: state.agents.filter((agent) => agent.id !== agentId) };
+  for (const listener of listeners) listener();
+};
+
+beforeAll(async () => {
+  originals = {
+    workspace: { ...(await import(WORKSPACE)) },
+    router: { ...(await import(ROUTER)) },
+    isoLayoutEffect: { ...(await import(ISO_LAYOUT_EFFECT)) },
+  };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
+  await mock.module(WORKSPACE, () => ({
+    ...originals.workspace,
+    useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) =>
+      useSyncExternalStore(subscribe, () => selector(state)),
+    useWorkspaceActions: () => ({
+      loadAgentDetail: () => Promise.resolve(),
+      loadThreadDetail: () => Promise.resolve(),
+      deleteAgent: removeAgent,
+      updateAgent: () => Promise.resolve(),
+    }),
+  }));
+  await mock.module(ROUTER, () => ({
+    ...originals.router,
+    useNavigate: () => navigate,
+    useRouterState: <T,>({ select }: { select: (s: { location: { pathname: string } }) => T }) =>
+      select({ location: { pathname: "/" } }),
+  }));
+  GlobalRegistrator.register();
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  client = await import("react-dom/client");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
+  agentList = await import("../../../src/components/shell/AgentList.tsx");
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  listeners.clear();
+  document.body.innerHTML = "";
+});
+
+afterAll(async () => {
+  await mock.module(WORKSPACE, () => originals.workspace);
+  await mock.module(ROUTER, () => originals.router);
+  await mock.module(ISO_LAYOUT_EFFECT, () => originals.isoLayoutEffect);
+  motion.MotionGlobalConfig.skipAnimations = false;
+  resetRenderModeCache();
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+
+const renderList = async (agents: ReadonlyArray<Agent>) => {
+  state = { ...createInitialWorkspaceState(), loading: false, agents };
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () => {
+    root?.render(
+      <agentList.AgentList
+        filterProjectId={null}
+        onFilterChange={() => {}}
+        onCreateAgent={() => {}}
+      />,
+    );
+  });
+
+  return container;
+};
+
+const botRow = (container: HTMLElement, name: string) => {
+  const row = [...container.querySelectorAll<HTMLButtonElement>("li > button")].find((button) =>
+    button.textContent?.startsWith(name),
+  );
+  if (row === undefined) throw new Error(`No sidebar row for ${name}`);
+
+  return row;
+};
+
+const removeFromMenu = async (row: HTMLButtonElement) => {
+  row.focus();
+  await act(async () => {
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 8, clientY: 8 }),
+    );
+  });
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (element) => element.textContent === "Remove bot",
+  );
+  if (item === undefined) throw new Error("The bot menu has no Remove bot item");
+  await act(async () => item.click());
+  await settle();
+
+  const confirm = [
+    ...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+  ].find((button) => button.textContent === "Remove bot");
+  if (confirm === undefined) throw new Error("The Remove bot confirm did not open");
+  await act(async () => confirm.click());
+  await settle();
+};
+
+describe("Remove bot from the sidebar", () => {
+  test("moves focus to the next bot row once the removed row is gone", async () => {
+    const container = await renderList([ADA, BEA, CY]);
+    await removeFromMenu(botRow(container, "Bea"));
+
+    expect(container.textContent).not.toContain("Bea");
+    expect(document.activeElement?.textContent).toBe(botRow(container, "Cy").textContent);
+  });
+
+  test("moves focus to the previous bot row when the last row is removed", async () => {
+    const container = await renderList([ADA, BEA, CY]);
+    await removeFromMenu(botRow(container, "Cy"));
+
+    expect(document.activeElement?.textContent).toBe(botRow(container, "Bea").textContent);
+  });
+
+  test("moves focus to New bot when the only bot is removed", async () => {
+    const container = await renderList([ADA]);
+    await removeFromMenu(botRow(container, "Ada"));
+
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("New bot");
+  });
+});

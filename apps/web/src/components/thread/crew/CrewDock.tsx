@@ -160,6 +160,7 @@ export function CrewDock({
             {waitingShown ? (
               <WaitingLine
                 waiting={waiting}
+                returnFocusId={returnFocusId}
                 onStop={onStopWorkers}
                 className="min-w-0 flex-1 truncate text-left"
                 elapsed={

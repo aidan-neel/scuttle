@@ -49,15 +49,28 @@ const TEXT_ENTRY_INPUT_TYPES = new Set([
   "week",
 ]);
 
+const isTextField = (
+  target: EventTarget | null,
+): target is HTMLInputElement | HTMLTextAreaElement =>
+  target instanceof HTMLTextAreaElement ||
+  (target instanceof HTMLInputElement && TEXT_ENTRY_INPUT_TYPES.has(target.type));
+
 const acceptsTextEntry = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement) return !target.readOnly;
-  if (target instanceof HTMLInputElement) {
-    return !target.readOnly && TEXT_ENTRY_INPUT_TYPES.has(target.type);
-  }
-  return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return isTextField(target) && !target.readOnly;
 };
+
+// Read-only fields still select their own text, so ⌘A stays native in them.
+export const selectsOwnText = (target: EventTarget | null): boolean =>
+  (target instanceof HTMLElement && target.isContentEditable) || isTextField(target);
+
+export const isSelectAllChord = (
+  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): boolean =>
+  (event.metaKey || event.ctrlKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "a";
 
 // WKWebView maps a bare Backspace to history Back (Shift+Backspace to Forward) when the
 // focused element does not take text, which drops the user out of their thread.
