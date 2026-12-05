@@ -1,0 +1,164 @@
+import type { ThreadTurn } from "@scuttle/contracts";
+import { useRef } from "react";
+import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
+import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
+import { deliverFrame, FakeScrollBox, mountRoot, notifyResize } from "./stickToBottomHarness.tsx";
+
+const INTRINSIC_PX = 320;
+const LAZY_CLASS = "content-visibility";
+const REMEMBERS_CLASS = "contain-intrinsic-size:auto";
+
+/**
+ * Lays turns out the way WebKit does: a turn that newly gains `content-visibility: auto` without a
+ * remembered size takes its 320 px placeholder until the next relevance pass gives it back its
+ * real height. Only a turn rendered with `contain-intrinsic-size: auto` remembers its size.
+ */
+class TurnLayout {
+  readonly remembered = new Set<string>();
+  content: HTMLElement | null = null;
+
+  constructor(readonly heights: Readonly<Record<string, number>>) {}
+
+  articles(): ReadonlyArray<HTMLElement> {
+    return [...(this.content?.querySelectorAll<HTMLElement>("article[data-turn-id]") ?? [])];
+  }
+
+  articleHeight(article: HTMLElement): number {
+    const id = article.dataset["turnId"] ?? "";
+    const real = this.heights[id] ?? 0;
+    if (!article.className.includes(LAZY_CLASS) || this.remembered.has(id)) return real;
+    return INTRINSIC_PX;
+  }
+
+  /** Each turn group in order, at least as tall as an anchored group's minimum height. */
+  groups(): ReadonlyArray<{ readonly articles: ReadonlyArray<HTMLElement>; readonly px: number }> {
+    const byGroup = new Map<HTMLElement, Array<HTMLElement>>();
+    for (const article of this.articles()) {
+      const group = article.parentElement;
+      if (group) byGroup.set(group, [...(byGroup.get(group) ?? []), article]);
+    }
+    return [...byGroup].map(([group, articles]) => {
+      const articlesPx = articles.reduce((sum, article) => sum + this.articleHeight(article), 0);
+      return { articles, px: Math.max(Number.parseFloat(group.style.minHeight) || 0, articlesPx) };
+    });
+  }
+
+  height(): number {
+    return this.groups().reduce((sum, group) => sum + group.px, 0);
+  }
+
+  topOf(turnId: string): number {
+    let groupTop = 0;
+    for (const group of this.groups()) {
+      let top = groupTop;
+      for (const article of group.articles) {
+        if (article.dataset["turnId"] === turnId) return top;
+        top += this.articleHeight(article);
+      }
+      groupTop += group.px;
+    }
+    return Number.NaN;
+  }
+
+  relevancePass() {
+    for (const article of this.articles()) {
+      if (article.className.includes(REMEMBERS_CLASS)) {
+        this.remembered.add(article.dataset["turnId"] ?? "");
+      }
+    }
+  }
+}
+
+function TurnListConversation({
+  box,
+  layout,
+  turns,
+}: {
+  readonly box: FakeScrollBox;
+  readonly layout: TurnLayout;
+  readonly turns: ReadonlyArray<ThreadTurn>;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const { isAtBottom, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } = useStickToBottom(
+    scrollRef,
+    contentRef,
+    turns,
+    "thread-1",
+  );
+
+  return (
+    <div
+      ref={(el) => {
+        if (el) {
+          box.attach(el);
+          Object.defineProperty(el, "scrollTo", {
+            configurable: true,
+            value: (options: ScrollToOptions) => box.scrollTo(options.top ?? 0),
+          });
+        }
+        scrollRef.current = el;
+      }}
+      data-at-bottom={String(isAtBottom)}
+    >
+      <div
+        ref={(el) => {
+          layout.content = el;
+          contentRef.current = el;
+        }}
+      >
+        <ThreadTurnList
+          turns={turns}
+          allTurns={turns}
+          threadId="thread-1"
+          scrollRef={scrollRef}
+          scrollHold={scrollHold}
+          anchoredTurnId={anchoredTurnId}
+          anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+          returnFocusId="composer"
+          onRespondApproval={() => Promise.resolve()}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** Mounts the real turn list under `useStickToBottom` in a scroll box laid out by `heights`. */
+export const openTurnList = async (
+  turns: ReadonlyArray<ThreadTurn>,
+  heights: Readonly<Record<string, number>>,
+) => {
+  const layout = new TurnLayout(heights);
+  const box = new FakeScrollBox(0);
+  Object.defineProperty(box, "contentHeight", { get: () => layout.height() });
+  box.clampOnRead = true;
+  const render = await mountRoot(<TurnListConversation box={box} layout={layout} turns={turns} />);
+
+  /** One browser frame: layout, resize observers, the late scroll event, then frame callbacks. */
+  const frame = async () => {
+    box.layout();
+    await notifyResize();
+    await deliverFrame(box);
+  };
+
+  await frame();
+
+  return {
+    box,
+    frame,
+    setTurns: async (next: ReadonlyArray<ThreadTurn>) => {
+      await render(<TurnListConversation box={box} layout={layout} turns={next} />);
+      await frame();
+    },
+    relevancePass: async () => {
+      layout.relevancePass();
+      await frame();
+    },
+    articleClass: (turnId: string) =>
+      layout.content?.querySelector<HTMLElement>(`article[data-turn-id="${turnId}"]`)?.className ??
+      "",
+    /** The turn's top edge relative to the top of the view. */
+    turnTop: (turnId: string) => layout.topOf(turnId) - box.scrollTop,
+    showsAtBottom: () => box.el?.dataset["atBottom"] === "true",
+  };
+};

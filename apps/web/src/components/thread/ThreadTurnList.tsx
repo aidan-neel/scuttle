@@ -12,7 +12,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
-import { inFirstPaint } from "./turnWindow.ts";
+import { rendersEagerly } from "./turnWindow.ts";
 import { useTurnWindow } from "./useTurnWindow.ts";
 
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
@@ -223,7 +223,7 @@ export function ThreadTurnList({
                   turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
                 }
                 anchored={anchored}
-                eager={inFirstPaint(turnWindow, index)}
+                eager={rendersEagerly(turnWindow, index)}
                 checkpoint={checkpointByTurn.get(turn.id)}
                 visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
                 onRewind={rewindable.has(turn.id) ? onRewind : undefined}
