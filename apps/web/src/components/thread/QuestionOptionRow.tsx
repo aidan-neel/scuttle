@@ -61,6 +61,10 @@ export function QuestionOptionRow({
   readonly disabled: boolean;
   readonly onPick: () => void;
 }) {
+  const detail = option.description?.trim() ?? "";
+  const showDetail =
+    detail.length > 0 && detail.toLowerCase() !== option.label.trim().toLowerCase();
+
   return (
     <button
       type="button"
@@ -80,7 +84,7 @@ export function QuestionOptionRow({
       <OptionMark index={index} multi={multi} selected={selected} />
       <span className="min-w-0 flex-1">
         <span className="block text-body break-words text-fg">{option.label}</span>
-        {option.description !== undefined && option.description.length > 0 && (
+        {showDetail && (
           <span className="block text-label break-words text-fg-muted">{option.description}</span>
         )}
       </span>

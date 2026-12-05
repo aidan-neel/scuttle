@@ -214,6 +214,51 @@ describe("question takeover card", () => {
     expect(checked(container)).toEqual([]);
   });
 
+  test("Enter from a typed answer hands the keys back so a digit picks on the next question", async () => {
+    const { container } = await renderTakeover();
+    await press("1");
+    await settle();
+    const field = find<HTMLInputElement>(container, 'input[aria-label="Custom answer"]');
+    await act(async () => field.focus());
+    await typeCustom(container, "teal");
+    await press("Enter", field);
+    expect(container.textContent).toContain("Question 3 of 3");
+    const panel = find(container, "[data-question-panel]");
+    expect(document.activeElement).toBe(panel);
+    await press("2", panel);
+    expect(checked(container)).toEqual(["Thread header"]);
+    expect(field.value).toBe("");
+  });
+
+  test("Enter from a typed answer keeps the field when the next question has a typed draft", async () => {
+    const { container } = await renderTakeover();
+    const field = find<HTMLInputElement>(container, 'input[aria-label="Custom answer"]');
+    await act(async () => find(container, '[aria-label="Question 2"]').click());
+    await typeCustom(container, "five minutes");
+    await act(async () => find(container, '[aria-label="Question 1"]').click());
+    await act(async () => field.focus());
+    await typeCustom(container, "threads");
+    await press("Enter", field);
+    expect(container.textContent).toContain("Question 2 of 3");
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("five minutes");
+  });
+
+  test("Enter from a typed answer keeps the field when the next question has no options", async () => {
+    const [first, second] = APPROVAL.questions ?? [];
+    if (first === undefined || second === undefined) throw new Error("Fixture needs questions");
+    const { container } = await renderTakeover({
+      ...APPROVAL,
+      questions: [first, { ...second, options: [] }],
+    });
+    const field = find<HTMLInputElement>(container, 'input[aria-label="Custom answer"]');
+    await act(async () => field.focus());
+    await typeCustom(container, "threads");
+    await press("Enter", field);
+    expect(container.textContent).toContain("Question 2 of 2");
+    expect(document.activeElement).toBe(field);
+  });
+
   test("Enter on the last question jumps back to the first unanswered one", async () => {
     const { container, onRespond } = await renderTakeover();
     await act(async () => find(container, '[aria-label="Question 3"]').click());
@@ -232,6 +277,24 @@ describe("question takeover card", () => {
     const second = await renderTakeover();
     await act(async () => buttonNamed(second.container, "SkipEsc").click());
     expect(second.onRespond).toHaveBeenCalledWith("approval-1", { dismissed: true });
+  });
+
+  test("an option whose description repeats its label shows the label once", async () => {
+    const { container } = await renderTakeover({
+      ...APPROVAL,
+      questions: [
+        {
+          id: "fruit",
+          question: "Which fruit?",
+          options: [
+            { id: "apple", label: "Apple", description: " apple " },
+            { id: "pear", label: "Pear", description: "A softer pick." },
+          ],
+        },
+      ],
+    });
+    const rows = [...container.querySelectorAll('[role="radio"]')];
+    expect(rows.map((row) => row.textContent)).toEqual(["1Apple", "2PearA softer pick."]);
   });
 
   test("a single question offers Send answer with no step controls", async () => {
