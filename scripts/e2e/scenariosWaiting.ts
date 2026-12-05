@@ -27,7 +27,7 @@ const readConversation = async (ctx: ScenarioContext) =>
       return {
         lineCount: lines.length,
         keys: line ? [...line.querySelectorAll("a")].map((a) => a.textContent.trim()) : [],
-        afterNewest: Boolean(line) && line.getBoundingClientRect().top >= articles.at(-1).getBoundingClientRect().bottom,
+        afterNewest: Boolean(line) && Boolean(articles.at(-1).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING),
         waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')) + count(document.querySelector("[data-crew-dock]")),
         history: [...column.querySelectorAll(${js(`${CREW_LIST} [role="listitem"]`)})].map((el) => el.textContent.trim()),
       };
