@@ -91,6 +91,20 @@ describe("removing a project with thread worktrees", () => {
     expect(NodeFS.existsSync(result.projectFolder)).toBe(false);
   });
 
+  it("removes a worktree whose edits are committed but keeps its branch", async () => {
+    const result = await removeProjectWithWorktree("committed", {
+      prepare: (wt) => {
+        NodeFS.appendFileSync(NodePath.join(wt, "README.md"), "committed\n");
+        gitSync(wt, "commit", "-qam", "edit");
+      },
+    });
+
+    expect(NodeFS.existsSync(result.worktree)).toBe(false);
+    expect(result.registered).toBe(false);
+    expect(result.branches).toContain(result.branch);
+    expect(NodeFS.existsSync(result.projectFolder)).toBe(false);
+  });
+
   it("keeps a worktree with uncommitted changes, its branch, and its project folder", async () => {
     const result = await removeProjectWithWorktree("dirty", {
       prepare: (wt) => NodeFS.appendFileSync(NodePath.join(wt, "README.md"), "edited\n"),
