@@ -214,7 +214,7 @@ const inlineLinkAndHoverCard: Scenario = {
           rowCount: rows.length,
           rows: rows.map((el) => ({ ...box(el), tag: el.tagName, text: el.textContent.trim() })),
           headerHasKey: Boolean(keySpan),
-          avatarBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && (avatar.tagName === "svg" || avatar.tagName === "IMG") && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
+          avatarBeforeKey: Boolean(avatar && keySpan && avatar !== keySpan && (avatar.tagName === "svg" || avatar.tagName === "IMG" || avatar.classList.contains("bot-identicon")) && (avatar.compareDocumentPosition(keySpan) & Node.DOCUMENT_POSITION_FOLLOWING)),
           headerText: header?.textContent ?? "",
           titleWeight: title ? Number(getComputedStyle(title).fontWeight) : 0,
           metaWeight: meta ? Number(getComputedStyle(meta).fontWeight) : 0,

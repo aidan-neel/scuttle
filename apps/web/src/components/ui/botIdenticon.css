@@ -1,16 +1,9 @@
-.bot-identicon .bi-figure,
-.bot-identicon .bi-gaze,
-.bot-identicon .bi-lids {
-  transform-box: fill-box;
+.bot-identicon {
+  container-type: size;
 }
 
 .bot-identicon .bi-figure {
   transform-origin: 50% 100%;
-}
-
-.bot-identicon .bi-gaze,
-.bot-identicon .bi-lids {
-  transform-origin: 50% 50%;
 }
 
 .bot-identicon[data-color="white"] .bi-body {
@@ -66,7 +59,9 @@
   animation: bi-ponder 3.2s ease-in-out var(--bi-phase) infinite;
 }
 
+/* Thinking eyes sit at translate(-3 -3.5) in BotIdenticonEyes.tsx; blink about their center. */
 .bot-identicon[data-mood="thinking"] .bi-lids {
+  transform-origin: calc(50% - 3cqw) calc(50% - 3.5cqw);
   animation: bi-blink 4.6s ease-in-out var(--bi-phase) infinite;
 }
 
@@ -191,15 +186,15 @@
 @keyframes bi-ponder {
   0%,
   100% {
-    transform: translate(-6px, -4px);
+    transform: translate(-6cqw, -4cqw);
   }
   35%,
   45% {
-    transform: translate(6px, -5px);
+    transform: translate(6cqw, -5cqw);
   }
   70%,
   80% {
-    transform: translate(0, -7px);
+    transform: translate(0, -7cqw);
   }
 }
 
@@ -225,7 +220,7 @@
     transform: translateY(0) scale(1);
   }
   35% {
-    transform: translateY(-3px) scale(1.08);
+    transform: translateY(-3cqw) scale(1.08);
   }
 }
 
@@ -321,10 +316,10 @@
 @keyframes bi-dizzy {
   0%,
   100% {
-    transform: rotate(-14deg) translateX(-1px);
+    transform: rotate(-14deg) translateX(-1cqw);
   }
   50% {
-    transform: rotate(14deg) translateX(1px);
+    transform: rotate(14deg) translateX(1cqw);
   }
 }
 

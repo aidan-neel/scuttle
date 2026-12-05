@@ -70,15 +70,15 @@
   }
   10%,
   26% {
-    transform: translate(-7px, 1px);
+    transform: translate(-7cqw, 1cqw);
   }
   36%,
   52% {
-    transform: translate(7px, 0);
+    transform: translate(7cqw, 0);
   }
   61%,
   77% {
-    transform: translate(1px, -6px);
+    transform: translate(1cqw, -6cqw);
   }
   87% {
     transform: translate(0, 0);
@@ -115,14 +115,14 @@
   }
   16%,
   48% {
-    transform: translate(6px, -6px);
+    transform: translate(6cqw, -6cqw);
   }
   64% {
     transform: translate(0, 0);
   }
   76%,
   88% {
-    transform: translate(-7px, 2px);
+    transform: translate(-7cqw, 2cqw);
   }
 }
 
@@ -161,16 +161,16 @@
   }
   10%,
   26% {
-    transform: translate(0, -6px);
+    transform: translate(0, -6cqw);
   }
   34% {
-    transform: translate(0, 2px);
+    transform: translate(0, 2cqw);
   }
   65% {
-    transform: translate(-6px, 0);
+    transform: translate(-6cqw, 0);
   }
   76% {
-    transform: translate(6px, 0);
+    transform: translate(6cqw, 0);
   }
   87% {
     transform: translate(0, 0);

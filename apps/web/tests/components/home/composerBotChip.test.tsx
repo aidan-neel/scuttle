@@ -80,14 +80,17 @@ async function mountEditor() {
 const chipAvatar = (container: HTMLElement) => {
   const chip = container.querySelector<HTMLElement>('[data-embed-target="agent"]');
   if (!chip) throw new Error("Bot chip did not render");
-  const svgs = [...chip.querySelectorAll("svg")];
+  const bots = [...chip.querySelectorAll<HTMLElement>(".bot-identicon")];
+  const otherSvgs = [...chip.querySelectorAll("svg")].filter(
+    (svg) => svg.closest(".bot-identicon") === null,
+  );
 
   return {
-    svgCount: svgs.length,
-    isBotIdenticon: svgs[0]?.classList.contains("bot-identicon") ?? false,
-    shape: svgs[0]?.getAttribute("data-shape"),
-    color: svgs[0]?.getAttribute("data-color"),
-    mood: svgs[0]?.getAttribute("data-mood"),
+    avatarCount: bots.length + otherSvgs.length,
+    isBotIdenticon: bots.length === 1,
+    shape: bots[0]?.dataset.shape,
+    color: bots[0]?.dataset.color,
+    mood: bots[0]?.dataset.mood,
   };
 };
 
@@ -147,7 +150,7 @@ describe("composer bot mention chip", () => {
     const avatar = await insertAgentChip({ ...SIVIR, avatar: { shape: "orb", color: "pink" } });
 
     expect(avatar).toEqual({
-      svgCount: 1,
+      avatarCount: 1,
       isBotIdenticon: true,
       shape: "orb",
       color: "pink",
@@ -166,7 +169,7 @@ describe("composer bot mention chip", () => {
     const derived = deriveBotAvatar(SIVIR.id);
     const avatar = await restoreAgentChip(legacyAgentEmbed);
 
-    expect(avatar).toMatchObject({ svgCount: 1, isBotIdenticon: true, ...derived });
+    expect(avatar).toMatchObject({ avatarCount: 1, isBotIdenticon: true, ...derived });
   });
 
   for (const [name, corrupt] of [

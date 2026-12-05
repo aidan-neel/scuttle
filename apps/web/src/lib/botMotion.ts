@@ -11,12 +11,12 @@ const HOVER_HOSTS = ':is(a, button, [role="button"], [role="radio"], [role="opti
 export const PAUSED_ATTRIBUTE = "data-bot-motion-paused";
 
 export interface BotMotion {
-  readonly add: (svg: SVGSVGElement) => void;
-  readonly remove: (svg: SVGSVGElement) => void;
+  readonly add: (bot: HTMLElement) => void;
+  readonly remove: (bot: HTMLElement) => void;
 }
 
-const inView = (svg: SVGSVGElement, win: Window) => {
-  const rect = svg.getBoundingClientRect();
+const inView = (bot: HTMLElement, win: Window) => {
+  const rect = bot.getBoundingClientRect();
 
   return (
     rect.width > 0 &&
@@ -27,21 +27,21 @@ const inView = (svg: SVGSVGElement, win: Window) => {
   );
 };
 
-const hovered = (svg: SVGSVGElement) => svg.matches(":hover") || svg.closest(HOVER_HOSTS) !== null;
+const hovered = (bot: HTMLElement) => bot.matches(":hover") || bot.closest(HOVER_HOSTS) !== null;
 
-const beatTarget = (svg: SVGSVGElement): IdleBeatTarget => ({
-  routine: BOT_IDLE_ROUTINES.find((routine) => routine === svg.dataset.idle) ?? "look",
-  play: (beat) => svg.setAttribute("data-beat", beat),
-  stop: () => svg.removeAttribute("data-beat"),
+const beatTarget = (bot: HTMLElement): IdleBeatTarget => ({
+  routine: BOT_IDLE_ROUTINES.find((routine) => routine === bot.dataset.idle) ?? "look",
+  play: (beat) => bot.setAttribute("data-beat", beat),
+  stop: () => bot.removeAttribute("data-beat"),
 });
 
 export const createBotMotion = (win: Window, clock: IdleBeatClock): BotMotion => {
   const doc = win.document;
-  const idle = new Set<SVGSVGElement>();
+  const idle = new Set<HTMLElement>();
   const reducedMotion = win.matchMedia(REDUCED_MOTION);
   const scheduler = createIdleBeatScheduler({
     clock,
-    targets: () => [...idle].filter((svg) => !hovered(svg) && inView(svg, win)).map(beatTarget),
+    targets: () => [...idle].filter((bot) => !hovered(bot) && inView(bot, win)).map(beatTarget),
   });
 
   const sync = () => {
@@ -61,13 +61,13 @@ export const createBotMotion = (win: Window, clock: IdleBeatClock): BotMotion =>
   sync();
 
   return {
-    add: (svg) => {
-      idle.add(svg);
+    add: (bot) => {
+      idle.add(bot);
       sync();
     },
-    remove: (svg) => {
-      idle.delete(svg);
-      svg.removeAttribute("data-beat");
+    remove: (bot) => {
+      idle.delete(bot);
+      bot.removeAttribute("data-beat");
       sync();
     },
   };
@@ -87,13 +87,13 @@ const sharedBotMotion = () => {
   return shared;
 };
 
-export function useBotIdleBeats(ref: RefObject<SVGSVGElement | null>, idle: boolean) {
+export function useBotIdleBeats(ref: RefObject<HTMLElement | null>, idle: boolean) {
   useEffect(() => {
     const motion = sharedBotMotion();
-    const svg = ref.current;
-    if (!idle || svg === null) return;
+    const bot = ref.current;
+    if (!idle || bot === null) return;
 
-    motion.add(svg);
-    return () => motion.remove(svg);
+    motion.add(bot);
+    return () => motion.remove(bot);
   }, [ref, idle]);
 }
