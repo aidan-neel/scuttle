@@ -1,5 +1,5 @@
 import type { Thread, ThreadWorktreeStatus } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
@@ -16,21 +16,39 @@ type WorktreeCheck =
 const changeCount = (count: number) =>
   count === 1 ? "1 uncommitted change" : `${count} uncommitted changes`;
 
+function WorktreePath({ path }: { readonly path: string }) {
+  return (
+    <span className="font-mono break-words">
+      {path.split(/([/\\])/).map((part, index) => (
+        <Fragment key={index}>
+          {part}
+          {index % 2 === 1 && <wbr />}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 function DirtyWorktreeNotice({
   status,
+  path,
   discard,
   onDiscardChange,
 }: {
   readonly status: ThreadWorktreeStatus;
+  readonly path: string;
   readonly discard: boolean;
   readonly onDiscardChange: (discard: boolean) => void;
 }) {
+  const outcome = discard
+    ? "Deleting the thread permanently discards these changes and removes the worktree at"
+    : "Deleting the thread keeps the worktree and its files at";
+
   return (
     <div className="flex flex-col gap-2.5 rounded-control border border-warning/30 bg-warning/10 px-3 py-2.5 text-label text-fg">
       <p role="alert">
         Worktree <span className="font-mono">{status.branch}</span> has{" "}
-        {changeCount(status.changedFileCount)}. Deleting the thread keeps the worktree and its files
-        at <span className="font-mono break-all">{status.path}</span>.
+        {changeCount(status.changedFileCount)}. {outcome} <WorktreePath path={path} />.
       </p>
       <div className="flex items-center justify-between gap-3 text-fg-secondary">
         <span>Also discard uncommitted changes and remove worktree</span>
@@ -108,7 +126,8 @@ export function DeleteThreadDialog({
     check?.kind === "ready" &&
     check.status.exists &&
     check.status.ownedByThread &&
-    check.status.dirty;
+    check.status.dirty &&
+    check.status.path !== null;
   const note = check === null || dirty ? null : worktreeNote(check);
   const title = thread?.title ?? "This thread";
 
@@ -130,7 +149,12 @@ export function DeleteThreadDialog({
       }}
     >
       {dirty && (
-        <DirtyWorktreeNotice status={check.status} discard={discard} onDiscardChange={setDiscard} />
+        <DirtyWorktreeNotice
+          status={check.status}
+          path={check.status.path}
+          discard={discard}
+          onDiscardChange={setDiscard}
+        />
       )}
     </ConfirmDialog>
   );
