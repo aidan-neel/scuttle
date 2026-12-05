@@ -30,10 +30,6 @@ export function CrewAskCard({
             label={<span className="font-medium">{member.name}</span>}
           />{" "}
           {question ? "has a question" : "needs your approval"}
-          <span className="text-fg-faint">
-            {" · "}
-            {member.brief}
-          </span>
         </p>
       </div>
       {question ? (

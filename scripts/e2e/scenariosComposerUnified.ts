@@ -160,20 +160,16 @@ const steering = async (ctx: ScenarioContext) => {
     await page.press("Enter", ["Alt"]);
     await page.waitFor(`document.querySelector(${js(TRAY)})?.innerText.includes(${js(prompt)})`);
   }
-  check("With no draft, Stop and an empty Send both show", await page.exists(`${FORM} ${STOP}`));
   check(
-    "The empty Send is disabled",
-    (await page.eval(`document.querySelector(${js(SEND)}).disabled`)) === true,
+    "With no draft, the send slot is Stop",
+    (await page.exists(`${FORM} ${STOP}`)) && !(await page.exists(SEND)),
   );
   await typeInComposer(page, "Skip the wash tokens");
-  const [stop, send] = await Promise.all([page.rect(`${FORM} ${STOP}`), page.rect(SEND)]);
+  await page.waitForSelector(SEND, 5_000);
   check(
-    "With a draft, Stop sits left of a ready Send",
-    stop !== null &&
-      send !== null &&
-      stop.x + stop.width <= send.x &&
+    "With a draft, a ready Send takes Stop's place",
+    !(await page.exists(`${FORM} ${STOP}`)) &&
       (await page.eval(`document.querySelector(${js(SEND)}).dataset.sendState`)) === "ready",
-    { stop, send },
   );
   await checkShelves(ctx);
   await ctx.shot("steer");

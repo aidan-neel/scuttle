@@ -10,14 +10,7 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import {
-  CREW_LIST,
-  WAITING_LINE,
-  type CrewSeed,
-  delegateFromCaptain,
-  settleCrew,
-  startCaptain,
-} from "./scenariosCrew.ts";
+import { WAITING_LINE, delegateFromCaptain, settleCrew, startCaptain } from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
@@ -66,9 +59,6 @@ const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
 const TAIL_WAITING_LINE = `[data-bot-tail] ${WAITING_LINE}`;
-
-const crewLine = (seed: CrewSeed) =>
-  `document.querySelector(${js(`:is(${CREW_LIST}, ${WAITING_LINE}) a[href="/threads/${seed.childThreadId}"]`)})?.closest(${js(`[role="listitem"], ${WAITING_LINE}`)})`;
 
 const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
@@ -185,35 +175,23 @@ const steerAutoScroll: Scenario = {
   },
 };
 
-const probePlacement = async (ctx: ScenarioContext, seed: CrewSeed) =>
+const probeHandoff = async (ctx: ScenarioContext) =>
   asRecord(
     await ctx.page.eval(`(() => {
-      const line = ${crewLine(seed)};
-      const list = line.closest(${js(`${CREW_LIST}, ${WAITING_LINE}`)});
-      const article = list.closest("article[data-turn-id]");
-      const content = list.previousElementSibling;
-      const anchor = list.closest('[style*="min-height"]');
-      const icon = line.querySelector("a svg");
-      const iconBox = icon?.getBoundingClientRect();
+      const line = document.querySelector("article[data-turn-id] [data-crew-handoff]");
+      const content = line.parentElement.previousElementSibling;
       return {
-        insideArticle: Boolean(article),
-        minHeight: anchor ? parseFloat(anchor.style.minHeight) : 0,
-        gap: list.getBoundingClientRect().top - content.getBoundingClientRect().bottom,
+        gap: line.getBoundingClientRect().top - content.getBoundingClientRect().bottom,
         contentText: content.textContent.slice(0, 80),
-        blankBelow: anchor ? anchor.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom : 0,
-        listBottom: list.getBoundingClientRect().bottom,
-        iconSize: iconBox ? [iconBox.width, iconBox.height] : null,
-        iconPaths: icon ? [...icon.children].map((el) => el.getAttribute("d") ?? el.tagName) : [],
-        iconFill: icon?.getAttribute("fill") ?? null,
-        iconStroke: icon?.getAttribute("stroke") ?? null,
+        lineBottom: line.getBoundingClientRect().bottom,
       };
     })()`),
-    "placement",
+    "handoff",
   );
 
 const crewLinePlacement: Scenario = {
   id: 33,
-  name: "Crew lines sit right under an anchored turn's message",
+  name: "The handoff line sits right under an anchored turn's message",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     const captain = await startCaptain(ctx, "Captain Placement", "Plan the crew");
@@ -247,22 +225,10 @@ const crewLinePlacement: Scenario = {
 
     await settleCrew(ctx, seed);
     await Bun.sleep(500);
-    const finished = await probePlacement(ctx, seed);
+    const finished = await probeHandoff(ctx);
     check(
-      "The finished line keeps its place under the message",
+      "The handoff line keeps its place under the message once the worker finishes",
       Number(finished.gap) >= 0 && Number(finished.gap) < MAX_LINE_GAP_PX,
-      finished,
-    );
-    const size = Array.isArray(finished.iconSize) ? finished.iconSize.map(Number) : [];
-    check(
-      "The crew link icon is a stroked outline circle between 12 and 14px",
-      size.length === 2 &&
-        size.every((side) => side >= 12 && side <= 14) &&
-        finished.iconFill === "none" &&
-        finished.iconStroke === "currentColor" &&
-        Array.isArray(finished.iconPaths) &&
-        finished.iconPaths.length === 1 &&
-        String(finished.iconPaths[0]).replaceAll(" ", "").includes("a9"),
       finished,
     );
     const wake = asRecord(
@@ -271,15 +237,15 @@ const crewLinePlacement: Scenario = {
         return {
           top: last.getBoundingClientRect().top,
           hasBubble: Boolean(last.querySelector(".bg-bubble")),
-          hasLine: Boolean(last.querySelector(${js(CREW_LIST)})),
+          hasLine: Boolean(last.querySelector("[data-crew-handoff]")),
           text: last.innerText.slice(0, 80),
         };
       })()`),
       "wake",
     );
-    const wakeGap = Number(wake.top) - Number(finished.listBottom);
+    const wakeGap = Number(wake.top) - Number(finished.lineBottom);
     check(
-      "The captain's wake-up reply follows the crew line without a blank gap",
+      "The captain's wake-up reply follows the handoff line without a blank gap",
       wake.hasBubble === false && wake.hasLine === false && wakeGap >= 0 && wakeGap < 64,
       { wakeGap, wake },
     );

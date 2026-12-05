@@ -1,10 +1,58 @@
-import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
-import type { AgentDelegation } from "@scuttle/contracts";
+import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
+import type { Agent, AgentDelegation } from "@scuttle/contracts";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useId, useState } from "react";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
+import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
+import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { setCrewRailOpen } from "@/lib/crewRail.ts";
+import { isDelegationActive } from "@/lib/agentStatus.ts";
+import { formatElapsedSeconds } from "@/lib/format.ts";
+import { heightReveal } from "@/lib/motion.ts";
+import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+
+const settledVerb = (status: AgentDelegation["status"]): string => {
+  if (status === "failed") return "Failed";
+  if (status === "canceled") return "Canceled";
+  return "Done";
+};
+
+function settledLabel(delegation: AgentDelegation): string {
+  const label = settledVerb(delegation.status);
+  if (delegation.completedAt === undefined) return label;
+  const worked = Date.parse(delegation.completedAt) - Date.parse(delegation.createdAt);
+  return Number.isFinite(worked) && worked >= 0
+    ? `${label} · ${formatElapsedSeconds(worked)}`
+    : label;
+}
+
+function HandoffWorker({
+  delegation,
+  bot,
+}: {
+  readonly delegation: AgentDelegation;
+  readonly bot: Agent | undefined;
+}) {
+  const face = delegationFace(delegation, bot);
+
+  return (
+    <li className="flex h-8 min-w-0 items-center gap-2 px-2 text-label">
+      <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
+      <SubagentInlineLink threadId={delegation.childThreadId} label={workerName(delegation, bot)} />
+      <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
+      <span className="shrink-0 text-meta text-fg-faint tabular-nums">
+        {isDelegationActive(delegation) ? (
+          <LiveElapsed since={delegation.createdAt} />
+        ) : (
+          settledLabel(delegation)
+        )}
+      </span>
+    </li>
+  );
+}
 
 export function CrewHandoffLine({
   delegations,
@@ -12,6 +60,9 @@ export function CrewHandoffLine({
   readonly delegations: ReadonlyArray<AgentDelegation>;
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
+  const [open, setOpen] = useState(false);
+  const still = useReducedMotion() === true;
+  const listId = useId();
   if (delegations.length === 0) return null;
 
   const botFor = (delegation: AgentDelegation) =>
@@ -27,18 +78,47 @@ export function CrewHandoffLine({
       : `${delegations.length} workers`;
 
   return (
-    <div data-crew-handoff="" className="flex justify-center">
+    <div data-crew-handoff="" className="flex flex-col items-center">
       <button
         type="button"
-        onClick={() => setCrewRailOpen(true)}
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((value) => !value)}
         className="flex h-7 max-w-full cursor-pointer items-center gap-2 rounded-chip px-1.5 text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
       >
         <AvatarStack faces={faces} />
         <span className="min-w-0 truncate">
           Handed off to <span className="font-medium text-fg">{target}</span>
         </span>
-        <Icon icon={ChevronRightIcon} className="size-3.5 shrink-0 text-fg-muted" />
+        <Icon
+          icon={ChevronDownIcon}
+          className={cn(
+            "size-3.5 shrink-0 text-fg-muted transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
+        />
       </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="workers"
+            id={listId}
+            {...heightReveal}
+            transition={still ? { duration: 0 } : heightReveal.transition}
+            className="w-full max-w-md overflow-hidden"
+          >
+            <ul aria-label="Workers" className="flex flex-col pt-1">
+              {delegations.map((delegation) => (
+                <HandoffWorker
+                  key={delegation.id}
+                  delegation={delegation}
+                  bot={botFor(delegation)}
+                />
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

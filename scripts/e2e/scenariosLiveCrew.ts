@@ -85,7 +85,7 @@ const liveCrewTail: Scenario = {
     check("The Lead's line carries a live timer", /· \d+s/.test(header), header);
     check(
       "The Lead's avatar sits on its live line",
-      await page.exists(`${TAIL} [data-presence] .bot-identicon`),
+      await page.exists(`${TAIL} [data-bot-lead] .bot-identicon`),
     );
 
     const askShown = await succeeds(
@@ -96,8 +96,30 @@ const liveCrewTail: Scenario = {
     );
     check("A worker's permission ask answers inline at the end of the transcript", askShown);
 
-    await page.click(WORKERS_LINE);
+    await page.eval(`(() => {
+      window.__railWidths = [];
+      const start = performance.now();
+      const tick = () => {
+        const rail = document.querySelector(${js(RAIL)});
+        if (rail) window.__railWidths.push(rail.parentElement.getBoundingClientRect().width);
+        if (performance.now() - start < 700) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    })()`);
+    check(
+      "The crew line is plain status, not a door to the rail",
+      (await page.eval(`document.querySelector(${js(WORKERS_LINE)})?.tagName`)) === "P",
+    );
+    await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);
+    await Bun.sleep(800);
+    const widths = await page.eval("window.__railWidths");
+    const sampled = Array.isArray(widths) ? widths.map(Number) : [];
+    check(
+      "The rail slides open instead of popping in",
+      sampled.length > 2 && (sampled[0] ?? 0) < (sampled.at(-1) ?? 0) - 50,
+      sampled.slice(0, 6),
+    );
     const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
     check("The rail lists the worker running a shell call", peek);
     if (peek) await page.eval(`${railPeekButton(shell)}.click()`);

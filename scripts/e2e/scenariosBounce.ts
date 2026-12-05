@@ -2,7 +2,6 @@ import { getThreadDetail, turnsOf, waitForThread } from "./fixtures.ts";
 import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { js, mcpDirective, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 import {
-  CREW_LIST,
   type CrewSeed,
   delegateFromCaptain,
   settleCrew,
@@ -42,7 +41,7 @@ const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
     ctx,
     `(() => {
       const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
-      return text.includes(${js(`${seed.key} is waiting for an answer`)}) && !document.querySelector(${js(CREW_LIST)});
+      return text.includes(${js(`${seed.key} is waiting for an answer`)});
     })()`,
   );
 

@@ -2,10 +2,12 @@ import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { setCrewRailOpen } from "@/lib/crewRail.ts";
+import { heightReveal, spring } from "@/lib/motion.ts";
 import {
   countCrew,
   crewSummary,
@@ -34,9 +36,15 @@ function WorkerNode({
   const live = useThreadLive(member.childThreadId);
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
+  const still = useReducedMotion() === true;
 
   return (
-    <li>
+    <motion.li
+      layout={still ? false : "position"}
+      initial={still ? false : { opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.smooth}
+    >
       <RailRow
         name={member.name}
         avatar={member.avatar}
@@ -51,10 +59,19 @@ function WorkerNode({
           void navigate({ to: "/threads/$threadId", params: { threadId: member.childThreadId } })
         }
       />
-      {selected && output !== undefined && output.tail.length > 0 && (
-        <OutputPeek output={output} className="mt-1 mb-1.5 ml-9" />
-      )}
-    </li>
+      <AnimatePresence initial={false}>
+        {selected && output !== undefined && output.tail.length > 0 && (
+          <motion.div
+            key="peek"
+            {...heightReveal}
+            transition={still ? { duration: 0 } : heightReveal.transition}
+            className="overflow-hidden"
+          >
+            <OutputPeek output={output} className="mt-1 mb-1.5 ml-9" />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.li>
   );
 }
 

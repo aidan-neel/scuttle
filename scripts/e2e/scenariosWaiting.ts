@@ -8,13 +8,7 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import {
-  CREW_LIST,
-  type CrewSeed,
-  delegateFromCaptain,
-  startCaptain,
-  WAITING_LINE,
-} from "./scenariosCrew.ts";
+import { type CrewSeed, delegateFromCaptain, startCaptain, WAITING_LINE } from "./scenariosCrew.ts";
 
 const readConversation = async (ctx: ScenarioContext) =>
   asRecord(
@@ -29,7 +23,6 @@ const readConversation = async (ctx: ScenarioContext) =>
         keys: line ? [...line.querySelectorAll("a")].map((a) => a.textContent.trim()) : [],
         docked: Boolean(line?.closest("[data-bot-tail]")) && !line?.closest("article"),
         waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')),
-        history: [...column.querySelectorAll(${js(`${CREW_LIST} [role="listitem"]`)})].map((el) => el.textContent.trim()),
       };
     })()`),
     "conversation",
@@ -58,12 +51,6 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
     view,
   );
   ctx.check(`[${when}] No earlier message says "Waiting on"`, view.waitingOnCount === 1, view);
-  const history = Array.isArray(view.history) ? view.history.map(String) : [];
-  ctx.check(
-    `[${when}] History lines never say waiting or running`,
-    history.every((text) => !/waiting|running/i.test(text)),
-    history,
-  );
 };
 
 /** Samples the conversation after every DOM change, so a one-frame flicker cannot slip through. */

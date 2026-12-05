@@ -1,15 +1,29 @@
-import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import type { ReactNode } from "react";
+import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
 import type { Crew, CrewMember } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { WaitingLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
-import { Icon } from "@/components/ui/Icon.tsx";
-import { setCrewRailOpen } from "@/lib/crewRail.ts";
 import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
+import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
+
+function LeadRow({
+  avatar,
+  children,
+}: {
+  readonly avatar: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div data-bot-lead="" className="relative flex min-h-7 min-w-0 items-center">
+      <span className={cn(BOT_GUTTER_AVATAR, "top-1/2 -translate-y-1/2")}>{avatar}</span>
+      {children}
+    </div>
+  );
+}
 
 function CrewWorkersLine({
   active,
@@ -24,11 +38,9 @@ function CrewWorkersLine({
   const who = active.length === 1 ? first.name : `${active.length} workers`;
 
   return (
-    <button
-      type="button"
+    <p
       data-crew-workers=""
-      onClick={() => setCrewRailOpen(true)}
-      className="ml-9 flex h-7 w-fit max-w-[calc(100%-2.25rem)] cursor-pointer items-center gap-2 rounded-chip text-label text-fg-muted outline-none transition-colors duration-(--dur-hover) hover:text-fg-secondary focus-visible:shadow-focus"
+      className="flex h-7 min-w-0 items-center gap-2 text-label text-fg-muted"
     >
       <AvatarStack faces={active.map((member) => ({ ...member, id: member.delegationId }))} />
       <span className="min-w-0 truncate">
@@ -44,8 +56,7 @@ function CrewWorkersLine({
           <LiveElapsed since={since} />
         </span>
       </span>
-      <Icon icon={ChevronRightIcon} className="size-3.5 shrink-0" />
-    </button>
+    </p>
   );
 }
 
@@ -89,36 +100,28 @@ export function BotLiveTail({
   return (
     <div data-bot-tail="" data-approval-scope={returnFocusId} className="mt-8 flex flex-col gap-3">
       {asking.map((member) => (
-        <div key={member.delegationId} className="pl-9">
-          <CrewAskCard
-            member={member}
-            returnFocusId={returnFocusId}
-            onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
-          />
-        </div>
+        <CrewAskCard
+          key={member.delegationId}
+          member={member}
+          returnFocusId={returnFocusId}
+          onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
+        />
       ))}
       {crew.otherAsks.length > 0 && (
-        <div className="pl-9">
-          <CrewApprovalList
-            approvals={crew.otherAsks}
-            returnFocusId={returnFocusId}
-            onRespond={crew.respondOther}
-            onOpenWorker={onOpenWorker}
-          />
-        </div>
-      )}
-      {waiting === null && activity !== null && (
-        <PresenceLine
-          presence={activity}
-          threadId={threadId}
-          leading={<span className="shrink-0">{leadAvatar}</span>}
-          onInspect={() => setCrewRailOpen(true)}
-          className="gap-3"
+        <CrewApprovalList
+          approvals={crew.otherAsks}
+          returnFocusId={returnFocusId}
+          onRespond={crew.respondOther}
+          onOpenWorker={onOpenWorker}
         />
       )}
+      {waiting === null && activity !== null && (
+        <LeadRow avatar={leadAvatar}>
+          <PresenceLine presence={activity} threadId={threadId} className="min-w-0 flex-1" />
+        </LeadRow>
+      )}
       {waiting !== null && (
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="shrink-0">{leadAvatar}</span>
+        <LeadRow avatar={leadAvatar}>
           <WaitingLine
             waiting={waiting}
             returnFocusId={returnFocusId}
@@ -135,7 +138,7 @@ export function BotLiveTail({
               )
             }
           />
-        </div>
+        </LeadRow>
       )}
       <CrewWorkersLine active={active} asking={asking[0]} />
     </div>

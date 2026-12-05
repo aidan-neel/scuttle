@@ -21,6 +21,7 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
+import { BOT_GUTTER_AVATAR } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -34,8 +35,7 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly afterContent?: ReactNode;
-  /** Indents the reply into a bot gutter; the avatar shows only where the caller passes one. */
-  readonly assistantGutter?: { readonly avatar: ReactNode } | undefined;
+  readonly assistantAvatar?: ReactNode | undefined;
   readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
@@ -89,7 +89,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   afterContent = null,
-  assistantGutter,
+  assistantAvatar,
   returnFocusId,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -172,12 +172,10 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <WorkProgress turn={turn} />
         </div>
 
-        <div
-          className={cn("space-y-4 empty:hidden", assistantGutter !== undefined && "relative pl-9")}
-        >
-          {assistantGutter !== undefined && assistantGutter.avatar !== null && (
-            <div data-bot-gutter="" className="absolute top-0.5 left-0">
-              {assistantGutter.avatar}
+        <div className="relative space-y-4 empty:hidden">
+          {assistantAvatar !== undefined && assistantAvatar !== null && (
+            <div data-bot-gutter="" className={cn(BOT_GUTTER_AVATAR, "top-0.5")}>
+              {assistantAvatar}
             </div>
           )}
 

@@ -1,8 +1,10 @@
 import type { ThreadLive } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
+import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
@@ -53,6 +55,7 @@ export function CrewTape({
   readonly actors: ReadonlyMap<string, TapeActor>;
 }) {
   const [filter, setFilter] = useState<TapeFilter>("all");
+  const still = useReducedMotion() === true;
   const counts = new Map(
     FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
   );
@@ -78,12 +81,18 @@ export function CrewTape({
             aria-pressed={filter === id}
             onClick={() => setFilter(id)}
             className={cn(
-              "flex h-7 cursor-pointer items-center justify-center gap-1 rounded-chip text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus motion-reduce:transition-none",
-              filter === id
-                ? "bg-raised font-medium text-fg shadow-raised"
-                : "text-fg-secondary hover:text-fg",
+              "relative isolate flex h-7 cursor-pointer items-center justify-center gap-1 rounded-chip text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus motion-reduce:transition-none",
+              filter === id ? "font-medium text-fg" : "text-fg-secondary hover:text-fg",
             )}
           >
+            {filter === id && (
+              <motion.span
+                layoutId="crew-tape-filter"
+                aria-hidden
+                transition={still ? { duration: 0 } : spring.snappy}
+                className="absolute inset-0 -z-10 rounded-chip bg-raised shadow-raised"
+              />
+            )}
             {label}
             <span
               className={cn(
@@ -104,33 +113,40 @@ export function CrewTape({
         </p>
       ) : (
         <ol
+          key={filter}
           aria-label="Activity"
           className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-3"
         >
-          {entries.map((entry) => {
-            const actor = actors.get(entry.threadId);
-            if (actor === undefined) return null;
-            return (
-              <li
-                key={entry.id}
-                className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
-              >
-                <time
-                  dateTime={new Date(entry.at).toISOString()}
-                  className="shrink-0 font-mono text-[0.75rem] text-fg-muted tabular-nums"
+          <AnimatePresence initial={false}>
+            {entries.map((entry) => {
+              const actor = actors.get(entry.threadId);
+              if (actor === undefined) return null;
+              return (
+                <motion.li
+                  key={entry.id}
+                  layout={still ? false : "position"}
+                  initial={still ? false : { opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={spring.smooth}
+                  className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
                 >
-                  {CLOCK.format(entry.at)}
-                </time>
-                <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
-                <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
-                  <span className="font-medium text-fg">{actor.name}</span>{" "}
-                  <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
-                    {lowerFirst(entry.phrase)}
-                  </span>
-                </p>
-              </li>
-            );
-          })}
+                  <time
+                    dateTime={new Date(entry.at).toISOString()}
+                    className="shrink-0 font-mono text-[0.75rem] text-fg-muted tabular-nums"
+                  >
+                    {CLOCK.format(entry.at)}
+                  </time>
+                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
+                  <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
+                    <span className="font-medium text-fg">{actor.name}</span>{" "}
+                    <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
+                      {lowerFirst(entry.phrase)}
+                    </span>
+                  </p>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ol>
       )}
     </section>

@@ -24,18 +24,7 @@ export type EntityRef = PrRef | ThreadRef | IssueRef;
 
 type TextSegment =
   | { readonly kind: "text"; readonly text: string }
-  | {
-      readonly kind: "entity";
-      readonly ref: EntityRef;
-      readonly text: string;
-      /** Matched a worker bot's name rather than a key or URL. */
-      readonly named?: true;
-    };
-
-export interface NamedThread {
-  readonly name: string;
-  readonly threadId: string;
-}
+  | { readonly kind: "entity"; readonly ref: EntityRef; readonly text: string };
 
 const THREAD_SCHEME = "scuttle-thread://";
 const ISSUE_SCHEME = "scuttle-issue://";
@@ -233,46 +222,7 @@ const classifyToken = (
 export interface LinkifyOptions {
   readonly holdGrowingKeys?: boolean;
   readonly userPlainText?: boolean;
-  readonly names?: ReadonlyArray<NamedThread>;
 }
-
-const NAME_EDGE = String.raw`[\p{L}\p{N}_]`;
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export const mentionsName = (text: string, names: ReadonlyArray<NamedThread>): boolean =>
-  names.some((named) => text.includes(named.name));
-
-const splitNames = (
-  segments: ReadonlyArray<TextSegment>,
-  names: ReadonlyArray<NamedThread>,
-): ReadonlyArray<TextSegment> => {
-  const usable = names.filter((named) => named.name.trim().length > 0);
-  if (usable.length === 0) return segments;
-  const alternatives = usable
-    .map((named) => escapeRegExp(named.name))
-    .toSorted((a, b) => b.length - a.length)
-    .join("|");
-  const pattern = new RegExp(`(?<!${NAME_EDGE})(?:${alternatives})(?!${NAME_EDGE})`, "gu");
-  const threadByName = new Map(usable.map((named) => [named.name, named.threadId]));
-  const out: Array<TextSegment> = [];
-  for (const segment of segments) {
-    if (segment.kind !== "text") {
-      out.push(segment);
-      continue;
-    }
-    let cursor = 0;
-    for (const match of segment.text.matchAll(pattern)) {
-      const threadId = threadByName.get(match[0]);
-      if (threadId === undefined) continue;
-      pushText(out, segment.text.slice(cursor, match.index));
-      out.push({ kind: "entity", ref: { kind: "thread", threadId }, text: match[0], named: true });
-      cursor = match.index + match[0].length;
-    }
-    pushText(out, segment.text.slice(cursor));
-  }
-  return out;
-};
 
 const isHeld = (text: string, start: number, end: number): boolean =>
   MAY_STILL_GROW.test(text.slice(end)) || UNCLOSED_CODE_OR_LINK.test(text.slice(0, start));
@@ -280,10 +230,9 @@ const isHeld = (text: string, start: number, end: number): boolean =>
 export const linkifyText = (
   source: string,
   resolveKey: KeyResolver,
-  { holdGrowingKeys = false, userPlainText = false, names = [] }: LinkifyOptions = {},
+  { holdGrowingKeys = false, userPlainText = false }: LinkifyOptions = {},
 ): ReadonlyArray<TextSegment> => {
-  const named = userPlainText ? [] : names;
-  if (!mayContainEntity(source)) return splitNames([{ kind: "text", text: source }], named);
+  if (!mayContainEntity(source)) return [{ kind: "text", text: source }];
   const text = userPlainText ? source : source.replace(UNTERMINATED_LINK, "$1");
   const verbatim = userPlainText ? [...text.matchAll(USER_VERBATIM)] : [];
   const segments: Array<TextSegment> = [];
@@ -302,5 +251,5 @@ export const linkifyText = (
     cursor = start + hit.text.length;
   }
   pushText(segments, text.slice(cursor));
-  return splitNames(segments.length > 0 ? segments : [{ kind: "text", text }], named);
+  return segments.length > 0 ? segments : [{ kind: "text", text }];
 };

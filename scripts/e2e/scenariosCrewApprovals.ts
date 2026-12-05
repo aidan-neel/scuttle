@@ -29,7 +29,7 @@ const crewApprovals: Scenario = {
       runtimeMode: "approval-required",
     });
     await page.goto(ctx.url(`/bots/${seed.agentId}`));
-    await page.waitForSelector(`a[href=${js(`/threads/${seed.childThreadId}`)}]`, 20_000);
+    await page.waitForSelector("[data-crew-handoff]", 20_000);
     check("No request shows before a worker asks", !(await page.exists(CREW_APPROVALS)));
     await h.apiOk("POST", `/api/delegations/${seed.delegationId}/messages`, {
       message: "Run the tests [permission]",
@@ -53,11 +53,7 @@ const crewApprovals: Scenario = {
       "panel",
     );
     const text = String(panel.text);
-    check(
-      "It names the worker by key and title",
-      text.includes(seed.key) && text.includes(seed.title),
-      text,
-    );
+    check("It names the worker that asks", text.includes(`${seed.key} needs your approval`), text);
     check("It shows what the worker asks", text.includes("Run bun test"), text);
     const buttons = Array.isArray(panel.buttons) ? panel.buttons.map(String) : [];
     check(
