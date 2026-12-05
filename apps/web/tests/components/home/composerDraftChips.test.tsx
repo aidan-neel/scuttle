@@ -11,6 +11,7 @@ import {
   createSnippetEmbed,
   serializeComposerSegments,
 } from "../../../src/components/home/composerEmbeds.ts";
+import { COMPOSER_DRAFT_EMBED_BUDGET } from "../../../src/components/home/composerDraftEmbeds.ts";
 import {
   drainImageDiscards,
   PENDING_IMAGE_DISCARDS_KEY,
@@ -93,6 +94,52 @@ describe("composer draft chips", () => {
     const expected = serializeComposerSegments(before);
     if (expected === null) throw new Error("The mixed draft should serialize to a message.");
     expect(second.submitted).toEqual([expected]);
+  });
+
+  test("a chip too large to store still survives a thread switch in the same session", async () => {
+    const huge = createSnippetEmbed("x".repeat(COMPOSER_DRAFT_EMBED_BUDGET + 20_000), 1);
+    const mention = createContextEmbed({
+      target: "file",
+      ref: "a.md",
+      label: "a.md",
+      path: "a.md",
+    });
+    const { editor, switchTo } = await mountComposer("thread:huge");
+    await insertEmbedsAtEnd(editor, [huge, mention]);
+    await typeAtEnd(editor, "see log");
+
+    await switchTo("thread:other");
+    await switchTo("thread:huge");
+    await settle();
+
+    expect(readChips(editor)).toEqual([
+      { kind: "embed", embed: huge },
+      { kind: "text", text: " " },
+      { kind: "embed", embed: mention },
+      { kind: "text", text: " see log" },
+    ]);
+    expect(savedDrafts()).toEqual([
+      {
+        key: "thread:huge",
+        text: "  see log",
+        embeds: [{ at: 1, imagesBefore: 0, embed: mention }],
+      },
+    ]);
+  });
+
+  test("a restored /plan chip switches the composer to plan mode", async () => {
+    const modes: string[] = [];
+    const { editor, switchTo } = await mountComposer("thread:plan", {
+      onInteractionModeChange: (mode) => modes.push(mode),
+    });
+    await insertEmbedsAtEnd(editor, [createPlanEmbed()]);
+
+    await switchTo("thread:other");
+    await switchTo("thread:plan");
+    await settle();
+
+    expect(readSegments(editor)).toEqual(["[command]", " "]);
+    expect(modes).toEqual(["plan", "plan"]);
   });
 
   test("removing an image chip saves at once, so a quit right after still deletes the upload", async () => {

@@ -98,18 +98,43 @@ const toEntry = (key: string, draft: SavedDraft): DraftEntry => {
   };
 };
 
+const isEmptyDraft = (draft: SavedDraft) =>
+  draft.text.trim().length === 0 && draft.images.length === 0 && draft.embeds.length === 0;
+
 export const upsertDraftEntry = (
   entries: ReadonlyArray<DraftEntry>,
   key: string,
   draft: SavedDraft,
 ): ReadonlyArray<DraftEntry> => {
   const rest = entries.filter((entry) => entry.key !== key);
-  if (draft.text.trim().length === 0 && draft.images.length === 0 && draft.embeds.length === 0) {
-    return rest.length === entries.length ? entries : rest;
-  }
+  if (isEmptyDraft(draft)) return rest.length === entries.length ? entries : rest;
   const next = [...rest, toEntry(key, draft)];
 
   return next.slice(-COMPOSER_DRAFT_LIMIT);
+};
+
+// Chips past the storage budget stay whole for this session as long as storage still holds what was written.
+interface SessionDraft {
+  readonly draft: SavedDraft;
+  readonly stored: string | null;
+}
+
+const sessionDrafts = new WeakMap<DraftStorage, Map<string, SessionDraft>>();
+
+const sessionDraftsOf = (storage: DraftStorage): Map<string, SessionDraft> => {
+  const existing = sessionDrafts.get(storage);
+  if (existing !== undefined) return existing;
+  const created = new Map<string, SessionDraft>();
+  sessionDrafts.set(storage, created);
+
+  return created;
+};
+
+const storedForm = (entry: DraftEntry | undefined): string | null => {
+  if (entry === undefined) return null;
+  const decoded = decodeEntry(entry);
+
+  return Option.isSome(decoded) ? JSON.stringify(decoded.value) : null;
 };
 
 const readEntries = (storage: DraftStorage): ReadonlyArray<DraftEntry> => {
@@ -126,6 +151,10 @@ export const readComposerDraft = (
 ): SavedDraft | null => {
   if (storage === null) return null;
   const entry = readEntries(storage).find((candidate) => candidate.key === key);
+  const kept = sessionDraftsOf(storage).get(key);
+  if (kept !== undefined && kept.stored === storedForm(entry)) {
+    return kept.draft;
+  }
   if (entry === undefined) return null;
 
   return { text: entry.text, images: entry.images ?? [], embeds: entry.embeds ?? [] };
@@ -138,35 +167,55 @@ export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<str
   return new Set(entries.flatMap((entry) => (entry.images ?? []).map((image) => image.id)));
 };
 
+const writeEntries = (storage: DraftStorage, entries: ReadonlyArray<DraftEntry>): boolean => {
+  try {
+    storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const persistEntries = (
+  storage: DraftStorage,
+  key: string,
+  next: ReadonlyArray<DraftEntry>,
+): { readonly saved: boolean; readonly entry: DraftEntry | undefined } => {
+  for (let oldest = 0; oldest < next.length; oldest += 1) {
+    const kept = next.slice(oldest);
+    if (writeEntries(storage, kept)) return { saved: true, entry: kept.find((e) => e.key === key) };
+  }
+  const entry = next.find((candidate) => candidate.key === key);
+  if (entry?.embeds !== undefined) {
+    const { embeds: _dropped, ...withoutEmbeds } = entry;
+    if (writeEntries(storage, [withoutEmbeds])) return { saved: true, entry: withoutEmbeds };
+  }
+  writeEntries(
+    storage,
+    next.filter((candidate) => candidate.key !== key),
+  );
+
+  return { saved: false, entry: undefined };
+};
+
 export const saveComposerDraft = (
   key: string,
   draft: SavedDraft,
   storage: DraftStorage | null = browserStorage(),
 ): boolean => {
   if (storage === null) return false;
+  const session = sessionDraftsOf(storage);
   const entries = readEntries(storage);
   const next = upsertDraftEntry(entries, key, draft);
-  if (next === entries) return true;
-  const write = (candidate: ReadonlyArray<DraftEntry>) => {
-    try {
-      storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(candidate));
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
-  for (let oldest = 0; oldest < next.length; oldest += 1) {
-    if (write(next.slice(oldest))) return true;
+  if (next === entries) {
+    session.delete(key);
+    return true;
   }
-  const saved = next.at(-1);
-  if (saved?.key === key && saved.embeds !== undefined) {
-    const { embeds: _dropped, ...withoutEmbeds } = saved;
-    if (write([withoutEmbeds])) return true;
-  }
-  write([]);
+  const { saved, entry } = persistEntries(storage, key, next);
+  if (isEmptyDraft(draft)) session.delete(key);
+  else session.set(key, { draft, stored: storedForm(entry) });
 
-  return false;
+  return saved;
 };
 
 export const deleteComposerDraft = (

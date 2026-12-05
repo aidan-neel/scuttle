@@ -91,9 +91,10 @@ describe("composerDrafts", () => {
   });
 
   test("caps draft length", () => {
-    const { storage } = memoryStorage();
+    const { storage, data } = memoryStorage();
     saveComposerDraft("home", text("x".repeat(COMPOSER_DRAFT_MAX_CHARS + 100)), storage);
-    expect(readComposerDraft("home", storage)?.text.length).toBe(COMPOSER_DRAFT_MAX_CHARS);
+    const stored = parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null);
+    expect(stored[0]?.text.length).toBe(COMPOSER_DRAFT_MAX_CHARS);
   });
 
   test("ignores malformed stored data", () => {
@@ -153,14 +154,15 @@ describe("composerDrafts", () => {
   });
 
   test("drops images placed past the length cap", () => {
-    const { storage } = memoryStorage();
+    const { storage, data } = memoryStorage();
     const long = "x".repeat(COMPOSER_DRAFT_MAX_CHARS + 10);
     const images = [
       { ...SHOT, at: 1 },
       { ...SHOT, id: "late", at: long.length },
     ];
     saveComposerDraft("home", { text: long, images, embeds: [] }, storage);
-    expect(readComposerDraft("home", storage)?.images).toEqual([{ ...SHOT, at: 1 }]);
+    const stored = parseComposerDrafts(data.get(COMPOSER_DRAFTS_KEY) ?? null);
+    expect(stored[0]?.images).toEqual([{ ...SHOT, at: 1 }]);
   });
 
   test("reports a draft as saved only when storage accepted it", () => {

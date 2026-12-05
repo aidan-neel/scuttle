@@ -2,9 +2,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   COMPOSER_DRAFT_EMBED_BUDGET,
+  lastSnippetIndex,
   orderDraftChips,
   type DraftEmbed,
 } from "../../../src/components/home/composerDraftEmbeds.ts";
+import {
+  createPlanEmbed,
+  createSnippetEmbed,
+} from "../../../src/components/home/composerEmbeds.ts";
 import {
   COMPOSER_DRAFTS_KEY,
   type DraftStorage,
@@ -80,6 +85,8 @@ const memoryStorage = (initial: Record<string, string> = {}, quotaChars = Infini
   return { storage, data };
 };
 
+const relaunched = (data: Map<string, string>) => memoryStorage(Object.fromEntries(data)).storage;
+
 describe("saved draft chips", () => {
   test("round-trips snippet, mention, file, skill and command chips with the images", () => {
     const { storage } = memoryStorage();
@@ -135,7 +142,7 @@ describe("saved draft chips", () => {
   });
 
   test("drops chips placed past the length cap", () => {
-    const { storage } = memoryStorage();
+    const { storage, data } = memoryStorage();
 
     saveComposerDraft(
       "home",
@@ -143,11 +150,11 @@ describe("saved draft chips", () => {
       storage,
     );
 
-    expect(readComposerDraft("home", storage)?.embeds).toEqual([]);
+    expect(readComposerDraft("home", relaunched(data))?.embeds).toEqual([]);
   });
 
   test("leaves out chip content past the per-draft budget instead of cutting it short", () => {
-    const { storage } = memoryStorage();
+    const { storage, data } = memoryStorage();
     const half = "x".repeat(COMPOSER_DRAFT_EMBED_BUDGET / 2);
     const fits = [snippet("a", half, 0), snippet("b", half, 0)];
     const over = snippet("c", "y", 0);
@@ -156,7 +163,18 @@ describe("saved draft chips", () => {
 
     saveComposerDraft("home", draft, storage);
 
-    expect(readComposerDraft("home", storage)?.embeds).toEqual([...fits, MENTION]);
+    expect(readComposerDraft("home", storage)).toEqual(draft);
+    expect(readComposerDraft("home", relaunched(data))?.embeds).toEqual([...fits, MENTION]);
+  });
+
+  test("keeps the whole draft for the session only while storage still holds what it wrote", () => {
+    const { storage, data } = memoryStorage();
+    const draft = { text: " ", images: [], embeds: [snippet("p1", "log", 0)] };
+    saveComposerDraft("home", draft, storage);
+
+    data.delete(COMPOSER_DRAFTS_KEY);
+
+    expect(readComposerDraft("home", storage)).toBeNull();
   });
 
   test("evicts the oldest drafts when storage is full", () => {
@@ -175,7 +193,7 @@ describe("saved draft chips", () => {
   });
 
   test("falls back to text and images when the chips alone overflow storage", () => {
-    const { storage } = memoryStorage({}, 400);
+    const { storage, data } = memoryStorage({}, 400);
     const big = snippet("p1", "x".repeat(1000), 0);
 
     const saved = saveComposerDraft(
@@ -185,7 +203,8 @@ describe("saved draft chips", () => {
     );
 
     expect(saved).toBe(true);
-    expect(readComposerDraft("home", storage)).toEqual({
+    expect(readComposerDraft("home", storage)?.embeds).toEqual([big]);
+    expect(readComposerDraft("home", relaunched(data))).toEqual({
       text: "keep",
       images: [SHOT],
       embeds: [],
@@ -204,6 +223,17 @@ describe("saved draft chips", () => {
 
     expect(saved).toBe(false);
     expect(listDraftImageIds(storage).has(SHOT.id)).toBe(false);
+    expect(readComposerDraft("home", storage)?.text).toBe("x".repeat(500));
+  });
+});
+
+describe("lastSnippetIndex", () => {
+  test("continues numbering after the highest restored snippet", () => {
+    const placed = [createSnippetEmbed("a", 3), createSnippetEmbed("b", 1), createPlanEmbed()].map(
+      (embed) => ({ embed }),
+    );
+
+    expect(lastSnippetIndex(placed)).toBe(3);
   });
 });
 

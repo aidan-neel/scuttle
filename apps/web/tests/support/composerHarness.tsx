@@ -133,7 +133,10 @@ export function setupComposerHarness() {
 
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-  async function mountComposer(draftKey: string) {
+  async function mountComposer(
+    draftKey: string,
+    options: { readonly onInteractionModeChange?: (mode: "default" | "plan") => void } = {},
+  ) {
     const composerRef = createRef<ComposerHandle>();
     const editorRef: { current: LexicalEditor | null } = { current: null };
     const submitted: Submitted[] = [];
@@ -147,6 +150,7 @@ export function setupComposerHarness() {
               ref={composerRef}
               draftKey={key}
               slash={null}
+              onInteractionModeChange={options.onInteractionModeChange}
               onSubmit={(payload) => {
                 submitted.push(payload);
               }}

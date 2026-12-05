@@ -11,7 +11,12 @@ import {
   DRAFT_RESTORE_TAG,
   keepFocusTags,
 } from "./ComposerLexicalPlugins.tsx";
-import { orderDraftChips, sameDraftChips, toDraftEmbed } from "./composerDraftEmbeds.ts";
+import {
+  orderDraftChips,
+  sameDraftChips,
+  sameDraftOffsets,
+  toDraftEmbed,
+} from "./composerDraftEmbeds.ts";
 import {
   createDraftAutosave,
   type DraftEmbed,
@@ -93,7 +98,9 @@ export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string })
       if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
       const draft = editorState.read($readSavedDraft, { editor });
       if (sameDraft(draft, last)) return;
-      const chipsChanged = !sameDraftChips(draft, last);
+      const chipsChanged =
+        !sameDraftChips(draft, last) ||
+        (draft.text === last.text && !sameDraftOffsets(draft, last));
       last = draft;
       if (chipsChanged) autosave.saveNow(draft);
       else autosave.queue(draft);
