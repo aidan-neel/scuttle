@@ -151,7 +151,7 @@ function HomePage() {
               {submitError}
             </div>
           )}
-          <div className="mb-7 flex justify-center">
+          <div className="-mt-6 mb-12 flex justify-center">
             <ScuttleLogo
               animated
               className="gap-3 text-fg"

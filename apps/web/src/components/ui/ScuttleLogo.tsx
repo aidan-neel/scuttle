@@ -160,7 +160,7 @@ export function ScuttleLogo({
       data-wiggling={playMotion && wiggling ? "" : undefined}
       className={cn(
         "flex items-center gap-2",
-        playMotion && "bot-identicon cursor-default select-none",
+        playMotion && "scuttle-logo cursor-default select-none",
         className,
       )}
     >

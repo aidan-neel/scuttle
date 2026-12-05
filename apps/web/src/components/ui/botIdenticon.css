@@ -2,8 +2,15 @@
   container-type: size;
 }
 
-.bot-identicon .bi-figure {
+.bot-identicon .bi-figure,
+.scuttle-logo .bi-figure {
+  transform-box: fill-box;
   transform-origin: 50% 100%;
+}
+
+.scuttle-logo .bi-gaze {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
 }
 
 .bot-identicon[data-color="white"] .bi-body {
@@ -27,6 +34,8 @@
 
 .bot-identicon[data-mood="idle"]:hover .bi-figure,
 .bot-identicon[data-mood="idle"][data-wiggling] .bi-figure,
+.scuttle-logo[data-mood="idle"]:hover .bi-figure,
+.scuttle-logo[data-mood="idle"][data-wiggling] .bi-figure,
 :is(a, button, [role="button"], [role="radio"], [role="option"]):hover
   .bot-identicon[data-mood="idle"]
   .bi-figure {
@@ -35,6 +44,8 @@
 
 .bot-identicon[data-mood="idle"]:hover .bi-gaze,
 .bot-identicon[data-mood="idle"][data-wiggling] .bi-gaze,
+.scuttle-logo[data-mood="idle"]:hover .bi-gaze,
+.scuttle-logo[data-mood="idle"][data-wiggling] .bi-gaze,
 :is(a, button, [role="button"], [role="radio"], [role="option"]):hover
   .bot-identicon[data-mood="idle"]
   .bi-gaze {
