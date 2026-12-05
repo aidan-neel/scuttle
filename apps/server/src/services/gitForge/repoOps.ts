@@ -14,14 +14,12 @@ import type { StoredForgeAccount } from "./forgeAccounts.ts";
 import type { FetchFn } from "./forgeHttp.ts";
 import type { KnownForgeHosts } from "./gitParse.ts";
 import type { CommandRunner } from "./processRunner.ts";
-import { fetchPullRequestStatuses } from "./pullRequestStatus.ts";
+import { listOpenPullRequestsWithStatus } from "./pullRequestStatus.ts";
 import {
   fetchDefaultBranch,
   type ForgeTransport,
-  listOpenPullRequests,
   openPullRequest,
   transportAuthSource,
-  UNKNOWN_STATUS,
 } from "./pullRequests.ts";
 
 const FORGE_LABEL: Record<ForgeKind, string> = { github: "GitHub", gitlab: "GitLab" };
@@ -138,17 +136,9 @@ export const makeForgeRepoOps = (deps: {
 
   const listPullRequests = Effect.fn("GitForgeService.listPullRequests")(function* (cwd: string) {
     const ctx = yield* forgeContext(cwd);
-    const [pulls, statuses] = yield* Effect.all(
-      [
-        listOpenPullRequests(ctx.transport, ctx.owner, ctx.repo).pipe(Effect.mapError(ctx.toError)),
-        fetchPullRequestStatuses(ctx.transport, ctx.owner, ctx.repo),
-      ],
-      { concurrency: 2 },
+    const items = yield* listOpenPullRequestsWithStatus(ctx.transport, ctx.owner, ctx.repo).pipe(
+      Effect.mapError(ctx.toError),
     );
-    const items = pulls.map((pull) => ({
-      ...pull,
-      status: statuses.get(pull.number) ?? UNKNOWN_STATUS,
-    }));
 
     return {
       forge: ctx.transport.forge,

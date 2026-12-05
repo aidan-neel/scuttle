@@ -16,8 +16,9 @@ import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils.ts";
-import { PullRequestStateIcon, repoNumberLabel } from "./PullRequestList.tsx";
+import { PullRequestStateIcon } from "./PullRequestList.tsx";
 import { type PullRequestEntry, statusSummary } from "./pullRequestGroups.ts";
+import { repoNumberLabel } from "./pullRequestSearch.ts";
 
 const FORGE_NAME = { github: "GitHub", gitlab: "GitLab" } as const;
 const VISIBLE_CHECKS = 8;
@@ -134,6 +135,7 @@ function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
       {hidden > 0 && (
         <button
           type="button"
+          tabIndex={0}
           onClick={() => setExpanded(true)}
           className="flex h-8 cursor-pointer items-center border-t border-line pl-6 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
         >
@@ -176,6 +178,7 @@ function OriginCard({
       <Link
         to="/threads/$threadId"
         params={{ threadId: linked.id }}
+        tabIndex={0}
         className={buttonClass("outline", "md")}
       >
         Open thread
@@ -210,6 +213,8 @@ export function PullRequestDetail({
           <Link
             to="/pulls"
             replace
+            tabIndex={0}
+            data-pull-back=""
             className={buttonClass("ghost", "md", "-ml-2 self-start text-fg-secondary")}
           >
             <Icon icon={ArrowLeftIcon} />
