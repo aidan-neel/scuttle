@@ -170,7 +170,7 @@ describe("Antigravity MCP guards", () => {
     );
     const taskId = String(Reflect.get(Object(created), "id"));
     expect(await h.callTool(caller.id, "scuttle_run_scheduled_task_now", { taskId })).toMatchObject(
-      { status: "completed" },
+      { status: "running" },
     );
     const worker = await h.delegate(caller.id, MODELS.apiAgy);
     await h.settled(worker.childThreadId);
