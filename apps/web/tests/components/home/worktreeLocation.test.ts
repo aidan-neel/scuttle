@@ -92,18 +92,40 @@ describe("worktree lists", () => {
     expect(attachableWorktrees(list, "/wt/a").map((w) => w.path)).toEqual(["/wt/b"]);
   });
 
-  test("blocks removing the main, current, or dirty worktree", () => {
-    expect(worktreeRemovability(list[0] ?? worktree("/x"), null).kind).toBe("blocked");
+  test("blocks removing the main checkout or the current thread's worktree", () => {
+    expect(worktreeRemovability(list[0] ?? worktree("/x"), null)).toMatchObject({
+      kind: "blocked",
+      reason: "Main checkout",
+    });
     expect(worktreeRemovability(worktree("/wt/a"), "/wt/a")).toMatchObject({
       kind: "blocked",
       reason: "In use",
     });
-    expect(worktreeRemovability(worktree("/wt/b", { isDirty: true }), null)).toMatchObject({
-      kind: "blocked",
-      tone: "warning",
+  });
+
+  test("allows a plain remove for a clean worktree no thread uses", () => {
+    expect(worktreeRemovability(worktree("/wt/c"), "/wt/a")).toEqual({ kind: "removable" });
+  });
+
+  test("requires a forced remove for a dirty worktree no thread uses", () => {
+    expect(worktreeRemovability(worktree("/wt/b", { isDirty: true }), "/wt/a")).toMatchObject({
+      kind: "needs-force",
       reason: "Uncommitted",
     });
-    expect(worktreeRemovability(worktree("/wt/c"), "/wt/a").kind).toBe("removable");
+  });
+
+  test("keeps a dirty worktree blocked while a thread uses it", () => {
+    const dirtyInUse = worktree("/wt/e", { isDirty: true, usedBy: ["Fix login"] });
+    expect(worktreeRemovability(dirtyInUse, "/wt/a")).toMatchObject({
+      kind: "blocked",
+      reason: "In use",
+    });
+    expect(worktreeRemovability(worktree("/wt/a", { isDirty: true }), "/wt/a").kind).toBe(
+      "blocked",
+    );
+    expect(
+      worktreeRemovability(worktree("/repo", { isMain: true, isDirty: true }), null).kind,
+    ).toBe("blocked");
   });
 
   test("blocks removing a worktree another thread uses and names that thread", () => {
