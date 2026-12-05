@@ -67,6 +67,29 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
 };
 
 /**
+ * Keeps every scrolled box's offset across `rewrap`. Rewrapped rows lay out shorter until their
+ * own height springs pin the heights they had, so Chromium would clamp a transcript resting at
+ * its end and drop every row by the difference for a frame. Each scrolled box's rows keep their
+ * height as a floor until the next frame, when the springs hold it.
+ */
+const keepScroll = (content: HTMLElement, rewrap: () => void) => {
+  const floors = [...content.querySelectorAll<HTMLElement>("*")]
+    .filter((box) => box.scrollTop > 0)
+    .flatMap((box) => [...box.children])
+    .filter((row) => row instanceof HTMLElement)
+    .map((row) => [row, row.style.minHeight, row.getBoundingClientRect().height] as const);
+  for (const [row, , px] of floors) row.style.minHeight = `${px}px`;
+  rewrap();
+  if (floors.length === 0) return;
+
+  requestAnimationFrame(() => {
+    for (const [row, minHeight, px] of floors) {
+      if (row.style.minHeight === `${px}px`) row.style.minHeight = minHeight;
+    }
+  });
+};
+
+/**
  * Moves the reading column to `target` along one spring, alongside the rail. The transcript
  * rewraps once, mid-slide, while the conversation is dimmed, and its left edge never jumps:
  * controls the rewrap would throw sideways start where they were and ease home, and the
@@ -92,11 +115,13 @@ export function glideColumn(
     from + (target.rest - hold - from) * p + (wrappedAt === null ? 0 : hold);
   const rewrap = (p: number) => {
     content.style.transform = `translateX(${xAt(p)}px)`;
-    holds = holdControls(content, dock, () => {
-      wrappedAt = p;
-      state.column = target.column;
-      capColumn(content, target.column, target.full);
-      content.style.transform = `translateX(${xAt(p)}px)`;
+    keepScroll(content, () => {
+      holds = holdControls(content, dock, () => {
+        wrappedAt = p;
+        state.column = target.column;
+        capColumn(content, target.column, target.full);
+        content.style.transform = `translateX(${xAt(p)}px)`;
+      });
     });
     fade.set(REWRAP_OPACITY);
     unfade = animate(fade, 1, crossfade);

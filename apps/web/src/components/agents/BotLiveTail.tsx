@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { CardReveal } from "@/components/thread/ApprovalCard.tsx";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "@/components/thread/botGutter.ts";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
@@ -188,23 +189,23 @@ export function BotLiveTail({
     >
       <AnimatePresence initial={false}>
         {asking.map((member) => (
-          <Reveal key={member.delegationId} gap={CARD_GAP}>
+          <CardReveal key={member.delegationId} inner={CARD_GAP}>
             <CrewAskCard
               member={member}
               returnFocusId={returnFocusId}
               onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
             />
-          </Reveal>
+          </CardReveal>
         ))}
         {crew.otherAsks.length > 0 && (
-          <Reveal key="other-asks" gap={CARD_GAP}>
+          <CardReveal key="other-asks" inner={CARD_GAP}>
             <CrewApprovalList
               approvals={crew.otherAsks}
               returnFocusId={returnFocusId}
               onRespond={crew.respondOther}
               onOpenWorker={onOpenWorker}
             />
-          </Reveal>
+          </CardReveal>
         )}
       </AnimatePresence>
       {leadShown && <LeadSlot />}

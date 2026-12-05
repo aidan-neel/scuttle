@@ -91,10 +91,20 @@ const between = (from: Point, to: Point, progress: number): Point => ({
 
 const columnOf = (face: HTMLElement | null) => face?.parentElement ?? null;
 
+const placeAt = (node: HTMLElement, at: Point) => {
+  const transform = `translate(${at.x}px, ${at.y}px)`;
+  if (node.style.transform !== transform) node.style.transform = transform;
+};
+
+/** A change outside the face: a row added, removed, resized or restyled anywhere in the column. */
+const elsewhere = (face: HTMLElement, records: ReadonlyArray<MutationRecord>) =>
+  records.filter((record) => !face.contains(record.target));
+
 /**
  * The Lead's one gutter face, placed as a direct child of the reading column. Replies and the live
  * tail only mark a slot, and this single element glides between slots, so a handoff never
- * unmounts, clips or fades the face. It follows its slot whenever the column resizes, and every
+ * unmounts, clips or fades the face. It follows its slot whenever anything above it resizes and
+ * as soon as any DOM change in the column settles, before a frame can show it stale, and every
  * frame while it flies.
  */
 export function LeadGutterFace({
@@ -110,6 +120,7 @@ export function LeadGutterFace({
   const opacity = useMotionValue(1);
   const placed = useRef<Point | null>(null);
   const flight = useRef<Flight | null>(null);
+  const handingOff = useRef(false);
   const observer = useRef<ResizeObserver | null>(null);
 
   const follow = () => {
@@ -117,30 +128,55 @@ export function LeadGutterFace({
     const host = columnOf(node);
     const to = host === null ? null : slotIn(host);
     if (node === null || to === null) {
-      if (placed.current === null) opacity.jump(0);
-      else animate(opacity, 0, crossfade);
+      if (placed.current !== null) animate(opacity, 0, crossfade);
+      else {
+        // Motion paints a value on its next frame; a face with nowhere to sit hides before that.
+        opacity.jump(0);
+        if (node !== null) node.style.opacity = "0";
+      }
       placed.current = null;
       return;
     }
 
+    if (handingOff.current) return;
     if (placed.current === null && opacity.get() < 1) animate(opacity, 1, crossfade);
     const shown =
       flight.current === null
         ? to
         : between(flight.current.from, to, flight.current.progress.get());
     placed.current = shown;
-    node.style.transform = `translate(${shown.x}px, ${shown.y}px)`;
+    placeAt(node, shown);
   };
 
   useLayoutEffect(() => {
     const watcher = new ResizeObserver(follow);
     observer.current = watcher;
+    const node = face.current;
+    const host = columnOf(node);
+    const settler = new MutationObserver((records) => {
+      if (node === null || host === null) return;
+      const changes = elsewhere(node, records);
+      if (changes.length === 0) return;
+      if (changes.some((record) => record.type === "childList")) watchAbove(watcher, host);
+      follow();
+    });
+    // Moving layout restyles the column every frame. Reduced motion changes it rarely, and a rail
+    // or dock outside the column can rewrap it, so it watches the whole page.
+    const watched = reduced ? document.body : host;
+    if (watched !== null) {
+      settler.observe(watched, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ["style", "class"],
+      });
+    }
 
     return () => {
       watcher.disconnect();
+      settler.disconnect();
       flight.current?.run.stop();
     };
-  }, []);
+  }, [reduced]);
 
   useLayoutEffect(() => {
     const host = columnOf(face.current);
@@ -149,9 +185,31 @@ export function LeadGutterFace({
     const to = host === null ? null : slotIn(host);
     flight.current?.run.stop();
     flight.current = null;
-    if (host === null || placedAt === null || to === null || reduced) {
+    if (host === null || placedAt === null || to === null) {
       follow();
       return;
+    }
+
+    if (reduced) {
+      if (Math.hypot(to.x - placedAt.x, to.y - placedAt.y) < 0.5) {
+        follow();
+        return;
+      }
+      // Without a glide, the face fades out where it sat and fades in on its new slot.
+      handingOff.current = true;
+      const out = animate(opacity, 0, crossfade);
+      void out.then(() => {
+        if (!handingOff.current) return;
+        handingOff.current = false;
+        follow();
+        animate(opacity, 1, crossfade);
+      });
+      return () => {
+        out.stop();
+        if (!handingOff.current) return;
+        handingOff.current = false;
+        animate(opacity, 1, crossfade);
+      };
     }
 
     const scroller = scrollerOf(host);
@@ -181,14 +239,16 @@ export function LeadGutterFace({
     return () => cancelFrame(follow);
   }, [slotKey]);
 
+  // `transition-none`: reduced motion's global transition rule would place the face a frame late.
   return (
-    <div
+    <motion.div
       ref={face}
       data-bot-gutter=""
       aria-hidden
-      className={cn(BOT_GUTTER_AVATAR, "top-0 left-0")}
+      style={{ opacity }}
+      className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
     >
-      <motion.div style={{ opacity }}>{children}</motion.div>
-    </div>
+      {children}
+    </motion.div>
   );
 }

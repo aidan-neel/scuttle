@@ -13,7 +13,7 @@ import { memo, type ReactNode, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
-import { heightReveal, spring } from "@/lib/motion.ts";
+import { spring, useHeightReveal } from "@/lib/motion.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -106,6 +106,23 @@ function GrowingReply({
   );
 }
 
+/** A box that `AnimatePresence` adds and removes, revealing its height as it comes and goes. */
+function RevealBox({
+  className = "overflow-y-clip",
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const reveal = useHeightReveal();
+
+  return (
+    <motion.div {...reveal} className={className}>
+      {children}
+    </motion.div>
+  );
+}
+
 /** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
 function LiveReveal({
   shown,
@@ -115,13 +132,7 @@ function LiveReveal({
   readonly children: ReactNode;
 }) {
   return (
-    <AnimatePresence initial={false}>
-      {shown && (
-        <motion.div {...heightReveal} className="overflow-y-clip">
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <AnimatePresence initial={false}>{shown && <RevealBox>{children}</RevealBox>}</AnimatePresence>
   );
 }
 
@@ -257,13 +268,12 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           )}
           <AnimatePresence initial={false}>
             {hasAvatar && hasReply && (
-              <motion.div
+              <RevealBox
                 key="inline-avatar"
-                {...heightReveal}
                 className={cn(BOT_INLINE_AVATAR, "mb-0 overflow-y-clip")}
               >
                 <div className="pb-2">{assistantAvatar}</div>
-              </motion.div>
+              </RevealBox>
             )}
           </AnimatePresence>
 
@@ -313,11 +323,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       </LiveReveal>
       <AnimatePresence initial={false}>
-        {afterContent !== null && (
-          <motion.div key="after" {...heightReveal} className="overflow-y-clip">
-            {afterContent}
-          </motion.div>
-        )}
+        {afterContent !== null && <RevealBox key="after">{afterContent}</RevealBox>}
       </AnimatePresence>
     </motion.article>
   );

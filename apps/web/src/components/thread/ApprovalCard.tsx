@@ -1,12 +1,21 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { type ReactNode, use, useState } from "react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  PresenceContext,
+  useIsPresent,
+  usePresence,
+  useReducedMotion,
+} from "motion/react";
+import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { useHeightReveal } from "@/lib/motion.ts";
+import { crossfade, settleSpring, useHeightReveal } from "@/lib/motion.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -65,14 +74,76 @@ export function AskHeader({
   );
 }
 
-/** Opens a permission card inside an AnimatePresence and closes it with its controls inert. */
-function PermissionReveal({
-  gap,
-  children,
-}: {
-  readonly gap: RevealGap;
+interface CardRevealProps {
+  /** Spacing outside the clip, such as a negative margin that cancels its container's gap. */
+  readonly outer?: string;
+  /** Spacing inside the clip, which opens and closes with the card. */
+  readonly inner: string;
   readonly children: ReactNode;
-}) {
+}
+
+const FRAME_STYLES = ["height", "opacity", "overflow-y"] as const;
+
+/** A card asked again while it closed opens back from the height it had reached. */
+const reopenFrame = (element: HTMLElement) => {
+  if (element.style.height === "") return;
+  const from = element.getBoundingClientRect().height;
+  element.style.height = "";
+  const to = element.getBoundingClientRect().height;
+  element.style.height = `${from}px`;
+  const reopening = animate(element, { height: [from, to], opacity: 1 }, settleSpring(to - from));
+  void reopening.then(() => {
+    for (const style of FRAME_STYLES) element.style.removeProperty(style);
+  });
+
+  return () => reopening.stop();
+};
+
+/**
+ * The card's height springs at a pace set by how far it travels, so a tall card moves the rows
+ * below it as gently as a short one. A leaving card closes its frame from the height it last
+ * painted at, keeping its last content in view, and never lays out collapsed first: Chromium's
+ * scroll anchoring would shift the transcript in that pass.
+ */
+function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
+  const [present, safeToRemove] = usePresence();
+  const [opens] = useState(use(PresenceContext)?.initial !== false);
+  const frame = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useMeasuredHeight(box, { fromZero: opens });
+
+  useLayoutEffect(() => {
+    const element = frame.current;
+    if (element === null) return;
+    if (present) return reopenFrame(element);
+    const from = element.getBoundingClientRect().height;
+    if (from < 0.5) {
+      // AnimatePresence starts waiting on this exit in its own layout effect, after this one.
+      queueMicrotask(safeToRemove);
+      return;
+    }
+    element.style.overflowY = "clip";
+    const closing = animate(element, { height: [from, 0], opacity: 0 }, settleSpring(from));
+    void closing.then(safeToRemove);
+
+    return () => closing.stop();
+  }, [present, safeToRemove]);
+
+  return (
+    <div ref={frame} data-leaving={present ? undefined : ""} inert={!present} className={outer}>
+      <motion.div
+        ref={box}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={crossfade}
+      >
+        <div className={inner}>{children}</div>
+      </motion.div>
+    </div>
+  );
+}
+
+function FadedCardReveal({ outer, inner, children }: CardRevealProps) {
   const present = useIsPresent();
   const reveal = useHeightReveal();
 
@@ -81,10 +152,19 @@ function PermissionReveal({
       data-leaving={present ? undefined : ""}
       inert={!present}
       {...revealCard(reveal)}
-      className={REVEAL_GAP[gap].outer}
+      className={outer}
     >
-      <div className={REVEAL_GAP[gap].inner}>{children}</div>
+      <div className={inner}>{children}</div>
     </motion.div>
+  );
+}
+
+/** Opens a tall card inside an AnimatePresence and closes it with its controls inert. */
+export function CardReveal(props: CardRevealProps) {
+  return useReducedMotion() === true ? (
+    <FadedCardReveal {...props} />
+  ) : (
+    <PacedCardReveal {...props} />
   );
 }
 
@@ -116,19 +196,19 @@ export function ApprovalCard({
 
   if (lead === null) {
     return (
-      <PermissionReveal gap={gap}>
+      <CardReveal outer={REVEAL_GAP[gap].outer} inner={REVEAL_GAP[gap].inner}>
         <PermissionCard
           variant="turn"
           approval={approval}
           returnFocusId={returnFocusId}
           onRespond={onRespond}
         />
-      </PermissionReveal>
+      </CardReveal>
     );
   }
 
   return (
-    <PermissionReveal gap={gap}>
+    <CardReveal outer={REVEAL_GAP[gap].outer} inner={REVEAL_GAP[gap].inner}>
       <div className={cn(ASK_CARD, "max-w-[35rem]")}>
         <AskHeader face={lead.face}>
           <span className="font-medium text-fg-secondary">{lead.name}</span> needs your approval
@@ -143,7 +223,7 @@ export function ApprovalCard({
           />
         </div>
       </div>
-    </PermissionReveal>
+    </CardReveal>
   );
 }
 

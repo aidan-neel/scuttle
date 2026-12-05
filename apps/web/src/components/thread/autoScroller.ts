@@ -7,8 +7,16 @@ const SETTLED_PX = 0.5;
 const DRIFT_PX = 1.5;
 /** The most a nearby follow moves the view in a 60Hz frame, counting what a shift or layout moved. */
 export const MAX_FOLLOW_STEP_PX = 32;
-/** A follow from far away moves faster, so it still covers its distance in about this many frames. */
+/**
+ * A trip the reader asked for from far away moves faster, so it still covers its distance in
+ * about this many frames.
+ */
 const FOLLOW_FRAMES = 16;
+/** The most a follow the reader didn't ask for moves the view in a 60Hz frame, however far it goes. */
+export const MAX_PINNED_STEP_PX = 36;
+
+/** `follow` keeps a pinned view on content that grew; `reach` is the reader asking for the end. */
+export type ScrollPace = "follow" | "reach";
 
 export interface ScrollBox {
   scrollTop: number;
@@ -108,11 +116,12 @@ interface Run {
   lastMs: number | null;
   movedPx: number;
   stepPx: number;
+  readonly maxStepPx: number;
 }
 
 interface AutoScroller {
   readonly isActive: () => boolean;
-  readonly toBottom: (el: ScrollBox, smooth: boolean) => void;
+  readonly toBottom: (el: ScrollBox, smooth: boolean, pace?: ScrollPace) => void;
   /** Moves a running ease and its box by `px` together, so it keeps its distance from the end. */
   readonly shift: (px: number) => void;
   readonly cancel: () => void;
@@ -160,7 +169,7 @@ export const makeAutoScroller = (
 
     // A frame that ran long doesn't catch up, so a stall never turns into a jump.
     const offset = run.position - target;
-    run.stepPx = Math.max(run.stepPx, -offset / FOLLOW_FRAMES);
+    run.stepPx = Math.min(run.maxStepPx, Math.max(run.stepPx, -offset / FOLLOW_FRAMES));
     const sprung = stepSpring({ offset, velocity: run.velocity }, dtMs);
     const roomPx = Math.max(
       0,
@@ -185,7 +194,7 @@ export const makeAutoScroller = (
     run.frameId = clock.request(tick);
   };
 
-  const toBottom = (el: ScrollBox, smooth: boolean) => {
+  const toBottom = (el: ScrollBox, smooth: boolean, pace: ScrollPace = "follow") => {
     if (!smooth || distanceFromBottom(el) <= SETTLED_PX) {
       land(el);
       return;
@@ -201,6 +210,7 @@ export const makeAutoScroller = (
       lastMs: null,
       movedPx: 0,
       stepPx: MAX_FOLLOW_STEP_PX,
+      maxStepPx: pace === "reach" ? Number.POSITIVE_INFINITY : MAX_PINNED_STEP_PX,
     };
   };
 

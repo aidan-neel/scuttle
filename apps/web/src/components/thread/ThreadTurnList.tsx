@@ -221,10 +221,16 @@ function TurnGroup({
   const [pulled] = useState(pulls && !reduced);
   const minHeightPx = anchoredMinHeightPx + (pulled ? TURN_GAP_PX : 0);
 
+  // `transition-none`: reduced motion's global transition rule would land a new reserve a frame
+  // after the scroll that relies on it.
   return (
     <div
       data-turn-group=""
-      className={cn("flex flex-col gap-8", pulled && "-mt-8", overflowReserve && "relative")}
+      className={cn(
+        "flex flex-col gap-8 transition-none",
+        pulled && "-mt-8",
+        overflowReserve && "relative",
+      )}
       style={{
         minHeight: anchoredMinHeightPx > 0 && !overflowReserve ? minHeightPx : undefined,
       }}
@@ -237,7 +243,7 @@ function TurnGroup({
           aria-hidden
           data-anchor-reserve=""
           className={cn(
-            "pointer-events-none invisible absolute inset-x-0 box-content pb-10",
+            "pointer-events-none invisible absolute inset-x-0 box-content pb-10 transition-none",
             pulled ? "top-8" : "top-0",
           )}
           style={{ minHeight: anchoredMinHeightPx }}

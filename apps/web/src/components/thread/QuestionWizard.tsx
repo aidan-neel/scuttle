@@ -3,8 +3,16 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { type ReactNode, type Ref, useState } from "react";
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  PresenceContext,
+  useMotionValue,
+  usePresence,
+  useReducedMotion,
+} from "motion/react";
+import { type ReactNode, type Ref, use, useEffectEvent, useLayoutEffect, useState } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -31,7 +39,11 @@ export const questionHint = (input: {
   return `${keys === 1 ? "1" : `1–${keys}`} to pick · ${enter}`;
 };
 
-/** The leaving step stays in place while it fades, out of the tab order and the keys. */
+/**
+ * The leaving step stays in place while it fades, out of the tab order and the keys. Both steps
+ * start their fades from layout effects on the same clock, rather than motion's mount and exit
+ * paths, which can start a frame apart, so the handoff between them keeps its timing.
+ */
 function StepLayer({
   ref,
   direction,
@@ -41,13 +53,33 @@ function StepLayer({
   readonly direction: number;
   readonly children: ReactNode;
 }) {
-  const present = useIsPresent();
+  const [present, safeToRemove] = usePresence();
+  const left = useEffectEvent(() => safeToRemove?.());
+  const [enters] = useState(use(PresenceContext)?.initial !== false);
+  const still = useReducedMotion() === true;
+  const opacity = useMotionValue(enters ? 0 : 1);
+  const x = useMotionValue(enters && !still ? stepSlide.x(direction) : 0);
+
+  useLayoutEffect(() => {
+    if (present && !enters) return;
+    const runs = present
+      ? [animate(opacity, 1, stepSlide.enter), animate(x, 0, stepSlide.enter)]
+      : [
+          animate(opacity, 0, stepSlide.leave),
+          animate(x, still ? 0 : -stepSlide.x(direction), stepSlide.leave),
+        ];
+    if (!present) void Promise.all(runs).then(left);
+
+    return () => {
+      for (const run of runs) run.stop();
+    };
+  }, [direction, enters, opacity, present, still, x]);
+
   return (
     <motion.div
       ref={ref}
       data-question-step=""
-      {...stepSlide}
-      custom={direction}
+      style={{ opacity, x }}
       inert={!present}
       className="flex min-h-0 flex-col"
     >
@@ -190,7 +222,7 @@ export function QuestionWizard({
       </header>
 
       <div className="scrollbar-none relative flex min-h-20 flex-col overflow-y-auto">
-        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+        <AnimatePresence mode="popLayout" initial={false}>
           <StepLayer key={question.id} direction={direction}>
             <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
               {question.question}

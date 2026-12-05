@@ -13,6 +13,7 @@ export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
+const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -285,7 +286,7 @@ export function useStickToBottom(
     let viewportPx = el.clientHeight;
     let contentPx = el.scrollHeight;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
-    const observer = new ResizeObserver(() => {
+    const onResize = () => {
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
@@ -324,11 +325,21 @@ export function useStickToBottom(
         prevDistanceRef.current = distanceFromBottom(el);
       }
       followToBottom(el);
-    });
+    };
 
+    const observer = new ResizeObserver(onResize);
     observer.observe(target);
     observer.observe(el);
-    return () => observer.disconnect();
+    // Reduced motion lands every height in the commit that changes it. A resize observer would
+    // only correct the offset and the anchored reserve after the next frame's callbacks ran, so
+    // the correction runs as that commit's DOM changes settle, before any frame sees them. The
+    // whole page is watched because a dock below or a rail beside the view resizes it too.
+    const settler = new MutationObserver(onResize);
+    if (!prefersSmooth()) settler.observe(document.body, SETTLE_WATCH);
+    return () => {
+      observer.disconnect();
+      settler.disconnect();
+    };
   }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
 
   useEffect(() => {
@@ -454,7 +465,7 @@ export function useStickToBottom(
     if (!el) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
-    scroller.toBottom(el, prefersSmooth());
+    scroller.toBottom(el, prefersSmooth(), "reach");
   };
 
   return {

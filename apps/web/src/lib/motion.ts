@@ -1,4 +1,4 @@
-import { type Transition, useReducedMotion } from "motion/react";
+import { type Transition, useIsPresent, useReducedMotion } from "motion/react";
 
 export const easeOut = [0.23, 1, 0.32, 1] as const;
 
@@ -55,22 +55,29 @@ export const heightReveal = {
 export const crossfade = { duration: 0.15, ease: easeOut } as const;
 
 /**
- * The reduced-motion `heightReveal`: the height lands in one layout pass and only opacity eases,
- * so whatever sits below moves once. A leaving box fades out first, then gives its height back.
+ * The reduced-motion `heightReveal`: height never animates, only opacity eases. A box lands at its
+ * full height in the commit that mounts it, so whatever else changes in that commit moves once.
  */
 export const reducedHeightReveal = {
-  initial: { height: 0, opacity: 0 },
-  animate: { height: "auto", opacity: 1 },
-  exit: {
-    height: 0,
-    opacity: 0,
-    transition: { ...swapOut, height: { duration: 0, delay: swapOut.duration } },
-  },
-  transition: { ...crossfade, height: { duration: 0 } },
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: swapOut },
+  transition: crossfade,
 } as const;
 
-export const useHeightReveal = () =>
-  useReducedMotion() === true ? reducedHeightReveal : heightReveal;
+/**
+ * A reduced-motion box that leaves gives its height back in the commit that removes it, like one
+ * that arrives, instead of a frame after its fade ends. A clipped box leaves at once.
+ */
+export const reducedHeightLeave = { ...reducedHeightReveal, style: { height: 0 } } as const;
+
+/** Call it inside the box that `AnimatePresence` adds and removes, so it knows when it leaves. */
+export const useHeightReveal = () => {
+  const reduced = useReducedMotion() === true;
+  const present = useIsPresent();
+  if (!reduced) return heightReveal;
+  return present ? reducedHeightReveal : reducedHeightLeave;
+};
 
 /** A digit rolling to its next value. */
 export const digitTick = { duration: 0.22, ease: easeOut } as const;
@@ -78,15 +85,17 @@ export const digitTick = { duration: 0.22, ease: easeOut } as const;
 /** How long reduced motion still clips a box that changed height, so a leaving layer fades inside it. */
 export const reducedMotionClipMs = 160;
 
-/** Steps that slide in from the side they come from. `custom` is +1 forward, -1 back. */
+/** When a leaving `swapOut` layer is under 10% opacity but not yet under 5%. */
+const swapHandoffSeconds = 0.038;
+
+/**
+ * Steps that slide in from the side they come from: `x(direction)` is where a step enters from,
+ * with direction +1 forward and -1 back, and a leaving step slides the other way. The new step
+ * starts as the old one all but fades out, so two steps' words never show over each other and
+ * the place never goes blank. Both must start on the same frame for that handoff to hold.
+ */
 export const stepSlide = {
-  variants: {
-    enter: (direction: number) => ({ opacity: 0, x: 12 * direction }),
-    shown: { opacity: 1, x: 0 },
-    leave: (direction: number) => ({ opacity: 0, x: -12 * direction }),
-  },
-  initial: "enter",
-  animate: "shown",
-  exit: "leave",
-  transition: crossfade,
+  x: (direction: number) => 12 * direction,
+  enter: { ...crossfade, delay: swapHandoffSeconds },
+  leave: swapOut,
 } as const;

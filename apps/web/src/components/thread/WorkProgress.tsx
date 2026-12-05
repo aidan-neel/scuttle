@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatElapsedSeconds } from "@/lib/format.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { digitTick, heightReveal, spring } from "@/lib/motion.ts";
+import { digitTick, spring, useHeightReveal } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
@@ -173,8 +173,10 @@ function TickingSummary({
 }
 
 function Reveal({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
+  const reveal = useHeightReveal();
+
   return (
-    <motion.div id={id} {...heightReveal} className="overflow-hidden">
+    <motion.div id={id} {...reveal} className="overflow-hidden">
       {children}
     </motion.div>
   );

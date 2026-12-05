@@ -34,23 +34,20 @@ describe("workedFor", () => {
 });
 
 describe("reducedHeightReveal", () => {
-  test("opens its height in one layout pass while only opacity eases", () => {
-    expect(reducedHeightReveal.transition.height.duration).toBe(0);
+  test("never animates height, so a box's height lands in the commit that mounts or removes it", () => {
+    const states = [
+      reducedHeightReveal.initial,
+      reducedHeightReveal.animate,
+      reducedHeightReveal.exit,
+    ];
+
+    expect(states.every((state) => !("height" in state))).toBe(true);
+  });
+
+  test("fades in and out like the full reveal", () => {
+    expect(reducedHeightReveal.initial.opacity).toBe(heightReveal.initial.opacity);
+    expect(reducedHeightReveal.animate.opacity).toBe(heightReveal.animate.opacity);
+    expect(reducedHeightReveal.exit.opacity).toBe(heightReveal.exit.opacity);
     expect(reducedHeightReveal.transition.duration).toBeGreaterThan(0);
-  });
-
-  test("fades out before it gives its height back, so content below moves once", () => {
-    const { transition } = reducedHeightReveal.exit;
-
-    expect(transition.height.duration).toBe(0);
-    expect(transition.height.delay).toBe(transition.duration);
-  });
-
-  test("starts and ends at the same values as the full reveal", () => {
-    const { transition: _, ...exitsAt } = reducedHeightReveal.exit;
-
-    expect(reducedHeightReveal.initial).toEqual(heightReveal.initial);
-    expect(reducedHeightReveal.animate).toEqual(heightReveal.animate);
-    expect(exitsAt).toEqual(heightReveal.exit);
   });
 });

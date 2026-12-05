@@ -4,6 +4,7 @@ import {
   carriedScrollPx,
   type FrameClock,
   MAX_FOLLOW_STEP_PX,
+  MAX_PINNED_STEP_PX,
   makeAutoScroller,
   type ScrollBox,
   stepSpring,
@@ -133,13 +134,24 @@ describe("makeAutoScroller", () => {
     expect(ends).toHaveLength(1);
   });
 
-  test("a follow from far away still lands within 0.6s", () => {
+  test("the reader's own trip to a far end still lands within 0.6s", () => {
     const { box, scroller, play } = setup(new FakeBox(5_400, 0));
-    scroller.toBottom(box, true);
+    scroller.toBottom(box, true, "reach");
 
     const frames = play().length - 1;
 
     expect(frames * FRAME_MS).toBeLessThan(600);
+    expect(box.scrollTop).toBe(box.bottom);
+  });
+
+  test("a pinned follow to a far end never moves the view faster than a pinned step", () => {
+    const { box, scroller, play } = setup(new FakeBox(1_400, 0));
+    scroller.toBottom(box, true);
+
+    const moves = steps(play());
+
+    expect(Math.max(...moves)).toBeLessThanOrEqual(MAX_PINNED_STEP_PX);
+    expect(MAX_PINNED_STEP_PX).toBeLessThan(40);
     expect(box.scrollTop).toBe(box.bottom);
   });
 

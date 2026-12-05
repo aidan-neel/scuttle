@@ -2,11 +2,11 @@ import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { heightReveal } from "@/lib/motion.ts";
+import { useHeightReveal } from "@/lib/motion.ts";
 import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
@@ -33,7 +33,7 @@ function WorkerNode({
   const live = useThreadLive(member.childThreadId);
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
-  const still = useReducedMotion() === true;
+  const reveal = useHeightReveal();
   const present = useIsPresent();
   const row = useRef<HTMLLIElement>(null);
 
@@ -49,8 +49,7 @@ function WorkerNode({
     <motion.li
       ref={row}
       layout="position"
-      {...heightReveal}
-      transition={still ? { duration: 0 } : heightReveal.transition}
+      {...reveal}
       className="overflow-clip pb-0.5 [overflow-clip-margin:0.25rem]"
     >
       <RailRow
@@ -69,12 +68,7 @@ function WorkerNode({
       />
       <AnimatePresence initial={false}>
         {selected && output !== undefined && output.tail.length > 0 && (
-          <motion.div
-            key="peek"
-            {...heightReveal}
-            transition={still ? { duration: 0 } : heightReveal.transition}
-            className="overflow-hidden"
-          >
+          <motion.div key="peek" {...reveal} className="overflow-hidden">
             <OutputPeek output={output} className="mt-1 mb-1.5 ml-9" />
           </motion.div>
         )}

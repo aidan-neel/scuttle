@@ -7,14 +7,22 @@ const INLINE_BOX =
   "inline-block overflow-x-clip align-bottom whitespace-pre [overflow-clip-margin:4px]";
 
 /**
+ * Which edge of a run stays in view while its width opens: "end" keeps the words that sit
+ * against the text after it, so a separator shows before the word it follows.
+ */
+type InlineAnchor = "start" | "end";
+
+/**
  * A run of inline text that opens and closes its own width, so the words after it slide over
  * instead of jumping. Render it inside `AnimatePresence`; a leaving run is inert.
  */
 export function InlineReveal({
   className,
+  anchor = "start",
   children,
 }: {
   readonly className?: string;
+  readonly anchor?: InlineAnchor | undefined;
   readonly children: ReactNode;
 }) {
   const present = useIsPresent();
@@ -27,7 +35,7 @@ export function InlineReveal({
       animate={{ width: "auto", opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
       transition={spring.snappy}
-      className={cn(INLINE_BOX, className)}
+      className={cn(INLINE_BOX, anchor === "end" && "inline-flex justify-end", className)}
     >
       {children}
     </motion.span>
@@ -37,14 +45,16 @@ export function InlineReveal({
 /** Shows `children` as an `InlineReveal` while `when` holds. */
 export function InlineShow({
   when,
+  anchor,
   children,
 }: {
   readonly when: boolean;
+  readonly anchor?: InlineAnchor | undefined;
   readonly children: ReactNode;
 }) {
   return (
     <AnimatePresence initial={false}>
-      {when && <InlineReveal>{children}</InlineReveal>}
+      {when && <InlineReveal anchor={anchor}>{children}</InlineReveal>}
     </AnimatePresence>
   );
 }

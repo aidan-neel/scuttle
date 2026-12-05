@@ -210,16 +210,33 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
   check("A number key picks and moves on", true);
   await Bun.sleep(500);
   const stepFrames = await stopQuestionFrames(page);
+  const strength = (frame: (typeof stepFrames)[number]) =>
+    frame.layers.reduce((sum, layer) => sum + layer.opacity, 0);
+  const dimFrom = stepFrames.find((frame) => frame.layers.length > 0 && strength(frame) < 0.6)?.t;
+  const litAgain = stepFrames.find(
+    (frame) => dimFrom !== undefined && frame.t > dimFrom && strength(frame) >= 0.6,
+  )?.t;
   const stepMotion = {
     frames: stepFrames.length,
     overlapping: stepFrames.filter((frame) => frame.layers.length > 1).length,
     blank: blankStepFrames(stepFrames),
+    twoShown: stepFrames.filter(
+      (frame) => frame.layers.filter((layer) => layer.opacity >= 0.1).length > 1,
+    ).length,
+    dark: stepFrames.filter(
+      (frame) => frame.layers.length > 0 && frame.layers.every((layer) => layer.opacity < 0.05),
+    ).length,
+    dimMs: dimFrom === undefined ? 0 : Math.round((litAgain ?? Number.POSITIVE_INFINITY) - dimFrom),
     liveLeaving: liveLeavingFrames(stepFrames),
   };
   ctx.note(`STEP ${JSON.stringify(stepMotion)}`);
   check(
-    "The next question slides in over the leaving one, with no blank frame and the leaving one inert",
-    stepMotion.overlapping > 0 && stepMotion.blank === 0 && stepMotion.liveLeaving === 0,
+    "The next question takes over as the leaving one fades: never two questions at once, never dark, dim for at most 80ms, and the leaving one inert",
+    stepMotion.overlapping > 0 &&
+      stepMotion.twoShown === 0 &&
+      stepMotion.dark === 0 &&
+      stepMotion.dimMs <= 80 &&
+      stepMotion.liveLeaving === 0,
     stepMotion,
   );
   await page.press("2");

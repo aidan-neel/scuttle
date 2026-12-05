@@ -42,10 +42,12 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-function Column({ slotTop }: { readonly slotTop: number }) {
+function Column({ slotTop }: { readonly slotTop: number | null }) {
   return (
     <div data-top="0">
-      <span key={slotTop} data-lead-slot="" data-top={slotTop} data-left="-36" />
+      {slotTop !== null && (
+        <span key={slotTop} data-lead-slot="" data-top={slotTop} data-left="-36" />
+      )}
       <faceModule.LeadGutterFace slotKey={String(slotTop)}>
         <span data-face="" />
       </faceModule.LeadGutterFace>
@@ -53,7 +55,7 @@ function Column({ slotTop }: { readonly slotTop: number }) {
   );
 }
 
-const render = async (slotTop: number) => {
+const render = async (slotTop: number | null) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -66,7 +68,7 @@ const render = async (slotTop: number) => {
 
 const face = () => document.querySelector<HTMLElement>("[data-bot-gutter]");
 
-const shown = () => face()?.querySelector<HTMLElement>(":scope > div")?.style.opacity;
+const shown = () => face()?.style.opacity;
 
 describe("LeadGutterFace", () => {
   test("sits on its slot, fully shown, from the first frame", async () => {
@@ -85,6 +87,24 @@ describe("LeadGutterFace", () => {
     expect(face()).toBe(before);
     expect(shown()).toBe("1");
     expect(face()?.style.transform).toBe("translate(-36px, 480px)");
+  });
+
+  test("a face with no slot hides on the element the page shows, not only inside it", async () => {
+    await render(null);
+
+    expect(face()?.style.opacity).toBe("0");
+  });
+
+  test("follows a row added above its slot after the hand-off, before the next frame", async () => {
+    await render(120);
+    const slot = document.querySelector<HTMLElement>("[data-lead-slot]");
+    if (slot === null) throw new Error("no slot");
+
+    slot.dataset.top = "264";
+    slot.before(document.createElement("p"));
+    await Promise.resolve();
+
+    expect(face()?.style.transform).toBe("translate(-36px, 264px)");
   });
 
   test("longer trips ease a little longer but never past the view's quick range", () => {

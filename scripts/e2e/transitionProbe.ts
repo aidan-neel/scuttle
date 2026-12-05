@@ -202,3 +202,119 @@ export const endTransition = async (page: Page): Promise<TransitionReport> => {
     seen: [...new Set(runs.map((run) => names[run.track] ?? "?"))],
   };
 };
+
+/**
+ * A per-frame look at one detail the box probe can't see. `source` is a function expression
+ * that returns `{ seen, problem }`: `seen` marks a frame caught mid-change, so a watch that never
+ * saw one fails instead of passing on nothing, and `problem` names what is wrong in that frame.
+ */
+export interface FrameWatch {
+  readonly label: string;
+  readonly source: string;
+  /** Reduced motion lands this change in one frame, so there is no mid-way frame to hold. */
+  readonly motionOnly: boolean;
+}
+
+export interface FrameWatchReport {
+  readonly seen: number;
+  readonly problems: ReadonlyArray<string>;
+}
+
+export const startFrameWatch = (page: Page, watch: FrameWatch) =>
+  page.eval(`(() => {
+    const look = ${watch.source};
+    const state = { seen: 0, problems: [], live: true };
+    const tick = () => {
+      if (!state.live) return;
+      const { seen, problem } = look();
+      if (seen) state.seen += 1;
+      if (problem && state.problems.length < 6) state.problems.push(problem);
+      requestAnimationFrame(tick);
+    };
+    window.__frameWatch = state;
+    requestAnimationFrame(tick);
+  })()`);
+
+export const stopFrameWatch = async (page: Page): Promise<FrameWatchReport> => {
+  const raw = await page.eval(`(() => {
+    const state = window.__frameWatch;
+    state.live = false;
+    return JSON.stringify({ seen: state.seen, problems: state.problems });
+  })()`);
+  const parsed: unknown = JSON.parse(String(raw));
+  const record = typeof parsed === "object" && parsed !== null ? parsed : {};
+  const seen = "seen" in record && typeof record.seen === "number" ? record.seen : 0;
+  const problems =
+    "problems" in record && Array.isArray(record.problems) ? record.problems.map(String) : [];
+
+  return { seen, problems };
+};
+
+const OPACITY_CHAIN = `(el) => {
+  let value = 1;
+  for (let node = el; node; node = node.parentElement) value *= Number(getComputedStyle(node).opacity);
+  return value;
+}`;
+
+/**
+ * The question wizard's leaving step has faded under 10% before the next one passes 10%, so no
+ * frame shows two questions' words together. The blink check holds the other side: the place
+ * never goes fully dark between them.
+ */
+export const QUESTION_STEP_OVERLAP: FrameWatch = {
+  label: "the old question fades out before the new one fades in",
+  motionOnly: false,
+  source: `() => {
+    const opacityOf = ${OPACITY_CHAIN};
+    const layers = [...document.querySelectorAll("[data-question-step]")];
+    const lit = layers.map(opacityOf).filter((value) => value >= 0.1);
+    return {
+      seen: layers.length > 1,
+      problem: lit.length > 1 ? "two question steps show at once at opacity " + lit.map((v) => v.toFixed(2)).join(" and ") : null,
+    };
+  }`,
+};
+
+/**
+ * A roster status's verb never shows without its separator: while "Canceled · " opens beside
+ * the clock, any letter that shows comes with the whole "·", so it never reads "Canc26s".
+ */
+export const ROSTER_VERB_GAP: FrameWatch = {
+  label: "the settled verb never shows flush against the clock",
+  motionOnly: true,
+  source: `() => {
+    let seen = false;
+    let problem = null;
+    for (const status of document.querySelectorAll("[data-crew-handoff] li > span:last-child")) {
+      const reveal = [...status.children].find((el) => getComputedStyle(el).overflowX === "clip");
+      if (!reveal) continue;
+      const box = reveal.getBoundingClientRect();
+      const all = document.createRange();
+      all.selectNodeContents(reveal);
+      if (box.width < 0.5 || all.getBoundingClientRect().width <= box.width + 0.5) continue;
+      seen = true;
+      const margin = Number.parseFloat(getComputedStyle(reveal).overflowClipMargin) || 0;
+      const [left, right] = [box.left - margin, box.right + margin];
+      const walker = document.createTreeWalker(reveal, NodeFilter.SHOW_TEXT);
+      const glyphs = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.length; i += 1) {
+          const range = document.createRange();
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const r = range.getBoundingClientRect();
+          glyphs.push({ char: node.data[i], l: r.left, r: r.right });
+        }
+      }
+      const dot = glyphs.find((g) => g.char === "·");
+      if (!dot) continue;
+      const shows = (g) => Math.min(g.r, right) - Math.max(g.l, left) > 0.5;
+      const letters = glyphs.filter((g) => /\\p{L}/u.test(g.char) && shows(g));
+      const whole = dot.l >= left - 0.5 && dot.r <= right + 0.5;
+      if (letters.length > 0 && !whole) {
+        problem = "the status reads \\"" + letters.map((g) => g.char).join("") + status.textContent.replace(reveal.textContent, "") + "\\" with its separator clipped";
+      }
+    }
+    return { seen, problem };
+  }`,
+};

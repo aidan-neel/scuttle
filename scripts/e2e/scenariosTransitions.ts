@@ -13,6 +13,13 @@ import {
   transition,
   until,
 } from "./transitionMatrix.ts";
+import {
+  type FrameWatch,
+  QUESTION_STEP_OVERLAP,
+  ROSTER_VERB_GAP,
+  startFrameWatch,
+  stopFrameWatch,
+} from "./transitionProbe.ts";
 
 const STOP = 'form button[aria-label="Stop running turn"]';
 const SEND_STATE = (state: string) => `form [data-send-state=${js(state)}]`;
@@ -60,6 +67,27 @@ const WORKER_QUESTION = `Pick a fixture ${mcpDirective("scuttle_ask_user", {
     },
   ],
 })}`;
+
+/** A transition that also holds one per-frame detail through the change. */
+const watchedTransition = async (
+  ctx: Matrix,
+  title: string,
+  watch: FrameWatch,
+  trigger: () => Promise<unknown>,
+) => {
+  if (ctx.reduced && watch.motionOnly) {
+    await transition(ctx, title, trigger);
+    return;
+  }
+  await startFrameWatch(ctx.page, watch);
+  await transition(ctx, title, trigger);
+  const report = await stopFrameWatch(ctx.page);
+  const name = ctx.reduced ? `Reduced motion · ${title}` : title;
+  const detail = report.seen === 0 ? ["never caught the change mid-way"] : report.problems;
+  const ok = report.seen > 0 && report.problems.length === 0;
+  ctx.check(`${name}: ${watch.label}`, ok, detail);
+  if (!ok) ctx.failures.push(`${name} | ${watch.label} | worst: ${detail[0]}`);
+};
 
 const leadOwnTransitions = async (ctx: Matrix) => {
   const { h, fx, page } = ctx;
@@ -129,11 +157,16 @@ const leadOwnTransitions = async (ctx: Matrix) => {
     await page.waitForSelector(QUESTION, 15_000);
     await Bun.sleep(1_000);
   });
-  await transition(ctx, "The question steps to the next question", async () => {
-    await page.press("1");
-    await until(ctx, `document.querySelector(${js(QUESTION)})?.innerText.includes("2 of 2")`);
-    await Bun.sleep(700);
-  });
+  await watchedTransition(
+    ctx,
+    "The question steps to the next question",
+    QUESTION_STEP_OVERLAP,
+    async () => {
+      await page.press("1");
+      await until(ctx, `document.querySelector(${js(QUESTION)})?.innerText.includes("2 of 2")`);
+      await Bun.sleep(700);
+    },
+  );
   await page.press("1");
   await Bun.sleep(300);
   await transition(
@@ -223,9 +256,10 @@ const crewTransitions = async (ctx: Matrix) => {
     await summaryShows(ctx, "3 workers working");
     await Bun.sleep(1_000);
   });
-  await transition(
+  await watchedTransition(
     ctx,
     "A worker finishes and the Lead's wake-up turn lands under the tail",
+    ROSTER_VERB_GAP,
     async () => {
       await settleCrew(ctx, seed("sorter"));
       await Bun.sleep(1_200);
@@ -259,13 +293,18 @@ const crewTransitions = async (ctx: Matrix) => {
   });
   await settleLead().catch(() => undefined);
 
-  await transition(ctx, "A canceled worker leaves the waiting line", async () => {
-    const bench = seed("bench");
-    const before = await page.eval(workersSummary);
-    await h.apiOk("POST", `/api/delegations/${bench.delegationId}/cancel`);
-    await until(ctx, `${workersSummary} !== ${js(String(before))}`);
-    await Bun.sleep(1_500);
-  });
+  await watchedTransition(
+    ctx,
+    "A canceled worker leaves the waiting line",
+    ROSTER_VERB_GAP,
+    async () => {
+      const bench = seed("bench");
+      const before = await page.eval(workersSummary);
+      await h.apiOk("POST", `/api/delegations/${bench.delegationId}/cancel`);
+      await until(ctx, `${workersSummary} !== ${js(String(before))}`);
+      await Bun.sleep(1_500);
+    },
+  );
   await settleLead().catch(() => undefined);
   await Bun.sleep(600);
 
@@ -288,10 +327,27 @@ const crewTransitions = async (ctx: Matrix) => {
     });
   }
   const watcher = seeds.get("watcher");
-  if (watcher !== undefined) {
-    await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`).catch(() => undefined);
-  }
+  if (watcher === undefined) return;
+  await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`).catch(() => undefined);
+  await page.waitForGone(WORKERS_LINE, 15_000);
+  await settleLead().catch(() => undefined);
+  await Bun.sleep(1_000);
+  const face = await page.eval(faceOnSlot);
+  const name = `${ctx.reduced ? "Reduced motion · " : ""}The Lead's face settles on its slot, fully shown, once the crew is done`;
+  ctx.check(name, face === "on its slot", String(face));
 };
+
+/** Where the Lead's gutter face sits against the first slot in the reading column. */
+const faceOnSlot = `(() => {
+  const face = document.querySelector("[data-bot-gutter]");
+  const slot = document.querySelector("[data-lead-slot]");
+  if (face === null || slot === null) return "no face or no slot";
+  const gap = face.getBoundingClientRect().top - slot.getBoundingClientRect().top;
+  const opacity = Number(getComputedStyle(face).opacity);
+  return Math.abs(gap) < 1 && opacity > 0.99
+    ? "on its slot"
+    : "face is " + gap.toFixed(1) + "px from its slot at opacity " + opacity;
+})()`;
 
 const transitionMatrix: Scenario = {
   id: 71,

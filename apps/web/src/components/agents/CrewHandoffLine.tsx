@@ -30,7 +30,8 @@ export const workedFor = (delegation: AgentDelegation): string | null => {
 
 /**
  * "17s" while it runs, "Done · 17s" once it settles: the verb opens beside the clock instead of
- * the whole label swapping, so settling reads as one word arriving.
+ * the whole label swapping, so settling reads as one word arriving. It opens from its separator,
+ * so a half-open verb never reads flush against the digits.
  */
 function RosterStatus({ delegation }: { readonly delegation: AgentDelegation }) {
   const active = isDelegationActive(delegation);
@@ -38,7 +39,7 @@ function RosterStatus({ delegation }: { readonly delegation: AgentDelegation }) 
 
   return (
     <span className="flex shrink-0 items-center text-meta whitespace-pre text-fg-faint tabular-nums">
-      <InlineShow when={!active}>
+      <InlineShow when={!active} anchor="end">
         {settledVerb(delegation.status)}
         {worked !== null && " · "}
       </InlineShow>

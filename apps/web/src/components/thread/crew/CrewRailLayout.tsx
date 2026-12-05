@@ -196,18 +196,20 @@ function RailSlot({
   const present = useIsPresent();
   const slot = useRef<HTMLDivElement>(null);
   const close = useCloseCrewRail();
+  const still = useReducedMotion() === true;
   useCoveredInert(slot, conversation, present);
   useEscapeCloses(close, present);
+  const away = still ? { opacity: 0 } : { x: "100%", opacity: 0 };
 
   return (
     <motion.div
       ref={slot}
       data-crew-rail-slot=""
       inert={!present}
-      initial={{ x: "100%", opacity: 0 }}
+      initial={away}
       animate={{ x: 0, opacity: 1 }}
-      exit={{ x: "100%", opacity: 0 }}
-      transition={spring.sidebar}
+      exit={away}
+      transition={still ? crossfade : spring.sidebar}
       className={cn(
         "flex min-h-0 max-w-full shrink-0 justify-end py-2 pr-2",
         !present && "absolute top-0 right-0 bottom-0",
@@ -243,10 +245,11 @@ export function CrewRailLayout({
           <RailToggle ref={home} />
           {headerMenu}
         </WorkspaceHeaderActions>
+        {/* Reduced motion's global transition rule would land a rewrap's width and shift a frame late. */}
         <motion.section
           ref={conversation}
           style={{ x, opacity: fade }}
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          className="flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
         >
           {children}
         </motion.section>
