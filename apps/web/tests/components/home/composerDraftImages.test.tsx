@@ -1,17 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  mock,
-  spyOn,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ThreadAttachment } from "@scuttle/contracts";
 import {
   $createNodeSelection,
@@ -63,7 +53,7 @@ let client: ClientModule;
 let motion: MotionModule;
 let surface: SurfaceModule;
 let plugins: PluginsModule;
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, "fetch">>;
+let realFetch: typeof fetch;
 let deleted: string[] = [];
 let root: Root | null = null;
 
@@ -77,14 +67,17 @@ beforeAll(async () => {
     useWorkspaceSelector: <T,>(selector: (s: typeof state) => T) => selector(state),
     useWorkspaceActions: () => ({}),
   }));
-  GlobalRegistrator.register();
+  GlobalRegistrator.register({ url: "http://scuttle.test/" });
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const id = url.split("/api/attachments/")[1];
-    if (init?.method === "DELETE" && id !== undefined) deleted.push(decodeURIComponent(id));
-    return new Response(null, { status: 204 });
-  });
+  realFetch = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const id = String(input).split("/api/attachments/")[1];
+      if (init?.method === "DELETE" && id !== undefined) deleted.push(decodeURIComponent(id));
+      return new Response(null, { status: 204 });
+    },
+    { preconnect: realFetch.preconnect },
+  );
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
@@ -104,7 +97,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  fetchSpy.mockRestore();
+  globalThis.fetch = realFetch;
   await mock.module(WORKSPACE, () => originalWorkspace);
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   motion.MotionGlobalConfig.skipAnimations = false;
@@ -142,7 +135,8 @@ async function mountComposer(draftKey: string) {
   root = client.createRoot(container);
   await render(draftKey);
   const editor = editorRef.current;
-  if (editor === null || composerRef.current === null) throw new Error("The composer did not mount.");
+  if (editor === null || composerRef.current === null)
+    throw new Error("The composer did not mount.");
 
   return { container, editor, composer: composerRef.current, submitted, switchTo: render };
 }
@@ -245,7 +239,9 @@ describe("composer draft images", () => {
 
     const second = await mountComposer("thread:relaunch");
     expect(readSegments(second.editor)).toEqual(["Fix this layout", "[shot.png]", " please"]);
-    expect(second.container.querySelector(`img[src$="/api/attachments/${SHOT.id}"]`)).not.toBeNull();
+    expect(
+      second.container.querySelector(`img[src$="/api/attachments/${SHOT.id}"]`),
+    ).not.toBeNull();
 
     await send(second.container);
     expect(second.submitted).toEqual([{ prompt: "Fix this layout please", attachments: [SHOT] }]);
@@ -271,6 +267,24 @@ describe("composer draft images", () => {
     const { editor } = await mountComposer("thread:old");
 
     expect(readSegments(editor)).toEqual(["left over"]);
+  });
+
+  test("a draft whose image is gone shows a placeholder and still sends", async () => {
+    const draft = {
+      key: "thread:gone",
+      text: "Old ",
+      images: [{ ...SHOT, kind: undefined, at: 4 }],
+    };
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify([draft]));
+    const { container, submitted } = await mountComposer("thread:gone");
+    const image = container.querySelector(`img[src$="/api/attachments/${SHOT.id}"]`);
+    if (image === null) throw new Error("The restored chip has no image.");
+
+    await act(async () => image.dispatchEvent(new Event("error")));
+    await send(container);
+
+    expect(container.querySelector("[data-embed-kind='image'] img")).toBeNull();
+    expect(submitted).toEqual([{ prompt: "Old", attachments: [SHOT] }]);
   });
 
   test("an image-only draft is kept", async () => {

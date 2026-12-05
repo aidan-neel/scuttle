@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   attachmentUrl,
+  type EmbedOf,
   getCachedAttachmentBaseUrl,
   resolveAttachmentBaseUrl,
 } from "@/components/home/composerEmbeds.ts";
@@ -24,4 +25,12 @@ export const useAttachmentSrc = (needed: boolean): ((id: string) => string | und
   }, [pending]);
 
   return (id) => (!isDesktop || baseUrl !== undefined ? attachmentUrl(id, baseUrl) : undefined);
+};
+
+export const useEmbedImageSrc = (embed: EmbedOf<"image">): string | undefined => {
+  const id = embed.attachment.id;
+  const src = useAttachmentSrc(embed.previewUrl === null && id !== undefined);
+  if (embed.previewUrl !== null) return embed.previewUrl;
+
+  return id === undefined ? undefined : src(id);
 };

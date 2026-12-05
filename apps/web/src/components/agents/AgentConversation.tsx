@@ -20,6 +20,7 @@ import {
 } from "@/components/home/ComposerBottomBar.tsx";
 import { HALO_ACCENT } from "@/components/backdrop/accents.ts";
 import { DitherAccent } from "@/components/backdrop/DitherAccent.tsx";
+import { agentDraftKey } from "@/components/home/composerDrafts.ts";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
@@ -281,7 +282,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           <Composer
             ref={composerRef}
             id={composerId}
-            draftKey={`agent:${agent.id}`}
+            draftKey={agentDraftKey(agent.id)}
             question={
               pendingQuestion && {
                 approval: pendingQuestion,

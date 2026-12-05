@@ -45,11 +45,9 @@ import {
   $replaceEmbedWithText,
   $replaceRangeWithEmbed,
   $replaceRangeWithText,
-  $readDraftText,
   $readSnapshot,
   $setComposerDraft,
   COMPOSER_HISTORY_TAG,
-  ComposerDraftPlugin,
   ComposerEditorPlugin,
   type ComposerHistoryBrowse,
   classifyComposerPaste,
@@ -57,8 +55,11 @@ import {
   EMPTY_SNAPSHOT,
   type EditorSnapshot,
   snapshotPlainText,
+  SUBMIT_CLEAR_TAG,
   stepComposerHistory,
 } from "./ComposerLexicalPlugins.tsx";
+import { $readSavedDraft, ComposerDraftPlugin } from "./ComposerDraftPlugin.tsx";
+import { ComposerImageDiscardPlugin } from "./ComposerImageDiscardPlugin.tsx";
 import { ComposerPalette, paletteOptionId } from "./ComposerPalette.tsx";
 import type { SlashOptions } from "./ComposerSlashMenu.tsx";
 import {
@@ -111,7 +112,6 @@ interface ComposerSurfaceProps {
 }
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
-const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 
 // macOS WebView autocorrect rewrites code identifiers and names (e.g. "Sivir" -> "Savior").
 export const COMPOSER_TYPING_PROPS = {
@@ -292,7 +292,7 @@ export function ComposerSurface({
       if (outcome?.kind === "failed") {
         if (draftKeyRef.current !== submittedKey) {
           if (shouldClearImmediately) {
-            saveComposerDraft(submittedKey, submittedState.read($readDraftText, { editor }));
+            saveComposerDraft(submittedKey, submittedState.read($readSavedDraft, { editor }));
           }
           return;
         }
@@ -376,6 +376,7 @@ export function ComposerSurface({
       />
       <HistoryPlugin />
       <ComposerDraftPlugin draftKey={draftKey} />
+      <ComposerImageDiscardPlugin />
       <form
         onSubmit={(event) => {
           event.preventDefault();

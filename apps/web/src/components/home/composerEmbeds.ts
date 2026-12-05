@@ -244,7 +244,7 @@ export type StoredImage = Pick<ThreadAttachment, "name" | "mimeType" | "sizeByte
 
 export const storedImageEmbed = (
   image: StoredImage,
-  previewUrl = attachmentUrl(image.id),
+  previewUrl: string | null = attachmentUrl(image.id),
 ): EmbedOf<"image"> => {
   const details = omitUndefined({ mimeType: image.mimeType, sizeBytes: image.sizeBytes });
   return {
