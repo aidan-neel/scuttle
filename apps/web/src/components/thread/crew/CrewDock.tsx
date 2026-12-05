@@ -23,10 +23,10 @@ import {
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
-import { CrewApprovalList } from "../CrewApprovalsPanel.tsx";
 import { WaitingLine } from "../WaitingLine.tsx";
 import type { WaitingOn } from "../waitingOn.ts";
-import { CrewWorkerRow, presenceMood } from "./CrewWorkerRow.tsx";
+import { CrewDockList } from "./CrewDockList.tsx";
+import { presenceMood } from "./CrewWorkerRow.tsx";
 import { LiveElapsed, PresenceLine } from "./PresenceLine.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
 
@@ -209,33 +209,14 @@ export function CrewDock({
             )}
             <RailToggle />
           </div>
-          {expanded && crew.members.length > 0 && (
-            <ul
-              aria-label="Workers"
-              className="flex max-h-[min(26rem,45vh)] flex-col overflow-y-auto px-1 pb-1"
-            >
-              {crew.members.map((member) => (
-                <CrewWorkerRow
-                  key={member.delegationId}
-                  member={member}
-                  returnFocusId={returnFocusId}
-                  onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
-                />
-              ))}
-            </ul>
-          )}
-          {crew.otherAsks.length > 0 && (
-            <div className="px-2 pb-2">
-              <CrewApprovalList
-                approvals={crew.otherAsks}
-                returnFocusId={returnFocusId}
-                onRespond={crew.respondOther}
-                onOpenWorker={(childThreadId) =>
-                  void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-                }
-              />
-            </div>
-          )}
+          <CrewDockList
+            crew={crew}
+            expanded={expanded}
+            returnFocusId={returnFocusId}
+            onOpenWorker={(childThreadId) =>
+              void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
+            }
+          />
         </motion.section>
       )}
     </AnimatePresence>

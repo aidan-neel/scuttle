@@ -76,6 +76,15 @@ const crewApprovals: Scenario = {
       .then(() => true)
       .catch(() => false);
     check("Answering removes the request from the bot's thread", gone);
+    await Bun.sleep(300);
+    const focused = String(
+      await page.eval(`document.activeElement?.id || document.activeElement?.tagName`),
+    );
+    check(
+      "Answering the last request hands focus back to the composer",
+      focused.startsWith("composer-"),
+      focused,
+    );
     await waitForIdle(h, seed.childThreadId);
     const status = await delegationStatus(ctx, seed.delegationId);
     check("The worker continues and completes", status === "completed", status);

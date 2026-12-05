@@ -194,7 +194,7 @@ export function ThreadTurnList({
   if (empty) return null;
 
   return (
-    <div ref={listRef} data-approval-scope="" className="flex flex-col gap-8">
+    <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
       {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button

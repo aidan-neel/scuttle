@@ -1,7 +1,7 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import type { CrewApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { PermissionPrompt } from "./ApprovalCard.tsx";
+import { PermissionCard } from "./ApprovalCard.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { QuestionWizard } from "./QuestionWizard.tsx";
 
@@ -60,8 +60,11 @@ function CrewApprovalRow({
           />
         </div>
       ) : (
-        <PermissionPrompt
+        <PermissionCard
+          variant="crew"
+          asker={item.key ?? item.title}
           approval={approval}
+          returnFocusId={returnFocusId}
           onRespond={(input) => onRespond(childThreadId, approval.id, input)}
         />
       )}

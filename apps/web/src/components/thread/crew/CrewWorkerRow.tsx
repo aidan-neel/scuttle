@@ -15,7 +15,7 @@ import {
 } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
-import { PermissionPrompt } from "../ApprovalCard.tsx";
+import { PermissionCard } from "../ApprovalCard.tsx";
 import { isQuestionApproval } from "../questionModel.ts";
 import { QuestionWizard } from "../QuestionWizard.tsx";
 import { PresenceLine } from "./PresenceLine.tsx";
@@ -154,8 +154,11 @@ export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRo
               />
             </div>
           ) : (
-            <PermissionPrompt
+            <PermissionCard
+              variant="crew"
+              asker={member.name}
               approval={approval}
+              returnFocusId={returnFocusId}
               onRespond={(input) => onRespond(approval.id, input)}
             />
           )}
