@@ -6,8 +6,38 @@ import {
   motionValue,
   useReducedMotion,
 } from "motion/react";
-import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type RefObject,
+  use,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { reducedMotionClipMs, settleSpring } from "./motion.ts";
+
+const ignoreStep = () => {};
+
+/** The most a box moves in one frame, so a long frame never paints a spring's step as a jump. */
+export const MAX_PAINTED_STEP_PX = 32;
+
+export const boundedStepPx = (paintedPx: number, targetPx: number): number =>
+  Math.min(paintedPx + MAX_PAINTED_STEP_PX, Math.max(paintedPx - MAX_PAINTED_STEP_PX, targetPx));
+
+/**
+ * Told right after a height engine paints a step, inside the frame that paints it, so a scroll
+ * view that keeps the end in view moves with the step before anything draws.
+ */
+export const HeightStepContext = createContext<() => void>(ignoreStep);
+
+/** Calls the nearest `HeightStepContext` once the frame's renders are done. */
+export const useReportHeightStep = () => {
+  const stepped = use(HeightStepContext);
+  return () => {
+    if (stepped !== ignoreStep) frame.postRender(stepped);
+  };
+};
 
 interface MeasuredHeightOptions {
   /** The box's content. The box follows its every resize instead of moving only on `morphKey`. */
@@ -30,7 +60,12 @@ interface HeightSpring {
   readonly stop: () => void;
 }
 
-const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void): HeightSpring => {
+const createHeightSpring = (
+  box: HTMLElement,
+  still: boolean,
+  rest: () => void,
+  stepped: () => void,
+): HeightSpring => {
   const height = motionValue(box.getBoundingClientRect().height);
   let run: AnimationPlaybackControls | null = null;
   let travelPx = 0;
@@ -38,20 +73,39 @@ const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void):
   let pinned = false;
   let holding = false;
   let starting = false;
+  let paintedPx = height.get();
 
-  const paint = (px: number) => {
-    if (pinned) box.style.height = `${px}px`;
+  const paintAt = (px: number) => {
+    paintedPx = px;
+    box.style.height = `${px}px`;
+    stepped();
   };
-  const unsubscribe = height.on("change", paint);
+
+  const draw = () => {
+    if (!pinned) return;
+    const target = height.get();
+    paintAt(boundedStepPx(paintedPx, target));
+    if (paintedPx !== target) {
+      frame.render(draw);
+      return;
+    }
+    if (run === null) settle();
+  };
+  const unsubscribe = height.on("change", () => {
+    if (pinned) frame.render(draw);
+  });
 
   const release = () => {
+    cancelFrame(draw);
     pinned = false;
     box.style.height = "";
     box.style.overflowY = "";
+    stepped();
   };
 
   const settle = () => {
     if (starting || run !== null || unclip !== null) return;
+    if (pinned && paintedPx !== height.get()) return;
     if (holding) {
       box.style.overflowY = "";
       return;
@@ -64,14 +118,14 @@ const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void):
     if (!pinned) return box.getBoundingClientRect().height;
     box.style.height = "";
     const px = box.getBoundingClientRect().height;
-    box.style.height = `${height.get()}px`;
+    box.style.height = `${paintedPx}px`;
     return px;
   };
 
   const pin = (px: number) => {
     pinned = true;
     height.jump(px);
-    paint(px);
+    paintAt(px);
   };
 
   const clipBriefly = () => {
@@ -163,11 +217,13 @@ export function useMeasuredHeight(
   const engine = useRef<HeightSpring | null>(null);
   const morphedKey = useRef(morphKey);
   const rested = useEffectEvent(() => onRest?.());
+  const reportStep = useReportHeightStep();
+  const stepped = useEffectEvent(reportStep);
 
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
-    const heightSpring = createHeightSpring(element, still, rested);
+    const heightSpring = createHeightSpring(element, still, rested, stepped);
     engine.current = heightSpring;
     if (enters) heightSpring.enter();
     const followed = content?.current ?? null;

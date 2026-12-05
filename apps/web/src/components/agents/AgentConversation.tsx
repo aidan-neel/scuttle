@@ -45,6 +45,7 @@ import { resolveLeadPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
+import { HeightStepContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
@@ -121,8 +122,15 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   });
   const rewind = useRewindFlow({ detail, composerRef });
   const pendingQuestion = findPendingQuestion(detail.turns);
-  const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
-    useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const {
+    isAtBottom,
+    scrollToBottom,
+    unpin,
+    anchoredTurnId,
+    anchoredTurnMinHeightPx,
+    scrollHold,
+    layoutStepped,
+  } = useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
@@ -218,70 +226,77 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           className="@container/transcript scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
-            <div ref={contentRef} className="relative mx-auto flex w-full max-w-composer flex-col">
-              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
-                {showsWelcomeHalo(turns) && (
-                  <DitherAccent
-                    accent={HALO_ACCENT}
-                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
+            <HeightStepContext value={layoutStepped}>
+              <div
+                ref={contentRef}
+                className="relative mx-auto flex w-full max-w-composer flex-col"
+              >
+                <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
+                  {showsWelcomeHalo(turns) && (
+                    <DitherAccent
+                      accent={HALO_ACCENT}
+                      className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
+                    />
+                  )}
+                  <BotIdenticon
+                    avatar={botAvatarFor(agent)}
+                    size="xl"
+                    mood={botMood}
+                    seed={agent.id}
                   />
-                )}
-                <BotIdenticon
-                  avatar={botAvatarFor(agent)}
-                  size="xl"
-                  mood={botMood}
-                  seed={agent.id}
-                />
-                <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                  {agent.name}
-                </h2>
-                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
-                {introTask.error !== null && (
-                  <p role="alert" className="mt-2 text-label text-danger">
-                    {introTask.error}
-                  </p>
-                )}
-              </header>
+                  <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
+                    {agent.name}
+                  </h2>
+                  <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
+                  {introTask.error !== null && (
+                    <p role="alert" className="mt-2 text-label text-danger">
+                      {introTask.error}
+                    </p>
+                  )}
+                </header>
 
-              <LeadIdentityContext value={leadIdentity}>
-                <ThreadTurnList
-                  turns={turns}
-                  allTurns={detail.turns}
+                <LeadIdentityContext value={leadIdentity}>
+                  <ThreadTurnList
+                    turns={turns}
+                    allTurns={detail.turns}
+                    threadId={thread.id}
+                    scrollRef={scrollRef}
+                    scrollHold={scrollHold}
+                    anchoredTurnId={anchoredTurnId}
+                    anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                    anchorReserve="overflow"
+                    checkpoints={detail.checkpoints}
+                    visualizations={detail.visualizations}
+                    onRewind={isRunning ? undefined : rewind.requestRewind}
+                    renderAfterTurn={(turnId) => {
+                      const crew = crewByTurn.get(turnId);
+                      return crew === undefined ? null : <CrewHandoffLine delegations={crew} />;
+                    }}
+                    renderAssistantAvatar={(turnId) =>
+                      turnId === avatarTurnId ? leadAvatar : null
+                    }
+                    returnFocusId={composerId}
+                    onRespondApproval={respondApproval}
+                  />
+                </LeadIdentityContext>
+                <BotLiveTail
                   threadId={thread.id}
-                  scrollRef={scrollRef}
-                  scrollHold={scrollHold}
-                  anchoredTurnId={anchoredTurnId}
-                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                  anchorReserve="overflow"
-                  checkpoints={detail.checkpoints}
-                  visualizations={detail.visualizations}
-                  onRewind={isRunning ? undefined : rewind.requestRewind}
-                  renderAfterTurn={(turnId) => {
-                    const crew = crewByTurn.get(turnId);
-                    return crew === undefined ? null : <CrewHandoffLine delegations={crew} />;
-                  }}
-                  renderAssistantAvatar={(turnId) => (turnId === avatarTurnId ? leadAvatar : null)}
+                  crew={crew}
+                  presence={presence}
+                  waiting={waiting}
+                  awaitingOk={awaitingOk}
                   returnFocusId={composerId}
-                  onRespondApproval={respondApproval}
+                  leadAvatar={leadAvatar}
+                  onOpenWorker={(childThreadId) =>
+                    void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
+                  }
                 />
-              </LeadIdentityContext>
-              <BotLiveTail
-                threadId={thread.id}
-                crew={crew}
-                presence={presence}
-                waiting={waiting}
-                awaitingOk={awaitingOk}
-                returnFocusId={composerId}
-                leadAvatar={leadAvatar}
-                onOpenWorker={(childThreadId) =>
-                  void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-                }
-              />
-              <WaitingAnnouncement key={thread.id} waiting={waiting} />
-              <LeadGutterFace slotKey={tailHasLead ? "tail" : `turn:${avatarTurnId}`}>
-                {leadAvatar}
-              </LeadGutterFace>
-            </div>
+                <WaitingAnnouncement key={thread.id} waiting={waiting} />
+                <LeadGutterFace slotKey={tailHasLead ? "tail" : `turn:${avatarTurnId}`}>
+                  {leadAvatar}
+                </LeadGutterFace>
+              </div>
+            </HeightStepContext>
           </BareKeyProjectContext>
         </motion.div>
         <ScrollToEndButton

@@ -5,12 +5,20 @@ import {
   AT_BOTTOM_PX,
   carriedScrollPx,
   distanceFromBottom,
+  isPacedGrowth,
   makeAutoScroller,
 } from "./autoScroller.ts";
+import {
+  canAnchorTurn,
+  classifyTurnChange,
+  computeAnchoredTurnMinHeight,
+  computeNextPinned,
+  shouldRepinAfterResize,
+  type TurnTrack,
+  UNPIN_SUPPRESS_MS,
+} from "./pinRules.ts";
+import { settleWatchTargets } from "./settleWatch.ts";
 
-export const STICK_THRESHOLD_PX = 220;
-export const UNPIN_SUPPRESS_MS = 800;
-export const SCROLL_VERTICAL_PADDING_PX = 60;
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
 const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
@@ -43,89 +51,19 @@ interface StickToBottom {
   readonly anchoredTurnId: string | null;
   readonly anchoredTurnMinHeightPx: number;
   readonly scrollHold: ScrollHold;
+  /**
+   * A height engine calls this right after it paints a step, in the same frame, so a view at the
+   * end carries the step before anything draws instead of easing after a resize observer.
+   */
+  readonly layoutStepped: () => void;
 }
 
-export const computeAnchoredTurnMinHeight = (
-  viewportHeight: number,
-  verticalPaddingPx: number = SCROLL_VERTICAL_PADDING_PX,
-): number => Math.max(0, Math.floor(viewportHeight - verticalPaddingPx));
-
-export const isAnchorableTurn = (turn: Pick<ThreadTurn, "origin"> | undefined): boolean =>
-  turn !== undefined && turn.origin !== "system";
-
-// The first turn has no history to push out of view, so a minimum height would only add empty scroll.
-export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>): boolean =>
-  turns.length > 1 && isAnchorableTurn(turns.at(-1));
-
-interface PinTransitionInput {
-  readonly currentlyPinned: boolean;
-  readonly readerScrolling: boolean;
-  readonly prevScrollTop: number;
-  readonly prevDistanceFromBottom: number;
-  readonly scrollTop: number;
-  readonly distanceFromBottom: number;
-  readonly nowMs: number;
-  readonly suppressPinUntilMs: number;
-}
-
-/** Only the reader leaves the end. Layout that moves the offset never does. */
-export const computeNextPinned = ({
-  currentlyPinned,
-  readerScrolling,
-  prevScrollTop,
-  prevDistanceFromBottom,
-  scrollTop,
-  distanceFromBottom,
-  nowMs,
-  suppressPinUntilMs,
-}: PinTransitionInput): boolean => {
-  if (nowMs < suppressPinUntilMs) return false;
-  const movedAway = scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom;
-  if (currentlyPinned) return !(readerScrolling && movedAway);
-  return scrollTop > prevScrollTop && distanceFromBottom <= STICK_THRESHOLD_PX;
-};
-
-interface ResizePinInput {
-  readonly viewportShrinkPx: number;
-  readonly distanceFromBottom: number;
-  readonly overflowPx: number;
-}
-
-/**
- * A dock, Peek or tray that grows under the view moves it off the end without the reader
- * scrolling. A view that was at the end before the shrink follows again, as does one with
- * nothing left to scroll.
- */
-export const shouldRepinAfterResize = ({
-  viewportShrinkPx,
-  distanceFromBottom,
-  overflowPx,
-}: ResizePinInput): boolean =>
-  overflowPx <= AT_BOTTOM_PX ||
-  (viewportShrinkPx > 0 && distanceFromBottom - viewportShrinkPx <= AT_BOTTOM_PX);
-
-type TrackedTurn = Pick<ThreadTurn, "id" | "origin">;
-
-export interface TurnTrack {
-  readonly key: string | undefined;
-  readonly lastTurnId: string | null;
-  readonly count: number;
-}
-
-type TurnChange = "none" | "repin" | "follow";
-
-/**
- * A user or parent-agent prompt always brings the reader to the bottom, also when the server's
- * turn replaces its optimistic copy. A system turn only follows a reader who is already there.
- */
-export const classifyTurnChange = (
-  prev: TurnTrack,
-  next: TurnTrack,
-  lastTurn: TrackedTurn | undefined,
-): TurnChange => {
-  if (prev.key !== next.key || lastTurn === undefined) return "none";
-  if (next.lastTurnId === prev.lastTurnId || next.count < prev.count) return "none";
-  return isAnchorableTurn(lastTurn) ? "repin" : "follow";
+const contentOf = (
+  scrollRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null> | undefined,
+) => {
+  const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
+  return content instanceof HTMLElement ? content : null;
 };
 
 const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -167,7 +105,9 @@ export function useStickToBottom(
   const suppressPinUntilRef = useRef(0);
   const easeFromMsRef = useRef(0);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
+  const settleRef = useRef<((paced: boolean) => void) | null>(null);
   const hasTurns = turns.length > 0;
+  const [layoutStepped] = useState(() => () => settleRef.current?.(true));
 
   const [scroller] = useState(() =>
     makeAutoScroller((el) => {
@@ -279,14 +219,15 @@ export function useStickToBottom(
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
-    const target = contentRef?.current ?? el.firstElementChild;
-    if (!target) return;
+    const content = contentOf(scrollRef, contentRef);
+    if (!el || !content) return;
 
     let viewportPx = el.clientHeight;
     let contentPx = el.scrollHeight;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
-    const onResize = () => {
+    const settle = (paced: boolean) => {
+      // A dock or tray resizing the view is the resize observer's to carry.
+      if (paced && el.clientHeight !== viewportPx) return;
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
@@ -310,14 +251,18 @@ export function useStickToBottom(
       if (touchingRef.current || pressingRef.current) return;
       // A dock that resizes under the view, or content that animates its own growth, moves the
       // end a little each frame, and the offset takes that at once because easing it would trail.
-      // A bigger step from rest is a pop and still eases. Layout may have clamped the offset
-      // already, so it is set from the last frame's.
-      const carriedPx = carriedScrollPx({
-        viewportShrinkPx,
-        growthPx,
-        sinceResizeMs,
-        easing: scroller.isActive(),
-      });
+      // A bigger step from rest is a pop and still eases, unless a height engine reported it as
+      // one step of its own paced move. Layout may have clamped the offset already, so it is set
+      // from the last frame's.
+      const carriedPx =
+        paced && isPacedGrowth(growthPx)
+          ? viewportShrinkPx + growthPx
+          : carriedScrollPx({
+              viewportShrinkPx,
+              growthPx,
+              sinceResizeMs,
+              easing: scroller.isActive(),
+            });
       if (carriedPx !== 0) {
         if (scroller.isActive()) scroller.shift(carriedPx);
         else el.scrollTop = prevScrollTopRef.current + carriedPx;
@@ -326,17 +271,21 @@ export function useStickToBottom(
       }
       followToBottom(el);
     };
+    const onResize = () => settle(false);
+    settleRef.current = settle;
 
     const observer = new ResizeObserver(onResize);
-    observer.observe(target);
+    observer.observe(content);
     observer.observe(el);
     // Reduced motion lands every height in the commit that changes it. A resize observer would
     // only correct the offset and the anchored reserve after the next frame's callbacks ran, so
-    // the correction runs as that commit's DOM changes settle, before any frame sees them. The
-    // whole page is watched because a dock below or a rail beside the view resizes it too.
+    // the correction runs as that commit's DOM changes settle, before any frame sees them.
     const settler = new MutationObserver(onResize);
-    if (!prefersSmooth()) settler.observe(document.body, SETTLE_WATCH);
+    if (!prefersSmooth()) {
+      for (const watched of settleWatchTargets(el)) settler.observe(watched, SETTLE_WATCH);
+    }
     return () => {
+      settleRef.current = null;
       observer.disconnect();
       settler.disconnect();
     };
@@ -452,7 +401,7 @@ export function useStickToBottom(
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [hasTurns, resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
 
   const unpin = () => {
     scroller.cancel();
@@ -475,5 +424,6 @@ export function useStickToBottom(
     anchoredTurnId,
     anchoredTurnMinHeightPx,
     scrollHold,
+    layoutStepped,
   };
 }

@@ -16,6 +16,8 @@ import {
 import {
   type FrameWatch,
   QUESTION_STEP_OVERLAP,
+  READER_LINE_STILL,
+  ROSTER_CLOSES_IN_PLACE,
   ROSTER_VERB_GAP,
   startFrameWatch,
   stopFrameWatch,
@@ -34,6 +36,9 @@ const ROSTER_ROW = "[data-crew-handoff] li";
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const RAIL = "[data-crew-rail]";
+
+/** Tail changes also hold every row to one move under normal motion, not only under reduced. */
+const SETTLES_ONCE = { settlesOnce: true };
 
 const option = (label: string, description: string) => ({ label, description });
 
@@ -74,13 +79,14 @@ const watchedTransition = async (
   title: string,
   watch: FrameWatch,
   trigger: () => Promise<unknown>,
+  options = { settlesOnce: false },
 ) => {
   if (ctx.reduced && watch.motionOnly) {
-    await transition(ctx, title, trigger);
+    await transition(ctx, title, trigger, options);
     return;
   }
   await startFrameWatch(ctx.page, watch);
-  await transition(ctx, title, trigger);
+  await transition(ctx, title, trigger, options);
   const report = await stopFrameWatch(ctx.page);
   const name = ctx.reduced ? `Reduced motion · ${title}` : title;
   const detail = report.seen === 0 ? ["never caught the change mid-way"] : report.problems;
@@ -280,17 +286,28 @@ const crewTransitions = async (ctx: Matrix) => {
   });
   await settleLead().catch(() => undefined);
 
-  await transition(ctx, "A worker's question appears in the tail", async () => {
-    await delegateFromCaptain(ctx, lead, "Pick a fixture", WORKER_QUESTION);
-    await page.waitForSelector(`${ASK} [role="radio"]`, 20_000);
-    await Bun.sleep(1_200);
-  });
-  await transition(ctx, "The worker's question is answered and leaves the tail", async () => {
-    await page.click(`${ASK} [role="radio"]`);
-    await clickButton(ctx, ASK, "Send answer");
-    await page.waitForGone(ASK, 15_000);
-    await Bun.sleep(1_500);
-  });
+  await transition(
+    ctx,
+    "A worker's question appears in the tail",
+    async () => {
+      await delegateFromCaptain(ctx, lead, "Pick a fixture", WORKER_QUESTION);
+      await page.waitForSelector(`${ASK} [role="radio"]`, 20_000);
+      await Bun.sleep(1_200);
+    },
+    SETTLES_ONCE,
+  );
+  await watchedTransition(
+    ctx,
+    "The worker's question is answered and leaves the tail",
+    READER_LINE_STILL,
+    async () => {
+      await page.click(`${ASK} [role="radio"]`);
+      await clickButton(ctx, ASK, "Send answer");
+      await page.waitForGone(ASK, 15_000);
+      await Bun.sleep(1_500);
+    },
+    SETTLES_ONCE,
+  );
   await settleLead().catch(() => undefined);
 
   await watchedTransition(
@@ -304,9 +321,15 @@ const crewTransitions = async (ctx: Matrix) => {
       await until(ctx, `${workersSummary} !== ${js(String(before))}`);
       await Bun.sleep(1_500);
     },
+    SETTLES_ONCE,
   );
   await settleLead().catch(() => undefined);
   await Bun.sleep(600);
+  await watchedTransition(ctx, "The handoff roster closes", ROSTER_CLOSES_IN_PLACE, async () => {
+    await page.click(HANDOFF_TOGGLE);
+    await page.waitForGone(ROSTER_ROW, 5_000);
+    await Bun.sleep(700);
+  });
 
   for (const [width, height] of [
     [1440, 900],
@@ -326,6 +349,22 @@ const crewTransitions = async (ctx: Matrix) => {
       await Bun.sleep(900);
     });
   }
+  await page.resize(1280, 560);
+  await Bun.sleep(600);
+  await page.click(SHOW_RAIL);
+  await page.waitForSelector(RAIL, 5_000);
+  await Bun.sleep(900);
+  const band = await page.eval(rosterClearBand);
+  ctx.check(
+    `${ctx.reduced ? "Reduced motion · " : ""}An overflowing rail roster fades out clear of its bottom edge, so no row shows cut`,
+    typeof band === "number" && band >= 8,
+    String(band),
+  );
+  await ctx.shot(`rail-roster-overflow${ctx.reduced ? "-reduced" : ""}`);
+  await page.click(HIDE_RAIL);
+  await page.waitForGone(RAIL, 5_000);
+  await page.resize(1280, 800);
+  await Bun.sleep(600);
   const watcher = seeds.get("watcher");
   if (watcher === undefined) return;
   await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`).catch(() => undefined);
@@ -336,6 +375,30 @@ const crewTransitions = async (ctx: Matrix) => {
   const name = `${ctx.reduced ? "Reduced motion · " : ""}The Lead's face settles on its slot, fully shown, once the crew is done`;
   ctx.check(name, face === "on its slot", String(face));
 };
+
+/**
+ * How many px above the roster's clipped bottom edge its fade mask is already fully clear. A mask
+ * image that repeats, or one sized to the whole box, reaches the edge, so a cut row still shows.
+ */
+const rosterClearBand = `(() => {
+  const roster = document.querySelector("[data-crew-rail] [data-crew-roster]");
+  if (roster === null) return "no roster";
+  if (roster.scrollHeight <= roster.clientHeight + 1) return "the roster does not overflow";
+  const style = getComputedStyle(roster);
+  if (style.maskImage === "none") return "no fade mask";
+  if (!style.maskRepeat.includes("no-repeat")) return "the mask repeats down to the edge";
+  const size = style.maskSize.trim();
+  if (!/\\s/.test(size)) return 0;
+  const box = document.createElement("div");
+  box.style.cssText = "position:absolute;visibility:hidden;height:" + roster.offsetHeight + "px";
+  const image = document.createElement("div");
+  image.style.height = size.replace(/^\\S+\\s+/, "");
+  box.append(image);
+  document.body.append(box);
+  const band = roster.offsetHeight - image.offsetHeight;
+  box.remove();
+  return band;
+})()`;
 
 /** Where the Lead's gutter face sits against the first slot in the reading column. */
 const faceOnSlot = `(() => {

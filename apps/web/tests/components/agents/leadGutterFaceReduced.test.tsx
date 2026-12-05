@@ -30,6 +30,9 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
+  // Motion reads the media query once per process, so a file run after the other would inherit it.
+  motion.hasReducedMotionListener.current = true;
+  motion.prefersReducedMotion.current = true;
   faceModule = await import("../../../src/components/agents/LeadGutterFace.tsx");
   rects = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
@@ -49,6 +52,8 @@ afterEach(async () => {
 afterAll(async () => {
   rects.mockRestore();
   motion.MotionGlobalConfig.skipAnimations = false;
+  motion.hasReducedMotionListener.current = false;
+  motion.prefersReducedMotion.current = null;
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -64,7 +69,7 @@ function Column({ slotTop }: { readonly slotTop: number }) {
   );
 }
 
-const render = async (slotTop: number) => {
+const commit = async (slotTop: number) => {
   if (root === null) {
     const host = document.createElement("div");
     document.body.append(host);
@@ -72,17 +77,44 @@ const render = async (slotTop: number) => {
   }
   const current = root;
   await act(async () => current.render(<Column slotTop={slotTop} />));
-  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+};
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+
+const render = async (slotTop: number) => {
+  await commit(slotTop);
+  await settle();
 };
 
 const face = () => document.querySelector<HTMLElement>("[data-bot-gutter]");
 
+const copy = () => document.querySelectorAll<HTMLElement>("[data-bot-gutter]")[1];
+
+const lit = () => Math.max(Number(face()?.style.opacity ?? 0), Number(copy()?.style.opacity ?? 0));
+
 describe("LeadGutterFace under reduced motion", () => {
-  test("a hand-off fades the face out where it sat and back in on its new slot", async () => {
+  test("a hand-off keeps the gutter lit: a copy holds the old spot as the face lands on the new one", async () => {
     await render(120);
-    await render(480);
+    await commit(480);
 
     expect(face()?.style.transform).toBe("translate(-36px, 480px)");
-    expect(face()?.style.opacity).toBe("1");
+    expect(copy()?.style.transform).toBe("translate(-36px, 120px)");
+    expect(lit()).toBeGreaterThanOrEqual(0.5);
+
+    await settle();
+
+    expect(lit()).toBeGreaterThanOrEqual(0.5);
+  });
+
+  test("a change on the page outside its column never makes the face read layout", async () => {
+    await render(120);
+    rects.mockClear();
+
+    const rail = document.createElement("aside");
+    document.body.append(rail);
+    rail.className = "w-64";
+    await Promise.resolve();
+
+    expect(rects).not.toHaveBeenCalled();
   });
 });

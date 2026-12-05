@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { useHeightReveal } from "@/lib/motion.ts";
 import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/lib/livePresence.ts";
@@ -68,9 +69,9 @@ function WorkerNode({
       />
       <AnimatePresence initial={false}>
         {selected && output !== undefined && output.tail.length > 0 && (
-          <motion.div key="peek" {...reveal} className="overflow-hidden">
+          <HeightReveal key="peek" className="overflow-hidden">
             <OutputPeek output={output} className="mt-1 mb-1.5 ml-9" />
-          </motion.div>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </motion.li>
@@ -130,7 +131,10 @@ export function CrewRail({
           <Icon icon={XIcon} />
         </Button>
       </div>
-      <div className="scrollbar-none scroll-fade-y max-h-[55%] shrink-0 overflow-y-auto px-2 pb-2">
+      <div
+        data-crew-roster=""
+        className="scrollbar-none scroll-fade-y max-h-[55%] shrink-0 overflow-y-auto px-2 pb-3 [mask-repeat:no-repeat] [mask-size:100%_calc(100%-0.75rem)]"
+      >
         <RailRow
           name={leadName}
           avatar={leadAvatar}

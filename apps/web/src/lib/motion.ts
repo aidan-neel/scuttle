@@ -7,7 +7,7 @@ export const spring = {
   smooth: { type: "spring", visualDuration: 0.24, bounce: 0.08 },
   gentle: { type: "spring", visualDuration: 0.38, bounce: 0.12 },
   layout: { type: "spring", stiffness: 560, damping: 42 },
-  sidebar: { type: "spring", visualDuration: 0.16, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
+  sidebar: { type: "spring", visualDuration: 0.26, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
 } as const satisfies Record<string, Transition>;
 
 const SETTLE_SECONDS_PER_PX = 0.00115;
@@ -55,21 +55,35 @@ export const heightReveal = {
 export const crossfade = { duration: 0.15, ease: easeOut } as const;
 
 /**
+ * A leaving layer that fades over one arriving with `crossfade`. It holds for two frames, so an
+ * arrival a frame late still finds it lit, then fades evenly, so the two never both sit under half
+ * opacity at once.
+ */
+export const fadeAway = { duration: 0.12, ease: "linear", delay: 0.034 } as const;
+
+/**
  * The reduced-motion `heightReveal`: height never animates, only opacity eases. A box lands at its
  * full height in the commit that mounts it, so whatever else changes in that commit moves once.
+ * With no height to animate it never clips, so shadows and focus rings at its edges show.
  */
 export const reducedHeightReveal = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
-  exit: { opacity: 0, transition: swapOut },
+  exit: { opacity: 0, transition: fadeAway },
   transition: crossfade,
+  style: { overflow: "visible" },
 } as const;
 
 /**
  * A reduced-motion box that leaves gives its height back in the commit that removes it, like one
- * that arrives, instead of a frame after its fade ends. A clipped box leaves at once.
+ * that arrives, while its content stays painted where it sat and fades out there. Layout
+ * containment keeps that content out of the scroller's height, so a box leaving the end of the
+ * transcript gives its height back in that one step too.
  */
-export const reducedHeightLeave = { ...reducedHeightReveal, style: { height: 0 } } as const;
+export const reducedHeightLeave = {
+  ...reducedHeightReveal,
+  style: { height: 0, overflow: "visible", contain: "layout" },
+} as const;
 
 /** Call it inside the box that `AnimatePresence` adds and removes, so it knows when it leaves. */
 export const useHeightReveal = () => {

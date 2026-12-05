@@ -7,9 +7,7 @@ const CONTROLS = 'button, input, textarea, select, [role="button"]';
 const REWRAP_AT = 0.5;
 const REWRAP_OPACITY = 0.6;
 const FLIP_MS = 1000;
-// Send/Stop travels the column's shift plus its narrowing, about twice the rail's own distance,
-// so the column takes a longer curve than the rail to keep it under 40px a frame.
-const GLIDE = { ...spring.sidebar, visualDuration: 0.24 };
+const READING_COLUMN = ".max-w-composer";
 
 /** The reading column as it is drawn: the transcript's width cap and the composer's glide width. */
 export interface ColumnState {
@@ -67,13 +65,15 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
 };
 
 /**
- * Keeps every scrolled box's offset across `rewrap`. Rewrapped rows lay out shorter until their
- * own height springs pin the heights they had, so Chromium would clamp a transcript resting at
- * its end and drop every row by the difference for a frame. Each scrolled box's rows keep their
- * height as a floor until the next frame, when the springs hold it.
+ * Keeps the transcript's offset across `rewrap`. Rewrapped rows lay out shorter until their own
+ * height springs pin the heights they had, so Chromium would clamp a transcript resting at its
+ * end and drop every row by the difference for a frame. The reading column keeps its height as a
+ * floor until the next frame, when the springs hold it. Only a box that scrolls a reading column
+ * is read, never every node in the conversation.
  */
-const keepScroll = (content: HTMLElement, rewrap: () => void) => {
-  const floors = [...content.querySelectorAll<HTMLElement>("*")]
+export const keepScroll = (content: HTMLElement, rewrap: () => void) => {
+  const floors = [...content.querySelectorAll<HTMLElement>(READING_COLUMN)]
+    .flatMap((column) => (column.parentElement === null ? [] : [column.parentElement]))
     .filter((box) => box.scrollTop > 0)
     .flatMap((box) => [...box.children])
     .filter((row) => row instanceof HTMLElement)
@@ -144,7 +144,7 @@ export function glideColumn(
   };
 
   const glide = animate(0, 1, {
-    ...GLIDE,
+    ...spring.sidebar,
     onUpdate: frame,
     onComplete: () => {
       release();

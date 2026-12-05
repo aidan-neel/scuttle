@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
 import { AgentDelegationId, ProviderId, ThreadId } from "@scuttle/shared/ids";
 import { workedFor } from "../../../src/components/agents/CrewHandoffLine.tsx";
-import { heightReveal, reducedHeightReveal } from "../../../src/lib/motion.ts";
+import { heightReveal, reducedHeightLeave, reducedHeightReveal } from "../../../src/lib/motion.ts";
 
 const delegation = (overrides: Partial<AgentDelegation> = {}): AgentDelegation => ({
   id: AgentDelegationId.make("d1"),
@@ -42,6 +42,11 @@ describe("reducedHeightReveal", () => {
     ];
 
     expect(states.every((state) => !("height" in state))).toBe(true);
+  });
+
+  test("a leaving box gives its height back at once but keeps its content painted while it fades", () => {
+    expect(reducedHeightLeave.style).toEqual({ height: 0, overflow: "visible", contain: "layout" });
+    expect(reducedHeightLeave.exit.opacity).toBe(0);
   });
 
   test("fades in and out like the full reveal", () => {

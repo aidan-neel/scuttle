@@ -11,7 +11,7 @@ import {
   shouldRepinAfterResize,
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
-} from "../../../src/components/thread/useStickToBottom.ts";
+} from "../../../src/components/thread/pinRules.ts";
 
 describe("computeNextPinned", () => {
   test("unpins immediately when user scrolls upward even within STICK_THRESHOLD_PX", () => {

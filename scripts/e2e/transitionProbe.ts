@@ -8,7 +8,7 @@ import {
   findTextSwaps,
   visibleRuns,
 } from "./transitionChecks.ts";
-import { toFrames } from "./transitionFrames.ts";
+import { type Frame, toFrames } from "./transitionFrames.ts";
 
 /** A named group of elements the probe samples every frame; `text` also watches their words. */
 interface Track {
@@ -175,8 +175,62 @@ export interface TransitionReport {
   readonly blinks: ReadonlyArray<string>;
   readonly swaps: ReadonlyArray<string>;
   readonly reversals: ReadonlyArray<string>;
+  readonly faceDips: ReadonlyArray<string>;
   readonly seen: ReadonlyArray<string>;
 }
+
+const FACE_TRACKS = new Set(["Lead avatar", "inline avatar"]);
+const REVEAL_TRACKS = [
+  "Lead avatar",
+  "inline avatar",
+  "Lead row",
+  "Lead permission card",
+  "answer receipt",
+  "checkpoint pill",
+  "turn error",
+  "handoff roster row",
+];
+
+/** Lead faces and revealed rows that leave by being clipped away while still at full opacity. */
+export const revealPopOuts = (pops: ReadonlyArray<string>) =>
+  pops.filter((pop) => REVEAL_TRACKS.some((name) => pop.startsWith(`${name} popped out:`)));
+const FACE_LIT = 0.5;
+
+/**
+ * Frames where the Lead's face, gutter or inline, dims below half and then comes back. A face
+ * counts as lit at half opacity or more with at least half its box left by its own clips; the
+ * transcript scrolling it away does not dim it.
+ */
+export const findFaceDips = (frames: ReadonlyArray<Frame>, names: ReadonlyArray<string>) => {
+  const level = frames.map((frame) => {
+    const faces = frame.els.filter(
+      ({ track, s }) => FACE_TRACKS.has(names[track] ?? "") && s.w * s.h > 0,
+    );
+    const lit = faces.map(({ s }) => (s.unscrolled >= (s.w * s.h) / 2 ? s.opacity : 0));
+    return { t: frame.t, value: Math.max(0, ...lit) };
+  });
+  const dips: Array<string> = [];
+  let wasLit = false;
+  let dipFrom = Number.NaN;
+  let dipLow = 1;
+  for (const { t, value } of level) {
+    if (value >= FACE_LIT) {
+      if (!Number.isNaN(dipFrom)) {
+        dips.push(
+          `Lead face dims to ${dipLow.toFixed(2)} for ${Math.round(t - dipFrom)}ms before it shows again`,
+        );
+      }
+      wasLit = true;
+      dipFrom = Number.NaN;
+      dipLow = 1;
+    } else if (wasLit) {
+      if (Number.isNaN(dipFrom)) dipFrom = t;
+      dipLow = Math.min(dipLow, value);
+    }
+  }
+
+  return dips;
+};
 
 export const installTransitionProbe = (page: Page) => page.eval(PROBE);
 
@@ -199,6 +253,7 @@ export const endTransition = async (page: Page): Promise<TransitionReport> => {
     blinks: findBlinks(frames, names),
     swaps: [...swaps, ...findTextSwaps(runs, names)],
     reversals: findReversals(runs, names),
+    faceDips: findFaceDips(frames, names),
     seen: [...new Set(runs.map((run) => names[run.track] ?? "?"))],
   };
 };
@@ -276,6 +331,39 @@ export const QUESTION_STEP_OVERLAP: FrameWatch = {
 };
 
 /**
+ * The reply line the reader is on, the lowest one fully in view when the change starts, keeps its
+ * place on screen within 2px through the change.
+ */
+export const READER_LINE_STILL: FrameWatch = {
+  label: "the reply line the reader is on holds still",
+  motionOnly: false,
+  source: `(() => {
+    let line = null;
+    let base = 0;
+    let reported = 0;
+    return () => {
+      const scroller = document.querySelector(${JSON.stringify(TRANSCRIPT_SCROLLER)});
+      if (scroller === null) return { seen: false, problem: null };
+      if (line === null) {
+        const view = scroller.getBoundingClientRect();
+        const lines = [...scroller.querySelectorAll("article[data-turn-id] .response-prose > *")];
+        line = lines.findLast((el) => {
+          const r = el.getBoundingClientRect();
+          return r.height > 0 && r.top >= view.top && r.bottom <= view.bottom;
+        }) ?? null;
+        if (line === null) return { seen: false, problem: null };
+        base = line.getBoundingClientRect().top;
+      }
+      if (!line.isConnected) return { seen: false, problem: "the reply line left the page" };
+      const moved = line.getBoundingClientRect().top - base;
+      if (Math.abs(moved) <= 2 || Math.abs(moved) < reported + 10) return { seen: true, problem: null };
+      reported = Math.abs(moved);
+      return { seen: true, problem: "the reply line moved " + moved.toFixed(1) + "px" };
+    };
+  })()`,
+};
+
+/**
  * A roster status's verb never shows without its separator: while "Canceled · " opens beside
  * the clock, any letter that shows comes with the whole "·", so it never reads "Canc26s".
  */
@@ -316,5 +404,51 @@ export const ROSTER_VERB_GAP: FrameWatch = {
       }
     }
     return { seen, problem };
+  }`,
+};
+
+const SHOWN_SHARE = `(el, stop) => {
+  const r = el.getBoundingClientRect();
+  let [l, t, rr, b] = [r.left, r.top, r.right, r.bottom];
+  for (let node = el.parentElement; node && node !== stop; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    const c = node.getBoundingClientRect();
+    if (style.overflowX !== "visible") [l, rr] = [Math.max(l, c.left), Math.min(rr, c.right)];
+    if (style.overflowY !== "visible") [t, b] = [Math.max(t, c.top), Math.min(b, c.bottom)];
+  }
+  const whole = r.width * r.height;
+  return whole > 0 ? (Math.max(0, rr - l) * Math.max(0, b - t)) / whole : 0;
+}`;
+
+/**
+ * The handoff roster closing never leaves a blank gap where its rows were (the box still holds
+ * most of its height while every row has faded out), and never clips its rows away while they
+ * still show.
+ */
+export const ROSTER_CLOSES_IN_PLACE: FrameWatch = {
+  label: "the roster's rows fade where they sit, with no blank gap and no clip at full opacity",
+  motionOnly: false,
+  source: `() => {
+    const opacityOf = ${OPACITY_CHAIN};
+    const shownShare = ${SHOWN_SHARE};
+    const list = document.querySelector('[data-crew-handoff] ul[aria-label="Workers"]');
+    if (!list || !list.parentElement) return { seen: false, problem: null };
+    const box = list.parentElement;
+    const stop = box.closest(${JSON.stringify(TRANSCRIPT_SCROLLER)});
+    const boxH = box.getBoundingClientRect().height;
+    const listH = list.getBoundingClientRect().height;
+    const rows = [...list.querySelectorAll("li")];
+    const seen = opacityOf(box) < 0.99 || Math.abs(boxH - listH) > 0.5;
+    if (!seen || rows.length === 0) return { seen, problem: null };
+    const lit = Math.max(...rows.map((row) => opacityOf(row) * shownShare(row, stop)));
+    const opacity = Math.max(...rows.map(opacityOf));
+    const share = Math.max(...rows.map((row) => shownShare(row, stop)));
+    if (boxH >= 8 && boxH >= listH / 2 && lit < 0.05) {
+      return { seen, problem: "the roster leaves a blank " + boxH.toFixed(0) + "px gap" };
+    }
+    if (opacity >= 0.5 && share < 0.05) {
+      return { seen, problem: "the roster's rows are clipped away at opacity " + opacity.toFixed(2) };
+    }
+    return { seen, problem: null };
   }`,
 };

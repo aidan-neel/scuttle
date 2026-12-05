@@ -19,6 +19,9 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
+  // Motion reads the media query once per process, so a file run after the other would inherit it.
+  motion.hasReducedMotionListener.current = true;
+  motion.prefersReducedMotion.current = false;
   faceModule = await import("../../../src/components/agents/LeadGutterFace.tsx");
   rects = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
@@ -38,6 +41,8 @@ afterEach(async () => {
 afterAll(async () => {
   rects.mockRestore();
   motion.MotionGlobalConfig.skipAnimations = false;
+  motion.hasReducedMotionListener.current = false;
+  motion.prefersReducedMotion.current = null;
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });
@@ -105,6 +110,22 @@ describe("LeadGutterFace", () => {
     await Promise.resolve();
 
     expect(face()?.style.transform).toBe("translate(-36px, 264px)");
+  });
+
+  test("a reply streaming in under its slot never makes the face read layout", async () => {
+    await render(120);
+    const slot = document.querySelector<HTMLElement>("[data-lead-slot]");
+    if (slot === null) throw new Error("no slot");
+    const reply = document.createElement("p");
+    slot.after(reply);
+    await Promise.resolve();
+    rects.mockClear();
+
+    reply.append("another streamed line");
+    reply.style.height = "48px";
+    await Promise.resolve();
+
+    expect(rects).not.toHaveBeenCalled();
   });
 
   test("longer trips ease a little longer but never past the view's quick range", () => {

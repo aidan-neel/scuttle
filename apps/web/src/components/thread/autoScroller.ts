@@ -72,6 +72,13 @@ export const carriedGrowthPx = ({
   return growthPx - Math.max(0, freedPx) <= capPx ? growthPx : 0;
 };
 
+/**
+ * Whether growth a height engine reported can be one frame of its paced move. Its steps are
+ * bounded, so more than that arrived beside it, such as an anchored turn's reserve, and eases.
+ */
+export const isPacedGrowth = (growthPx: number): boolean =>
+  growthPx > 0 && growthPx <= MOVING_GROWTH_PX;
+
 interface ResizeStep extends Omit<GrowthStep, "freedPx"> {
   readonly viewportShrinkPx: number;
 }

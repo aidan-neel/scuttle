@@ -6,15 +6,15 @@ import {
   animate,
   motion,
   PresenceContext,
-  useIsPresent,
   usePresence,
   useReducedMotion,
 } from "motion/react";
 import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { Button } from "@/components/ui/Button.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { crossfade, settleSpring, useHeightReveal } from "@/lib/motion.ts";
+import { crossfade, settleSpring } from "@/lib/motion.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
@@ -45,15 +45,6 @@ const REVEAL_GAP = {
 } as const;
 
 type RevealGap = keyof typeof REVEAL_GAP;
-
-/** Clips only while it moves, so the card's shadow and focus ring show once it has opened. */
-const revealCard = (reveal: ReturnType<typeof useHeightReveal>) =>
-  ({
-    initial: { ...reveal.initial, overflowY: "clip" },
-    animate: { ...reveal.animate, transitionEnd: { overflowY: "visible" } },
-    exit: { ...reveal.exit, overflowY: "clip" },
-    transition: reveal.transition,
-  }) as const;
 
 /** The frame a teammate asks through, the same for the Lead and for each worker. */
 export const ASK_CARD = "rounded-composer border border-edge bg-panel p-1";
@@ -143,28 +134,14 @@ function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
   );
 }
 
-function FadedCardReveal({ outer, inner, children }: CardRevealProps) {
-  const present = useIsPresent();
-  const reveal = useHeightReveal();
-
-  return (
-    <motion.div
-      data-leaving={present ? undefined : ""}
-      inert={!present}
-      {...revealCard(reveal)}
-      className={outer}
-    >
-      <div className={inner}>{children}</div>
-    </motion.div>
-  );
-}
-
 /** Opens a tall card inside an AnimatePresence and closes it with its controls inert. */
 export function CardReveal(props: CardRevealProps) {
-  return useReducedMotion() === true ? (
-    <FadedCardReveal {...props} />
-  ) : (
-    <PacedCardReveal {...props} />
+  if (useReducedMotion() !== true) return <PacedCardReveal {...props} />;
+
+  return (
+    <HeightReveal className={props.outer}>
+      <div className={props.inner}>{props.children}</div>
+    </HeightReveal>
   );
 }
 
@@ -178,17 +155,16 @@ export function ApprovalCard({
   onRespond,
   gap = "turn",
 }: ApprovalCardProps & { readonly gap?: RevealGap }) {
-  const reveal = useHeightReveal();
   const lead = use(LeadIdentityContext);
   if (isQuestionApproval(approval)) {
     return (
       <AnimatePresence initial={false}>
         {approval.status === "resolved" && (
-          <motion.div key="receipt" {...reveal} className="mb-0 overflow-y-clip">
+          <HeightReveal key="receipt" className="mb-0">
             <div className="pb-3">
               <ResolvedQuestionCard approval={approval} />
             </div>
-          </motion.div>
+          </HeightReveal>
         )}
       </AnimatePresence>
     );

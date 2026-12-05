@@ -1,6 +1,11 @@
 import { COMPOSER, js, type ScenarioContext } from "./scenarioKit.ts";
 import { calibrate } from "./transitionCalibration.ts";
-import { beginTransition, endTransition, installTransitionProbe } from "./transitionProbe.ts";
+import {
+  beginTransition,
+  endTransition,
+  installTransitionProbe,
+  revealPopOuts,
+} from "./transitionProbe.ts";
 
 export interface Matrix extends ScenarioContext {
   readonly failures: Array<string>;
@@ -30,12 +35,15 @@ export const clickButton = async (ctx: ScenarioContext, scope: string, text: str
 /**
  * Samples one live change per frame and names each check after it. A driver error fails the
  * transition's own check and the matrix moves on to the next one. Under reduced motion, changes
- * may land instantly, so the one rule is that every visible row settles once.
+ * may land instantly, so the rules are that every visible row settles once, the Lead's face stays
+ * lit while it changes slots, and a leaving reveal fades instead of being clipped away. `settlesOnce`
+ * holds a normal-motion change to the settle-once rule too.
  */
 export const transition = async (
   ctx: Matrix,
   title: string,
   trigger: () => Promise<unknown>,
+  options = { settlesOnce: false },
 ): Promise<void> => {
   const { page, check, failures } = ctx;
   const name = ctx.reduced ? `Reduced motion · ${title}` : title;
@@ -54,14 +62,26 @@ export const transition = async (
     return;
   }
 
+  const settles = [
+    "every visible row settles once, with no there-and-back",
+    report.reversals,
+  ] as const;
   const results = ctx.reduced
-    ? ([["every visible row settles once, with no there-and-back", report.reversals]] as const)
-    : ([
-        ["nothing pops in or out at full opacity", report.pops],
-        ["words never swap in one frame", report.swaps],
-        ["nothing moves or resizes faster than 40px per 16.7ms", report.fast],
-        ["nothing blinks out and back within 600ms", report.blinks],
-      ] as const);
+    ? ([
+        settles,
+        ["the Lead's face never dims below half on its way to a new slot", report.faceDips],
+        [
+          "a leaving reveal fades where it sits instead of clipping away",
+          revealPopOuts(report.pops),
+        ],
+      ] as const)
+    : [
+        ["nothing pops in or out at full opacity", report.pops] as const,
+        ["words never swap in one frame", report.swaps] as const,
+        ["nothing moves or resizes faster than 40px per 16.7ms", report.fast] as const,
+        ["nothing blinks out and back within 600ms", report.blinks] as const,
+        ...(options.settlesOnce ? [settles] : []),
+      ];
   for (const [label, found] of results) {
     check(`${name}: ${label}`, found.length === 0, firstFew(found));
     if (found.length > 0) failures.push(`${name} | ${label} | worst: ${found[0]}`);

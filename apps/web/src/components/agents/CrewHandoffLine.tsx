@@ -7,6 +7,7 @@ import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
 import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatLiveElapsed } from "@/lib/livePresence.ts";
@@ -88,7 +89,6 @@ export function CrewHandoffLine({
   const agents = useWorkspaceSelector((s) => s.agents);
   const [open, setOpen] = useState(false);
   const listId = useId();
-  const reveal = useHeightReveal();
   if (delegations.length === 0) return null;
 
   const botFor = (delegation: AgentDelegation) =>
@@ -129,7 +129,7 @@ export function CrewHandoffLine({
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div key="workers" id={listId} {...reveal} className="w-full overflow-hidden">
+          <HeightReveal key="workers" id={listId} className="w-full overflow-hidden">
             <ul aria-label="Workers" className="flex flex-col pt-1">
               <AnimatePresence initial={false}>
                 {delegations.map((delegation) => (
@@ -141,7 +141,7 @@ export function CrewHandoffLine({
                 ))}
               </AnimatePresence>
             </ul>
-          </motion.div>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </div>

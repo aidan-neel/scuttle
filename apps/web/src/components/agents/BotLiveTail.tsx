@@ -11,6 +11,7 @@ import type { WaitingOn } from "@/components/thread/waitingOn.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
 import { fadeSwap, spring, textSwap, useHeightReveal } from "@/lib/motion.ts";
+import { useReportHeightStep } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 import { CrewWorkersLine } from "./CrewWorkersLine.tsx";
@@ -22,12 +23,14 @@ const CARD_GAP = "pt-3 pb-4.5";
 function Reveal({ gap, children }: { readonly gap: string; readonly children: ReactNode }) {
   const present = useIsPresent();
   const reveal = useHeightReveal();
+  const reportStep = useReportHeightStep();
 
   return (
     <motion.div
       data-leaving={present ? undefined : ""}
       inert={!present}
       {...reveal}
+      onUpdate={reportStep}
       className="overflow-y-clip"
     >
       <div className={gap}>{children}</div>

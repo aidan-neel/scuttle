@@ -1,9 +1,10 @@
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { formatElapsedSeconds } from "@/lib/format.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { digitTick, spring, useHeightReveal } from "@/lib/motion.ts";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { digitTick, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
@@ -172,16 +173,6 @@ function TickingSummary({
   );
 }
 
-function Reveal({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
-  const reveal = useHeightReveal();
-
-  return (
-    <motion.div id={id} {...reveal} className="overflow-hidden">
-      {children}
-    </motion.div>
-  );
-}
-
 function TraceStep({
   step,
   live,
@@ -223,11 +214,11 @@ function TraceStep({
       </button>
       <AnimatePresence initial={false}>
         {open && canExpand && (
-          <Reveal>
+          <HeightReveal className="overflow-hidden">
             <pre className="mt-1 mb-1.5 max-h-48 overflow-auto rounded-control bg-chrome/80 px-3 py-2 font-mono text-[0.78125rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
               {detail}
             </pre>
-          </Reveal>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </li>
@@ -288,7 +279,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
 
       <AnimatePresence initial={false}>
         {open && hasTrace && (
-          <Reveal id={panelId}>
+          <HeightReveal id={panelId} className="overflow-hidden">
             <div className="mt-3 space-y-2">
               {showThinking && (
                 <p className="border-l border-line/80 pl-3 text-[0.875rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
@@ -308,7 +299,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
                 </ol>
               )}
             </div>
-          </Reveal>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </div>

@@ -3,6 +3,7 @@ import {
   carriedGrowthPx,
   carriedScrollPx,
   type FrameClock,
+  isPacedGrowth,
   MAX_FOLLOW_STEP_PX,
   MAX_PINNED_STEP_PX,
   makeAutoScroller,
@@ -380,5 +381,21 @@ describe("carriedScrollPx", () => {
     expect(
       carriedScrollPx({ viewportShrinkPx: 0, growthPx: -80, sinceResizeMs: 16, easing: true }),
     ).toBe(0);
+  });
+});
+
+describe("isPacedGrowth", () => {
+  test("carries growth one frame of bounded engine steps can make", () => {
+    expect(isPacedGrowth(32)).toBe(true);
+    expect(isPacedGrowth(64)).toBe(true);
+  });
+
+  test("leaves an anchored turn's reserve that lands beside a step to the ease", () => {
+    expect(isPacedGrowth(386)).toBe(false);
+  });
+
+  test("never carries a shrink or no change", () => {
+    expect(isPacedGrowth(0)).toBe(false);
+    expect(isPacedGrowth(-40)).toBe(false);
   });
 });
