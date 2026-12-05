@@ -1,6 +1,8 @@
+import type { RespondApprovalInput } from "@scuttle/contracts";
+import { useRef } from "react";
 import { focusEditorElement } from "@/lib/editorReturnFocus.ts";
 
-export const APPROVAL_SCOPE = "[data-approval-scope]";
+const APPROVAL_SCOPE = "[data-approval-scope]";
 const PERMISSION_CARD = "[data-permission-card]";
 const QUESTION_PANEL = "[data-question-panel]";
 
@@ -10,14 +12,27 @@ interface ResolvedCard {
   readonly returnFocusId: string;
 }
 
+// The turn list and the crew dock are separate scopes that return focus to the same composer, so
+// a card's own scope is searched first, then every other scope named after that composer.
+const pendingCards = (own: Element | null, returnFocusId: string) => {
+  const shared = [...document.querySelectorAll(APPROVAL_SCOPE)].filter(
+    (scope) => scope !== own && scope.getAttribute("data-approval-scope") === returnFocusId,
+  );
+
+  return [own, ...shared].flatMap((scope) => [
+    ...(scope?.querySelectorAll<HTMLElement>(PERMISSION_CARD) ?? []),
+  ]);
+};
+
 // A resolved card unmounts with focus inside it, which drops focus to <body>. Focus moves on only
 // from the card or <body>, so it never leaves a field the reader went to while the answer was sent.
-export function returnFocusFromApproval({ card, scope, returnFocusId }: ResolvedCard) {
+function returnFocusFromApproval({ card, scope, returnFocusId }: ResolvedCard) {
   const active = document.activeElement;
   if (active !== null && active !== document.body && !card.contains(active)) return;
 
-  const cards = scope?.querySelectorAll<HTMLElement>(PERMISSION_CARD) ?? [];
-  const next = [...cards].find((other) => other !== card);
+  const next = pendingCards(scope, returnFocusId).find(
+    (other) => other !== card && other.isConnected,
+  );
   if (next !== undefined) {
     next.focus();
     return;
@@ -32,4 +47,21 @@ export function returnFocusFromApproval({ card, scope, returnFocusId }: Resolved
   }
 
   focusEditorElement(composer);
+}
+
+// The card and its scope are read before the answer is sent, while the card is still mounted.
+export function useApprovalFocusReturn(
+  returnFocusId: string,
+  onRespond: (input: RespondApprovalInput) => Promise<void>,
+) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  const respond = async (input: RespondApprovalInput) => {
+    const card = cardRef.current;
+    const scope = card?.closest(APPROVAL_SCOPE) ?? null;
+    await onRespond(input);
+    if (card !== null) returnFocusFromApproval({ card, scope, returnFocusId });
+  };
+
+  return { cardRef, respond };
 }

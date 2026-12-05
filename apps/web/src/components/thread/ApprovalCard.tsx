@@ -1,10 +1,11 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { APPROVAL_SCOPE, returnFocusFromApproval } from "./approvalFocus.ts";
+import { cn } from "@/lib/utils.ts";
+import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { ResolvedQuestionCard } from "./ResolvedQuestionCard.tsx";
@@ -28,31 +29,43 @@ export function ApprovalCard({ approval, returnFocusId, onRespond }: ApprovalCar
   }
   if (approval.status === "resolved") return null;
 
-  return <PermissionCard approval={approval} returnFocusId={returnFocusId} onRespond={onRespond} />;
+  return (
+    <PermissionCard
+      variant="turn"
+      approval={approval}
+      returnFocusId={returnFocusId}
+      onRespond={onRespond}
+    />
+  );
 }
 
-function PermissionCard({ approval, returnFocusId, onRespond }: ApprovalCardProps) {
-  const cardRef = useRef<HTMLDivElement | null>(null);
+type PermissionCardProps = ApprovalCardProps &
+  ({ readonly variant: "turn" } | { readonly variant: "crew"; readonly asker: string });
 
-  const respond = async (input: RespondApprovalInput) => {
-    const card = cardRef.current;
-    const scope = card?.closest(APPROVAL_SCOPE) ?? null;
-    await onRespond(input);
-    if (card !== null) returnFocusFromApproval({ card, scope, returnFocusId });
-  };
+export function PermissionCard(props: PermissionCardProps) {
+  const { approval, returnFocusId, onRespond } = props;
+  const { cardRef, respond } = useApprovalFocusReturn(returnFocusId, onRespond);
+  const title = approvalTitle(approval);
+  const turn = props.variant === "turn";
+  const label = turn ? `Input needed: ${title}` : `${props.asker} needs approval: ${title}`;
 
   return (
     <div
       ref={cardRef}
-      data-approval-id={approval.id}
+      data-approval-id={turn ? approval.id : undefined}
       data-permission-card=""
       role="group"
-      aria-label={`Input needed: ${approvalTitle(approval)}`}
+      aria-label={label}
       tabIndex={-1}
-      className="my-4 rounded-card bg-panel p-4 shadow-raised outline-none focus-visible:shadow-focus"
+      className={cn(
+        "outline-none focus-visible:shadow-focus",
+        turn ? "my-4 rounded-card bg-panel p-4 shadow-raised" : "rounded-control",
+      )}
     >
       <div className="flex items-start gap-2.5">
-        <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
+        {turn && (
+          <Icon icon={QuestionCircleIcon} className="mt-0.5 size-[1.0625rem] shrink-0 text-input" />
+        )}
         <PermissionPrompt approval={approval} onRespond={respond} />
       </div>
     </div>
