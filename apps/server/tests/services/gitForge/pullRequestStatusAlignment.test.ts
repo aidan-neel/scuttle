@@ -69,8 +69,7 @@ const githubForge = () => {
   const fetch = async (url: string, init?: RequestInit) => {
     requests.push(url);
     if (url.endsWith("/graphql")) {
-      const body = JSON.parse(String(init?.body)) as { query: string };
-      return Response.json(graphqlResponse(body.query));
+      return Response.json(graphqlResponse(String(init?.body)));
     }
     const newestCreated = OPEN_PULLS.toSorted((a, b) => b.createdRank - a.createdRank)
       .slice(0, 30)
