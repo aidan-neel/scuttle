@@ -422,8 +422,10 @@ export function ComposerSurface({
                     {...COMPOSER_TYPING_PROPS}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
+                    // macOS WebKit redraws a focused caret every frame as it fades. Its own layer
+                    // keeps each frame from repainting the conversation around it.
                     className={cn(
-                      "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
+                      "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none will-change-transform",
                       compact
                         ? "max-h-[12.5rem] min-h-12 pt-3 pb-1 @lg/composer:min-h-[2.875rem] @lg/composer:px-1.5 @lg/composer:py-3"
                         : "max-h-[13.75rem] min-h-[4.3125rem] pt-[0.9375rem] pb-1.5",
