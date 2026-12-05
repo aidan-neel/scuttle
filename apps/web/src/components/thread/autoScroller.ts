@@ -5,6 +5,10 @@ const FIRST_FRAME_MS = 1000 / 60;
 const MAX_FRAME_MS = 64;
 const SETTLED_PX = 0.5;
 const DRIFT_PX = 1.5;
+/** The most a nearby follow moves the view in a 60Hz frame, counting what a shift or layout moved. */
+export const MAX_FOLLOW_STEP_PX = 32;
+/** A follow from far away moves faster, so it still covers its distance in about this many frames. */
+const FOLLOW_FRAMES = 16;
 
 export interface ScrollBox {
   scrollTop: number;
@@ -60,6 +64,20 @@ export const carriedGrowthPx = ({
   return growthPx - Math.max(0, freedPx) <= capPx ? growthPx : 0;
 };
 
+interface ResizeStep extends Omit<GrowthStep, "freedPx"> {
+  readonly viewportShrinkPx: number;
+}
+
+/**
+ * How far a pinned view's offset moves with a resize in the same frame. A dock that grows under
+ * the view pushes the end down by its growth, unless content that sizes to the view, such as an
+ * anchored turn's reserve, shrinks with it and keeps the end where it was.
+ */
+export const carriedScrollPx = ({ viewportShrinkPx, growthPx, ...step }: ResizeStep): number => {
+  if (growthPx < 0) return viewportShrinkPx + Math.min(0, Math.max(growthPx, -viewportShrinkPx));
+  return viewportShrinkPx + carriedGrowthPx({ growthPx, freedPx: -viewportShrinkPx, ...step });
+};
+
 /**
  * One frame of a critically damped spring pulling `offset` to zero. The closed form stays stable
  * for any frame length, and from rest it settles in about 250ms without overshooting.
@@ -75,8 +93,10 @@ export const stepSpring = ({ offset, velocity }: Spring, dtMs: number): Spring =
   };
 };
 
+// A frame's timestamp is when it began, which can trail a busy frame's callback by tens of
+// milliseconds. The step is paced by when it actually runs.
 const animationFrames: FrameClock = {
-  request: (callback) => requestAnimationFrame(callback),
+  request: (callback) => requestAnimationFrame(() => callback(performance.now())),
   cancel: (id) => cancelAnimationFrame(id),
 };
 
@@ -86,6 +106,8 @@ interface Run {
   position: number;
   velocity: number;
   lastMs: number | null;
+  movedPx: number;
+  stepPx: number;
 }
 
 interface AutoScroller {
@@ -130,9 +152,28 @@ export const makeAutoScroller = (
 
     const { el } = run;
     const target = bottomOf(el);
-    if (Math.abs(el.scrollTop - run.position) > DRIFT_PX) run.position = el.scrollTop;
+    const driftPx = el.scrollTop - run.position;
+    if (Math.abs(driftPx) > DRIFT_PX) {
+      run.position = el.scrollTop;
+      run.movedPx += driftPx;
+    }
 
-    const next = stepSpring({ offset: run.position - target, velocity: run.velocity }, dtMs);
+    // A frame that ran long doesn't catch up, so a stall never turns into a jump.
+    const offset = run.position - target;
+    run.stepPx = Math.max(run.stepPx, -offset / FOLLOW_FRAMES);
+    const sprung = stepSpring({ offset, velocity: run.velocity }, dtMs);
+    const roomPx = Math.max(
+      0,
+      (run.stepPx * Math.min(dtMs, FIRST_FRAME_MS)) / FIRST_FRAME_MS - Math.abs(run.movedPx),
+    );
+    run.movedPx = 0;
+    const next =
+      sprung.offset - offset <= roomPx
+        ? sprung
+        : {
+            offset: offset + roomPx,
+            velocity: Math.min(sprung.velocity, (run.stepPx * 1000) / FIRST_FRAME_MS),
+          };
     if (next.offset > -SETTLED_PX) {
       land(el);
       return;
@@ -152,12 +193,21 @@ export const makeAutoScroller = (
 
     if (run?.el === el) return;
     cancel();
-    run = { el, frameId: clock.request(tick), position: el.scrollTop, velocity: 0, lastMs: null };
+    run = {
+      el,
+      frameId: clock.request(tick),
+      position: el.scrollTop,
+      velocity: 0,
+      lastMs: null,
+      movedPx: 0,
+      stepPx: MAX_FOLLOW_STEP_PX,
+    };
   };
 
   const shift = (px: number) => {
     if (run === null) return;
     run.position += px;
+    run.movedPx += px;
     run.el.scrollTop = run.position;
   };
 

@@ -374,7 +374,10 @@ export function ThreadTurnList({
         </div>
       )}
       {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
-        const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
+        const anchored =
+          anchoredTurnMinHeightPx > 0 &&
+          anchoredTurnId !== null &&
+          keyOf(group.id) === keyOf(anchoredTurnId);
         const overflowReserve = anchored && anchorReserve === "overflow";
         const follows = groupIndex > 0 || earlierCount > 0;
         const first = group.turns[0]?.turn.id;

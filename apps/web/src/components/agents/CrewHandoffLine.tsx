@@ -9,11 +9,11 @@ import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
-import { formatElapsedSeconds } from "@/lib/format.ts";
-import { heightReveal } from "@/lib/motion.ts";
+import { formatLiveElapsed } from "@/lib/livePresence.ts";
+import { useHeightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { InlineSwap } from "./InlineMotion.tsx";
+import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
 
 const settledVerb = (status: AgentDelegation["status"]): string => {
   if (status === "failed") return "Failed";
@@ -21,13 +21,30 @@ const settledVerb = (status: AgentDelegation["status"]): string => {
   return "Done";
 };
 
-function settledLabel(delegation: AgentDelegation): string {
-  const label = settledVerb(delegation.status);
-  if (delegation.completedAt === undefined) return label;
+/** How long a settled worker ran, in the live clock's format so its digits hold still. */
+export const workedFor = (delegation: AgentDelegation): string | null => {
+  if (delegation.completedAt === undefined) return null;
   const worked = Date.parse(delegation.completedAt) - Date.parse(delegation.createdAt);
-  return Number.isFinite(worked) && worked >= 0
-    ? `${label} · ${formatElapsedSeconds(worked)}`
-    : label;
+  return Number.isFinite(worked) && worked >= 0 ? formatLiveElapsed(worked) : null;
+};
+
+/**
+ * "17s" while it runs, "Done · 17s" once it settles: the verb opens beside the clock instead of
+ * the whole label swapping, so settling reads as one word arriving.
+ */
+function RosterStatus({ delegation }: { readonly delegation: AgentDelegation }) {
+  const active = isDelegationActive(delegation);
+  const worked = workedFor(delegation);
+
+  return (
+    <span className="flex shrink-0 items-center text-meta whitespace-pre text-fg-faint tabular-nums">
+      <InlineShow when={!active}>
+        {settledVerb(delegation.status)}
+        {worked !== null && " · "}
+      </InlineShow>
+      {active ? <LiveElapsed since={delegation.createdAt} /> : worked}
+    </span>
+  );
 }
 
 function HandoffWorker({
@@ -39,12 +56,13 @@ function HandoffWorker({
 }) {
   const face = delegationFace(delegation, bot);
   const present = useIsPresent();
+  const reveal = useHeightReveal();
 
   return (
     <motion.li
       data-leaving={present ? undefined : ""}
       inert={!present}
-      {...heightReveal}
+      {...reveal}
       className="flex min-w-0 items-center gap-2 overflow-y-clip pr-2 text-label"
     >
       <span className="flex h-8 shrink-0 items-center">
@@ -56,13 +74,7 @@ function HandoffWorker({
         label={workerName(delegation, bot)}
       />
       <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
-      <span className="shrink-0 text-meta text-fg-faint tabular-nums">
-        {isDelegationActive(delegation) ? (
-          <LiveElapsed since={delegation.createdAt} />
-        ) : (
-          settledLabel(delegation)
-        )}
-      </span>
+      <RosterStatus delegation={delegation} />
     </motion.li>
   );
 }
@@ -75,6 +87,7 @@ export function CrewHandoffLine({
   const agents = useWorkspaceSelector((s) => s.agents);
   const [open, setOpen] = useState(false);
   const listId = useId();
+  const reveal = useHeightReveal();
   if (delegations.length === 0) return null;
 
   const botFor = (delegation: AgentDelegation) =>
@@ -115,12 +128,7 @@ export function CrewHandoffLine({
       </button>
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div
-            key="workers"
-            id={listId}
-            {...heightReveal}
-            className="w-full overflow-hidden"
-          >
+          <motion.div key="workers" id={listId} {...reveal} className="w-full overflow-hidden">
             <ul aria-label="Workers" className="flex flex-col pt-1">
               <AnimatePresence initial={false}>
                 {delegations.map((delegation) => (

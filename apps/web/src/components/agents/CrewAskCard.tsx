@@ -1,5 +1,5 @@
 import type { RespondApprovalInput } from "@scuttle/contracts";
-import { PermissionCard } from "@/components/thread/ApprovalCard.tsx";
+import { ASK_CARD, AskHeader, PermissionCard } from "@/components/thread/ApprovalCard.tsx";
 import type { CrewMember } from "@/components/thread/crew/useCrew.ts";
 import { isQuestionApproval } from "@/components/thread/questionModel.ts";
 import { QuestionWizard } from "@/components/thread/QuestionWizard.tsx";
@@ -21,30 +21,25 @@ export function CrewAskCard({
   const question = isQuestionApproval(approval);
 
   return (
-    <div
-      data-crew-ask={approval.id}
-      className={cn(
-        "rounded-composer border border-edge bg-panel p-1",
-        !question && "max-w-[35rem]",
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-2 px-2.5 pt-2.5">
-        <BotIdenticon
-          avatar={member.avatar}
-          seed={member.avatarSeed}
-          size="sm"
-          mood="waiting"
-          ringed
-        />
-        <p className="min-w-0 truncate text-label text-fg-muted">
-          <SubagentInlineLink
-            threadId={member.childThreadId}
-            glyph="none"
-            label={<span className="font-medium">{member.name}</span>}
-          />{" "}
-          {question ? "has a question" : "needs your approval"}
-        </p>
-      </div>
+    <div data-crew-ask={approval.id} className={cn(ASK_CARD, !question && "max-w-[35rem]")}>
+      <AskHeader
+        face={
+          <BotIdenticon
+            avatar={member.avatar}
+            seed={member.avatarSeed}
+            size="sm"
+            mood="waiting"
+            ringed
+          />
+        }
+      >
+        <SubagentInlineLink
+          threadId={member.childThreadId}
+          glyph="none"
+          label={<span className="font-medium">{member.name}</span>}
+        />{" "}
+        {question ? "has a question" : "needs your approval"}
+      </AskHeader>
       {question ? (
         <QuestionWizard
           approval={approval}

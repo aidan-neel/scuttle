@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { flushSync } from "react-dom";
 import {
   AT_BOTTOM_PX,
-  carriedGrowthPx,
+  carriedScrollPx,
   distanceFromBottom,
   makeAutoScroller,
 } from "./autoScroller.ts";
@@ -311,14 +311,12 @@ export function useStickToBottom(
       // end a little each frame, and the offset takes that at once because easing it would trail.
       // A bigger step from rest is a pop and still eases. Layout may have clamped the offset
       // already, so it is set from the last frame's.
-      const carriedPx =
-        viewportShrinkPx +
-        carriedGrowthPx({
-          growthPx,
-          freedPx: -viewportShrinkPx,
-          sinceResizeMs,
-          easing: scroller.isActive(),
-        });
+      const carriedPx = carriedScrollPx({
+        viewportShrinkPx,
+        growthPx,
+        sinceResizeMs,
+        easing: scroller.isActive(),
+      });
       if (carriedPx !== 0) {
         if (scroller.isActive()) scroller.shift(carriedPx);
         else el.scrollTop = prevScrollTopRef.current + carriedPx;

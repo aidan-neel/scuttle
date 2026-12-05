@@ -48,9 +48,9 @@ const turn = (id: string) =>
 async function renderList(
   turns: ReadonlyArray<ThreadTurn>,
   anchorReserve: "group" | "overflow",
+  anchoredTurnId: string | null = turns.at(-1)?.id ?? null,
 ): Promise<void> {
   const { ThreadTurnList } = listModule;
-  const anchoredTurnId = turns.at(-1)?.id ?? null;
   const list = (
     <ThreadTurnList
       turns={turns}
@@ -109,5 +109,14 @@ describe("anchored turn reserve", () => {
     expect(article("b")).toBe(before);
     expect(groupOf("b")?.querySelector("[data-anchor-reserve]")).toBeNull();
     expect(groupOf("c")?.querySelector("[data-anchor-reserve]")).not.toBeNull();
+  });
+
+  test("an overflow reserve stays on a sent turn while its server copy replaces the optimistic one", async () => {
+    const sent = { status: "running", userMessage: "Plan the release" } as const;
+    await renderList([turn("a"), makeTurn(THREAD, "optimistic:1", sent)], "overflow");
+
+    await renderList([turn("a"), makeTurn(THREAD, "b", sent)], "overflow", "optimistic:1");
+
+    expect(groupOf("b")?.querySelector("[data-anchor-reserve]")).not.toBeNull();
   });
 });

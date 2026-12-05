@@ -11,10 +11,11 @@ import {
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
-import { spring } from "@/lib/motion.ts";
+import { crossfade, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
+import { type ColumnState, capColumn, glideColumn, releaseDock } from "./columnRewrap.ts";
 import { fitBesideRail } from "./railFit.ts";
 import { RailFocusContext, railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
 import { useCoveredInert } from "./useCoveredInert.ts";
@@ -60,6 +61,8 @@ interface Placement {
   readonly rest: number;
   /** The reading column's width cap. */
   readonly column: number;
+  /** The reading column's width with nothing beside it. */
+  readonly full: number;
 }
 
 const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Placement => {
@@ -70,19 +73,17 @@ const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Pla
   const fit = floating ? fitBesideRail(content.offsetWidth, column, rem) : null;
   const beside = fit?.kind === "beside" ? fit : null;
   const capped = beside !== null && beside.column < column ? beside.column : column;
-  if (capped < column) content.style.setProperty(COLUMN_WIDTH, `${capped}px`);
-  else content.style.removeProperty(COLUMN_WIDTH);
-  if (!open) return { rest: 0, column: capped };
+  if (!open) return { rest: 0, column: capped, full: column };
 
   if (beside === null) {
     box.style.removeProperty(RAIL_WIDTH);
     box.style.removeProperty(RAIL_CLEARANCE);
-    return { rest: 0, column: capped };
+    return { rest: 0, column: capped, full: column };
   }
   box.style.setProperty(RAIL_WIDTH, `${beside.rail}px`);
   box.style.setProperty(RAIL_CLEARANCE, "0px");
 
-  return { rest: -beside.shift, column: capped };
+  return { rest: -beside.shift, column: capped, full: column };
 };
 
 const settle = (x: MotionValue<number>, content: HTMLElement, offset: number) => {
@@ -93,8 +94,9 @@ const settle = (x: MotionValue<number>, content: HTMLElement, offset: number) =>
 /**
  * Keeps the reading column clear of the rail. Docked, the conversation resizes once and glides
  * to its new centre instead of jumping there. Floating, it glides left beside the rail so the
- * rail hides none of it. A resize or a narrower column holds the left edge for the first frame.
- * Applied at commit, before any frame paints, and again on resize.
+ * rail hides none of it; when the column must narrow too, glideColumn rewraps it mid-slide.
+ * A resize holds the left edge for the first frame. Applied at commit, before any frame
+ * paints, and again on resize.
  */
 function useReadingColumn(
   area: RefObject<HTMLElement | null>,
@@ -102,13 +104,11 @@ function useReadingColumn(
   open: boolean,
 ) {
   const x = useMotionValue(0);
+  const fade = useMotionValue(1);
   const still = useReducedMotion() === true;
-  const last = useRef<{
-    readonly open: boolean;
-    width: number;
-    column: number;
-    rest: number;
-  } | null>(null);
+  const last = useRef<{ readonly open: boolean; width: number; rest: number } | null>(null);
+  const drawn = useRef<ColumnState | null>(null);
+  const stopGlide = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     const box = area.current;
@@ -116,19 +116,29 @@ function useReadingColumn(
     if (box === null || content === null) return;
     const observer = new ResizeObserver(() => {
       const state = last.current;
-      if (state === null) return;
+      const columnState = drawn.current;
+      if (state === null || columnState === null) return;
       state.width = content.offsetWidth;
-      const { rest, column: capped } = placeColumn(box, content, state.open);
-      state.column = capped;
-      if (rest === state.rest) return;
-      state.rest = rest;
-      settle(x, content, rest);
+      const placed = placeColumn(box, content, state.open);
+      const gliding = stopGlide.current !== null || columnState.dock !== null;
+      if (!gliding && placed.column === columnState.column && placed.rest === state.rest) return;
+      stopGlide.current?.();
+      stopGlide.current = null;
+      releaseDock(content, columnState);
+      columnState.column = placed.column;
+      capColumn(content, placed.column, placed.full);
+      fade.jump(1);
+      state.rest = placed.rest;
+      settle(x, content, placed.rest);
     });
     observer.observe(content);
     observer.observe(box);
 
-    return () => observer.disconnect();
-  }, [area, column, x]);
+    return () => {
+      observer.disconnect();
+      stopGlide.current?.();
+    };
+  }, [area, column, fade, x]);
 
   useLayoutEffect(() => {
     const box = area.current;
@@ -136,20 +146,34 @@ function useReadingColumn(
     if (box === null || content === null) return;
     const before = last.current;
     const width = content.offsetWidth;
-    const { rest, column: capped } = placeColumn(box, content, open);
-    last.current = { open, width, column: capped, rest };
+    const placed = placeColumn(box, content, open);
+    const { rest } = placed;
+    last.current = { open, width, rest };
+    stopGlide.current?.();
+    stopGlide.current = null;
+    const state = drawn.current ?? { column: placed.full, dock: null };
+    drawn.current = state;
     if (still || before === null || before.open === open) {
+      releaseDock(content, state);
+      state.column = placed.column;
+      capColumn(content, placed.column, placed.full);
+      fade.jump(1);
       settle(x, content, rest);
       return;
     }
 
-    const held = (before.width - width) / 2 + (capped - before.column) / 2;
-    settle(x, content, x.get() + held);
-    if (Math.abs(x.get() - rest) >= 1) animate(x, rest, spring.sidebar);
+    const from = x.get() + (before.width - width) / 2;
+    settle(x, content, from);
+    if (placed.column !== state.column || state.dock !== null) {
+      stopGlide.current = glideColumn(content, x, fade, state, from, placed);
+      return;
+    }
+    if (fade.get() < 1) animate(fade, 1, crossfade);
+    if (Math.abs(from - rest) >= 1) animate(x, rest, spring.sidebar);
     else settle(x, content, rest);
-  }, [area, column, open, still, x]);
+  }, [area, column, fade, open, still, x]);
 
-  return x;
+  return { x, fade };
 }
 
 function useEscapeCloses(close: () => void, enabled: boolean) {
@@ -209,7 +233,7 @@ export function CrewRailLayout({
   const conversation = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const home = useRef<HTMLButtonElement | null>(null);
-  const x = useReadingColumn(area, conversation, open);
+  const { x, fade } = useReadingColumn(area, conversation, open);
   useRailFloor(area);
 
   return (
@@ -221,7 +245,7 @@ export function CrewRailLayout({
         </WorkspaceHeaderActions>
         <motion.section
           ref={conversation}
-          style={{ x }}
+          style={{ x, opacity: fade }}
           className="flex min-h-0 min-w-0 flex-1 flex-col"
         >
           {children}

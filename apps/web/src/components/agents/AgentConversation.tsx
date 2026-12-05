@@ -50,7 +50,9 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { BotLiveTail, leadActivity } from "./BotLiveTail.tsx";
 import { CrewHandoffLine } from "./CrewHandoffLine.tsx";
-import { groupDelegationsByTurn } from "./crewModel.ts";
+import { groupDelegationsByTurn, leadAvatarTurnId } from "./crewModel.ts";
+import { LeadGutterFace } from "./LeadGutterFace.tsx";
+import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
@@ -97,11 +99,19 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const leadAvatar = (
     <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="md" mood={botMood} />
   );
-  const lastTurnId = turns.at(-1)?.id;
   const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const presence = resolveLeadPresence(live, crew.members);
   const tailHasLead = waiting !== null || leadActivity(presence) !== null;
+  const avatarTurnId = leadAvatarTurnId(turns, tailHasLead);
+  const awaitingOk =
+    live?.activity.kind === "blocked" && live.activity.approvalKind === "permission";
+  const leadIdentity = {
+    name: agent.name,
+    face: (
+      <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" ringed />
+    ),
+  };
   const composerId = `composer-agent-${agent.id}`;
   const queue = useQueuedTurnsTray({
     detail,
@@ -208,7 +218,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           className="@container/transcript scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
-            <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
+            <div ref={contentRef} className="relative mx-auto flex w-full max-w-composer flex-col">
               <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
                 {showsWelcomeHalo(turns) && (
                   <DitherAccent
@@ -233,33 +243,34 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 )}
               </header>
 
-              <ThreadTurnList
-                turns={turns}
-                allTurns={detail.turns}
-                threadId={thread.id}
-                scrollRef={scrollRef}
-                scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                anchorReserve="overflow"
-                checkpoints={detail.checkpoints}
-                visualizations={detail.visualizations}
-                onRewind={isRunning ? undefined : rewind.requestRewind}
-                renderAfterTurn={(turnId) => {
-                  const crew = crewByTurn.get(turnId);
-                  return crew === undefined ? null : <CrewHandoffLine delegations={crew} />;
-                }}
-                renderAssistantAvatar={(turnId) =>
-                  turnId === lastTurnId && !tailHasLead ? leadAvatar : null
-                }
-                returnFocusId={composerId}
-                onRespondApproval={respondApproval}
-              />
+              <LeadIdentityContext value={leadIdentity}>
+                <ThreadTurnList
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  scrollHold={scrollHold}
+                  anchoredTurnId={anchoredTurnId}
+                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                  anchorReserve="overflow"
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={isRunning ? undefined : rewind.requestRewind}
+                  renderAfterTurn={(turnId) => {
+                    const crew = crewByTurn.get(turnId);
+                    return crew === undefined ? null : <CrewHandoffLine delegations={crew} />;
+                  }}
+                  renderAssistantAvatar={(turnId) => (turnId === avatarTurnId ? leadAvatar : null)}
+                  returnFocusId={composerId}
+                  onRespondApproval={respondApproval}
+                />
+              </LeadIdentityContext>
               <BotLiveTail
                 threadId={thread.id}
                 crew={crew}
                 presence={presence}
                 waiting={waiting}
+                awaitingOk={awaitingOk}
                 returnFocusId={composerId}
                 leadAvatar={leadAvatar}
                 onOpenWorker={(childThreadId) =>
@@ -267,6 +278,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 }
               />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
+              <LeadGutterFace slotKey={tailHasLead ? "tail" : `turn:${avatarTurnId}`}>
+                {leadAvatar}
+              </LeadGutterFace>
             </div>
           </BareKeyProjectContext>
         </motion.div>

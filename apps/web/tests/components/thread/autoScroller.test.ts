@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   carriedGrowthPx,
+  carriedScrollPx,
   type FrameClock,
+  MAX_FOLLOW_STEP_PX,
   makeAutoScroller,
   type ScrollBox,
   stepSpring,
@@ -52,8 +54,8 @@ class FakeClock implements FrameClock {
     return this.#pending.size === 0;
   }
 
-  frame() {
-    this.#now += FRAME_MS;
+  frame(ms = FRAME_MS) {
+    this.#now += ms;
     const callbacks = [...this.#pending.values()];
     this.#pending.clear();
     for (const callback of callbacks) callback(this.#now);
@@ -125,10 +127,20 @@ describe("makeAutoScroller", () => {
     const moves = steps(play());
     expect(moves.every((move) => move >= 0)).toBe(true);
     expect(moves.filter((move) => move > 0).length).toBeGreaterThan(6);
-    expect(Math.max(...moves)).toBeLessThan(400 / 3);
-    expect(moves.length * FRAME_MS).toBeLessThan(320);
+    expect(Math.max(...moves)).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
+    expect(moves.length * FRAME_MS).toBeLessThan(400);
     expect(box.scrollTop).toBe(1000);
     expect(ends).toHaveLength(1);
+  });
+
+  test("a follow from far away still lands within 0.6s", () => {
+    const { box, scroller, play } = setup(new FakeBox(5_400, 0));
+    scroller.toBottom(box, true);
+
+    const frames = play().length - 1;
+
+    expect(frames * FRAME_MS).toBeLessThan(600);
+    expect(box.scrollTop).toBe(box.bottom);
   });
 
   test("extends one run while content keeps growing", () => {
@@ -196,6 +208,49 @@ describe("makeAutoScroller", () => {
     play();
     expect(box.scrollTop).toBe(box.bottom);
     expect(ends).toHaveLength(1);
+  });
+
+  test("a shift spends the frame's step, so the view never moves faster than one follow step", () => {
+    const { box, scroller, clock, play } = setup(new FakeBox(1000, 0));
+    box.scrollHeight = 900;
+    scroller.toBottom(box, true);
+    clock.frame();
+    clock.frame();
+    const before = box.scrollTop;
+
+    box.scrollHeight += 24;
+    scroller.shift(24);
+    clock.frame();
+
+    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
+    play();
+    expect(box.scrollTop).toBe(box.bottom);
+  });
+
+  test("a frame that runs long takes one step instead of catching up in a jump", () => {
+    const { box, scroller, clock } = setup(new FakeBox(1000, 0));
+    box.scrollHeight = 900;
+    scroller.toBottom(box, true);
+    clock.frame();
+    const before = box.scrollTop;
+
+    clock.frame(60);
+
+    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX);
+  });
+
+  test("layout that moves the view mid-follow spends that frame's step", () => {
+    const { box, scroller, clock } = setup(new FakeBox(1000, 0));
+    box.scrollHeight = 900;
+    scroller.toBottom(box, true);
+    clock.frame();
+    clock.frame();
+    box.scrollTop += 30;
+    const before = box.scrollTop;
+
+    clock.frame();
+
+    expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX - 30);
   });
 
   test("a shift does nothing without a running ease", () => {
@@ -287,5 +342,31 @@ describe("carriedGrowthPx", () => {
 
   test("never carries shrinking content", () => {
     expect(carriedGrowthPx({ growthPx: -30, freedPx: 0, sinceResizeMs: 16, easing: true })).toBe(0);
+  });
+});
+
+describe("carriedScrollPx", () => {
+  test("carries a dock's growth when the content above keeps its height", () => {
+    expect(
+      carriedScrollPx({ viewportShrinkPx: 52, growthPx: 0, sinceResizeMs: 16, easing: true }),
+    ).toBe(52);
+  });
+
+  test("carries nothing when a reserve sized to the view shrinks with a growing dock", () => {
+    expect(
+      carriedScrollPx({ viewportShrinkPx: 112, growthPx: -112, sinceResizeMs: 16, easing: true }),
+    ).toBe(0);
+  });
+
+  test("carries only the part of a dock's growth the content above didn't give back", () => {
+    expect(
+      carriedScrollPx({ viewportShrinkPx: 112, growthPx: -63, sinceResizeMs: 16, easing: true }),
+    ).toBe(49);
+  });
+
+  test("leaves content that shrinks under a still view to layout", () => {
+    expect(
+      carriedScrollPx({ viewportShrinkPx: 0, growthPx: -80, sinceResizeMs: 16, easing: true }),
+    ).toBe(0);
   });
 });

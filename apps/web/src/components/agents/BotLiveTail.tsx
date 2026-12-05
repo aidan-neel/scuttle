@@ -1,18 +1,15 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
-import {
-  BOT_GUTTER_AVATAR,
-  BOT_INLINE_AVATAR,
-  BOT_LEAD_AVATAR_LAYOUT_ID,
-} from "@/components/thread/botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "@/components/thread/botGutter.ts";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { CrewWaitLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
-import { fadeSwap, heightReveal, spring, textSwap } from "@/lib/motion.ts";
+import { fadeSwap, spring, textSwap, useHeightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 import { CrewWorkersLine } from "./CrewWorkersLine.tsx";
@@ -23,12 +20,13 @@ const CARD_GAP = "pt-3 pb-4.5";
 
 function Reveal({ gap, children }: { readonly gap: string; readonly children: ReactNode }) {
   const present = useIsPresent();
+  const reveal = useHeightReveal();
 
   return (
     <motion.div
       data-leaving={present ? undefined : ""}
       inert={!present}
-      {...heightReveal}
+      {...reveal}
       className="overflow-y-clip"
     >
       <div className={gap}>{children}</div>
@@ -69,35 +67,67 @@ function LeadLine({
   );
 }
 
+/**
+ * Where the Lead's gutter face sits while the tail speaks for it. The slot stays out of the row's
+ * clipped reveal and mirrors the row's box from its top edge, so it marks the row's centre on
+ * every frame, even while the reveal is still opening.
+ */
+function LeadSlot() {
+  return (
+    <div className="relative h-0">
+      <div className={cn("absolute inset-x-0 top-0", ROW_GAP)}>
+        <div className="relative h-7">
+          <span
+            data-lead-slot=""
+            className={cn(BOT_GUTTER_AVATAR, "top-1/2 h-6 w-0 -translate-y-1/2")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LeadRow({
   avatar,
   line,
+  busy,
   returnFocusId,
   children,
 }: {
   readonly avatar: ReactNode;
   readonly line: string;
+  readonly busy: boolean;
   readonly returnFocusId: string;
   readonly children: ReactNode;
 }) {
   return (
-    <div data-bot-lead="" className="relative flex h-7 min-w-0 items-center gap-2">
-      <span className={cn(BOT_GUTTER_AVATAR, "top-1/2 -translate-y-1/2")}>
-        <motion.span
-          layoutId={BOT_LEAD_AVATAR_LAYOUT_ID}
-          transition={spring.layout}
-          className="block"
-        >
-          {avatar}
-        </motion.span>
-      </span>
+    <div data-bot-lead="" className="flex h-7 min-w-0 items-center gap-2">
       <span className={cn(BOT_INLINE_AVATAR, "shrink-0")}>{avatar}</span>
-      <div className="grid min-w-0 flex-1 items-center">
+      <div className="flex min-w-0 flex-1 items-center">
         <AnimatePresence initial={false}>
-          <LeadLine key={line} returnFocusId={returnFocusId}>
-            {children}
-          </LeadLine>
+          {busy && (
+            <motion.span
+              key="spinner"
+              aria-hidden
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: "auto", opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={spring.snappy}
+              className="flex shrink-0 overflow-x-clip"
+            >
+              <span className="flex pr-1.5">
+                <DotSpinner variant="working" label="Working" className="size-3" />
+              </span>
+            </motion.span>
+          )}
         </AnimatePresence>
+        <div className="grid min-w-0 flex-1 items-center">
+          <AnimatePresence initial={false}>
+            <LeadLine key={line} returnFocusId={returnFocusId}>
+              {children}
+            </LeadLine>
+          </AnimatePresence>
+        </div>
       </div>
     </div>
   );
@@ -106,6 +136,9 @@ function LeadRow({
 /** The Lead's own activity, worth a line of its own; waiting on workers has its own line. */
 export const leadActivity = (presence: Presence | null): Presence | null =>
   presence === null || presence.kind === "settled" || presence.kind === "workers" ? null : presence;
+
+/** The permission card above already names what it asks, so the Lead's line only says it waits. */
+const AWAITING_OK = "Waiting for your OK";
 
 const leadLine = (waiting: WaitingOn | null, activity: Presence | null) => {
   if (waiting === null) return `presence:${activity?.phrase}`;
@@ -117,6 +150,8 @@ interface BotLiveTailProps {
   readonly crew: Crew;
   readonly presence: Presence | null;
   readonly waiting: WaitingOn | null;
+  /** The Lead is paused on its own permission card. */
+  readonly awaitingOk: boolean;
   readonly returnFocusId: string;
   readonly leadAvatar: ReactNode;
   readonly onOpenWorker: (childThreadId: string) => void;
@@ -127,13 +162,16 @@ export function BotLiveTail({
   crew,
   presence,
   waiting,
+  awaitingOk,
   returnFocusId,
   leadAvatar,
   onOpenWorker,
 }: BotLiveTailProps) {
   const active = crew.members.filter(isMemberActive);
   const asking = crew.members.filter((member) => member.approval !== undefined);
-  const activity = leadActivity(presence);
+  const lead = leadActivity(presence);
+  const activity = lead !== null && awaitingOk ? { ...lead, phrase: AWAITING_OK } : lead;
+  const leadShown = waiting !== null || activity !== null;
   const since = presence?.since ?? null;
   const empty =
     waiting === null &&
@@ -168,15 +206,24 @@ export function BotLiveTail({
             />
           </Reveal>
         )}
-        {(waiting !== null || activity !== null) && (
+      </AnimatePresence>
+      {leadShown && <LeadSlot />}
+      <AnimatePresence initial={false}>
+        {leadShown && (
           <Reveal key="lead" gap={ROW_GAP}>
             <LeadRow
               avatar={leadAvatar}
               returnFocusId={returnFocusId}
               line={leadLine(waiting, activity)}
+              busy={waiting === null && activity !== null && activity.tone === "default"}
             >
               {waiting === null && activity !== null && (
-                <PresenceLine presence={activity} threadId={threadId} className="min-w-0 flex-1" />
+                <PresenceLine
+                  presence={activity}
+                  threadId={threadId}
+                  clock={active.length === 0}
+                  className="min-w-0 flex-1"
+                />
               )}
               {waiting !== null && (
                 <CrewWaitLine

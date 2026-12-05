@@ -28,7 +28,8 @@ function WorkerName({ member }: { readonly member: CrewMember }) {
 /**
  * "2 workers working · Ada needs you · 2m 14s": the crew's one summary and its one clock. Any
  * change swaps the whole summary with one crossfade and one width spring, so the clock after it
- * moves on a single curve however many parts changed.
+ * moves on a single curve however many parts changed. The summary leaves room for a clock as
+ * wide as "59m 59s".
  */
 export function CrewWorkersLine({
   members,
@@ -58,7 +59,7 @@ export function CrewWorkersLine({
       <AvatarStack faces={active.map((member) => ({ ...member, id: member.delegationId }))} />
       <span {...workerFocus} className="@container flex min-w-0 flex-1 items-center whitespace-pre">
         <InlineSwap text={summary}>
-          <span className="flex w-max max-w-[calc(100cqw-2.75rem)] items-center">
+          <span className="flex w-max max-w-[calc(100cqw-7.5ch)] items-center">
             {working.length > 0 && (
               <>
                 {soleWorker === undefined ? (

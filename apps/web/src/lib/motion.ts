@@ -1,4 +1,4 @@
-import type { Transition } from "motion/react";
+import { type Transition, useReducedMotion } from "motion/react";
 
 export const easeOut = [0.23, 1, 0.32, 1] as const;
 
@@ -9,6 +9,22 @@ export const spring = {
   layout: { type: "spring", stiffness: 560, damping: 42 },
   sidebar: { type: "spring", visualDuration: 0.16, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
 } as const satisfies Record<string, Transition>;
+
+const SETTLE_SECONDS_PER_PX = 0.00115;
+const SETTLE_MAX_SECONDS = 0.5;
+
+/**
+ * A height that travels `travelPx` settles with `spring.snappy` when it is short. A longer one
+ * takes longer, so its fastest frame stays near 28px instead of yanking the layout below it.
+ */
+export const settleSpring = (travelPx: number) =>
+  ({
+    ...spring.snappy,
+    visualDuration: Math.min(
+      SETTLE_MAX_SECONDS,
+      Math.max(spring.snappy.visualDuration, Math.abs(travelPx) * SETTLE_SECONDS_PER_PX),
+    ),
+  }) as const satisfies Transition;
 
 const swapIn = { duration: 0.2, ease: easeOut } as const;
 const swapOut = { duration: 0.1, ease: easeOut } as const;
@@ -37,6 +53,24 @@ export const heightReveal = {
 
 /** A quick fade for one layer handing over to another in the same place. */
 export const crossfade = { duration: 0.15, ease: easeOut } as const;
+
+/**
+ * The reduced-motion `heightReveal`: the height lands in one layout pass and only opacity eases,
+ * so whatever sits below moves once. A leaving box fades out first, then gives its height back.
+ */
+export const reducedHeightReveal = {
+  initial: { height: 0, opacity: 0 },
+  animate: { height: "auto", opacity: 1 },
+  exit: {
+    height: 0,
+    opacity: 0,
+    transition: { ...swapOut, height: { duration: 0, delay: swapOut.duration } },
+  },
+  transition: { ...crossfade, height: { duration: 0 } },
+} as const;
+
+export const useHeightReveal = () =>
+  useReducedMotion() === true ? reducedHeightReveal : heightReveal;
 
 /** A digit rolling to its next value. */
 export const digitTick = { duration: 0.22, ease: easeOut } as const;

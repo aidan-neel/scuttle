@@ -25,7 +25,7 @@ import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "./botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -249,16 +249,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <WorkProgress turn={turn} />
         </div>
 
+        {questions.map(renderApproval)}
+
         <div className="relative space-y-4 empty:hidden">
           {hasAvatar && (
-            <motion.div
-              data-bot-gutter=""
-              layoutId={BOT_LEAD_AVATAR_LAYOUT_ID}
-              transition={spring.layout}
-              className={cn(BOT_GUTTER_AVATAR, "top-0.5")}
-            >
-              {assistantAvatar}
-            </motion.div>
+            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0.5 h-6 w-0")} />
           )}
           <AnimatePresence initial={false}>
             {hasAvatar && hasReply && (
@@ -271,8 +266,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               </motion.div>
             )}
           </AnimatePresence>
-
-          {questions.map(renderApproval)}
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (

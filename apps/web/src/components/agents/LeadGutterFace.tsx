@@ -1,0 +1,194 @@
+import {
+  type AnimationPlaybackControls,
+  animate,
+  cancelFrame,
+  frame,
+  type MotionValue,
+  motion,
+  motionValue,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
+import { crossfade } from "@/lib/motion.ts";
+import { cn } from "@/lib/utils.ts";
+
+/** Replies and the live tail mark where the Lead's gutter face belongs with this attribute. */
+const LEAD_SLOT = "data-lead-slot";
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface Flight {
+  readonly from: Point;
+  readonly progress: MotionValue<number>;
+  readonly run: AnimationPlaybackControls;
+}
+
+const FACE_PX = 24;
+
+const slotOf = (column: HTMLElement) => column.querySelector(`[${LEAD_SLOT}]`);
+
+const slotIn = (column: HTMLElement): Point | null => {
+  const slot = slotOf(column);
+  if (slot === null) return null;
+  const at = slot.getBoundingClientRect();
+  const origin = column.getBoundingClientRect();
+  return { x: at.left - origin.left, y: at.top - origin.top };
+};
+
+/** Longer trips ease a little longer, within the quick range the rest of the view moves in. */
+export const flightFor = (distance: number) =>
+  ({
+    type: "spring",
+    visualDuration: Math.min(0.32, Math.max(0.2, distance / 1100)),
+    bounce: 0,
+  }) as const;
+
+/**
+ * Where a flight starts: a face that sits off screen enters from just past the visible edge, so a
+ * hop from the top of a long reply never sweeps the whole reply. Coordinates are the column's.
+ */
+export const flightStart = (
+  from: number,
+  to: number,
+  view: { readonly top: number; readonly bottom: number },
+): number => {
+  if (from < view.top - FACE_PX) return Math.min(Math.max(from, view.top - FACE_PX), to);
+  if (from > view.bottom) return Math.max(Math.min(from, view.bottom), to);
+  return from;
+};
+
+const scrollerOf = (node: HTMLElement): HTMLElement | null => {
+  for (let up = node.parentElement; up !== null; up = up.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
+  }
+  return null;
+};
+
+/** The column and everything laid out above the slot: any of them resizing moves the slot. */
+const watchAbove = (observer: ResizeObserver, column: HTMLElement) => {
+  observer.disconnect();
+  observer.observe(column);
+  for (let node = slotOf(column); node !== null && node !== column; node = node.parentElement) {
+    for (
+      let above = node.previousElementSibling;
+      above !== null;
+      above = above.previousElementSibling
+    ) {
+      observer.observe(above);
+    }
+  }
+};
+
+const between = (from: Point, to: Point, progress: number): Point => ({
+  x: from.x + (to.x - from.x) * progress,
+  y: from.y + (to.y - from.y) * progress,
+});
+
+const columnOf = (face: HTMLElement | null) => face?.parentElement ?? null;
+
+/**
+ * The Lead's one gutter face, placed as a direct child of the reading column. Replies and the live
+ * tail only mark a slot, and this single element glides between slots, so a handoff never
+ * unmounts, clips or fades the face. It follows its slot whenever the column resizes, and every
+ * frame while it flies.
+ */
+export function LeadGutterFace({
+  slotKey,
+  children,
+}: {
+  /** Changes whenever the slot moves to another reply or to the tail. */
+  readonly slotKey: string;
+  readonly children: ReactNode;
+}) {
+  const reduced = useReducedMotion() === true;
+  const face = useRef<HTMLDivElement | null>(null);
+  const opacity = useMotionValue(1);
+  const placed = useRef<Point | null>(null);
+  const flight = useRef<Flight | null>(null);
+  const observer = useRef<ResizeObserver | null>(null);
+
+  const follow = () => {
+    const node = face.current;
+    const host = columnOf(node);
+    const to = host === null ? null : slotIn(host);
+    if (node === null || to === null) {
+      if (placed.current === null) opacity.jump(0);
+      else animate(opacity, 0, crossfade);
+      placed.current = null;
+      return;
+    }
+
+    if (placed.current === null && opacity.get() < 1) animate(opacity, 1, crossfade);
+    const shown =
+      flight.current === null
+        ? to
+        : between(flight.current.from, to, flight.current.progress.get());
+    placed.current = shown;
+    node.style.transform = `translate(${shown.x}px, ${shown.y}px)`;
+  };
+
+  useLayoutEffect(() => {
+    const watcher = new ResizeObserver(follow);
+    observer.current = watcher;
+
+    return () => {
+      watcher.disconnect();
+      flight.current?.run.stop();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const host = columnOf(face.current);
+    if (host !== null && observer.current !== null) watchAbove(observer.current, host);
+    const placedAt = placed.current;
+    const to = host === null ? null : slotIn(host);
+    flight.current?.run.stop();
+    flight.current = null;
+    if (host === null || placedAt === null || to === null || reduced) {
+      follow();
+      return;
+    }
+
+    const scroller = scrollerOf(host);
+    const origin = host.getBoundingClientRect().top;
+    const view = scroller?.getBoundingClientRect() ?? { top: -Infinity, bottom: Infinity };
+    const from = {
+      x: placedAt.x,
+      y: flightStart(placedAt.y, to.y, { top: view.top - origin, bottom: view.bottom - origin }),
+    };
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    if (distance < 0.5) {
+      follow();
+      return;
+    }
+
+    const progress = motionValue(0);
+    const run = animate(progress, 1, flightFor(distance));
+    flight.current = { from, progress, run };
+    frame.postRender(follow, true);
+    void run.then(() => {
+      if (flight.current?.run !== run) return;
+      flight.current = null;
+      cancelFrame(follow);
+      follow();
+    });
+
+    return () => cancelFrame(follow);
+  }, [slotKey]);
+
+  return (
+    <div
+      ref={face}
+      data-bot-gutter=""
+      aria-hidden
+      className={cn(BOT_GUTTER_AVATAR, "top-0 left-0")}
+    >
+      <motion.div style={{ opacity }}>{children}</motion.div>
+    </div>
+  );
+}

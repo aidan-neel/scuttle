@@ -7,7 +7,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { reducedMotionClipMs, spring } from "./motion.ts";
+import { reducedMotionClipMs, settleSpring } from "./motion.ts";
 
 interface MeasuredHeightOptions {
   /** The box's content. The box follows its every resize instead of moving only on `morphKey`. */
@@ -33,6 +33,7 @@ interface HeightSpring {
 const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void): HeightSpring => {
   const height = motionValue(box.getBoundingClientRect().height);
   let run: AnimationPlaybackControls | null = null;
+  let travelPx = 0;
   let unclip: ReturnType<typeof setTimeout> | null = null;
   let pinned = false;
   let holding = false;
@@ -95,7 +96,11 @@ const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void):
     }
     if (!pinned) pin(height.get());
     box.style.overflowY = "clip";
-    const next = animate(height, to, spring.snappy);
+    // A run keeps the pace of the widest gap it has had to close, so a retarget never kicks it,
+    // while a reply that streams in a line at a time stays snappy.
+    const gapPx = Math.abs(to - height.get());
+    travelPx = run === null ? gapPx : Math.max(travelPx, gapPx);
+    const next = animate(height, to, settleSpring(travelPx));
     run = next;
     void next.then(() => {
       if (run !== next) return;

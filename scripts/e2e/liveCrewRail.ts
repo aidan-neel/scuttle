@@ -9,13 +9,26 @@ const COLUMN = '[class*="@container/transcript"] > .max-w-composer';
 const GUTTER_AVATAR = '[class*="@max-[54.5rem]/transcript:hidden"]';
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;
 const FILTER = `${RAIL} [aria-label="Filter activity"] button`;
+const CONTROLS = ["button", "input", "textarea", "select", '[role="button"]']
+  .map((control) => `[class*="@container/panels"] > section ${control}`)
+  .join(", ");
 
-/** Records, per frame for 700ms, how much of the rail shows inside the panels and the column's box. */
+/**
+ * Records, per frame for 700ms, how much of the rail shows inside the panels, the column's box
+ * and seen opacity, and where each visible control in the conversation sits.
+ */
 export const SAMPLE_RAIL_OPENING = `(() => {
   window.__railWidths = [];
   window.__columnWidths = new Set();
   window.__columnLefts = [];
+  window.__columnFrames = [];
+  window.__controls = new Map();
   window.__panelsLeft = null;
+  const seenOpacity = (el) => {
+    let opacity = 1;
+    for (let node = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+    return opacity;
+  };
   const start = performance.now();
   const tick = () => {
     const now = performance.now();
@@ -34,6 +47,17 @@ export const SAMPLE_RAIL_OPENING = `(() => {
       window.__columnWidths.add(Math.round(box.width));
       window.__columnLefts.push([now, box.left]);
       window.__panelsLeft ??= column.closest('[class*="@container/panels"]')?.getBoundingClientRect().left ?? null;
+      window.__columnFrames.push([now, Math.round(box.width), seenOpacity(column)]);
+    }
+    for (const control of document.querySelectorAll(${js(CONTROLS)})) {
+      const box = control.getBoundingClientRect();
+      const shown = box.width > 0 && box.bottom > 0 && box.top < innerHeight && control.checkVisibility();
+      if (!shown || control.closest('[aria-hidden="true"]') !== null) continue;
+      const label = control.getAttribute("aria-label") || control.textContent.trim().slice(0, 30) || control.tagName;
+      const seen = window.__controls.get(control) ?? { label, xs: [], ys: [] };
+      seen.xs.push([now, box.left]);
+      seen.ys.push([now, box.top]);
+      window.__controls.set(control, seen);
     }
     if (now - start < 700) requestAnimationFrame(tick);
   };
@@ -86,6 +110,22 @@ export const RAIL_LAYOUT = `(() => {
     gutterRoom: Math.round(Math.min(...lefts) - (window.__panelsLeft ?? 0)),
   };
 })()`;
+
+/**
+ * How the column's one-time rewrap read: each width change with the column's seen opacity on
+ * that frame, and every control that moved faster than one rate on either axis.
+ */
+export const RAIL_REWRAP = `((limit) => {
+  const frames = window.__columnFrames ?? [];
+  const rewraps = frames.slice(1)
+    .filter(([, width], i) => width !== frames[i][1])
+    .map(([, width, opacity]) => ({ width, opacity: Math.round(opacity * 100) / 100 }));
+  const jumps = [...(window.__controls ?? new Map()).values()].flatMap(({ label, xs, ys }) =>
+    [["x", xs], ["y", ys]]
+      .map(([axis, samples]) => ({ label, axis, rate: (${MAX_RATE})(samples) }))
+      .filter(({ rate }) => rate > limit));
+  return { rewraps, jumps, controls: window.__controls?.size ?? 0 };
+})`;
 
 /** Visits each Activity filter and reports what the list did on the way. */
 export const SWITCH_FILTERS = `(async () => {

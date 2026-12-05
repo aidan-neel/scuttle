@@ -2,10 +2,11 @@ import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
+import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { heightReveal } from "@/lib/motion.ts";
+import { useHeightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -37,12 +38,32 @@ const REVEAL_GAP = {
 type RevealGap = keyof typeof REVEAL_GAP;
 
 /** Clips only while it moves, so the card's shadow and focus ring show once it has opened. */
-const revealCard = {
-  initial: { ...heightReveal.initial, overflowY: "clip" },
-  animate: { ...heightReveal.animate, transitionEnd: { overflowY: "visible" } },
-  exit: { ...heightReveal.exit, overflowY: "clip" },
-  transition: heightReveal.transition,
-} as const;
+const revealCard = (reveal: ReturnType<typeof useHeightReveal>) =>
+  ({
+    initial: { ...reveal.initial, overflowY: "clip" },
+    animate: { ...reveal.animate, transitionEnd: { overflowY: "visible" } },
+    exit: { ...reveal.exit, overflowY: "clip" },
+    transition: reveal.transition,
+  }) as const;
+
+/** The frame a teammate asks through, the same for the Lead and for each worker. */
+export const ASK_CARD = "rounded-composer border border-edge bg-panel p-1";
+
+/** Who asks and what they need, over the ask itself. */
+export function AskHeader({
+  face,
+  children,
+}: {
+  readonly face: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-2.5 pt-2.5">
+      {face}
+      <p className="min-w-0 truncate text-label text-fg-muted">{children}</p>
+    </div>
+  );
+}
 
 /** Opens a permission card inside an AnimatePresence and closes it with its controls inert. */
 function PermissionReveal({
@@ -53,12 +74,13 @@ function PermissionReveal({
   readonly children: ReactNode;
 }) {
   const present = useIsPresent();
+  const reveal = useHeightReveal();
 
   return (
     <motion.div
       data-leaving={present ? undefined : ""}
       inert={!present}
-      {...revealCard}
+      {...revealCard(reveal)}
       className={REVEAL_GAP[gap].outer}
     >
       <div className={REVEAL_GAP[gap].inner}>{children}</div>
@@ -76,11 +98,13 @@ export function ApprovalCard({
   onRespond,
   gap = "turn",
 }: ApprovalCardProps & { readonly gap?: RevealGap }) {
+  const reveal = useHeightReveal();
+  const lead = use(LeadIdentityContext);
   if (isQuestionApproval(approval)) {
     return (
       <AnimatePresence initial={false}>
         {approval.status === "resolved" && (
-          <motion.div key="receipt" {...heightReveal} className="mb-0 overflow-y-clip">
+          <motion.div key="receipt" {...reveal} className="mb-0 overflow-y-clip">
             <div className="pb-3">
               <ResolvedQuestionCard approval={approval} />
             </div>
@@ -90,20 +114,41 @@ export function ApprovalCard({
     );
   }
 
+  if (lead === null) {
+    return (
+      <PermissionReveal gap={gap}>
+        <PermissionCard
+          variant="turn"
+          approval={approval}
+          returnFocusId={returnFocusId}
+          onRespond={onRespond}
+        />
+      </PermissionReveal>
+    );
+  }
+
   return (
     <PermissionReveal gap={gap}>
-      <PermissionCard
-        variant="turn"
-        approval={approval}
-        returnFocusId={returnFocusId}
-        onRespond={onRespond}
-      />
+      <div className={cn(ASK_CARD, "max-w-[35rem]")}>
+        <AskHeader face={lead.face}>
+          <span className="font-medium text-fg-secondary">{lead.name}</span> needs your approval
+        </AskHeader>
+        <div className="px-2.5 pt-2 pb-2.5">
+          <PermissionCard
+            variant="lead"
+            asker={lead.name}
+            approval={approval}
+            returnFocusId={returnFocusId}
+            onRespond={onRespond}
+          />
+        </div>
+      </div>
     </PermissionReveal>
   );
 }
 
 type PermissionCardProps = ApprovalCardProps &
-  ({ readonly variant: "turn" } | { readonly variant: "crew"; readonly asker: string });
+  ({ readonly variant: "turn" } | { readonly variant: "lead" | "crew"; readonly asker: string });
 
 export function PermissionCard(props: PermissionCardProps) {
   const { approval, returnFocusId, onRespond } = props;
@@ -115,7 +160,7 @@ export function PermissionCard(props: PermissionCardProps) {
   return (
     <div
       ref={cardRef}
-      data-approval-id={turn ? approval.id : undefined}
+      data-approval-id={props.variant === "crew" ? undefined : approval.id}
       data-permission-card=""
       role="group"
       aria-label={label}

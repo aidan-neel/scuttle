@@ -8,6 +8,7 @@ import {
   RAIL,
   RAIL_CLEARANCE,
   RAIL_LAYOUT,
+  RAIL_REWRAP,
   RAIL_SLIDE,
   RAIL_TEXT_FIT,
   SAMPLE_RAIL_OPENING,
@@ -301,6 +302,21 @@ const liveCrewTail: Scenario = {
           asArray(glide.columnWidths, "column widths").length === 2 &&
           Number(glide.gutterRoom) >= 36,
         glide,
+      );
+      const rewrap = asRecord(
+        await page.eval(`${RAIL_REWRAP}(${GLIDE_MAX_PX_PER_FRAME})`),
+        "rail rewrap",
+      );
+      const rewraps = asArray(rewrap.rewraps, "rewraps").map((r) => asRecord(r, "rewrap"));
+      check(
+        `At 1280x800 ${motion} the rail, the column rewraps under a crossfade`,
+        rewraps.length === 1 && Number(rewraps[0]?.opacity) < 0.8,
+        rewrap,
+      );
+      check(
+        `At 1280x800 ${motion} the rail, no control moves faster than ${GLIDE_MAX_PX_PER_FRAME}px per frame`,
+        Number(rewrap.controls) > 0 && asArray(rewrap.jumps, "jumps").length === 0,
+        rewrap,
       );
     }
     await page.resize(1100, 800);

@@ -1,0 +1,116 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+
+type ClientModule = typeof import("react-dom/client");
+type MotionModule = typeof import("motion/react");
+type FaceModule = typeof import("../../../src/components/agents/LeadGutterFace.tsx");
+
+let client: ClientModule;
+let motion: MotionModule;
+let faceModule: FaceModule;
+let rects: Mock<() => DOMRect>;
+let root: Root | null = null;
+
+beforeAll(async () => {
+  GlobalRegistrator.register();
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  client = await import("react-dom/client");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
+  faceModule = await import("../../../src/components/agents/LeadGutterFace.tsx");
+  rects = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const top = Number(this.dataset.top ?? 0);
+    const left = Number(this.dataset.left ?? 0);
+    return DOMRect.fromRect({ x: left, y: top, width: 24, height: 24 });
+  });
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+afterAll(async () => {
+  rects.mockRestore();
+  motion.MotionGlobalConfig.skipAnimations = false;
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+function Column({ slotTop }: { readonly slotTop: number }) {
+  return (
+    <div data-top="0">
+      <span key={slotTop} data-lead-slot="" data-top={slotTop} data-left="-36" />
+      <faceModule.LeadGutterFace slotKey={String(slotTop)}>
+        <span data-face="" />
+      </faceModule.LeadGutterFace>
+    </div>
+  );
+}
+
+const render = async (slotTop: number) => {
+  if (root === null) {
+    const host = document.createElement("div");
+    document.body.append(host);
+    root = client.createRoot(host);
+  }
+  const current = root;
+  await act(async () => current.render(<Column slotTop={slotTop} />));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+};
+
+const face = () => document.querySelector<HTMLElement>("[data-bot-gutter]");
+
+const shown = () => face()?.querySelector<HTMLElement>(":scope > div")?.style.opacity;
+
+describe("LeadGutterFace", () => {
+  test("sits on its slot, fully shown, from the first frame", async () => {
+    await render(120);
+
+    expect(face()?.style.transform).toBe("translate(-36px, 120px)");
+    expect(shown()).toBe("1");
+  });
+
+  test("hands off by moving the same element to the new slot, never hiding it", async () => {
+    await render(120);
+    const before = face();
+
+    await render(480);
+
+    expect(face()).toBe(before);
+    expect(shown()).toBe("1");
+    expect(face()?.style.transform).toBe("translate(-36px, 480px)");
+  });
+
+  test("longer trips ease a little longer but never past the view's quick range", () => {
+    expect(faceModule.flightFor(100).visualDuration).toBe(0.2);
+    expect(faceModule.flightFor(300).visualDuration).toBeCloseTo(0.273);
+    expect(faceModule.flightFor(1500).visualDuration).toBe(0.32);
+  });
+
+  test("a face above the screen enters from just past the top edge, not the reply's top", () => {
+    const view = { top: 2000, bottom: 2800 };
+
+    expect(faceModule.flightStart(400, 2600, view)).toBe(1976);
+  });
+
+  test("a trip that stays off screen lands at once, unseen", () => {
+    expect(faceModule.flightStart(400, 1000, { top: 2000, bottom: 2800 })).toBe(1000);
+  });
+
+  test("a face below the screen enters from the bottom edge", () => {
+    const view = { top: 0, bottom: 800 };
+
+    expect(faceModule.flightStart(2400, 300, view)).toBe(800);
+    expect(faceModule.flightStart(2400, 1200, view)).toBe(1200);
+  });
+
+  test("a face already on screen starts where it is", () => {
+    expect(faceModule.flightStart(500, 2600, { top: 0, bottom: 800 })).toBe(500);
+  });
+});
