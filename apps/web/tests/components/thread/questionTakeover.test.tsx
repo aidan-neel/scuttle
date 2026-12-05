@@ -2,6 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import * as motion from "motion/react";
 import { act, type ReactNode, useRef } from "react";
 import type { Root } from "react-dom/client";
 import {
@@ -61,6 +62,7 @@ let client: ClientModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   GlobalRegistrator.register({ settings: { device: { prefersReducedMotion: "reduce" } } });
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
@@ -73,6 +75,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });

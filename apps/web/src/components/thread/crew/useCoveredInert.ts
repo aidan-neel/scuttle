@@ -1,7 +1,5 @@
 import { type RefObject, useEffect } from "react";
-
-const FOCUSABLE =
-  'a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+import { FOCUSABLE, handFocusOn } from "./railFocus.ts";
 
 const COVERED = 0.5;
 
@@ -18,8 +16,10 @@ const insetWithin = (root: HTMLElement, overlay: HTMLElement) =>
 
 /**
  * Takes the controls an overlay mostly hides out of the Tab order while it is open, so the
- * keyboard never lands on something the reader cannot see. Only marks controls it found
- * interactive, and gives back exactly those.
+ * keyboard never lands on something the reader cannot see. Focus on a control that goes under
+ * moves on to the nearest visible one. Coverage is checked again on resize, and for any control
+ * that takes focus without having been seen yet. Only marks controls it found interactive, and
+ * gives back exactly those.
  */
 export function useCoveredInert(
   cover: RefObject<HTMLElement | null>,
@@ -35,6 +35,7 @@ export function useCoveredInert(
 
     const marked = new Set<Element>();
     const settle = (entries: ReadonlyArray<IntersectionObserverEntry>) => {
+      let stranded: Element | null = null;
       for (const { target, intersectionRatio } of entries) {
         const hidden = intersectionRatio >= COVERED;
         if (hidden === marked.has(target)) continue;
@@ -43,10 +44,12 @@ export function useCoveredInert(
           target.removeAttribute("inert");
           continue;
         }
-        if (target.hasAttribute("inert") || target.contains(document.activeElement)) continue;
+        if (target.hasAttribute("inert")) continue;
+        if (target.contains(document.activeElement)) stranded = target;
         marked.add(target);
         target.setAttribute("inert", "");
       }
+      if (stranded !== null) handFocusOn(stranded, scope);
     };
 
     let watcher: IntersectionObserver | null = null;
@@ -60,6 +63,11 @@ export function useCoveredInert(
       watcher = new IntersectionObserver(settle, { root, rootMargin, threshold: [0, COVERED] });
       observeWithin(scope);
     };
+    const onFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Element && scope.contains(event.target)) {
+        watcher?.observe(event.target);
+      }
+    };
 
     const additions = new MutationObserver((records) => {
       for (const record of records) {
@@ -72,11 +80,13 @@ export function useCoveredInert(
     resizes.observe(overlay);
     resizes.observe(root);
     additions.observe(scope, { childList: true, subtree: true });
+    document.addEventListener("focusin", onFocusIn);
     watch();
 
     return () => {
       resizes.disconnect();
       additions.disconnect();
+      document.removeEventListener("focusin", onFocusIn);
       watcher?.disconnect();
       for (const el of marked) el.removeAttribute("inert");
     };

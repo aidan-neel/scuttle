@@ -7,11 +7,11 @@ import {
   useState,
 } from "react";
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { memberSeparator } from "@/components/agents/crewModel.ts";
+import { InlineReveal, InlineShow, InlineSwap } from "@/components/agents/InlineMotion.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { focusIsLost } from "@/lib/editorReturnFocus.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { returnFocusToComposer } from "./approvalFocus.ts";
@@ -40,24 +40,22 @@ const WORKER = "data-waiting-worker";
 
 function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorker> }) {
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {workers.map((worker, index) => (
-        <motion.span
-          key={worker.threadId}
-          data-waiting-worker={worker.threadId}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={spring.snappy}
-        >
-          {memberSeparator(index, workers.length)}
-          <SubagentInlineLink
-            threadId={worker.threadId}
-            glyph="none"
-            label={
-              <span className="inline-block max-w-64 truncate align-bottom">{worker.label}</span>
-            }
-          />
-        </motion.span>
+        <InlineReveal key={worker.threadId}>
+          <span data-waiting-worker={worker.threadId}>
+            <InlineSwap text={memberSeparator(index, workers.length)}>
+              {memberSeparator(index, workers.length)}
+            </InlineSwap>
+            <SubagentInlineLink
+              threadId={worker.threadId}
+              glyph="none"
+              label={
+                <span className="inline-block max-w-64 truncate align-bottom">{worker.label}</span>
+              }
+            />
+          </span>
+        </InlineReveal>
       ))}
     </AnimatePresence>
   );
@@ -74,11 +72,14 @@ function useWorkerFocus(waiting: WaitingOn, returnFocusId: string) {
 
   useLayoutEffect(() => {
     const threadId = focused.current;
-    if (threadId === null || !focusIsLost()) return;
-    const link = group.current?.querySelector<HTMLElement>(
-      `[${WORKER}="${CSS.escape(threadId)}"] :is(a, button)`,
-    );
-    if (link != null) {
+    const leaving = document.activeElement?.closest("[data-leaving]") != null;
+    if (threadId === null || !(leaving || focusIsLost())) return;
+    const link = [
+      ...(group.current?.querySelectorAll<HTMLElement>(
+        `[${WORKER}="${CSS.escape(threadId)}"] :is(a, button)`,
+      ) ?? []),
+    ].find((node) => node.closest("[data-leaving]") === null);
+    if (link !== undefined) {
       link.focus({ preventScroll: true });
       return;
     }
@@ -132,17 +133,16 @@ export function WaitingLine({
           <DotSpinner variant="working" label="Waiting" className="size-[0.875rem]" />
         </span>
       )}
-      {waiting.running.length > 0 && (
-        <>
-          Waiting on <WorkerLinks workers={waiting.running} />
-        </>
-      )}
-      {waiting.asking.length > 0 && (
-        <>
-          {waiting.running.length > 0 && " · "}
-          <WorkerLinks workers={waiting.asking} /> {askingText(waiting.asking.length)}
-        </>
-      )}
+      <InlineShow when={waiting.running.length > 0}>Waiting on </InlineShow>
+      <WorkerLinks workers={waiting.running} />
+      <InlineShow when={waiting.running.length > 0 && waiting.asking.length > 0}> · </InlineShow>
+      <WorkerLinks workers={waiting.asking} />
+      <InlineShow when={waiting.asking.length > 0}>
+        {" "}
+        <InlineSwap text={askingText(waiting.asking.length)}>
+          {askingText(waiting.asking.length)}
+        </InlineSwap>
+      </InlineShow>
       {elapsed}
       {onStop !== undefined && (
         <>

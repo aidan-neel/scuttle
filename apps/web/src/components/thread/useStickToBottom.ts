@@ -1,5 +1,6 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AT_BOTTOM_PX, distanceFromBottom, makeAutoScroller } from "./autoScroller.ts";
 
 export const STICK_THRESHOLD_PX = 220;
@@ -7,6 +8,8 @@ export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
+const RESTING_GROWTH_PX = 24;
+const EASING_GROWTH_PX = 64;
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -277,9 +280,14 @@ export function useStickToBottom(
     if (!target) return;
 
     let viewportPx = el.clientHeight;
+    let contentPx = el.scrollHeight;
     const observer = new ResizeObserver(() => {
       const viewportShrinkPx = viewportPx - el.clientHeight;
       viewportPx = el.clientHeight;
+      // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
+      if (viewportShrinkPx !== 0) flushSync(() => setViewportHeight(viewportPx));
+      const growthPx = el.scrollHeight - contentPx;
+      contentPx = el.scrollHeight;
       if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({
           viewportShrinkPx,
@@ -291,7 +299,20 @@ export function useStickToBottom(
         setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
         return;
       }
-      if (!touchingRef.current && !pressingRef.current) followToBottom(el);
+      if (touchingRef.current || pressingRef.current) return;
+      // A dock that resizes under the view, or content that animates its own growth, moves the
+      // end a little each frame, and the offset takes that at once because easing it would trail.
+      // A bigger step from rest is a pop and still eases. Layout may have clamped the offset
+      // already, so it is set from the last frame's.
+      const growthCapPx = scroller.isActive() ? EASING_GROWTH_PX : RESTING_GROWTH_PX;
+      const carriedPx = viewportShrinkPx + (growthPx > 0 && growthPx <= growthCapPx ? growthPx : 0);
+      if (carriedPx !== 0) {
+        if (scroller.isActive()) scroller.shift(carriedPx);
+        else el.scrollTop = prevScrollTopRef.current + carriedPx;
+        prevScrollTopRef.current = el.scrollTop;
+        prevDistanceRef.current = distanceFromBottom(el);
+      }
+      followToBottom(el);
     });
 
     observer.observe(target);

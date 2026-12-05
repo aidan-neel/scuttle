@@ -7,6 +7,14 @@ import {
   waitForThread,
 } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
+import {
+  blankStepFrames,
+  liveLeavingFrames,
+  morphFrames,
+  receiptHeights,
+  startQuestionFrames,
+  stopQuestionFrames,
+} from "./questionMotionProbe.ts";
 import { STOP } from "./panelLayoutKit.ts";
 import {
   COMPOSER,
@@ -192,9 +200,24 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
       (await page.text(`${QUESTION} footer`))?.includes("1–2 to pick · Enter for next") === true,
     await page.text(`${QUESTION} footer`),
   );
+  await startQuestionFrames(page);
   await page.press("1");
   await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("2 of 3")`);
   check("A number key picks and moves on", true);
+  await Bun.sleep(500);
+  const stepFrames = await stopQuestionFrames(page);
+  const stepMotion = {
+    frames: stepFrames.length,
+    overlapping: stepFrames.filter((frame) => frame.layers.length > 1).length,
+    blank: blankStepFrames(stepFrames),
+    liveLeaving: liveLeavingFrames(stepFrames),
+  };
+  ctx.note(`STEP ${JSON.stringify(stepMotion)}`);
+  check(
+    "The next question slides in over the leaving one, with no blank frame and the leaving one inert",
+    stepMotion.overlapping > 0 && stepMotion.blank === 0 && stepMotion.liveLeaving === 0,
+    stepMotion,
+  );
   await page.press("2");
   await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("3 of 3")`);
   await page.press("ArrowLeft");
@@ -223,9 +246,24 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
     await page.text(`${QUESTION} footer`),
   );
   await ctx.shot("question-last");
+  await startQuestionFrames(page);
   await page.press("Enter");
   await page.waitForGone(QUESTION, 10_000);
   await page.waitForSelector(RECEIPT, 10_000);
+  await Bun.sleep(600);
+  const sendFrames = await stopQuestionFrames(page);
+  const heights = receiptHeights(sendFrames);
+  const settled = heights.at(-1) ?? 0;
+  const sendMotion = {
+    receipt: heights.slice(0, 12).map(Math.round),
+    morphGaps: morphFrames(sendFrames).map((frame) => Math.round(frame.gap)),
+  };
+  ctx.note(`SEND ${JSON.stringify(sendMotion)}`);
+  check(
+    "The receipt grows in over several frames instead of appearing at full height",
+    settled > 0 && heights.filter((height) => height > 0.5 && height < settled - 0.5).length >= 3,
+    sendMotion,
+  );
   const receipt = (await page.text(RECEIPT)) ?? "";
   check(
     "The answers land as a reply receipt with each header and answer",
@@ -253,9 +291,22 @@ const skipping = async (ctx: ScenarioContext, id: string) => {
   const { h, page, check } = ctx;
   await openThread(ctx, id);
   await typeInComposer(page, "keep this draft 2");
+  await startQuestionFrames(page);
   await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: QUESTIONS_PROMPT });
   await page.waitForSelector(QUESTION, 15_000);
-  await Bun.sleep(300);
+  await Bun.sleep(600);
+  const arrival = morphFrames(await stopQuestionFrames(page));
+  const arrivalMotion = {
+    frames: arrival.length,
+    gaps: arrival.map((frame) => Math.round(frame.gap)),
+    turnBottoms: arrival.map((frame) => Math.round(frame.turnBottom)),
+  };
+  ctx.note(`ARRIVAL ${JSON.stringify(arrivalMotion)}`);
+  check(
+    "While the composer grows into the question, the pinned transcript stays at its end every frame",
+    arrival.length > 2 && arrival.every((frame) => frame.gap <= 1),
+    arrivalMotion,
+  );
   await page.press("2");
   check(
     "A digit typed mid-draft does not pick an option",

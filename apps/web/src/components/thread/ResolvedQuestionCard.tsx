@@ -36,7 +36,7 @@ export function ResolvedQuestionCard({ approval }: { readonly approval: PendingA
     <section
       aria-label={skipped ? "Skipped question" : "Answered question"}
       data-question-receipt={summary.kind}
-      className="my-3 ml-auto w-fit max-w-full rounded-canvas bg-bubble px-3.5 py-2.5 text-[0.90625rem] leading-[1.375rem]"
+      className="ml-auto w-fit max-w-full rounded-canvas bg-bubble px-3.5 py-2.5 text-[0.90625rem] leading-[1.375rem]"
     >
       {summary.items.length === 0 ? (
         <p className="text-fg-muted">{skipped ? "Skipped" : "Answered"}</p>

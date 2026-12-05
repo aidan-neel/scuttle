@@ -128,55 +128,6 @@
   }
 }
 
-@keyframes work-shimmer-sweep {
-  from {
-    transform: translateX(-66.667%);
-  }
-  to {
-    transform: translateX(0);
-  }
-}
-
-@layer utilities {
-  .work-shimmer,
-  .work-shimmer-settled {
-    --shimmer-veil: color-mix(in oklab, var(--color-canvas) 36%, transparent);
-    position: relative;
-    overflow: clip;
-    transition: color 280ms cubic-bezier(0.33, 0.67, 0.67, 1);
-  }
-
-  .work-shimmer::after,
-  .work-shimmer-settled::after {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 300%;
-    background: linear-gradient(
-      100deg,
-      var(--shimmer-veil) 41%,
-      transparent 50%,
-      var(--shimmer-veil) 59%
-    );
-    pointer-events: none;
-    transform: translateX(-66.667%);
-    transition: opacity 280ms cubic-bezier(0.33, 0.67, 0.67, 1);
-  }
-
-  .work-shimmer {
-    color: var(--color-fg);
-  }
-
-  .work-shimmer::after {
-    animation: work-shimmer-sweep 2s linear infinite;
-  }
-
-  .work-shimmer-settled::after {
-    opacity: 0;
-  }
-}
-
 @keyframes scroll-fade-y-mask {
   0% {
     mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 20px), transparent 100%);
@@ -371,24 +322,6 @@ html[data-resizing] * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
-
-  .work-shimmer {
-    color: inherit;
-  }
-
-  .work-shimmer::after,
-  .work-shimmer-settled::after {
-    content: none;
-  }
-}
-
-html[data-render="software"] .work-shimmer {
-  color: inherit;
-}
-
-html[data-render="software"] .work-shimmer::after,
-html[data-render="software"] .work-shimmer-settled::after {
-  content: none;
 }
 
 html[data-render="software"] .scrim-backdrop,

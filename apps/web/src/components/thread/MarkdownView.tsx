@@ -367,15 +367,14 @@ function useBlockReveal() {
 }
 
 function MarkdownBody({
-  content,
-  streaming,
+  text,
+  live,
   softWrapped,
 }: {
-  readonly content: string;
-  readonly streaming: boolean;
+  readonly text: string;
+  readonly live: boolean;
   readonly softWrapped: boolean;
 }) {
-  const { text, typing } = useSmoothedStream(content, streaming);
   const cacheId = useId();
   const bodyRef = useBlockReveal();
 
@@ -386,8 +385,8 @@ function MarkdownBody({
     [cacheId],
   );
 
-  if (!streaming && !typing) {
-    const tokens = lexMarkdown(content, softWrapped);
+  if (!live) {
+    const tokens = lexMarkdown(text, softWrapped);
     return (
       <div ref={bodyRef} className={BODY_CLASS}>
         <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
@@ -397,7 +396,7 @@ function MarkdownBody({
 
   const { settled, tail } = lexStreamingMarkdown(text, getStreamCache(cacheId));
   return (
-    <div ref={bodyRef} data-streaming="" className={BODY_CLASS}>
+    <div ref={bodyRef} className={BODY_CLASS}>
       <MarkdownBlocks
         tokens={[...settled, ...tail]}
         settledCount={settled.length}
@@ -405,6 +404,19 @@ function MarkdownBody({
       />
     </div>
   );
+}
+
+function SmoothedMarkdownBody({
+  content,
+  streaming,
+  softWrapped,
+}: {
+  readonly content: string;
+  readonly streaming: boolean;
+  readonly softWrapped: boolean;
+}) {
+  const { text, typing } = useSmoothedStream(content, streaming);
+  return <MarkdownBody text={text} live={streaming || typing} softWrapped={softWrapped} />;
 }
 
 interface MarkdownViewProps {
@@ -421,7 +433,24 @@ export const MarkdownView = memo(function MarkdownView({
 }: MarkdownViewProps) {
   return (
     <MarkdownGalleryScope markdown={content}>
-      <MarkdownBody content={content} streaming={streaming} softWrapped={softWrapped} />
+      <SmoothedMarkdownBody content={content} streaming={streaming} softWrapped={softWrapped} />
+    </MarkdownGalleryScope>
+  );
+});
+
+/** Markdown whose caller paces `text` in from `content` with `useSmoothedStream`, `live` until it lands. */
+export const PacedMarkdownView = memo(function PacedMarkdownView({
+  content,
+  text,
+  live,
+}: {
+  readonly content: string;
+  readonly text: string;
+  readonly live: boolean;
+}) {
+  return (
+    <MarkdownGalleryScope markdown={content}>
+      <MarkdownBody text={text} live={live} softWrapped={false} />
     </MarkdownGalleryScope>
   );
 });

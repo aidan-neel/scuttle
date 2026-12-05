@@ -1,9 +1,11 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { heightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -25,7 +27,17 @@ const approvalTitle = (approval: PendingApproval) =>
 
 export function ApprovalCard({ approval, returnFocusId, onRespond }: ApprovalCardProps) {
   if (isQuestionApproval(approval)) {
-    return approval.status === "resolved" ? <ResolvedQuestionCard approval={approval} /> : null;
+    return (
+      <AnimatePresence initial={false}>
+        {approval.status === "resolved" && (
+          <motion.div key="receipt" {...heightReveal} className="mb-0 overflow-y-clip">
+            <div className="pb-3">
+              <ResolvedQuestionCard approval={approval} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
   }
   if (approval.status === "resolved") return null;
 

@@ -15,6 +15,7 @@ export const SAMPLE_RAIL_OPENING = `(() => {
   window.__railWidths = [];
   window.__columnWidths = new Set();
   window.__columnLefts = [];
+  window.__panelsLeft = null;
   const start = performance.now();
   const tick = () => {
     const rail = document.querySelector(${js(RAIL)});
@@ -29,6 +30,7 @@ export const SAMPLE_RAIL_OPENING = `(() => {
       const box = column.getBoundingClientRect();
       window.__columnWidths.add(Math.round(box.width));
       window.__columnLefts.push(box.left);
+      window.__panelsLeft ??= column.closest('[class*="@container/panels"]')?.getBoundingClientRect().left ?? null;
     }
     if (performance.now() - start < 700) requestAnimationFrame(tick);
   };
@@ -46,6 +48,7 @@ export const RAIL_LAYOUT = `(() => {
     docked: rail !== null && getComputedStyle(rail.closest(${js(SLOT)})).position !== "absolute",
     columnWidths: [...(window.__columnWidths ?? [])],
     gutterAvatars: avatars.filter((el) => getComputedStyle(el).display !== "none").length,
+    gutterRoom: Math.round(Math.min(...lefts) - (window.__panelsLeft ?? 0)),
   };
 })()`;
 
@@ -73,7 +76,7 @@ export const SWITCH_FILTERS = `(async () => {
   return { kept: list.isConnected && document.querySelector(${js(ACTIVITY)}) === list, steps };
 })()`;
 
-/** Where the rail sits against the composer, and whether Send/Stop is the element under its centre. */
+/** Whether the rail stays off the composer, above it or beside it, and Send/Stop is under its centre. */
 export const COMPOSER_CLEAR = `(() => {
   const rail = document.querySelector(${js(RAIL)})?.getBoundingClientRect();
   const form = document.querySelector(${js(COMPOSER_FORM)})?.getBoundingClientRect();
@@ -83,7 +86,9 @@ export const COMPOSER_CLEAR = `(() => {
   return {
     railBottom: rail ? Math.round(rail.bottom) : null,
     composerTop: form ? Math.round(form.top) : null,
-    clear: Boolean(rail && form && rail.bottom <= form.top),
+    railLeft: rail ? Math.round(rail.left) : null,
+    composerRight: form ? Math.round(form.right) : null,
+    clear: Boolean(rail && form && (rail.bottom <= form.top || rail.left >= form.right)),
     sendOrStop: button?.getAttribute("aria-label") ?? null,
     clickable: Boolean(hit && button.contains(hit)),
   };
@@ -120,3 +125,27 @@ export const PLACE_COVERED_PROBE = `(() => {
 })()`;
 
 export const COVERED_PROBE_INERT = `(document.querySelector("[data-covered-probe]")?.hasAttribute("inert") ?? null)`;
+
+/** Whether the open rail hides any part of the reading column, the user's bubbles, or ask cards. */
+export const RAIL_CLEARANCE = `(() => {
+  const rail = document.querySelector(${js(RAIL)})?.getBoundingClientRect();
+  const panels = document.querySelector(${js(SLOT)})?.parentElement?.getBoundingClientRect();
+  const column = document.querySelector(${js(COLUMN)})?.getBoundingClientRect();
+  if (!rail || !panels || !column) return null;
+  const read = '[data-user-bubble], [data-crew-ask], [data-bot-tail], ${COMPOSER_FORM}';
+  const cut = [...document.querySelectorAll(read)]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.right > rail.left && r.bottom > rail.top && r.top < rail.bottom)
+    .map((r) => Math.round(r.right - rail.left));
+  const avatars = [...document.querySelectorAll(${js(GUTTER_AVATAR)})]
+    .filter((el) => getComputedStyle(el).display !== "none")
+    .map((el) => el.getBoundingClientRect());
+  return {
+    columnRight: Math.round(column.right),
+    columnWidth: Math.round(column.width),
+    railLeft: Math.round(rail.left),
+    railWidth: Math.round(rail.width),
+    cut,
+    avatarsOnScreen: avatars.length > 0 && avatars.every((r) => r.left >= panels.left),
+  };
+})()`;

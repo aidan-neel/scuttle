@@ -10,37 +10,82 @@ const SENTENCE =
 
 const SAMPLE_TAIL = `(() => {
   const scroller = document.querySelector('[class*="@container/transcript"]');
-  const state = { frames: 0, hidden: 0, overlaps: [], steps: [], gaps: [], running: true };
+  const MARKERS = ["[data-bot-lead]", "[data-crew-workers]", "[data-crew-ask]"];
+  const state = { frames: 0, landed: [], blinks: [], overlaps: [], steps: [], gaps: [], running: true };
+  const seen = new Map();
   const ys = [];
+  let count = document.querySelectorAll("article[data-turn-id]").length;
+  let lastY = null;
   const contentY = (rect) => rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-  const textBottom = (prose) => {
-    const range = document.createRange();
-    range.selectNodeContents(prose);
-    const lines = [...range.getClientRects()].filter((r) => r.height > 0);
-    const bottom = Math.max(...lines.map((r) => r.bottom));
+  const clipBottom = (node) => {
     let clip = Infinity;
-    for (let node = prose; node && node !== scroller; node = node.parentElement) {
-      if (getComputedStyle(node).overflowY !== "visible") clip = Math.min(clip, node.getBoundingClientRect().bottom);
+    for (let el = node.parentElement; el && el !== scroller; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY !== "visible") clip = Math.min(clip, el.getBoundingClientRect().bottom);
     }
-    return Math.min(bottom, clip);
+    return clip;
+  };
+  const opacityOf = (node) => {
+    let value = 1;
+    for (let el = node; el && el !== scroller; el = el.parentElement) value *= Number(getComputedStyle(el).opacity);
+    return value;
+  };
+  const paintedBottom = (article) => {
+    const rects = [];
+    const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      if (text.textContent.trim().length === 0) continue;
+      range.selectNodeContents(text);
+      for (const rect of range.getClientRects()) if (rect.height > 0) rects.push([rect.bottom, text.parentElement]);
+    }
+    for (const el of article.querySelectorAll("[data-user-bubble], button, img, svg")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 0) rects.push([rect.bottom, el]);
+    }
+    let bottom = -Infinity;
+    for (const [value, el] of rects) {
+      if (opacityOf(el) < 0.02) continue;
+      bottom = Math.max(bottom, Math.min(value, clipBottom(el)));
+    }
+    return bottom;
   };
   const tick = () => {
     if (!state.running) return;
+    const tail = document.querySelector("[data-bot-tail]");
     const articles = document.querySelectorAll("article[data-turn-id]");
-    const prose = articles[articles.length - 1]?.querySelector(".response-prose");
-    const row = document.querySelector("[data-bot-tail] > :not([data-leaving])");
-    if (prose && row && row.getBoundingClientRect().height > 0) {
-      state.frames += 1;
-      const rowRect = row.getBoundingClientRect();
-      const gap = rowRect.top - textBottom(prose);
-      state.gaps.push(Math.round(gap));
-      const shown = Number(getComputedStyle(row.closest("[data-bot-tail]")).opacity) > 0.05;
-      if (!shown) state.hidden += 1;
-      else if (gap < 0) state.overlaps.push(Math.round(gap));
-      ys.push(contentY(rowRect));
-      const d = ys.slice(-4).map((v, i, a) => (i === 0 ? 0 : v - a[i - 1])).slice(1);
-      if (d.length === 3 && Math.abs(d[1]) > 8 && Math.abs(d[0]) < 1 && Math.abs(d[2]) < 1) state.steps.push(Math.round(d[1]));
+    const article = articles[articles.length - 1];
+    if (tail && article) {
+      let top = Infinity;
+      for (const selector of MARKERS) {
+        const node = [...tail.querySelectorAll(selector)].find((el) => !el.closest("[data-leaving]"));
+        const record = seen.get(selector) ?? { shown: false, dropped: 0 };
+        const rect = node?.getBoundingClientRect();
+        const visible = rect ? Math.min(rect.bottom, clipBottom(node)) - rect.top : 0;
+        const opacity = node && visible > 0 ? opacityOf(node) : 0;
+        if (opacity >= 0.99) {
+          if (record.dropped > 0) state.blinks.push(selector + ":" + record.dropped);
+          record.shown = true;
+          record.dropped = 0;
+        } else if (record.shown) {
+          record.dropped += 1;
+        }
+        seen.set(selector, record);
+        if (node && visible > 0) top = Math.min(top, rect.top);
+      }
+      if (top < Infinity) {
+        state.frames += 1;
+        const gap = top - paintedBottom(article);
+        state.gaps.push(Math.round(gap));
+        if (gap < -0.5) state.overlaps.push(Math.round(gap));
+        const y = contentY(tail.getBoundingClientRect());
+        if (articles.length > count && lastY !== null) state.landed.push(Math.round(y - lastY));
+        ys.push(y);
+        const d = ys.slice(-4).map((v, i, a) => (i === 0 ? 0 : v - a[i - 1])).slice(1);
+        if (d.length === 3 && Math.abs(d[1]) > 8 && Math.abs(d[0]) < 1 && Math.abs(d[2]) < 1) state.steps.push(Math.round(d[1]));
+      }
     }
+    count = articles.length;
+    lastY = tail ? contentY(tail.getBoundingClientRect()) : null;
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -53,6 +98,15 @@ const REPLY_AT_REST = `(() => {
   const articles = document.querySelectorAll("article[data-turn-id]");
   const box = articles[articles.length - 1]?.querySelector(".response-prose")?.parentElement;
   return box ? box.style.height + "|" + box.style.overflowY : "missing";
+})()`;
+
+const TAIL_RHYTHM = `(() => {
+  const top = (selector) => document.querySelector(selector)?.getBoundingClientRect().top ?? null;
+  const handoff = [...document.querySelectorAll("[data-crew-handoff] > button")].at(-1);
+  const lead = top("[data-bot-tail] [data-bot-lead]");
+  const workers = top("[data-bot-tail] [data-crew-workers]");
+  if (!handoff || lead === null || workers === null) return null;
+  return [Math.round(lead - handoff.getBoundingClientRect().top), Math.round(workers - lead)];
 })()`;
 
 const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: string) => {
@@ -70,8 +124,9 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
   const gaps = list(result.gaps);
   const overlaps = list(result.overlaps);
   const steps = list(result.steps);
+  const blinks = Array.isArray(result.blinks) ? result.blinks.map(String) : [];
   ctx.note(
-    `TAIL ${label} ${JSON.stringify({ frames: result.frames, hidden: result.hidden, overlaps: overlaps.length, steps, minGap: Math.min(...gaps), maxGap: Math.max(...gaps) })}`,
+    `TAIL ${label} ${JSON.stringify({ frames: result.frames, landed: result.landed, blinks, overlaps: overlaps.length, steps, minGap: Math.min(...gaps), maxGap: Math.max(...gaps) })}`,
   );
   await ctx.shot(label);
   check(
@@ -79,11 +134,20 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
     Number(result.frames) > 120,
     result.frames,
   );
+  if (label === "showing-tail") {
+    const landed = list(result.landed);
+    check(
+      `${label}: the tail holds still on the frame the new turn lands`,
+      landed.length > 0 && landed.every((dy) => Math.abs(dy) <= 1),
+      landed,
+    );
+  }
   check(
-    `${label}: the tail never overlaps the reply's last line`,
+    `${label}: the tail never overlaps the turn above it`,
     overlaps.length === 0,
     overlaps.slice(0, 10),
   );
+  check(`${label}: no tail row blinks out and back`, blinks.length === 0, blinks);
   check(`${label}: the tail never steps down in one frame`, steps.length === 0, steps);
 };
 
@@ -112,8 +176,57 @@ const tailFollowsStream: Scenario = {
     await delegateFromCaptain(ctx, lead, "Watch the cache", "Watch it [slow:60]");
     await page.waitForSelector("[data-bot-tail] [data-crew-workers]", 15_000);
     await Bun.sleep(800);
+    const rhythm = list(await page.eval(TAIL_RHYTHM));
+    check(
+      "The handoff line, the Lead line and the workers line share one row rhythm",
+      rhythm.length === 2 && rhythm[0] === rhythm[1],
+      rhythm,
+    );
     await streamUnderTail(ctx, lead.primaryThreadId, "showing-tail");
   },
+};
+
+const SAMPLE_INLINE = `(() => {
+  const state = { frames: 0, leaving: 0, tracks: {}, running: true };
+  const targets = {
+    timer: () => document.querySelector("[data-bot-tail] [data-crew-workers] > span:last-child > :last-child"),
+    lead: () => document.querySelector("[data-bot-tail] [data-bot-lead] [role=group]")?.lastElementChild,
+  };
+  const tick = () => {
+    if (!state.running) return;
+    state.frames += 1;
+    if (document.querySelector("[data-bot-tail] :is([data-crew-workers], [role=group]) [data-leaving]")) state.leaving += 1;
+    for (const [name, find] of Object.entries(targets)) {
+      const node = find();
+      const track = (state.tracks[name] ??= { last: null, moves: [] });
+      const x = node ? Math.round(node.getBoundingClientRect().right * 10) / 10 : null;
+      if (x !== null && track.last !== null && x !== track.last) track.moves.push(x - track.last);
+      track.last = x;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  window.__inlineSample = { stop: () => { state.running = false; return state; } };
+})()`;
+
+const INLINE_SWAP_FITS = `[...document.querySelectorAll("[data-bot-tail] .inline-grid")].every((box) => {
+  const shown = box.querySelector(":scope > :not([data-leaving])");
+  return shown !== null && Math.abs(box.getBoundingClientRect().width - shown.getBoundingClientRect().width) <= 1;
+})`;
+
+/** Every tracked edge that moved got there over several frames, never most of the way in one. */
+const checkInlineMotion = async (ctx: ScenarioContext, label: string) => {
+  const result = asRecord(await ctx.page.eval("window.__inlineSample.stop()"), "inline");
+  const tracks = asRecord(result.tracks, "tracks");
+  const jumps = Object.entries(tracks).flatMap(([name, value]) => {
+    const moves = list(asRecord(value, name).moves);
+    const path = moves.reduce((sum, dx) => sum + Math.abs(dx), 0);
+    const largest = Math.max(0, ...moves.map(Math.abs));
+    return path > 8 && largest > path * 0.6 ? [`${name}: ${largest}/${path}`] : [];
+  });
+  ctx.note(`INLINE ${label} ${JSON.stringify(result)}`);
+  ctx.check(`${label}: tail text slides over instead of jumping`, jumps.length === 0, jumps);
+  return result;
 };
 
 const workerLink = (threadId: string) => `[data-bot-tail] [data-waiting-worker=${js(threadId)}] a`;
@@ -136,6 +249,7 @@ const focusSurvivesSummary: Scenario = {
     const focusedLink = `document.activeElement === document.querySelector(${js(workerLink(watcher.childThreadId))})`;
     check("The worker link takes focus", (await page.eval(focusedLink)) === true);
 
+    await page.eval(SAMPLE_INLINE);
     await ctx.h.apiOk("PATCH", `/api/threads/${asker.childThreadId}`, {
       runtimeMode: "approval-required",
     });
@@ -150,6 +264,24 @@ const focusSurvivesSummary: Scenario = {
       "Focus stays on the same worker's link after the summary changes",
       (await page.eval(focusedLink)) === true,
       await page.eval("document.activeElement?.outerHTML.slice(0, 160) ?? null"),
+    );
+    await checkInlineMotion(ctx, "needs-you in");
+    check(
+      "Each swapped label's box fits its words at rest",
+      (await page.eval(INLINE_SWAP_FITS)) === true,
+    );
+
+    await page.eval(SAMPLE_INLINE);
+    await page.eval(
+      `[...document.querySelectorAll("[data-bot-tail] [data-crew-ask] button")].find((b) => b.textContent.trim() === "Allow once").click()`,
+    );
+    await page.waitForGone("[data-bot-tail] [data-crew-ask]", 20_000);
+    await Bun.sleep(800);
+    const out = await checkInlineMotion(ctx, "needs-you out");
+    check(
+      "A leaving tail word stays on screen for several frames",
+      Number(out.leaving) > 3,
+      out.leaving,
     );
   },
 };

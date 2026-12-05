@@ -6,7 +6,6 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
 import { fadeSwap, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
-import { FACE_RING } from "./CrewRailRow.tsx";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
 
@@ -149,13 +148,7 @@ export function CrewTape({
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon
-                    avatar={actor.avatar}
-                    seed={actor.seed}
-                    size="sm"
-                    still
-                    className={FACE_RING}
-                  />
+                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still ringed />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
                     <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>

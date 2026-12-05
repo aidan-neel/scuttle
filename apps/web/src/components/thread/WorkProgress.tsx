@@ -2,7 +2,7 @@ import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatElapsedSeconds } from "@/lib/format.ts";
-import { easeOut } from "@/lib/motion.ts";
+import { digitTick, heightReveal } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
@@ -108,8 +108,6 @@ function useLiveNow(active: boolean, startedAt: string): number {
   return now;
 }
 
-const DIGIT_TICK_TRANSITION = { duration: 0.22, ease: easeOut } as const;
-
 function TickingSummary({
   bare,
   timed,
@@ -123,14 +121,20 @@ function TickingSummary({
 }) {
   const reducedMotion = useReducedMotion() === true;
   const summaryText = formatPhaseText(bare, timed, ms);
-  const shimmerClass = live ? "work-shimmer" : "work-shimmer-settled";
   const animateDigits = live && !reducedMotion && !isSoftwareRenderer();
   const tokens = animateDigits && ms >= 1000 ? formatElapsedTokens(ms) : null;
 
   return (
     <>
       <span className="sr-only">{summaryText}</span>
-      <span aria-hidden className={cn("inline-flex items-baseline leading-[1.25]", shimmerClass)}>
+      <span
+        aria-hidden
+        data-work-live={live ? "" : undefined}
+        className={cn(
+          "inline-flex items-baseline leading-[1.25] transition-colors duration-300",
+          live && "text-fg",
+        )}
+      >
         {tokens === null ? (
           <span>{summaryText}</span>
         ) : (
@@ -149,7 +153,7 @@ function TickingSummary({
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
-                      transition={DIGIT_TICK_TRANSITION}
+                      transition={digitTick}
                       className="col-start-1 row-start-1"
                     >
                       {token.char}
@@ -169,14 +173,7 @@ function TickingSummary({
 
 function Reveal({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
   return (
-    <motion.div
-      id={id}
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: "auto" }}
-      exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: 0.2, ease: easeOut }}
-      className="overflow-hidden"
-    >
+    <motion.div id={id} {...heightReveal} className="overflow-hidden">
       {children}
     </motion.div>
   );
@@ -212,7 +209,7 @@ function TraceStep({
           className={cn(
             "min-w-0 truncate transition-colors",
             live
-              ? "work-shimmer"
+              ? "text-fg"
               : failed
                 ? "text-danger/90"
                 : "text-fg-muted group-enabled/step:group-hover/step:text-fg-secondary",

@@ -5,6 +5,13 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import {
+  type AnimationPlaybackControls,
+  animate,
+  motion,
+  motionValue,
+  useReducedMotion,
+} from "motion/react";
+import {
   type ReactNode,
   type RefObject,
   useEffect,
@@ -14,6 +21,7 @@ import {
 } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
+import { spring } from "@/lib/motion.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -156,6 +164,81 @@ export const trackTurnKeys = (
   return { threadId, turns, keys, entering };
 };
 
+/** The list's `gap-8`, which a landing turn eases in instead of taking in one frame. */
+const TURN_GAP_PX = 32;
+
+/**
+ * A turn that lands opens from zero height and follows its content as it fills in, so whatever
+ * renders after the list rides down with it instead of jumping past it. It clips only while it
+ * opens: the gutter avatar and focus rings overflow it at rest.
+ */
+function TurnReveal({
+  entering,
+  joining,
+  children,
+}: {
+  readonly entering: boolean;
+  readonly joining: boolean;
+  readonly children: ReactNode;
+}) {
+  const outer = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion() === true;
+  const [opens] = useState(entering && !reduced);
+  const [lead] = useState(joining ? -TURN_GAP_PX : 0);
+
+  useLayoutEffect(() => {
+    const box = outer.current;
+    const content = inner.current;
+    if (!opens || box === null || content === null) return;
+    const height = motionValue(0);
+    const margin = motionValue(lead);
+    const unsubscribe = [
+      height.on("change", (value) => {
+        box.style.height = `${value}px`;
+      }),
+      margin.on("change", (value) => {
+        box.style.marginTop = `${value}px`;
+      }),
+    ];
+    const release = () => {
+      box.style.height = "";
+      box.style.marginTop = "";
+      box.style.overflowY = "";
+    };
+    let easing: AnimationPlaybackControls | null = null;
+    const resized = new ResizeObserver(() => {
+      const run = animate(height, content.offsetHeight, {
+        ...spring.snappy,
+        onComplete: () => {
+          if (easing !== run) return;
+          resized.disconnect();
+          release();
+        },
+      });
+      easing = run;
+    });
+    box.style.overflowY = "clip";
+    box.style.height = "0px";
+    box.style.marginTop = `${margin.get()}px`;
+    const settling = animate(margin, 0, spring.snappy);
+    resized.observe(content);
+    return () => {
+      resized.disconnect();
+      easing?.stop();
+      settling.stop();
+      for (const stop of unsubscribe) stop();
+      release();
+    };
+  }, [opens, lead]);
+
+  return (
+    <div ref={outer}>
+      <div ref={inner}>{children}</div>
+    </div>
+  );
+}
+
 const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<KeyedTurn>) =>
   track.threadId === threadId &&
   track.turns.length === turns.length &&
@@ -211,6 +294,7 @@ export function ThreadTurnList({
   onRespondApproval,
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion() === true;
   const [track, setTrack] = useState(() => trackTurnKeys(null, threadId, turns));
   const keyed = sameTurns(track, threadId, turns) ? track : trackTurnKeys(track, threadId, turns);
   if (keyed !== track) setTrack(keyed);
@@ -282,38 +366,52 @@ export function ThreadTurnList({
           </button>
         </div>
       )}
-      {groupTurns(turns, turnWindow.start).map((group) => {
+      {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         const overflowReserve = anchored && anchorReserve === "overflow";
+        const follows = groupIndex > 0 || earlierCount > 0;
         return (
-          <div
+          <motion.div
             key={keyOf(group.id)}
-            className={cn("flex flex-col gap-8", overflowReserve && "relative")}
-            style={
-              anchored && !overflowReserve ? { minHeight: anchoredTurnMinHeightPx } : undefined
+            data-turn-group=""
+            initial={
+              follows && !reduced && keyed.entering.has(group.id)
+                ? { marginTop: -TURN_GAP_PX }
+                : false
             }
+            animate={{ marginTop: 0 }}
+            transition={spring.snappy}
+            className={cn("flex flex-col gap-8", overflowReserve && "relative")}
+            style={{
+              minHeight: anchored && !overflowReserve ? anchoredTurnMinHeightPx : undefined,
+            }}
           >
-            {group.turns.map(({ turn, index }) => (
-              <ThreadTurnView
+            {group.turns.map(({ turn, index }, turnIndex) => (
+              <TurnReveal
                 key={keyOf(turn.id)}
-                turn={turn}
-                timestamp={
-                  // The brief card above already shows when the first prompt was sent.
-                  turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                }
-                anchored={anchored}
                 entering={keyed.entering.has(turn.id)}
-                eager={inFirstPaint(turnWindow, index)}
-                checkpoint={checkpointByTurn.get(turn.id)}
-                visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-                hidePrompt={turn.id === hidePromptTurnId}
-                agentPromptAuthor={agentPromptAuthor}
-                afterContent={renderAfterTurn?.(turn.id)}
-                assistantAvatar={renderAssistantAvatar?.(turn.id)}
-                returnFocusId={returnFocusId}
-                onRespondApproval={onRespondApproval}
-              />
+                joining={turnIndex > 0}
+              >
+                <ThreadTurnView
+                  turn={turn}
+                  timestamp={
+                    // The brief card above already shows when the first prompt was sent.
+                    turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                  }
+                  anchored={anchored}
+                  entering={keyed.entering.has(turn.id)}
+                  eager={inFirstPaint(turnWindow, index)}
+                  checkpoint={checkpointByTurn.get(turn.id)}
+                  visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                  onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                  hidePrompt={turn.id === hidePromptTurnId}
+                  agentPromptAuthor={agentPromptAuthor}
+                  afterContent={renderAfterTurn?.(turn.id)}
+                  assistantAvatar={renderAssistantAvatar?.(turn.id)}
+                  returnFocusId={returnFocusId}
+                  onRespondApproval={onRespondApproval}
+                />
+              </TurnReveal>
             ))}
             {overflowReserve && (
               // An absolute box still extends the scroll range. pb-10 matches the scroller's own
@@ -325,7 +423,7 @@ export function ThreadTurnList({
                 style={{ minHeight: anchoredTurnMinHeightPx }}
               />
             )}
-          </div>
+          </motion.div>
         );
       })}
       {unlinked.length > 0 && (

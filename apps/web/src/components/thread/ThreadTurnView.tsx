@@ -8,27 +8,22 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
-import {
-  AnimatePresence,
-  type AnimationPlaybackControls,
-  animate,
-  motion,
-  motionValue,
-  useReducedMotion,
-} from "motion/react";
-import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { memo, type ReactNode, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { heightReveal, spring } from "@/lib/motion.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
 import { ImageAttachmentList, isImageAttachment } from "./ImageAttachments.tsx";
 import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
-import { MarkdownView } from "./MarkdownView.tsx";
+import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "./botGutter.ts";
 
@@ -72,88 +67,50 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
   );
 }
 
-/**
- * A reply that arrives live eases its height toward its content, so whatever sits below it
- * rides down in step with each new line instead of jumping or overlapping it. It holds an
- * explicit height while text still types in, and has no inline height or clip at rest.
- */
+/** A reply that arrives live grows toward its content, so whatever sits below rides down with it. */
 function GrowingReply({
   entering,
-  streaming,
+  live,
   children,
 }: {
   readonly entering: boolean;
-  readonly streaming: boolean;
+  readonly live: boolean;
   readonly children: ReactNode;
 }) {
-  const outer = useRef<HTMLDivElement | null>(null);
-  const inner = useRef<HTMLDivElement | null>(null);
-  const reduced = useReducedMotion() === true;
-  const [follows] = useState(entering || streaming);
-  const [startsEmpty] = useState(entering);
-
-  useLayoutEffect(() => {
-    const box = outer.current;
-    const content = inner.current;
-    if (box === null || content === null || !follows || reduced) return;
-    const height = motionValue(startsEmpty ? 0 : content.offsetHeight);
-    const paint = (value: number) => {
-      box.style.height = `${value}px`;
-    };
-    const release = () => {
-      box.style.height = "";
-      box.style.overflowY = "";
-    };
-    let target = height.get();
-    let easing: AnimationPlaybackControls | null = null;
-    const settle = () => {
-      if (easing === null && content.querySelector("[data-streaming]") === null) release();
-    };
-    const resized = new ResizeObserver(() => {
-      if (content.offsetHeight === target) return;
-      target = content.offsetHeight;
-      box.style.overflowY = "clip";
-      paint(height.get());
-      const run = animate(height, target, {
-        ...spring.snappy,
-        onComplete: () => {
-          if (easing !== run) return;
-          easing = null;
-          settle();
-        },
-      });
-      easing = run;
-    });
-    const typed = new MutationObserver(settle);
-    const unsubscribe = height.on("change", paint);
-    box.style.overflowY = "clip";
-    paint(height.get());
-    resized.observe(content);
-    typed.observe(content, {
-      attributes: true,
-      attributeFilter: ["data-streaming"],
-      subtree: true,
-    });
-    return () => {
-      resized.disconnect();
-      typed.disconnect();
-      easing?.stop();
-      unsubscribe();
-      release();
-    };
-  }, [follows, reduced, startsEmpty]);
+  const box = useRef<HTMLDivElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  useMeasuredHeight(box, { content, holding: live, fromZero: entering });
 
   return (
     <motion.div
-      ref={outer}
+      ref={box}
       initial={entering ? { opacity: 0 } : false}
       animate={{ opacity: 1 }}
       transition={spring.snappy}
     >
-      <div ref={inner} className="response-prose">
+      <div ref={content} className="response-prose">
         {children}
       </div>
     </motion.div>
+  );
+}
+
+/** Spacing lives inside the box, so a live insertion grows from zero instead of adding a gap at once. */
+function LiveReveal({
+  shown,
+  children,
+}: {
+  readonly shown: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {shown && (
+        <motion.div {...heightReveal} className="overflow-y-clip">
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -199,6 +156,9 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
   const [repliedAtMount] = useState(hasReply);
+  const [liveAtMount] = useState(!hasReply || streaming);
+  const reply = useSmoothedStream(turn.assistantMessage, streaming);
+  const replyLive = streaming || reply.typing;
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
@@ -301,10 +261,19 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {questions.map(renderApproval)}
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
-            {hasReply && (
-              <GrowingReply entering={!repliedAtMount} streaming={streaming}>
-                <MarkdownView content={turn.assistantMessage} streaming={streaming} />
+            {hasReply && liveAtMount && (
+              <GrowingReply entering={!repliedAtMount} live={replyLive}>
+                <PacedMarkdownView
+                  content={turn.assistantMessage}
+                  text={reply.text}
+                  live={replyLive}
+                />
               </GrowingReply>
+            )}
+            {hasReply && !liveAtMount && (
+              <div className="response-prose">
+                <MarkdownView content={turn.assistantMessage} />
+              </div>
             )}
             {sentImages.length > 0 && (
               <div data-sent-images="">
@@ -318,20 +287,24 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           ))}
 
           {permissions.map(renderApproval)}
-
-          {!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0 && (
-            <div className="flex pt-1">
-              <CheckpointPill checkpoint={checkpoint} />
-            </div>
-          )}
-
-          {turn.status === "failed" && turn.error && (
-            <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
-              {turn.error}
-            </div>
-          )}
         </div>
       </div>
+      <LiveReveal shown={!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0}>
+        {checkpoint !== undefined && (
+          <div className="flex pt-5">
+            <CheckpointPill checkpoint={checkpoint} />
+          </div>
+        )}
+      </LiveReveal>
+      <LiveReveal
+        shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
+      >
+        <div className="pt-4">
+          <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
+            {turn.error}
+          </div>
+        </div>
+      </LiveReveal>
       <AnimatePresence initial={false}>
         {afterContent !== null && (
           <motion.div key="after" {...heightReveal} className="overflow-y-clip">

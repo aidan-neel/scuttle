@@ -81,7 +81,7 @@ const article = (id: string) => {
   return element;
 };
 
-const groupOf = (id: string) => article(id).parentElement;
+const groupOf = (id: string) => article(id).closest<HTMLElement>("[data-turn-group]");
 
 describe("anchored turn reserve", () => {
   test("the default reserve keeps the minimum height on the anchored turn", async () => {

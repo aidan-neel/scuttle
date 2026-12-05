@@ -34,3 +34,25 @@ export const heightReveal = {
   exit: { height: 0, opacity: 0 },
   transition: spring.snappy,
 } as const;
+
+/** A quick fade for one layer handing over to another in the same place. */
+export const crossfade = { duration: 0.15, ease: easeOut } as const;
+
+/** A digit rolling to its next value. */
+export const digitTick = { duration: 0.22, ease: easeOut } as const;
+
+/** How long reduced motion still clips a box that changed height, so a leaving layer fades inside it. */
+export const reducedMotionClipMs = 160;
+
+/** Steps that slide in from the side they come from. `custom` is +1 forward, -1 back. */
+export const stepSlide = {
+  variants: {
+    enter: (direction: number) => ({ opacity: 0, x: 12 * direction }),
+    shown: { opacity: 1, x: 0 },
+    leave: (direction: number) => ({ opacity: 0, x: -12 * direction }),
+  },
+  initial: "enter",
+  animate: "shown",
+  exit: "leave",
+  transition: crossfade,
+} as const;

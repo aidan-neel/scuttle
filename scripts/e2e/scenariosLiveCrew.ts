@@ -1,4 +1,4 @@
-import { createAgent, waitForRunning } from "./fixtures.ts";
+import { createAgent, createThread, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { asArray, asRecord } from "./json.ts";
 import {
   COMPOSER_CLEAR,
@@ -6,11 +6,19 @@ import {
   COVERED_TABBABLE,
   PLACE_COVERED_PROBE,
   RAIL,
+  RAIL_CLEARANCE,
   RAIL_LAYOUT,
   SAMPLE_RAIL_OPENING,
   SWITCH_FILTERS,
 } from "./liveCrewRail.ts";
-import { js, type Scenario, type ScenarioContext, succeeds, TAB } from "./scenarioKit.ts";
+import {
+  js,
+  mcpDirective,
+  type Scenario,
+  type ScenarioContext,
+  succeeds,
+  TAB,
+} from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -18,6 +26,21 @@ const TAIL = "[data-bot-tail]";
 const WORKERS_LINE = `${TAIL} [data-crew-workers]`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
+const COMPOSER = "[data-composer-input]";
+const QUESTION = '[aria-label="Question from the agent"]';
+const STOP = 'form button[aria-label="Stop running turn"]';
+const QUESTION_PROMPT = `Pick a fixture ${mcpDirective("scuttle_ask_user", {
+  questions: [
+    {
+      header: "Fixture",
+      question: "Which fixture should the bench keep?",
+      options: [
+        { label: "The 40 MB one", description: "Matches production." },
+        { label: "A trimmed one", description: "Runs faster." },
+      ],
+    },
+  ],
+})}`;
 
 interface Lead {
   readonly agentId: string;
@@ -48,6 +71,59 @@ const tailText = async (ctx: ScenarioContext) =>
 
 const railPeekButton = (seed: CrewSeed) =>
   `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.key)}))?.querySelector("button[aria-pressed]")`;
+
+const focusInComposer = (ctx: ScenarioContext) =>
+  ctx.page.eval(`document.activeElement?.closest(${js(COMPOSER)}) != null`);
+
+/** Escape goes to an open question first, then the composer's Stop, and only then to the rail. */
+const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
+  const { h, page, check } = ctx;
+  await page.resize(1440, 900);
+  await page.goto(ctx.url(`/bots/${lead.agentId}`));
+  await page.waitForSelector(WORKERS_LINE, 20_000);
+  await page.click(SHOW_RAIL);
+  await page.waitForSelector(RAIL, 5_000);
+  await page.focus(COMPOSER);
+  await page.press("Escape");
+  const stopped = await succeeds(waitForIdle(h, lead.primaryThreadId));
+  check(
+    "Escape in the composer stops the running turn before it closes the rail",
+    stopped && (await page.exists(RAIL)),
+  );
+  await page.waitForGone(STOP, 30_000);
+  await page.focus(COMPOSER);
+  await page.press("Escape");
+  const closed = await succeeds(page.waitForGone(RAIL, 5_000));
+  check(
+    "Escape in an empty composer with nothing running closes the rail and keeps the caret",
+    closed && (await focusInComposer(ctx)) === true,
+  );
+
+  const asker = await createThread(h, ctx.fx, QUESTION_PROMPT);
+  await page.goto(ctx.url(`/threads/${asker}`));
+  await page.waitForSelector(QUESTION, 15_000);
+  await page.waitForSelector(SHOW_RAIL, 10_000);
+  await page.click(SHOW_RAIL);
+  await page.waitForSelector(RAIL, 5_000);
+  await Bun.sleep(300);
+  await page.click(`${QUESTION} p`);
+  await page.press("Escape");
+  const skipped = await succeeds(page.waitForGone(QUESTION, 10_000));
+  check(
+    "With a question open, Escape skips the question and leaves the rail open",
+    skipped && (await page.exists(RAIL)),
+  );
+  check(
+    "Skipping the question does not send focus to the rail toggle",
+    (await page.eval(
+      "document.activeElement?.getAttribute('aria-label')?.endsWith('live crew rail') ?? false",
+    )) === false,
+  );
+  await succeeds(waitForIdle(h, asker));
+  await page.focus(COMPOSER);
+  await page.press("Escape");
+  check("The next Escape closes the rail", await succeeds(page.waitForGone(RAIL, 5_000)));
+};
 
 const liveCrewTail: Scenario = {
   id: 67,
@@ -131,6 +207,12 @@ const liveCrewTail: Scenario = {
       !overlay.docked && Number(overlay.gutterAvatars) > 0,
       overlay,
     );
+    check(
+      "Opening the floating rail glides the transcript aside instead of jumping",
+      Number(overlay.columnTravel) > 50 &&
+        Number(overlay.columnMaxStep) < Number(overlay.columnTravel) / 3,
+      overlay,
+    );
     const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
     check("The rail lists the worker running a shell call", peek);
     if (peek) await page.eval(`${railPeekButton(shell)}.click()`);
@@ -150,7 +232,7 @@ const liveCrewTail: Scenario = {
       await Bun.sleep(500);
       const clear = asRecord(await page.eval(COMPOSER_CLEAR), "composer clearance");
       check(
-        `At ${width}x${height} the open rail ends above the composer`,
+        `At ${width}x${height} the open rail stays off the composer`,
         clear.clear === true,
         clear,
       );
@@ -158,6 +240,17 @@ const liveCrewTail: Scenario = {
         `At ${width}x${height} Send/Stop stays visible and clickable with the rail open`,
         clear.clickable === true,
         clear,
+      );
+      const room = asRecord(await page.eval(RAIL_CLEARANCE), "rail clearance");
+      check(
+        `At ${width}x${height} the open rail hides no part of the conversation`,
+        asArray(room.cut, "cut").length === 0 && Number(room.columnRight) <= Number(room.railLeft),
+        room,
+      );
+      check(
+        `At ${width}x${height} the bot's gutter avatar stays on screen beside the rail`,
+        room.avatarsOnScreen === true,
+        room,
       );
       const covered = asArray(await page.eval(COVERED_TABBABLE), "covered controls");
       check(
@@ -167,6 +260,35 @@ const liveCrewTail: Scenario = {
       );
       if (height !== 940) await ctx.shot(`rail-open-${width}x${height}`);
     }
+    for (const [toggle, motion] of [
+      [HIDE_RAIL, "closing"],
+      [SHOW_RAIL, "opening"],
+    ] as const) {
+      await page.eval(SAMPLE_RAIL_OPENING);
+      await page.click(toggle);
+      await Bun.sleep(800);
+      const glide = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
+      check(
+        `At 1280x800 ${motion} the rail rewraps the column once and glides it without a jump`,
+        Number(glide.columnTravel) > 20 &&
+          Number(glide.columnMaxStep) < Number(glide.columnTravel) / 3 &&
+          asArray(glide.columnWidths, "column widths").length === 2 &&
+          Number(glide.gutterRoom) >= 36,
+        glide,
+      );
+    }
+    await page.resize(1100, 800);
+    await Bun.sleep(500);
+    const over = asRecord(await page.eval(COMPOSER_CLEAR), "composer clearance");
+    check(
+      "Too narrow to sit beside the column, the rail floats over it and ends above the composer",
+      Number(over.railBottom) <= Number(over.composerTop) && over.clickable === true,
+      over,
+    );
+    check(
+      "Over the conversation, nothing under the rail stays in the Tab order",
+      asArray(await page.eval(COVERED_TABBABLE), "covered controls").length === 0,
+    );
     await page.resize(1440, 940);
     await page.eval(PLACE_COVERED_PROBE);
     const probeCovered = await succeeds(page.waitFor(`${COVERED_PROBE_INERT} === true`, 3_000));
@@ -254,7 +376,7 @@ const liveCrewTail: Scenario = {
     await Bun.sleep(1_200);
     await ctx.shot("daylight-tail");
 
-    await page.resize(1600, 1000);
+    await page.resize(1600, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(WORKERS_LINE, 20_000);
     await page.eval(SAMPLE_RAIL_OPENING);
@@ -309,6 +431,8 @@ const liveCrewTail: Scenario = {
     await page.waitForGone(RAIL, 5_000);
     await Bun.sleep(800);
     await ctx.shot("narrow-740");
+
+    await escapeOrder(ctx, lead);
 
     await h
       .apiOk("POST", `/api/threads/${lead.primaryThreadId}/workers/stop`, {})

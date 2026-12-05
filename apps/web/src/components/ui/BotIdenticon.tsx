@@ -66,6 +66,10 @@ const gazeStyle = ({ box, eyes }: BotShapeGeometry): CSSProperties => ({
 
 const CANVAS = "absolute size-[100cqw] overflow-visible";
 
+/** Outlines a face along its own shape, so a pale face still reads on a light panel. */
+const FACE_RING =
+  "[filter:drop-shadow(0_0_0.5px_var(--color-edge-strong))_drop-shadow(0_0_0.5px_var(--color-edge-strong))]";
+
 interface BotIdenticonProps {
   readonly avatar: BotAvatar;
   readonly size: BotIdenticonSize;
@@ -73,6 +77,7 @@ interface BotIdenticonProps {
   readonly seed?: string | undefined;
   readonly label?: string | undefined;
   readonly still?: boolean | undefined;
+  readonly ringed?: boolean | undefined;
   readonly className?: string | undefined;
 }
 
@@ -86,6 +91,7 @@ export function BotIdenticon({
   seed = encodeBotAvatar(avatar),
   label,
   still = false,
+  ringed = false,
   className,
 }: BotIdenticonProps) {
   const shown = useCelebratedMood(mood);
@@ -129,7 +135,12 @@ export function BotIdenticon({
       onAnimationEnd={(event) => {
         if (event.animationName === "bi-wiggle") setWiggling(false);
       }}
-      className={cn("bot-identicon relative block shrink-0 select-none", SIZES[size], className)}
+      className={cn(
+        "bot-identicon relative block shrink-0 select-none",
+        SIZES[size],
+        ringed && FACE_RING,
+        className,
+      )}
     >
       <span className="bi-figure absolute" style={figureStyle(shape)}>
         <svg

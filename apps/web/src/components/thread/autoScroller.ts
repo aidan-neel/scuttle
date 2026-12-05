@@ -58,6 +58,8 @@ interface Run {
 interface AutoScroller {
   readonly isActive: () => boolean;
   readonly toBottom: (el: ScrollBox, smooth: boolean) => void;
+  /** Moves a running ease and its box by `px` together, so it keeps its distance from the end. */
+  readonly shift: (px: number) => void;
   readonly cancel: () => void;
 }
 
@@ -120,5 +122,11 @@ export const makeAutoScroller = (
     run = { el, frameId: clock.request(tick), position: el.scrollTop, velocity: 0, lastMs: null };
   };
 
-  return { isActive: () => run !== null, toBottom, cancel };
+  const shift = (px: number) => {
+    if (run === null) return;
+    run.position += px;
+    run.el.scrollTop = run.position;
+  };
+
+  return { isActive: () => run !== null, toBottom, shift, cancel };
 };

@@ -3,13 +3,14 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import { animate, motion, useReducedMotion } from "motion/react";
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { type ReactNode, type Ref, useState } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { easeOut, spring } from "@/lib/motion.ts";
+import { stepSlide } from "@/lib/motion.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
 import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
@@ -30,52 +31,29 @@ export const questionHint = (input: {
   return `${keys === 1 ? "1" : `1–${keys}`} to pick · ${enter}`;
 };
 
-// Reduced motion skips the height spring but still clips, so an exiting layer fades inside the box.
-const STILL_CLIP_MS = 160;
-
-export function useHeightMorph(ref: RefObject<HTMLElement | null>, key: unknown) {
-  const still = useReducedMotion() === true;
-  const painted = useRef<number | null>(null);
-  const morphedKey = useRef(key);
-
-  useEffect(() => {
-    const element = ref.current;
-    if (element === null) return;
-    const observer = new ResizeObserver(([entry]) => {
-      painted.current = entry?.borderBoxSize[0]?.blockSize ?? null;
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-
-  useLayoutEffect(() => {
-    const element = ref.current;
-    const from = painted.current;
-    if (morphedKey.current === key) return;
-    morphedKey.current = key;
-    if (element === null || from === null) return;
-    const to = element.getBoundingClientRect().height;
-    if (Math.abs(to - from) < 1) return;
-    const settle = () => {
-      element.style.height = "";
-      element.style.overflow = "";
-    };
-    element.style.overflow = "clip";
-    if (still) {
-      const unclip = setTimeout(settle, STILL_CLIP_MS);
-      return () => {
-        clearTimeout(unclip);
-        settle();
-      };
-    }
-    element.style.height = `${from}px`;
-    const morph = animate(element, { height: [from, to] }, spring.layout);
-    void morph.then(settle);
-    return () => {
-      morph.stop();
-      settle();
-    };
-  }, [key, ref, still]);
+/** The leaving step stays in place while it fades, out of the tab order and the keys. */
+function StepLayer({
+  ref,
+  direction,
+  children,
+}: {
+  readonly ref?: Ref<HTMLDivElement>;
+  readonly direction: number;
+  readonly children: ReactNode;
+}) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      ref={ref}
+      data-question-step=""
+      {...stepSlide}
+      custom={direction}
+      inert={!present}
+      className="flex min-h-0 flex-col"
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 function StepProgress({
@@ -131,10 +109,15 @@ export function QuestionWizard({
   onRespond,
   onStop,
 }: QuestionWizardProps) {
-  const still = useReducedMotion() === true;
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
   const { questions, question, draft, step, isLast, busy } = wizard;
-  useHeightMorph(wizard.rootRef, question?.id);
+  const [shownStep, setShownStep] = useState(step);
+  const [direction, setDirection] = useState(1);
+  if (shownStep !== step) {
+    setShownStep(step);
+    setDirection(step > shownStep ? 1 : -1);
+  }
+  useMeasuredHeight(wizard.rootRef, { morphKey: question?.id });
   if (question === undefined) return null;
 
   const total = questions.length;
@@ -159,14 +142,24 @@ export function QuestionWizard({
       data-question-panel=""
       onFocus={wizard.claimKeys}
       onPointerDown={wizard.claimKeys}
-      className="flex min-h-0 flex-col outline-none"
+      className="@container/question flex min-h-0 flex-col outline-none"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3.5">
         {total > 1 && (
           <StepProgress questions={questions} flow={wizard.flow} onStep={wizard.moveTo} />
         )}
         <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
-          {total > 1 ? `Question ${step + 1} of ${total}` : "Question"}
+          {total > 1 ? (
+            <>
+              <span className="@max-md/question:hidden">{`Question ${step + 1} of ${total}`}</span>
+              <span className="hidden @max-md/question:inline">
+                <span className="sr-only">Question </span>
+                {`${step + 1} of ${total}`}
+              </span>
+            </>
+          ) : (
+            "Question"
+          )}
         </span>
         {topic !== null && (
           <span className="min-w-0 truncate rounded-chip bg-(--wash) px-1.5 text-label leading-5 text-fg-muted">
@@ -190,43 +183,41 @@ export function QuestionWizard({
           ))}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={wizard.skip}>
           Skip
-          <kbd className="font-mono text-[0.6875rem] text-fg-faint">Esc</kbd>
+          <kbd className="font-mono text-[0.6875rem] text-fg-faint @max-md/question:hidden">
+            Esc
+          </kbd>
         </Button>
       </header>
 
-      <div className="scrollbar-none flex min-h-20 flex-col overflow-y-auto">
-        <motion.div
-          key={question.id}
-          initial={still ? false : { opacity: 0, x: 6 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.14, ease: easeOut }}
-          className="flex min-h-0 flex-col"
-        >
-          <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
-            {question.question}
-            {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
-          </p>
-          {question.options.length > 0 && (
-            <div
-              role={multi ? "group" : "radiogroup"}
-              aria-label={question.question}
-              className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
-            >
-              {question.options.map((option, index) => (
-                <QuestionOptionRow
-                  key={option.id}
-                  option={option}
-                  index={index}
-                  multi={multi}
-                  selected={draft.selected.includes(option.id)}
-                  flashing={wizard.flash === option.id}
-                  disabled={busy}
-                  onPick={() => wizard.pick(index)}
-                />
-              ))}
-            </div>
-          )}
-        </motion.div>
+      <div className="scrollbar-none relative flex min-h-20 flex-col overflow-y-auto">
+        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+          <StepLayer key={question.id} direction={direction}>
+            <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
+              {question.question}
+              {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
+            </p>
+            {question.options.length > 0 && (
+              <div
+                role={multi ? "group" : "radiogroup"}
+                aria-label={question.question}
+                className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
+              >
+                {question.options.map((option, index) => (
+                  <QuestionOptionRow
+                    key={option.id}
+                    option={option}
+                    index={index}
+                    multi={multi}
+                    selected={draft.selected.includes(option.id)}
+                    flashing={wizard.flash === option.id}
+                    disabled={busy}
+                    onPick={() => wizard.pick(index)}
+                  />
+                ))}
+              </div>
+            )}
+          </StepLayer>
+        </AnimatePresence>
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow

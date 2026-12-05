@@ -89,3 +89,52 @@ describe("useStickToBottom when the reader clicks Scroll to end", () => {
     expect(view.box.gap).toBe(0);
   });
 });
+
+describe("useStickToBottom while the composer morphs under a pinned view", () => {
+  const COMPOSER_STEP_PX = 80;
+
+  test("keeps the end in place in the frame the composer grows, before any animation frame", async () => {
+    const view = await openConversation(2_000);
+
+    view.box.viewport -= COMPOSER_STEP_PX;
+    view.box.layout();
+    await view.resize();
+
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("lands exactly on the end in the frame the composer shrinks, after layout clamped the offset", async () => {
+    const view = await openConversation(2_000);
+
+    view.box.viewport += COMPOSER_STEP_PX;
+    view.box.layout();
+    await view.resize();
+
+    expect(view.box.gap).toBe(0);
+    expect(view.box.scrollTop).toBe(view.box.contentHeight - view.box.viewport);
+  });
+});
+
+describe("useStickToBottom while content animates its own growth", () => {
+  test("carries a few pixels of growth a frame at once instead of trailing them", async () => {
+    const view = await openConversation(2_000);
+
+    for (let frame = 0; frame < 5; frame += 1) {
+      view.box.contentHeight += 12;
+      await view.resize();
+      expect(view.box.gap).toBe(0);
+      await view.frame();
+    }
+  });
+
+  test("still eases a jump bigger than a frame's step", async () => {
+    const view = await openConversation(2_000);
+
+    view.box.contentHeight += 300;
+    await view.resize();
+    expect(view.box.gap).toBeGreaterThan(0);
+
+    await view.settle();
+    expect(view.box.gap).toBe(0);
+  });
+});

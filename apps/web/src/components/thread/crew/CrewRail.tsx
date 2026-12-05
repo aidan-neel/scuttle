@@ -2,8 +2,8 @@ import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { heightReveal } from "@/lib/motion.ts";
@@ -21,7 +21,9 @@ import { RailRow } from "./CrewRailRow.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
-import { useCloseCrewRail } from "./railFocus.ts";
+import { handFocusOn, useCloseCrewRail } from "./railFocus.ts";
+
+const RAIL = "[data-crew-rail]";
 
 function WorkerNode({
   member,
@@ -37,9 +39,20 @@ function WorkerNode({
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
   const still = useReducedMotion() === true;
+  const present = useIsPresent();
+  const row = useRef<HTMLLIElement>(null);
+
+  useLayoutEffect(() => {
+    const li = row.current;
+    if (li === null) return;
+    const rail = li.closest(RAIL);
+    if (!present && rail !== null && li.contains(document.activeElement)) handFocusOn(li, rail);
+    li.inert = !present;
+  }, [present]);
 
   return (
     <motion.li
+      ref={row}
       layout="position"
       {...heightReveal}
       transition={still ? { duration: 0 } : heightReveal.transition}

@@ -9,10 +9,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { easeOut } from "@/lib/motion.ts";
-import { QuestionWizard, useHeightMorph } from "./QuestionWizard.tsx";
-
-const fade = { duration: 0.14, ease: easeOut } as const;
+import { crossfade } from "@/lib/motion.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { QuestionWizard } from "./QuestionWizard.tsx";
 
 export function useComposerTakeover(
   form: RefObject<HTMLElement | null>,
@@ -27,7 +26,7 @@ export function useComposerTakeover(
     setShown(takenOver);
     setBodyLeaving(takenOver);
   }
-  useHeightMorph(form, isValidElement(takeover) ? takeover.key : null);
+  useMeasuredHeight(form, { morphKey: isValidElement(takeover) ? takeover.key : null });
 
   useEffect(() => {
     const released = wasTakenOver.current && !takenOver;
@@ -42,7 +41,7 @@ export function useComposerTakeover(
     bodyFade: {
       initial: false,
       animate: { opacity: takenOver ? 0 : 1 },
-      transition: fade,
+      transition: crossfade,
       onAnimationComplete: () => setBodyLeaving(false),
     },
   } as const;
@@ -71,8 +70,8 @@ export function QuestionTakeover({
       inert={!present}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, transition: fade }}
-      transition={{ duration: 0.16, ease: easeOut }}
+      exit={{ opacity: 0, transition: crossfade }}
+      transition={crossfade}
       className="flex min-h-0 flex-col"
     >
       <QuestionWizard

@@ -180,6 +180,31 @@ describe("makeAutoScroller", () => {
     expect(box.scrollTop).toBe(box.bottom);
   });
 
+  test("a shift carries a running ease with its box, so the distance to the end holds", () => {
+    const { box, scroller, ends, clock, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1400;
+    scroller.toBottom(box, true);
+    clock.frame();
+    clock.frame();
+    const distance = box.bottom - box.scrollTop;
+
+    box.scrollHeight += 60;
+    scroller.shift(60);
+
+    expect(box.bottom - box.scrollTop).toBe(distance);
+    play();
+    expect(box.scrollTop).toBe(box.bottom);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("a shift does nothing without a running ease", () => {
+    const { box, scroller } = setup(new FakeBox(1000, 600));
+
+    scroller.shift(60);
+
+    expect(box.scrollTop).toBe(600);
+  });
+
   test("lands when content shrinks under a running scroll", () => {
     const { box, scroller, ends, play } = setup(new FakeBox(1000, 600));
     box.scrollHeight = 1400;

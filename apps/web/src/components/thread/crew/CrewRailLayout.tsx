@@ -2,6 +2,7 @@ import type { Thread } from "@scuttle/contracts";
 import {
   AnimatePresence,
   animate,
+  type MotionValue,
   motion,
   useIsPresent,
   useMotionValue,
@@ -10,24 +11,28 @@ import {
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
-import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
-import { RailFocusContext, useCloseCrewRail } from "./railFocus.ts";
+import { fitBesideRail } from "./railFit.ts";
+import { RailFocusContext, railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
 import { useCoveredInert } from "./useCoveredInert.ts";
 
 const RAIL_FLOOR = "--rail-floor";
+const RAIL_WIDTH = "--rail-fit";
+const RAIL_CLEARANCE = "--rail-clearance";
+const COLUMN_WIDTH = "--container-composer";
+const SLOT = "[data-crew-rail-slot]";
 
 // Docked, the rail must leave the transcript 57.5rem: botGutter's 54.5rem plus padding and
-// scrollbar gutters. Narrower, it floats over the conversation, ending above the composer dock
-// so Send/Stop and the composer controls stay in reach.
+// scrollbar gutters. Narrower, it floats, sized by fitBesideRail. Beside the reading column it
+// runs the full height; over the conversation it ends above the composer dock so Send/Stop and
+// the composer controls stay in reach.
 const RAIL_OVERLAY =
-  "@max-[80rem]/panels:absolute @max-[80rem]/panels:top-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20 @max-[80rem]/panels:bottom-[max(0px,calc(var(--composer-dock-clearance,0px)-var(--rail-floor,0px)))]";
+  "@max-[80rem]/panels:absolute @max-[80rem]/panels:top-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20 @max-[80rem]/panels:bottom-[max(0px,calc(var(--rail-clearance,var(--composer-dock-clearance,0px))-var(--rail-floor,0px)))]";
 const RAIL_CARD =
-  "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:shadow-(--shadow-menu)";
-const OWNS_ESCAPE = '[role="dialog"], [role="menu"], [role="listbox"]';
+  "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:w-[var(--rail-fit,22rem)] @max-[80rem]/panels:shadow-(--shadow-menu)";
 
 /** Publishes how far the panels sit above the viewport floor, where the dock clearance is measured. */
 function useRailFloor(area: RefObject<HTMLElement | null>) {
@@ -50,40 +55,99 @@ function useRailFloor(area: RefObject<HTMLElement | null>) {
   }, [area]);
 }
 
+interface Placement {
+  /** Where the conversation rests on x. */
+  readonly rest: number;
+  /** The reading column's width cap. */
+  readonly column: number;
+}
+
+const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Placement => {
+  const slot = box.querySelector(SLOT);
+  const floating = open && slot !== null && getComputedStyle(slot).position === "absolute";
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const column = Number.parseFloat(getComputedStyle(box).getPropertyValue(COLUMN_WIDTH)) * rem;
+  const fit = floating ? fitBesideRail(content.offsetWidth, column, rem) : null;
+  const beside = fit?.kind === "beside" ? fit : null;
+  const capped = beside !== null && beside.column < column ? beside.column : column;
+  if (capped < column) content.style.setProperty(COLUMN_WIDTH, `${capped}px`);
+  else content.style.removeProperty(COLUMN_WIDTH);
+  if (!open) return { rest: 0, column: capped };
+
+  if (beside === null) {
+    box.style.removeProperty(RAIL_WIDTH);
+    box.style.removeProperty(RAIL_CLEARANCE);
+    return { rest: 0, column: capped };
+  }
+  box.style.setProperty(RAIL_WIDTH, `${beside.rail}px`);
+  box.style.setProperty(RAIL_CLEARANCE, "0px");
+
+  return { rest: -beside.shift, column: capped };
+};
+
+const settle = (x: MotionValue<number>, content: HTMLElement, offset: number) => {
+  x.jump(offset);
+  content.style.transform = `translateX(${offset}px)`;
+};
+
 /**
- * When the docked rail takes or gives back its space, the conversation resizes once and glides
- * to its new centre instead of jumping there. Applied at commit, before any frame paints.
+ * Keeps the reading column clear of the rail. Docked, the conversation resizes once and glides
+ * to its new centre instead of jumping there. Floating, it glides left beside the rail so the
+ * rail hides none of it. A resize or a narrower column holds the left edge for the first frame.
+ * Applied at commit, before any frame paints, and again on resize.
  */
-function useColumnGlide(column: RefObject<HTMLElement | null>, open: boolean) {
+function useReadingColumn(
+  area: RefObject<HTMLElement | null>,
+  column: RefObject<HTMLElement | null>,
+  open: boolean,
+) {
   const x = useMotionValue(0);
   const still = useReducedMotion() === true;
-  const last = useRef<{ readonly open: boolean; width: number } | null>(null);
+  const last = useRef<{
+    readonly open: boolean;
+    width: number;
+    column: number;
+    rest: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
+    const box = area.current;
     const content = column.current;
-    if (content === null) return;
+    if (box === null || content === null) return;
     const observer = new ResizeObserver(() => {
-      if (last.current !== null) last.current.width = content.offsetWidth;
+      const state = last.current;
+      if (state === null) return;
+      state.width = content.offsetWidth;
+      const { rest, column: capped } = placeColumn(box, content, state.open);
+      state.column = capped;
+      if (rest === state.rest) return;
+      state.rest = rest;
+      settle(x, content, rest);
     });
     observer.observe(content);
+    observer.observe(box);
 
     return () => observer.disconnect();
-  }, [column]);
+  }, [area, column, x]);
 
   useLayoutEffect(() => {
+    const box = area.current;
     const content = column.current;
-    if (content === null) return;
+    if (box === null || content === null) return;
     const before = last.current;
     const width = content.offsetWidth;
-    last.current = { open, width };
-    if (still || before === null || before.open === open) return;
-    const shift = (before.width - width) / 2;
-    if (Math.abs(shift) < 1) return;
+    const { rest, column: capped } = placeColumn(box, content, open);
+    last.current = { open, width, column: capped, rest };
+    if (still || before === null || before.open === open) {
+      settle(x, content, rest);
+      return;
+    }
 
-    x.jump(x.get() + shift);
-    content.style.transform = `translateX(${x.get()}px)`;
-    animate(x, 0, spring.sidebar);
-  }, [column, open, still, x]);
+    const held = (before.width - width) / 2 + (capped - before.column) / 2;
+    settle(x, content, x.get() + held);
+    if (Math.abs(x.get() - rest) >= 1) animate(x, rest, spring.sidebar);
+    else settle(x, content, rest);
+  }, [area, column, open, still, x]);
 
   return x;
 }
@@ -91,13 +155,7 @@ function useColumnGlide(column: RefObject<HTMLElement | null>, open: boolean) {
 function useEscapeCloses(close: () => void, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const target = event.target instanceof Element ? event.target : null;
-      const inRail = target?.closest("[data-crew-rail]") != null;
-      if (!inRail && (isEditableElement(target) || target?.closest(OWNS_ESCAPE) != null)) return;
-      close();
-    };
+    const onKeyDown = railEscapeListener(close);
     document.addEventListener("keydown", onKeyDown);
 
     return () => document.removeEventListener("keydown", onKeyDown);
@@ -151,7 +209,7 @@ export function CrewRailLayout({
   const conversation = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const home = useRef<HTMLButtonElement | null>(null);
-  const x = useColumnGlide(conversation, open);
+  const x = useReadingColumn(area, conversation, open);
   useRailFloor(area);
 
   return (

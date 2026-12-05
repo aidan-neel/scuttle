@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import {
   BOT_GUTTER_AVATAR,
@@ -16,11 +16,10 @@ import { countCrew, isMemberActive, type Presence } from "@/lib/livePresence.ts"
 import { fadeSwap, heightReveal, spring, textSwap } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
+import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
 
 const ROW_GAP = "pt-1.25";
 const CARD_GAP = "pt-3 pb-4.5";
-
-const RESEAT_MS = 250;
 
 function Reveal({ gap, children }: { readonly gap: string; readonly children: ReactNode }) {
   const present = useIsPresent();
@@ -104,42 +103,29 @@ function LeadRow({
   );
 }
 
-function Swap({ text, children }: { readonly text: string; readonly children: ReactNode }) {
-  const reduced = useReducedMotion() === true;
-
-  return (
-    <span className="inline-grid">
-      <AnimatePresence initial={false}>
-        <motion.span
-          key={text}
-          {...(reduced ? fadeSwap : textSwap)}
-          className="[grid-area:1/1] whitespace-nowrap"
-        >
-          {children}
-        </motion.span>
-      </AnimatePresence>
-    </span>
-  );
-}
-
 const SEPARATOR = <span className="text-fg-faint">{" · "}</span>;
+
+const workerCount = (count: number) => (count === 1 ? "1 worker" : `${count} workers`);
 
 function CrewWorkersLine({
   members,
   asking,
+  named,
 }: {
   readonly members: ReadonlyArray<CrewMember>;
   readonly asking: ReadonlyArray<CrewMember>;
+  /** False while the Lead's own line already names the workers it waits on. */
+  readonly named: boolean;
 }) {
   const active = members.filter(isMemberActive);
   const first = active[0];
   if (first === undefined) return null;
   const working = members.filter((member) => isMemberActive(member) && member.ask === undefined);
   const { working: workingCount } = countCrew(members);
-  const who = workingCount === 1 ? (working[0]?.name ?? first.name) : `${workingCount} workers`;
+  const who =
+    named && workingCount === 1 ? (working[0]?.name ?? first.name) : workerCount(workingCount);
   const since = active.map((member) => member.createdAt).toSorted()[0] ?? first.createdAt;
-  const asker = asking[0];
-  const needs = asking.length === 1 ? `${asker?.name} needs you` : `${asking.length} need you`;
+  const needs = asking.length === 1 ? `${asking[0]?.name} needs you` : `${asking.length} need you`;
 
   return (
     <p
@@ -148,28 +134,18 @@ function CrewWorkersLine({
     >
       <AvatarStack faces={active.map((member) => ({ ...member, id: member.delegationId }))} />
       <span className="min-w-0 truncate">
-        {workingCount > 0 && (
-          <>
-            <Swap text={who}>
-              <span className="font-medium text-fg-secondary">{who}</span> working
-            </Swap>
-            {SEPARATOR}
-          </>
-        )}
-        <AnimatePresence initial={false}>
-          {asker !== undefined && (
-            <motion.span
-              key="asking"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={spring.snappy}
-            >
-              <span className="text-warning">{needs}</span>
-              {SEPARATOR}
-            </motion.span>
-          )}
-        </AnimatePresence>
+        <InlineShow when={workingCount > 0}>
+          <InlineSwap text={who}>
+            <span className="font-medium text-fg-secondary">{who}</span>
+          </InlineSwap>{" "}
+          working{SEPARATOR}
+        </InlineShow>
+        <InlineShow when={asking.length > 0}>
+          <InlineSwap text={needs}>
+            <span className="text-warning">{needs}</span>
+          </InlineSwap>
+          {SEPARATOR}
+        </InlineShow>
         <LiveElapsed since={since} className="text-fg-faint" />
       </span>
     </p>
@@ -187,11 +163,6 @@ interface BotLiveTailProps {
   readonly waiting: WaitingOn | null;
   readonly returnFocusId: string;
   readonly leadAvatar: ReactNode;
-  /**
-   * The turn the tail sits under. A new one pushes a showing tail, which hides, glides past the
-   * new turn and fades back in, instead of jumping or sliding over it.
-   */
-  readonly underTurnId: string | undefined;
   readonly onOpenWorker: (childThreadId: string) => void;
 }
 
@@ -202,7 +173,6 @@ export function BotLiveTail({
   waiting,
   returnFocusId,
   leadAvatar,
-  underTurnId,
   onOpenWorker,
 }: BotLiveTailProps) {
   const active = crew.members.filter(isMemberActive);
@@ -215,43 +185,14 @@ export function BotLiveTail({
     active.length === 0 &&
     asking.length === 0 &&
     crew.otherAsks.length === 0;
-  const reduced = useReducedMotion() === true;
-  const [glide, setGlide] = useState({ turnId: underTurnId, empty, clearing: false, count: 0 });
-  const [reseating, setReseating] = useState(false);
-  if (glide.turnId !== underTurnId || glide.empty !== empty) {
-    const shows = !glide.empty || glide.clearing;
-    const shifted = glide.turnId !== underTurnId && shows;
-    setGlide({
-      turnId: underTurnId,
-      empty,
-      clearing: shows && empty,
-      count: glide.count + (shifted ? 1 : 0),
-    });
-    if (shifted && !reduced) setReseating(true);
-  }
-
-  useEffect(() => {
-    if (!reseating) return;
-    const timer = setTimeout(() => setReseating(false), RESEAT_MS);
-    return () => clearTimeout(timer);
-  }, [reseating]);
 
   return (
-    <motion.div
+    <div
       data-bot-tail={empty ? undefined : ""}
       data-approval-scope={returnFocusId}
-      layout="position"
-      layoutDependency={glide.count}
-      initial={false}
-      animate={{ opacity: reseating ? 0 : 1 }}
-      transition={{ opacity: reseating ? { duration: 0 } : spring.snappy, layout: spring.snappy }}
-      onLayoutAnimationComplete={() => setReseating(false)}
-      className="flex flex-col pt-1.5"
+      className="flex flex-col"
     >
-      <AnimatePresence
-        initial={false}
-        onExitComplete={() => setGlide((current) => ({ ...current, clearing: false }))}
-      >
+      <AnimatePresence initial={false}>
         {asking.map((member) => (
           <Reveal key={member.delegationId} gap={CARD_GAP}>
             <CrewAskCard
@@ -287,14 +228,12 @@ export function BotLiveTail({
                   returnFocusId={returnFocusId}
                   className="min-w-0 flex-1 truncate text-left"
                   elapsed={
-                    since !== null && (
-                      <>
-                        <span aria-hidden className="text-fg-faint">
-                          {" · "}
-                        </span>
-                        <LiveElapsed since={since} className="text-fg-faint" />
-                      </>
-                    )
+                    <InlineShow when={since !== null && active.length === 0}>
+                      <span aria-hidden className="text-fg-faint">
+                        {" · "}
+                      </span>
+                      {since !== null && <LiveElapsed since={since} className="text-fg-faint" />}
+                    </InlineShow>
                   }
                 />
               )}
@@ -303,10 +242,10 @@ export function BotLiveTail({
         )}
         {active.length > 0 && (
           <Reveal key="workers" gap={ROW_GAP}>
-            <CrewWorkersLine members={crew.members} asking={asking} />
+            <CrewWorkersLine members={crew.members} asking={asking} named={waiting === null} />
           </Reveal>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

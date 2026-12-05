@@ -29,7 +29,13 @@ export function CrewAskCard({
       )}
     >
       <div className="flex min-w-0 items-center gap-2 px-2.5 pt-2.5">
-        <BotIdenticon avatar={member.avatar} seed={member.avatarSeed} size="sm" mood="waiting" />
+        <BotIdenticon
+          avatar={member.avatar}
+          seed={member.avatarSeed}
+          size="sm"
+          mood="waiting"
+          ringed
+        />
         <p className="min-w-0 truncate text-label text-fg-muted">
           <SubagentInlineLink
             threadId={member.childThreadId}

@@ -262,7 +262,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 waiting={waiting}
                 returnFocusId={composerId}
                 leadAvatar={leadAvatar}
-                underTurnId={detail.turns.at(-1)?.id}
                 onOpenWorker={(childThreadId) =>
                   void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
                 }

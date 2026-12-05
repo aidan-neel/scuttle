@@ -117,7 +117,7 @@ describe("WorkProgress ticking summary markup", () => {
     );
     expect(html).toContain("Working for 12s");
     expect(html).not.toContain("Worked");
-    expect(html).not.toContain("work-shimmer-settled");
+    expect(html).toContain("data-work-live");
   });
 
   it("shows the stored duration once the turn settles", () => {
@@ -133,12 +133,12 @@ describe("WorkProgress ticking summary markup", () => {
     expect(html).toContain("Stopped after 13s");
   });
 
-  it("renders per-digit slots inside a unified shimmer wrapper while running and settles cleanly", () => {
+  it("renders per-digit slots inside one live wrapper while running and settles cleanly", () => {
     const startedAt = new Date(Date.now() - 12_500).toISOString();
     const liveHtml = renderToStaticMarkup(
       createElement(WorkProgress, { turn: makeTurn({ startedAt }) }),
     );
-    expect(liveHtml).toContain("work-shimmer");
+    expect(liveHtml).toContain("data-work-live");
     expect(liveHtml).toContain("Working for");
     expect(liveHtml).toContain("inline-grid");
 
@@ -151,7 +151,7 @@ describe("WorkProgress ticking summary markup", () => {
         }),
       }),
     );
-    expect(settledHtml).toContain("work-shimmer-settled");
+    expect(settledHtml).not.toContain("data-work-live");
     expect(settledHtml).toContain("Worked for 12s");
   });
 });
