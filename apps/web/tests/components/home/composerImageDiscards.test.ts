@@ -1,5 +1,5 @@
 /// <reference types="bun" />
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createScuttleApiClient } from "@scuttle/client-runtime";
 import {
   type DraftStorage,
@@ -37,20 +37,22 @@ const recordRemovals = () => {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, "fetch">> | null = null;
+const realFetch = globalThis.fetch;
 
 afterEach(() => {
-  fetchSpy?.mockRestore();
-  fetchSpy = null;
+  globalThis.fetch = realFetch;
 });
 
 const serverAnswers = (answer: (id: string) => Response | Error) => {
-  fetchSpy = spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-    const reply = answer(decodeURIComponent(String(input).split("/api/attachments/")[1] ?? ""));
-    if (reply instanceof Error) throw reply;
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const reply = answer(decodeURIComponent(String(input).split("/api/attachments/")[1] ?? ""));
+      if (reply instanceof Error) throw reply;
 
-    return reply;
-  });
+      return reply;
+    },
+    { preconnect: realFetch.preconnect },
+  );
 };
 
 describe("composerImageDiscards", () => {

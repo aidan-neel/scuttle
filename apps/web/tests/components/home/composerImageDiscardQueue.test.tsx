@@ -39,9 +39,7 @@ const mountWithShot = async (draftKey: string) => {
 describe("the pending image discard queue", () => {
   test("removing a chip queues its upload, and undo takes it back off the queue", async () => {
     const { container, editor } = await mountComposer("thread:undo-queue");
-    await harness.pickFiles(container, [
-      new File([PNG_BYTES], "paste.png", { type: "image/png" }),
-    ]);
+    await harness.pickFiles(container, [new File([PNG_BYTES], "paste.png", { type: "image/png" })]);
     const id = uploads.find((upload) => upload.name === "paste.png")?.id;
 
     await backspaceChip(editor, "paste.png");

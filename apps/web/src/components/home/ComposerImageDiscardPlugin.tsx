@@ -8,12 +8,16 @@ import {
   DRAFT_RESTORE_TAG,
   SUBMIT_CLEAR_TAG,
 } from "./ComposerLexicalPlugins.tsx";
-import { deleteUnsavedImages } from "./composerDrafts.ts";
 import {
   type ComposerEmbed,
   deleteImageAttachment,
   resolveAttachmentBaseUrl,
 } from "./composerEmbeds.ts";
+import {
+  cancelImageDiscards,
+  deleteUnsavedImages,
+  queueUndoableImageDiscards,
+} from "./composerImageDiscards.ts";
 
 const uploadedImageIds = (embeds: ReadonlyArray<ComposerEmbed>): ReadonlyArray<string> =>
   embeds.flatMap((embed) =>
@@ -63,9 +67,13 @@ export function ComposerImageDiscardPlugin() {
         if (tags.has(SUBMIT_CLEAR_TAG) || tags.has(DRAFT_RESTORE_TAG)) {
           flush();
         } else if (!tags.has(COMPOSER_HISTORY_TAG)) {
-          for (const id of present) if (!next.has(id) && !cut.has(id)) removed.add(id);
+          const dropped = [...present].filter((id) => !next.has(id) && !cut.has(id));
+          for (const id of dropped) removed.add(id);
+          queueUndoableImageDiscards(dropped);
         }
-        for (const id of next) removed.delete(id);
+        const restored = [...next].filter((id) => removed.has(id));
+        for (const id of restored) removed.delete(id);
+        cancelImageDiscards(restored);
         present = next;
       }),
     );
