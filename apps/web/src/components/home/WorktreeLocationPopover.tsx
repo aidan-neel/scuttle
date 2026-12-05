@@ -1,13 +1,14 @@
 import { Popover } from "@base-ui/react/popover";
 import { GitBranch as GitBranchIcon, Monitor as MonitorIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
@@ -39,6 +40,8 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   const { thread, running, busy } = control;
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<LocationView>("main");
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const focusAfterSwitchRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
     readonly status: Loadable<ThreadWorktreeStatus>;
@@ -84,10 +87,26 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       );
   };
 
-  const openView = (next: LocationView) => {
+  // The row that switched views unmounts, so focus goes to the new view's first row, or back to
+  // the row that opened it. The new-worktree form focuses its own field.
+  const switchView = (next: LocationView) => {
+    if (next === "main") focusAfterSwitchRef.current = `[data-location-view="${view}"]`;
+    else if (next !== "new") focusAfterSwitchRef.current = "[data-roving-item]:not(:disabled)";
     setView(next);
+  };
+
+  useLayoutEffect(() => {
+    const selector = focusAfterSwitchRef.current;
+    focusAfterSwitchRef.current = null;
+    if (selector !== null) popupRef.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [view]);
+
+  const openView = (next: LocationView) => {
+    switchView(next);
     if (next === "attach" || next === "manage") loadWorktrees();
   };
+
+  const backToMain = () => switchView("main");
 
   const finish = (ok: boolean) => {
     if (!ok) return;
@@ -103,7 +122,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         defaultStartFromOrigin={
           status.kind === "ready" ? status.value.startFromOriginDefault : true
         }
-        onBack={() => setView("main")}
+        onBack={backToMain}
         onSubmit={(input) => void control.onMoveToWorktree(input).then(finish)}
       />
     );
@@ -113,7 +132,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         worktrees={worktrees}
         currentPath={worktree ? (thread.worktreePath ?? null) : null}
         busy={busy}
-        onBack={() => setView("main")}
+        onBack={backToMain}
         onAttach={(entry) => void control.onAttachWorktree(entry).then(finish)}
       />
     );
@@ -123,7 +142,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         projectId={thread.projectId}
         worktrees={worktrees}
         currentPath={thread.worktreePath ?? null}
-        onBack={() => setView("main")}
+        onBack={backToMain}
         onRemoved={loadWorktrees}
       />
     );
@@ -172,7 +191,12 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
-          <Popover.Popup aria-label="Thread location" className={POPUP_CLASS}>
+          <Popover.Popup
+            ref={popupRef}
+            aria-label="Thread location"
+            onKeyDown={moveRovingFocus}
+            className={POPUP_CLASS}
+          >
             {body}
           </Popover.Popup>
         </Popover.Positioner>

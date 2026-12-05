@@ -22,23 +22,31 @@ function ActionRow({
   icon,
   label,
   hint,
-  chevron = false,
+  opens,
   disabled = false,
   onClick,
 }: {
   readonly icon: UiIcon;
   readonly label: string;
   readonly hint?: string | undefined;
-  readonly chevron?: boolean;
+  readonly opens?: LocationView | undefined;
   readonly disabled?: boolean;
   readonly onClick: () => void;
 }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className={ACTION_CLASS}>
+    <button
+      type="button"
+      tabIndex={0}
+      disabled={disabled}
+      onClick={onClick}
+      data-location-view={opens}
+      data-roving-item
+      className={ACTION_CLASS}
+    >
       <Icon icon={icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {hint !== undefined && <span className="shrink-0 text-meta text-fg-faint">{hint}</span>}
-      {chevron && <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />}
+      {opens !== undefined && <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />}
     </button>
   );
 }
@@ -119,14 +127,14 @@ export function LocationMainView({
         label="Move to new worktree"
         disabled={busy || running}
         hint={lockedHint}
-        chevron
+        opens="new"
         onClick={() => onOpenView("new")}
       />
       <ActionRow
         icon={FolderIcon}
         label="Attach existing worktree"
         disabled={busy || running}
-        chevron
+        opens="attach"
         onClick={() => onOpenView("attach")}
       />
       {worktree && (
@@ -142,7 +150,7 @@ export function LocationMainView({
       <ActionRow
         icon={ConfigIcon}
         label="Manage worktrees"
-        chevron
+        opens="manage"
         onClick={() => onOpenView("manage")}
       />
     </>
