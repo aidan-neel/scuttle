@@ -345,6 +345,24 @@ describe("composer draft images", () => {
     expect(deleted).toEqual([]);
   });
 
+  test("sending a prompt recalled with ArrowUp keeps the draft's hidden image", async () => {
+    const { container, editor, composer, submitted } = await mountComposer("thread:recall");
+    await typeAtEnd(editor, "earlier prompt");
+    await send(container);
+    await act(async () => composer.setDraft("Draft", [SHOT]));
+    await act(async () => {
+      const event = new KeyboardEvent("keydown", { key: "ArrowUp", cancelable: true });
+      editor.dispatchCommand(KEY_DOWN_COMMAND, event);
+    });
+    expect(readSegments(editor)).toEqual(["earlier prompt"]);
+
+    await send(container);
+    await unmount();
+
+    expect(submitted.map(({ prompt }) => prompt)).toEqual(["earlier prompt", "earlier prompt"]);
+    expect(deleted).toEqual([]);
+  });
+
   test("switching drafts or closing the composer keeps saved images", async () => {
     const { editor, composer, switchTo } = await mountComposer("thread:a");
     await act(async () => composer.setDraft("Thread A", [SHOT]));

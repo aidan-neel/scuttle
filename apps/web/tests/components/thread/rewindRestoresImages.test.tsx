@@ -72,7 +72,7 @@ beforeAll(async () => {
       }),
     }),
   }));
-  GlobalRegistrator.register();
+  GlobalRegistrator.register({ url: "http://scuttle.test/" });
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
   surface = await import("../../../src/components/home/ComposerSurface.tsx");
