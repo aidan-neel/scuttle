@@ -231,18 +231,27 @@ export const handleApiRequest = (
       const agentService = yield* AgentService.AgentService;
       const skillService = yield* SkillService.SkillService;
       const modelTierService = yield* ModelTierService.ModelTierService;
-      const [projects, threads, live, providers, agents, issues, skills, skillSettings, modelTiers] =
-        yield* Effect.all([
-          projectService.list(),
-          threadService.list(),
-          threadService.listLive(),
-          providerService.listSnapshots(),
-          agentService.list(),
-          agentService.listAllIssues(),
-          skillService.list(),
-          skillService.getSettings(),
-          modelTierService.getAll(),
-        ]);
+      const [
+        projects,
+        threads,
+        live,
+        providers,
+        agents,
+        issues,
+        skills,
+        skillSettings,
+        modelTiers,
+      ] = yield* Effect.all([
+        projectService.list(),
+        threadService.list(),
+        threadService.listLive(),
+        providerService.listSnapshots(),
+        agentService.list(),
+        agentService.listAllIssues(),
+        skillService.list(),
+        skillService.getSettings(),
+        modelTierService.getAll(),
+      ]);
       return Response.json({
         projects,
         threads,
