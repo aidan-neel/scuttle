@@ -23,7 +23,7 @@ import {
 } from "./agent/turnContextEffects.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import { logRuntimeEvent } from "./runtimeLog.ts";
-import { capturePostTurnCheckpoint, ensureBaselineCheckpoint } from "./threadCheckpointStore.ts";
+import { capturePostTurnCheckpoint, capturePreTurnSnapshot } from "./threadCheckpointStore.ts";
 import { readThreadById } from "./threadStore.ts";
 import {
   estimateTurnCost,
@@ -117,6 +117,7 @@ export const launchTurnExecution = (
 
   const startedMs = Date.parse(turn.startedAt);
   let timeout: TurnTimeoutError | undefined;
+  let preTurnCommitOid: string | null = null;
   const recorder = makeTurnRecorder({
     db,
     eventBus,
@@ -245,6 +246,7 @@ export const launchTurnExecution = (
           checkpointService: deps.checkpointService,
           thread,
           turnId: turn.id,
+          preTurnCommitOid,
         });
       }
     }
@@ -275,7 +277,7 @@ export const launchTurnExecution = (
   const runAdapter = async (): Promise<HarnessTurnResult> => {
     if (launchOptions?.waitBeforeStart) await launchOptions.waitBeforeStart;
     if (deps.checkpointService && !controller.signal.aborted && !isClosed()) {
-      await ensureBaselineCheckpoint({
+      preTurnCommitOid = await capturePreTurnSnapshot({
         db,
         eventBus,
         checkpointService: deps.checkpointService,
