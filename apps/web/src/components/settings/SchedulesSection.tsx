@@ -1,12 +1,14 @@
 import { Calendar as CalendarIcon, Plus as PlusIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ScheduledTask, ScheduledTaskRun } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { upsertById } from "@/lib/collections.ts";
+import { focusLeft } from "@/lib/editorReturnFocus.ts";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { getPlatformApi, usePlatformEvents } from "@/lib/platformEvents.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CreateScheduleDialog } from "./CreateScheduleDialog.tsx";
@@ -71,6 +73,8 @@ export function SchedulesSection() {
   const [editing, setEditing] = useState<ScheduledTask | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState<ScheduledTask | null>(null);
+  const newScheduleRef = useRef<HTMLButtonElement | null>(null);
+  const editorPopupRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -189,6 +193,11 @@ export function SchedulesSection() {
     setEditorOpen(true);
   };
   const openCreate = () => openEditor(null);
+  // The empty state's New schedule button unmounts once the first schedule exists.
+  const createdFocus: OpenerReturnFocus = {
+    popupRef: editorPopupRef,
+    finalFocus: () => !focusLeft(editorPopupRef.current) && (newScheduleRef.current ?? true),
+  };
 
   return (
     <>
@@ -196,7 +205,7 @@ export function SchedulesSection() {
         title="Schedules"
         action={
           list.kind === "ready" && list.items.length > 0 ? (
-            <Button variant="ghost" size="sm" onClick={openCreate}>
+            <Button ref={newScheduleRef} variant="ghost" size="sm" onClick={openCreate}>
               <Icon icon={PlusIcon} />
               New schedule
             </Button>
@@ -254,6 +263,7 @@ export function SchedulesSection() {
         task={editing}
         onOpenChange={setEditorOpen}
         onSaved={upsertTask}
+        {...(editing === null ? { returnFocus: createdFocus } : {})}
       />
       <ConfirmDialog
         open={deleteOpen}

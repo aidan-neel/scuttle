@@ -22,6 +22,7 @@ import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
+import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.ts";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import {
   isEditableElement,
@@ -29,6 +30,7 @@ import {
   resolveGlobalShortcut,
 } from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion";
+import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import {
@@ -67,6 +69,7 @@ import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
 export const COMPOSER_ID = "composer-prompt";
+export const agentComposerId = (agentId: string) => `composer-agent-${agentId}`;
 
 type SkulletTheme = NonNullable<ComponentProps<typeof SkulletProvider>["theme"]>;
 
@@ -86,6 +89,7 @@ const skulletTheme = (): SkulletTheme => {
 export function AppShell({ children }: { children: ReactNode }) {
   const connection = useServerConnection();
   const theme = useTheme();
+  usePlatformEvents(forgetResolvedQuestionDraft);
   const desktopChrome = useDesktopChrome();
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });

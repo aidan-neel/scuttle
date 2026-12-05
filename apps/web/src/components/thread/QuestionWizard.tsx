@@ -3,7 +3,8 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -13,6 +14,15 @@ import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
 import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
 import { useQuestionFlow } from "./useQuestionFlow.ts";
+
+const STEP_IN: Keyframe[] = [
+  { opacity: 0, transform: "translateX(6px)" },
+  { opacity: 1, transform: "none" },
+];
+const STEP_IN_TIMING: KeyframeAnimationOptions = {
+  duration: 140,
+  easing: `cubic-bezier(${easeOut.join(", ")})`,
+};
 
 export const questionHint = (input: {
   readonly optionCount: number;
@@ -83,8 +93,16 @@ export function QuestionWizard({
   onStop,
 }: QuestionWizardProps) {
   const still = useReducedMotion() === true;
+  const labelId = useId();
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
   const { questions, question, draft, step, isLast, busy } = wizard;
+
+  // Replays the step-in on the mounted body: remounting it per question makes WebKit clamp the
+  // transcript's scroll offset, which unpins a view held at the end.
+  useLayoutEffect(() => {
+    if (!still) bodyRef.current?.animate(STEP_IN, STEP_IN_TIMING);
+  }, [question?.id, still]);
   if (question === undefined) return null;
 
   const total = questions.length;
@@ -105,6 +123,8 @@ export function QuestionWizard({
   return (
     <div
       ref={wizard.rootRef}
+      role="group"
+      aria-labelledby={`${labelId}-step ${labelId}-prompt`}
       tabIndex={-1}
       data-question-panel=""
       onFocus={wizard.claimKeys}
@@ -115,7 +135,10 @@ export function QuestionWizard({
         {total > 1 && (
           <StepProgress questions={questions} flow={wizard.flow} onStep={wizard.moveTo} />
         )}
-        <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
+        <span
+          id={`${labelId}-step`}
+          className="shrink-0 text-label font-medium text-fg-secondary tabular-nums"
+        >
           {total > 1 ? `Question ${step + 1} of ${total}` : "Question"}
         </span>
         {topic !== null && (
@@ -145,15 +168,9 @@ export function QuestionWizard({
       </header>
 
       <div className="scrollbar-none flex min-h-20 flex-col overflow-y-auto">
-        <motion.div
-          key={question.id}
-          initial={still ? false : { opacity: 0, x: 6 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.14, ease: easeOut }}
-          className="flex min-h-0 flex-col"
-        >
+        <div ref={bodyRef} className="flex min-h-0 flex-col">
           <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
-            {question.question}
+            <span id={`${labelId}-prompt`}>{question.question}</span>
             {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
           </p>
           {question.options.length > 0 && (
@@ -164,7 +181,7 @@ export function QuestionWizard({
             >
               {question.options.map((option, index) => (
                 <QuestionOptionRow
-                  key={option.id}
+                  key={index}
                   option={option}
                   index={index}
                   multi={multi}
@@ -176,7 +193,7 @@ export function QuestionWizard({
               ))}
             </div>
           )}
-        </motion.div>
+        </div>
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow

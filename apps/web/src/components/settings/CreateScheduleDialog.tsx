@@ -18,6 +18,7 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -382,11 +383,13 @@ export function CreateScheduleDialog({
   task,
   onOpenChange,
   onSaved,
+  returnFocus,
 }: {
   readonly open: boolean;
   readonly task: ScheduledTask | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved: (task: ScheduledTask) => void;
+  readonly returnFocus?: OpenerReturnFocus;
 }) {
   const busyRef = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -397,6 +400,9 @@ export function CreateScheduleDialog({
         if (!busyRef.current) onOpenChange(next);
       }}
       initialFocus={nameRef}
+      {...(returnFocus
+        ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
+        : {})}
       className="top-[8vh] max-h-[84vh] w-[min(32rem,calc(100vw-2rem))]"
     >
       <DialogCloseButton />

@@ -53,3 +53,28 @@ export function focusEditorElement(element: HTMLElement) {
 
   editor.focus();
 }
+
+const MOUNT_WAIT_MS = 3_000;
+
+// After a navigation, the target page can still be loading. Focus its control once it mounts,
+// unless the reader has put focus somewhere else by then.
+export function focusWhenMounted(id: string, timeoutMs = MOUNT_WAIT_MS) {
+  const tryFocus = () => {
+    const element = document.getElementById(id);
+    if (element === null) return false;
+    if (focusIsLost()) focusEditorElement(element);
+
+    return true;
+  };
+  if (tryFocus()) return;
+
+  const observer = new MutationObserver(() => {
+    if (tryFocus()) stop();
+  });
+  const timer = setTimeout(stop, timeoutMs);
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timer);
+  }
+  observer.observe(document.body, { childList: true, subtree: true });
+}
