@@ -68,6 +68,38 @@ function AvatarStack({ members }: { readonly members: ReadonlyArray<CrewMember> 
   );
 }
 
+export function CrewToggle({
+  members,
+  expanded,
+  onToggle,
+}: {
+  readonly members: ReadonlyArray<CrewMember>;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+}) {
+  const summary = crewSummary(countCrew(members));
+  return (
+    <button
+      type="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      aria-label={`${summary}. ${expanded ? "Collapse" : "Expand"} crew`}
+      onClick={onToggle}
+      className="flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-chip px-1.5 text-label text-fg-muted outline-none hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
+    >
+      <AvatarStack members={members} />
+      <span className="@max-sm/dock:sr-only">{summary}</span>
+      <Icon
+        icon={ChevronDownIcon}
+        className={cn(
+          "size-[0.9375rem] transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+          !expanded && "-rotate-90",
+        )}
+      />
+    </button>
+  );
+}
+
 export function RailToggle({ className }: { readonly className?: string }) {
   const open = useCrewRailOpen();
   return (
@@ -135,7 +167,6 @@ export function CrewDock({
     waitingShown ||
     (presence !== null &&
       (presence.kind !== "settled" || lingering || asking.length > 0 || crew.otherAsks.length > 0));
-  const counts = countCrew(crew.members);
   const inspect = () => setCrewRailOpen(true);
 
   return (
@@ -190,23 +221,11 @@ export function CrewDock({
               </span>
             )}
             {crew.members.length > 0 && (
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-label={`${crewSummary(counts)}. ${expanded ? "Collapse" : "Expand"} crew`}
-                onClick={() => setExpanded((open) => !open)}
-                className="flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-chip px-1.5 text-label text-fg-muted outline-none hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
-              >
-                <AvatarStack members={crew.members} />
-                <span className="@max-sm/dock:sr-only">{crewSummary(counts)}</span>
-                <Icon
-                  icon={ChevronDownIcon}
-                  className={cn(
-                    "size-[0.9375rem] transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                    !expanded && "-rotate-90",
-                  )}
-                />
-              </button>
+              <CrewToggle
+                members={crew.members}
+                expanded={expanded}
+                onToggle={() => setExpanded((open) => !open)}
+              />
             )}
             <RailToggle />
           </div>

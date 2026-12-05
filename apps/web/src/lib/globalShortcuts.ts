@@ -72,6 +72,23 @@ export const isSelectAllChord = (
   !event.shiftKey &&
   event.key.toLowerCase() === "a";
 
+const SELECT_ALL_REGION = "[data-dialog-select-all]";
+
+// The browser's own select-all spans the whole page behind a dialog or sheet. It stays native in
+// text fields; elsewhere it selects the surface's marked text region, or nothing.
+export const containSelectAll = (
+  event: Parameters<typeof isSelectAllChord>[0] & {
+    readonly target: EventTarget | null;
+    readonly currentTarget: Element;
+    readonly preventDefault: () => void;
+  },
+) => {
+  if (!isSelectAllChord(event) || selectsOwnText(event.target)) return;
+  event.preventDefault();
+  const region = event.currentTarget.querySelector(SELECT_ALL_REGION);
+  if (region !== null) window.getSelection()?.selectAllChildren(region);
+};
+
 // WKWebView maps a bare Backspace to history Back (Shift+Backspace to Forward) when the
 // focused element does not take text, which drops the user out of their thread.
 export const isHistoryBackspace = (

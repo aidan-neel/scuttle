@@ -24,6 +24,7 @@ import {
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { containSelectAll } from "@/lib/globalShortcuts.ts";
 import { easeOut } from "@/lib/motion.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { ISSUE_STATE_META } from "./issueMeta.ts";
@@ -101,6 +102,7 @@ export function IssueSheet({
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     if (!event.currentTarget.contains(event.target)) return;
+    containSelectAll(event);
     const target = event.target;
     if (event.key === "Escape") {
       event.preventDefault();
