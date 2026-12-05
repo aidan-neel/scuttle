@@ -20,6 +20,7 @@ export const ThreadWorktreeStatus = Schema.Struct({
   projectRoot: Schema.String,
   startFromOriginDefault: Schema.Boolean,
   dirty: Schema.Boolean,
+  ownedByThread: Schema.Boolean,
   changedFileCount: Schema.Number,
   changedFiles: Schema.Array(Schema.String),
   cwd: Schema.String,

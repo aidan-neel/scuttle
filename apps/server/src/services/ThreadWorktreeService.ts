@@ -71,6 +71,7 @@ const make = Effect.gen(function* () {
       projectRoot: project.path,
       startFromOriginDefault: settings.startFromOrigin,
       dirty: changed.length > 0,
+      ownedByThread: path !== null && worktrees.ownedByThread(path, thread.id),
       changedFileCount: changed.length,
       changedFiles: changed.slice(0, 20),
       cwd: thread.cwd,
@@ -92,7 +93,7 @@ const make = Effect.gen(function* () {
       });
     }
     if (currentWorktree !== null)
-      yield* worktrees.release(project.path, currentWorktree, thread.id);
+      yield* worktrees.release(project.path, currentWorktree, thread.id, { discardChanges: false });
     const carryChanges =
       currentWorktree === null && input.baseRef === undefined && input.startFromOrigin !== true;
     const created = yield* worktrees.provision({

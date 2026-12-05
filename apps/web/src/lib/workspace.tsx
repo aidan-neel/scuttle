@@ -343,7 +343,7 @@ const createWorkspaceController = (): WorkspaceController => {
       pushThread(result.thread);
       return result;
     },
-    deleteThread: (threadId) => api.deleteThread(threadId),
+    deleteThread: (threadId, options) => api.deleteThread(threadId, options),
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
     refreshProviders: async () => {

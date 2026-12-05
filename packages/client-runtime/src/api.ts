@@ -207,7 +207,10 @@ export interface ScuttleApiClient {
     input?: CompactThreadInput,
   ) => Promise<CompactThreadResult>;
   readonly updateThread: (threadId: string, input: UpdateThreadInput) => Promise<Thread>;
-  readonly deleteThread: (threadId: string) => Promise<void>;
+  readonly deleteThread: (
+    threadId: string,
+    options?: { readonly discardWorktreeChanges: boolean },
+  ) => Promise<void>;
   readonly respondApproval: (
     threadId: string,
     approvalId: string,
@@ -395,7 +398,11 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     compactThread: (threadId, input) =>
       json(threadPath(threadId, "/compact"), postJson(input ?? {}), decodeCompactThreadResult),
     updateThread: (threadId, input) => json(threadPath(threadId), patchJson(input), decodeThread),
-    deleteThread: (threadId) => empty(threadPath(threadId), { method: "DELETE" }),
+    deleteThread: (threadId, options) =>
+      empty(
+        threadPath(threadId, options?.discardWorktreeChanges ? "?discardWorktreeChanges=1" : ""),
+        { method: "DELETE" },
+      ),
     respondApproval: (threadId, approvalId, input) =>
       empty(threadPath(threadId, `/approvals/${encodeURIComponent(approvalId)}`), postJson(input)),
     listAgents: () => json("/api/agents", undefined, decodeAgents),
