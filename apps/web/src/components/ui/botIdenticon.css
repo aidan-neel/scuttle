@@ -6,11 +6,6 @@
   transform-origin: 50% 100%;
 }
 
-/* Thinking eyes sit at translate(-3 -3.5) in BotIdenticonEyes.tsx; blink about their center. */
-.bot-identicon[data-mood="thinking"] .bi-lids {
-  transform-origin: calc(50% - 3cqw) calc(50% - 3.5cqw);
-}
-
 .bot-identicon[data-color="white"] .bi-body {
   stroke: color-mix(in oklab, var(--color-fg) 16%, transparent);
   stroke-width: 1.5px;
@@ -66,6 +61,7 @@
 
 /* Thinking eyes sit at translate(-3 -3.5) in BotIdenticonEyes.tsx; blink about their center. */
 .bot-identicon[data-mood="thinking"] .bi-lids {
+  transform-origin: calc(50% - 3cqw) calc(50% - 3.5cqw);
   animation: bi-blink 4.6s ease-in-out var(--bi-phase) infinite;
 }
 
