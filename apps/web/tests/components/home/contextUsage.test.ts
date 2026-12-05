@@ -14,7 +14,7 @@ const turn = (userMessage: string, assistantMessage: string, detail: string) => 
   userMessage,
   assistantMessage,
   thinkingText: "",
-  activities: [{ label: "Read", detail }],
+  activities: [{ kind: "file" as const, label: "Read", detail }],
   approvals: [],
 });
 
@@ -80,7 +80,7 @@ describe("estimateContextUsage", () => {
     };
     const hugeUnsentDetail = {
       ...beforeCompact,
-      activities: [{ label: "Diff", detail: "d".repeat(400_000) }],
+      activities: [{ kind: "file" as const, label: "Diff", detail: "d".repeat(400_000) }],
     };
     const usage = estimateContextUsage({
       turns: [beforeCompact, interrupted, laterInSession, hugeUnsentDetail],
@@ -165,7 +165,7 @@ describe("estimateContextUsage", () => {
       get thinkingText(): string {
         throw new Error("should not scan streaming thinkingText on cached lastUsage");
       },
-      get activities(): ReadonlyArray<{ readonly label: string }> {
+      get activities(): ReadonlyArray<{ readonly kind: "tool"; readonly label: string }> {
         throw new Error("should not scan streaming activities on cached lastUsage");
       },
       get approvals(): ReadonlyArray<{ readonly title: string }> {
@@ -263,6 +263,61 @@ describe("estimateContextUsage", () => {
     });
     expect(epochScoped.segments.find((s) => s.key === "tools")?.tokens).toBe(101);
     expect(epochScoped.segments.find((s) => s.key === "conversation")?.tokens).toBe(301);
+  });
+});
+
+describe("estimateContextUsage after a rewind leaves only a tool turn", () => {
+  const toolTurn = {
+    ...turn("Append the line turn1-edit to a.txt using a shell command.", "DONE", ""),
+    activities: [{ kind: "command" as const, label: "Ran", detail: "echo turn1-edit >> a.txt" }],
+    modelSelection: { model: "claude-opus-5-5" },
+    sessionEpoch: 0,
+    status: "completed",
+  };
+  const lastRequest = {
+    inputTokens: 2,
+    outputTokens: 120,
+    cacheReadTokens: 33_700,
+    cacheCreationTokens: 14_539,
+    contextWindowTokens: 1_000_000,
+  };
+  const systemTokens = (usage: ReturnType<typeof estimateContextUsage>) =>
+    usage.segments.find((s) => s.key === "system")?.tokens;
+
+  test("learns the overhead from the turn's first request, not its tool-laden last one", () => {
+    const usage = estimateContextUsage({
+      turns: [{ ...toolTurn, usage: { ...lastRequest, startContextTokens: 33_713 } }],
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(33_698);
+    expect(usage.usedTokens).toBeLessThan(34_000);
+  });
+
+  test("does not learn overhead from a stored tool turn that predates the first-request figure", () => {
+    const usage = estimateContextUsage({
+      turns: [{ ...toolTurn, usage: lastRequest }],
+      systemChars: 4_000,
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(1_000);
+  });
+
+  test("still learns overhead from a stored turn whose only activity is thinking", () => {
+    const usage = estimateContextUsage({
+      turns: [
+        {
+          ...toolTurn,
+          activities: [{ kind: "thinking" as const, label: "Thought" }],
+          usage: { inputTokens: 2, outputTokens: 20, cacheReadTokens: 33_700 },
+        },
+      ],
+      systemChars: 4_000,
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+    });
+    expect(systemTokens(usage)).toBe(33_704);
   });
 });
 

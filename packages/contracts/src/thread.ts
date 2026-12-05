@@ -84,6 +84,8 @@ export const TurnUsage = Schema.Struct({
   cacheReadTokens: Schema.optionalKey(Schema.Number),
   cacheCreationTokens: Schema.optionalKey(Schema.Number),
   contextWindowTokens: Schema.optionalKey(Schema.Number),
+  /** Context the turn's first request held, before any tool output joined it. */
+  startContextTokens: Schema.optionalKey(Schema.Number),
 });
 export type TurnUsage = typeof TurnUsage.Type;
 
