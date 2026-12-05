@@ -57,6 +57,7 @@ function TabHarness({ title }: { readonly title: string }) {
     <div role="tablist">
       <ThreadTab
         title={title}
+        threadId="thread-rename"
         active
         renaming={renaming}
         cue={{ kind: "idle" }}

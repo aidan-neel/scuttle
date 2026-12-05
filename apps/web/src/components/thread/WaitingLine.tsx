@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import { memberSeparator } from "@/components/agents/crewModel.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SubagentInlineLink } from "./SubagentInlineLink.tsx";
 import {
@@ -40,19 +41,25 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
 export function WaitingLine({
   waiting,
   onStop,
+  elapsed,
+  className,
 }: {
   readonly waiting: WaitingOn;
   readonly onStop: () => void;
+  readonly elapsed?: ReactNode;
+  readonly className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label="Waiting on workers"
-      className="text-center text-label leading-relaxed text-fg-muted"
+      className={cn("text-center text-label leading-relaxed text-fg-muted", className)}
     >
-      <span aria-hidden className="mr-2 inline-block align-[-0.125em]">
-        <DotSpinner variant="working" label="Waiting" className="size-[0.875rem]" />
-      </span>
+      {elapsed === undefined && (
+        <span aria-hidden className="mr-2 inline-block align-[-0.125em]">
+          <DotSpinner variant="working" label="Waiting" className="size-[0.875rem]" />
+        </span>
+      )}
       {waiting.running.length > 0 && (
         <>
           Waiting on <WorkerLinks workers={waiting.running} />
@@ -64,6 +71,7 @@ export function WaitingLine({
           <WorkerLinks workers={waiting.asking} /> {askingText(waiting.asking.length)}
         </>
       )}
+      {elapsed}
       {" · "}
       <button
         type="button"

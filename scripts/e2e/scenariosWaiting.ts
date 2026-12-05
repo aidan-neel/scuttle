@@ -28,7 +28,7 @@ const readConversation = async (ctx: ScenarioContext) =>
         lineCount: lines.length,
         keys: line ? [...line.querySelectorAll("a")].map((a) => a.textContent.trim()) : [],
         afterNewest: Boolean(line) && line.getBoundingClientRect().top >= articles.at(-1).getBoundingClientRect().bottom,
-        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')),
+        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')) + count(document.querySelector("[data-crew-dock]")),
         history: [...column.querySelectorAll(${js(`${CREW_LIST} [role="listitem"]`)})].map((el) => el.textContent.trim()),
       };
     })()`),
@@ -73,7 +73,7 @@ const watchConversation = (ctx: ScenarioContext) =>
     const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
     const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
     const read = () => {
-      const lines = column.querySelectorAll(${js(WAITING_LINE)}).length;
+      const lines = document.querySelectorAll(${js(WAITING_LINE)}).length;
       const working = [...column.querySelectorAll("article[data-turn-id] button")]
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;
@@ -83,7 +83,7 @@ const watchConversation = (ctx: ScenarioContext) =>
       if (working && lines > 0) seen.overlap += 1;
       if (said() !== seen.announced.at(-1)) seen.announced.push(said());
     };
-    new MutationObserver(read).observe(column, { subtree: true, childList: true, characterData: true, attributes: true });
+    new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     window.__waitingWatch = seen;
     return true;
   })()`);

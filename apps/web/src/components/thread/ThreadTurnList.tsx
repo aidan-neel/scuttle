@@ -110,7 +110,6 @@ interface ThreadTurnListProps {
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly renderAfterTurn?: ((turnId: string) => ReactNode) | undefined;
-  readonly endContent?: ReactNode;
   readonly hidePromptTurnId?: string | null;
   readonly agentPromptAuthor?: string | undefined;
   /** The composer that takes focus back once a permission card is answered. */
@@ -134,7 +133,6 @@ export function ThreadTurnList({
   visualizations = NO_VISUALIZATIONS,
   onRewind,
   renderAfterTurn,
-  endContent = null,
   hidePromptTurnId = null,
   agentPromptAuthor,
   returnFocusId,
@@ -193,7 +191,7 @@ export function ThreadTurnList({
   }
 
   const empty = turns.length === 0 && unlinked.length === 0 && permissionRequests.length === 0;
-  if (empty && !endContent) return null;
+  if (empty) return null;
 
   return (
     <div ref={listRef} data-approval-scope="" className="flex flex-col gap-8">
@@ -208,7 +206,7 @@ export function ThreadTurnList({
           </button>
         </div>
       )}
-      {groupTurns(turns, turnWindow.start).map((group, groupIndex, groups) => {
+      {groupTurns(turns, turnWindow.start).map((group) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         return (
           <div
@@ -236,11 +234,9 @@ export function ThreadTurnList({
                 onRespondApproval={onRespondApproval}
               />
             ))}
-            {groupIndex === groups.length - 1 && endContent}
           </div>
         );
       })}
-      {turns.length === 0 && endContent}
       {unlinked.length > 0 && (
         <div className="flex flex-col gap-3">
           {unlinked.map((viz) => (

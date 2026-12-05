@@ -1,0 +1,90 @@
+import { describe, expect, test } from "bun:test";
+import type { LiveActivity, ServerPushEvent, ThreadLive } from "@scuttle/contracts";
+import { ThreadId, TurnId } from "@scuttle/shared/ids";
+import { createLiveStore, LIVE_TAPE_LIMIT } from "../../src/lib/liveStore.ts";
+
+const NOW = Date.parse("2026-12-04T10:05:00.000Z");
+const LEAD = ThreadId.make("lead");
+
+const live = (activity: LiveActivity, threadId = LEAD): ThreadLive => ({
+  threadId,
+  turnStartedAt: "2026-12-04T10:00:00.000Z",
+  activity,
+});
+
+const thinking = live({ kind: "thinking", since: "2026-12-04T10:00:00.000Z" });
+const writing = live({ kind: "writing", since: "2026-12-04T10:01:00.000Z" });
+const push = (value: ThreadLive): ServerPushEvent => ({ kind: "thread.live", live: value });
+
+describe("createLiveStore", () => {
+  test("a loaded snapshot records each thread's current step at the time it began", () => {
+    const store = createLiveStore(() => NOW);
+    store.seed([thinking]);
+    expect(store.getState().byThread.get(LEAD)).toBe(thinking);
+    expect(store.getState().tape).toMatchObject([
+      {
+        threadId: LEAD,
+        kind: "thinking",
+        phrase: "Thinking",
+        at: Date.parse(thinking.activity.since),
+      },
+    ]);
+    expect(store.lastEventAt(LEAD)).toBe(NOW);
+  });
+
+  test("reseeding with an unchanged step adds nothing to the tape", () => {
+    const store = createLiveStore(() => NOW);
+    store.seed([thinking]);
+    store.seed([thinking]);
+    expect(store.getState().tape).toHaveLength(1);
+  });
+
+  test("a live push records a transition once and keeps the latest state", () => {
+    const store = createLiveStore(() => NOW);
+    store.applyEvents([push(thinking), push(writing), push(writing)]);
+    expect(store.getState().byThread.get(LEAD)).toBe(writing);
+    expect(store.getState().tape.map((entry) => entry.kind)).toEqual(["thinking", "writing"]);
+  });
+
+  test("streamed text marks the thread as alive without re-rendering subscribers", () => {
+    let clock = NOW;
+    const store = createLiveStore(() => clock);
+    store.applyEvents([push(thinking)]);
+    let renders = 0;
+    store.subscribe(() => {
+      renders += 1;
+    });
+    clock += 5_000;
+    store.applyEvents([
+      {
+        kind: "turn.delta",
+        threadId: LEAD,
+        turnId: TurnId.make("t"),
+        channel: "assistant",
+        delta: "x",
+      },
+    ]);
+    expect(store.lastEventAt(LEAD)).toBe(clock);
+    expect(renders).toBe(0);
+  });
+
+  test("a deleted thread drops its live state", () => {
+    const store = createLiveStore(() => NOW);
+    store.applyEvents([push(thinking)]);
+    store.applyEvents([{ kind: "thread.deleted", threadId: LEAD }]);
+    expect(store.getState().byThread.has(LEAD)).toBe(false);
+    expect(store.lastEventAt(LEAD)).toBeUndefined();
+  });
+
+  test("the tape keeps only the newest entries", () => {
+    const store = createLiveStore(() => NOW);
+    const events = Array.from({ length: LIVE_TAPE_LIMIT + 5 }, (_, index) =>
+      push(
+        live({ kind: "thinking", since: "2026-12-04T10:00:00.000Z" }, ThreadId.make(`t${index}`)),
+      ),
+    );
+    store.applyEvents(events);
+    expect(store.getState().tape).toHaveLength(LIVE_TAPE_LIMIT);
+    expect(store.getState().tape.at(-1)?.threadId).toBe(ThreadId.make(`t${LIVE_TAPE_LIMIT + 4}`));
+  });
+});

@@ -1,6 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { GitMerge as GitMergeIcon } from "@mynaui/icons-react";
-import type { Agent, Thread } from "@scuttle/contracts";
+import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   type AnimationPlaybackControls,
@@ -10,11 +10,13 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
+import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { ThreadTitleInput, useRenameReturnFocus } from "./ThreadTitleInput.tsx";
@@ -54,6 +56,23 @@ const CUE_DOT = {
   error: { label: "Error", className: "bg-danger" },
   attention: { label: "Needs attention", className: "bg-input" },
 } as const;
+
+export function TabLiveElapsed({
+  threadId,
+  active,
+}: {
+  readonly threadId: string;
+  readonly active: boolean;
+}) {
+  const live = useThreadLive(threadId);
+  if (active || !isLiveActive(live) || live.activity.kind === "blocked") return null;
+  return (
+    <LiveElapsed
+      since={live.turnStartedAt}
+      className="min-w-6 shrink-0 text-right text-meta text-fg-muted"
+    />
+  );
+}
 
 export function TabStatus({ cue }: { readonly cue: TabStatusCue }) {
   if (cue.kind === "idle" || cue.kind === "working") return null;
@@ -188,9 +207,11 @@ export function ThreadTab({
   onSelect,
   onPrefetch,
   onRename,
+  threadId,
   children,
 }: {
   readonly title: string;
+  readonly threadId: string;
   readonly active: boolean;
   readonly renaming: boolean;
   readonly cue: TabStatusCue;
@@ -234,6 +255,7 @@ export function ThreadTab({
     >
       {children}
       <span className="max-w-[11rem] truncate font-medium">{title}</span>
+      <TabLiveElapsed threadId={threadId} active={active} />
       <TabStatus cue={cue} />
     </WorkspaceTabButton>
   );

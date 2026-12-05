@@ -339,7 +339,13 @@ const lifecycleAndBriefCard: Scenario = {
       `${phrase} [slow:6]`,
     );
     await openCaptain(ctx, seed);
-    await checkCrewLine(ctx, seed, "Waiting on", WAITING_LINE);
+    const docked = await succeeds(
+      page.waitFor(
+        `document.querySelector(${js(`[data-crew-dock] ${WAITING_LINE}`)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        10_000,
+      ),
+    );
+    check("The waiting line docks on the composer and names the worker", docked);
     check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
     await ctx.shot("waiting");
     await settleCrew(ctx, seed);
