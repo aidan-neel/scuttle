@@ -69,6 +69,14 @@ describe("the pending image discard queue", () => {
     expect(pendingDiscards()).toEqual([]);
   });
 
+  test("removing a chip from its preview queues its upload", async () => {
+    const { container } = await mountWithShot("thread:preview-queue");
+
+    await harness.removeChipFromPreview(container, "shot.png");
+
+    expect(pendingDiscards()).toEqual([SHOT.id]);
+  });
+
   test("the launch drain never deletes an image a saved draft still holds", async () => {
     await mountWithShot("thread:kept-queue");
     await unmount();
