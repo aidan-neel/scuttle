@@ -1,6 +1,6 @@
 import type { Page } from "./cdpDriver.ts";
 import { createThread, waitForIdle } from "./fixtures.ts";
-import { asArray, asRecord, asString, getNumber } from "./json.ts";
+import { asArray, asRecord, asString, getArray, getNumber, optString, records } from "./json.ts";
 import { bodyIncludes, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
@@ -50,12 +50,29 @@ const settleFromKeyboard = async (page: Page, threadId: string) => {
   await page.press("Enter");
 };
 
-const settleThreads = async ({ h, fx, page, check, url }: ScenarioContext) => {
-  for (const name of ["Focus alpha", "Focus beta", "Focus gamma"]) {
-    await waitForIdle(h, await createThread(h, fx, name));
+// Earlier scenarios leave open threads behind, so settle those first and keep only these three rows.
+const settleOtherThreads = async ({ h }: ScenarioContext, keep: ReadonlyArray<string>) => {
+  const workspace = asRecord(await h.apiOk("GET", "/api/workspace"), "workspace");
+  const open = records(getArray(workspace, "threads", "workspace"), "threads").filter(
+    (thread) => optString(thread, "settledAt") === undefined,
+  );
+  for (const thread of open) {
+    const id = asString(thread["id"], "thread id");
+    if (!keep.includes(id)) await h.apiOk("POST", `/api/threads/${id}/settle`, { settled: true });
   }
+};
+
+const settleThreads = async (ctx: ScenarioContext) => {
+  const { h, fx, page, check, url } = ctx;
+  const ids: Array<string> = [];
+  for (const name of ["Focus alpha", "Focus beta", "Focus gamma"]) {
+    const id = await createThread(h, fx, name);
+    await waitForIdle(h, id);
+    ids.push(id);
+  }
+  await settleOtherThreads(ctx, ids);
   await page.goto(url("/"));
-  await page.waitFor(`document.querySelectorAll("[data-thread-row]").length >= 3`, 20_000);
+  await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 3`, 20_000);
   await checkTabOrder(
     page,
     check,
