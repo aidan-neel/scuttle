@@ -29,6 +29,60 @@ const CHOICES = [
 
 type CheckoutPeer = RewindPreflight["checkoutSharedWith"];
 
+function RewindChoice({
+  choice,
+  checked,
+  disabled,
+  blockedBy,
+  onSelect,
+}: {
+  readonly choice: (typeof CHOICES)[number];
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly blockedBy: CheckoutPeer;
+  readonly onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      disabled={disabled || blockedBy !== null}
+      onClick={onSelect}
+      className={cn(
+        "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-not-allowed",
+        checked ? "bg-primary/8 ring-1 ring-primary/35" : "ring-1 ring-line enabled:hover:bg-fg/4",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full ring-1",
+          checked ? "ring-primary" : "ring-edge-strong",
+        )}
+      >
+        {checked && <span className="size-1.5 rounded-full bg-primary" />}
+      </span>
+      <span className="min-w-0">
+        <span
+          className={cn(
+            "block text-label font-medium",
+            blockedBy === null ? "text-fg" : "text-fg-muted",
+          )}
+        >
+          {choice.title}
+        </span>
+        <span className="block text-meta text-fg-muted">{choice.body}</span>
+        {blockedBy !== null && (
+          <span className="mt-1 block text-meta text-warning">
+            {`Unavailable while "${blockedBy.title}" shares this checkout.`}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
 function RewindBody({
   plan,
   checkoutSharedWith,
@@ -91,52 +145,16 @@ function RewindBody({
         aria-label="What to rewind"
         className="flex flex-col gap-1.5 px-5 pt-3"
       >
-        {CHOICES.map((choice) => {
-          const checked = choice.restoreFiles === restoreFiles;
-          const blockedBy = choice.restoreFiles ? checkoutSharedWith : null;
-          return (
-            <button
-              key={choice.title}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              disabled={pending || blockedBy !== null}
-              onClick={() => setRestoreFiles(choice.restoreFiles)}
-              className={cn(
-                "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-not-allowed",
-                checked
-                  ? "bg-primary/8 ring-1 ring-primary/35"
-                  : "ring-1 ring-line enabled:hover:bg-fg/4",
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "mt-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full ring-1",
-                  checked ? "ring-primary" : "ring-edge-strong",
-                )}
-              >
-                {checked && <span className="size-1.5 rounded-full bg-primary" />}
-              </span>
-              <span className="min-w-0">
-                <span
-                  className={cn(
-                    "block text-label font-medium",
-                    blockedBy === null ? "text-fg" : "text-fg-muted",
-                  )}
-                >
-                  {choice.title}
-                </span>
-                <span className="block text-meta text-fg-muted">{choice.body}</span>
-                {blockedBy !== null && (
-                  <span className="mt-1 block text-meta text-warning">
-                    {`Unavailable while "${blockedBy.title}" shares this checkout.`}
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
+        {CHOICES.map((choice) => (
+          <RewindChoice
+            key={choice.title}
+            choice={choice}
+            checked={choice.restoreFiles === restoreFiles}
+            disabled={pending}
+            blockedBy={choice.restoreFiles ? checkoutSharedWith : null}
+            onSelect={() => setRestoreFiles(choice.restoreFiles)}
+          />
+        ))}
       </div>
       {restoreFiles && hasEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
