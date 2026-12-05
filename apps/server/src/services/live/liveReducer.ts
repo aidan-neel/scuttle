@@ -108,7 +108,6 @@ const withoutPaused = (blocked: LiveBlocked): LiveBlocked => {
   return rest;
 };
 
-/** A tool that starts or ends while an approval blocks the thread is remembered for the resume. */
 const onActivityWhileBlocked = (live: ThreadLive, blocked: LiveBlocked, activity: ActivityItem) => {
   if (activity.status !== "running") {
     const endedPaused = blocked.paused?.activityId === activity.id;

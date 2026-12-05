@@ -4,10 +4,10 @@ const GENERIC_COMMAND_LABEL = "Running a script";
 const RUNNER_VERBS = new Set(["run", "exec", "x", "dlx", "test"]);
 const RUNNERS = new Set(["bun", "bunx", "npm", "npx", "pnpm", "yarn", "uv", "cargo", "go", "make"]);
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=\S*$/;
-const PLAIN_WORD = /^[\w.:@/+-]+$/;
+const QUOTED_WORD = /^(['"])(.*)\1$/;
 const SHELL_WRAPPER =
   /^(?:\S*\/)?(?:ba|z|da|k)?sh(?:\s+-[A-Za-z]+)*?\s+-[A-Za-z]*c[A-Za-z]*\s+([\s\S]+)$/;
-const SHELL_KEYWORD_PREFIX = /^(?:(?:do|then|else|\{|\()\s+)+/;
+const SHELL_KEYWORD_PREFIX = /^(?:(?:do|then|else|\{)\s+|\(\s*)+/;
 const SHELL_STRUCTURE =
   /^(?:done|fi|esac|then|do|else|for|while|until|if|elif|case|select|[{}()])(?:\s.*)?$/;
 const SETUP_COMMAND = /^(?:cd|export|set|source)\b/;
@@ -63,25 +63,34 @@ const unwrapShell = (command: string): string => {
   if (script === undefined) return command;
   const quote = script[0];
   if (quote !== "'" && quote !== '"') return script;
-  return script.endsWith(quote) && script.length > 1 ? script.slice(1, -1) : script.slice(1);
+  const close = script.indexOf(quote, 1);
+  return close === -1 ? script.slice(1) : script.slice(1, close);
 };
 
 const lastSegment = (command: string): string => {
   const segments = unwrapShell(command)
     .split(/\s*(?:&&|\|\||;)\s*/)
-    .map((part) => part.trim().replace(SHELL_KEYWORD_PREFIX, ""))
+    .map((part) =>
+      part
+        .trim()
+        .replace(SHELL_KEYWORD_PREFIX, "")
+        .replace(/\s*\)+$/, ""),
+    )
     .filter((part) => part.length > 0 && !SHELL_STRUCTURE.test(part));
   const meaningful = segments.filter((part) => !SETUP_COMMAND.test(part));
   return meaningful.at(-1) ?? segments.at(-1) ?? command.trim();
 };
 
-const isSubcommand = (word: string) => !word.startsWith("-") && PLAIN_WORD.test(word);
+const unquote = (word: string) => word.replace(QUOTED_WORD, "$2");
+
+const isSubcommand = (word: string) => !word.startsWith("-") && !/['"`]/.test(word);
 
 /** `cd web && FOO=1 bun run check --watch` → `bun run check`. */
 export const commandSummary = (command: string): string => {
   const words = lastSegment(command.replace(/\s+/g, " ").trim())
     .split(" ")
-    .filter((word) => !ENV_ASSIGNMENT.test(word));
+    .filter((word) => !ENV_ASSIGNMENT.test(word))
+    .map(unquote);
   const [program = "", second, third] = words;
   const tool = basename(program);
   if (second === undefined || !isSubcommand(second)) return clip(tool, 40);

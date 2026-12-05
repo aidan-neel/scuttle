@@ -35,7 +35,8 @@ describe("commandSummary", () => {
   });
 
   test("a bash -lc wrapper is unwrapped and leaves no stray quote", () => {
-    expect(commandSummary("bash -lc 'for i in 1 2; do echo $i; done'")).toBe("echo");
+    expect(commandSummary("bash -lc 'for i in 1 2; do echo tick; done'")).toBe("echo tick");
+    expect(commandSummary("bash -lc 'cd x && npm test' > log 2>&1")).toBe("npm test");
     expect(commandSummary(`/bin/zsh -lc "cd web && bun run build"`)).toBe("bun run build");
     expect(commandSummary("sh -c 'git status --short'")).toBe("git status");
   });
@@ -47,8 +48,18 @@ describe("commandSummary", () => {
     expect(commandSummary("docker run \\\n  -it img")).toBe("docker run");
   });
 
-  test("a quoted argument is not mistaken for a subcommand", () => {
+  test("a half-quoted argument is not mistaken for a subcommand", () => {
     expect(commandSummary(`echo "line $i"`)).toBe("echo");
+  });
+
+  test("a fully quoted script name is kept without its quotes", () => {
+    expect(commandSummary("npm run 'lint:fix'")).toBe("npm run lint:fix");
+    expect(commandSummary("cat ~/notes.md")).toBe("cat ~/notes.md");
+  });
+
+  test("a parenthesized group names its inner command", () => {
+    expect(commandSummary("(cd web && bun test)")).toBe("bun test");
+    expect(commandSummary("(npm test)")).toBe("npm test");
   });
 });
 
