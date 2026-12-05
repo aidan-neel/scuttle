@@ -74,17 +74,31 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const renderTakeover = async (approval: PendingApproval = APPROVAL) => {
+const renderTakeover = async (
+  approval: PendingApproval = APPROVAL,
+  onStop: (() => void) | undefined = undefined,
+) => {
   const onRespond = mock(async (_approvalId: string, _input: RespondApprovalInput) => undefined);
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
   await act(async () => {
     root?.render(
-      <QuestionTakeover approval={approval} returnFocusId="composer" onRespond={onRespond} />,
+      <QuestionTakeover
+        approval={approval}
+        returnFocusId="composer"
+        onRespond={onRespond}
+        onStop={onStop}
+      />,
     );
   });
   return { container, onRespond };
+};
+
+const onlyQuestion = (index: number): PendingApproval => {
+  const question = APPROVAL.questions?.[index];
+  if (question === undefined) throw new Error(`Fixture needs question ${index}`);
+  return { ...APPROVAL, questions: [question] };
 };
 
 const press = (key: string, target: EventTarget = document.body) =>
@@ -235,15 +249,55 @@ describe("question takeover card", () => {
   });
 
   test("a single question offers Send answer with no step controls", async () => {
-    const [only] = APPROVAL.questions ?? [];
-    if (only === undefined) throw new Error("Fixture needs a question");
-    const { container, onRespond } = await renderTakeover({ ...APPROVAL, questions: [only] });
+    const { container, onRespond } = await renderTakeover(onlyQuestion(0));
     expect(container.querySelector('nav[aria-label="Question steps"]')).toBeNull();
     expect(container.querySelector('[aria-label="Next question"]')).toBeNull();
     expect(find(container, "footer").textContent).toContain("1–2 to pick · Enter sends");
     await press("2");
     await act(async () => buttonNamed(container, "Send answer").click());
     expect(onRespond).toHaveBeenCalledWith("approval-1", { answers: { scope: "all" } });
+  });
+});
+
+describe("the takeover inside the composer card", () => {
+  test("keeps Stop beside the send button while the turn runs", async () => {
+    const onStop = mock(() => undefined);
+    const { container } = await renderTakeover(APPROVAL, onStop);
+    const buttons = [...find(container, "footer").querySelectorAll("button")];
+    expect(
+      buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Stop running turn", "Next"]);
+    await act(async () => buttons[0]?.click());
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows no Stop when the host has no running turn to stop", async () => {
+    const { container } = await renderTakeover();
+    expect(container.querySelector('[aria-label="Stop running turn"]')).toBeNull();
+  });
+
+  test("puts the typed answer in its own row after the options and marks it chosen", async () => {
+    const { container } = await renderTakeover(onlyQuestion(0));
+    const input = find<HTMLInputElement>(container, 'input[aria-label="Custom answer"]');
+    expect(input.closest('[role="radiogroup"]')).toBeNull();
+    const row = find(container, "[data-question-custom]");
+    expect(row.dataset.questionCustom).toBe("idle");
+    expect(row.querySelector("[data-question-mark]")).toBeNull();
+    await press("2");
+    await typeCustom(container, "9000");
+    expect(checked(container)).toEqual([]);
+    expect(row.dataset.questionCustom).toBe("chosen");
+    expect(find(row, "[data-question-mark]").dataset.questionMark).toBe("radio");
+  });
+
+  test("leaves Send answer secondary until every question has an answer", async () => {
+    const { container } = await renderTakeover(onlyQuestion(0));
+    const send = buttonNamed(container, "Send answer");
+    expect(send.disabled).toBe(true);
+    expect(send.dataset.variant).toBe("secondary");
+    await press("1");
+    expect(send.disabled).toBe(false);
+    expect(send.dataset.variant).toBe("primary");
   });
 });
 

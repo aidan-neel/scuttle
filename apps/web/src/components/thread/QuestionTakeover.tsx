@@ -7,9 +7,15 @@ interface QuestionTakeoverProps {
   readonly approval: PendingApproval;
   readonly returnFocusId: string;
   readonly onRespond: (approvalId: string, input: RespondApprovalInput) => Promise<void>;
+  readonly onStop?: (() => void) | undefined;
 }
 
-export function QuestionTakeover({ approval, returnFocusId, onRespond }: QuestionTakeoverProps) {
+export function QuestionTakeover({
+  approval,
+  returnFocusId,
+  onRespond,
+  onStop,
+}: QuestionTakeoverProps) {
   const still = useReducedMotion() === true;
   return (
     <motion.section
@@ -19,7 +25,12 @@ export function QuestionTakeover({ approval, returnFocusId, onRespond }: Questio
       transition={{ duration: 0.16, ease: easeOut }}
       className="flex min-h-0 flex-col"
     >
-      <QuestionWizard approval={approval} returnFocusId={returnFocusId} onRespond={onRespond} />
+      <QuestionWizard
+        approval={approval}
+        returnFocusId={returnFocusId}
+        onRespond={onRespond}
+        onStop={onStop}
+      />
     </motion.section>
   );
 }

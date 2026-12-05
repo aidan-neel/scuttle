@@ -115,6 +115,7 @@ export function Composer({
               approval={question.approval}
               returnFocusId={surface.id ?? COMPOSER_ID}
               onRespond={question.onRespond}
+              onStop={running ? surface.onStop : undefined}
             />
           )
         }
