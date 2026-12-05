@@ -29,6 +29,14 @@ import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
 import { computeNextCronRun } from "./schedule/cronParser.ts";
 import {
+  attachRunTurn,
+  type FinishedRun,
+  finishRun,
+  settleInterruptedRuns,
+  settleRunsForTurn,
+  settleRunsWithDeletedTurns,
+} from "./schedule/runLifecycle.ts";
+import {
   prepareTaskParams,
   rowToRun,
   rowToTask,
@@ -113,10 +121,6 @@ const SQL = {
     "UPDATE scheduled_tasks SET name = ?, prompt = ?, cron_expression = ?, run_at = ?, timezone = ?, enabled = ?, exact_timing = ?, max_iterations = ?, next_run_at = ?, runtime = ?, branch = ?, model_selection_json = ?, updated_at = ? WHERE id = ?",
   insertRun:
     "INSERT INTO scheduled_task_runs (id, task_id, thread_id, status, error, started_at, completed_at) VALUES (?, ?, ?, 'running', NULL, ?, NULL)",
-  finishRun:
-    "UPDATE scheduled_task_runs SET status = ?, thread_id = ?, error = ?, completed_at = ? WHERE id = ?",
-  finishTask:
-    "UPDATE scheduled_tasks SET last_status = ?, last_error = ?, updated_at = ? WHERE id = ?",
   dueTasks:
     "SELECT * FROM scheduled_tasks WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ? ORDER BY next_run_at ASC",
   claimDue:
@@ -134,10 +138,40 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
     const threads = yield* ThreadService.ThreadService;
     const now = options.now ?? (() => new Date());
     let disposed = false;
-    yield* Effect.acquireRelease(Effect.void, () =>
-      Effect.sync(() => {
-        disposed = true;
-      }),
+    const publishFinished = (finished: ReadonlyArray<FinishedRun>) => {
+      for (const { run, task } of finished) {
+        if (task) eventBus.publishSync({ kind: "schedule.updated", task });
+        eventBus.publishSync({ kind: "schedule.run.upserted", run });
+      }
+    };
+    publishFinished(settleInterruptedRuns(db, now().toISOString()));
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        eventBus.subscribe((event) => {
+          if (event.kind === "turn.upserted" && event.turn.status !== "running") {
+            const { turn } = event;
+            publishFinished(
+              settleRunsForTurn(
+                db,
+                turn.id,
+                {
+                  status: turn.status,
+                  error: turn.error ?? null,
+                  completedAt: turn.completedAt ?? null,
+                },
+                now().toISOString(),
+              ),
+            );
+          }
+          if (event.kind === "thread.deleted")
+            publishFinished(settleRunsWithDeletedTurns(db, now().toISOString()));
+        }),
+      ),
+      (unsubscribe) =>
+        Effect.sync(() => {
+          disposed = true;
+          unsubscribe();
+        }),
     );
 
     const get = Effect.fn("ScheduledTaskService.get")(function* (taskId: ScheduledTaskId) {
@@ -247,7 +281,7 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           const detailOpt = yield* threads.getDetail(task.threadId).pipe(Effect.option);
           if (detailOpt._tag === "Some") {
             yield* checkSelection(task.modelSelection ?? detailOpt.value.thread.modelSelection);
-            yield* threads.dispatchTurn(
+            const sent = yield* threads.dispatchTurn(
               task.threadId,
               {
                 prompt: task.prompt,
@@ -255,7 +289,9 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
               },
               { origin: "system" },
             );
-            return task.threadId;
+            if (sent.kind === "queued")
+              return yield* failTask("The scheduled turn was queued instead of starting.");
+            return { threadId: task.threadId, turnId: sent.turn.id };
           }
         }
         const project = yield* projects.get(task.projectId);
@@ -265,14 +301,17 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
             "No enabled non-Antigravity provider was found for this scheduled task. Choose a model for the task, or enable another provider in Settings > Providers.",
           );
         yield* checkSelection(picked);
-        return (yield* threads.create({
+        const created = yield* threads.create({
           projectId: project.id,
           title: task.name,
           prompt: task.prompt,
           runtime: task.runtime,
           branch: task.branch ?? (project.defaultBranch || "main"),
           modelSelection: picked,
-        })).thread.id;
+        });
+        const [turn] = created.turns;
+        if (!turn) return yield* failTask("The scheduled thread was created without a turn.");
+        return { threadId: created.thread.id, turnId: turn.id };
       });
 
     const claimAndRunRow = (row: ScheduledTaskRow, currentNow: Date, requireDueMatch: boolean) =>
@@ -313,23 +352,23 @@ const make = (options: ScheduledTaskServiceOptions = {}) =>
           run: rowToRun(readRunRow(db, runId)!),
         });
 
-        const outcome = yield* dispatchTaskTarget(task).pipe(
-          Effect.map((threadId) => ({ ok: true as const, threadId })),
-          Effect.catch((err) => Effect.succeed({ ok: false as const, error: err.message })),
+        const dispatched = yield* dispatchTaskTarget(task).pipe(
+          Effect.map((target) =>
+            attachRunTurn(db, runId, target.threadId, target.turnId, now().toISOString()),
+          ),
+          Effect.catch((err) =>
+            Effect.succeed(
+              finishRun(db, runId, {
+                status: "failed",
+                error: err.message,
+                completedAt: now().toISOString(),
+              }),
+            ),
+          ),
         );
-        const completedAt = now().toISOString();
-        const status = outcome.ok ? "completed" : "failed";
-        const errText = outcome.ok ? null : outcome.error;
-        const threadId = outcome.ok ? outcome.threadId : (task.threadId ?? null);
-        db.prepare(SQL.finishRun).run(status, threadId, errText, completedAt, runId);
-        db.prepare(SQL.finishTask).run(status, errText, completedAt, task.id);
-
-        const finalRun = rowToRun(readRunRow(db, runId)!);
-        const finalTask = readTaskRow(db, task.id);
-        if (finalTask)
-          yield* eventBus.publish({ kind: "schedule.updated", task: rowToTask(finalTask) });
-        yield* eventBus.publish({ kind: "schedule.run.upserted", run: finalRun });
-        return finalRun;
+        const settled = dispatched ?? { run: rowToRun(readRunRow(db, runId)!), task: null };
+        publishFinished([settled]);
+        return settled.run;
       });
 
     const tick = Effect.fn("ScheduledTaskService.tick")(function* () {

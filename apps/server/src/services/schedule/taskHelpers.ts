@@ -41,6 +41,7 @@ export interface ScheduledTaskRunRow {
   readonly id: string;
   readonly task_id: string;
   readonly thread_id: string | null;
+  readonly turn_id: string | null;
   readonly status: string;
   readonly error: string | null;
   readonly started_at: string;

@@ -163,7 +163,7 @@ export const SCHEDULE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_run_scheduled_task_now",
     title: "Run Scheduled Task Now",
     description:
-      "Trigger an immediate run of a scheduled task by taskId and record its run history.",
+      "Start an immediate run of a scheduled task by taskId and record it in run history. The run stays running until its turn finishes.",
     inputSchema: {
       type: "object",
       properties: {
