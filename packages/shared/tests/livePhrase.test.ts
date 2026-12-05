@@ -24,6 +24,29 @@ describe("commandSummary", () => {
   test("uses the basename of an absolute program path", () => {
     expect(commandSummary("/usr/bin/make -j4")).toBe("make");
   });
+
+  test("a shell loop names its last body command, never the closing keyword", () => {
+    expect(commandSummary("for i in 1 2 3; do echo $i; sleep 1; done")).toBe("sleep 1");
+    expect(commandSummary("while read line; do grep -q x $line; done < files.txt")).toBe("grep");
+  });
+
+  test("a conditional names its branch command, never fi", () => {
+    expect(commandSummary("if [ -f a ]; then echo ok; fi")).toBe("echo ok");
+  });
+
+  test("a bash -lc wrapper is unwrapped and leaves no stray quote", () => {
+    expect(commandSummary("bash -lc 'for i in 1 2; do echo $i; done'")).toBe("echo");
+    expect(commandSummary(`/bin/zsh -lc "cd web && bun run build"`)).toBe("bun run build");
+    expect(commandSummary("sh -c 'git status --short'")).toBe("git status");
+  });
+
+  test("a multi-line script names its last command", () => {
+    expect(commandSummary("cd apps/web\nbun install\nbun run check\n")).toBe("bun run check");
+  });
+
+  test("a quoted argument is not mistaken for a subcommand", () => {
+    expect(commandSummary(`echo "line $i"`)).toBe("echo");
+  });
 });
 
 describe("liveToolPhrase", () => {
@@ -64,6 +87,27 @@ describe("liveToolPhrase", () => {
     expect(
       liveToolPhrase({ activityKind: "tool", activeLabel: "Running scuttle task status" }).phrase,
     ).toBe("Checking on workers");
+  });
+
+  test("internal agent tools read as plain actions", () => {
+    expect(liveToolPhrase({ activityKind: "tool", activeLabel: "Running ToolSearch" })).toEqual({
+      phrase: "Searching tools",
+    });
+    expect(liveToolPhrase({ activityKind: "tool", activeLabel: "Running TodoWrite" }).phrase).toBe(
+      "Updating the plan",
+    );
+    expect(
+      liveToolPhrase({ activityKind: "tool", activeLabel: "Running update plan" }).phrase,
+    ).toBe("Updating the plan");
+  });
+
+  test("a wrapped shell loop never reads as running done", () => {
+    const { phrase } = liveToolPhrase({
+      activityKind: "command",
+      activeLabel: "Running a script",
+      detail: "bash -lc 'for i in 1 2 3; do echo tick; sleep 1; done'",
+    });
+    expect(phrase).toBe("Running sleep 1");
   });
 
   test("other tools keep their recorded label", () => {

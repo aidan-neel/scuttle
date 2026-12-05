@@ -37,6 +37,7 @@ const LiveBlocked = Schema.Struct({
   approvalId: ApprovalId,
   approvalKind: Schema.Literals(["permission", "question"]),
   phrase: Schema.String,
+  paused: Schema.optionalKey(LiveTool),
 });
 
 const LiveSettled = Schema.Struct({

@@ -4,6 +4,13 @@ const GENERIC_COMMAND_LABEL = "Running a script";
 const RUNNER_VERBS = new Set(["run", "exec", "x", "dlx", "test"]);
 const RUNNERS = new Set(["bun", "bunx", "npm", "npx", "pnpm", "yarn", "uv", "cargo", "go", "make"]);
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=\S*$/;
+const PLAIN_WORD = /^[\w.:@/+-]+$/;
+const SHELL_WRAPPER =
+  /^(?:\S*\/)?(?:ba|z|da|k)?sh(?:\s+-[A-Za-z]+)*?\s+-[A-Za-z]*c[A-Za-z]*\s+([\s\S]+)$/;
+const SHELL_KEYWORD_PREFIX = /^(?:(?:do|then|else|\{|\()\s+)+/;
+const SHELL_STRUCTURE =
+  /^(?:done|fi|esac|then|do|else|for|while|until|if|elif|case|select|[{}()])(?:\s.*)?$/;
+const SETUP_COMMAND = /^(?:cd|export|set|source)\b/;
 // oxlint-disable-next-line no-control-regex -- matches terminal escape sequences in command output.
 const ANSI_ESCAPE = /\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007/g;
 
@@ -18,6 +25,19 @@ const DELEGATION_PHRASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/scuttle[ _]ask[ _]user/i, "Asking you"],
   [/scuttle[ _]pr[ _]watch/i, "Watching CI"],
 ];
+
+const INTERNAL_TOOL_PHRASES: ReadonlyMap<string, string> = new Map([
+  ["toolsearch", "Searching tools"],
+  ["todowrite", "Updating the plan"],
+  ["update plan", "Updating the plan"],
+  ["task", "Starting a subagent"],
+  ["agent", "Starting a subagent"],
+  ["skill", "Loading a skill"],
+  ["bashoutput", "Checking command output"],
+  ["killshell", "Stopping a command"],
+  ["exitplanmode", "Sharing the plan"],
+  ["askuserquestion", "Asking you"],
+]);
 
 export interface LiveToolInput {
   readonly activityKind: string;
@@ -38,27 +58,52 @@ const basename = (path: string): string => {
   return parts.at(-1) ?? path;
 };
 
-const lastSegment = (command: string): string => {
-  const segments = command.split(/\s*(?:&&|\|\||;)\s*/).filter((part) => part.trim().length > 0);
-  const meaningful = segments.filter((part) => !/^(?:cd|export|set|source)\b/.test(part.trim()));
-  return (meaningful.at(-1) ?? segments.at(-1) ?? command).trim();
+const unwrapShell = (command: string): string => {
+  const script = SHELL_WRAPPER.exec(command.trim())?.[1]?.trim();
+  if (script === undefined) return command;
+  const quote = script[0];
+  if (quote !== "'" && quote !== '"') return script;
+  return script.endsWith(quote) && script.length > 1 ? script.slice(1, -1) : script.slice(1);
 };
+
+const lastSegment = (command: string): string => {
+  const segments = unwrapShell(command)
+    .split(/\s*(?:&&|\|\||;|\n)\s*/)
+    .map((part) => part.trim().replace(SHELL_KEYWORD_PREFIX, ""))
+    .filter((part) => part.length > 0 && !SHELL_STRUCTURE.test(part));
+  const meaningful = segments.filter((part) => !SETUP_COMMAND.test(part));
+  return meaningful.at(-1) ?? segments.at(-1) ?? command.trim();
+};
+
+const isSubcommand = (word: string) => !word.startsWith("-") && PLAIN_WORD.test(word);
 
 /** `cd web && FOO=1 bun run check --watch` → `bun run check`. */
 export const commandSummary = (command: string): string => {
-  const words = lastSegment(command.replace(/\s+/g, " ").trim())
+  const words = lastSegment(command)
+    .replace(/\s+/g, " ")
     .split(" ")
     .filter((word) => !ENV_ASSIGNMENT.test(word));
   const [program = "", second, third] = words;
   const tool = basename(program);
-  if (second === undefined || second.startsWith("-")) return clip(tool, 40);
-  const takesThird = RUNNERS.has(tool) && RUNNER_VERBS.has(second) && third !== undefined;
-  const picked = takesThird && !third.startsWith("-") ? [tool, second, third] : [tool, second];
+  if (second === undefined || !isSubcommand(second)) return clip(tool, 40);
+  const takesThird = RUNNERS.has(tool) && RUNNER_VERBS.has(second);
+  const picked =
+    takesThird && third !== undefined && isSubcommand(third)
+      ? [tool, second, third]
+      : [tool, second];
   return clip(picked.join(" "), 40);
 };
 
 const delegationPhrase = (label: string): string | undefined =>
   DELEGATION_PHRASES.find(([pattern]) => pattern.test(label))?.[1];
+
+const internalToolPhrase = (label: string): string | undefined =>
+  INTERNAL_TOOL_PHRASES.get(
+    label
+      .replace(/^Running\s+/, "")
+      .trim()
+      .toLowerCase(),
+  );
 
 const filePhrase = (activeLabel: string, detail: string | undefined): string => {
   if (detail === undefined) return activeLabel;
@@ -82,7 +127,8 @@ export const liveToolPhrase = ({
     return described ? { phrase, note: clip(activeLabel, MAX_PHRASE) } : { phrase };
   }
   if (activityKind === "file") return { phrase: clip(filePhrase(activeLabel, detail), MAX_PHRASE) };
-  return { phrase: clip(activeLabel, MAX_PHRASE) };
+  const internal = activityKind === "tool" ? internalToolPhrase(activeLabel) : undefined;
+  return { phrase: internal ?? clip(activeLabel, MAX_PHRASE) };
 };
 
 export const approvalPhrase = (kind: "permission" | "question", title: string): string => {

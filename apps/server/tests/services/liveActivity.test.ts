@@ -54,7 +54,10 @@ const activity = (overrides: Partial<ActivityItem> = {}): ActivityItem => ({
   ...overrides,
 });
 
-const approval = (status: PendingApproval["status"]): PendingApproval => ({
+const approval = (
+  status: PendingApproval["status"],
+  overrides: Partial<PendingApproval> = {},
+): PendingApproval => ({
   id: ApprovalId.make("approval-1"),
   threadId: THREAD,
   turnId: TURN,
@@ -63,6 +66,7 @@ const approval = (status: PendingApproval["status"]): PendingApproval => ({
   options: [],
   status,
   createdAt: "2026-12-04T10:00:10.000Z",
+  ...overrides,
 });
 
 const turn = (status: ThreadTurn["status"]): ThreadTurn => ({
@@ -148,7 +152,16 @@ describe("nextLive", () => {
     expect(nextLive(writing, delta, NOW)).toBe(writing);
   });
 
-  test("the thread's own pending approval blocks it until resolved", () => {
+  const runningTool = {
+    kind: "tool",
+    since: NOW,
+    activityId: ActivityId.make("activity-1"),
+    activityKind: "command",
+    phrase: "Running bun test",
+    note: "Run the unit tests",
+  };
+
+  test("the thread's own pending approval blocks it and remembers the waiting command", () => {
     const blocked = reduce([
       { kind: "thread.upserted", thread: running },
       { kind: "turn.activity", activity: activity() },
@@ -159,13 +172,53 @@ describe("nextLive", () => {
       approvalKind: "permission",
       phrase: "Waiting for your OK · Run bun test",
       since: "2026-12-04T10:00:10.000Z",
+      paused: { ...runningTool, since: "2026-12-04T10:00:05.000Z" },
     });
-    const resumed = nextLive(
-      blocked,
-      { kind: "approval.updated", approval: approval("resolved") },
-      NOW,
-    );
-    expect(resumed?.activity).toEqual({ kind: "thinking", since: NOW });
+  });
+
+  test("an answered question goes back to thinking, even with a tool paused", () => {
+    const live = reduce([
+      { kind: "thread.upserted", thread: running },
+      { kind: "turn.activity", activity: activity() },
+      { kind: "approval.updated", approval: approval("pending", { kind: "question" }) },
+      { kind: "approval.updated", approval: approval("resolved", { kind: "question" }) },
+    ]);
+    expect(live?.activity).toEqual({ kind: "thinking", since: NOW });
+  });
+
+  test("allowing a blocked command resumes it as running from the allow, not thinking", () => {
+    const live = reduce([
+      { kind: "thread.upserted", thread: running },
+      { kind: "turn.activity", activity: activity() },
+      { kind: "approval.updated", approval: approval("pending") },
+      { kind: "approval.updated", approval: approval("resolved", { selectedOptionId: "allow" }) },
+    ]);
+    expect(live?.activity).toEqual(runningTool);
+  });
+
+  test("denying or dismissing a blocked command goes back to thinking", () => {
+    for (const resolved of [
+      approval("resolved", { selectedOptionId: "decline" }),
+      approval("resolved", { selectedOptionId: "__dismissed__", dismissed: true }),
+    ]) {
+      const live = reduce([
+        { kind: "thread.upserted", thread: running },
+        { kind: "turn.activity", activity: activity() },
+        { kind: "approval.updated", approval: approval("pending") },
+        { kind: "approval.updated", approval: resolved },
+      ]);
+      expect(live?.activity).toEqual({ kind: "thinking", since: NOW });
+    }
+  });
+
+  test("a command that starts while its approval is pending runs once allowed", () => {
+    const live = reduce([
+      { kind: "thread.upserted", thread: running },
+      { kind: "approval.updated", approval: approval("pending") },
+      { kind: "turn.activity", activity: activity() },
+      { kind: "approval.updated", approval: approval("resolved", { selectedOptionId: "accept" }) },
+    ]);
+    expect(live?.activity).toEqual(runningTool);
   });
 
   test("a finished turn settles with its outcome and worked time", () => {
@@ -370,6 +423,22 @@ describe("makeLiveTracker", () => {
     const before = bus.published.length;
     tracker.recordOutput(THREAD, "activity-1", "late\n", "append");
     expect(bus.published.length).toBe(before);
+    tracker.dispose();
+  });
+
+  test("an allowed command counts its output from the first line", () => {
+    const bus = makeBus();
+    const tracker = makeLiveTracker({ eventBus: bus, now: () => Date.parse(NOW), outputPushMs: 0 });
+    bus.publishSync({ kind: "thread.upserted", thread: running });
+    bus.publishSync({ kind: "turn.activity", activity: activity() });
+    bus.publishSync({ kind: "approval.updated", approval: approval("pending") });
+    bus.publishSync({
+      kind: "approval.updated",
+      approval: approval("resolved", { selectedOptionId: "allow" }),
+    });
+    tracker.recordOutput(THREAD, "activity-1", "line 1\nline 2\n", "append");
+    const [live] = tracker.snapshot();
+    expect(live?.activity).toMatchObject({ output: { lines: 2, tail: ["line 1", "line 2"] } });
     tracker.dispose();
   });
 
