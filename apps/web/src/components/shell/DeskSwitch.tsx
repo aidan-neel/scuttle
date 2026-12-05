@@ -102,7 +102,7 @@ export function ReviewDeskPanel() {
         className="rounded-row outline-none focus-visible:shadow-focus"
       >
         <div className="relative mx-2 mt-1 mb-2 h-24 overflow-hidden rounded-card bg-fg/4">
-          <DitherAccent accent={HORIZON_ACCENT} className="absolute inset-0" />
+          <DitherAccent accent={HORIZON_ACCENT} animate={false} className="absolute inset-0" />
         </div>
         <h2 className="flex h-8 items-center px-2 text-button font-medium text-fg">Coming soon</h2>
         <p className="px-2 py-2 text-label text-pretty text-fg-muted">
