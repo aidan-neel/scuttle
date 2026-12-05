@@ -27,6 +27,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { IS_MAC } from "@/speech/VoiceContext.tsx";
@@ -49,6 +50,7 @@ interface CreateIssueDialogProps {
   readonly initialState: AgentIssueState;
   readonly defaultAgentId?: AgentId | undefined;
   readonly onCreated?: (issue: AgentIssue) => void;
+  readonly returnFocus?: OpenerReturnFocus;
 }
 
 const freshAgentId = (agents: ReadonlyArray<Agent>, defaultAgentId: AgentId | undefined) =>
@@ -69,6 +71,7 @@ export function CreateIssueDialog({
   initialState,
   defaultAgentId,
   onCreated,
+  returnFocus,
 }: CreateIssueDialogProps) {
   const { createIssue } = useWorkspaceActions();
   const navigate = useNavigate();
@@ -225,6 +228,10 @@ export function CreateIssueDialog({
           if (submitting && !next) return;
           onOpenChange(next);
         }}
+        initialFocus={titleInputRef}
+        {...(returnFocus
+          ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
+          : {})}
         onKeyDownCapture={submitOnModEnter}
         className="top-[12vh] max-h-[calc(88dvh-0.75rem)] w-[min(43rem,calc(100vw-2rem))]"
       >
@@ -304,7 +311,7 @@ export function CreateIssueDialog({
             <input
               ref={titleInputRef}
               type="text"
-              autoFocus
+              aria-label="Issue title"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
@@ -361,6 +368,7 @@ export function CreateIssueDialog({
               <IssueLabelsPicker labels={labels} onChange={setLabels} />
               <button
                 type="button"
+                tabIndex={0}
                 disabled={submitting}
                 onClick={() => fileInputRef.current?.click()}
                 className={cn(COMPOSER_PILL_CLASS, "text-fg-muted")}

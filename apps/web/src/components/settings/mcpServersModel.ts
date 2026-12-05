@@ -95,14 +95,21 @@ type McpDraftResult<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly message: string };
 
+export const mcpNameError = (draft: McpServerDraft): string | null => {
+  const name = draft.name.trim();
+  if (!name) return "Enter a server name.";
+  if (name.toLowerCase() === "scuttle") return '"scuttle" is reserved for the built-in MCP server.';
+
+  return null;
+};
+
 export const buildMcpCreateInput = (
   draft: McpServerDraft,
 ): McpDraftResult<CreateExternalMcpServerInput> => {
+  const nameError = mcpNameError(draft);
+  if (nameError !== null) return { ok: false, message: nameError };
+
   const name = draft.name.trim();
-  if (!name) return { ok: false, message: "Enter a server name." };
-  if (name.toLowerCase() === "scuttle") {
-    return { ok: false, message: '"scuttle" is reserved for the built-in MCP server.' };
-  }
   if (draft.transport === "stdio") {
     const command = draft.command.trim();
     if (!command)
