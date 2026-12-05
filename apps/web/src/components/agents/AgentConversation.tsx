@@ -8,7 +8,9 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { motion } from "motion/react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   Composer,
@@ -53,6 +55,24 @@ import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
+// The anchored turn reserves the tail's height less, so the tail resizing never moves the page.
+// flushSync keeps the reservation in step with the tail's height animation in the same frame.
+function useTailHeight(ref: RefObject<HTMLDivElement | null>) {
+  const [height, setHeight] = useState(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      flushSync(() => setHeight(el.offsetHeight));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  return height;
+}
+
 interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
@@ -76,6 +96,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
+  const tailRef = useRef<HTMLDivElement | null>(null);
+  const tailHeight = useTailHeight(tailRef);
   useWheelScrollGuard(scrollRef);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
@@ -201,8 +223,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   return (
     <>
       <div key={agent.id} className="relative flex min-h-0 flex-1 flex-col">
-        <div
+        <motion.div
           ref={scrollRef}
+          layoutScroll
           className="@container/transcript scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
@@ -238,7 +261,11 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                anchoredTurnMinHeightPx={
+                  anchoredTurnMinHeightPx > 0
+                    ? Math.max(1, anchoredTurnMinHeightPx - tailHeight)
+                    : 0
+                }
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}
@@ -252,21 +279,23 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 returnFocusId={composerId}
                 onRespondApproval={respondApproval}
               />
-              <BotLiveTail
-                threadId={thread.id}
-                crew={crew}
-                presence={presence}
-                waiting={waiting}
-                returnFocusId={composerId}
-                leadAvatar={leadAvatar}
-                onOpenWorker={(childThreadId) =>
-                  void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-                }
-              />
+              <div ref={tailRef}>
+                <BotLiveTail
+                  threadId={thread.id}
+                  crew={crew}
+                  presence={presence}
+                  waiting={waiting}
+                  returnFocusId={composerId}
+                  leadAvatar={leadAvatar}
+                  onOpenWorker={(childThreadId) =>
+                    void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
+                  }
+                />
+              </div>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
           </BareKeyProjectContext>
-        </div>
+        </motion.div>
         <ScrollToEndButton
           visible={!isAtBottom}
           onClick={scrollToBottom}

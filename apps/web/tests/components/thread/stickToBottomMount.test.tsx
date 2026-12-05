@@ -15,6 +15,7 @@ describe("useStickToBottom after a conversation opens", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -30,6 +31,7 @@ describe("useStickToBottom after a conversation opens", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -65,7 +67,7 @@ describe("useStickToBottom after a conversation opens", () => {
 });
 
 describe("useStickToBottom when the view itself resizes", () => {
-  test("stays pinned and snaps to the new bottom when the dock grows under a pinned reader", async () => {
+  test("stays pinned and follows the new bottom when the dock grows under a pinned reader", async () => {
     const view = await openConversation(2_000);
 
     view.box.viewport -= 180;
@@ -74,6 +76,7 @@ describe("useStickToBottom when the view itself resizes", () => {
     await view.frame();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
 
@@ -81,6 +84,7 @@ describe("useStickToBottom when the view itself resizes", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -93,6 +97,7 @@ describe("useStickToBottom when the view itself resizes", () => {
     view.box.layout();
     await view.frame();
     await view.resize();
+    await view.settle();
     expect(view.box.gap).toBe(0);
 
     view.box.viewport -= 180;
@@ -103,6 +108,7 @@ describe("useStickToBottom when the view itself resizes", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -142,6 +148,121 @@ describe("useStickToBottom when the view itself resizes", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
+    expect(view.box.gap).toBe(0);
+  });
+});
+
+describe("useStickToBottom when content grows under a pinned reader", () => {
+  test("eases to the new bottom over several frames instead of snapping", async () => {
+    const view = await openConversation(2_000);
+    const start = view.box.scrollTop;
+
+    view.box.contentHeight += 400;
+    await view.resize();
+    expect(view.box.scrollTop).toBe(start);
+
+    const tops = [start];
+    for (let frame = 0; frame < 40 && view.box.gap > 0; frame += 1) {
+      await view.frame();
+      tops.push(view.box.scrollTop);
+    }
+    const moves = tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
+
+    expect(view.box.gap).toBe(0);
+    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(6);
+    expect(Math.max(...moves)).toBeLessThan(400 / 3);
+    expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("lands at once when content settles right after the conversation opens", async () => {
+    const view = await openConversation(2_000, { fresh: true });
+
+    view.box.contentHeight += 400;
+    await view.resize();
+
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("eases from where it was when scroll anchoring already moved it to the new bottom", async () => {
+    const view = await openConversation(2_000);
+    const start = view.box.scrollTop;
+
+    view.box.contentHeight += 400;
+    view.box.scrollTo(start + 400);
+    await view.resize();
+    expect(view.box.scrollTop).toBe(start);
+
+    const tops = [start];
+    for (let frame = 0; frame < 40 && view.box.gap > 0; frame += 1) {
+      await view.frame();
+      tops.push(view.box.scrollTop);
+    }
+    const moves = tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
+
+    expect(view.box.gap).toBe(0);
+    expect(Math.max(...moves)).toBeLessThan(400 / 3);
+  });
+
+  test("eases from where it was when the anchoring scroll event arrives before the resize", async () => {
+    const view = await openConversation(2_000);
+    const start = view.box.scrollTop;
+
+    view.box.contentHeight += 400;
+    view.box.scrollTo(start + 400);
+    await view.frame();
+    expect(view.box.scrollTop).toBeLessThan(start + 400 / 3);
+
+    await view.resize();
+    await view.settle();
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("leaves a pinned reader near the end where they scroll down to", async () => {
+    const view = await openConversation(2_000);
+    view.box.scrollTo(view.box.scrollTop - 150);
+    await view.frame();
+    view.box.scrollTo(view.box.scrollTop + 100);
+    await view.frame();
+    const readingTop = view.box.scrollTop;
+    view.box.scrollTo(readingTop + 20);
+    await view.settle();
+
+    expect(view.box.scrollTop).toBe(readingTop + 20);
+  });
+
+  test("lets a reader who wheels up during the ease keep their place", async () => {
+    const view = await openConversation(2_000);
+    view.box.contentHeight += 600;
+    await view.resize();
+    await view.frame();
+    await view.frame();
+
+    const readingTop = view.box.scrollTop - 3;
+    view.box.el?.dispatchEvent(new WheelEvent("wheel", { deltaY: -3 }));
+    view.box.scrollTo(readingTop);
+    await view.settle();
+    view.box.contentHeight += 200;
+    await view.resize();
+    await view.settle();
+
+    expect(view.box.scrollTop).toBe(readingTop);
+    expect(view.showsAtBottom()).toBe(false);
+  });
+  test("does not pull the view while a finger is on it", async () => {
+    const view = await openConversation(2_000);
+    const start = view.box.scrollTop;
+    view.box.el?.dispatchEvent(new Event("touchstart"));
+
+    view.box.contentHeight += 400;
+    await view.resize();
+    await view.settle();
+    expect(view.box.scrollTop).toBe(start);
+
+    view.box.el?.dispatchEvent(new Event("touchend"));
+    view.box.contentHeight += 10;
+    await view.resize();
+    await view.settle();
     expect(view.box.gap).toBe(0);
   });
 });

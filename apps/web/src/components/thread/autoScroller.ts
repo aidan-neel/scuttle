@@ -1,65 +1,124 @@
-const AUTO_SCROLL_FALLBACK_MS = 500;
 export const AT_BOTTOM_PX = 32;
+
+const SPRING_OMEGA = 30;
+const FIRST_FRAME_MS = 1000 / 60;
+const MAX_FRAME_MS = 64;
+const SETTLED_PX = 0.5;
+const DRIFT_PX = 1.5;
 
 export interface ScrollBox {
   scrollTop: number;
   readonly scrollHeight: number;
   readonly clientHeight: number;
-  scrollTo(options: { readonly top: number; readonly behavior: "auto" | "smooth" }): void;
-  addEventListener(type: "scrollend", listener: () => void): void;
-  removeEventListener(type: "scrollend", listener: () => void): void;
 }
 
-export const distanceFromBottom = (
-  el: Pick<ScrollBox, "scrollTop" | "scrollHeight" | "clientHeight">,
-): number => Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+export interface FrameClock {
+  readonly request: (callback: (nowMs: number) => void) => number;
+  readonly cancel: (id: number) => void;
+}
+
+export interface Spring {
+  readonly offset: number;
+  readonly velocity: number;
+}
+
+export const distanceFromBottom = (el: ScrollBox): number =>
+  Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+
+const bottomOf = (el: ScrollBox) => Math.max(0, el.scrollHeight - el.clientHeight);
+
+/**
+ * One frame of a critically damped spring pulling `offset` to zero. The closed form stays stable
+ * for any frame length, and from rest it settles in about 250ms without overshooting.
+ */
+export const stepSpring = ({ offset, velocity }: Spring, dtMs: number): Spring => {
+  const dt = dtMs / 1000;
+  const decay = Math.exp(-SPRING_OMEGA * dt);
+  const drive = (velocity + SPRING_OMEGA * offset) * dt;
+
+  return {
+    offset: (offset + drive) * decay,
+    velocity: (velocity - SPRING_OMEGA * drive) * decay,
+  };
+};
+
+const animationFrames: FrameClock = {
+  request: (callback) => requestAnimationFrame(callback),
+  cancel: (id) => cancelAnimationFrame(id),
+};
+
+interface Run {
+  readonly el: ScrollBox;
+  frameId: number;
+  position: number;
+  velocity: number;
+  lastMs: number | null;
+}
 
 interface AutoScroller {
   readonly isActive: () => boolean;
-  readonly start: (el: ScrollBox, smooth: boolean) => void;
-  readonly follow: (el: ScrollBox) => void;
+  readonly toBottom: (el: ScrollBox, smooth: boolean) => void;
   readonly cancel: () => void;
 }
 
 /**
- * Runs one smooth scroll to the bottom at a time. `scrollend` never fires when nothing moves or
- * the scroll is interrupted, so a timer also ends the run and `onEnd` can snap to the true bottom.
+ * Eases a scroll box to its bottom one animation frame at a time. The target is read every
+ * frame, so content that keeps growing extends the same run instead of starting a new one, and
+ * an offset that layout moved between frames becomes the new start. Callers cancel the run when
+ * the reader takes over.
  */
 export const makeAutoScroller = (
   onEnd: (el: ScrollBox) => void,
-  fallbackMs: number = AUTO_SCROLL_FALLBACK_MS,
+  clock: FrameClock = animationFrames,
 ): AutoScroller => {
-  let stop: (() => void) | null = null;
+  let run: Run | null = null;
 
   const cancel = () => {
-    stop?.();
-    stop = null;
+    if (run !== null) clock.cancel(run.frameId);
+    run = null;
   };
 
-  const start = (el: ScrollBox, smooth: boolean) => {
+  const land = (el: ScrollBox) => {
     cancel();
-    if (!smooth || distanceFromBottom(el) <= AT_BOTTOM_PX) {
-      el.scrollTop = el.scrollHeight;
-      onEnd(el);
+    el.scrollTop = bottomOf(el);
+    onEnd(el);
+  };
+
+  const tick = (nowMs: number) => {
+    if (run === null) return;
+
+    const dtMs =
+      run.lastMs === null
+        ? FIRST_FRAME_MS
+        : Math.min(MAX_FRAME_MS, Math.max(0, nowMs - run.lastMs));
+    run.lastMs = nowMs;
+
+    const { el } = run;
+    const target = bottomOf(el);
+    if (Math.abs(el.scrollTop - run.position) > DRIFT_PX) run.position = el.scrollTop;
+
+    const next = stepSpring({ offset: run.position - target, velocity: run.velocity }, dtMs);
+    if (next.offset > -SETTLED_PX) {
+      land(el);
       return;
     }
-    const finish = () => {
-      cancel();
-      onEnd(el);
-    };
-    const timer = setTimeout(finish, fallbackMs);
-    el.addEventListener("scrollend", finish);
-    stop = () => {
-      clearTimeout(timer);
-      el.removeEventListener("scrollend", finish);
-    };
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+
+    run.position = target + next.offset;
+    run.velocity = next.velocity;
+    el.scrollTop = run.position;
+    run.frameId = clock.request(tick);
   };
 
-  const follow = (el: ScrollBox) => {
-    if (stop === null) el.scrollTop = el.scrollHeight;
-    else el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  const toBottom = (el: ScrollBox, smooth: boolean) => {
+    if (!smooth || distanceFromBottom(el) <= SETTLED_PX) {
+      land(el);
+      return;
+    }
+
+    if (run?.el === el) return;
+    cancel();
+    run = { el, frameId: clock.request(tick), position: el.scrollTop, velocity: 0, lastMs: null };
   };
 
-  return { isActive: () => stop !== null, start, follow, cancel };
+  return { isActive: () => run !== null, toBottom, cancel };
 };

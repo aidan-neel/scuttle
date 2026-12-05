@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { makeAutoScroller, type ScrollBox } from "../../../src/components/thread/autoScroller.ts";
+import {
+  type FrameClock,
+  makeAutoScroller,
+  type ScrollBox,
+  stepSpring,
+} from "../../../src/components/thread/autoScroller.ts";
 
-const FALLBACK_MS = 20;
+const FRAME_MS = 1000 / 60;
+const VIEWPORT_PX = 400;
 
 class FakeBox implements ScrollBox {
   scrollHeight: number;
-  readonly clientHeight = 400;
-  readonly smoothTargets: number[] = [];
-  readonly #listeners = new Set<() => void>();
+  readonly clientHeight = VIEWPORT_PX;
   #scrollTop = 0;
 
   constructor(scrollHeight: number, scrollTop = 0) {
@@ -23,98 +27,180 @@ class FakeBox implements ScrollBox {
     this.#scrollTop = Math.max(0, Math.min(value, this.scrollHeight - this.clientHeight));
   }
 
-  scrollTo({ top }: { readonly top: number }) {
-    this.smoothTargets.push(top);
+  get bottom() {
+    return this.scrollHeight - this.clientHeight;
+  }
+}
+
+class FakeClock implements FrameClock {
+  #now = 0;
+  #nextId = 1;
+  readonly #pending = new Map<number, (nowMs: number) => void>();
+
+  readonly request = (callback: (nowMs: number) => void) => {
+    const id = this.#nextId++;
+    this.#pending.set(id, callback);
+    return id;
+  };
+
+  readonly cancel = (id: number) => {
+    this.#pending.delete(id);
+  };
+
+  get idle() {
+    return this.#pending.size === 0;
   }
 
-  addEventListener(_type: "scrollend", listener: () => void) {
-    this.#listeners.add(listener);
-  }
-
-  removeEventListener(_type: "scrollend", listener: () => void) {
-    this.#listeners.delete(listener);
-  }
-
-  get listenerCount() {
-    return this.#listeners.size;
-  }
-
-  fireScrollEnd() {
-    for (const listener of this.#listeners) listener();
+  frame() {
+    this.#now += FRAME_MS;
+    const callbacks = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const callback of callbacks) callback(this.#now);
   }
 }
 
 const setup = (box: FakeBox) => {
+  const clock = new FakeClock();
   const ends: ScrollBox[] = [];
-  const scroller = makeAutoScroller((el) => {
-    el.scrollTop = el.scrollHeight;
-    ends.push(el);
-  }, FALLBACK_MS);
-  return { box, scroller, ends };
+  const scroller = makeAutoScroller((el) => ends.push(el), clock);
+
+  /** Runs frames until the scroll settles and returns the scroll offset after each one. */
+  const play = (onFrame: (frame: number) => void = () => {}) => {
+    const tops = [box.scrollTop];
+    for (let frame = 1; !clock.idle; frame += 1) {
+      if (frame > 120) throw new Error("The scroll never settled");
+      clock.frame();
+      onFrame(frame);
+      tops.push(box.scrollTop);
+    }
+    return tops;
+  };
+
+  return { box, clock, scroller, ends, play };
 };
 
-describe("makeAutoScroller", () => {
-  test("snaps without becoming active when the box is already near the bottom", () => {
-    const { box, scroller, ends } = setup(new FakeBox(1000, 590));
-    scroller.start(box, true);
-    expect(scroller.isActive()).toBe(false);
-    expect(box.smoothTargets).toEqual([]);
-    expect(box.scrollTop).toBe(600);
-    expect(ends).toHaveLength(1);
-  });
+const steps = (tops: ReadonlyArray<number>) => tops.slice(1).map((top, i) => top - (tops[i] ?? 0));
 
-  test("snaps without becoming active when reduced motion is preferred", () => {
-    const { box, scroller } = setup(new FakeBox(1000));
-    scroller.start(box, false);
-    expect(scroller.isActive()).toBe(false);
-    expect(box.scrollTop).toBe(600);
-  });
-
-  test("ends on scrollend and then follows growth immediately", () => {
-    const { box, scroller, ends } = setup(new FakeBox(1000));
-    scroller.start(box, true);
-    expect(scroller.isActive()).toBe(true);
-    box.fireScrollEnd();
-    expect(scroller.isActive()).toBe(false);
-    expect(ends).toHaveLength(1);
-    expect(box.listenerCount).toBe(0);
-
-    box.scrollHeight = 1300;
-    scroller.follow(box);
-    expect(box.scrollTop).toBe(900);
-  });
-
-  test("ends on the fallback timer when scrollend never fires", async () => {
-    const { box, scroller, ends } = setup(new FakeBox(1000));
-    scroller.start(box, true);
-    await Bun.sleep(FALLBACK_MS * 3);
-    expect(scroller.isActive()).toBe(false);
-    expect(box.listenerCount).toBe(0);
-    expect(box.scrollTop).toBe(600);
-    expect(ends).toHaveLength(1);
-  });
-
-  test("retargets a running scroll on growth without extending its fallback", async () => {
-    const { box, scroller, ends } = setup(new FakeBox(1000));
-    scroller.start(box, true);
-    for (let step = 1; step <= 8; step += 1) {
-      await Bun.sleep(FALLBACK_MS / 4);
-      box.scrollHeight = 1000 + step * 50;
-      scroller.follow(box);
+describe("stepSpring", () => {
+  test("settles from rest without overshooting", () => {
+    let spring = { offset: -400, velocity: 0 };
+    for (let frame = 0; frame < 15; frame += 1) {
+      spring = stepSpring(spring, FRAME_MS);
+      expect(spring.offset).toBeLessThanOrEqual(0);
     }
+    expect(Math.abs(spring.offset)).toBeLessThan(2);
+  });
+
+  test("stays stable when a frame runs long", () => {
+    const spring = stepSpring({ offset: -400, velocity: 0 }, 500);
+    expect(Math.abs(spring.offset)).toBeLessThan(1);
+    expect(Math.abs(spring.velocity)).toBeLessThan(1);
+  });
+});
+
+describe("makeAutoScroller", () => {
+  test("lands at once without a run when motion is reduced", () => {
+    const { box, scroller, ends, clock } = setup(new FakeBox(1000));
+    scroller.toBottom(box, false);
     expect(scroller.isActive()).toBe(false);
-    expect(box.smoothTargets[1]).toBe(1050);
+    expect(clock.idle).toBe(true);
+    expect(box.scrollTop).toBe(600);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("ends without a run when the box is already at the bottom", () => {
+    const { box, scroller, ends } = setup(new FakeBox(1000, 600));
+    scroller.toBottom(box, true);
+    expect(scroller.isActive()).toBe(false);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("eases to the new bottom over several frames instead of snapping", () => {
+    const { box, scroller, ends, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1400;
+    scroller.toBottom(box, true);
+    expect(box.scrollTop).toBe(600);
+
+    const moves = steps(play());
+    expect(moves.every((move) => move >= 0)).toBe(true);
+    expect(moves.filter((move) => move > 0).length).toBeGreaterThan(6);
+    expect(Math.max(...moves)).toBeLessThan(400 / 3);
+    expect(moves.length * FRAME_MS).toBeLessThan(320);
     expect(box.scrollTop).toBe(1000);
     expect(ends).toHaveLength(1);
   });
 
-  test("cancel stops the scroll without snapping, so a reader who scrolled up stays put", async () => {
-    const { box, scroller, ends } = setup(new FakeBox(1000, 100));
-    scroller.start(box, true);
+  test("extends one run while content keeps growing", () => {
+    const { box, scroller, ends, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1100;
+    scroller.toBottom(box, true);
+    const tops = play((frame) => {
+      if (frame > 10) return;
+      box.scrollHeight += 40;
+      scroller.toBottom(box, true);
+    });
+
+    expect(steps(tops).every((move) => move >= 0 && move < 60)).toBe(true);
+    expect(box.scrollTop).toBe(box.bottom);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("keeps going from where layout moved the box up", () => {
+    const { box, scroller, ends, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1600;
+    scroller.toBottom(box, true);
+    let shiftedTo = 0;
+    let topAfterShift = 0;
+    play((frame) => {
+      if (frame === 4) {
+        box.scrollTop -= 12;
+        shiftedTo = box.scrollTop;
+      }
+      if (frame === 5) topAfterShift = box.scrollTop;
+    });
+
+    expect(topAfterShift).toBeGreaterThan(shiftedTo);
+    expect(topAfterShift - shiftedTo).toBeLessThan(150);
+    expect(box.scrollTop).toBe(box.bottom);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("keeps going from where a prepend correction moved the box", () => {
+    const { box, scroller, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1400;
+    scroller.toBottom(box, true);
+    const tops = play((frame) => {
+      if (frame !== 3) return;
+      box.scrollHeight += 800;
+      box.scrollTop += 800;
+    });
+
+    const moves = steps(tops).filter((move) => move < 700);
+    expect(moves.every((move) => move >= 0)).toBe(true);
+    expect(box.scrollTop).toBe(box.bottom);
+  });
+
+  test("lands when content shrinks under a running scroll", () => {
+    const { box, scroller, ends, play } = setup(new FakeBox(1000, 600));
+    box.scrollHeight = 1400;
+    scroller.toBottom(box, true);
+    play((frame) => {
+      if (frame === 3) box.scrollHeight = 1000;
+    });
+
+    expect(box.scrollTop).toBe(600);
+    expect(ends).toHaveLength(1);
+  });
+
+  test("cancel stops the scroll where it is", () => {
+    const { box, scroller, ends, clock } = setup(new FakeBox(1000, 100));
+    scroller.toBottom(box, true);
+    clock.frame();
+    const stoppedAt = box.scrollTop;
     scroller.cancel();
-    await Bun.sleep(FALLBACK_MS * 3);
-    expect(box.scrollTop).toBe(100);
-    expect(box.listenerCount).toBe(0);
+    clock.frame();
+    expect(box.scrollTop).toBe(stoppedAt);
+    expect(clock.idle).toBe(true);
     expect(ends).toEqual([]);
   });
 });

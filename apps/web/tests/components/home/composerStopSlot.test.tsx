@@ -1,5 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import * as motion from "motion/react";
 import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { ComposerActionRow } from "../../../src/components/home/ComposerBottomBar.tsx";
@@ -23,6 +24,7 @@ let stops = 0;
 let dictations = 0;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
@@ -37,6 +39,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
@@ -138,10 +141,37 @@ describe("composer send slot", () => {
     lastAction().click();
     await render(false);
     expect(actionLabels()).toEqual(["Dictate", "Send message"]);
-    expect(lastAction().hasAttribute("disabled")).toBe(true);
+    expect(lastAction().getAttribute("aria-disabled")).toBe("true");
+    expect(lastAction().hasAttribute("data-disabled")).toBe(true);
     lastAction().click();
     expect(stops).toBe(1);
     expect(dictations).toBe(0);
+  });
+
+  test("Send and Stop are one button that keeps its node and focus as the turn flips", async () => {
+    await render(false, true);
+    const slot = lastAction();
+    slot.focus();
+    for (const [running, hasDraft] of [
+      [true, false],
+      [false, false],
+      [true, false],
+      [true, true],
+    ] as const) {
+      await render(running, hasDraft);
+      expect(lastAction()).toBe(slot);
+      expect(document.activeElement).toBe(slot);
+    }
+  });
+
+  test("both glyphs stay mounted and only the current one is shown", async () => {
+    await render(true);
+    const stopLayer = lastAction().querySelector("[data-stop-glyph]")?.parentElement;
+    const sendLayer = lastAction().querySelector("[data-send-arrow]")?.parentElement;
+    expect(stopLayer?.style.opacity).toBe("1");
+    expect(sendLayer?.style.opacity).toBe("0");
+    expect(stopLayer?.getAttribute("aria-hidden")).toBe("true");
+    expect(sendLayer?.getAttribute("aria-hidden")).toBe("true");
   });
 });
 

@@ -4,10 +4,17 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
-import { rewindTargetFor } from "@/lib/threadDetailReducer.ts";
+import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
@@ -97,6 +104,62 @@ export const groupTurns = <T extends GroupableTurn>(
   return groups.filter((group) => group.turns.length > 0);
 };
 
+type KeyedTurn = Pick<ThreadTurn, "id" | "userMessage">;
+
+export interface TurnKeys {
+  readonly threadId: string;
+  readonly turns: ReadonlyArray<KeyedTurn>;
+  /** A server turn keeps the key of the optimistic copy it replaced, so it doesn't remount. */
+  readonly keys: ReadonlyMap<string, string>;
+  /** Turns appended since the previous render, which animate in. */
+  readonly entering: ReadonlySet<string>;
+}
+
+const NOTHING_ENTERING: ReadonlySet<string> = new Set();
+
+export const trackTurnKeys = (
+  previous: TurnKeys | null,
+  threadId: string,
+  turns: ReadonlyArray<KeyedTurn>,
+): TurnKeys => {
+  if (previous === null || previous.threadId !== threadId) {
+    const keys = new Map(turns.map((turn) => [turn.id, turn.id]));
+    return { threadId, turns, keys, entering: NOTHING_ENTERING };
+  }
+
+  const present = new Set(turns.map((turn) => turn.id));
+  const replaced = previous.turns.filter(
+    (turn) => isOptimisticTurnId(turn.id) && !present.has(turn.id),
+  );
+  const lastKnown = turns.findLastIndex((turn) => previous.keys.has(turn.id));
+  const keys = new Map<string, string>();
+  const entering = new Set<string>();
+  for (const [index, turn] of turns.entries()) {
+    const known = previous.keys.get(turn.id);
+    if (known !== undefined) {
+      keys.set(turn.id, known);
+      continue;
+    }
+
+    const copy = replaced.find((old) => old.userMessage === turn.userMessage);
+    if (copy !== undefined) {
+      replaced.splice(replaced.indexOf(copy), 1);
+      keys.set(turn.id, previous.keys.get(copy.id) ?? copy.id);
+      continue;
+    }
+
+    keys.set(turn.id, turn.id);
+    if (index > lastKnown) entering.add(turn.id);
+  }
+
+  return { threadId, turns, keys, entering };
+};
+
+const sameTurns = (track: TurnKeys, threadId: string, turns: ReadonlyArray<KeyedTurn>) =>
+  track.threadId === threadId &&
+  track.turns.length === turns.length &&
+  track.turns.every((turn, index) => turn.id === turns[index]?.id);
+
 interface ThreadTurnListProps {
   readonly turns: ReadonlyArray<ThreadTurn>;
   /** Every turn of the thread. Rewind targets and visualization links also involve hidden turns. */
@@ -141,6 +204,10 @@ export function ThreadTurnList({
   onRespondApproval,
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [track, setTrack] = useState(() => trackTurnKeys(null, threadId, turns));
+  const keyed = sameTurns(track, threadId, turns) ? track : trackTurnKeys(track, threadId, turns);
+  if (keyed !== track) setTrack(keyed);
+  const keyOf = (turnId: string) => keyed.keys.get(turnId) ?? turnId;
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const {
     window: turnWindow,
@@ -212,19 +279,20 @@ export function ThreadTurnList({
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         return (
           <div
-            key={group.id}
+            key={keyOf(group.id)}
             className="flex flex-col gap-8"
             style={anchored ? { minHeight: anchoredTurnMinHeightPx } : undefined}
           >
             {group.turns.map(({ turn, index }) => (
               <ThreadTurnView
-                key={turn.id}
+                key={keyOf(turn.id)}
                 turn={turn}
                 timestamp={
                   // The brief card above already shows when the first prompt was sent.
                   turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
                 }
                 anchored={anchored}
+                entering={keyed.entering.has(turn.id)}
                 eager={inFirstPaint(turnWindow, index)}
                 checkpoint={checkpointByTurn.get(turn.id)}
                 visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}

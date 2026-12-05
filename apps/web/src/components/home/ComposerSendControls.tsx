@@ -1,5 +1,7 @@
+import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
+import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { SendArrowIcon } from "./SendArrowIcon.tsx";
 
@@ -13,36 +15,12 @@ const TILE = cn(
 
 const GLASS = "bg-(--wash) [--button-shadow:inset_0_0_0_1px_var(--color-edge)]";
 
-export const STOP_SLOT_HOLD_MS = 400;
+const STOP_TONE = cn(
+  GLASS,
+  "text-danger hover:bg-danger/14 hover:[--button-shadow:inset_0_0_0_1px_color-mix(in_oklch,var(--color-danger)_36%,transparent)] active:scale-[0.97] active:bg-danger/20",
+);
 
-function ComposerSendButton({
-  label,
-  ready,
-  disabled,
-}: {
-  readonly label: string;
-  readonly ready: boolean;
-  readonly disabled: boolean;
-}) {
-  return (
-    <Button
-      type="submit"
-      variant={ready ? "primary" : "quiet"}
-      size="icon"
-      aria-label={label}
-      disabled={disabled}
-      data-send-state={ready ? "ready" : "empty"}
-      className={cn(
-        TILE,
-        ready
-          ? "active:scale-[0.97] disabled:opacity-50 data-disabled:opacity-50"
-          : [GLASS, "text-fg-muted disabled:opacity-100 data-disabled:opacity-100"],
-      )}
-    >
-      <SendArrowIcon />
-    </Button>
-  );
-}
+export const STOP_SLOT_HOLD_MS = 400;
 
 const StopGlyph = () => (
   <span aria-hidden data-stop-glyph="" className="size-2.5 rounded-[0.1875rem] bg-current" />
@@ -56,11 +34,7 @@ function ComposerStopButton({ onStop }: { readonly onStop: () => void }) {
       size="icon"
       aria-label="Stop running turn"
       onClick={onStop}
-      className={cn(
-        TILE,
-        GLASS,
-        "text-danger hover:bg-danger/14 hover:[--button-shadow:inset_0_0_0_1px_color-mix(in_oklch,var(--color-danger)_36%,transparent)] active:scale-[0.97] active:bg-danger/20",
-      )}
+      className={cn(TILE, STOP_TONE)}
     >
       <StopGlyph />
     </Button>
@@ -84,7 +58,58 @@ function useStopSlotHold(showStop: boolean): boolean {
   return holding;
 }
 
-/** While a turn runs with nothing typed, the send slot becomes Stop; a draft turns it back into Send. */
+const MORPH = cn(
+  "[background-image:linear-gradient(180deg,var(--button-top),var(--button-bottom))]",
+  "transition-[background-color,color,box-shadow,opacity,transform,--button-top,--button-bottom] duration-150 ease-out",
+);
+
+const TONE = {
+  ready: cn(
+    "[--button-shadow:inset_0_0_0_1px_transparent,var(--shadow-primary)]",
+    "active:scale-[0.97] data-disabled:opacity-50",
+  ),
+  empty: cn(GLASS, "text-fg-muted data-disabled:opacity-100"),
+  stop: STOP_TONE,
+} as const;
+
+const GLYPH_LAYER = "pointer-events-none absolute inset-0 flex items-center justify-center";
+
+const glyphState = (shown: boolean) =>
+  shown ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 };
+
+function ComposerActionGlyphs({ state }: { readonly state: keyof typeof TONE }) {
+  return (
+    <>
+      <motion.span
+        aria-hidden
+        className={cn(
+          GLYPH_LAYER,
+          "transition-colors duration-150 ease-out",
+          state === "ready" ? "text-on-primary" : "text-fg-muted",
+        )}
+        initial={false}
+        animate={glyphState(state !== "stop")}
+        transition={spring.snappy}
+      >
+        <SendArrowIcon />
+      </motion.span>
+      <motion.span
+        aria-hidden
+        className={cn(GLYPH_LAYER, "text-danger")}
+        initial={false}
+        animate={glyphState(state === "stop")}
+        transition={spring.snappy}
+      >
+        <StopGlyph />
+      </motion.span>
+    </>
+  );
+}
+
+/**
+ * While a turn runs with nothing typed, the send slot becomes Stop; a draft turns it back into
+ * Send. One button morphs between them so focus, size, and the tooltip anchor never change.
+ */
 export function ComposerPrimaryAction({
   label,
   ready,
@@ -96,8 +121,24 @@ export function ComposerPrimaryAction({
   readonly disabled: boolean;
   readonly onStop: (() => void) | undefined;
 }) {
-  if (onStop !== undefined && !ready) return <ComposerStopButton onStop={onStop} />;
-  return <ComposerSendButton label={label} ready={ready} disabled={disabled} />;
+  const stop = ready ? undefined : onStop;
+  const state = stop !== undefined ? "stop" : ready ? "ready" : "empty";
+
+  return (
+    <Button
+      type={stop !== undefined ? "button" : "submit"}
+      variant={ready ? "primary" : "quiet"}
+      size="icon"
+      aria-label={stop !== undefined ? "Stop running turn" : label}
+      disabled={stop === undefined && disabled}
+      focusableWhenDisabled
+      onClick={stop}
+      data-send-state={state}
+      className={cn(TILE, MORPH, TONE[state])}
+    >
+      <ComposerActionGlyphs state={state} />
+    </Button>
+  );
 }
 
 export function ComposerStopSlot({ onStop }: { readonly onStop: (() => void) | undefined }) {

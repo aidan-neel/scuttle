@@ -5,6 +5,7 @@ import { AT_BOTTOM_PX, distanceFromBottom, makeAutoScroller } from "./autoScroll
 export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
+export const OPEN_SETTLE_MS = 600;
 
 /**
  * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
@@ -131,21 +132,37 @@ export function useStickToBottom(
   }));
 
   const pinnedRef = useRef(true);
+  const touchingRef = useRef(false);
   const pendingScrollRef = useRef(false);
   const prevScrollTopRef = useRef(0);
   const prevDistanceRef = useRef(0);
   const suppressPinUntilRef = useRef(0);
+  const easeFromMsRef = useRef(0);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
   const hasTurns = turns.length > 0;
 
   const [scroller] = useState(() =>
     makeAutoScroller((el) => {
-      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
       prevScrollTopRef.current = el.scrollTop;
       prevDistanceRef.current = distanceFromBottom(el);
       setIsAtBottom(prevDistanceRef.current <= AT_BOTTOM_PX);
     }),
   );
+
+  // Content that settles right after a conversation opens lands instead of scrolling into view.
+  const followSmoothly = () => prefersSmooth() && performance.now() >= easeFromMsRef.current;
+
+  // Chromium's scroll anchoring moves a view resting at the bottom to the new bottom during
+  // layout, before paint. Putting it back lets the follow ease there instead.
+  const followToBottom = (el: HTMLDivElement) => {
+    const smooth = followSmoothly();
+    const anchored =
+      !scroller.isActive() &&
+      prevDistanceRef.current <= 1 &&
+      el.scrollTop > prevScrollTopRef.current + 1;
+    if (smooth && anchored) el.scrollTop = prevScrollTopRef.current;
+    scroller.toBottom(el, smooth);
+  };
 
   const [scrollHold] = useState<ScrollHold>(() => ({
     isPinned: () => pinnedRef.current,
@@ -207,7 +224,7 @@ export function useStickToBottom(
     if (!el || !pendingScrollRef.current) return;
     if (lastTurnAnchorable && anchoredTurnId !== lastTurnId) return;
     pendingScrollRef.current = false;
-    scroller.start(el, prefersSmooth());
+    followToBottom(el);
   }, [
     anchoredTurnId,
     anchoredTurnMinHeightPx,
@@ -218,6 +235,7 @@ export function useStickToBottom(
   ]);
 
   useLayoutEffect(() => {
+    easeFromMsRef.current = performance.now() + OPEN_SETTLE_MS;
     const el = scrollRef.current;
     if (!el) return;
     pinnedRef.current = true;
@@ -229,7 +247,7 @@ export function useStickToBottom(
     prevDistanceRef.current = distanceFromBottom(el);
     setIsAtBottom(true);
     return scroller.cancel;
-  }, [resetKey, scroller, scrollRef]);
+  }, [hasTurns, resetKey, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -252,11 +270,7 @@ export function useStickToBottom(
         setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
         return;
       }
-      scroller.follow(el);
-      if (scroller.isActive()) return;
-      prevScrollTopRef.current = el.scrollTop;
-      prevDistanceRef.current = distanceFromBottom(el);
-      setIsAtBottom(true);
+      if (!touchingRef.current) followToBottom(el);
     });
 
     observer.observe(target);
@@ -279,8 +293,18 @@ export function useStickToBottom(
       const dist = distanceFromBottom(el);
       if (scroller.isActive()) {
         const movedAway = scrollTop < prevScrollTopRef.current && dist > prevDistanceRef.current;
-        pinnedRef.current = !movedAway;
-        if (movedAway || dist <= AT_BOTTOM_PX) scroller.cancel();
+        if (movedAway) {
+          scroller.cancel();
+          pinnedRef.current = false;
+        }
+      } else if (
+        pinnedRef.current &&
+        !touchingRef.current &&
+        prevDistanceRef.current <= 1 &&
+        scrollTop > prevScrollTopRef.current + 1
+      ) {
+        followToBottom(el);
+        return;
       } else {
         pinnedRef.current = computeNextPinned({
           currentlyPinned: pinnedRef.current,
@@ -301,13 +325,36 @@ export function useStickToBottom(
       });
     };
 
+    // The follow writes the offset every frame, so it yields on the reader's input rather
+    // than waiting for a scroll event whose delta beats its own step.
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY >= 0) return;
+      scroller.cancel();
+      pinnedRef.current = false;
+    };
+    const onTouchStart = () => {
+      touchingRef.current = true;
+      scroller.cancel();
+    };
+    const onTouchEnd = () => {
+      touchingRef.current = false;
+    };
+
     prevScrollTopRef.current = el.scrollTop;
     prevDistanceRef.current = distanceFromBottom(el);
     measureAtBottom();
     el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
     };
   }, [hasTurns, resetKey, scroller, scrollRef]);
 
@@ -322,7 +369,7 @@ export function useStickToBottom(
     if (!el) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
-    scroller.start(el, prefersSmooth());
+    scroller.toBottom(el, prefersSmooth());
   };
 
   return {

@@ -39,7 +39,7 @@ function HandoffWorker({
   const face = delegationFace(delegation, bot);
 
   return (
-    <li className="flex h-8 min-w-0 items-center gap-2 px-2 text-label">
+    <li className="flex h-8 min-w-0 items-center gap-2 pr-2 text-label">
       <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
       <SubagentInlineLink threadId={delegation.childThreadId} label={workerName(delegation, bot)} />
       <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
@@ -78,13 +78,13 @@ export function CrewHandoffLine({
       : `${delegations.length} workers`;
 
   return (
-    <div data-crew-handoff="" className="flex flex-col items-center">
+    <div data-crew-handoff="" className="flex flex-col items-start pt-4">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-7 max-w-full cursor-pointer items-center gap-2 rounded-chip px-1.5 text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
+        className="-ml-1.5 flex h-7 max-w-full cursor-pointer items-center gap-2 rounded-chip px-1.5 text-label text-fg-secondary outline-none transition-colors duration-(--dur-hover) hover:text-fg focus-visible:shadow-focus"
       >
         <AvatarStack faces={faces} />
         <span className="min-w-0 truncate">

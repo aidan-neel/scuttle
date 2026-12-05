@@ -1,5 +1,6 @@
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import type { ReactNode } from "react";
-import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "@/components/thread/botGutter.ts";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
 import type { Crew, CrewMember } from "@/components/thread/crew/useCrew.ts";
@@ -7,20 +8,57 @@ import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { WaitingLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
 import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
+import { heightReveal, spring, textSwap } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 
+function Reveal({ children }: { readonly children: ReactNode }) {
+  const present = useIsPresent();
+
+  return (
+    <motion.div
+      data-leaving={present ? undefined : ""}
+      {...heightReveal}
+      className="overflow-y-clip"
+    >
+      <div className="pt-3">{children}</div>
+    </motion.div>
+  );
+}
+
+function LeadLine({ children }: { readonly children: ReactNode }) {
+  const present = useIsPresent();
+
+  return (
+    <motion.div
+      data-leaving={present ? undefined : ""}
+      {...textSwap}
+      className="flex min-w-0 items-center [grid-area:1/1]"
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 function LeadRow({
   avatar,
+  line,
   children,
 }: {
   readonly avatar: ReactNode;
+  readonly line: "presence" | "waiting";
   readonly children: ReactNode;
 }) {
   return (
-    <div data-bot-lead="" className="relative flex min-h-7 min-w-0 items-center">
-      <span className={cn(BOT_GUTTER_AVATAR, "top-1/2 -translate-y-1/2")}>{avatar}</span>
-      {children}
+    <div data-bot-lead="" className="relative grid min-h-7 min-w-0 items-center">
+      <span className={cn(BOT_GUTTER_AVATAR, "top-1/2 -translate-y-1/2")}>
+        <motion.span layoutId={BOT_LEAD_AVATAR_LAYOUT_ID} className="block">
+          {avatar}
+        </motion.span>
+      </span>
+      <AnimatePresence initial={false}>
+        <LeadLine key={line}>{children}</LeadLine>
+      </AnimatePresence>
     </div>
   );
 }
@@ -45,12 +83,20 @@ function CrewWorkersLine({
       <AvatarStack faces={active.map((member) => ({ ...member, id: member.delegationId }))} />
       <span className="min-w-0 truncate">
         <span className="font-medium text-fg-secondary">{who}</span> working
-        {asking !== undefined && (
-          <>
-            <span className="text-fg-faint">{" · "}</span>
-            <span className="text-warning">{asking.name} needs you</span>
-          </>
-        )}
+        <AnimatePresence initial={false}>
+          {asking !== undefined && (
+            <motion.span
+              key="asking"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={spring.snappy}
+            >
+              <span className="text-fg-faint">{" · "}</span>
+              <span className="text-warning">{asking.name} needs you</span>
+            </motion.span>
+          )}
+        </AnimatePresence>
         <span className="text-fg-faint">
           {" · "}
           <LiveElapsed since={since} />
@@ -93,51 +139,78 @@ export function BotLiveTail({
     active.length === 0 &&
     asking.length === 0 &&
     crew.otherAsks.length === 0;
-  if (empty) return null;
 
   return (
-    <div data-bot-tail="" data-approval-scope={returnFocusId} className="mt-8 flex flex-col gap-3">
-      {asking.map((member) => (
-        <CrewAskCard
-          key={member.delegationId}
-          member={member}
-          returnFocusId={returnFocusId}
-          onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
-        />
-      ))}
-      {crew.otherAsks.length > 0 && (
-        <CrewApprovalList
-          approvals={crew.otherAsks}
-          returnFocusId={returnFocusId}
-          onRespond={crew.respondOther}
-          onOpenWorker={onOpenWorker}
-        />
+    <AnimatePresence initial={false}>
+      {!empty && (
+        <motion.div
+          key="tail"
+          data-bot-tail=""
+          data-approval-scope={returnFocusId}
+          layout="position"
+          {...heightReveal}
+          className="overflow-y-clip"
+        >
+          <div className="flex flex-col pt-5">
+            <AnimatePresence initial={false}>
+              {asking.map((member) => (
+                <Reveal key={member.delegationId}>
+                  <CrewAskCard
+                    member={member}
+                    returnFocusId={returnFocusId}
+                    onRespond={(approvalId, input) => crew.respond(member, approvalId, input)}
+                  />
+                </Reveal>
+              ))}
+              {crew.otherAsks.length > 0 && (
+                <Reveal key="other-asks">
+                  <CrewApprovalList
+                    approvals={crew.otherAsks}
+                    returnFocusId={returnFocusId}
+                    onRespond={crew.respondOther}
+                    onOpenWorker={onOpenWorker}
+                  />
+                </Reveal>
+              )}
+              {(waiting !== null || activity !== null) && (
+                <Reveal key="lead">
+                  <LeadRow avatar={leadAvatar} line={waiting === null ? "presence" : "waiting"}>
+                    {waiting === null && activity !== null && (
+                      <PresenceLine
+                        presence={activity}
+                        threadId={threadId}
+                        className="min-w-0 flex-1"
+                      />
+                    )}
+                    {waiting !== null && (
+                      <WaitingLine
+                        waiting={waiting}
+                        returnFocusId={returnFocusId}
+                        className="min-w-0 flex-1 truncate text-left"
+                        elapsed={
+                          since !== null && (
+                            <>
+                              <span aria-hidden className="text-fg-faint">
+                                {" · "}
+                              </span>
+                              <LiveElapsed since={since} className="text-fg-faint" />
+                            </>
+                          )
+                        }
+                      />
+                    )}
+                  </LeadRow>
+                </Reveal>
+              )}
+              {active.length > 0 && (
+                <Reveal key="workers">
+                  <CrewWorkersLine active={active} asking={asking[0]} />
+                </Reveal>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
       )}
-      {waiting === null && activity !== null && (
-        <LeadRow avatar={leadAvatar}>
-          <PresenceLine presence={activity} threadId={threadId} className="min-w-0 flex-1" />
-        </LeadRow>
-      )}
-      {waiting !== null && (
-        <LeadRow avatar={leadAvatar}>
-          <WaitingLine
-            waiting={waiting}
-            returnFocusId={returnFocusId}
-            className="min-w-0 flex-1 truncate text-left"
-            elapsed={
-              since !== null && (
-                <>
-                  <span aria-hidden className="text-fg-faint">
-                    {" · "}
-                  </span>
-                  <LiveElapsed since={since} className="text-fg-faint" />
-                </>
-              )
-            }
-          />
-        </LeadRow>
-      )}
-      <CrewWorkersLine active={active} asking={asking[0]} />
-    </div>
+    </AnimatePresence>
   );
 }

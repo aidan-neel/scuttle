@@ -144,10 +144,10 @@ describe("composer send controls", () => {
     const container = await mountActions({ running: false, hasDraft: false });
     const send = find(container, SEND);
     expect(container.querySelector(STOP)).toBeNull();
-    expect(send.hasAttribute("disabled")).toBe(true);
+    expect(send.getAttribute("aria-disabled")).toBe("true");
     expect(send.getAttribute("data-send-state")).toBe("empty");
     expect(classesOf(send)).toEqual(
-      expect.arrayContaining(["bg-(--wash)", "text-fg-muted", "disabled:opacity-100"]),
+      expect.arrayContaining(["bg-(--wash)", "text-fg-muted", "data-disabled:opacity-100"]),
     );
   });
 

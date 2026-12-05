@@ -33,6 +33,7 @@ describe("useStickToBottom when Peek opens in the Crew Dock", () => {
 
     await openPeek(view);
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -43,6 +44,7 @@ describe("useStickToBottom when Peek opens in the Crew Dock", () => {
 
     await closePeek(view);
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
   });
@@ -75,6 +77,7 @@ describe("useStickToBottom when the reader clicks Scroll to end", () => {
 
     await view.clickScrollToEnd();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
 
@@ -82,6 +85,7 @@ describe("useStickToBottom when the reader clicks Scroll to end", () => {
     await view.resize();
     await view.frame();
 
+    await view.settle();
     expect(view.box.gap).toBe(0);
   });
 });

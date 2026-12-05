@@ -8,10 +8,12 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
+import { AnimatePresence, motion } from "motion/react";
 import { memo, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
+import { heightReveal, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
@@ -21,12 +23,14 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR } from "./botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
   readonly timestamp?: string | undefined;
   readonly anchored?: boolean;
+  /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
+  readonly entering?: boolean;
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
   readonly checkpoint?: ThreadCheckpoint | undefined;
@@ -83,6 +87,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   turn,
   timestamp,
   anchored = false,
+  entering = false,
   eager = false,
   checkpoint,
   visualizations = [],
@@ -116,8 +121,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   );
 
   return (
-    <article
+    <motion.article
       data-turn-id={turn.id}
+      initial={entering ? { opacity: 0, y: 8 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.smooth}
       className={
         streaming || anchored || eager
           ? "scroll-mt-6"
@@ -174,18 +182,27 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         <div className="relative space-y-4 empty:hidden">
           {assistantAvatar !== undefined && assistantAvatar !== null && (
-            <div data-bot-gutter="" className={cn(BOT_GUTTER_AVATAR, "top-0.5")}>
+            <motion.div
+              data-bot-gutter=""
+              layoutId={BOT_LEAD_AVATAR_LAYOUT_ID}
+              className={cn(BOT_GUTTER_AVATAR, "top-0.5")}
+            >
               {assistantAvatar}
-            </div>
+            </motion.div>
           )}
 
           {questions.map(renderApproval)}
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {turn.assistantMessage.trim().length > 0 && (
-              <div className="response-prose">
+              <motion.div
+                initial={streaming ? { opacity: 0 } : false}
+                animate={{ opacity: 1 }}
+                transition={spring.smooth}
+                className="response-prose"
+              >
                 <MarkdownView content={turn.assistantMessage} streaming={streaming} />
-              </div>
+              </motion.div>
             )}
             {sentImages.length > 0 && (
               <div data-sent-images="">
@@ -213,7 +230,13 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           )}
         </div>
       </div>
-      <div className="mt-4 empty:hidden">{afterContent}</div>
-    </article>
+      <AnimatePresence initial={false}>
+        {afterContent !== null && (
+          <motion.div key="after" {...heightReveal} className="overflow-y-clip">
+            {afterContent}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.article>
   );
 });

@@ -60,7 +60,8 @@ const watchConversation = (ctx: ScenarioContext) =>
     const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
     const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
     const read = () => {
-      const lines = document.querySelectorAll(${js(WAITING_LINE)}).length;
+      const lines = [...document.querySelectorAll(${js(WAITING_LINE)})]
+        .filter((line) => !line.closest("[data-leaving]")).length;
       const working = [...column.querySelectorAll("article[data-turn-id] button")]
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;

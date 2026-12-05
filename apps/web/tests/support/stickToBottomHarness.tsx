@@ -1,14 +1,20 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, type Mock, spyOn } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
 import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
-import { type ScrollHold, useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
+import {
+  OPEN_SETTLE_MS,
+  type ScrollHold,
+  useStickToBottom,
+} from "../../src/components/thread/useStickToBottom.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
 const VIEWPORT_PX = 600;
+const FRAME_MS = 16;
+const MAX_SETTLE_FRAMES = 120;
 const AT = "2026-12-04T00:00:00.000Z";
 
 const turn = (id: string): ThreadTurn => ({
@@ -85,6 +91,8 @@ export class FakeScrollBox {
 const observers = new Set<() => void>();
 const frameCallbacks = new Map<number, FrameRequestCallback>();
 let nextFrameId = 1;
+let clockMs = 0;
+let clockSpy: Mock<() => number> | null = null;
 
 class FakeResizeObserver {
   readonly #notify: () => void;
@@ -125,6 +133,8 @@ export const installStickToBottomDom = () => {
   });
 
   beforeEach(() => {
+    clockMs = 0;
+    clockSpy = spyOn(performance, "now").mockImplementation(() => clockMs);
     Reflect.set(globalThis, "ResizeObserver", FakeResizeObserver);
     globalThis.requestAnimationFrame = (callback) => {
       const id = nextFrameId++;
@@ -142,6 +152,8 @@ export const installStickToBottomDom = () => {
     document.body.innerHTML = "";
     observers.clear();
     frameCallbacks.clear();
+    clockSpy?.mockRestore();
+    clockSpy = null;
     globalThis.ResizeObserver = realGlobals.ResizeObserver;
     globalThis.requestAnimationFrame = realGlobals.requestAnimationFrame;
     globalThis.cancelAnimationFrame = realGlobals.cancelAnimationFrame;
@@ -189,7 +201,11 @@ function Conversation({
   );
 }
 
-export const openConversation = async (contentHeight: number) => {
+/**
+ * Opens a conversation whose frames each advance a fake clock by 16 ms. Unless `fresh`, the
+ * clock then moves past the settle window that follows opening, so growth eases in.
+ */
+export const openConversation = async (contentHeight: number, { fresh = false } = {}) => {
   const box = new FakeScrollBox(contentHeight);
   let controls: ConversationControls | null = null;
   const container = document.createElement("div");
@@ -218,10 +234,19 @@ export const openConversation = async (contentHeight: number) => {
         box.scrollPending = false;
         box.el?.dispatchEvent(new Event("scroll"));
       }
+      clockMs += FRAME_MS;
       const callbacks = [...frameCallbacks.values()];
       frameCallbacks.clear();
-      for (const callback of callbacks) callback(performance.now());
+      for (const callback of callbacks) callback(clockMs);
     });
+
+  /** Plays frames until nothing is scrolling and no frame is queued. */
+  const settle = async () => {
+    for (let count = 0; frameCallbacks.size > 0 || box.scrollPending; count += 1) {
+      if (count >= MAX_SETTLE_FRAMES) throw new Error("The scroll never settled");
+      await frame();
+    }
+  };
 
   const resize = () =>
     act(async () => {
@@ -229,10 +254,12 @@ export const openConversation = async (contentHeight: number) => {
     });
 
   await frame();
+  if (!fresh) clockMs += OPEN_SETTLE_MS;
 
   return {
     box,
     frame,
+    settle,
     resize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
