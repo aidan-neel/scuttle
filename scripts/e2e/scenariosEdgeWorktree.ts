@@ -47,7 +47,7 @@ const removeStatus = async (
 
 const worktreeGuards: Scenario = {
   id: 27,
-  name: "Edge: main, in-use and dirty worktrees refuse deletion in Manage worktrees and the API",
+  name: "Edge: main and in-use worktrees refuse deletion, and a dirty one needs a confirmed force remove",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const busy = addWorktree(fx, h, "e2e-busy-27");
@@ -107,18 +107,59 @@ const worktreeGuards: Scenario = {
     );
     const dirtyRow = await rowText(page, "e2e-dirty-27");
     check(
-      "Dirty worktree shows an Uncommitted badge instead of Remove",
-      dirtyRow.includes("Uncommitted") && !dirtyRow.includes("Remove"),
+      "Dirty worktree no thread uses keeps its Uncommitted badge",
+      dirtyRow.includes("Uncommitted"),
       dirtyRow,
     );
-    const guarded = [NodePath.basename(fx.repoDir), "e2e-busy-27", "e2e-dirty-27"];
-    const removeButtons = await page.eval(
-      `${js(guarded)}.filter((label) => document.querySelector(${js(`${LOCATION_POPUP} [aria-label="Remove worktree `)} + label + '"]')).length`,
+    const guarded = [NodePath.basename(fx.repoDir), "e2e-busy-27"];
+    const guardedButtons = await page.eval(
+      `${js(guarded)}.filter((label) => [...document.querySelectorAll(${js(`${LOCATION_POPUP} [data-worktree-row]`)})].some((r) => r.innerText.includes(label) && r.querySelector("button"))).length`,
     );
-    check("No Remove buttons offered for guarded worktrees", removeButtons === 0, removeButtons);
+    check("No remove actions offered for guarded worktrees", guardedButtons === 0, guardedButtons);
     await ctx.shot("guards");
+
+    const discard = `${LOCATION_POPUP} [aria-label="Discard changes and remove worktree e2e-dirty-27"]`;
+    check("Dirty worktree offers a discard-and-remove action", await page.exists(discard));
+    await page.click(discard);
+    await page.waitFor(
+      `[...document.querySelectorAll('[role="dialog"]')].some((d) => d.innerText.includes(${js(dirty)}))`,
+      5_000,
+    );
+    const dialogText = await page.eval(
+      `[...document.querySelectorAll('[role="dialog"]')].find((d) => d.innerText.includes(${js(dirty)}))?.innerText ?? ""`,
+    );
+    check(
+      "Discard confirmation names the branch and warns about uncommitted changes",
+      String(dialogText).includes("e2e-dirty-27") &&
+        String(dialogText).includes("uncommitted changes"),
+      dialogText,
+    );
+    const cancelFocused = await succeeds(
+      page.waitFor(`document.activeElement?.textContent === "Cancel"`, 2_000),
+    );
+    const focused = await page.eval(`document.activeElement?.outerHTML.slice(0, 120) ?? "none"`);
+    check("Discard confirmation opens with Cancel focused", cancelFocused, focused);
+    await ctx.shot("discard-confirm");
+    check("Dirty worktree is still on disk before confirming", NodeFS.existsSync(dirty));
+
+    const confirm = await page.pick('[role="dialog"] button', {
+      text: "Discard & remove",
+      exact: true,
+    });
+    if (confirm === null) throw new Error('Discard confirmation has no "Discard & remove" button');
+    await page.click(confirm);
+    const gone = await succeeds(
+      page.waitFor(
+        `!(document.querySelector(${js(LOCATION_POPUP)})?.innerText.includes("e2e-dirty-27"))`,
+        10_000,
+      ),
+    );
+    check(
+      "Confirmed discard removes the dirty worktree from the list and disk",
+      gone && !NodeFS.existsSync(dirty),
+      { gone, exists: NodeFS.existsSync(dirty) },
+    );
     await page.press("Escape");
-    NodeFS.writeFileSync(NodePath.join(dirty, "README.md"), "# Scuttle E2E fixture\n");
   },
 };
 
