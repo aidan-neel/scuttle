@@ -1,7 +1,8 @@
+import type { ThreadLive } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { useState } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import type { LiveTapeEntry } from "@/lib/liveStore.ts";
+import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
@@ -22,12 +23,13 @@ const FILTERS: ReadonlyArray<{ readonly id: TapeFilter; readonly label: string }
 export const filterTape = (
   tape: ReadonlyArray<LiveTapeEntry>,
   actors: ReadonlyMap<string, TapeActor>,
+  byThread: ReadonlyMap<string, ThreadLive>,
   filter: TapeFilter,
 ): ReadonlyArray<LiveTapeEntry> =>
   tape.filter((entry) => {
     const actor = actors.get(entry.threadId);
     if (actor === undefined) return false;
-    if (filter === "needs-me") return entry.kind === "blocked";
+    if (filter === "needs-me") return isOpenAsk(entry, byThread);
     if (filter === "workers") return !actor.isLead;
     return true;
   });
@@ -43,14 +45,18 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 
 export function CrewTape({
   tape,
+  byThread,
   actors,
 }: {
   readonly tape: ReadonlyArray<LiveTapeEntry>;
+  readonly byThread: ReadonlyMap<string, ThreadLive>;
   readonly actors: ReadonlyMap<string, TapeActor>;
 }) {
   const [filter, setFilter] = useState<TapeFilter>("all");
-  const counts = new Map(FILTERS.map(({ id }) => [id, filterTape(tape, actors, id).length]));
-  const entries = filterTape(tape, actors, filter).toReversed();
+  const counts = new Map(
+    FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
+  );
+  const entries = filterTape(tape, actors, byThread, filter).toReversed();
 
   return (
     <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
@@ -68,6 +74,7 @@ export function CrewTape({
           <button
             key={id}
             type="button"
+            tabIndex={0}
             aria-pressed={filter === id}
             onClick={() => setFilter(id)}
             className={cn(
@@ -117,7 +124,7 @@ export function CrewTape({
                 <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
                 <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                   <span className="font-medium text-fg">{actor.name}</span>{" "}
-                  <span className={entry.kind === "blocked" ? "text-input" : undefined}>
+                  <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
                     {lowerFirst(entry.phrase)}
                   </span>
                 </p>
