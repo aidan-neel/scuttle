@@ -114,9 +114,10 @@ interface ComposerSurfaceProps {
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
 
-// macOS WebView autocorrect rewrites code identifiers and names (e.g. "Sivir" -> "Savior").
+// macOS WebKit ignores autocorrect="off" on contenteditable and autocorrects whenever spellcheck
+// is on, rewriting code identifiers and names ("mul(" -> "multiple(", "Sivir" -> "Savior").
 export const COMPOSER_TYPING_PROPS = {
-  spellCheck: true,
+  spellCheck: false,
   autoCorrect: "off",
   autoCapitalize: "off",
 } as const;
