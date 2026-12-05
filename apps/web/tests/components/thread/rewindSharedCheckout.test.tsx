@@ -276,3 +276,96 @@ describe("rewind dialog working-tree changes", () => {
     expect(document.body.textContent).toContain("Restoring files discards");
   });
 });
+
+const pressKey = async (key: string) => {
+  act(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+  });
+  await act(async () => {});
+};
+
+const activateFocused = () =>
+  act(async () => {
+    if (!(document.activeElement instanceof HTMLElement))
+      throw new Error("Expected a focused option");
+    document.activeElement.click();
+  });
+
+const expectFocusedAndChecked = (title: typeof RESTORE | typeof CONVERSATION_ONLY) => {
+  const other = title === RESTORE ? CONVERSATION_ONLY : RESTORE;
+  expect(document.activeElement).toBe(radio(title));
+  expect(radio(title).getAttribute("aria-checked")).toBe("true");
+  expect(radio(other).getAttribute("aria-checked")).toBe("false");
+};
+
+describe("rewind dialog keyboard focus", () => {
+  test.each([
+    ["later turns left uncheckpointed edits", { hasUncheckpointedEdits: true }],
+    ["the server could not compare the working tree", { workingTreeDiff: null }],
+  ] as const)(
+    "focuses the preselected conversation-only option when %s, so activating it keeps it",
+    async (_, overrides) => {
+      answer(overrides);
+
+      await (
+        await openRewindDialog()
+      )("t2");
+
+      expectFocusedAndChecked(CONVERSATION_ONLY);
+      expect(radio(RESTORE).tabIndex).toBe(-1);
+
+      await activateFocused();
+
+      expectFocusedAndChecked(CONVERSATION_ONLY);
+      expect(document.body.textContent).not.toContain("Restoring files discards");
+    },
+  );
+
+  test("focuses the preselected restore option when the checkout is clean and unshared", async () => {
+    answer();
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expectFocusedAndChecked(RESTORE);
+    expect(radio(CONVERSATION_ONLY).tabIndex).toBe(-1);
+  });
+
+  test("moves focus and selection between the options with the arrow keys", async () => {
+    answer();
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    for (const [key, title] of [
+      ["ArrowDown", CONVERSATION_ONLY],
+      ["ArrowUp", RESTORE],
+      ["ArrowRight", CONVERSATION_ONLY],
+      ["ArrowLeft", RESTORE],
+    ] as const) {
+      await pressKey(key);
+
+      expectFocusedAndChecked(title);
+    }
+  });
+
+  test("skips the unavailable restore option with the arrow keys when another thread shares the checkout", async () => {
+    answer({ checkoutSharedWith: { id: ThreadId.make("peer"), title: "Fix the login form" } });
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expectFocusedAndChecked(CONVERSATION_ONLY);
+
+    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+      await pressKey(key);
+
+      expectFocusedAndChecked(CONVERSATION_ONLY);
+    }
+  });
+});
