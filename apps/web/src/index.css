@@ -128,8 +128,11 @@
   }
 }
 
-/* Set for one run when a search hit scrolls a turn into view. */
+/* Set for one run when a search hit scrolls a turn into view. The margin cancels the padding, so
+   the wash gets room around the text without moving it. */
 [data-turn-flash] {
+  margin: -0.625rem;
+  padding: 0.625rem;
   border-radius: var(--radius-card);
   animation: turn-flash 1800ms var(--ease-hover) both;
 }
