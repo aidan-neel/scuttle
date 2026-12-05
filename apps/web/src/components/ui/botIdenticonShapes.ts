@@ -5,9 +5,17 @@ type Segment = readonly [leave: Point, arrive: Point, end: Point];
 type Outline = ReadonlyArray<Segment>;
 type Lobe = readonly [x: number, y: number, radius: number];
 
+export interface BotShapeBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface BotShapeGeometry {
   readonly label: string;
   readonly path: string;
+  readonly box: BotShapeBox;
   readonly eyes: Point;
 }
 
@@ -27,7 +35,9 @@ const ORIGIN: Point = [0, 0];
 const STILL: Segment = [ORIGIN, ORIGIN, ORIGIN];
 const UNIT_LOBE: Lobe = [0, 0, 1];
 
-const fmt = (value: number): string => String(Math.round(value * 100) / 100);
+const round = (value: number): number => Math.round(value * 100) / 100;
+
+const fmt = (value: number): string => String(round(value));
 
 const wrap = <Item>(items: ReadonlyArray<Item>, index: number, fallback: Item): Item =>
   items[((index % items.length) + items.length) % items.length] ?? fallback;
@@ -208,7 +218,21 @@ const measure = (polygon: ReadonlyArray<Point>) => {
   };
 };
 
-const settle = (outline: Outline, tilt: number): string => {
+const boxOf = (points: ReadonlyArray<Point>): BotShapeBox => {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+
+  return {
+    x: round(x),
+    y: round(y),
+    width: round(Math.max(...xs) - x),
+    height: round(Math.max(...ys) - y),
+  };
+};
+
+const settle = (outline: Outline, tilt: number): Pick<BotShapeGeometry, "path" | "box"> => {
   const radians = (tilt * Math.PI) / 180;
   const turned = transform(outline, ([x, y]) => [
     x * Math.cos(radians) - y * Math.sin(radians),
@@ -223,7 +247,7 @@ const settle = (outline: Outline, tilt: number): string => {
   const [startX, startY] = wrap(placed, -1, STILL)[2];
   const curves = placed.map((segment) => `C${segment.flat().map(fmt).join(" ")}`);
 
-  return `M${fmt(startX)} ${fmt(startY)}${curves.join("")}Z`;
+  return { path: `M${fmt(startX)} ${fmt(startY)}${curves.join("")}Z`, box: boxOf(flatten(placed)) };
 };
 
 const CLOUD_LOBES: ReadonlyArray<Lobe> = [
@@ -279,31 +303,31 @@ const DELTA_VERTICES: ReadonlyArray<Point> = [
 ];
 
 export const BOT_SHAPE_GEOMETRY: Readonly<Record<BotShape, BotShapeGeometry>> = {
-  orb: { label: "Orb", path: settle(arc(ORIGIN, 1, 0, TAU), 0), eyes: [56, 44] },
-  cloud: { label: "Cloud", path: settle(scallop(CLOUD_LOBES, 2.5), -6), eyes: [52, 46] },
+  orb: { label: "Orb", ...settle(arc(ORIGIN, 1, 0, TAU), 0), eyes: [56, 44] },
+  cloud: { label: "Cloud", ...settle(scallop(CLOUD_LOBES, 2.5), -6), eyes: [52, 46] },
   pebble: {
     label: "Pebble",
-    path: settle(spline(plump(box(1, 1), 0.4, 0.04)), -13),
+    ...settle(spline(plump(box(1, 1), 0.4, 0.04)), -13),
     eyes: [55, 46],
   },
-  sparkle: { label: "Sparkle", path: settle(spline(star(4, 0.47, 0.035)), 12), eyes: [52, 48] },
-  clover: { label: "Clover", path: settle(scallop(bloom(4, 1.02), 0.14), 20), eyes: [54, 47] },
-  heart: { label: "Heart", path: settle(spline(HEART_CONTROLS), -12), eyes: [54, 50] },
-  puff: { label: "Puff", path: settle(scallop(bloom(8, 0.55), 0.07), 9), eyes: [54, 46] },
-  drop: { label: "Drop", path: settle(spline(DROP_CONTROLS), -16), eyes: [55, 57] },
-  bean: { label: "Bean", path: settle(spline(capsule(0.62)), -10), eyes: [57, 46] },
+  sparkle: { label: "Sparkle", ...settle(spline(star(4, 0.47, 0.035)), 12), eyes: [52, 48] },
+  clover: { label: "Clover", ...settle(scallop(bloom(4, 1.02), 0.14), 20), eyes: [54, 47] },
+  heart: { label: "Heart", ...settle(spline(HEART_CONTROLS), -12), eyes: [54, 50] },
+  puff: { label: "Puff", ...settle(scallop(bloom(8, 0.55), 0.07), 9), eyes: [54, 46] },
+  drop: { label: "Drop", ...settle(spline(DROP_CONTROLS), -16), eyes: [55, 57] },
+  bean: { label: "Bean", ...settle(spline(capsule(0.62)), -10), eyes: [57, 46] },
   delta: {
     label: "Delta",
-    path: settle(spline(plump(DELTA_VERTICES, 0.42, 0.16)), 7),
+    ...settle(spline(plump(DELTA_VERTICES, 0.42, 0.16)), 7),
     eyes: [47, 48],
   },
   house: {
     label: "House",
-    path: settle(spline(plump(HOUSE_VERTICES, 0.3, 0.04)), 8),
+    ...settle(spline(plump(HOUSE_VERTICES, 0.3, 0.04)), 8),
     eyes: [53, 52],
   },
-  burst: { label: "Burst", path: settle(spline(star(6, 0.58, 0.035)), 10), eyes: [53, 48] },
-  hex: { label: "Hex", path: settle(spline(plump(ring(6), 0.2, 0.02)), 22), eyes: [54, 47] },
+  burst: { label: "Burst", ...settle(spline(star(6, 0.58, 0.035)), 10), eyes: [53, 48] },
+  hex: { label: "Hex", ...settle(spline(plump(ring(6), 0.2, 0.02)), 22), eyes: [54, 47] },
 };
 
 export const BOT_COLOR_SWATCHES: Readonly<Record<BotColor, BotColorSwatch>> = {

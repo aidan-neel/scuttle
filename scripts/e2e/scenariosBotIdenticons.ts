@@ -12,9 +12,9 @@ import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit
 
 const THEME_KEY = "scuttle.preferences.v1";
 const ROW_IDENTICON = (name: string) =>
-  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))?.querySelector("svg.bot-identicon")`;
-const SIDEBAR_IDENTICON = 'section[aria-labelledby="agents-heading"] svg.bot-identicon';
-const HEADER_IDENTICON = `document.querySelector("main header:has(h2) svg.bot-identicon")`;
+  `[...document.querySelectorAll('section[aria-labelledby="agents-heading"] li button')].find((row) => row.textContent.includes(${js(name)}))?.querySelector(".bot-identicon")`;
+const SIDEBAR_IDENTICON = 'section[aria-labelledby="agents-heading"] .bot-identicon';
+const HEADER_IDENTICON = `document.querySelector("main header:has(h2) .bot-identicon")`;
 const DIALOG = '[role="dialog"]';
 
 interface ShowcaseBot {
@@ -76,19 +76,19 @@ const sampleTransforms = async (page: Page, selector: string) => {
   return samples;
 };
 
-const RESTING = 'svg.bot-identicon:is([data-mood="idle"], [data-mood="sleeping"]):not([data-beat])';
-const BEATING = "svg.bot-identicon[data-beat]";
+const RESTING = '.bot-identicon:is([data-mood="idle"], [data-mood="sleeping"]):not([data-beat])';
+const BEATING = ".bot-identicon[data-beat]";
 
 const restingLoops = (page: Page, mood: string) =>
   page.eval(`(() => {
     const bots = [...document.querySelectorAll(${js(RESTING)})];
     return {
-      resting: bots.filter((svg) => svg.dataset.mood === ${js(mood)}).length,
-      running: bots.flatMap((svg) =>
-        svg
+      resting: bots.filter((bot) => bot.dataset.mood === ${js(mood)}).length,
+      running: bots.flatMap((bot) =>
+        bot
           .getAnimations({ subtree: true })
           .filter((animation) => animation.playState === "running")
-          .map((animation) => svg.dataset.mood + ":" + animation.animationName),
+          .map((animation) => bot.dataset.mood + ":" + animation.animationName),
       ),
     };
   })()`) as Promise<{ readonly resting: number; readonly running: ReadonlyArray<string> }>;
@@ -105,7 +105,7 @@ const otherLoops = (page: Page) =>
   page.eval(`document
     .getAnimations()
     .filter((animation) => animation.playState === "running" && animation.effect.getTiming().iterations === Infinity)
-    .filter((animation) => animation.effect.target?.closest?.("svg.bot-identicon") === null)
+    .filter((animation) => animation.effect.target?.closest?.(".bot-identicon") === null)
     .map((animation) => (animation.animationName ?? "transition") + " on " + animation.effect.target?.tagName)`) as Promise<
     ReadonlyArray<string>
   >;
@@ -113,12 +113,12 @@ const otherLoops = (page: Page) =>
 const idleBeat = (page: Page) =>
   page.eval(`(() => {
     const beating = [...document.querySelectorAll(${js(BEATING)})];
-    const svg = beating[0];
+    const bot = beating[0];
     return {
       count: beating.length,
-      beat: svg?.dataset.beat ?? null,
-      mood: svg?.dataset.mood ?? null,
-      animations: (svg?.getAnimations({ subtree: true }) ?? []).map((animation) => ({
+      beat: bot?.dataset.beat ?? null,
+      mood: bot?.dataset.mood ?? null,
+      animations: (bot?.getAnimations({ subtree: true }) ?? []).map((animation) => ({
         name: animation.animationName,
         iterations: animation.effect.getTiming().iterations,
       })),
@@ -241,7 +241,7 @@ const createBotWithPicker = async (ctx: ScenarioContext) => {
 
   await pickRadio(ctx, "Bot shape", "Clover");
   await pickRadio(ctx, "Bot color", "Green");
-  const preview = `document.querySelector('${DIALOG} svg.bot-identicon[role="img"]')`;
+  const preview = `document.querySelector('${DIALOG} .bot-identicon[role="img"]')`;
   check(
     "The preview follows the picked shape and color",
     (await page.eval(`${preview}?.dataset.shape + ":" + ${preview}?.dataset.color`)) ===
@@ -329,10 +329,10 @@ const captureLiveMotion = async (ctx: ScenarioContext) => {
   await h.apiOk("POST", `/api/agents/${hop.agentId}/turns`, { prompt: "Quick win [slow:1]" });
   await page.waitFor(`${ROW_IDENTICON("Hop Hooray")}?.dataset.mood === "happy"`, 15_000, 30);
   const sidebarMoods = await page.eval(
-    `[...document.querySelectorAll(${js(SIDEBAR_IDENTICON)})].map((svg) => svg.dataset.mood)`,
+    `[...document.querySelectorAll(${js(SIDEBAR_IDENTICON)})].map((bot) => bot.dataset.mood)`,
   );
   const tabMoods = await page.eval(
-    `[...document.querySelectorAll("main header:not(:has(h2)) svg.bot-identicon")].map((svg) => svg.dataset.mood)`,
+    `[...document.querySelectorAll("main header:not(:has(h2)) .bot-identicon")].map((bot) => bot.dataset.mood)`,
   );
   for (let frame = 1; frame <= 4; frame += 1) {
     const started = Date.now();

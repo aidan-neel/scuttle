@@ -41,14 +41,14 @@ const environment = () => {
 };
 
 const idleBot = (routine: string, rect = { top: 10, left: 10, width: 24, height: 24 }) => {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("data-idle", routine);
-  document.body.append(svg);
-  spyOn(svg, "getBoundingClientRect").mockImplementation(() =>
+  const bot = document.createElement("span");
+  bot.setAttribute("data-idle", routine);
+  document.body.append(bot);
+  spyOn(bot, "getBoundingClientRect").mockImplementation(() =>
     DOMRect.fromRect({ x: rect.left, y: rect.top, width: rect.width, height: rect.height }),
   );
 
-  return svg;
+  return bot;
 };
 
 describe("createBotMotion", () => {

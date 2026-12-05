@@ -31,7 +31,7 @@ const contrast = (a: string, b: string) => {
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 };
 
-const gazeMarkup = (html: string) => html.slice(html.indexOf('class="bi-gaze"'));
+const gazeMarkup = (html: string) => html.slice(html.indexOf('class="bi-gaze'));
 
 type Point = readonly [number, number];
 type Curve = readonly [start: Point, leave: Point, arrive: Point, end: Point];
