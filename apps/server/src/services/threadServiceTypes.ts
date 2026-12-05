@@ -100,6 +100,7 @@ export interface ThreadServiceShape {
   ) => Effect.Effect<RewindThreadResult, ThreadServiceError>;
   readonly rewindPreflight: (
     threadId: ThreadId,
+    checkpointOrdinal?: number,
   ) => Effect.Effect<RewindPreflight, ThreadServiceError>;
   readonly listQueuedTurns: (
     threadId: ThreadId,

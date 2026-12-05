@@ -136,6 +136,8 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
         });
         expect(yield* readPreflight()).toEqual({
           checkoutSharedWith: { id: other.id, title: "Other" },
+          workingTreeDiff: null,
+          hasUncheckpointedEdits: false,
         });
         const guardErr = yield* threads
           .rewindThread(tid, { checkpointOrdinal: 1, restoreFiles: true })
@@ -155,7 +157,11 @@ describe("Thread checkpoints, rewind, queue/steer, telemetry, and visualizations
         expect((yield* threads.getDetail(tid)).visualizations?.map((v) => v.title)).toEqual(["V1"]);
 
         yield* threads.settle(other.id, true);
-        expect(yield* readPreflight()).toEqual({ checkoutSharedWith: null });
+        expect(yield* readPreflight()).toEqual({
+          checkoutSharedWith: null,
+          workingTreeDiff: null,
+          hasUncheckpointedEdits: false,
+        });
         const rwRes = yield* apiRequest("POST", `/api/threads/${tid}/rewind`, {
           checkpointOrdinal: 0,
           restoreFiles: true,

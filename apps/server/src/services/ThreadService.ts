@@ -407,8 +407,10 @@ const make = Effect.gen(function* () {
     rename: (threadId, title) => renameThreadTitle(db, eventBus, threadId, title),
     compact,
     rewindThread,
-    rewindPreflight: (threadId) =>
-      Effect.map(requireThread(threadId), (thread) => readRewindPreflight(db, thread, activeRuns)),
+    rewindPreflight: (threadId, checkpointOrdinal) =>
+      Effect.flatMap(requireThread(threadId), (thread) =>
+        readRewindPreflight({ db, checkpointService, activeRuns, thread, checkpointOrdinal }),
+      ),
     ...queue,
     listVisualizations,
     update,

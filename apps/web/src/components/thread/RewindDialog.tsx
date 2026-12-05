@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
-import type { RewindPreflight, ThreadDetail } from "@scuttle/contracts";
+import type { RewindPreflight, ThreadDetail, WorkingTreeDiff } from "@scuttle/contracts";
 import { type RefObject, useRef, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
 import { resolveAttachmentBaseUrl } from "@/components/home/composerEmbeds.ts";
@@ -28,6 +28,20 @@ const CHOICES = [
 ] as const;
 
 type CheckoutPeer = RewindPreflight["checkoutSharedWith"];
+
+const fileCount = (count: number) => (count === 1 ? "1 file" : `${count} files`);
+
+function ChangesSince({ diff }: { readonly diff: WorkingTreeDiff | null }) {
+  if (diff === null) return <span>file changes unknown</span>;
+  if (diff.filesChanged === 0) return <span>no file changes since</span>;
+
+  return (
+    <span title="What restoring files would change, including untracked files">
+      {fileCount(diff.filesChanged)} <span className="text-success">+{diff.insertions}</span>{" "}
+      <span className="text-danger">−{diff.deletions}</span> since
+    </span>
+  );
+}
 
 function RewindChoice({
   choice,
@@ -85,21 +99,25 @@ function RewindChoice({
 
 function RewindBody({
   plan,
-  checkoutSharedWith,
+  preflight,
   onCancel,
   onConfirm,
 }: {
   readonly plan: RewindPlan;
-  readonly checkoutSharedWith: CheckoutPeer;
+  readonly preflight: RewindPreflight | null;
   readonly onCancel: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
+  const checkoutSharedWith = preflight?.checkoutSharedWith ?? null;
+  const hasUncheckpointedEdits = preflight?.hasUncheckpointedEdits ?? false;
+  const workingTreeDiff = preflight?.workingTreeDiff ?? null;
+  const restoreIsSafe = workingTreeDiff !== null && !hasUncheckpointedEdits;
   const [restoreFiles, setRestoreFiles] = useState(
-    plan.target.ref.length > 0 && checkoutSharedWith === null,
+    plan.target.ref.length > 0 && checkoutSharedWith === null && restoreIsSafe,
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const hasEdits = plan.insertions + plan.deletions > 0;
+  const discardsEdits = workingTreeDiff === null || workingTreeDiff.filesChanged > 0;
   const messages = plan.turnsRemoved === 1 ? "1 message" : `${plan.turnsRemoved} messages`;
 
   const confirm = async () => {
@@ -130,14 +148,7 @@ function RewindBody({
         <p className="mt-1.5 flex items-center gap-2 font-mono text-meta text-fg-muted tabular-nums">
           <span>Checkpoint #{plan.target.ordinal}</span>
           <span aria-hidden>·</span>
-          {hasEdits ? (
-            <span title="Line changes made after this checkpoint">
-              <span className="text-success">+{plan.insertions}</span>{" "}
-              <span className="text-danger">−{plan.deletions}</span> since
-            </span>
-          ) : (
-            <span>no file changes since</span>
-          )}
+          <ChangesSince diff={workingTreeDiff} />
         </p>
       </div>
       <div
@@ -156,10 +167,12 @@ function RewindBody({
           />
         ))}
       </div>
-      {restoreFiles && hasEdits && (
+      {restoreFiles && discardsEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
           <Icon icon={DangerTriangleIcon} className="mt-px size-[0.9375rem] shrink-0" />
-          Restoring files discards edits made after this checkpoint, including any you made by hand.
+          {hasUncheckpointedEdits
+            ? "Restoring files discards edits made after this checkpoint, including edits no checkpoint saved, such as hand edits. They cannot be recovered."
+            : "Restoring files discards edits made after this checkpoint, including any you made by hand."}
         </p>
       )}
       <div className="flex items-center gap-2 py-4 pr-4 pl-5">
@@ -198,18 +211,20 @@ export function useRewindFlow({
   const { rewindThread, getRewindPreflight } = useWorkspaceActions();
   const [target, setTarget] = useState<{
     readonly turnId: string;
-    readonly checkoutSharedWith: CheckoutPeer;
+    readonly preflight: RewindPreflight | null;
   } | null>(null);
-  const plan =
-    target === null ? null : planRewind(detail.turns, detail.checkpoints ?? [], target.turnId);
+  const checkpoints = detail.checkpoints ?? [];
+  const plan = target === null ? null : planRewind(detail.turns, checkpoints, target.turnId);
 
   const latestRequest = useRef(0);
 
   const openRewind = async (turnId: string) => {
     const request = ++latestRequest.current;
-    const preflight = await getRewindPreflight(detail.thread.id).catch(() => null);
+    const ordinal = planRewind(detail.turns, checkpoints, turnId)?.target.ordinal;
+    if (ordinal === undefined) return;
+    const preflight = await getRewindPreflight(detail.thread.id, ordinal).catch(() => null);
     if (request !== latestRequest.current) return;
-    setTarget({ turnId, checkoutSharedWith: preflight?.checkoutSharedWith ?? null });
+    setTarget({ turnId, preflight });
   };
 
   const confirm = async (restoreFiles: boolean) => {
@@ -228,7 +243,7 @@ export function useRewindFlow({
     requestRewind: openRewind,
     dialog: {
       plan,
-      checkoutSharedWith: target?.checkoutSharedWith ?? null,
+      preflight: target?.preflight ?? null,
       onClose: () => setTarget(null),
       onConfirm: confirm,
     },
@@ -237,12 +252,12 @@ export function useRewindFlow({
 
 export function RewindDialog({
   plan,
-  checkoutSharedWith,
+  preflight,
   onClose,
   onConfirm,
 }: {
   readonly plan: RewindPlan | null;
-  readonly checkoutSharedWith: CheckoutPeer;
+  readonly preflight: RewindPreflight | null;
   readonly onClose: () => void;
   readonly onConfirm: (restoreFiles: boolean) => Promise<void>;
 }) {
@@ -258,7 +273,7 @@ export function RewindDialog({
         <RewindBody
           key={plan.turn.id}
           plan={plan}
-          checkoutSharedWith={checkoutSharedWith}
+          preflight={preflight}
           onCancel={onClose}
           onConfirm={onConfirm}
         />

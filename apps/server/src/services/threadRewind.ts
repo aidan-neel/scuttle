@@ -10,6 +10,7 @@ import type {
   ThreadAttachment,
   ThreadCheckpoint,
   ThreadTurn,
+  WorkingTreeDiff,
 } from "@scuttle/contracts";
 import type { ThreadId, TurnId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
@@ -68,17 +69,99 @@ const findRestoreFilesConflict = (
 ): Thread | null =>
   thread.runtime === "local" ? findConflictingLocalCwdThread(db, thread, activeRuns) : null;
 
-export const readRewindPreflight = (
-  db: Database,
-  thread: Thread,
-  activeRuns: ReadonlyMap<string, unknown>,
-): RewindPreflight => {
-  const conflict = findRestoreFilesConflict(db, thread, activeRuns);
+type CheckpointApi = CheckpointService.CheckpointService["Service"];
+
+const UNKNOWN_WORKING_TREE = { workingTreeDiff: null, hasUncheckpointedEdits: false } as const;
+
+const toDiffStats = (diff: WorkingTreeDiff): WorkingTreeDiff => ({
+  filesChanged: diff.filesChanged,
+  insertions: diff.insertions,
+  deletions: diff.deletions,
+});
+
+const sameDiffStats = (a: WorkingTreeDiff, b: WorkingTreeDiff) =>
+  a.filesChanged === b.filesChanged && a.insertions === b.insertions && a.deletions === b.deletions;
+
+// Each checkpoint stores only its own turn's edits, so a gap between that and the full diff from
+// the previous checkpoint means someone else changed files between the two turns.
+const findUncheckpointedEdits = Effect.fn("threadRewind.findUncheckpointedEdits")(function* (
+  diff: (
+    fromRef: string,
+    toRef: string,
+  ) => Effect.Effect<WorkingTreeDiff, CheckpointService.CheckpointError>,
+  checkpoints: ReadonlyArray<ThreadCheckpoint>,
+  target: ThreadCheckpoint,
+  liveCommitOid: string,
+) {
+  const latest = checkpoints.at(-1) ?? target;
+  if ((yield* diff(latest.ref, liveCommitOid)).filesChanged > 0) return true;
+  for (const [index, checkpoint] of checkpoints.entries()) {
+    const previous = checkpoints[index - 1];
+    if (previous === undefined || checkpoint.ordinal <= target.ordinal) continue;
+    if (!sameDiffStats(yield* diff(previous.ref, checkpoint.ref), checkpoint)) return true;
+  }
+
+  return false;
+});
+
+const readWorkingTreeChanges = Effect.fn("threadRewind.readWorkingTreeChanges")(function* (
+  checkpointService: CheckpointApi,
+  cwd: string,
+  checkpoints: ReadonlyArray<ThreadCheckpoint>,
+  target: ThreadCheckpoint,
+) {
+  const snapshot = yield* checkpointService.captureSnapshot({ cwd });
+  if (snapshot === null) return UNKNOWN_WORKING_TREE;
+  const diff = (fromRef: string, toRef: string) =>
+    checkpointService.diffCheckpointSummary({ cwd, fromRef, toRef }).pipe(Effect.map(toDiffStats));
 
   return {
-    checkoutSharedWith: conflict === null ? null : { id: conflict.id, title: conflict.title },
+    workingTreeDiff: yield* diff(target.ref, snapshot.commitOid),
+    hasUncheckpointedEdits: yield* findUncheckpointedEdits(
+      diff,
+      checkpoints,
+      target,
+      snapshot.commitOid,
+    ),
   };
-};
+});
+
+export const readRewindPreflight = Effect.fn("threadRewind.readRewindPreflight")(function* (deps: {
+  readonly db: Database;
+  readonly checkpointService: CheckpointApi;
+  readonly activeRuns: ReadonlyMap<string, unknown>;
+  readonly thread: Thread;
+  readonly checkpointOrdinal: number | undefined;
+}) {
+  const { db, thread, checkpointOrdinal } = deps;
+  const conflict = findRestoreFilesConflict(db, thread, deps.activeRuns);
+  const checkoutSharedWith = conflict === null ? null : { id: conflict.id, title: conflict.title };
+  if (checkpointOrdinal === undefined) {
+    return { checkoutSharedWith, ...UNKNOWN_WORKING_TREE } satisfies RewindPreflight;
+  }
+
+  const target = readCheckpointByOrdinal(db, thread.id, checkpointOrdinal);
+  if (target === null) {
+    return yield* new ThreadServiceError({
+      detail: `Checkpoint ordinal ${checkpointOrdinal} was not found for thread "${thread.id}".`,
+    });
+  }
+  const workingTree = yield* readWorkingTreeChanges(
+    deps.checkpointService,
+    thread.cwd,
+    listCheckpointsByThread(db, thread.id),
+    target,
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.as(
+        Effect.logWarning(`Rewind preflight could not compare the working tree: ${error.message}`),
+        UNKNOWN_WORKING_TREE,
+      ),
+    ),
+  );
+
+  return { checkoutSharedWith, ...workingTree } satisfies RewindPreflight;
+});
 
 const deleteGitCheckpointRefs = async (cwd: string, refs: ReadonlyArray<string>): Promise<void> => {
   for (const ref of refs) {

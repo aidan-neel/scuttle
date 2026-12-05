@@ -306,8 +306,6 @@ export interface RewindPlan {
   readonly turn: ThreadTurn;
   readonly target: ThreadCheckpoint;
   readonly turnsRemoved: number;
-  readonly insertions: number;
-  readonly deletions: number;
 }
 
 export const rewindTargetFor = (
@@ -330,14 +328,8 @@ export const planRewind = (
   const turn = turns[index];
   const target = turn === undefined ? undefined : rewindTargetFor(turns, checkpoints, index);
   if (turn === undefined || target === undefined) return null;
-  const after = checkpoints.filter((cp) => cp.ordinal > target.ordinal);
-  return {
-    turn,
-    target,
-    turnsRemoved: turns.length - index,
-    insertions: after.reduce((sum, cp) => sum + cp.insertions, 0),
-    deletions: after.reduce((sum, cp) => sum + cp.deletions, 0),
-  };
+
+  return { turn, target, turnsRemoved: turns.length - index };
 };
 
 export const threadIdOfExtrasEvent = (event: ServerPushEvent): string | null => {

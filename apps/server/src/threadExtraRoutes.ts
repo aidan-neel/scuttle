@@ -20,6 +20,9 @@ import * as ModelPerformanceService from "./services/ModelPerformanceService.ts"
 import * as ThreadService from "./services/ThreadService.ts";
 
 const decodePerfQuery = Schema.decodeUnknownOption(ModelPerfQueryInput);
+const decodeCheckpointOrdinal = Schema.decodeUnknownOption(
+  Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+);
 
 export const handleThreadExtraApiRequest = (
   request: Request,
@@ -50,8 +53,13 @@ export const handleThreadExtraApiRequest = (
     );
     if (method === "GET" && threadRewindPreflight !== null) {
       const threads = yield* ThreadService.ThreadService;
+      const rawOrdinal = url.searchParams.get("checkpointOrdinal") || undefined;
+      const ordinal = rawOrdinal === undefined ? undefined : decodeCheckpointOrdinal(rawOrdinal);
+      if (ordinal?._tag === "None") {
+        return jsonError("checkpointOrdinal must be a non-negative integer.", 400);
+      }
       return yield* notFoundByMessage.respond(
-        threads.rewindPreflight(ThreadId.make(threadRewindPreflight[0]!)),
+        threads.rewindPreflight(ThreadId.make(threadRewindPreflight[0]!), ordinal?.value),
       );
     }
 

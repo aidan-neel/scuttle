@@ -27,9 +27,9 @@ const checkpoint = (ordinal: number, turnId?: string): ThreadCheckpoint => ({
   ...(turnId === undefined ? {} : { turnId: TurnId.make(turnId) }),
   ref: `refs/scuttle/cp-${ordinal}`,
   commitOid: `oid-${ordinal}`,
-  filesChanged: ordinal,
-  insertions: ordinal * 3,
-  deletions: ordinal,
+  filesChanged: 0,
+  insertions: 0,
+  deletions: 0,
   createdAt: "2026-12-04T00:00:00.000Z",
 });
 
@@ -43,7 +43,7 @@ const detail: ThreadDetail = {
 };
 
 let preflight: () => Promise<RewindPreflight>;
-let preflightThreadIds: string[] = [];
+let preflightRequests: Array<readonly [string, number]> = [];
 let originalWorkspace: object;
 let isoLayoutEffect: object;
 let client: ClientModule;
@@ -60,8 +60,8 @@ beforeAll(async () => {
       rewindThread: async () => {
         throw new Error("Not called in these tests");
       },
-      getRewindPreflight: (threadId: string) => {
-        preflightThreadIds.push(threadId);
+      getRewindPreflight: (threadId: string, checkpointOrdinal: number) => {
+        preflightRequests.push([threadId, checkpointOrdinal]);
         return preflight();
       },
     }),
@@ -75,7 +75,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
-  preflightThreadIds = [];
+  preflightRequests = [];
   document.body.innerHTML = "";
 });
 
@@ -111,18 +111,33 @@ const radio = (title: string) => {
   return match;
 };
 
+const NO_CHANGES = { filesChanged: 0, insertions: 0, deletions: 0 };
+const HAND_EDITS = { filesChanged: 2, insertions: 3, deletions: 1 };
+
+const answer = (overrides: Partial<RewindPreflight> = {}) => {
+  preflight = async () => ({
+    checkoutSharedWith: null,
+    workingTreeDiff: HAND_EDITS,
+    hasUncheckpointedEdits: false,
+    ...overrides,
+  });
+};
+
+const checkpointLine = () =>
+  [...document.querySelectorAll("p")]
+    .map((line) => line.textContent ?? "")
+    .find((text) => text.startsWith("Checkpoint #")) ?? "";
+
 describe("rewind dialog file-restore option", () => {
   test("disables restoring files, names the sharing thread and preselects conversation only when another thread shares the checkout", async () => {
-    preflight = async () => ({
-      checkoutSharedWith: { id: ThreadId.make("peer"), title: "Fix the login form" },
-    });
+    answer({ checkoutSharedWith: { id: ThreadId.make("peer"), title: "Fix the login form" } });
 
     await (
       await openRewindDialog()
     )("t2");
 
     const restore = radio(RESTORE);
-    expect(preflightThreadIds).toEqual([THREAD]);
+    expect(preflightRequests).toEqual([[THREAD, 1]]);
     expect(restore.disabled).toBe(true);
     expect(restore.getAttribute("aria-checked")).toBe("false");
     expect(restore.textContent).toContain(
@@ -133,7 +148,7 @@ describe("rewind dialog file-restore option", () => {
   });
 
   test("keeps restoring files enabled and preselected when no other thread shares the checkout", async () => {
-    preflight = async () => ({ checkoutSharedWith: null });
+    answer();
 
     await (
       await openRewindDialog()
@@ -152,7 +167,15 @@ describe("rewind dialog file-restore option", () => {
   test("opens the dialog for the latest Rewind click when an earlier check answers last", async () => {
     const answers: Array<() => void> = [];
     preflight = () =>
-      new Promise((resolve) => answers.push(() => resolve({ checkoutSharedWith: null })));
+      new Promise((resolve) =>
+        answers.push(() =>
+          resolve({
+            checkoutSharedWith: null,
+            workingTreeDiff: NO_CHANGES,
+            hasUncheckpointedEdits: false,
+          }),
+        ),
+      );
     const requestRewind = await openRewindDialog();
 
     const first = requestRewind("t1");
@@ -165,7 +188,7 @@ describe("rewind dialog file-restore option", () => {
     expect(document.body.textContent).toContain("Removes 1 message");
   });
 
-  test("falls back to restoring files when the shared-checkout check fails, leaving the server guard to decide", async () => {
+  test("preselects conversation only but keeps restoring files available when the preflight check fails", async () => {
     preflight = async () => {
       throw new Error("offline");
     };
@@ -175,6 +198,81 @@ describe("rewind dialog file-restore option", () => {
     )("t2");
 
     expect(radio(RESTORE).disabled).toBe(false);
+    expect(radio(CONVERSATION_ONLY).getAttribute("aria-checked")).toBe("true");
+    expect(checkpointLine()).not.toContain("no file changes");
+
+    await act(async () => radio(RESTORE).click());
+
+    expect(document.body.textContent).toContain("Restoring files discards");
+  });
+});
+
+describe("rewind dialog working-tree changes", () => {
+  test("shows the live diff against the checkpoint, not the later turns' own edits", async () => {
+    answer();
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expect(checkpointLine()).toContain("Checkpoint #1");
+    expect(checkpointLine()).toContain("2 files +3 −1 since");
+  });
+
+  test("preselects conversation only and warns about hand edits when later turns changed no files", async () => {
+    answer({ hasUncheckpointedEdits: true });
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expect(radio(CONVERSATION_ONLY).getAttribute("aria-checked")).toBe("true");
+    expect(radio(RESTORE).disabled).toBe(false);
+    expect(checkpointLine()).not.toContain("no file changes");
+
+    await act(async () => radio(RESTORE).click());
+
     expect(radio(RESTORE).getAttribute("aria-checked")).toBe("true");
+    expect(document.body.textContent).toContain(
+      "Restoring files discards edits made after this checkpoint, including edits no checkpoint saved",
+    );
+  });
+
+  test("says nothing changed and leaves out the warning when the working tree matches the checkpoint", async () => {
+    answer({ workingTreeDiff: NO_CHANGES });
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expect(checkpointLine()).toContain("no file changes since");
+    expect(radio(RESTORE).getAttribute("aria-checked")).toBe("true");
+    expect(document.body.textContent).not.toContain("Restoring files discards");
+  });
+
+  test("preselects conversation only and warns on restore when the server could not compare the working tree", async () => {
+    answer({ workingTreeDiff: null });
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expect(checkpointLine()).toContain("file changes unknown");
+    expect(radio(CONVERSATION_ONLY).getAttribute("aria-checked")).toBe("true");
+
+    await act(async () => radio(RESTORE).click());
+
+    expect(document.body.textContent).toContain("Restoring files discards");
+  });
+
+  test("counts a file whose change has no line counts", async () => {
+    answer({ workingTreeDiff: { filesChanged: 1, insertions: 0, deletions: 0 } });
+
+    await (
+      await openRewindDialog()
+    )("t2");
+
+    expect(checkpointLine()).toContain("1 file +0 −0 since");
+    expect(document.body.textContent).toContain("Restoring files discards");
   });
 });
