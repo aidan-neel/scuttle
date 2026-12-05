@@ -27,16 +27,16 @@ const DELEGATION_PHRASES: ReadonlyArray<readonly [RegExp, string]> = [
 ];
 
 const INTERNAL_TOOL_PHRASES: ReadonlyMap<string, string> = new Map([
-  ["toolsearch", "Searching tools"],
-  ["todowrite", "Updating the plan"],
+  ["ToolSearch", "Searching tools"],
+  ["TodoWrite", "Updating the plan"],
   ["update plan", "Updating the plan"],
-  ["task", "Starting a subagent"],
-  ["agent", "Starting a subagent"],
-  ["skill", "Loading a skill"],
-  ["bashoutput", "Checking command output"],
-  ["killshell", "Stopping a command"],
-  ["exitplanmode", "Sharing the plan"],
-  ["askuserquestion", "Asking you"],
+  ["Task", "Starting a subagent"],
+  ["Agent", "Starting a subagent"],
+  ["Skill", "Loading a skill"],
+  ["BashOutput", "Checking command output"],
+  ["KillShell", "Stopping a command"],
+  ["ExitPlanMode", "Sharing the plan"],
+  ["AskUserQuestion", "Asking you"],
 ]);
 
 export interface LiveToolInput {
@@ -68,7 +68,7 @@ const unwrapShell = (command: string): string => {
 
 const lastSegment = (command: string): string => {
   const segments = unwrapShell(command)
-    .split(/\s*(?:&&|\|\||;|\n)\s*/)
+    .split(/\s*(?:&&|\|\||;)\s*/)
     .map((part) => part.trim().replace(SHELL_KEYWORD_PREFIX, ""))
     .filter((part) => part.length > 0 && !SHELL_STRUCTURE.test(part));
   const meaningful = segments.filter((part) => !SETUP_COMMAND.test(part));
@@ -79,8 +79,7 @@ const isSubcommand = (word: string) => !word.startsWith("-") && PLAIN_WORD.test(
 
 /** `cd web && FOO=1 bun run check --watch` → `bun run check`. */
 export const commandSummary = (command: string): string => {
-  const words = lastSegment(command)
-    .replace(/\s+/g, " ")
+  const words = lastSegment(command.replace(/\s+/g, " ").trim())
     .split(" ")
     .filter((word) => !ENV_ASSIGNMENT.test(word));
   const [program = "", second, third] = words;
@@ -98,12 +97,7 @@ const delegationPhrase = (label: string): string | undefined =>
   DELEGATION_PHRASES.find(([pattern]) => pattern.test(label))?.[1];
 
 const internalToolPhrase = (label: string): string | undefined =>
-  INTERNAL_TOOL_PHRASES.get(
-    label
-      .replace(/^Running\s+/, "")
-      .trim()
-      .toLowerCase(),
-  );
+  INTERNAL_TOOL_PHRASES.get(label.replace(/^Running\s+/, "").trim());
 
 const filePhrase = (activeLabel: string, detail: string | undefined): string => {
   if (detail === undefined) return activeLabel;

@@ -103,7 +103,10 @@ const toolOf = (activity: ActivityItem): LiveTool => {
 const sameTool = (a: LiveTool, b: LiveTool) =>
   a.activityId === b.activityId && a.phrase === b.phrase && a.note === b.note;
 
-const withoutPaused = ({ paused: _, ...blocked }: LiveBlocked): LiveBlocked => blocked;
+const withoutPaused = (blocked: LiveBlocked): LiveBlocked => {
+  const { paused: _, ...rest } = blocked;
+  return rest;
+};
 
 /** A tool that starts or ends while an approval blocks the thread is remembered for the resume. */
 const onActivityWhileBlocked = (live: ThreadLive, blocked: LiveBlocked, activity: ActivityItem) => {
@@ -144,12 +147,12 @@ const pausedToolOf = (activity: LiveActivity): LiveTool | undefined => {
   return tool;
 };
 
-/** Only an allowed permission lets the paused tool run; a denial or an answered question doesn't. */
+/** Only a permission answered with a non-denying option lets the paused tool run. */
 const resumesTool = (approval: PendingApproval) =>
   approval.kind === "permission" &&
   approval.dismissed !== true &&
-  (approval.selectedOptionId === undefined ||
-    classifyApprovalChoice(approval.selectedOptionId) !== "denied");
+  approval.selectedOptionId !== undefined &&
+  classifyApprovalChoice(approval.selectedOptionId) !== "denied";
 
 const onApproval = (prev: ThreadLive | undefined, approval: PendingApproval, now: string) => {
   if (approval.status === "pending") {

@@ -152,7 +152,7 @@ describe("nextLive", () => {
     expect(nextLive(writing, delta, NOW)).toBe(writing);
   });
 
-  const runningTool = {
+  const runningTool: ThreadLive["activity"] = {
     kind: "tool",
     since: NOW,
     activityId: ActivityId.make("activity-1"),

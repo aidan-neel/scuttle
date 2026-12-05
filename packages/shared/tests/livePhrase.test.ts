@@ -40,8 +40,11 @@ describe("commandSummary", () => {
     expect(commandSummary("sh -c 'git status --short'")).toBe("git status");
   });
 
-  test("a multi-line script names its last command", () => {
-    expect(commandSummary("cd apps/web\nbun install\nbun run check\n")).toBe("bun run check");
+  test("a multi-line argument never turns its last line into the command", () => {
+    const commit = `git commit -m "$(cat <<'EOF'\nFix it\n\nCo-Authored-By: X\nEOF\n)"`;
+    expect(commandSummary(commit)).toBe("git commit");
+    expect(commandSummary("python3 - <<'EOF'\nprint(1)\nEOF")).toBe("python3");
+    expect(commandSummary("docker run \\\n  -it img")).toBe("docker run");
   });
 
   test("a quoted argument is not mistaken for a subcommand", () => {
