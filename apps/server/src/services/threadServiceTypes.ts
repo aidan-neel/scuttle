@@ -5,6 +5,7 @@ import type {
   EditQueuedTurnInput,
   QueuedTurn,
   RespondApprovalInput,
+  RewindPreflight,
   RewindThreadInput,
   RewindThreadResult,
   SendTurnInput,
@@ -97,6 +98,9 @@ export interface ThreadServiceShape {
     threadId: ThreadId,
     input: RewindThreadInput,
   ) => Effect.Effect<RewindThreadResult, ThreadServiceError>;
+  readonly rewindPreflight: (
+    threadId: ThreadId,
+  ) => Effect.Effect<RewindPreflight, ThreadServiceError>;
   readonly listQueuedTurns: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<QueuedTurn>, ThreadServiceError>;

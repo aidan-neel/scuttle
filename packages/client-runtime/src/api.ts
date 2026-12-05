@@ -40,6 +40,7 @@ import {
   type RateModelRunInput,
   type RenameThreadInput,
   type RespondApprovalInput,
+  RewindPreflight,
   type RewindThreadInput,
   RewindThreadResult,
   ScopedModelTierConfigs,
@@ -115,6 +116,7 @@ const decodeModelTiers = lazyDecode(ScopedModelTierConfigs);
 const decodeUsageReport = lazyDecode(UsageReport);
 const decodeSendTurnResponse = lazyDecode(Schema.Union([SendTurnResult, ThreadTurn]));
 const decodeRewindResult = lazyDecode(RewindThreadResult);
+const decodeRewindPreflight = lazyDecode(RewindPreflight);
 const decodeQueuedTurn = lazyDecode(QueuedTurn);
 const decodeQueuedTurns = lazyDecode(Schema.Array(QueuedTurn));
 const decodeSendTurnResult = lazyDecode(SendTurnResult);
@@ -179,6 +181,7 @@ export interface ScuttleApiClient {
     threadId: string,
     input: RewindThreadInput,
   ) => Promise<RewindThreadResult>;
+  readonly getRewindPreflight: (threadId: string) => Promise<RewindPreflight>;
   readonly listQueuedTurns: (threadId: string) => Promise<ReadonlyArray<QueuedTurn>>;
   readonly editQueuedTurn: (
     threadId: string,
@@ -358,6 +361,8 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       ),
     rewindThread: (threadId, input) =>
       json(threadPath(threadId, "/rewind"), postJson(input), decodeRewindResult),
+    getRewindPreflight: (threadId) =>
+      json(threadPath(threadId, "/rewind-preflight"), undefined, decodeRewindPreflight),
     listQueuedTurns: (threadId) =>
       json(threadPath(threadId, "/queue"), undefined, decodeQueuedTurns),
     editQueuedTurn: (threadId, queuedId, input) =>

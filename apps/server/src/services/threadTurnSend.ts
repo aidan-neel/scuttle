@@ -1,0 +1,130 @@
+import type { Database } from "bun:sqlite";
+import type { ProviderConfig, SendTurnInput, Thread, TurnOrigin } from "@scuttle/contracts";
+import type { ThreadId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
+import type * as EventBus from "./EventBus.ts";
+import { prepareThreadForTurn } from "./threadLocationUpdate.ts";
+import {
+  dispatchMidRunTurn,
+  deferDuringRollover as deferQueued,
+  startingTurn,
+  type StartSteeringTurn,
+  stopRunForPendingLocation,
+} from "./threadQueueDispatch.ts";
+import { ThreadServiceError } from "./threadServiceTypes.ts";
+import { readThreadById } from "./threadStore.ts";
+import { startPreparedTurn } from "./threadTurnDispatch.ts";
+import { isAutomatedOrigin } from "./turnQueries.ts";
+import type { ActiveRun, PendingApprovalResolver, TurnRunnerDeps } from "./turnRunner.ts";
+
+export const makeThreadTurnSend = (deps: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly activeRuns: ReadonlyMap<string, ActiveRun>;
+  readonly pendingApprovals: Map<string, PendingApprovalResolver>;
+  readonly runnerDeps: TurnRunnerDeps;
+  readonly locationDeps: Parameters<typeof prepareThreadForTurn>[0];
+  readonly apiBaseUrl: () => string;
+  readonly skillsRoot: string;
+  readonly rolloverInProgress: (threadId: ThreadId) => Promise<void> | undefined;
+  readonly requireThread: (threadId: ThreadId) => Effect.Effect<Thread, ThreadServiceError>;
+  readonly requireEnabledProvider: (
+    providerId: Thread["modelSelection"]["providerId"],
+  ) => Effect.Effect<ProviderConfig, ThreadServiceError>;
+  readonly steeringTurnStarter: (
+    existing: Thread,
+    providerConfig: ProviderConfig,
+  ) => StartSteeringTurn;
+}) => {
+  const { db, eventBus, activeRuns, pendingApprovals, requireThread } = deps;
+  const runState = { db, activeRuns, pendingApprovals };
+
+  const deferDuringRollover = (threadId: ThreadId, turnInput: SendTurnInput, origin: TurnOrigin) =>
+    Effect.promise(() =>
+      deferQueued(deps.rolloverInProgress(threadId), { db, eventBus, threadId, turnInput, origin }),
+    );
+
+  const dispatchTurn = Effect.fn("ThreadService.dispatchTurn")(function* (
+    threadId: ThreadId,
+    input: SendTurnInput,
+    options?: { readonly origin?: TurnOrigin },
+  ) {
+    const existing = yield* requireThread(threadId);
+    const providerConfig = yield* deps.requireEnabledProvider(
+      (input.modelSelection ?? existing.modelSelection).providerId,
+    );
+    const origin = options?.origin ?? "user";
+    const early = yield* deferDuringRollover(threadId, input, origin);
+    if (early) return early;
+    if (isAutomatedOrigin(origin)) {
+      const blocked = antigravityAutomationBlockReason(
+        providerConfig,
+        "automated background turns",
+      );
+      if (blocked !== null) return yield* new ThreadServiceError({ detail: blocked });
+    }
+    yield* Effect.promise(() => stopRunForPendingLocation(runState, threadId, input, origin));
+    const prepared = activeRuns.has(threadId)
+      ? existing
+      : yield* prepareThreadForTurn(
+          deps.locationDeps,
+          readThreadById(db, threadId) ?? existing,
+        ).pipe(Effect.mapError((detail) => new ThreadServiceError({ detail })));
+    // Checked after the preparation, because a run or a rollover can start while it waits.
+    const deferred = activeRuns.has(threadId)
+      ? undefined
+      : yield* deferDuringRollover(threadId, input, origin);
+    if (deferred) return deferred;
+    if (activeRuns.has(threadId)) {
+      const outcome = yield* startingTurn(() =>
+        dispatchMidRunTurn({
+          db,
+          eventBus,
+          activeRuns,
+          pendingApprovals,
+          existing: prepared,
+          turnInput: input,
+          origin,
+          startSteeringTurn: deps.steeringTurnStarter(prepared, providerConfig),
+        }),
+      );
+      if (outcome.error !== undefined || !outcome.result) {
+        return yield* new ThreadServiceError({
+          detail: outcome.error ?? "This thread already has a turn running.",
+        });
+      }
+      return outcome.result;
+    }
+    const turn = yield* startingTurn(() =>
+      startPreparedTurn({
+        db,
+        eventBus,
+        runnerDeps: deps.runnerDeps,
+        existing: prepared,
+        turnInput: input,
+        origin,
+        providerConfig,
+        apiBaseUrl: deps.apiBaseUrl(),
+        skillsRoot: deps.skillsRoot,
+      }),
+    );
+    return { kind: "started" as const, turn };
+  });
+
+  const sendTurn = Effect.fn("ThreadService.sendTurn")(function* (
+    threadId: ThreadId,
+    input: SendTurnInput,
+    options?: { readonly origin?: TurnOrigin },
+  ) {
+    const outcome = yield* dispatchTurn(threadId, input, options);
+    if (outcome.kind === "queued") {
+      return yield* new ThreadServiceError({
+        detail: `Turn queued (${outcome.queuedTurn.id}) while thread is running.`,
+      });
+    }
+    return outcome.turn;
+  });
+
+  return { dispatchTurn, sendTurn };
+};

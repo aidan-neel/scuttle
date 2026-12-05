@@ -63,7 +63,10 @@ beforeAll(async () => {
   await mock.module(WORKSPACE, () => ({
     ...originalWorkspace,
     useWorkspaceSelector: <T,>(selector: (s: typeof state) => T) => selector(state),
-    useWorkspaceActions: () => ({ rewindThread: async () => rewound }),
+    useWorkspaceActions: () => ({
+      rewindThread: async () => rewound,
+      getRewindPreflight: async () => ({ checkoutSharedWith: null }),
+    }),
   }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);

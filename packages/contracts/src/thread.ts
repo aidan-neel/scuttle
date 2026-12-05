@@ -376,6 +376,11 @@ export const RewindThreadResult = Schema.Struct({
 });
 export type RewindThreadResult = typeof RewindThreadResult.Type;
 
+export const RewindPreflight = Schema.Struct({
+  checkoutSharedWith: Schema.NullOr(Schema.Struct({ id: ThreadId, title: Schema.String })),
+});
+export type RewindPreflight = typeof RewindPreflight.Type;
+
 export const SettleThreadInput = Schema.Struct({
   settled: Schema.Boolean,
 });
