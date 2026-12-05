@@ -1,6 +1,6 @@
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import type { ApprovalId } from "@scuttle/shared/ids";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
@@ -43,34 +43,38 @@ interface ThreadPanelsProps {
   readonly children: ReactNode;
 }
 
-// Below the breakpoint the rail floats over the conversation instead of squeezing it.
+// Docked, the rail must leave the transcript 57.5rem: botGutter's 54.5rem plus padding and
+// scrollbar gutters. Narrower, it floats over the conversation instead of rewrapping it.
 const RAIL_OVERLAY =
-  "@max-[68rem]/panels:absolute @max-[68rem]/panels:inset-y-0 @max-[68rem]/panels:right-0 @max-[68rem]/panels:z-20";
+  "@max-[80rem]/panels:absolute @max-[80rem]/panels:inset-y-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20";
 const RAIL_CARD =
-  "my-2 mr-2 max-w-none rounded-composer border border-edge bg-panel @max-[68rem]/panels:shadow-(--shadow-menu)";
+  "my-2 mr-2 max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:shadow-(--shadow-menu)";
 
-function CrewRailSlot({ thread }: { readonly thread: Thread }) {
-  const open = useCrewRailOpen();
+function RailSlot({ thread }: { readonly thread: Thread }) {
+  const present = useIsPresent();
   const still = useReducedMotion() === true;
   const closed = still ? { opacity: 0 } : { width: 0, opacity: 0 };
 
   return (
+    <motion.div
+      inert={!present}
+      initial={closed}
+      animate={{ width: "auto", opacity: 1 }}
+      exit={closed}
+      transition={spring.sidebar}
+      className={cn("flex min-h-0 max-w-full shrink-0 justify-end overflow-hidden", RAIL_OVERLAY)}
+    >
+      <CrewRail thread={thread} className={RAIL_CARD} />
+    </motion.div>
+  );
+}
+
+function CrewRailSlot({ thread }: { readonly thread: Thread }) {
+  const open = useCrewRailOpen();
+
+  return (
     <AnimatePresence initial={false}>
-      {open && (
-        <motion.div
-          key="crew-rail"
-          initial={closed}
-          animate={{ width: "auto", opacity: 1 }}
-          exit={closed}
-          transition={still ? { duration: 0 } : spring.sidebar}
-          className={cn(
-            "flex min-h-0 max-w-full shrink-0 justify-end overflow-hidden",
-            RAIL_OVERLAY,
-          )}
-        >
-          <CrewRail thread={thread} className={RAIL_CARD} />
-        </motion.div>
-      )}
+      {open && <RailSlot key="crew-rail" thread={thread} />}
     </AnimatePresence>
   );
 }

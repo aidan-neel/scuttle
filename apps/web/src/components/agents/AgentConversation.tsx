@@ -9,8 +9,7 @@ import type {
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
   Composer,
@@ -55,24 +54,6 @@ import { groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
-// The anchored turn reserves the tail's height less, so the tail resizing never moves the page.
-// flushSync keeps the reservation in step with the tail's height animation in the same frame.
-function useTailHeight(ref: RefObject<HTMLDivElement | null>) {
-  const [height, setHeight] = useState(0);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => {
-      flushSync(() => setHeight(el.offsetHeight));
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [ref]);
-
-  return height;
-}
-
 interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
@@ -96,8 +77,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
-  const tailRef = useRef<HTMLDivElement | null>(null);
-  const tailHeight = useTailHeight(tailRef);
   useWheelScrollGuard(scrollRef);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [compacting, setCompacting] = useState(false);
@@ -261,11 +240,8 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 scrollRef={scrollRef}
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={
-                  anchoredTurnMinHeightPx > 0
-                    ? Math.max(1, anchoredTurnMinHeightPx - tailHeight)
-                    : 0
-                }
+                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                anchorReserve="overflow"
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}
@@ -279,19 +255,18 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 returnFocusId={composerId}
                 onRespondApproval={respondApproval}
               />
-              <div ref={tailRef}>
-                <BotLiveTail
-                  threadId={thread.id}
-                  crew={crew}
-                  presence={presence}
-                  waiting={waiting}
-                  returnFocusId={composerId}
-                  leadAvatar={leadAvatar}
-                  onOpenWorker={(childThreadId) =>
-                    void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-                  }
-                />
-              </div>
+              <BotLiveTail
+                threadId={thread.id}
+                crew={crew}
+                presence={presence}
+                waiting={waiting}
+                returnFocusId={composerId}
+                leadAvatar={leadAvatar}
+                underTurn={detail.turns.at(-1)}
+                onOpenWorker={(childThreadId) =>
+                  void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
+                }
+              />
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
             </div>
           </BareKeyProjectContext>

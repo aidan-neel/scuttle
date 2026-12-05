@@ -6,6 +6,17 @@ export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 export const OPEN_SETTLE_MS = 600;
+const READER_INPUT_MS = 300;
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+  "Tab",
+]);
 
 /**
  * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
@@ -41,6 +52,7 @@ export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>):
 
 interface PinTransitionInput {
   readonly currentlyPinned: boolean;
+  readonly readerScrolling: boolean;
   readonly prevScrollTop: number;
   readonly prevDistanceFromBottom: number;
   readonly scrollTop: number;
@@ -49,8 +61,10 @@ interface PinTransitionInput {
   readonly suppressPinUntilMs: number;
 }
 
+/** Only the reader leaves the end. Layout that moves the offset never does. */
 export const computeNextPinned = ({
   currentlyPinned,
+  readerScrolling,
   prevScrollTop,
   prevDistanceFromBottom,
   scrollTop,
@@ -59,9 +73,8 @@ export const computeNextPinned = ({
   suppressPinUntilMs,
 }: PinTransitionInput): boolean => {
   if (nowMs < suppressPinUntilMs) return false;
-  if (scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom) return false;
-  // Content that grows after the view's own scroll leaves the bottom without the reader moving.
-  if (currentlyPinned) return true;
+  const movedAway = scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom;
+  if (currentlyPinned) return !(readerScrolling && movedAway);
   return scrollTop > prevScrollTop && distanceFromBottom <= STICK_THRESHOLD_PX;
 };
 
@@ -110,6 +123,10 @@ export const classifyTurnChange = (
 
 const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.matches("input, textarea, select"));
+
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
   contentRef: RefObject<HTMLDivElement | null> | undefined,
@@ -133,6 +150,8 @@ export function useStickToBottom(
 
   const pinnedRef = useRef(true);
   const touchingRef = useRef(false);
+  const pressingRef = useRef(false);
+  const readerInputAtRef = useRef(Number.NEGATIVE_INFINITY);
   const pendingScrollRef = useRef(false);
   const prevScrollTopRef = useRef(0);
   const prevDistanceRef = useRef(0);
@@ -270,7 +289,7 @@ export function useStickToBottom(
         setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
         return;
       }
-      if (!touchingRef.current) followToBottom(el);
+      if (!touchingRef.current && !pressingRef.current) followToBottom(el);
     });
 
     observer.observe(target);
@@ -288,34 +307,34 @@ export function useStickToBottom(
       setIsAtBottom((prev) => (prev === nextAtBottom ? prev : nextAtBottom));
     };
 
+    const readerScrolling = () =>
+      touchingRef.current ||
+      pressingRef.current ||
+      performance.now() - readerInputAtRef.current < READER_INPUT_MS;
+
     const onScroll = () => {
       const scrollTop = el.scrollTop;
       const dist = distanceFromBottom(el);
-      if (scroller.isActive()) {
-        const movedAway = scrollTop < prevScrollTopRef.current && dist > prevDistanceRef.current;
-        if (movedAway) {
-          scroller.cancel();
-          pinnedRef.current = false;
-        }
-      } else if (
-        pinnedRef.current &&
-        !touchingRef.current &&
-        prevDistanceRef.current <= 1 &&
-        scrollTop > prevScrollTopRef.current + 1
-      ) {
+      const reading = readerScrolling();
+      const wasPinned = pinnedRef.current;
+      pinnedRef.current = computeNextPinned({
+        currentlyPinned: wasPinned,
+        readerScrolling: reading,
+        prevScrollTop: prevScrollTopRef.current,
+        prevDistanceFromBottom: prevDistanceRef.current,
+        scrollTop,
+        distanceFromBottom: dist,
+        nowMs: performance.now(),
+        suppressPinUntilMs: suppressPinUntilRef.current,
+      });
+      if (wasPinned && !pinnedRef.current) scroller.cancel();
+
+      const anchored = prevDistanceRef.current <= 1 && scrollTop > prevScrollTopRef.current + 1;
+      if (pinnedRef.current && !reading && !scroller.isActive() && (dist > 1 || anchored)) {
         followToBottom(el);
         return;
-      } else {
-        pinnedRef.current = computeNextPinned({
-          currentlyPinned: pinnedRef.current,
-          prevScrollTop: prevScrollTopRef.current,
-          prevDistanceFromBottom: prevDistanceRef.current,
-          scrollTop,
-          distanceFromBottom: dist,
-          nowMs: performance.now(),
-          suppressPinUntilMs: suppressPinUntilRef.current,
-        });
       }
+
       prevScrollTopRef.current = scrollTop;
       prevDistanceRef.current = dist;
       if (rafId !== null) return;
@@ -328,9 +347,15 @@ export function useStickToBottom(
     // The follow writes the offset every frame, so it yields on the reader's input rather
     // than waiting for a scroll event whose delta beats its own step.
     const onWheel = (event: WheelEvent) => {
+      readerInputAtRef.current = performance.now();
       if (event.deltaY >= 0) return;
       scroller.cancel();
       pinnedRef.current = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key) && !isEditable(event.target)) {
+        readerInputAtRef.current = performance.now();
+      }
     };
     const onTouchStart = () => {
       touchingRef.current = true;
@@ -338,6 +363,22 @@ export function useStickToBottom(
     };
     const onTouchEnd = () => {
       touchingRef.current = false;
+      readerInputAtRef.current = performance.now();
+    };
+    // A press on the scroller's own box, not its content, is a scrollbar drag.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target !== el) return;
+      pressingRef.current = true;
+      scroller.cancel();
+    };
+    const onPointerUp = () => {
+      if (!pressingRef.current) return;
+      pressingRef.current = false;
+      readerInputAtRef.current = performance.now();
+    };
+    // A release outside the window never reaches it, so a buttonless move ends the press too.
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.buttons === 0) onPointerUp();
     };
 
     prevScrollTopRef.current = el.scrollTop;
@@ -348,6 +389,11 @@ export function useStickToBottom(
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchend", onTouchEnd, { passive: true });
     el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    el.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("keydown", onKeyDown, { passive: true });
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener("scroll", onScroll);
@@ -355,6 +401,11 @@ export function useStickToBottom(
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, [hasTurns, resetKey, scroller, scrollRef]);
 

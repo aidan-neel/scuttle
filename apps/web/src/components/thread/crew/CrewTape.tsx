@@ -1,6 +1,6 @@
 import type { ThreadLive } from "@scuttle/contracts";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
@@ -36,6 +36,12 @@ export const filterTape = (
     return true;
   });
 
+const EMPTY: Record<TapeFilter, string> = {
+  all: "Activity shows here as it happens.",
+  "needs-me": "Nothing is waiting on you.",
+  workers: "Activity shows here as it happens.",
+};
+
 const CLOCK = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
@@ -55,11 +61,11 @@ export function CrewTape({
   readonly actors: ReadonlyMap<string, TapeActor>;
 }) {
   const [filter, setFilter] = useState<TapeFilter>("all");
-  const still = useReducedMotion() === true;
   const counts = new Map(
     FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
   );
   const entries = filterTape(tape, actors, byThread, filter).toReversed();
+  const empty = entries.length > 0 ? null : EMPTY[filter];
 
   return (
     <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
@@ -89,7 +95,7 @@ export function CrewTape({
               <motion.span
                 layoutId="crew-tape-filter"
                 aria-hidden
-                transition={still ? { duration: 0 } : spring.snappy}
+                transition={spring.snappy}
                 className="absolute inset-0 -z-10 rounded-chip bg-raised shadow-raised"
               />
             )}
@@ -105,28 +111,22 @@ export function CrewTape({
           </button>
         ))}
       </div>
-      {entries.length === 0 ? (
-        <p className="px-4 py-3 text-label text-fg-muted">
-          {filter === "needs-me"
-            ? "Nothing is waiting on you."
-            : "Activity shows here as it happens."}
-        </p>
-      ) : (
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <ol
-          key={filter}
           aria-label="Activity"
-          className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+          className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto px-2 pb-3"
         >
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} mode="popLayout">
             {entries.map((entry) => {
               const actor = actors.get(entry.threadId);
               if (actor === undefined) return null;
               return (
                 <motion.li
                   key={entry.id}
-                  layout={still ? false : "position"}
-                  initial={still ? false : { opacity: 0, y: -4 }}
+                  layout="position"
+                  initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 4 }}
                   transition={spring.smooth}
                   className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
                 >
@@ -148,7 +148,21 @@ export function CrewTape({
             })}
           </AnimatePresence>
         </ol>
-      )}
+        <AnimatePresence initial={false}>
+          {empty !== null && (
+            <motion.p
+              key={empty}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={spring.smooth}
+              className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3 text-label text-fg-muted"
+            >
+              {empty}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
     </section>
   );
 }

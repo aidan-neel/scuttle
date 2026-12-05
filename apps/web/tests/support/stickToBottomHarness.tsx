@@ -256,9 +256,24 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
   await frame();
   if (!fresh) clockMs += OPEN_SETTLE_MS;
 
+  /** Scrolls the way a mouse wheel does: the wheel event lands before the offset moves. */
+  const wheelTo = (top: number) => {
+    box.el?.dispatchEvent(new WheelEvent("wheel", { deltaY: top - box.scrollTop }));
+    box.scrollTo(top);
+  };
+
+  /** Presses on the scroller's own box, as a scrollbar drag does, and moves the offset. */
+  const dragScrollbarTo = (top: number) => {
+    box.el?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    box.scrollTo(top);
+  };
+
   return {
     box,
     frame,
+    wheelTo,
+    dragScrollbarTo,
+    releasePointer: () => window.dispatchEvent(new PointerEvent("pointerup")),
     settle,
     resize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),

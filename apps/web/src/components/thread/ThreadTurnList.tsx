@@ -15,6 +15,7 @@ import {
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
+import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
@@ -169,6 +170,11 @@ interface ThreadTurnListProps {
   readonly scrollHold: ScrollHold;
   readonly anchoredTurnId?: string | null;
   readonly anchoredTurnMinHeightPx?: number;
+  /**
+   * `overflow` reserves the anchored turn's height without moving what renders after the list,
+   * so a live tail can follow the reply directly with the blank space below it.
+   */
+  readonly anchorReserve?: "group" | "overflow";
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
@@ -193,6 +199,7 @@ export function ThreadTurnList({
   scrollHold,
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
+  anchorReserve = "group",
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
@@ -277,11 +284,14 @@ export function ThreadTurnList({
       )}
       {groupTurns(turns, turnWindow.start).map((group) => {
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
+        const overflowReserve = anchored && anchorReserve === "overflow";
         return (
           <div
             key={keyOf(group.id)}
-            className="flex flex-col gap-8"
-            style={anchored ? { minHeight: anchoredTurnMinHeightPx } : undefined}
+            className={cn("flex flex-col gap-8", overflowReserve && "relative")}
+            style={
+              anchored && !overflowReserve ? { minHeight: anchoredTurnMinHeightPx } : undefined
+            }
           >
             {group.turns.map(({ turn, index }) => (
               <ThreadTurnView
@@ -305,6 +315,16 @@ export function ThreadTurnList({
                 onRespondApproval={onRespondApproval}
               />
             ))}
+            {overflowReserve && (
+              // An absolute box still extends the scroll range. pb-10 matches the scroller's own
+              // bottom padding, which only in-flow content gets.
+              <div
+                aria-hidden
+                data-anchor-reserve=""
+                className="pointer-events-none invisible absolute inset-x-0 top-0 box-content pb-10"
+                style={{ minHeight: anchoredTurnMinHeightPx }}
+              />
+            )}
           </div>
         );
       })}

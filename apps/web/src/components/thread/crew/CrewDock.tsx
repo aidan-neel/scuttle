@@ -83,6 +83,16 @@ export function CrewToggle({
   );
 }
 
+let railOpener: HTMLElement | null = null;
+
+export const closeCrewRail = () => {
+  setCrewRailOpen(false);
+  const toggle = railOpener?.isConnected
+    ? railOpener
+    : document.querySelector<HTMLElement>("[data-crew-rail-toggle]");
+  toggle?.focus();
+};
+
 export function RailToggle({ className }: { readonly className?: string }) {
   const open = useCrewRailOpen();
   return (
@@ -90,10 +100,14 @@ export function RailToggle({ className }: { readonly className?: string }) {
       type="button"
       variant="ghost"
       size="icon-sm"
+      data-crew-rail-toggle=""
       aria-label={open ? "Hide live crew rail" : "Show live crew rail"}
       aria-pressed={open}
       title={open ? "Hide live crew rail" : "Show live crew rail"}
-      onClick={() => setCrewRailOpen(!open)}
+      onClick={(event) => {
+        railOpener = event.currentTarget;
+        setCrewRailOpen(!open);
+      }}
       className={cn("shrink-0 text-fg-muted hover:text-fg aria-pressed:text-fg", className)}
     >
       <Icon icon={PanelRightIcon} />

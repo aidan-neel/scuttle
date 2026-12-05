@@ -102,10 +102,12 @@ const harness: { resolve: (id: string) => void } = { resolve: () => {} };
 function Thread({
   initial,
   question,
+  leaving,
   respond,
 }: {
   readonly initial: ReadonlyArray<PendingApproval>;
   readonly question: boolean;
+  readonly leaving: ReadonlyArray<string>;
   readonly respond: (id: string, input: RespondApprovalInput) => Promise<void>;
 }) {
   const { ApprovalCard } = cardModule;
@@ -127,12 +129,13 @@ function Thread({
       <EditorRefPlugin editorRef={editorRef} />
       <div data-approval-scope="">
         {approvals.map((approval) => (
-          <ApprovalCard
-            key={approval.id}
-            approval={approval}
-            returnFocusId={COMPOSER_ID}
-            onRespond={(input) => respond(approval.id, input)}
-          />
+          <div key={approval.id} inert={leaving.includes(approval.id)}>
+            <ApprovalCard
+              approval={approval}
+              returnFocusId={COMPOSER_ID}
+              onRespond={(input) => respond(approval.id, input)}
+            />
+          </div>
         ))}
       </div>
       <form>
@@ -151,14 +154,19 @@ function Thread({
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-async function renderThread(approvals: ReadonlyArray<PendingApproval>, { question = false } = {}) {
+async function renderThread(
+  approvals: ReadonlyArray<PendingApproval>,
+  { question = false, leaving = [] as ReadonlyArray<string> } = {},
+) {
   const answer = deferred();
   const respond = mock(async (_id: string, _input: RespondApprovalInput) => answer.promise);
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
     root = client.createRoot(host);
-    root.render(<Thread initial={approvals} question={question} respond={respond} />);
+    root.render(
+      <Thread initial={approvals} question={question} leaving={leaving} respond={respond} />,
+    );
   });
   for (let tries = 0; tries < 20 && !editorRef.current?.getRootElement(); tries++) await settle();
 
@@ -265,6 +273,21 @@ describe("permission card focus return", () => {
       permission("first"),
       permission("second"),
     ]);
+    await typeDraft(editor, editable);
+
+    await pressButton("first", "Allow");
+    await resolveCard("first");
+    await answerArrives(answer);
+    await settle();
+
+    expect(document.activeElement).toBe(card("second"));
+  });
+
+  test("answering a card skips a card that is animating out for the next waiting one", async () => {
+    const { editor, editable, answer } = await renderThread(
+      [permission("first"), permission("leaving"), permission("second")],
+      { leaving: ["leaving"] },
+    );
     await typeDraft(editor, editable);
 
     await pressButton("first", "Allow");

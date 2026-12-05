@@ -18,6 +18,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: true,
+        readerScrolling: true,
         prevScrollTop: 1000,
         prevDistanceFromBottom: 0,
         scrollTop: 950,
@@ -28,10 +29,26 @@ describe("computeNextPinned", () => {
     ).toBe(false);
   });
 
+  test("stays pinned when layout moves the view up without the reader scrolling", () => {
+    expect(
+      computeNextPinned({
+        currentlyPinned: true,
+        readerScrolling: false,
+        prevScrollTop: 386,
+        prevDistanceFromBottom: 0,
+        scrollTop: 383,
+        distanceFromBottom: 3,
+        nowMs: 1000,
+        suppressPinUntilMs: 0,
+      }),
+    ).toBe(true);
+  });
+
   test("stays pinned when collapsing content clamps scrollTop downward while remaining at bottom", () => {
     expect(
       computeNextPinned({
         currentlyPinned: true,
+        readerScrolling: false,
         prevScrollTop: 1600,
         prevDistanceFromBottom: 0,
         scrollTop: 1320,
@@ -47,6 +64,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: false,
+        readerScrolling: false,
         prevScrollTop: 1000,
         prevDistanceFromBottom: 0,
         scrollTop: 980,
@@ -59,6 +77,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: false,
+        readerScrolling: false,
         prevScrollTop: 980,
         prevDistanceFromBottom: 20,
         scrollTop: 990,
@@ -73,6 +92,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: false,
+        readerScrolling: false,
         prevScrollTop: 900,
         prevDistanceFromBottom: 100,
         scrollTop: 900,
@@ -85,6 +105,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: false,
+        readerScrolling: false,
         prevScrollTop: 900,
         prevDistanceFromBottom: 280,
         scrollTop: 960,
@@ -99,6 +120,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: true,
+        readerScrolling: false,
         prevScrollTop: 1550,
         prevDistanceFromBottom: 0,
         scrollTop: 1550,
@@ -113,6 +135,7 @@ describe("computeNextPinned", () => {
     expect(
       computeNextPinned({
         currentlyPinned: true,
+        readerScrolling: false,
         prevScrollTop: 1200,
         prevDistanceFromBottom: 0,
         scrollTop: 1260,

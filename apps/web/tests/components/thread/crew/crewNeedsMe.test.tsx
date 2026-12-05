@@ -91,4 +91,10 @@ describe("Activity Needs me", () => {
     expect(state.tape.map((entry) => entry.kind)).toEqual(["blocked", "blocked"]);
     expect(filterTape(state.tape, ACTORS, state.byThread, "needs-me")).toEqual(state.tape.slice(1));
   });
+
+  test("keeps the Activity list mounted beside the empty message when nothing is waiting", () => {
+    const html = renderTape(storeWith());
+    expect(html).toContain('aria-label="Activity"');
+    expect(html).toContain("Activity shows here as it happens.");
+  });
 });

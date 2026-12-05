@@ -1,6 +1,6 @@
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useId, useState } from "react";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
@@ -41,7 +41,11 @@ function HandoffWorker({
   return (
     <li className="flex h-8 min-w-0 items-center gap-2 pr-2 text-label">
       <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
-      <SubagentInlineLink threadId={delegation.childThreadId} label={workerName(delegation, bot)} />
+      <SubagentInlineLink
+        threadId={delegation.childThreadId}
+        glyph="none"
+        label={workerName(delegation, bot)}
+      />
       <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
       <span className="shrink-0 text-meta text-fg-faint tabular-nums">
         {isDelegationActive(delegation) ? (
@@ -61,7 +65,6 @@ export function CrewHandoffLine({
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
   const [open, setOpen] = useState(false);
-  const still = useReducedMotion() === true;
   const listId = useId();
   if (delegations.length === 0) return null;
 
@@ -104,8 +107,7 @@ export function CrewHandoffLine({
             key="workers"
             id={listId}
             {...heightReveal}
-            transition={still ? { duration: 0 } : heightReveal.transition}
-            className="w-full max-w-md overflow-hidden"
+            className="w-full overflow-hidden"
           >
             <ul aria-label="Workers" className="flex flex-col pt-1">
               {delegations.map((delegation) => (

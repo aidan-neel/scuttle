@@ -52,7 +52,7 @@ describe("useStickToBottom when Peek opens in the Crew Dock", () => {
   test("keeps a reader 400 px up in place while Peek opens and closes", async () => {
     const view = await openConversation(2_000);
     const readingTop = view.box.scrollTop - 400;
-    view.box.scrollTo(readingTop);
+    view.wheelTo(readingTop);
     await view.frame();
 
     await openPeek(view);
@@ -68,7 +68,7 @@ describe("useStickToBottom when Peek opens in the Crew Dock", () => {
 describe("useStickToBottom when the reader clicks Scroll to end", () => {
   test("clears the pill and follows again at once when the view already sits at the end", async () => {
     const view = await openConversation(2_000);
-    view.box.scrollTo(view.box.scrollTop - 200);
+    view.wheelTo(view.box.scrollTop - 200);
     await view.frame();
     expect(view.showsAtBottom()).toBe(false);
     view.box.contentHeight -= 200;

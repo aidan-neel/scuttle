@@ -1,6 +1,6 @@
 import { GitBranch as GitBranchIcon } from "@mynaui/icons-react";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { Presence } from "@/lib/livePresence.ts";
@@ -55,8 +55,6 @@ export function RailRow({
   readonly onSelect?: (() => void) | undefined;
   readonly onOpen: () => void;
 }) {
-  const still = useReducedMotion() === true;
-
   return (
     <div
       data-selected={selected ? "" : undefined}
@@ -66,7 +64,7 @@ export function RailRow({
         <motion.span
           layoutId="crew-rail-selected"
           aria-hidden
-          transition={still ? { duration: 0 } : spring.snappy}
+          transition={spring.snappy}
           className="absolute inset-0 -z-10 rounded-row bg-fg/6"
         />
       )}

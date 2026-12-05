@@ -9,7 +9,7 @@ import type {
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
 import { AnimatePresence, motion } from "motion/react";
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
@@ -50,6 +50,10 @@ interface ThreadTurnViewProps {
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 const USER_TEXT = { userPlainText: true };
+const REPLY_REVEAL = {
+  initial: { ...heightReveal.initial, overflowY: "clip" },
+  animate: { ...heightReveal.animate, transitionEnd: { overflowY: "visible" } },
+} as const;
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -104,6 +108,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     turn.assistantAttachments ?? NO_SENT_IMAGES,
   );
   const streaming = turn.status === "running";
+  const hasReply = turn.assistantMessage.trim().length > 0;
+  const [repliedAtMount] = useState(hasReply);
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
   const steer = isAgent ? parseParentSteer(turn.userMessage) : undefined;
@@ -185,6 +191,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             <motion.div
               data-bot-gutter=""
               layoutId={BOT_LEAD_AVATAR_LAYOUT_ID}
+              transition={spring.layout}
               className={cn(BOT_GUTTER_AVATAR, "top-0.5")}
             >
               {assistantAvatar}
@@ -194,11 +201,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {questions.map(renderApproval)}
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
-            {turn.assistantMessage.trim().length > 0 && (
+            {hasReply && (
               <motion.div
-                initial={streaming ? { opacity: 0 } : false}
-                animate={{ opacity: 1 }}
-                transition={spring.smooth}
+                initial={repliedAtMount ? false : REPLY_REVEAL.initial}
+                animate={REPLY_REVEAL.animate}
+                transition={heightReveal.transition}
                 className="response-prose"
               >
                 <MarkdownView content={turn.assistantMessage} streaming={streaming} />

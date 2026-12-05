@@ -10,11 +10,22 @@ export const spring = {
   sidebar: { type: "spring", visualDuration: 0.16, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
 } as const satisfies Record<string, Transition>;
 
+const swapIn = { duration: 0.2, ease: easeOut } as const;
+const swapOut = { duration: 0.1, ease: easeOut } as const;
+
 export const textSwap = {
   initial: { opacity: 0, y: 6, filter: "blur(2px)" },
   animate: { opacity: 1, y: 0, filter: "blur(0px)" },
-  exit: { opacity: 0, y: -6, filter: "blur(2px)" },
-  transition: { duration: 0.2, ease: easeOut },
+  exit: { opacity: 0, y: -6, filter: "blur(2px)", transition: swapOut },
+  transition: swapIn,
+} as const;
+
+/** The reduced-motion `textSwap`: MotionConfig drops the shift but not the blur. */
+export const fadeSwap = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: swapOut },
+  transition: swapIn,
 } as const;
 
 export const heightReveal = {

@@ -6,7 +6,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { setCrewRailOpen } from "@/lib/crewRail.ts";
 import { heightReveal, spring } from "@/lib/motion.ts";
 import {
   countCrew,
@@ -18,6 +17,7 @@ import {
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { closeCrewRail } from "./CrewDock.tsx";
 import { RailRow } from "./CrewRailRow.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
@@ -40,8 +40,8 @@ function WorkerNode({
 
   return (
     <motion.li
-      layout={still ? false : "position"}
-      initial={still ? false : { opacity: 0, y: 4 }}
+      layout="position"
+      initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
     >
@@ -123,7 +123,7 @@ export function CrewRail({
           variant="ghost"
           size="icon-sm"
           aria-label="Close live crew rail"
-          onClick={() => setCrewRailOpen(false)}
+          onClick={closeCrewRail}
           className="text-fg-muted hover:text-fg"
         >
           <Icon icon={XIcon} />

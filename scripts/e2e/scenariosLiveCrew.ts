@@ -1,11 +1,11 @@
 import { createAgent, waitForRunning } from "./fixtures.ts";
-import { asRecord } from "./json.ts";
+import { asArray, asRecord } from "./json.ts";
+import { RAIL, RAIL_LAYOUT, SAMPLE_RAIL_OPENING, SWITCH_FILTERS } from "./liveCrewRail.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, TAB } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
 const TAIL = "[data-bot-tail]";
-const RAIL = "[data-crew-rail]";
 const WORKERS_LINE = `${TAIL} [data-crew-workers]`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
@@ -96,16 +96,7 @@ const liveCrewTail: Scenario = {
     );
     check("A worker's permission ask answers inline at the end of the transcript", askShown);
 
-    await page.eval(`(() => {
-      window.__railWidths = [];
-      const start = performance.now();
-      const tick = () => {
-        const rail = document.querySelector(${js(RAIL)});
-        if (rail) window.__railWidths.push(rail.parentElement.getBoundingClientRect().width);
-        if (performance.now() - start < 700) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    })()`);
+    await page.eval(SAMPLE_RAIL_OPENING);
     check(
       "The crew line is plain status, not a door to the rail",
       (await page.eval(`document.querySelector(${js(WORKERS_LINE)})?.tagName`)) === "P",
@@ -120,6 +111,17 @@ const liveCrewTail: Scenario = {
       sampled.length > 2 && (sampled[0] ?? 0) < (sampled.at(-1) ?? 0) - 50,
       sampled.slice(0, 6),
     );
+    const overlay = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
+    check(
+      "Opening the rail at 1440px never rewraps the transcript",
+      asArray(overlay.columnWidths, "column widths").length === 1,
+      overlay,
+    );
+    check(
+      "At 1440px the rail floats so the bot keeps its gutter avatar",
+      !overlay.docked && Number(overlay.gutterAvatars) > 0,
+      overlay,
+    );
     const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
     check("The rail lists the worker running a shell call", peek);
     if (peek) await page.eval(`${railPeekButton(shell)}.click()`);
@@ -131,6 +133,11 @@ const liveCrewTail: Scenario = {
     );
     check("Peek shows the worker's real output tail", tail);
     await page.click(HIDE_RAIL);
+    check(
+      "Closing the rail returns focus to the toggle that opened it",
+      (await page.eval("document.activeElement?.getAttribute('aria-label')")) ===
+        "Show live crew rail",
+    );
     await page.waitForGone(RAIL, 5_000);
     check("The page has no horizontal overflow at 1440px", await noOverflow(ctx));
 
@@ -167,6 +174,21 @@ const liveCrewTail: Scenario = {
     const tape = await page.count(`${RAIL} ol[aria-label="Activity"] li`);
     check("The rail's tape lists live transitions", tape > 0, tape);
     check("The page has no horizontal overflow with the rail open", await noOverflow(ctx));
+    const filters = asRecord(await page.eval(SWITCH_FILTERS), "filters");
+    const steps = asArray(filters.steps, "filter steps").map((step) =>
+      asRecord(step, "filter step"),
+    );
+    check("Switching Activity filters keeps the list mounted", filters.kept === true, filters);
+    check(
+      "Rows leaving a filter fade out in place",
+      Number(steps[0]?.leaving) > 0 && steps.every((step) => step.steady === true),
+      steps,
+    );
+    check(
+      "Each filter settles on as many rows as its count",
+      steps.length === 3 && steps.every((step) => step.rows === step.count),
+      steps,
+    );
     await Bun.sleep(600);
     await ctx.shot("obsidian-rail-open");
     await page.click(HIDE_RAIL);
@@ -183,6 +205,25 @@ const liveCrewTail: Scenario = {
     );
     await Bun.sleep(1_200);
     await ctx.shot("daylight-tail");
+
+    await page.resize(1600, 1000);
+    await page.goto(ctx.url(`/bots/${lead.agentId}`));
+    await page.waitForSelector(WORKERS_LINE, 20_000);
+    await page.eval(SAMPLE_RAIL_OPENING);
+    await page.click(SHOW_RAIL);
+    await page.waitForSelector(RAIL, 5_000);
+    await Bun.sleep(800);
+    const docked = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
+    check("At 1600px the rail docks beside the transcript", docked.docked === true, docked);
+    check(
+      "Docking the rail never rewraps the transcript or hides the gutter avatar",
+      asArray(docked.columnWidths, "column widths").length === 1 &&
+        Number(docked.gutterAvatars) > 0,
+      docked,
+    );
+    await ctx.shot("daylight-rail-docked");
+    await page.click(HIDE_RAIL);
+    await page.waitForGone(RAIL, 5_000);
 
     await page.eval(
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`,

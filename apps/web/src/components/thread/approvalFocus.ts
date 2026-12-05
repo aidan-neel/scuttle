@@ -13,15 +13,16 @@ interface ResolvedCard {
 }
 
 // The turn list and the crew dock are separate scopes that return focus to the same composer, so
-// a card's own scope is searched first, then every other scope named after that composer.
+// a card's own scope is searched first, then every other scope named after that composer. A card
+// animating out is inert and no longer counts.
 const pendingCards = (own: Element | null, returnFocusId: string) => {
   const shared = [...document.querySelectorAll(APPROVAL_SCOPE)].filter(
     (scope) => scope !== own && scope.getAttribute("data-approval-scope") === returnFocusId,
   );
 
-  return [own, ...shared].flatMap((scope) => [
-    ...(scope?.querySelectorAll<HTMLElement>(PERMISSION_CARD) ?? []),
-  ]);
+  return [own, ...shared]
+    .flatMap((scope) => [...(scope?.querySelectorAll<HTMLElement>(PERMISSION_CARD) ?? [])])
+    .filter((card) => card.closest("[inert]") === null);
 };
 
 // A resolved card unmounts with focus inside it, which drops focus to <body>. Focus moves on only
