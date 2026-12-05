@@ -1,8 +1,11 @@
-import { GitPullRequest as GitPullRequestIcon } from "@mynaui/icons-react";
+import {
+  DangerTriangle as DangerTriangleIcon,
+  GitPullRequest as GitPullRequestIcon,
+} from "@mynaui/icons-react";
 import { Skeleton } from "skullet/react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
-import type { ProjectFailure } from "./usePullRequests.ts";
+import { type ProjectFailure, PULL_REQUEST_PAGE_SIZE } from "./pullRequestLoad.ts";
 
 const SAMPLE_ROWS = [
   { repo: "scuttle#175", title: "Add a pull requests page grouped by next action" },
@@ -23,7 +26,7 @@ export function PullRequestListSkeleton() {
         {SAMPLE_ROWS.map((row) => (
           <div key={row.repo} className="flex h-9 items-center gap-2.5 px-2.5">
             <span skullet-block="" className="size-4 shrink-0 rounded-full" />
-            <span className="w-24 shrink-0 font-mono text-meta">{row.repo}</span>
+            <span className="w-28 shrink-0 font-mono text-meta">{row.repo}</span>
             <span className="min-w-0 flex-1 truncate text-body">{row.title}</span>
             <span className="w-7 shrink-0 text-meta">2h</span>
           </div>
@@ -40,8 +43,8 @@ const emptyCopy = (
 ): { readonly title: string; readonly body: string } => {
   if (!hasProjects) {
     return {
-      title: "No git projects yet",
-      body: "Add a project that lives in a git repository to see its pull requests here.",
+      title: "No connected repositories",
+      body: "Add a project with a GitHub or GitLab remote to see its pull requests here.",
     };
   }
 
@@ -59,31 +62,90 @@ const emptyCopy = (
   return { title: "No open pull requests", body: "Every repository is clear." };
 };
 
+function EmptyFrame({
+  title,
+  children,
+}: {
+  readonly title: string;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
+      <Icon icon={GitPullRequestIcon} className="size-5 text-fg-muted" />
+      <p className="text-body font-medium text-fg">{title}</p>
+      {children}
+    </div>
+  );
+}
+
 export function PullRequestsEmpty({
   tab,
   filtered,
-  failures,
   hasProjects,
 }: {
   readonly tab: "open" | "watching";
   readonly filtered: boolean;
-  readonly failures: ReadonlyArray<ProjectFailure>;
   readonly hasProjects: boolean;
 }) {
-  const allFailed = hasProjects && failures.length > 0 && !filtered && tab === "open";
   const copy = emptyCopy(tab, filtered, hasProjects);
 
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-16 text-center">
-      <Icon icon={GitPullRequestIcon} className="size-5 text-fg-muted" />
-      <p className="text-body font-medium text-fg">
-        {allFailed ? "Could not load pull requests" : copy.title}
-      </p>
-      <p className="max-w-80 text-meta text-pretty text-fg-muted">
-        {allFailed
-          ? `${failures.map((failure) => failure.projectName).join(", ")}: ${failures[0]?.message ?? ""}`
-          : copy.body}
-      </p>
+    <EmptyFrame title={copy.title}>
+      <p className="max-w-80 text-meta text-pretty text-fg-muted">{copy.body}</p>
+    </EmptyFrame>
+  );
+}
+
+function FailureLines({ failures }: { readonly failures: ReadonlyArray<ProjectFailure> }) {
+  return failures.map((failure) => (
+    <p key={failure.projectName} className="text-pretty">
+      <span className="font-medium text-fg-secondary">{failure.projectName}</span>:{" "}
+      {failure.message}
+    </p>
+  ));
+}
+
+export function PullRequestsLoadError({
+  failures,
+}: {
+  readonly failures: ReadonlyArray<ProjectFailure>;
+}) {
+  return (
+    <EmptyFrame title="Could not load pull requests">
+      <div className="flex max-w-96 flex-col gap-1 text-meta text-fg-muted">
+        <FailureLines failures={failures} />
+      </div>
+    </EmptyFrame>
+  );
+}
+
+export function PullRequestsNotice({
+  failures,
+  capped,
+}: {
+  readonly failures: ReadonlyArray<ProjectFailure>;
+  readonly capped: ReadonlyArray<string>;
+}) {
+  if (failures.length === 0 && capped.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-1 px-4 pt-3 text-meta text-fg-muted">
+      {failures.length > 0 && (
+        <div
+          role="status"
+          className="flex gap-2 rounded-control border border-edge bg-panel px-3 py-2"
+        >
+          <Icon icon={DangerTriangleIcon} className="mt-px size-3.5 shrink-0 text-warning" />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <FailureLines failures={failures} />
+          </div>
+        </div>
+      )}
+      {capped.length > 0 && (
+        <p className="text-pretty">
+          Showing at most {PULL_REQUEST_PAGE_SIZE} open pull requests from {capped.join(", ")}.
+        </p>
+      )}
     </div>
   );
 }
