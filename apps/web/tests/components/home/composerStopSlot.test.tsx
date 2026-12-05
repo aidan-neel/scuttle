@@ -1,10 +1,11 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { ComposerActionRow } from "../../../src/components/home/ComposerBottomBar.tsx";
 import {
   COMPOSER_ACTION_SIZE,
+  ComposerStopSlot,
   STOP_SLOT_HOLD_MS,
 } from "../../../src/components/home/ComposerSendControls.tsx";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -14,7 +15,6 @@ type ClientModule = typeof import("react-dom/client");
 const noop = () => undefined;
 const STOP = '[aria-label="Stop running turn"]';
 const HOLD = "[data-stop-slot-hold]";
-const DICTATE = '[aria-label="Dictate"]';
 
 let client: ClientModule;
 let root: Root | null = null;
@@ -42,7 +42,7 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const row = (running: boolean) => (
+const row = (running: boolean, hasDraft = false) => (
   <ComposerActionRow
     compact={false}
     plusMenu={{
@@ -57,8 +57,8 @@ const row = (running: boolean) => (
     uploadError={null}
     onDismissUploadError={noop}
     running={running}
-    canSend={false}
-    hasDraft={false}
+    canSend={hasDraft}
+    hasDraft={hasDraft}
     onStop={() => {
       stops += 1;
     }}
@@ -74,53 +74,83 @@ const row = (running: boolean) => (
   />
 );
 
-const render = async (running: boolean) => {
+const mount = async (node: ReactNode) => {
   if (root === null) {
     container = document.createElement("div");
     document.body.append(container);
     root = client.createRoot(container);
   }
-  await act(async () => root?.render(row(running)));
+  await act(async () => root?.render(node));
 };
+
+const render = (running: boolean, hasDraft = false) => mount(row(running, hasDraft));
+
+const renderSlot = (running: boolean) =>
+  mount(
+    <ComposerStopSlot
+      onStop={
+        running
+          ? () => {
+              stops += 1;
+            }
+          : undefined
+      }
+    />,
+  );
 
 const waitOutHold = () =>
   act(() => new Promise<void>((resolve) => setTimeout(resolve, STOP_SLOT_HOLD_MS + 50)));
 
-const actionNodes = () => [
-  ...container.querySelectorAll<HTMLElement>(
-    `[data-composer-actions] button, [data-composer-actions] ${HOLD}`,
-  ),
-];
+const actionLabels = () =>
+  [...container.querySelectorAll<HTMLElement>("[data-composer-actions] button")].map(
+    (node) => node.getAttribute("aria-label") ?? "",
+  );
 
-const actionLabels = () => actionNodes().map((node) => node.getAttribute("aria-label") ?? "hold");
-
-const leftOfSend = () => {
-  const nodes = actionNodes();
-  const send = nodes.findIndex((node) => node.getAttribute("aria-label") === "Send message");
-  const node = nodes[send - 1];
-  if (node === undefined) throw new Error("Expected a control left of Send");
+const lastAction = () => {
+  const node = [...container.querySelectorAll<HTMLElement>("[data-composer-actions] button")].at(
+    -1,
+  );
+  if (node === undefined) throw new Error("Expected a composer action");
   return node;
 };
 
-describe("composer stop slot", () => {
-  test("an idle composer that never ran reserves no stop slot", async () => {
+describe("composer send slot", () => {
+  test("an idle composer shows the mic and Send", async () => {
     await render(false);
-    expect(container.querySelector(HOLD)).toBeNull();
     expect(actionLabels()).toEqual(["Dictate", "Send message"]);
   });
 
-  test("right after a turn stops, the slot stays between the mic and Send", async () => {
+  test("a running turn with nothing typed turns Send into Stop", async () => {
     await render(true);
-    expect(actionLabels()).toEqual(["Dictate", "Stop running turn", "Send message"]);
-
-    await render(false);
-    expect(container.querySelector(STOP)).toBeNull();
-    expect(actionLabels()).toEqual(["Dictate", "hold", "Send message"]);
+    expect(actionLabels()).toEqual(["Dictate", "Stop running turn"]);
+    lastAction().click();
+    expect(stops).toBe(1);
   });
 
-  test("the held slot is inert, out of the tab order, and the size of Stop", async () => {
+  test("typing during a run turns Stop back into Send", async () => {
+    await render(true, true);
+    expect(actionLabels()).toEqual(["Dictate", "Send message"]);
+    expect(lastAction().getAttribute("type")).toBe("submit");
+  });
+
+  test("a late second click where Stop was lands on a disabled Send", async () => {
     await render(true);
+    lastAction().click();
     await render(false);
+    expect(actionLabels()).toEqual(["Dictate", "Send message"]);
+    expect(lastAction().hasAttribute("disabled")).toBe(true);
+    lastAction().click();
+    expect(stops).toBe(1);
+    expect(dictations).toBe(0);
+  });
+});
+
+describe("standalone stop slot", () => {
+  test("right after a turn stops, an inert slot the size of Stop holds its place", async () => {
+    await renderSlot(true);
+    expect(container.querySelector(STOP)).not.toBeNull();
+    await renderSlot(false);
+    expect(container.querySelector(STOP)).toBeNull();
     const hold = container.querySelector<HTMLElement>(HOLD);
     if (hold === null) throw new Error("Expected the held stop slot");
     expect(hold.tagName).toBe("SPAN");
@@ -132,33 +162,18 @@ describe("composer stop slot", () => {
     expect(hold.classList).toContain("motion-safe:animate-stop-release");
   });
 
-  test("a late second click where Stop was starts neither dictation nor another stop", async () => {
-    await render(true);
-    leftOfSend().click();
-    expect(stops).toBe(1);
-
-    await render(false);
-    leftOfSend().click();
-    expect(stops).toBe(1);
-    expect(dictations).toBe(0);
-  });
-
-  test("after the hold the row collapses back to the idle mic and Send", async () => {
-    await render(true);
-    await render(false);
+  test("after the hold the slot is gone", async () => {
+    await renderSlot(true);
+    await renderSlot(false);
     await waitOutHold();
     expect(container.querySelector(HOLD)).toBeNull();
-    expect(actionLabels()).toEqual(["Dictate", "Send message"]);
   });
 
   test("a turn that restarts during the hold shows a live Stop and no stale slot", async () => {
-    await render(true);
-    await render(false);
-    await render(true);
+    await renderSlot(true);
+    await renderSlot(false);
+    await renderSlot(true);
     expect(container.querySelector(HOLD)).toBeNull();
-    expect(actionLabels()).toEqual(["Dictate", "Stop running turn", "Send message"]);
-
-    await waitOutHold();
-    expect(actionLabels()).toEqual(["Dictate", "Stop running turn", "Send message"]);
+    expect(container.querySelector(STOP)).not.toBeNull();
   });
 });

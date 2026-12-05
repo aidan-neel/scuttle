@@ -57,13 +57,24 @@ export const sortCrew = <Member extends CrewMemberStatus>(
   members: ReadonlyArray<Member>,
 ): ReadonlyArray<Member> => members.toSorted((a, b) => crewRank(a) - crewRank(b));
 
+export const delegationFace = (
+  delegation: Pick<AgentDelegation, "key" | "childThreadId">,
+  bot: Agent | undefined,
+): { readonly avatar: BotAvatar; readonly avatarSeed: string } => {
+  const avatarSeed = bot?.id ?? delegation.key ?? delegation.childThreadId;
+  return {
+    avatar: bot === undefined ? deriveBotAvatar(avatarSeed) : botAvatarFor(bot),
+    avatarSeed,
+  };
+};
+
 export const toCrewMember = (
   delegation: AgentDelegation,
   bot: Agent | undefined,
   child: Thread | undefined,
   approval: CrewApproval | undefined,
 ): CrewMember => {
-  const avatarSeed = bot?.id ?? delegation.key ?? delegation.childThreadId;
+  const { avatar, avatarSeed } = delegationFace(delegation, bot);
   return {
     delegationId: delegation.id,
     childThreadId: delegation.childThreadId,
@@ -72,7 +83,7 @@ export const toCrewMember = (
     createdAt: delegation.createdAt,
     completedAt: delegation.completedAt,
     resultSummary: delegation.resultSummary,
-    avatar: bot === undefined ? deriveBotAvatar(avatarSeed) : botAvatarFor(bot),
+    avatar,
     avatarSeed,
     isBot: bot !== undefined,
     branch: child?.branch,

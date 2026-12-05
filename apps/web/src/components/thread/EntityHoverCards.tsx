@@ -20,11 +20,12 @@ import {
   type LinkifyOptions,
   linkifyText,
   mayContainEntity,
+  mentionsName,
   type PrRef,
   prNumberLabel,
   projectKeyScope,
 } from "./entityLinks.ts";
-import { BareKeyProjectContext } from "./entityScope.ts";
+import { BareKeyProjectContext, CrewNamesContext } from "./entityScope.ts";
 import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS, PILL_CLASS } from "./HoverCard.tsx";
 import { SubagentInlineLink } from "./SubagentInlineLink.tsx";
 
@@ -295,12 +296,12 @@ export function EntityLink({
   }
 }
 
-function LinkifiedText({
+function LinkedSegments({
   text,
   options,
 }: {
   readonly text: string;
-  readonly options?: LinkifyOptions | undefined;
+  readonly options: LinkifyOptions;
 }) {
   const issues = useWorkspaceSelector((s) => s.issues);
   const workers = useWorkspaceSelector((s) => s.delegationLinks);
@@ -309,18 +310,42 @@ function LinkifiedText({
   const projectId = useContext(BareKeyProjectContext);
   const scope = projectKeyScope(projectId, { agents, threads });
   const segments = linkifyText(text, keyResolver(issues, workers, scope), options);
-  return segments.map((segment, idx) =>
-    segment.kind === "text" ? (
-      segment.text
-    ) : (
+  return segments.map((segment, idx) => {
+    if (segment.kind === "text") return segment.text;
+    if (segment.named === true && segment.ref.kind === "thread") {
+      return (
+        <SubagentInlineLink
+          key={idx}
+          threadId={segment.ref.threadId}
+          glyph="none"
+          label={segment.text}
+        />
+      );
+    }
+    return (
       <EntityLink
         key={idx}
         entity={segment.ref}
         label={isIssueKey(segment.text) ? segment.text : undefined}
       />
-    ),
-  );
+    );
+  });
 }
 
-export const renderEntityText = (text: string, key: string, options?: LinkifyOptions): ReactNode =>
-  mayContainEntity(text) ? <LinkifiedText key={key} text={text} options={options} /> : text;
+function LinkifiedText({
+  text,
+  options,
+}: {
+  readonly text: string;
+  readonly options?: LinkifyOptions | undefined;
+}) {
+  const names = useContext(CrewNamesContext);
+  if (!mayContainEntity(text) && !mentionsName(text, names)) return text;
+  return <LinkedSegments text={text} options={{ ...options, names }} />;
+}
+
+export const renderEntityText = (
+  text: string,
+  key: string,
+  options?: LinkifyOptions,
+): ReactNode => <LinkifiedText key={key} text={text} options={options} />;

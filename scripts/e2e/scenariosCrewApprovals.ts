@@ -8,7 +8,7 @@ import {
   WAITING_LINE,
 } from "./scenariosCrew.ts";
 
-const CREW_APPROVALS = "[data-crew-dock] [data-crew-ask]";
+const CREW_APPROVALS = "[data-bot-tail] [data-crew-ask]";
 
 const delegationStatus = async (
   ctx: Parameters<Scenario["run"]>[0],
@@ -44,7 +44,7 @@ const crewApprovals: Scenario = {
     await Bun.sleep(300);
     const panel = asRecord(
       await page.eval(`(() => {
-        const el = document.querySelector(${js(CREW_APPROVALS)}).closest("[data-crew-member]");
+        const el = document.querySelector(${js(CREW_APPROVALS)}).closest("[data-crew-ask]");
         return {
           text: el.innerText,
           buttons: [...el.querySelectorAll("button")].map((b) => b.textContent.trim()),

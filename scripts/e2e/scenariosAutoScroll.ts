@@ -65,7 +65,7 @@ const inView = (elementExpr: string) =>
 const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
 
-const DOCKED_WAITING_LINE = `[data-crew-dock] ${WAITING_LINE}`;
+const TAIL_WAITING_LINE = `[data-bot-tail] ${WAITING_LINE}`;
 
 const crewLine = (seed: CrewSeed) =>
   `document.querySelector(${js(`:is(${CREW_LIST}, ${WAITING_LINE}) a[href="/threads/${seed.childThreadId}"]`)})?.closest(${js(`[role="listitem"], ${WAITING_LINE}`)})`;
@@ -172,11 +172,11 @@ const steerAutoScroll: Scenario = {
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(DOCKED_WAITING_LINE)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        `document.querySelector(${js(TAIL_WAITING_LINE)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
         10_000,
       ),
     );
-    check(`"Waiting on ${seed.key}" shows on the composer, always in view`, docked);
+    check(`"Waiting on ${seed.key}" ends the transcript, in view`, docked);
     await reachesBottom(ctx, "The view stays at the bottom while the worker runs");
     await ctx.shot("crew-line-running");
     await settleCrew(ctx, seed);
@@ -227,7 +227,7 @@ const crewLinePlacement: Scenario = {
       "Placement worker",
       "Placement brief [slow:4]",
     );
-    await page.waitForSelector(DOCKED_WAITING_LINE, 10_000);
+    await page.waitForSelector(TAIL_WAITING_LINE, 10_000);
     await Bun.sleep(300);
     const minHeight = Number(
       await page.eval(
@@ -240,7 +240,7 @@ const crewLinePlacement: Scenario = {
       minHeight,
     );
     check(
-      "The waiting line docks on the composer instead of the transcript",
+      "The waiting line ends the transcript instead of sitting in a turn",
       !(await page.exists(`article[data-turn-id] ${WAITING_LINE}`)),
     );
     await ctx.shot("running");

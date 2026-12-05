@@ -24,13 +24,12 @@ import { useThreadLive } from "@/lib/liveStore.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { WaitingLine } from "../WaitingLine.tsx";
+import { AvatarStack } from "./AvatarStack.tsx";
 import type { WaitingOn } from "../waitingOn.ts";
 import { CrewDockList } from "./CrewDockList.tsx";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 import { LiveElapsed, PresenceLine } from "./PresenceLine.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
-
-const STACK_MAX = 4;
 
 /**
  * True for a short while after a turn finishes in view, so it says "Done" before the dock folds.
@@ -52,22 +51,6 @@ function useLinger(threadId: string, since: string | null): boolean {
   return since !== null && shown === since;
 }
 
-function AvatarStack({ members }: { readonly members: ReadonlyArray<CrewMember> }) {
-  return (
-    <span aria-hidden className="flex shrink-0 items-center">
-      {members.slice(0, STACK_MAX).map((member, index) => (
-        <span
-          key={member.delegationId}
-          className={cn("rounded-full", index > 0 && "-ml-1")}
-          style={{ zIndex: STACK_MAX - index }}
-        >
-          <BotIdenticon avatar={member.avatar} seed={member.avatarSeed} size="sm" still />
-        </span>
-      ))}
-    </span>
-  );
-}
-
 export function CrewToggle({
   members,
   expanded,
@@ -87,7 +70,7 @@ export function CrewToggle({
       onClick={onToggle}
       className="flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-chip px-1.5 text-label text-fg-muted outline-none hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
     >
-      <AvatarStack members={members} />
+      <AvatarStack faces={members.map((member) => ({ ...member, id: member.delegationId }))} />
       <span className="@max-sm/dock:sr-only">{summary}</span>
       <Icon
         icon={ChevronDownIcon}

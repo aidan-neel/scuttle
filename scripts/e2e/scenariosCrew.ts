@@ -341,25 +341,23 @@ const lifecycleAndBriefCard: Scenario = {
     await openCaptain(ctx, seed);
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(`[data-crew-dock] ${WAITING_LINE}`)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        `document.querySelector(${js(`[data-bot-tail] ${WAITING_LINE}`)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
         10_000,
       ),
     );
-    check("The waiting line docks on the composer and names the worker", docked);
+    check("The waiting line ends the transcript and names the worker", docked);
     check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
+    check(
+      "The turn that delegated says who it handed off to",
+      String(await page.text("[data-crew-handoff]").catch(() => "")).includes(
+        `Handed off to ${seed.key}`,
+      ),
+      await page.text("[data-crew-handoff]").catch(() => null),
+    );
     await ctx.shot("waiting");
     await settleCrew(ctx, seed);
-    const roundDone = await succeeds(
-      page.waitFor(
-        `document.querySelector("[data-crew-dock]")?.innerText.includes("Done · 1 worker finished")`,
-        5_000,
-      ),
-    );
-    check(
-      "After the wake-up reply the dock briefly says the round is done and counts the worker",
-      roundDone,
-      await page.text("[data-crew-dock]"),
-    );
+    const roundDone = await succeeds(page.waitForGone("[data-crew-workers]", 10_000));
+    check("The crew line leaves once the worker finishes", roundDone);
     const finished = await succeeds(
       page.waitFor(
         `document.querySelector(${js(`${CREW_LIST} [role="listitem"]`)})?.textContent.includes("finished")`,

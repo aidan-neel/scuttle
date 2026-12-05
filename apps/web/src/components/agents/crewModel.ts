@@ -166,6 +166,15 @@ export const groupDelegationsByTurn = (
   return out;
 };
 
+export const crewBotNames = (
+  delegations: ReadonlyArray<Pick<AgentDelegation, "childThreadId">>,
+  agents: ReadonlyArray<Pick<Agent, "name" | "primaryThreadId">>,
+): ReadonlyArray<{ readonly name: string; readonly threadId: string }> =>
+  delegations.flatMap((delegation) => {
+    const bot = agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
+    return bot === undefined ? [] : [{ name: bot.name, threadId: delegation.childThreadId }];
+  });
+
 export const memberSeparator = (index: number, total: number): string => {
   if (index === 0) return "";
   return index === total - 1 ? " and " : ", ";

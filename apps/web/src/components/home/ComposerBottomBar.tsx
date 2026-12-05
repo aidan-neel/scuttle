@@ -21,7 +21,7 @@ import {
 import { ComposerContextPopover } from "./ComposerContextPopover.tsx";
 import { ComposerUploadStatus } from "./ComposerEmbedNode.tsx";
 import { ComposerPlusMenu } from "./ComposerPlusMenu.tsx";
-import { ComposerSendButton, ComposerStopSlot } from "./ComposerSendControls.tsx";
+import { ComposerPrimaryAction } from "./ComposerSendControls.tsx";
 import { ComposerTrayLocation } from "./ComposerTrayLocation.tsx";
 import type { ComposerContextUsage } from "./contextUsage.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -137,8 +137,12 @@ export function ComposerActionRow({
           {voice}
         </div>
         <div className="flex items-center gap-1 pointer-coarse:ml-1 pointer-coarse:gap-4">
-          <ComposerStopSlot onStop={running ? onStop : undefined} />
-          <ComposerSendButton label={sendLabel} ready={hasDraft} disabled={!canSend} />
+          <ComposerPrimaryAction
+            label={sendLabel}
+            ready={hasDraft}
+            disabled={!canSend}
+            onStop={running ? onStop : undefined}
+          />
         </div>
       </div>
     </>

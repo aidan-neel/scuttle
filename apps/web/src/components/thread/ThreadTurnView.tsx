@@ -34,6 +34,8 @@ interface ThreadTurnViewProps {
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
   readonly afterContent?: ReactNode;
+  /** Indents the reply into a bot gutter; the avatar shows only where the caller passes one. */
+  readonly assistantGutter?: { readonly avatar: ReactNode } | undefined;
   readonly returnFocusId: string;
   readonly onRespondApproval: (
     threadId: string,
@@ -87,6 +89,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   hidePrompt = false,
   agentPromptAuthor,
   afterContent = null,
+  assistantGutter,
   returnFocusId,
   onRespondApproval,
 }: ThreadTurnViewProps) {
@@ -169,41 +172,50 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <WorkProgress turn={turn} />
         </div>
 
-        {questions.map(renderApproval)}
-
-        <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
-          {turn.assistantMessage.trim().length > 0 && (
-            <div className="response-prose">
-              <MarkdownView content={turn.assistantMessage} streaming={streaming} />
+        <div
+          className={cn("space-y-4 empty:hidden", assistantGutter !== undefined && "relative pl-9")}
+        >
+          {assistantGutter !== undefined && assistantGutter.avatar !== null && (
+            <div data-bot-gutter="" className="absolute top-0.5 left-0">
+              {assistantGutter.avatar}
             </div>
           )}
-          {sentImages.length > 0 && (
-            <div data-sent-images="">
-              <AttachmentGallery attachments={sentImages} />
+
+          {questions.map(renderApproval)}
+
+          <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
+            {turn.assistantMessage.trim().length > 0 && (
+              <div className="response-prose">
+                <MarkdownView content={turn.assistantMessage} streaming={streaming} />
+              </div>
+            )}
+            {sentImages.length > 0 && (
+              <div data-sent-images="">
+                <AttachmentGallery attachments={sentImages} />
+              </div>
+            )}
+          </ImageGalleryProvider>
+
+          {visualizations.map((viz) => (
+            <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
+          ))}
+
+          {permissions.map(renderApproval)}
+
+          {!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0 && (
+            <div className="flex pt-1">
+              <CheckpointPill checkpoint={checkpoint} />
             </div>
           )}
-        </ImageGalleryProvider>
 
-        {visualizations.map((viz) => (
-          <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
-        ))}
-
-        {permissions.map(renderApproval)}
-
-        {!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0 && (
-          <div className="flex pt-1">
-            <CheckpointPill checkpoint={checkpoint} />
-          </div>
-        )}
-
-        {turn.status === "failed" && turn.error && (
-          <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
-            {turn.error}
-          </div>
-        )}
-
-        {afterContent}
+          {turn.status === "failed" && turn.error && (
+            <div className="rounded-card border border-danger/25 bg-danger/10 px-3.5 py-2.5 text-label text-danger">
+              {turn.error}
+            </div>
+          )}
+        </div>
       </div>
+      <div className="mt-4 empty:hidden">{afterContent}</div>
     </article>
   );
 });

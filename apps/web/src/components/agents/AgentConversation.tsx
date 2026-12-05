@@ -7,6 +7,7 @@ import type {
   ThreadDetail,
   ThreadRuntime,
 } from "@scuttle/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
@@ -32,20 +33,24 @@ import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
-import { CrewDock } from "@/components/thread/crew/CrewDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
-import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
+import { BareKeyProjectContext, CrewNamesContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
+import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { resolveLeadPresence } from "@/lib/livePresence.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
+import { BotLiveTail, leadActivity } from "./BotLiveTail.tsx";
+import { CrewHandoffLine } from "./CrewHandoffLine.tsx";
 import { CrewLifecycleLines } from "./CrewLifecycleLines.tsx";
-import { groupDelegationsByTurn } from "./crewModel.ts";
+import { crewBotNames, groupDelegationsByTurn } from "./crewModel.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
@@ -57,6 +62,7 @@ interface AgentConversationProps {
 
 export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
   const providers = useWorkspaceSelector((s) => s.providers);
+  const agents = useWorkspaceSelector((s) => s.agents);
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
     sendTurn,
@@ -68,6 +74,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     stopWorkers,
     respondApproval,
   } = useWorkspaceActions();
+  const navigate = useNavigate();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
@@ -83,11 +90,18 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     thread,
     lastTurn: detail.turns.at(-1),
   });
-  const crewByTurn = groupDelegationsByTurn(
-    turns,
-    (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
-  );
+  const ownDelegations = (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id);
+  const crewByTurn = groupDelegationsByTurn(turns, ownDelegations);
+  const crewNames = crewBotNames(ownDelegations, agents);
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
+  const leadAvatar = (
+    <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="md" mood={botMood} />
+  );
+  const lastTurnId = turns.at(-1)?.id;
+  const live = useThreadLive(thread.id);
+  const crew = useCrew(thread.id, live?.roundStartedAt);
+  const presence = resolveLeadPresence(live, crew.members);
+  const tailHasLead = waiting !== null || leadActivity(presence) !== null;
   const composerId = `composer-agent-${agent.id}`;
   const queue = useQueuedTurnsTray({
     detail,
@@ -193,57 +207,73 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           className="scroll-fade-y flex flex-1 flex-col overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
-            <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
-              <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
-                {showsWelcomeHalo(turns) && (
-                  <DitherAccent
-                    accent={HALO_ACCENT}
-                    className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
-                  />
-                )}
-                <BotIdenticon
-                  avatar={botAvatarFor(agent)}
-                  size="xl"
-                  mood={botMood}
-                  seed={agent.id}
-                />
-                <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
-                  {agent.name}
-                </h2>
-                <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
-                {introTask.error !== null && (
-                  <p role="alert" className="mt-2 text-label text-danger">
-                    {introTask.error}
-                  </p>
-                )}
-              </header>
-
-              <ThreadTurnList
-                turns={turns}
-                allTurns={detail.turns}
-                threadId={thread.id}
-                scrollRef={scrollRef}
-                scrollHold={scrollHold}
-                anchoredTurnId={anchoredTurnId}
-                anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
-                checkpoints={detail.checkpoints}
-                visualizations={detail.visualizations}
-                onRewind={isRunning ? undefined : rewind.requestRewind}
-                renderAfterTurn={(turnId) => {
-                  const crew = crewByTurn.get(turnId);
-                  return crew === undefined ? null : (
-                    <CrewLifecycleLines
-                      delegations={crew}
-                      hideActive={waiting !== null}
-                      className="pt-1"
+            <CrewNamesContext value={crewNames}>
+              <div ref={contentRef} className="mx-auto flex w-full max-w-composer flex-col">
+                <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
+                  {showsWelcomeHalo(turns) && (
+                    <DitherAccent
+                      accent={HALO_ACCENT}
+                      className="absolute -top-6 left-1/2 -z-10 h-36 w-80 max-w-full -translate-x-1/2 opacity-80 [mask-image:radial-gradient(closest-side,#000_35%,transparent)]"
                     />
-                  );
-                }}
-                returnFocusId={composerId}
-                onRespondApproval={respondApproval}
-              />
-              <WaitingAnnouncement key={thread.id} waiting={waiting} />
-            </div>
+                  )}
+                  <BotIdenticon
+                    avatar={botAvatarFor(agent)}
+                    size="xl"
+                    mood={botMood}
+                    seed={agent.id}
+                  />
+                  <h2 className="mt-3 font-display text-[1.375rem] leading-tight font-medium tracking-tight text-fg">
+                    {agent.name}
+                  </h2>
+                  <AgentIntroActions onViewAgent={onViewAgent} introduce={introduce} />
+                  {introTask.error !== null && (
+                    <p role="alert" className="mt-2 text-label text-danger">
+                      {introTask.error}
+                    </p>
+                  )}
+                </header>
+
+                <ThreadTurnList
+                  turns={turns}
+                  allTurns={detail.turns}
+                  threadId={thread.id}
+                  scrollRef={scrollRef}
+                  scrollHold={scrollHold}
+                  anchoredTurnId={anchoredTurnId}
+                  anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                  checkpoints={detail.checkpoints}
+                  visualizations={detail.visualizations}
+                  onRewind={isRunning ? undefined : rewind.requestRewind}
+                  renderAfterTurn={(turnId) => {
+                    const crew = crewByTurn.get(turnId);
+                    return crew === undefined ? null : (
+                      <>
+                        <CrewHandoffLine delegations={crew} />
+                        <CrewLifecycleLines delegations={crew} hideActive className="pt-1" />
+                      </>
+                    );
+                  }}
+                  renderAssistantGutter={(turnId) => ({
+                    avatar: turnId === lastTurnId && !tailHasLead ? leadAvatar : null,
+                  })}
+                  returnFocusId={composerId}
+                  onRespondApproval={respondApproval}
+                />
+                <BotLiveTail
+                  threadId={thread.id}
+                  crew={crew}
+                  presence={presence}
+                  waiting={waiting}
+                  returnFocusId={composerId}
+                  leadAvatar={leadAvatar}
+                  onStopWorkers={handleStopWorkers}
+                  onOpenWorker={(childThreadId) =>
+                    void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
+                  }
+                />
+                <WaitingAnnouncement key={thread.id} waiting={waiting} />
+              </div>
+            </CrewNamesContext>
           </BareKeyProjectContext>
         </div>
         <ScrollToEndButton
@@ -270,13 +300,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           })}
         />
         <VoiceNoticeStack>
-          <CrewDock
-            threadId={thread.id}
-            returnFocusId={composerId}
-            waiting={waiting}
-            onStopWorkers={handleStopWorkers}
-            leadAvatar={{ avatar: botAvatarFor(agent), seed: agent.id }}
-          />
           <QueuedTurnsTray {...queue.tray} />
           <Composer
             ref={composerRef}

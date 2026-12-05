@@ -27,8 +27,8 @@ const readConversation = async (ctx: ScenarioContext) =>
       return {
         lineCount: lines.length,
         keys: line ? [...line.querySelectorAll("a")].map((a) => a.textContent.trim()) : [],
-        docked: Boolean(line?.closest("[data-crew-dock]")) && !line?.closest("article"),
-        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')) + count(document.querySelector("[data-crew-dock]")),
+        docked: Boolean(line?.closest("[data-bot-tail]")) && !line?.closest("article"),
+        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')),
         history: [...column.querySelectorAll(${js(`${CREW_LIST} [role="listitem"]`)})].map((el) => el.textContent.trim()),
       };
     })()`),
@@ -53,7 +53,7 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
     view.keys,
   );
   ctx.check(
-    `[${when}] There is one waiting line, docked on the composer below every message`,
+    `[${when}] There is one waiting line, at the end of the transcript below every message`,
     view.lineCount === 1 && view.docked === true,
     view,
   );

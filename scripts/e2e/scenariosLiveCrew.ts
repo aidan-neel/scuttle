@@ -4,9 +4,9 @@ import { js, type Scenario, type ScenarioContext, succeeds, TAB } from "./scenar
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
-const DOCK = "[data-crew-dock]";
+const TAIL = "[data-bot-tail]";
 const RAIL = "[data-crew-rail]";
-const WORKER_ROWS = `${DOCK} [data-crew-member]`;
+const WORKERS_LINE = `${TAIL} [data-crew-workers]`;
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 
@@ -34,12 +34,15 @@ const noOverflow = async (ctx: ScenarioContext) => {
   return Array.isArray(widths) && widths[0] === widths[1];
 };
 
-const dockText = async (ctx: ScenarioContext) =>
-  String(await ctx.page.eval(`document.querySelector(${js(DOCK)})?.innerText ?? ""`));
+const tailText = async (ctx: ScenarioContext) =>
+  String(await ctx.page.eval(`document.querySelector(${js(TAIL)})?.innerText ?? ""`));
 
-const liveCrewDock: Scenario = {
+const railPeekButton = (seed: CrewSeed) =>
+  `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.key)}))?.querySelector("button[aria-pressed]")`;
+
+const liveCrewTail: Scenario = {
   id: 67,
-  name: "Live crew: presence line, docked crew, optional rail, sidebar and tab cues",
+  name: "Live crew: Lead line and crew line end the transcript, optional rail, sidebar and tab cues",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const lead = await createAgent(h, fx, "Scuttle Lead");
@@ -57,47 +60,56 @@ const liveCrewDock: Scenario = {
 
     await page.resize(1440, 940);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(DOCK, 20_000);
-    const rows = await succeeds(
-      page.waitFor(`document.querySelectorAll(${js(WORKER_ROWS)}).length === 4`, 20_000),
-    );
-    check("The dock lists the four workers of this round", rows, await page.count(WORKER_ROWS));
-    const noted = await succeeds(
+    await page.waitForSelector(TAIL, 20_000);
+    check("No crew dock sits above the composer", !(await page.exists("[data-crew-dock]")));
+    const crewLine = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(DOCK)})?.innerText.includes("Check the bench rerun")`,
-        15_000,
-      ),
-    );
-    const header = await dockText(ctx);
-    check("The Lead's line shows its own words for the shell call", noted, header);
-    check("The command rides along as tool truth", header.includes("running bun test"), header);
-    check("The Lead's line carries a live timer", /· \d+s/.test(header), header);
-
-    const askShown = await succeeds(
-      page.waitFor(
-        `[...document.querySelectorAll(${js(`${DOCK} button`)})].some((b) => b.textContent.trim() === "Allow once")`,
+        `document.querySelector(${js(WORKERS_LINE)})?.innerText.includes("needs you")`,
         20_000,
       ),
     );
-    check("A worker's permission ask answers inline in its row", askShown);
-    const summary = await dockText(ctx);
     check(
-      "The summary counts working, waiting and finished workers",
-      /2 working · 1 needs you · 1 done/.test(summary),
-      summary,
+      "One crew line ends the transcript and says who needs you",
+      crewLine,
+      await page.text(WORKERS_LINE).catch(() => null),
+    );
+    const noted = await succeeds(
+      page.waitFor(
+        `document.querySelector(${js(TAIL)})?.innerText.includes("Check the bench rerun")`,
+        15_000,
+      ),
+    );
+    const header = await tailText(ctx);
+    check("The Lead's line shows its own words for the shell call", noted, header);
+    check("The command rides along as tool truth", header.includes("running bun test"), header);
+    check("The Lead's line carries a live timer", /· \d+s/.test(header), header);
+    check(
+      "The Lead's avatar sits on its live line",
+      await page.exists(`${TAIL} [data-presence] .bot-identicon`),
     );
 
-    const shellRow = `${DOCK} [data-crew-member=${js(shell.childThreadId)}]`;
-    const peek = await succeeds(page.waitForSelector(`${shellRow} button[aria-expanded]`, 15_000));
-    check("A worker running a shell call offers Peek", peek);
-    if (peek) await page.click(`${shellRow} button[aria-expanded]`);
+    const askShown = await succeeds(
+      page.waitFor(
+        `[...document.querySelectorAll(${js(`${TAIL} [data-crew-ask] button`)})].some((b) => b.textContent.trim() === "Allow once")`,
+        20_000,
+      ),
+    );
+    check("A worker's permission ask answers inline at the end of the transcript", askShown);
+
+    await page.click(WORKERS_LINE);
+    await page.waitForSelector(RAIL, 5_000);
+    const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
+    check("The rail lists the worker running a shell call", peek);
+    if (peek) await page.eval(`${railPeekButton(shell)}.click()`);
     const tail = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(`${shellRow} [role="log"]`)})?.innerText.includes("recoder case")`,
+        `document.querySelector(${js(`${RAIL} [role="log"]`)})?.innerText.includes("recoder case")`,
         10_000,
       ),
     );
     check("Peek shows the worker's real output tail", tail);
+    await page.click(HIDE_RAIL);
+    await page.waitForGone(RAIL, 5_000);
     check("The page has no horizontal overflow at 1440px", await noOverflow(ctx));
 
     const subtitle = String(
@@ -106,13 +118,13 @@ const liveCrewDock: Scenario = {
       ),
     );
     check(
-      "The sidebar row shows the Lead's live phrase",
-      subtitle.includes("Check the bench rerun"),
+      "The sidebar row says which worker needs you",
+      subtitle.includes(`${asking.key} needs your OK`),
       subtitle,
     );
     check("The rail is off until someone opens it", !(await page.exists(RAIL)));
     await Bun.sleep(1_200);
-    await ctx.shot("obsidian-dock");
+    await ctx.shot("obsidian-tail");
 
     await page.goto(ctx.url(`/threads/${shell.childThreadId}`));
     const leadTab = `[...document.querySelectorAll(${js(TAB)})].find((tab) => tab.textContent.includes("Scuttle Lead"))`;
@@ -125,7 +137,7 @@ const liveCrewDock: Scenario = {
       await page.eval(`(${leadTab})?.textContent ?? null`),
     );
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(WORKER_ROWS, 20_000);
+    await page.waitForSelector(WORKERS_LINE, 20_000);
 
     await page.click(SHOW_RAIL);
     const railOpen = await succeeds(page.waitForSelector(RAIL, 5_000));
@@ -142,23 +154,20 @@ const liveCrewDock: Scenario = {
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "daylight" }))`,
     );
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(WORKER_ROWS, 20_000);
-    if (await page.exists(`${shellRow} button[aria-expanded="false"]`)) {
-      await page.click(`${shellRow} button[aria-expanded="false"]`);
-    }
+    await page.waitForSelector(WORKERS_LINE, 20_000);
     check(
       "The daylight theme is applied",
       (await page.eval("document.documentElement.dataset.appearance")) === "light",
     );
     await Bun.sleep(1_200);
-    await ctx.shot("daylight-dock");
+    await ctx.shot("daylight-tail");
 
     await page.eval(
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`,
     );
     await page.resize(740, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(WORKER_ROWS, 20_000);
+    await page.waitForSelector(WORKERS_LINE, 20_000);
     check("The page has no horizontal overflow at 740px", await noOverflow(ctx));
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);
@@ -183,16 +192,16 @@ const liveCrewDock: Scenario = {
     await h
       .apiOk("POST", `/api/threads/${asking.childThreadId}/interrupt`, {})
       .catch(() => undefined);
-    const folded = await succeeds(page.waitForGone(DOCK, 30_000));
+    const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
     check(
-      "The dock folds away once the Lead and its crew stop",
+      "The crew line goes away once the Lead and its crew stop",
       folded,
       asRecord(
-        await page.eval(`({ text: document.querySelector(${js(DOCK)})?.innerText ?? null })`),
-        "dock",
+        await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),
+        "tail",
       ),
     );
   },
 };
 
-export const LIVE_CREW_SCENARIOS: ReadonlyArray<Scenario> = [liveCrewDock];
+export const LIVE_CREW_SCENARIOS: ReadonlyArray<Scenario> = [liveCrewTail];

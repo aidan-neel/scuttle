@@ -123,9 +123,12 @@ describe("composer send controls", () => {
   });
 
   test("Send and Stop are 30px tiles with a 6px radius and an offset focus ring", async () => {
-    const container = await mountActions({ running: true, hasDraft: true });
-    for (const selector of [SEND, STOP]) {
-      expect(classesOf(find(container, selector))).toEqual(
+    const tiles = [
+      find(await mountActions({ running: true, hasDraft: true }), SEND),
+      find(await mountActions({ running: true, hasDraft: false }), STOP),
+    ];
+    for (const tile of tiles) {
+      expect(classesOf(tile)).toEqual(
         expect.arrayContaining([
           "size-[1.875rem]",
           "rounded-control",
@@ -157,11 +160,10 @@ describe("composer send controls", () => {
     expect(classesOf(send)).toContain("active:scale-[0.97]");
   });
 
-  test("a running turn with no draft shows Stop beside the disabled Send", async () => {
+  test("a running turn with no draft turns the send slot into Stop", async () => {
     const container = await mountActions({ running: true, hasDraft: false });
     expect(find(container, STOP).getAttribute("type")).toBe("button");
-    expect(find(container, SEND).hasAttribute("disabled")).toBe(true);
-    expect(find(container, SEND).getAttribute("data-send-state")).toBe("empty");
+    expect(container.querySelector(SEND)).toBeNull();
   });
 
   test("Stop is neutral glass with a red glyph and a danger tint on hover", async () => {
@@ -175,12 +177,10 @@ describe("composer send controls", () => {
     );
   });
 
-  test("a running turn with a draft keeps Stop to the left of the primary Send", async () => {
+  test("a running turn with a draft shows only the primary Send, which steers the run", async () => {
     const container = await mountActions({ running: true, hasDraft: true });
-    const stop = find(container, STOP);
     const send = find(container, SEND);
-    expect(stop.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(stop.parentElement).toBe(send.parentElement);
+    expect(container.querySelector(STOP)).toBeNull();
     expect(send.getAttribute("type")).toBe("submit");
     expect(send.getAttribute("data-variant")).toBe("primary");
     expect(send.hasAttribute("disabled")).toBe(false);

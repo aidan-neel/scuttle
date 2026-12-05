@@ -15,7 +15,7 @@ const GLASS = "bg-(--wash) [--button-shadow:inset_0_0_0_1px_var(--color-edge)]";
 
 export const STOP_SLOT_HOLD_MS = 400;
 
-export function ComposerSendButton({
+function ComposerSendButton({
   label,
   ready,
   disabled,
@@ -82,6 +82,22 @@ function useStopSlotHold(showStop: boolean): boolean {
   }, [holding]);
 
   return holding;
+}
+
+/** While a turn runs with nothing typed, the send slot becomes Stop; a draft turns it back into Send. */
+export function ComposerPrimaryAction({
+  label,
+  ready,
+  disabled,
+  onStop,
+}: {
+  readonly label: string;
+  readonly ready: boolean;
+  readonly disabled: boolean;
+  readonly onStop: (() => void) | undefined;
+}) {
+  if (onStop !== undefined && !ready) return <ComposerStopButton onStop={onStop} />;
+  return <ComposerSendButton label={label} ready={ready} disabled={disabled} />;
 }
 
 export function ComposerStopSlot({ onStop }: { readonly onStop: (() => void) | undefined }) {
