@@ -69,8 +69,13 @@ describe("estimateContextUsage", () => {
       status: "completed",
       usage: { inputTokens: 31_700, outputTokens: 2_000, contextWindowTokens: 1_000_000 },
     };
+    const interrupted = {
+      ...beforeCompact,
+      status: "interrupted",
+      usage: { inputTokens: 0, outputTokens: 40 },
+    };
     const usage = estimateContextUsage({
-      turns: [beforeCompact],
+      turns: [beforeCompact, interrupted],
       model: "claude-opus-5-5",
       sessionEpoch: 1,
       activeSummary: "s".repeat(2_000),

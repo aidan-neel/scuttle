@@ -115,7 +115,7 @@ function measuredOverheadTokens(
 ): number | undefined {
   let overhead: number | undefined;
   for (const turn of turns) {
-    if (turn.status === "running" || turn.usage === undefined) continue;
+    if (turn.status !== "completed" || turn.usage === undefined) continue;
     if (turn.modelSelection.model !== model) continue;
     const chars = getTurnChars(turn);
     const fixed = contextOccupancyTokens(turn.usage) - toTokens(chars.tools + chars.convo);
