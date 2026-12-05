@@ -144,37 +144,39 @@ export function QuestionWizard({
         </Button>
       </header>
 
-      <motion.div
-        key={question.id}
-        initial={still ? false : { opacity: 0, x: 6 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.14, ease: easeOut }}
-        className="scrollbar-none flex min-h-20 flex-col overflow-y-auto"
-      >
-        <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
-          {question.question}
-          {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
-        </p>
-        {question.options.length > 0 && (
-          <div
-            role={multi ? "group" : "radiogroup"}
-            aria-label={question.question}
-            className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
-          >
-            {question.options.map((option, index) => (
-              <QuestionOptionRow
-                key={option.id}
-                option={option}
-                index={index}
-                multi={multi}
-                selected={draft.selected.includes(option.id)}
-                flashing={wizard.flash === option.id}
-                disabled={busy}
-                onPick={() => wizard.pick(index)}
-              />
-            ))}
-          </div>
-        )}
+      <div className="scrollbar-none flex min-h-20 flex-col overflow-y-auto">
+        <motion.div
+          key={question.id}
+          initial={still ? false : { opacity: 0, x: 6 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.14, ease: easeOut }}
+          className="flex min-h-0 flex-col"
+        >
+          <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
+            {question.question}
+            {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
+          </p>
+          {question.options.length > 0 && (
+            <div
+              role={multi ? "group" : "radiogroup"}
+              aria-label={question.question}
+              className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
+            >
+              {question.options.map((option, index) => (
+                <QuestionOptionRow
+                  key={option.id}
+                  option={option}
+                  index={index}
+                  multi={multi}
+                  selected={draft.selected.includes(option.id)}
+                  flashing={wizard.flash === option.id}
+                  disabled={busy}
+                  onPick={() => wizard.pick(index)}
+                />
+              ))}
+            </div>
+          )}
+        </motion.div>
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow
@@ -200,7 +202,7 @@ export function QuestionWizard({
             />
           </div>
         )}
-      </motion.div>
+      </div>
 
       <footer className="mt-1 flex shrink-0 items-center gap-2 pr-2 pb-2 pl-3.5">
         {wizard.error !== null ? (
