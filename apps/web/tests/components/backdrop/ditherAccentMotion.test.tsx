@@ -4,7 +4,6 @@ import { act, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { HORIZON_ACCENT } from "../../../src/components/backdrop/accents.ts";
 import { DitherAccent } from "../../../src/components/backdrop/DitherAccent.tsx";
-import { ReviewDeskPanel } from "../../../src/components/shell/DeskSwitch.tsx";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 import { createFakeGl, type FakeGl } from "../../support/fakeWebGl.ts";
 import { type FrameDom, installFrameDom } from "../../support/frameDom.ts";
@@ -82,14 +81,5 @@ describe("dither accent motion", () => {
     expect(accent?.dataset.state).toBe("paused");
     expect(dom.pendingFrames()).toBe(0);
     expect(fakeGl.draws.count).toBe(drawsAfterBlur);
-  });
-
-  test("renders the Review desk placeholder as a still frame with no frame loop", async () => {
-    const accent = await mount(<ReviewDeskPanel />);
-    dom.step(30);
-
-    expect(accent?.dataset.state).toBe("static");
-    expect(dom.pendingFrames()).toBe(0);
-    expect(new Set(fakeGl.times)).toEqual(new Set([HORIZON_ACCENT.stillTime]));
   });
 });

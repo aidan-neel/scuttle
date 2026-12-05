@@ -31,6 +31,10 @@ const waitTrue = (promise: Promise<unknown>) =>
 const sheetText = `document.querySelector(${js(SHEET)})?.textContent ?? ""`;
 const commentText = `document.querySelector(${js(COMMENT)})?.textContent ?? ""`;
 const activeInSheet = `document.querySelector(${js(SHEET)})?.contains(document.activeElement) === true`;
+const sheetSettled = `(() => {
+  const panel = document.querySelector(${js(`${SHEET} > div`)});
+  return panel !== null && getComputedStyle(panel).transform === "none";
+})()`;
 
 const issueSheet: Scenario = {
   id: 53,
@@ -224,6 +228,7 @@ const issueSheet: Scenario = {
     );
     check("A shared key opens the issue that was clicked", rightDup);
 
+    await page.waitFor(sheetSettled, 3_000);
     const titleButton = await page.pick(`${SHEET} h2 button`);
     if (titleButton !== null) await page.click(titleButton);
     await page.waitForSelector(`${SHEET} textarea[aria-label="Title"]`, 3_000);

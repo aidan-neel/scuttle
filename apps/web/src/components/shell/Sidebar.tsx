@@ -28,7 +28,6 @@ import { IS_MAC } from "@/speech/VoiceContext.tsx";
 import { AgentList } from "./AgentList.tsx";
 import { ConnectionStatus } from "./ConnectionStatus.tsx";
 import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
-import { type Desk, DeskSwitch, deskPanelId, deskTabId, ReviewDeskPanel } from "./DeskSwitch.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
@@ -80,7 +79,6 @@ export function Sidebar({
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
-  const [desk, setDesk] = useState<Desk>("build");
   const navRef = useRef<HTMLElement | null>(null);
   useWheelScrollGuard(navRef);
 
@@ -158,8 +156,6 @@ export function Sidebar({
           </div>
         )}
 
-        {!isSettings && <DeskSwitch value={desk} onChange={setDesk} className="mt-0.5 shrink-0" />}
-
         {isSettings ? (
           <div className="mt-0.5 flex min-h-0 flex-1 flex-col">
             <SkeletonSuspense
@@ -172,13 +168,7 @@ export function Sidebar({
             </SkeletonSuspense>
           </div>
         ) : (
-          <div
-            role="tabpanel"
-            id={deskPanelId("build")}
-            aria-labelledby={deskTabId("build")}
-            hidden={desk !== "build"}
-            className="relative mt-1 flex min-h-0 flex-1 flex-col"
-          >
+          <div className="relative mt-1 flex min-h-0 flex-1 flex-col">
             <nav
               ref={navRef}
               aria-label="Workspace"
@@ -200,9 +190,7 @@ export function Sidebar({
           </div>
         )}
 
-        {!isSettings && desk === "review" && <ReviewDeskPanel />}
-
-        {!isSettings && desk === "build" && <SettledSection projectId={filterProjectId} />}
+        {!isSettings && <SettledSection projectId={filterProjectId} />}
 
         <div className="relative">
           <SettleToast

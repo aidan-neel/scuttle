@@ -1,10 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
 import { HeaderSlotStore } from "../../../src/components/shell/WorkspaceHeaderContext.tsx";
-import {
-  measureTabRect,
-  sameIndicatorRect,
-} from "../../../src/components/shell/WorkspaceTabParts.tsx";
 
 describe("HeaderSlotStore", () => {
   test("hands slot ownership to the newest mounted actions owner without overlap", () => {
@@ -59,50 +55,5 @@ describe("HeaderSlotStore", () => {
     releaseSecond();
     expect(calls).toBe(4);
     unsubscribe();
-  });
-});
-
-describe("measureTabRect", () => {
-  const domRect = (left: number, top: number, width: number, height: number): DOMRect =>
-    ({
-      left,
-      top,
-      width,
-      height,
-      right: left + width,
-      bottom: top + height,
-      x: left,
-      y: top,
-      toJSON: () => ({}),
-    }) as DOMRect;
-
-  test("preserves sub-pixel dimensions and accounts for list scroll and border offsets", () => {
-    const list = {
-      getBoundingClientRect: () => domRect(289, 11, 634.3, 40),
-      clientLeft: 1,
-      clientTop: 2,
-      scrollLeft: 119,
-      scrollTop: 0,
-    };
-    const tab = {
-      getBoundingClientRect: () => domRect(755.6, 15, 101.9, 32),
-    };
-
-    const rect = measureTabRect(list, tab);
-    expect(rect.x).toBeCloseTo(584.6, 4);
-    expect(rect.width).toBeCloseTo(101.9, 4);
-    expect(rect.top).toBeCloseTo(2, 4);
-    expect(rect.height).toBeCloseTo(32, 4);
-  });
-});
-
-describe("sameIndicatorRect", () => {
-  const base = { x: 2, width: 121.6, top: 4, height: 32 };
-
-  test("ignores sub-pixel noise below the threshold and detects real moves", () => {
-    expect(sameIndicatorRect(base, { ...base, width: 121.62 })).toBe(true);
-    expect(sameIndicatorRect(base, { ...base, x: 2.2 })).toBe(false);
-    expect(sameIndicatorRect(base, null)).toBe(false);
-    expect(sameIndicatorRect(null, null)).toBe(true);
   });
 });

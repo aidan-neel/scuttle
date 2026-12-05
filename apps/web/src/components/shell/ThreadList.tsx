@@ -14,6 +14,7 @@ import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.t
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
+import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -94,7 +95,7 @@ export function ThreadList({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
-  const [renamingId, setRenamingId] = useState<Thread["id"] | null>(null);
+  const [renaming, setRenaming] = useState<RenameThreadTarget | null>(null);
   const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
@@ -157,14 +158,10 @@ export function ThreadList({
       void interruptTurn(threadId);
     },
     remove: setDeleting,
-    rename: (thread) => setRenamingId(thread.id),
+    rename: (thread) => setRenaming({ id: thread.id, title: thread.title }),
     openWorkers: (thread) => {
       setWorkersThreadId(thread.id);
       setWorkersOpen(true);
-    },
-    finishRename: (thread, title) => {
-      setRenamingId(null);
-      if (title !== null) void renameThread(thread.id, title);
     },
   };
 
@@ -231,7 +228,6 @@ export function ThreadList({
                         thread={thread}
                         selected={selected}
                         unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
-                        renaming={thread.id === renamingId}
                         workerCount={workerCounts.get(thread.id) ?? 0}
                         actions={rowActions}
                         onPrefetch={prefetchThreadById}
@@ -268,6 +264,11 @@ export function ThreadList({
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
         onDelete={confirmDelete}
+      />
+      <RenameThreadDialog
+        thread={renaming}
+        onOpenChange={(next) => !next && setRenaming(null)}
+        onRename={(threadId, title) => renameThread(threadId, title)}
       />
     </section>
   );

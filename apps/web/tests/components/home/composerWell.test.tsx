@@ -280,9 +280,10 @@ describe("composer tray", () => {
 });
 
 describe("new-thread hero", () => {
-  test("renders the composer with no Scuttle logo above it", () => {
-    expect(homeRoute).toContain("<Composer");
-    expect(homeRoute).not.toMatch(/ScuttleLogo|ScuttleMark|BrandLogo|<img\b|<svg\b/);
+  test("renders the Scuttle logo above the composer", () => {
+    expect(homeRoute).toContain("<Composer\n");
+    expect(homeRoute).toContain("<ScuttleLogo");
+    expect(homeRoute.indexOf("<ScuttleLogo")).toBeLessThan(homeRoute.indexOf("<Composer\n"));
   });
 });
 

@@ -9,6 +9,7 @@ import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
 import { GlyphField } from "@/lib/glyph/GlyphField";
 import type { GlyphScrim } from "@/lib/glyph/palette";
+import { cn } from "@/lib/utils";
 
 const BAG_KEY = "scuttle.backdrop.bag.v2";
 
@@ -55,7 +56,7 @@ export function GlyphBackdrop({ className }: { readonly className?: string }) {
 
   return (
     <GlyphField
-      className={className}
+      className={cn(className, variant.mode.kind === "dither" && "opacity-30")}
       data-backdrop={variant.id}
       data-backdrop-mode={variant.mode.kind}
       field={variant.scene.field}

@@ -16,21 +16,16 @@ const makeActions = () => ({
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
   openWorkers: mock<ThreadRowActions["openWorkers"]>(),
-  finishRename: mock<ThreadRowActions["finishRename"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
 
-const render = (
-  thread: Thread,
-  flags: { selected?: boolean; unread?: boolean; renaming?: boolean } = {},
-) =>
+const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } = {}) =>
   renderToStaticMarkup(
     <ThreadRow
       thread={thread}
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
-      renaming={flags.renaming ?? false}
       workerCount={0}
       actions={makeActions()}
     />,
@@ -100,23 +95,6 @@ describe("ThreadRow", () => {
     }
   });
 
-  test("renders the rename field first with any cue after it", () => {
-    const idle = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
-    const running = render(
-      makeThread("b", {
-        title: "Add rate limits",
-        status: { kind: "running", startedAt: NOW_ISO, phase: "working" },
-      }),
-      { renaming: true },
-    );
-
-    expect(idle).not.toContain("<svg");
-    expect(idle).not.toContain('role="img"');
-    expect(running.indexOf('aria-label="Thread title"')).toBeLessThan(
-      running.indexOf('aria-label="Running"'),
-    );
-  });
-
   test("shows the unread dot and a stronger title only when unread", () => {
     const thread = makeThread("a");
 
@@ -124,17 +102,6 @@ describe("ThreadRow", () => {
     expect(render(thread, { unread: true })).toContain("font-semibold");
     expect(render(thread)).not.toContain('aria-label="Unread"');
     expect(render(thread)).not.toContain("font-semibold");
-  });
-
-  test("swaps the title for a single-line title field while renaming", () => {
-    const markup = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
-
-    expect(markup).toContain('aria-label="Thread title"');
-    expect(markup).toContain('value="Add rate limits"');
-    expect(markup).toContain('maxLength="72"');
-    expect(markup).toContain("h-9");
-    expect(markup).not.toContain('aria-label="Settle Add rate limits"');
-    expect(markup).not.toContain('aria-label="Add rate limits options"');
   });
 
   test("marks the selected row as current", () => {

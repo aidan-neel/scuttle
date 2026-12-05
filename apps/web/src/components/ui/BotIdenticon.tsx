@@ -76,6 +76,9 @@ interface BotIdenticonProps {
   readonly className?: string | undefined;
 }
 
+const HOVER_ANCESTOR = 'a, button, [role="button"], [role="radio"], [role="option"]';
+const WIGGLE_MS = 620;
+
 export function BotIdenticon({
   avatar,
   size,
@@ -86,11 +89,30 @@ export function BotIdenticon({
   className,
 }: BotIdenticonProps) {
   const shown = useCelebratedMood(mood);
+  const [wiggling, setWiggling] = useState(false);
   const shape = BOT_SHAPE_GEOMETRY[avatar.shape];
   const swatch = BOT_COLOR_SWATCHES[avatar.color];
   const personality = botIdlePersonality(seed);
   const ref = useRef<HTMLSpanElement>(null);
   useBotIdleBeats(ref, !still && shown === "idle");
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || shown !== "idle") {
+      setWiggling(false);
+      return;
+    }
+    const target = el.closest(HOVER_ANCESTOR) ?? el;
+    const onEnter = () => setWiggling(true);
+    target.addEventListener("pointerenter", onEnter);
+    return () => target.removeEventListener("pointerenter", onEnter);
+  }, [shown]);
+
+  useEffect(() => {
+    if (!wiggling) return;
+    const timer = setTimeout(() => setWiggling(false), WIGGLE_MS);
+    return () => clearTimeout(timer);
+  }, [wiggling]);
 
   return (
     <span
@@ -102,7 +124,11 @@ export function BotIdenticon({
       data-color={avatar.color}
       data-mood={shown}
       data-idle={personality.routine}
+      data-wiggling={wiggling && shown === "idle" ? "" : undefined}
       style={motionStyle(personality.phase)}
+      onAnimationEnd={(event) => {
+        if (event.animationName === "bi-wiggle") setWiggling(false);
+      }}
       className={cn("bot-identicon relative block shrink-0 select-none", SIZES[size], className)}
     >
       <span className="bi-figure absolute" style={figureStyle(shape)}>

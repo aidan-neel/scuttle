@@ -1,25 +1,15 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { GitMerge as GitMergeIcon } from "@mynaui/icons-react";
+import { Chat as ChatIcon, GitMerge as GitMergeIcon } from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import {
-  type AnimationPlaybackControls,
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-} from "motion/react";
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
+import type { ReactNode, Ref } from "react";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import type { AgentActivityStatus } from "@/lib/agentStatus.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
-import { ThreadTitleInput, useRenameReturnFocus } from "./ThreadTitleInput.tsx";
 
 type TabStatusCue =
   | { readonly kind: "working" }
@@ -97,7 +87,7 @@ export interface TabMenuActions {
 export const tabClass = (active: boolean) =>
   cn(
     "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label",
-    active ? "shrink-0" : "min-w-28 shrink",
+    active ? "shrink-0 bg-selected shadow-(--shadow-tab)" : "min-w-[min(7rem,max-content)] shrink",
   );
 
 export function WorkspaceTabButton({
@@ -178,7 +168,12 @@ export function ThreadTabLeading({
   readonly active: boolean;
 }) {
   if (workerParent === undefined) {
-    return <Identicon name={thread.projectName} size="sm" className="size-[1.125rem]" />;
+    return (
+      <Icon
+        icon={ChatIcon}
+        className={cn("size-[0.9375rem] shrink-0", active ? "text-fg-secondary" : "text-fg-muted")}
+      />
+    );
   }
 
   return (
@@ -198,55 +193,30 @@ export function ThreadTabLeading({
   );
 }
 
+export const ACTIVE_TAB_SELECTOR = '[role="tab"][aria-selected="true"]';
+export const TAB_SELECTION_ATTRIBUTES = ["aria-selected"];
+
 export function ThreadTab({
   title,
   active,
-  renaming,
   cue,
   menu,
   onSelect,
   onPrefetch,
-  onRename,
   threadId,
   children,
 }: {
   readonly title: string;
   readonly threadId: string;
   readonly active: boolean;
-  readonly renaming: boolean;
   readonly cue: TabStatusCue;
   readonly menu: TabMenuActions;
   readonly onSelect: () => void;
   readonly onPrefetch: () => void;
-  readonly onRename: (title: string | null) => void;
   readonly children: ReactNode;
 }) {
-  const returnFocus = useRenameReturnFocus();
-
-  if (renaming) {
-    // Without role="tab" here the input stays a text field; a tab role flattens its children.
-    return (
-      <div
-        data-tab-editor=""
-        data-active={active ? "" : undefined}
-        className={cn(tabClass(active), "text-fg")}
-      >
-        {children}
-        <ThreadTitleInput
-          title={title}
-          onDone={(next, refocus) => {
-            returnFocus.arm(refocus);
-            onRename(next);
-          }}
-          className="-ml-1.5 h-6 w-[11rem] font-medium"
-        />
-      </div>
-    );
-  }
-
   return (
     <WorkspaceTabButton
-      ref={returnFocus.target}
       label={title}
       active={active}
       menu={menu}
@@ -258,163 +228,5 @@ export function ThreadTab({
       <TabLiveElapsed threadId={threadId} active={active} />
       <TabStatus cue={cue} />
     </WorkspaceTabButton>
-  );
-}
-
-export interface IndicatorRect {
-  readonly x: number;
-  readonly width: number;
-  readonly top: number;
-  readonly height: number;
-}
-
-const TAB_SELECTOR = '[role="tab"], [data-tab-editor]';
-export const ACTIVE_TAB_SELECTOR =
-  '[role="tab"][aria-selected="true"], [data-tab-editor][data-active]';
-export const TAB_SELECTION_ATTRIBUTES = ["aria-selected", "data-active"];
-
-const SUBPIXEL_EPSILON = 0.05;
-
-export const sameIndicatorRect = (a: IndicatorRect | null, b: IndicatorRect | null): boolean =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    Math.abs(a.x - b.x) < SUBPIXEL_EPSILON &&
-    Math.abs(a.width - b.width) < SUBPIXEL_EPSILON &&
-    Math.abs(a.top - b.top) < SUBPIXEL_EPSILON &&
-    Math.abs(a.height - b.height) < SUBPIXEL_EPSILON);
-
-export const measureTabRect = (
-  list: Pick<
-    HTMLElement,
-    "getBoundingClientRect" | "clientLeft" | "clientTop" | "scrollLeft" | "scrollTop"
-  >,
-  tab: Pick<HTMLElement, "getBoundingClientRect">,
-): IndicatorRect => {
-  const listBox = list.getBoundingClientRect();
-  const tabBox = tab.getBoundingClientRect();
-  return {
-    x: tabBox.left - listBox.left - list.clientLeft + list.scrollLeft,
-    width: tabBox.width,
-    top: tabBox.top - listBox.top - list.clientTop + list.scrollTop,
-    height: tabBox.height,
-  };
-};
-
-export function ActiveTabIndicator({
-  list,
-  activeKey,
-  layoutKey,
-  software,
-}: {
-  readonly list: HTMLDivElement | null;
-  readonly activeKey: string | null;
-  readonly layoutKey: unknown;
-  readonly software: boolean;
-}) {
-  const reducedMotion = useReducedMotion() === true;
-  const x = useMotionValue(0);
-  const width = useMotionValue(0);
-  const top = useMotionValue(0);
-  const height = useMotionValue(0);
-  const opacity = useMotionValue(0);
-
-  const lastRectRef = useRef<IndicatorRect | null>(null);
-  const lastKeyRef = useRef<string | null>(null);
-  const animatingRef = useRef(false);
-  const animRunRef = useRef(0);
-  const controlsRef = useRef<Array<AnimationPlaybackControls>>([]);
-
-  const stopAnimations = () => {
-    animRunRef.current += 1;
-    animatingRef.current = false;
-    for (const control of controlsRef.current) control.stop();
-    controlsRef.current = [];
-  };
-
-  const sync = (mode: "switch" | "layout") => {
-    if (list === null) return;
-    const tab = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
-    if (tab === null) {
-      stopAnimations();
-      opacity.jump(0);
-      lastRectRef.current = null;
-      return;
-    }
-
-    const next = measureTabRect(list, tab);
-    const prev = lastRectRef.current;
-    const keyChanged = lastKeyRef.current !== null && lastKeyRef.current !== activeKey;
-    lastKeyRef.current = activeKey;
-    if (prev !== null && sameIndicatorRect(prev, next)) return;
-
-    lastRectRef.current = next;
-    top.jump(next.top);
-    height.jump(next.height);
-    opacity.jump(1);
-    const shouldAnimate =
-      !software &&
-      !reducedMotion &&
-      prev !== null &&
-      ((mode === "switch" && keyChanged) || animatingRef.current);
-    if (!shouldAnimate) {
-      stopAnimations();
-      x.jump(next.x);
-      width.jump(next.width);
-      return;
-    }
-
-    for (const control of controlsRef.current) control.stop();
-    const runId = ++animRunRef.current;
-    animatingRef.current = true;
-    const xControl = animate(x, next.x, spring.snappy);
-    const widthControl = animate(width, next.width, spring.snappy);
-    controlsRef.current = [xControl, widthControl];
-    void Promise.all([xControl.finished, widthControl.finished]).then(() => {
-      if (animRunRef.current !== runId) return;
-      animatingRef.current = false;
-      controlsRef.current = [];
-    });
-  };
-
-  const syncRef = useRef(sync);
-  useLayoutEffect(() => {
-    syncRef.current = sync;
-  });
-
-  useLayoutEffect(() => {
-    sync("switch");
-  }, [list, activeKey, layoutKey, software, reducedMotion]);
-
-  useEffect(() => {
-    if (list === null) return;
-    const measureLayout = () => syncRef.current("layout");
-    const resize = new ResizeObserver(measureLayout);
-    const observeTabs = () => {
-      resize.disconnect();
-      for (const tab of list.querySelectorAll(TAB_SELECTOR)) resize.observe(tab);
-      measureLayout();
-    };
-    const mutation = new MutationObserver(observeTabs);
-    mutation.observe(list, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: TAB_SELECTION_ATTRIBUTES,
-    });
-    observeTabs();
-    return () => {
-      mutation.disconnect();
-      resize.disconnect();
-      stopAnimations();
-    };
-  }, [list]);
-
-  return (
-    <motion.span
-      aria-hidden
-      style={{ x, width, top, height, opacity }}
-      className="pointer-events-none absolute left-0 rounded-row bg-selected shadow-(--shadow-tab)"
-    />
   );
 }

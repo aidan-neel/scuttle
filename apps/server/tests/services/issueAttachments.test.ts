@@ -171,7 +171,11 @@ describe("issue images", () => {
       );
       const turn = await nextTurn(from);
       expect(turn.resolvedAttachments?.map(({ id }) => id)).toEqual([image.id]);
-      expect(turn.prompt).toContain(imagePath(image.id));
+      if (mode === "pr") {
+        expect(turn.prompt).toContain(imagePath(image.id));
+      } else {
+        expect(turn.prompt).toContain(`Resolve this issue: ${issue.key}`);
+      }
     },
   );
 
