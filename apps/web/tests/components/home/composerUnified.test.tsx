@@ -111,6 +111,14 @@ describe("two-row composer", () => {
   });
 });
 
+describe("composer caret", () => {
+  test("the draft editor paints in its own layer, so a fading caret repaints only the editor", () => {
+    const editable = composerSurface.match(/<ContentEditable\n[\s\S]*?\/>/)?.[0] ?? "";
+    expect(editable).toContain("data-composer-input");
+    expect(editable).toContain("will-change-transform");
+  });
+});
+
 describe("shared tray and drawer inset", () => {
   const queued: QueuedTurn = {
     id: "q1",
