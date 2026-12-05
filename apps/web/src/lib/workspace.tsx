@@ -16,6 +16,11 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import {
+  discardComposerDrafts,
+  projectDraftKeys,
+  threadDraftKey,
+} from "@/components/home/composerDrafts.ts";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { liveStore } from "./liveStore.ts";
@@ -262,7 +267,9 @@ const createWorkspaceController = (): WorkspaceController => {
       return project;
     },
     deleteProject: async (projectId) => {
+      const drafts = projectDraftKeys(projectId, store.getState());
       await api.deleteProject(projectId);
+      discardComposerDrafts(drafts, api.deleteAttachment);
       branchCacheMeta.delete(projectId);
       dispatchPush({ kind: "project.deleted", projectId });
     },
@@ -346,7 +353,10 @@ const createWorkspaceController = (): WorkspaceController => {
       pushThread(result.thread);
       return result;
     },
-    deleteThread: (threadId, options) => api.deleteThread(threadId, options),
+    deleteThread: async (threadId, options) => {
+      await api.deleteThread(threadId, options);
+      discardComposerDrafts([threadDraftKey(threadId)], api.deleteAttachment);
+    },
     respondApproval: (threadId, approvalId, input) =>
       api.respondApproval(threadId, approvalId, input),
     refreshProviders: async () => {

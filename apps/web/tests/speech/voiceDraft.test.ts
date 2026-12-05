@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type DraftStorage, readComposerDraft } from "@/components/home/composerDrafts.ts";
+import {
+  type DraftStorage,
+  readComposerDraft,
+  saveComposerDraft,
+} from "@/components/home/composerDrafts.ts";
 import { appendDictationToDraft } from "@/speech/voiceDraft.ts";
 
 const memoryStorage = (): DraftStorage => {
@@ -22,7 +26,17 @@ describe("appendDictationToDraft", () => {
     const storage = memoryStorage();
     expect(appendDictationToDraft("thread:a", "hello", storage)).toBe(true);
     expect(appendDictationToDraft("thread:a", "world", storage)).toBe(true);
-    expect(readComposerDraft("thread:a", storage)).toBe("hello world");
+    expect(readComposerDraft("thread:a", storage)?.text).toBe("hello world");
+  });
+
+  test("keeps the draft's images when dictation appends text", () => {
+    const storage = memoryStorage();
+    const image = { id: "shot", name: "shot.png", at: 4 };
+    saveComposerDraft("thread:a", { text: "see ", images: [image] }, storage);
+
+    appendDictationToDraft("thread:a", "this", storage);
+
+    expect(readComposerDraft("thread:a", storage)).toEqual({ text: "see this", images: [image] });
   });
 
   test("reports failure when storage refuses the write", () => {

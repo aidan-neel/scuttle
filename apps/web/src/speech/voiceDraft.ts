@@ -1,5 +1,6 @@
 import {
   type DraftStorage,
+  EMPTY_DRAFT,
   readComposerDraft,
   saveComposerDraft,
 } from "@/components/home/composerDrafts.ts";
@@ -10,8 +11,10 @@ export function appendDictationToDraft(
   text: string,
   storage?: DraftStorage | null,
 ): boolean {
-  const saved = readComposerDraft(draftKey, storage) ?? "";
-  return saveComposerDraft(draftKey, `${saved}${joinDictation(saved, text)}`, storage);
+  const saved = readComposerDraft(draftKey, storage) ?? EMPTY_DRAFT;
+  const appended = `${saved.text}${joinDictation(saved.text, text)}`;
+
+  return saveComposerDraft(draftKey, { ...saved, text: appended }, storage);
 }
 
 type DraftPlace =

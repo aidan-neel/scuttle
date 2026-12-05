@@ -8,6 +8,7 @@ import { type RefObject, useRef } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { type EmbedOf, formatByteSize } from "./composerEmbeds.ts";
 
@@ -28,22 +29,26 @@ const describe = (embed: PreviewableEmbed) =>
         new Blob([embed.content]).size,
       )}`;
 
+function ImagePreview({ embed }: { readonly embed: EmbedOf<"image"> }) {
+  const src = useEmbedImageSrc(embed);
+
+  return (
+    <div className="flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
+      {src ? (
+        <img
+          src={src}
+          alt={embed.name}
+          className="max-h-[min(68dvh,45rem,calc(100dvh-10rem))] max-w-full rounded-row object-contain"
+        />
+      ) : (
+        <p className="py-10 text-label text-fg-muted">No preview available.</p>
+      )}
+    </div>
+  );
+}
+
 function PreviewBody({ embed }: { readonly embed: PreviewableEmbed }) {
-  if (embed.kind === "image") {
-    return (
-      <div className="flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
-        {embed.previewUrl ? (
-          <img
-            src={embed.previewUrl}
-            alt={embed.name}
-            className="max-h-[min(68dvh,45rem,calc(100dvh-10rem))] max-w-full rounded-row object-contain"
-          />
-        ) : (
-          <p className="py-10 text-label text-fg-muted">No preview available.</p>
-        )}
-      </div>
-    );
-  }
+  if (embed.kind === "image") return <ImagePreview embed={embed} />;
 
   return (
     <pre

@@ -12,7 +12,6 @@ import {
   $isRangeSelection,
   $isRootNode,
   $isTextNode,
-  CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_HIGH,
   DROP_COMMAND,
   type EditorState,
@@ -42,7 +41,6 @@ import {
   shouldEmbedPastedText,
   storedImageEmbed,
 } from "./composerEmbeds.ts";
-import { createDraftAutosave, readComposerDraft } from "./composerDrafts.ts";
 import {
   type HistoryBrowse,
   readComposerHistory,
@@ -81,6 +79,7 @@ export const COMPOSER_EDITOR_CONFIG: InitialConfigType = {
 
 export const COMPOSER_HISTORY_TAG = "composer-history";
 export const DRAFT_RESTORE_TAG = "composer-draft-restore";
+export const SUBMIT_CLEAR_TAG = "composer-submit-clear";
 export type ComposerHistoryBrowse = HistoryBrowse<EditorState>;
 
 const $inlineChildren = (): ReadonlyArray<ReadonlyArray<LexicalNode>> =>
@@ -126,7 +125,7 @@ export function $readSnapshot(): EditorSnapshot {
   return { segments, embeds, caret: $readCaret() };
 }
 
-const $rangeSelection = (): RangeSelection => {
+export const $rangeSelection = (): RangeSelection => {
   const selection = $getSelection();
   if ($isRangeSelection(selection)) return selection;
   $getRoot().selectEnd();
@@ -391,42 +390,7 @@ export function ComposerEditorPlugin({ onKeyDown, onPaste, onUpdate }: ComposerE
   return null;
 }
 
-export const $readDraftText = (): string =>
-  $readSnapshot()
-    .segments.map((segment) => (segment.kind === "text" ? segment.text : ""))
-    .join("");
-
 export const keepFocusTags = (editor: LexicalEditor) =>
   editor.getRootElement()?.contains(document.activeElement)
     ? []
     : [SKIP_SELECTION_FOCUS_TAG, SKIP_DOM_SELECTION_TAG];
-
-export function ComposerDraftPlugin({ draftKey }: { readonly draftKey: string }) {
-  const [editor] = useLexicalComposerContext();
-
-  useEffect(() => {
-    const saved = readComposerDraft(draftKey);
-    const hasContent = editor.getEditorState().read(() => $readSnapshot().segments.length > 0);
-    if (saved !== null || hasContent) {
-      editor.update(() => $setComposerPlainText(saved ?? ""), {
-        tag: [DRAFT_RESTORE_TAG, ...keepFocusTags(editor)],
-      });
-      editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
-    }
-    let lastText = saved ?? "";
-    const autosave = createDraftAutosave({ key: draftKey });
-    const unregister = editor.registerUpdateListener(({ editorState, tags }) => {
-      if (tags.has(DRAFT_RESTORE_TAG) || tags.has(COMPOSER_HISTORY_TAG)) return;
-      const text = editorState.read($readDraftText, { editor });
-      if (text === lastText) return;
-      lastText = text;
-      autosave.queue(text);
-    });
-    return () => {
-      unregister();
-      autosave.dispose();
-    };
-  }, [editor, draftKey]);
-
-  return null;
-}

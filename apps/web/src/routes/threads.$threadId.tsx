@@ -21,6 +21,7 @@ import {
   type ComposerSubmitOutcome,
   toSubmitOutcome,
 } from "@/components/home/ComposerBottomBar.tsx";
+import { threadDraftKey } from "@/components/home/composerDrafts.ts";
 import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
@@ -314,7 +315,7 @@ function ThreadView({
           <Composer
             ref={composerRef}
             id={`composer-${thread.id}`}
-            draftKey={`thread:${thread.id}`}
+            draftKey={threadDraftKey(thread.id)}
             question={
               pendingQuestion && {
                 approval: pendingQuestion,

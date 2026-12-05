@@ -18,12 +18,12 @@ import {
   type SerializedLexicalNode,
   type Spread,
 } from "lexical";
-import { createContext, type ReactElement, type ReactNode, use } from "react";
+import { createContext, type ReactElement, type ReactNode, use, useState } from "react";
+import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { cn } from "@/lib/utils";
 import {
-  attachmentUrl,
   type ComposerEmbed,
   type EmbedOf,
   embedText,
@@ -172,28 +172,32 @@ interface TokenLook {
   readonly title: string;
 }
 
+function ImageLead({ embed }: { readonly embed: EmbedOf<"image"> }) {
+  const src = useEmbedImageSrc(embed);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (src === undefined || src === failedSrc) return iconLead(ImageIcon, "text-fg-muted");
+
+  return (
+    <img
+      src={src}
+      alt=""
+      draggable={false}
+      onError={() => setFailedSrc(src)}
+      className="inline-block size-[1.125rem] rounded-[0.25rem] object-cover align-[-0.25rem] outline outline-1 -outline-offset-1 outline-white/15"
+    />
+  );
+}
+
 function tokenLook(embed: ComposerEmbed): TokenLook {
   switch (embed.kind) {
-    case "image": {
-      const src =
-        embed.previewUrl ?? (embed.attachment.id ? attachmentUrl(embed.attachment.id) : null);
+    case "image":
       return {
-        lead: src ? (
-          <img
-            src={src}
-            alt=""
-            draggable={false}
-            className="inline-block size-[1.125rem] rounded-[0.25rem] object-cover align-[-0.25rem] outline outline-1 -outline-offset-1 outline-white/15"
-          />
-        ) : (
-          iconLead(ImageIcon, "text-fg-muted")
-        ),
+        lead: <ImageLead embed={embed} />,
         label: embed.name,
         labelClass: "text-fg-secondary",
         wash: HOVER_WASH,
         title: `${embed.name} · ${formatByteSize(embed.sizeBytes)} · click to preview`,
       };
-    }
     case "file":
       return {
         lead: <FileBadgeMark name={embed.name} />,
