@@ -5,6 +5,7 @@ import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { QuestionTakeover } from "../../../src/components/thread/QuestionTakeover.tsx";
+import { forgetQuestionDraft } from "../../../src/components/thread/questionDrafts.ts";
 import { questionHint } from "../../../src/components/thread/QuestionWizard.tsx";
 
 type ClientModule = typeof import("react-dom/client");
@@ -66,6 +67,7 @@ beforeAll(async () => {
 afterEach(async () => {
   await act(async () => root?.unmount());
   root = null;
+  forgetQuestionDraft(APPROVAL.id);
   document.body.innerHTML = "";
 });
 

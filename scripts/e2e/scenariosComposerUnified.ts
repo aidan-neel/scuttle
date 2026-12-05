@@ -298,7 +298,7 @@ const squeezing = async (ctx: ScenarioContext) => {
   await Bun.sleep(400);
   const fit = await page.eval(`(() => {
     const box = (selector) => document.querySelector(selector).getBoundingClientRect();
-    const list = document.querySelector(${js(`${QUESTION} [role="group"]`)});
+    const list = document.querySelector(${js(`${QUESTION} [role="group"][aria-label]`)});
     const send = [...document.querySelectorAll(${js(`${QUESTION} button`)})].at(-1).getBoundingClientRect();
     return {
       top: box(${js(QUESTION)}).top,

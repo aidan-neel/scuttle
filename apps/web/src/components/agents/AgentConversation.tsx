@@ -25,6 +25,7 @@ import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
+import { agentComposerId } from "@/components/shell/AppShell.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
@@ -88,7 +89,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
-  const composerId = `composer-agent-${agent.id}`;
+  const composerId = agentComposerId(agent.id);
   const queue = useQueuedTurnsTray({
     detail,
     running: isRunning,

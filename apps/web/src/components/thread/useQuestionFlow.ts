@@ -1,6 +1,7 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
+import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
 import { useEffect, useRef, useState } from "react";
+import { forgetQuestionDraft, readQuestionDraft, saveQuestionDraft } from "./questionDrafts.ts";
 import {
   buildRespondInput,
   canSubmitFlow,
@@ -36,6 +37,8 @@ export const questionKeyAction = (input: QuestionKeyInput): QuestionKeyAction | 
   return null;
 };
 
+const OPTION_ROW = "[role=radio],[role=checkbox]";
+
 const OVERLAY = "[role=dialog],[role=alertdialog],[role=menu],[role=listbox]";
 
 // A question that lands mid-sentence must not read the next digit typed as a pick.
@@ -70,6 +73,12 @@ const describeKeyEvent = (
   };
 };
 
+const restoreFlow = (approvalId: string, questions: ReadonlyArray<UserInputQuestion>) => {
+  const saved = readQuestionDraft(approvalId);
+
+  return saved?.drafts.length === questions.length ? saved : createFlow(questions);
+};
+
 interface QuestionFlowInput {
   readonly approval: PendingApproval;
   readonly returnFocusId: string;
@@ -79,7 +88,7 @@ interface QuestionFlowInput {
 
 export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: QuestionFlowInput) {
   const questions = normalizeApprovalQuestions(approval);
-  const [flow, setFlow] = useState(() => createFlow(questions));
+  const [flow, setFlow] = useState(() => restoreFlow(approval.id, questions));
   const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,6 +118,7 @@ export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: 
     setError(null);
     void onRespond(approval.id, input).then(
       () => {
+        forgetQuestionDraft(approval.id);
         const active = document.activeElement;
         if (active === null || active === document.body || rootRef.current?.contains(active)) {
           document.getElementById(returnFocusId)?.focus({ preventScroll: true });
@@ -121,8 +131,16 @@ export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: 
     );
   };
 
+  // Option rows are keyed by slot, so a focused row would carry focus into the next question.
+  const releaseOptionFocus = () => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !active.matches(OPTION_ROW)) return;
+    if (rootRef.current?.contains(active)) rootRef.current.focus({ preventScroll: true });
+  };
+
   const moveTo = (index: number) => {
     cancelAdvance();
+    releaseOptionFocus();
     const active = document.activeElement;
     const leavingField = active instanceof HTMLInputElement && rootRef.current?.contains(active);
     const pickable =
@@ -156,6 +174,7 @@ export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: 
     advanceTimer.current = setTimeout(() => {
       advanceTimer.current = null;
       setFlash(null);
+      releaseOptionFocus();
       setFlow((prev) => {
         const target = nextUnansweredStep(questions, prev);
         return target === null ? prev : goToStep(prev, target);
@@ -197,6 +216,8 @@ export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+
+  useEffect(() => saveQuestionDraft(approval.id, flow), [approval.id, flow]);
 
   useEffect(() => {
     if (!ready || !focusSubmitWhenReady.current) return;

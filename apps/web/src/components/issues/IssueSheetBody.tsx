@@ -2,6 +2,8 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { Agent, AgentIssue, UpdateIssueInput } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { agentComposerId } from "@/components/shell/AppShell.tsx";
+import { focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import type { ActivityFilter, ActivityLoad } from "./IssueActivityFeed.tsx";
@@ -116,7 +118,8 @@ export function IssueSheetBody({
     setError(null);
     try {
       await assignIssue(issue.agentId, issue.id, { mode: "agent", agentId: runner.id });
-      void navigate({ to: "/bots/$agentId", params: { agentId: runner.id } });
+      await navigate({ to: "/bots/$agentId", params: { agentId: runner.id } });
+      focusWhenMounted(agentComposerId(runner.id));
     } catch (err) {
       fail(err, `${runner.name} could not start this issue.`);
     } finally {
