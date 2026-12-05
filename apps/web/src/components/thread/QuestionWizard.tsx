@@ -4,7 +4,7 @@ import {
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -100,7 +100,7 @@ export function QuestionWizard({
 
   // Replays the step-in on the mounted body: remounting it per question makes WebKit clamp the
   // transcript's scroll offset, which unpins a view held at the end.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!still) bodyRef.current?.animate(STEP_IN, STEP_IN_TIMING);
   }, [question?.id, still]);
   if (question === undefined) return null;
@@ -169,11 +169,8 @@ export function QuestionWizard({
 
       <div className="scrollbar-none flex min-h-20 flex-col overflow-y-auto">
         <div ref={bodyRef} className="flex min-h-0 flex-col">
-          <p
-            id={`${labelId}-prompt`}
-            className="shrink-0 px-3.5 text-title font-medium break-words text-fg"
-          >
-            {question.question}
+          <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
+            <span id={`${labelId}-prompt`}>{question.question}</span>
             {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
           </p>
           {question.options.length > 0 && (

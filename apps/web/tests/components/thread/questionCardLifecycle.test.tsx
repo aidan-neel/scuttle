@@ -285,6 +285,6 @@ describe("question card stepping", () => {
     expect(nameOf(panel)).toBe("Question 1 of 3 Pick a color?");
     await press("1");
     await settle();
-    expect(nameOf(panel)).toBe("Question 2 of 3 Which fruits?Pick any");
+    expect(nameOf(panel)).toBe("Question 2 of 3 Which fruits?");
   });
 });
