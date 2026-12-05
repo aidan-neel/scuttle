@@ -172,8 +172,9 @@ const renderInline = (
             href={link.href}
             target="_blank"
             rel="noreferrer"
+            tabIndex={0}
             onClick={openExternalLinkClick}
-            className="text-input underline decoration-input/40 underline-offset-2 transition-colors hover:decoration-input"
+            className="rounded-[0.1875rem] text-input underline decoration-input/40 underline-offset-2 outline-none transition-colors hover:decoration-input focus-visible:shadow-focus"
           >
             {renderInline(link.tokens, key, false)}
           </a>
@@ -200,6 +201,8 @@ const BODY_CLASS =
 
 const TITLE_CLASS =
   "font-display font-medium tracking-[var(--prose-heading-tracking,-0.025em)] text-fg";
+
+const HEADING_TAGS = ["h3", "h4", "h5", "h6"] as const;
 
 const listIndentClass = (list: Tokens.List) => {
   if (!list.ordered || list.items.length < 10) return "pl-5";
@@ -240,10 +243,11 @@ const renderBlock = (token: Token, key: string, streaming = false, openEnd = fal
           : h.depth === 2
             ? `mt-4 mb-2 text-[length:calc(1.03125rem*var(--prose-heading-scale,1))] ${TITLE_CLASS}`
             : "mt-3.5 mb-1.5 text-[length:calc(0.9375rem*var(--prose-heading-scale,1))] font-medium text-fg";
+      const Heading = HEADING_TAGS[Math.min(h.depth, HEADING_TAGS.length) - 1] ?? "h6";
       return (
-        <div key={key} className={sizeClass}>
+        <Heading key={key} className={sizeClass}>
           {renderInline(h.tokens, key, true, openEnd)}
-        </div>
+        </Heading>
       );
     }
     case "code": {

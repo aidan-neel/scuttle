@@ -148,9 +148,9 @@ describe("permission card", () => {
 
       expect(html).toContain('aria-label="Input needed: Approve plan"');
       expect(html).not.toContain("ExitPlanMode");
-      expect(html).toMatch(/<div[^>]*>Search<\/div>/);
+      expect(html).toMatch(/<h3[^>]*>Search<\/h3>/);
       expect(html).not.toContain("# Search");
-      expect(html).toMatch(/<div[^>]*>Verify<\/div>/);
+      expect(html).toMatch(/<h4[^>]*>Verify<\/h4>/);
       expect(html).not.toContain("## Verify");
       expect(html).toMatch(/<li[^>]*><span>Run <code[^>]*>bun test<\/code>\./);
       expect(html).not.toContain("<script>");
