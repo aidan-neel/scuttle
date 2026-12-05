@@ -186,6 +186,25 @@ describe("desktop bridge preload", () => {
 
     expect(hrefs).toEqual(["/settings/general"]);
   });
+
+  it("tells before-quit subscribers the app is quitting until they unsubscribe", () => {
+    const { win } = evalPreload({ platform: "darwin", appVersion: "0.1.0-dev", serverUrl: "" });
+    const bridge = win.scuttleDesktop;
+    const emit = win.__scuttleDesktopEmit;
+    if (!bridge?.onBeforeQuit || !emit) {
+      throw new Error("Expected preload bridge to expose onBeforeQuit");
+    }
+
+    let quits = 0;
+    const unsubscribe = bridge.onBeforeQuit(() => {
+      quits += 1;
+    });
+    emit({ kind: "before-quit" });
+    unsubscribe();
+    emit({ kind: "before-quit" });
+
+    expect(quits).toBe(1);
+  });
 });
 
 describe("desktop bridge saveFile", () => {

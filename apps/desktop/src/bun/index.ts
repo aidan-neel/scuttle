@@ -315,6 +315,13 @@ const cleanUp = (): Promise<void> => {
 
 Electrobun.events.on("before-quit", () => {
   windowFrame.flush();
+  try {
+    mainWindow.webview?.executeJavascript(
+      `window.__scuttleDesktopEmit?.({ kind: "before-quit" });`,
+    );
+  } catch {
+    // The webview may already be gone; quitting must not wait on it.
+  }
   void cleanUp();
 });
 

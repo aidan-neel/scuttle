@@ -76,6 +76,7 @@ export interface DesktopBridge {
   readonly getWindowState?: () => Promise<DesktopWindowState>;
   readonly onWindowStateChange?: (listener: (state: DesktopWindowState) => void) => () => void;
   readonly onNavigate?: (listener: (href: string) => void) => () => void;
+  readonly onBeforeQuit?: (listener: () => void) => () => void;
   readonly getUpdateState?: () => Promise<DesktopUpdateState>;
   readonly checkForDesktopUpdate?: () => Promise<DesktopUpdateState>;
   readonly downloadDesktopUpdate?: () => Promise<DesktopUpdateState>;
