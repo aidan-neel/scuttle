@@ -4,13 +4,14 @@ import {
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
 import { motion, useReducedMotion } from "motion/react";
+import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
-import { QuestionOptionRow } from "./QuestionOptionRow.tsx";
+import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
 import { useQuestionFlow } from "./useQuestionFlow.ts";
 
 export const questionHint = (input: {
@@ -53,9 +54,10 @@ function StepProgress({
           >
             <span
               className={cn(
-                "h-0.5 w-3 rounded-full transition-colors duration-(--dur-hover) group-focus-visible:shadow-focus",
-                current || answered ? "bg-primary" : "bg-fg/20 group-hover:bg-fg/35",
-                answered && !current && "opacity-60",
+                "h-[0.1875rem] w-3.5 rounded-full transition-colors duration-(--dur-hover) group-focus-visible:shadow-focus",
+                current && "bg-fg",
+                !current && answered && "bg-fg/45",
+                !current && !answered && "bg-fg/15 group-hover:bg-fg/30",
               )}
             />
           </button>
@@ -70,6 +72,7 @@ interface QuestionWizardProps {
   readonly returnFocusId: string;
   readonly scoped?: boolean;
   readonly onRespond: (approvalId: string, input: RespondApprovalInput) => Promise<void>;
+  readonly onStop?: (() => void) | undefined;
 }
 
 export function QuestionWizard({
@@ -77,6 +80,7 @@ export function QuestionWizard({
   returnFocusId,
   scoped = false,
   onRespond,
+  onStop,
 }: QuestionWizardProps) {
   const still = useReducedMotion() === true;
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
@@ -86,6 +90,8 @@ export function QuestionWizard({
   const total = questions.length;
   const multi = question.multiSelect === true;
   const answered = isQuestionAnswered(question, draft);
+  const topic =
+    question.header !== undefined && question.header !== question.question ? question.header : null;
   const hint = wizard.waitingForFocus
     ? "Your draft is kept · click here to answer"
     : questionHint({
@@ -105,15 +111,17 @@ export function QuestionWizard({
       onPointerDown={wizard.claimKeys}
       className="flex min-h-0 flex-col outline-none"
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3.5">
+      <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3.5">
         {total > 1 && (
           <StepProgress questions={questions} flow={wizard.flow} onStep={wizard.moveTo} />
         )}
-        <span className="shrink-0 text-label text-fg-secondary">
+        <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
           {total > 1 ? `Question ${step + 1} of ${total}` : "Question"}
         </span>
-        {question.header !== undefined && question.header !== question.question && (
-          <span className="min-w-0 truncate text-label text-fg-muted">{question.header}</span>
+        {topic !== null && (
+          <span className="min-w-0 truncate rounded-chip bg-(--wash) px-1.5 text-label leading-5 text-fg-muted">
+            {topic}
+          </span>
         )}
         <span className="flex-1" />
         {total > 1 &&
@@ -143,7 +151,7 @@ export function QuestionWizard({
         transition={{ duration: 0.14, ease: easeOut }}
         className="scrollbar-none flex min-h-20 flex-col overflow-y-auto"
       >
-        <p className="shrink-0 px-3.5 text-[0.9375rem] leading-[1.375rem] font-medium break-words text-fg">
+        <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
           {question.question}
           {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
         </p>
@@ -151,7 +159,7 @@ export function QuestionWizard({
           <div
             role={multi ? "group" : "radiogroup"}
             aria-label={question.question}
-            className="scrollbar-none mx-0.5 mt-1.5 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
+            className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
           >
             {question.options.map((option, index) => (
               <QuestionOptionRow
@@ -167,48 +175,47 @@ export function QuestionWizard({
             ))}
           </div>
         )}
+        {question.allowCustom !== false && (
+          <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
+            <QuestionCustomRow
+              text={draft.customText}
+              chosen={draft.usingCustom}
+              multi={multi}
+              disabled={busy}
+              placeholder={
+                question.options.length > 0 ? "Or type your own answer" : "Type your answer"
+              }
+              onChange={wizard.typeCustom}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  if (event.metaKey || event.ctrlKey) wizard.submit();
+                  else wizard.advance();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  wizard.focusRoot();
+                }
+              }}
+            />
+          </div>
+        )}
       </motion.div>
 
-      <div
-        data-question-well=""
-        className="mx-1 mt-1 mb-1 shrink-0 rounded-[0.625rem] bg-canvas shadow-[inset_0_0_0_1px_var(--color-edge)] transition-shadow duration-(--dur-hover) focus-within:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]"
-      >
-        {question.allowCustom !== false && (
-          <input
-            type="text"
-            value={draft.customText}
-            disabled={busy}
-            aria-label="Custom answer"
-            placeholder={
-              question.options.length > 0 ? "Or type your own answer" : "Type your answer"
-            }
-            onChange={(event) => wizard.typeCustom(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === "Enter") {
-                event.preventDefault();
-                if (event.metaKey || event.ctrlKey) wizard.submit();
-                else wizard.advance();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                wizard.focusRoot();
-              }
-            }}
-            className="block h-10 w-full bg-transparent px-2.5 text-prompt text-fg outline-none placeholder:text-fg-muted disabled:opacity-60"
-          />
+      <footer className="mt-1 flex shrink-0 items-center gap-2 pr-2 pb-2 pl-3.5">
+        {wizard.error !== null ? (
+          <span role="alert" className="min-w-0 flex-1 truncate text-label text-danger">
+            {wizard.error}
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-label text-fg-muted">{hint}</span>
         )}
-        <footer className="flex items-center gap-2 p-1 pl-2.5">
-          {wizard.error !== null ? (
-            <span role="alert" className="min-w-0 flex-1 truncate text-label text-danger">
-              {wizard.error}
-            </span>
-          ) : (
-            <span className="min-w-0 flex-1 truncate text-label text-fg-muted">{hint}</span>
-          )}
+        <div className="flex shrink-0 items-center gap-1 pointer-coarse:gap-4">
+          {onStop !== undefined && <ComposerStopSlot onStop={onStop} />}
           <Button
             ref={wizard.submitRef}
             type="button"
-            variant={isLast || answered ? "primary" : "secondary"}
+            variant={(isLast ? wizard.ready : answered) ? "primary" : "secondary"}
             size="dialog"
             disabled={busy || (isLast && !wizard.ready)}
             onClick={wizard.advance}
@@ -217,8 +224,8 @@ export function QuestionWizard({
             {isLast ? (total > 1 ? "Send answers" : "Send answer") : "Next"}
             {isLast ? <SendArrowIcon /> : <Icon icon={ChevronRightIcon} />}
           </Button>
-        </footer>
-      </div>
+        </div>
+      </footer>
     </div>
   );
 }

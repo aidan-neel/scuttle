@@ -1,34 +1,19 @@
-import { Check as CheckIcon } from "@mynaui/icons-react";
+import { Check as CheckIcon, Pencil as PencilIcon } from "@mynaui/icons-react";
 import type { ApprovalOption } from "@scuttle/contracts";
+import type { KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
 
-const MARK = "mt-px inline-flex size-5 shrink-0 items-center justify-center";
+const MARK = "inline-flex size-5 shrink-0 items-center justify-center";
+const KEYCAP = cn(
+  MARK,
+  "rounded-chip font-mono text-[0.6875rem] text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+);
+const ROW =
+  "flex w-full items-start gap-2.5 rounded-row px-2.5 py-2 text-left transition-[background-color,box-shadow] duration-(--dur-hover)";
+const ROW_SELECTED = "bg-raised shadow-[inset_0_0_0_1px_var(--color-edge-strong)]";
 
-function OptionMark({
-  index,
-  multi,
-  selected,
-}: {
-  readonly index: number;
-  readonly multi: boolean;
-  readonly selected: boolean;
-}) {
-  if (!selected) {
-    return (
-      <kbd
-        aria-hidden
-        data-question-keycap=""
-        className={cn(
-          MARK,
-          "rounded-chip font-mono text-[0.6875rem] text-fg-muted shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
-        )}
-      >
-        {index < 9 ? index + 1 : "·"}
-      </kbd>
-    );
-  }
-
+function SelectedMark({ multi }: { readonly multi: boolean }) {
   return (
     <span
       aria-hidden
@@ -74,14 +59,19 @@ export function QuestionOptionRow({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex w-full cursor-pointer items-start gap-2.5 rounded-[0.625rem] px-2.5 py-2 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-default",
-        selected
-          ? "bg-raised shadow-[inset_0_0_0_1px_var(--color-edge-strong)]"
-          : "hover:bg-(--wash)",
+        ROW,
+        "cursor-pointer outline-none focus-visible:shadow-focus disabled:cursor-default",
+        selected ? ROW_SELECTED : "hover:bg-(--wash)",
         flashing && "bg-hover",
       )}
     >
-      <OptionMark index={index} multi={multi} selected={selected} />
+      {selected ? (
+        <SelectedMark multi={multi} />
+      ) : (
+        <kbd aria-hidden data-question-keycap="" className={KEYCAP}>
+          {index < 9 ? index + 1 : "·"}
+        </kbd>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block text-body break-words text-fg">{option.label}</span>
         {showDetail && (
@@ -89,5 +79,55 @@ export function QuestionOptionRow({
         )}
       </span>
     </button>
+  );
+}
+
+export function QuestionCustomRow({
+  text,
+  chosen,
+  multi,
+  placeholder,
+  disabled,
+  onChange,
+  onKeyDown,
+}: {
+  readonly text: string;
+  readonly chosen: boolean;
+  readonly multi: boolean;
+  readonly placeholder: string;
+  readonly disabled: boolean;
+  readonly onChange: (text: string) => void;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label
+      data-question-custom={chosen ? "chosen" : "idle"}
+      className={cn(
+        ROW,
+        "cursor-text items-center focus-within:shadow-[inset_0_0_0_1px_var(--color-edge-strong)]",
+        chosen ? ROW_SELECTED : "hover:bg-(--wash) focus-within:bg-raised",
+      )}
+    >
+      {chosen ? (
+        <SelectedMark multi={multi} />
+      ) : (
+        <span aria-hidden className={KEYCAP}>
+          <Icon icon={PencilIcon} className="size-3" />
+        </span>
+      )}
+      <input
+        type="text"
+        value={text}
+        disabled={disabled}
+        aria-label="Custom answer"
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
+        className={cn(
+          "h-5 min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-fg-muted disabled:opacity-60",
+          chosen ? "text-fg" : "text-fg-secondary",
+        )}
+      />
+    </label>
   );
 }
