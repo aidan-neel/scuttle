@@ -12,12 +12,12 @@ import {
   FIRST_PAINT_TURNS,
   fillTurnWindow,
   INITIAL_VISIBLE_TURNS,
-  inFirstPaint,
   isCovering,
   isFilling,
   LOAD_EARLIER_BATCH,
   loadEarlierTurns,
   openTurnWindow,
+  rendersEagerly,
   type TurnWindow,
   turnsToCover,
   turnWindowFor,
@@ -60,15 +60,22 @@ describe("TurnWindow", () => {
     expect(openTurnWindow("t", FIRST_PAINT_TURNS)).toMatchObject({ start: 0, fillTo: 0 });
   });
 
-  test("counts the turns it opens with and the ones a cover adds as the first paint", () => {
+  test("renders the turns it opens with, the ones a cover adds, and every later turn eagerly", () => {
     const covered = coverTurnWindow(openTurnWindow("t", 30), 3);
     expect(covered.start).toBe(25);
-    expect([24, 25, 29, 30].map((index) => inFirstPaint(covered, index))).toEqual([
+    expect([24, 25, 29, 30].map((index) => rendersEagerly(covered, index))).toEqual([
       false,
       true,
       true,
-      false,
+      true,
     ]);
+  });
+
+  test("keeps a turn that arrives after the first paint eager once it stops streaming", () => {
+    const grown = turnWindowFor(filled(openTurnWindow("t", 30)), "t", 32);
+    expect(rendersEagerly(grown, 30)).toBe(true);
+    expect(rendersEagerly(grown, 31)).toBe(true);
+    expect(rendersEagerly(grown, 27)).toBe(false);
   });
 
   test("covers no further than the first window", () => {
@@ -82,8 +89,8 @@ describe("TurnWindow", () => {
     const stepped = fillTurnWindow(opened, FILL_STEP_TURNS);
     expect(isCovering(opened)).toBe(true);
     expect(isCovering(stepped)).toBe(false);
-    expect(inFirstPaint(stepped, 27)).toBe(false);
-    expect(inFirstPaint(filled(stepped), 28)).toBe(true);
+    expect(rendersEagerly(stepped, 27)).toBe(false);
+    expect(rendersEagerly(filled(stepped), 28)).toBe(true);
   });
 
   test("fills in steps and stops at the window the thread used to open with", () => {
@@ -130,6 +137,13 @@ describe("TurnWindow", () => {
   test("opens a new window when the thread changes", () => {
     const done = filled(openTurnWindow("a", 30));
     expect(turnWindowFor(done, "b", 40)).toEqual(openTurnWindow("b", 40));
+  });
+
+  test("renders a turn that arrives after a rewind eagerly", () => {
+    const rewound = turnWindowFor(filled(openTurnWindow("t", 10)), "t", 3);
+    const grown = turnWindowFor(rewound, "t", 5);
+    expect(rendersEagerly(grown, 3)).toBe(true);
+    expect(rendersEagerly(grown, 4)).toBe(true);
   });
 
   test("clamps to the turns that remain when the thread gets shorter", () => {
