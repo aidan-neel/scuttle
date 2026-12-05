@@ -1,11 +1,13 @@
 import { captureAgentFootprint, findAgentResidue } from "./agentPurge.ts";
 import {
   closeDialog,
+  openAndCloseNewBot,
   openProfileDialog,
   openSidebarProfileDialog,
   openTabLabels,
   readProfileDialog,
   removeAgentFromProfile,
+  removeAgentFromTabMenu,
 } from "./agentRemovalUi.ts";
 import { createAgent, gitWorktrees, waitForIdle } from "./fixtures.ts";
 import { asRecord, getArray, getString, records } from "./json.ts";
@@ -81,6 +83,24 @@ const removeFromSidebar = async ({ h, fx, page, check, url }: ScenarioContext) =
   check(
     "Focus moves to a surviving sidebar control after Remove bot",
     await focusSettlesOn(page, SIDEBAR_FOCUS),
+    await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
+  );
+};
+
+// Base UI returns a dialog's focus to the last control any dialog returned to when the opener is
+// gone, so New bot closing a dialog first is what made this path land on New bot.
+const removeFromTabMenu = async ({ h, fx, page, check, url }: ScenarioContext) => {
+  const name = "Tab Captain";
+  const { agentId } = await createAgent(h, fx, name, { runtime: "local" });
+  await page.goto(url(`/bots/${agentId}`));
+  await bodyIncludes(page, name, 20_000);
+  await openAndCloseNewBot(page);
+  await removeAgentFromTabMenu(page, name);
+  const { status } = await h.api("GET", `/api/agents/${agentId}`);
+  check("Remove bot works from the bot's own tab menu", status === 404, status);
+  check(
+    "Focus lands on the Home composer after Remove bot from the bot's tab menu",
+    await focusSettlesOn(page, HOME_COMPOSER),
     await page.eval("document.activeElement?.outerHTML.slice(0, 120)"),
   );
 };
@@ -169,6 +189,7 @@ const purge: Scenario = {
       const stale = [...workerTab.consoleErrors(), ...networkFailuresOf(workerTab)];
       check("A second tab on the removed worker stays quiet", stale.length === 0, stale);
       await removeFromSidebar(ctx);
+      await removeFromTabMenu(ctx);
     } finally {
       await workerTab.close();
     }

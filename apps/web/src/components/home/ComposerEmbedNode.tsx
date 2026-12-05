@@ -338,6 +338,7 @@ export function ComposerUploadStatus({
         <span className={messageClassName}>{uploadError}</span>
         <button
           type="button"
+          tabIndex={0}
           aria-label="Dismiss upload error"
           onClick={onDismissError}
           className="cursor-pointer opacity-75 hover:opacity-100"

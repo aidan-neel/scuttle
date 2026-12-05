@@ -1,23 +1,20 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { isAgentId } from "@scuttle/shared/ids";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { AgentHeaderMenu } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
+import { AgentPageRemoveConfirm } from "@/components/agents/AgentPageRemoveConfirm.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
-import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
-import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
-import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -39,7 +36,6 @@ function AgentPage() {
 }
 
 function AgentView({ agentId }: { readonly agentId: string }) {
-  const navigate = useNavigate();
   const agent = useWorkspaceSelector((s) => s.agents.find((candidate) => candidate.id === agentId));
   const work = useWorkspaceSelector((s) => s.agentWork[agentId]);
   const primaryThreadId = agent?.primaryThreadId ?? null;
@@ -58,8 +54,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
     detail !== undefined &&
     workEpoch === syncEpoch &&
     detailEpoch === syncEpoch;
-  const { loadAgentDetail, updateAgent, deleteAgent, setActiveThread, sendAgentTurn } =
-    useWorkspaceActions();
+  const { loadAgentDetail, updateAgent, setActiveThread, sendAgentTurn } = useWorkspaceActions();
   const [load, setLoad] = useState<LoadState>(() =>
     isAgentId(agentId) && isFresh ? { kind: "loaded" } : { kind: "loading" },
   );
@@ -174,19 +169,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         returnFocus={profileFocus.returnFocus}
       />
       <AgentWorkersModal agent={agent} open={workersOpen} onOpenChange={setWorkersOpen} />
-      <ConfirmDialog
-        open={confirmRemove}
-        onOpenChange={setConfirmRemove}
-        title={`Remove ${agent.name}?`}
-        description={REMOVE_AGENT_DESCRIPTION}
-        confirmLabel="Remove bot"
-        onConfirm={async () => {
-          await deleteAgent(agent.id);
-          await navigate({ to: "/" });
-          const composer = document.getElementById(COMPOSER_ID);
-          if (composer !== null && focusIsLost()) focusEditorElement(composer);
-        }}
-      />
+      <AgentPageRemoveConfirm agent={agent} open={confirmRemove} onOpenChange={setConfirmRemove} />
     </>
   );
 }
