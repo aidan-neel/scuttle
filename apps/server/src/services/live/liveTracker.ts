@@ -81,6 +81,8 @@ export const makeLiveTracker = (input: {
   const outputs = new Map<string, OutputBuffer>();
   const lastOutputPush = new Map<string, number>();
   const pendingPush = new Map<string, ReturnType<typeof setTimeout>>();
+  const beforeTurn = new Map<string, ThreadLive | undefined>();
+  const hiddenTurn = new Map<string, string>();
 
   const withOutput = (live: ThreadLive): ThreadLive => {
     const buffer = outputs.get(live.threadId);
@@ -102,15 +104,50 @@ export const makeLiveTracker = (input: {
 
   const forget = (threadId: string) => {
     states.delete(threadId);
+    beforeTurn.delete(threadId);
+    hiddenTurn.delete(threadId);
     outputs.delete(threadId);
     lastOutputPush.delete(threadId);
     clearPending(threadId);
   };
 
+  /** A bot answering its worker is not news for the user: put back what showed before it. */
+  const hide = (threadId: string, turnId: string) => {
+    hiddenTurn.set(threadId, turnId);
+    const before = beforeTurn.get(threadId);
+    const current = states.get(threadId);
+    outputs.delete(threadId);
+    clearPending(threadId);
+    if (current === undefined || current === before) return;
+    const restored = before ?? {
+      ...current,
+      activity: { kind: "settled", since: current.turnStartedAt, outcome: "done", workedMs: 0 },
+    };
+    states.set(threadId, restored);
+    publish(restored);
+  };
+
+  const skipsHidden = (threadId: string, event: ServerPushEvent): boolean => {
+    const turnId = hiddenTurn.get(threadId);
+    if (turnId === undefined || event.kind === "thread.deleted") return false;
+    if (event.kind === "turn.upserted" && event.turn.id === turnId) {
+      if (event.turn.status !== "running") hiddenTurn.delete(threadId);
+    }
+    return true;
+  };
+
   const onEvent = (event: ServerPushEvent) => {
     if (event.kind === "thread.live") return;
     const threadId = liveThreadIdOf(event);
-    if (threadId === null) return;
+    if (threadId === null || skipsHidden(threadId, event)) return;
+    if (
+      event.kind === "turn.upserted" &&
+      event.turn.origin === "bounce" &&
+      event.turn.status === "running"
+    ) {
+      hide(threadId, event.turn.id);
+      return;
+    }
     const prev = states.get(threadId);
     const next = nextLive(prev, event, new Date(now()).toISOString());
     if (next === prev) return;
@@ -118,6 +155,7 @@ export const makeLiveTracker = (input: {
       forget(threadId);
       return;
     }
+    if (next.turnStartedAt !== prev?.turnStartedAt) beforeTurn.set(threadId, prev);
     states.set(threadId, next);
     const buffer = outputs.get(threadId);
     const sameTool =

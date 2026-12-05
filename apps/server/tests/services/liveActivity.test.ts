@@ -245,6 +245,36 @@ describe("makeLiveTracker", () => {
     tracker.dispose();
   });
 
+  test("a hidden turn answering a worker leaves the settled state in place until it ends", () => {
+    const bus = makeBus();
+    const tracker = makeLiveTracker({ eventBus: bus, now: () => Date.parse(NOW) });
+    bus.publishSync({ kind: "thread.upserted", thread: running });
+    bus.publishSync({ kind: "turn.upserted", turn: turn("completed") });
+    const [settled] = tracker.snapshot();
+    if (settled === undefined) throw new Error("The finished turn left no live state");
+    const bounceStart = "2026-12-04T10:07:00.000Z";
+    const bounce: ThreadTurn = {
+      ...turn("running"),
+      id: TurnId.make("turn-bounce"),
+      origin: "bounce",
+      startedAt: bounceStart,
+    };
+    bus.publishSync({
+      kind: "thread.upserted",
+      thread: thread({ kind: "running", startedAt: bounceStart, phase: "thinking" }),
+    });
+    bus.publishSync({ kind: "turn.upserted", turn: bounce });
+    bus.publishSync({ kind: "turn.activity", activity: activity({ turnId: bounce.id }) });
+    expect(tracker.snapshot()).toEqual([settled]);
+    expect(livePushes(bus.published).at(-1)).toEqual(settled);
+
+    bus.publishSync({ kind: "turn.upserted", turn: { ...bounce, status: "completed" } });
+    bus.publishSync({ kind: "thread.upserted", thread: thread({ kind: "idle" }) });
+    bus.publishSync({ kind: "thread.upserted", thread: running });
+    expect(tracker.snapshot()[0]?.activity.kind).toBe("thinking");
+    tracker.dispose();
+  });
+
   test("command output becomes a bounded tail, coalesced to one push per interval", async () => {
     const bus = makeBus();
     let clock = Date.parse(NOW);
