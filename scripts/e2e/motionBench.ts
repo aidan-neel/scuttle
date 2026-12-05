@@ -47,7 +47,7 @@ const runOnce = async (): Promise<MotionRun | null> => {
 
 const runs: Array<MotionRun> = [];
 let errors = 0;
-for (let i = 0; i < RUNS; i += 1) {
+while (runs.length < RUNS && errors <= RUNS) {
   const run = await runOnce();
   if (run === null) errors += 1;
   else runs.push(run);
