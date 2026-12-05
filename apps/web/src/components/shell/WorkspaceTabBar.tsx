@@ -36,6 +36,7 @@ import {
   agentTabCue,
   tabClass,
   type TabMenuActions,
+  TabLiveElapsed,
   TabStatus,
   ThreadTab,
   ThreadTabLeading,
@@ -251,6 +252,7 @@ export function WorkspaceTabBar({
                 className="size-[1.125rem]"
               />
               <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
+              <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
               <TabStatus cue={cue} />
             </WorkspaceTabButton>
           );
@@ -277,6 +279,7 @@ export function WorkspaceTabBar({
           <ThreadTab
             key={key}
             title={thread.title}
+            threadId={thread.id}
             active={isActive}
             renaming={key === renamingKey}
             cue={threadTabCue(thread)}

@@ -82,6 +82,12 @@ export type HarnessEvent =
       readonly durationMs?: number;
     }
   | {
+      readonly kind: "activity.output";
+      readonly key: string;
+      readonly text: string;
+      readonly mode: "append" | "replace";
+    }
+  | {
       readonly kind: "approval.requested";
       readonly requestId: string;
       readonly approvalKind: "permission" | "question";

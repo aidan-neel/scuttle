@@ -9,6 +9,7 @@ const themesCss = await stylesheet("themes.css");
 const WCAG_AA = 4.5;
 const SURFACES = ["canvas", "chrome", "panel", "raised"] as const;
 const TEXT_TIERS = ["fg", "fg-secondary", "fg-muted", "fg-faint"] as const;
+const STATUS_TEXT = ["input", "warning", "success"] as const;
 
 type Tokens = ReadonlyMap<string, string>;
 
@@ -74,6 +75,17 @@ describe("theme text contrast", () => {
         const failing = TEXT_TIERS.map((tier) => ({ tier, ratio: contrast(tokens, tier, surface) }))
           .filter(({ ratio }) => ratio < WCAG_AA)
           .map(({ tier, ratio }) => `${tier} ${ratio.toFixed(2)}:1`);
+
+        expect(failing).toEqual([]);
+      });
+
+      test.each(SURFACES)("status text meets WCAG AA on %s", (surface) => {
+        const failing = STATUS_TEXT.map((tone) => ({
+          tone,
+          ratio: contrast(tokens, tone, surface),
+        }))
+          .filter(({ ratio }) => ratio < WCAG_AA)
+          .map(({ tone, ratio }) => `${tone} ${ratio.toFixed(2)}:1`);
 
         expect(failing).toEqual([]);
       });

@@ -30,17 +30,13 @@ import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
-import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
+import { CrewDock } from "@/components/thread/crew/CrewDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
-import {
-  useWaitingOn,
-  WaitingAnnouncement,
-  WaitingLine,
-} from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
@@ -242,9 +238,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     />
                   );
                 }}
-                endContent={
-                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
-                }
                 returnFocusId={composerId}
                 onRespondApproval={respondApproval}
               />
@@ -276,8 +269,14 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           })}
         />
         <VoiceNoticeStack>
+          <CrewDock
+            threadId={thread.id}
+            returnFocusId={composerId}
+            waiting={waiting}
+            onStopWorkers={handleStopWorkers}
+            leadAvatar={{ avatar: botAvatarFor(agent), seed: agent.id }}
+          />
           <QueuedTurnsTray {...queue.tray} />
-          <CrewApprovalsPanel threadId={thread.id} returnFocusId={composerId} />
           <Composer
             ref={composerRef}
             id={composerId}

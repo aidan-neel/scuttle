@@ -287,6 +287,13 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
       case "item/completed":
         if (isObject(params.item)) onItemCompleted(params.item);
         return;
+      case "item/commandExecution/outputDelta": {
+        const itemId = asString(params.itemId);
+        if (itemId && typeof params.delta === "string" && params.delta.length > 0) {
+          input.emit({ kind: "activity.output", key: itemId, text: params.delta, mode: "append" });
+        }
+        return;
+      }
       case "thread/tokenUsage/updated": {
         const usage = parseCodexTokenUsage(params);
         if (usage) {

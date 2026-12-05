@@ -19,6 +19,7 @@ import { AttachmentService } from "./AttachmentService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { makeLiveTracker } from "./live/liveTracker.ts";
 import { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ProviderService from "./ProviderService.ts";
@@ -93,6 +94,7 @@ const make = Effect.gen(function* () {
   const pendingApprovals = new Map<string, PendingApprovalResolver>();
   const deletingThreads = new Set<string>();
   const liveTurnBuffer = new LiveTurnBuffer(db);
+  const liveTracker = makeLiveTracker({ eventBus });
   let disposed = false;
 
   yield* Effect.acquireRelease(Effect.void, () =>
@@ -103,6 +105,7 @@ const make = Effect.gen(function* () {
       pendingApprovals.clear();
       deletingThreads.clear();
       liveTurnBuffer.dispose();
+      liveTracker.dispose();
     }),
   );
 
@@ -140,6 +143,7 @@ const make = Effect.gen(function* () {
     activeRuns,
     pendingApprovals,
     liveTurnBuffer,
+    recordLiveOutput: liveTracker.recordOutput,
     checkpointService,
     attachments,
     projects,
@@ -192,6 +196,7 @@ const make = Effect.gen(function* () {
       });
 
   const list = () => Effect.sync(() => listAllThreads(db));
+  const listLive = () => Effect.sync(liveTracker.snapshot);
 
   const getDetail = Effect.fn("ThreadService.getDetail")(function* (threadId: ThreadId) {
     const thread = yield* requireThread(threadId);
@@ -397,6 +402,7 @@ const make = Effect.gen(function* () {
 
   return ThreadService.of({
     list,
+    listLive,
     getDetail,
     create,
     createIdle,

@@ -23,6 +23,7 @@ import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
 import type { IssueMcpTokenInput, McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
+import type { LiveTracker } from "./live/liveTracker.ts";
 import type { LiveTurnBuffer } from "./liveTurnBuffer.ts";
 import type * as ProjectService from "./ProjectService.ts";
 import type * as ProviderService from "./ProviderService.ts";
@@ -319,6 +320,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly activeRuns: Map<string, ActiveRun>;
   readonly pendingApprovals: Map<string, PendingApprovalResolver>;
   readonly liveTurnBuffer: LiveTurnBuffer;
+  readonly recordLiveOutput: LiveTracker["recordOutput"];
   readonly checkpointService: CheckpointService.CheckpointService["Service"];
   readonly attachments: AttachmentService["Service"];
   readonly projects: ProjectService.ProjectService["Service"];
@@ -375,6 +377,7 @@ export const buildTurnRunnerDeps = (deps: {
     activeRuns: deps.activeRuns,
     pendingApprovals: deps.pendingApprovals,
     liveTurnBuffer: deps.liveTurnBuffer,
+    recordLiveOutput: deps.recordLiveOutput,
     checkpointService: deps.checkpointService,
     ingestImages: (input) =>
       Effect.runPromise(ingestAssistantImages(input, deps.attachments.saveUpload)),

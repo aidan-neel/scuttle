@@ -1,12 +1,9 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import type { CrewApproval, RespondApprovalInput } from "@scuttle/contracts";
-import { useNavigate } from "@tanstack/react-router";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { useWorkspaceActions } from "@/lib/workspace.tsx";
 import { PermissionPrompt } from "./ApprovalCard.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { QuestionWizard } from "./QuestionWizard.tsx";
-import { useCrewApprovals } from "./useCrewApprovals.ts";
 
 type RespondToWorker = (
   childThreadId: string,
@@ -106,30 +103,5 @@ export function CrewApprovalList({
         ))}
       </ul>
     </section>
-  );
-}
-
-export function CrewApprovalsPanel({
-  threadId,
-  returnFocusId,
-}: {
-  readonly threadId: string;
-  readonly returnFocusId: string;
-}) {
-  const navigate = useNavigate();
-  const { respondApproval } = useWorkspaceActions();
-  const { approvals, resolve } = useCrewApprovals(threadId);
-
-  return (
-    <CrewApprovalList
-      approvals={approvals}
-      returnFocusId={returnFocusId}
-      onRespond={(childThreadId, approvalId, input) =>
-        respondApproval(childThreadId, approvalId, input).then(() => resolve(approvalId))
-      }
-      onOpenWorker={(childThreadId) =>
-        void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-      }
-    />
   );
 }

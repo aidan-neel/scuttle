@@ -18,6 +18,7 @@ import {
 } from "react";
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
+import { liveStore } from "./liveStore.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
 import { createThreadActions } from "./threadActions.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
@@ -137,6 +138,7 @@ const createWorkspaceController = (): WorkspaceController => {
         skillSettings: snapshot.skillSettings,
         modelTiers: snapshot.modelTiers,
       });
+      liveStore.seed(snapshot.live ?? []);
       return true;
     } catch (error) {
       if (activeGeneration !== fetchGen) return false;
@@ -389,6 +391,7 @@ const createWorkspaceController = (): WorkspaceController => {
 
     const dispatchEvents = (events: ReadonlyArray<ServerPushEvent>) => {
       store.dispatch({ kind: "pushBatch", events });
+      liveStore.applyEvents(events);
       emitPlatformEvents(events);
       const state = store.getState();
       notifications.handleEvents(events, {

@@ -34,8 +34,8 @@ import {
 } from "@/components/thread/CrewBriefCard.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
-import { CrewApprovalsPanel } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
+import { CrewDock } from "@/components/thread/crew/CrewDock.tsx";
 import { ThreadDelegationsBar } from "@/components/thread/ThreadDelegationsBar.tsx";
 import { ThreadHeaderMenu } from "@/components/thread/ThreadHeaderMenu.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
@@ -45,11 +45,7 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
-import {
-  useWaitingOn,
-  WaitingAnnouncement,
-  WaitingLine,
-} from "@/components/thread/WaitingLine.tsx";
+import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
 import {
   ConversationPageSkeleton,
@@ -277,9 +273,6 @@ function ThreadView({
                 onRewind={isRunning ? undefined : rewind.requestRewind}
                 hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                 agentPromptAuthor={crewParent?.name}
-                endContent={
-                  waiting !== null && <WaitingLine waiting={waiting} onStop={handleStopWorkers} />
-                }
                 returnFocusId={`composer-${thread.id}`}
                 onRespondApproval={respondApproval}
               />
@@ -311,8 +304,13 @@ function ThreadView({
           })}
         />
         <VoiceNoticeStack>
+          <CrewDock
+            threadId={thread.id}
+            returnFocusId={`composer-${thread.id}`}
+            waiting={waiting}
+            onStopWorkers={handleStopWorkers}
+          />
           <QueuedTurnsTray {...queue.tray} />
-          <CrewApprovalsPanel threadId={thread.id} returnFocusId={`composer-${thread.id}`} />
           <Composer
             ref={composerRef}
             id={`composer-${thread.id}`}

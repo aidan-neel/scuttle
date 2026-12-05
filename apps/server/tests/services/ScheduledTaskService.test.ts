@@ -97,6 +97,7 @@ const makeHarness = (initialNow = new Date("2026-06-01T12:00:00.000Z")) => {
   );
   const threadLayer = Layer.succeed(ThreadService.ThreadService, {
     list: () => Effect.succeed([...storedThreads.values()]),
+    listLive: () => Effect.succeed([]),
     getDetail: (threadId) => {
       const thread = storedThreads.get(threadId);
       return thread

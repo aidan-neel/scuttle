@@ -239,7 +239,7 @@ html[data-theme="daylight"] {
   --color-success: #166534;
   --color-warning: #854d0e;
   --color-danger: #b91c1c;
-  --color-input: #2563eb;
+  --color-input: #1d4ed8;
   --color-avatar: #e0e7ff;
   --color-on-avatar: #3730a3;
   --color-dialog: #ffffff;
@@ -274,7 +274,7 @@ html[data-theme="paper"] {
   --color-success: #276749;
   --color-warning: #8a5a14;
   --color-danger: #a82626;
-  --color-input: #b84f2b;
+  --color-input: #a3441f;
   --color-avatar: #efe1d1;
   --color-on-avatar: #7a3e20;
   --color-dialog: #fdfbf7;

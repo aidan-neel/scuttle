@@ -7,6 +7,7 @@ import {
   openThread,
   type Scenario,
   type ScenarioContext,
+  succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
 import {
@@ -63,6 +64,8 @@ const inView = (elementExpr: string) =>
 
 const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
+
+const DOCKED_WAITING_LINE = `[data-crew-dock] ${WAITING_LINE}`;
 
 const crewLine = (seed: CrewSeed) =>
   `document.querySelector(${js(`:is(${CREW_LIST}, ${WAITING_LINE}) a[href="/threads/${seed.childThreadId}"]`)})?.closest(${js(`[role="listitem"], ${WAITING_LINE}`)})`;
@@ -166,20 +169,15 @@ const steerAutoScroll: Scenario = {
     });
     await waitForIdle(h, captain.primaryThreadId);
     await reachesBottom(ctx, "Captain page rests at the bottom of an overflowing turn");
-    const before = await scrollState(ctx);
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
-    await reachesBottom(
-      ctx,
-      `"Waiting on ${seed.key}" auto-scrolls into view`,
-      `${inView(crewLine(seed))} && ${crewLine(seed)}.textContent.includes("Waiting on")`,
+    const docked = await succeeds(
+      page.waitFor(
+        `document.querySelector(${js(DOCKED_WAITING_LINE)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        10_000,
+      ),
     );
-    const running = await scrollState(ctx);
-    check(
-      "The crew line grew the conversation and the view followed it",
-      Number(running.scrollHeight) > Number(before.scrollHeight) &&
-        Number(running.top) > Number(before.top),
-      { before, running },
-    );
+    check(`"Waiting on ${seed.key}" shows on the composer, always in view`, docked);
+    await reachesBottom(ctx, "The view stays at the bottom while the worker runs");
     await ctx.shot("crew-line-running");
     await settleCrew(ctx, seed);
     await Bun.sleep(300);
@@ -229,30 +227,22 @@ const crewLinePlacement: Scenario = {
       "Placement worker",
       "Placement brief [slow:4]",
     );
-    await page.waitFor(`Boolean(${crewLine(seed)})`, 10_000);
+    await page.waitForSelector(DOCKED_WAITING_LINE, 10_000);
     await Bun.sleep(300);
-    const running = await probePlacement(ctx, seed);
+    const minHeight = Number(
+      await page.eval(
+        `parseFloat(document.querySelector('[style*="min-height"]')?.style.minHeight ?? "0")`,
+      ),
+    );
     check(
       "The delegating prompt is anchored with more than 400px reserved",
-      Number(running.minHeight) > MIN_ANCHOR_PX,
-      running,
+      minHeight > MIN_ANCHOR_PX,
+      minHeight,
     );
     check(
-      "The waiting line follows the newest turn instead of sitting inside it",
-      running.insideArticle === false,
-      running,
+      "The waiting line docks on the composer instead of the transcript",
+      !(await page.exists(`article[data-turn-id] ${WAITING_LINE}`)),
     );
-    check(
-      "The crew line is less than 64px below the message",
-      Number(running.gap) >= 0 && Number(running.gap) < MAX_LINE_GAP_PX,
-      running,
-    );
-    check(
-      "Reserved blank space stays below the crew line",
-      Number(running.blankBelow) > 200,
-      running,
-    );
-    check("The crew line is in view", (await page.eval(inView(crewLine(seed)))) === true);
     await ctx.shot("running");
 
     await settleCrew(ctx, seed);

@@ -25,10 +25,10 @@ import {
 import { compareIsoDesc } from "@/lib/collections.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { AgentLiveSubtitle } from "./AgentLiveSubtitle.tsx";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
@@ -47,9 +47,6 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
       ? a.name.localeCompare(b.name)
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
-
-const agentSubtitle = (agent: Agent) =>
-  markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
 
 function AgentRowStatus({
   status,
@@ -245,14 +242,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
                         </span>
                         <span className="flex items-center gap-1.5 text-label">
-                          <span
-                            className={cn(
-                              "min-w-0 flex-1 truncate",
-                              agent.needsAttention ? "text-input" : "text-fg-muted",
-                            )}
-                          >
-                            {agentSubtitle(agent)}
-                          </span>
+                          <AgentLiveSubtitle agent={agent} />
                           {agent.pinned && (
                             <Icon
                               icon={PinIcon}

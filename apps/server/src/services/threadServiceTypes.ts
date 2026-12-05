@@ -12,6 +12,7 @@ import type {
   SendTurnResult,
   Thread,
   ThreadDetail,
+  ThreadLive,
   ThreadTurn,
   ThreadVisualization,
   TurnOrigin,
@@ -58,6 +59,7 @@ export interface AskUserResult {
 
 export interface ThreadServiceShape {
   readonly list: () => Effect.Effect<ReadonlyArray<Thread>>;
+  readonly listLive: () => Effect.Effect<ReadonlyArray<ThreadLive>>;
   readonly getDetail: (threadId: ThreadId) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly create: (input: CreateThreadInput) => Effect.Effect<ThreadDetail, ThreadServiceError>;
   readonly createIdle: (input: {

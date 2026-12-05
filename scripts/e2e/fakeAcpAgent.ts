@@ -66,6 +66,39 @@ const PASTE_DIRECTIVE = /\[paste:([^\]]+)\]/;
 const STREAM_DIRECTIVE = /\[stream:([^\]]+)\]/;
 const STREAM_PAUSE = "⏸";
 
+const SHELL_DIRECTIVE = /\[shell(note)?:(\d+)\]/;
+
+/** A shell call that prints one line every half second, sent as ACP tool content. */
+const runShell = async (
+  sessionId: string,
+  seconds: number,
+  described: boolean,
+  current: ActivePrompt,
+) => {
+  const toolCallId = `shell-${crypto.randomUUID().slice(0, 8)}`;
+  const description = described ? { description: "Check the bench rerun" } : {};
+  update(sessionId, {
+    sessionUpdate: "tool_call",
+    toolCallId,
+    title: "bun test",
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { command: "bun test --filter recoder", ...description },
+  });
+  const lines: Array<string> = [];
+  for (let tick = 1; tick <= seconds * 2 && !current.cancelled; tick += 1) {
+    await Bun.sleep(500);
+    lines.push(`✓ recoder case ${tick} passed  ${(tick * 0.37).toFixed(2)}s`);
+    update(sessionId, {
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: "in_progress",
+      content: [{ type: "content", content: { type: "text", text: lines.join("\n") } }],
+    });
+  }
+  update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+};
+
 const streamFile = async (sessionId: string, path: string, current: ActivePrompt) => {
   for (const character of await Bun.file(path).text()) {
     if (current.cancelled) return;
@@ -152,6 +185,9 @@ const runAgent = () => {
       await Bun.sleep(100);
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
     }
+    const shell = SHELL_DIRECTIVE.exec(text);
+    if (shell?.[2] !== undefined)
+      await runShell(sessionId, Number(shell[2]), shell[1] === "note", current);
     if (text.includes("[links]")) {
       chunk(
         sessionId,
