@@ -1,4 +1,4 @@
-import { createThread, waitForIdle } from "./fixtures.ts";
+import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
 import {
   js,
@@ -14,6 +14,8 @@ import {
 const SEEDED_TURNS = 40;
 const FIRST_MARK = "JUMPMARK68A";
 const SECOND_MARK = "JUMPMARK68B";
+const BOT_MARK = "JUMPMARK68C";
+const BOT_TURNS = 30;
 const FIRST_MARK_TURN = 3;
 const SECOND_MARK_TURN = 20;
 const HOLD_SETTLE_MS = 1_600;
@@ -48,8 +50,9 @@ const placement = async (ctx: ScenarioContext, mark: string) =>
 const searchAndOpen = async (ctx: ScenarioContext, mark: string) => {
   const { page } = ctx;
   await page.press("k", ["Control"]);
-  await page.waitForSelector(SEARCH_INPUT, 5_000);
+  await page.waitFor(`document.activeElement?.matches(${js(SEARCH_INPUT)}) === true`, 5_000);
   await page.type(mark);
+  await page.waitFor(`document.querySelector(${js(SEARCH_INPUT)})?.value === ${js(mark)}`, 5_000);
   await page.waitFor(
     `[...document.querySelectorAll('[role="option"]')].some((row) => row.innerText.includes(${js(mark)}))`,
     10_000,
@@ -79,7 +82,7 @@ const checkJump = async (ctx: ScenarioContext, label: string, mark: string) => {
 
 const searchJump: Scenario = {
   id: 68,
-  name: "A message search hit opens the thread at the matched turn, and again in the open thread",
+  name: "A message search hit opens its thread or bot at the matched turn, and again in the open thread",
   run: async (ctx) => {
     const { h, fx, page } = ctx;
     const other = await createThread(h, fx, "Search jump starting thread");
@@ -106,6 +109,16 @@ const searchJump: Scenario = {
     await searchAndOpen(ctx, SECOND_MARK);
     await checkJump(ctx, "In the open thread", SECOND_MARK);
     await ctx.shot("search-jump-second");
+
+    const bot = await createAgent(h, fx, "Jumpbot", { runtime: "local" });
+    for (let index = 0; index < BOT_TURNS; index += 1) {
+      const text = index === 2 ? `Bot note ${BOT_MARK} about deploys` : `Bot filler ${index}`;
+      await h.apiOk("POST", `/api/agents/${bot.agentId}/turns`, { prompt: text });
+      await waitForIdle(h, bot.primaryThreadId);
+    }
+    await searchAndOpen(ctx, BOT_MARK);
+    await page.waitFor(`location.pathname === ${js(`/bots/${bot.agentId}`)}`, 10_000);
+    await checkJump(ctx, "On a bot's page", BOT_MARK);
   },
 };
 
