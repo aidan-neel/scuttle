@@ -109,6 +109,28 @@ export type GitActionResult = typeof GitActionResult.Type;
 
 const PullRequestState = Schema.Literals(["open", "closed", "merged"]);
 
+export const PullRequestReview = Schema.Literals([
+  "approved",
+  "changes-requested",
+  "review-required",
+  "none",
+]);
+export type PullRequestReview = typeof PullRequestReview.Type;
+
+export const PullRequestStatus = Schema.Union([
+  Schema.Struct({ kind: Schema.Literals(["unknown"]) }),
+  Schema.Struct({
+    kind: Schema.Literals(["known"]),
+    checks: Schema.Struct({ passed: Schema.Number, failed: Schema.Number, pending: Schema.Number }),
+    mergeable: Schema.Literals(["mergeable", "conflicting", "unknown"]),
+    review: PullRequestReview,
+    additions: Schema.Number,
+    deletions: Schema.Number,
+    changedFiles: Schema.Number,
+  }),
+]);
+export type PullRequestStatus = typeof PullRequestStatus.Type;
+
 export const PullRequest = Schema.Struct({
   number: Schema.Number,
   title: Schema.String,
@@ -119,12 +141,14 @@ export const PullRequest = Schema.Struct({
   headBranch: Schema.String,
   baseBranch: Schema.String,
   updatedAt: Schema.String,
+  status: PullRequestStatus,
 });
 export type PullRequest = typeof PullRequest.Type;
 
 export const PullRequestList = Schema.Struct({
   forge: ForgeKind,
   authSource: ForgeAuthSource,
+  repo: Schema.String,
   items: Schema.Array(PullRequest),
 });
 export type PullRequestList = typeof PullRequestList.Type;

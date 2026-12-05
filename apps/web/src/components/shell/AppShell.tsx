@@ -95,7 +95,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     tabBarVisible ||
     location.pathname.startsWith("/threads/") ||
     location.pathname.startsWith("/bots/") ||
-    location.pathname === "/issues";
+    location.pathname === "/issues" ||
+    location.pathname === "/pulls";
   const settingsPathSegment = location.pathname.startsWith("/settings/")
     ? location.pathname.slice("/settings/".length).split("/")[0]
     : undefined;

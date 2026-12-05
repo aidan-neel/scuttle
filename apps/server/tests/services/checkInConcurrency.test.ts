@@ -72,7 +72,12 @@ describe("check-in concurrency, profile preservation, and scheduler resilience",
             }),
           );
           const forgeSpy = spyOn(gitForge, "listPullRequests").mockImplementation(() =>
-            Effect.succeed({ forge: "github", authSource: "none", items: [] }),
+            Effect.succeed({
+              forge: "github",
+              authSource: "none",
+              repo: "acme/widgets",
+              items: [],
+            }),
           );
 
           return { unsub, agent, gitSpy, forgeSpy };

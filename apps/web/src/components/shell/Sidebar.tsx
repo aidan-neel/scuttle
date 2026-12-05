@@ -2,6 +2,7 @@ import {
   ArrowLeft as ArrowLeftIcon,
   ListCheck as ListCheckIcon,
   EditOne as EditOneIcon,
+  GitPullRequest as GitPullRequestIcon,
   Search as SearchIcon,
   Cog as CogIcon,
   PanelLeftSolid as PanelLeftSolidIcon,
@@ -69,6 +70,7 @@ export function Sidebar({
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
+  const isPulls = pathname === "/pulls";
   const { settleThread } = useWorkspaceActions();
   const leaveSettings = useLeaveSettings();
   const [projectFilter, setProjectFilter] = useState<ProjectId | null>(null);
@@ -234,6 +236,15 @@ export function Sidebar({
                   {needsYouCount > 9 ? "9+" : needsYouCount}
                 </span>
               )}
+            </Link>
+          </Tooltip>
+          <Tooltip content="Pull requests">
+            <Link
+              to="/pulls"
+              aria-label="Pull requests"
+              className={buttonClass("ghost", "icon", isPulls ? "bg-fg/7 text-fg" : undefined)}
+            >
+              <Icon icon={GitPullRequestIcon} />
             </Link>
           </Tooltip>
           {isSettings ? (
