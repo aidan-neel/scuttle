@@ -1,4 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { RewindPreflight, ThreadDetail, WorkingTreeDiff } from "@scuttle/contracts";
@@ -46,23 +48,18 @@ function ChangesSince({ diff }: { readonly diff: WorkingTreeDiff | null }) {
 function RewindChoice({
   choice,
   checked,
-  disabled,
   blockedBy,
-  onSelect,
 }: {
   readonly choice: (typeof CHOICES)[number];
   readonly checked: boolean;
-  readonly disabled: boolean;
   readonly blockedBy: CheckoutPeer;
-  readonly onSelect: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      disabled={disabled || blockedBy !== null}
-      onClick={onSelect}
+    <Radio.Root
+      value={choice.restoreFiles}
+      disabled={blockedBy !== null}
+      nativeButton
+      render={<button type="button" />}
       className={cn(
         "flex cursor-pointer items-start gap-2.5 rounded-card px-3 py-2.5 text-left outline-none transition-[background-color,box-shadow] duration-(--dur-hover) focus-visible:shadow-focus disabled:cursor-not-allowed",
         checked ? "bg-primary/8 ring-1 ring-primary/35" : "ring-1 ring-line enabled:hover:bg-fg/4",
@@ -93,7 +90,7 @@ function RewindChoice({
           </span>
         )}
       </span>
-    </button>
+    </Radio.Root>
   );
 }
 
@@ -151,9 +148,11 @@ function RewindBody({
           <ChangesSince diff={workingTreeDiff} />
         </p>
       </div>
-      <div
-        role="radiogroup"
+      <RadioGroup
         aria-label="What to rewind"
+        value={restoreFiles}
+        onValueChange={setRestoreFiles}
+        disabled={pending}
         className="flex flex-col gap-1.5 px-5 pt-3"
       >
         {CHOICES.map((choice) => (
@@ -161,12 +160,10 @@ function RewindBody({
             key={choice.title}
             choice={choice}
             checked={choice.restoreFiles === restoreFiles}
-            disabled={pending}
             blockedBy={choice.restoreFiles ? checkoutSharedWith : null}
-            onSelect={() => setRestoreFiles(choice.restoreFiles)}
           />
         ))}
-      </div>
+      </RadioGroup>
       {restoreFiles && discardsEdits && (
         <p className="mx-5 mt-2.5 flex items-start gap-1.5 text-meta text-warning">
           <Icon icon={DangerTriangleIcon} className="mt-px size-[0.9375rem] shrink-0" />

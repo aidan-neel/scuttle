@@ -264,6 +264,19 @@ const rewindImages: Scenario = {
     await Bun.sleep(200);
     await page.click(rewindButton);
     await page.waitForSelector('[aria-label="What to rewind"]', 10_000);
+    const focusOnChecked = `document.activeElement === document.querySelector("[role=radio][aria-checked=true]")`;
+    await page.waitFor(focusOnChecked, 5_000);
+    const checkedBefore = await page.text("[role=radio][aria-checked=true]");
+    await page.press("ArrowDown");
+    await page.waitFor(
+      `${focusOnChecked} && document.activeElement.textContent !== ${js(checkedBefore)}`,
+      5_000,
+    );
+    await page.press("ArrowUp");
+    await page.waitFor(
+      `${focusOnChecked} && document.activeElement.textContent === ${js(checkedBefore)}`,
+      5_000,
+    );
     const choose = (label: string, exact: boolean) =>
       page.eval(
         `[...document.querySelectorAll("[role=dialog] button")].find((b) => ${
