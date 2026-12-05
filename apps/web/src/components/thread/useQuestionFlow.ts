@@ -123,6 +123,12 @@ export function useQuestionFlow({ approval, returnFocusId, scoped, onRespond }: 
 
   const moveTo = (index: number) => {
     cancelAdvance();
+    const active = document.activeElement;
+    const leavingField = active instanceof HTMLInputElement && rootRef.current?.contains(active);
+    const pickable =
+      (questions[index]?.options.length ?? 0) > 0 &&
+      draftAt(flow, index).customText.trim().length === 0;
+    if (leavingField && pickable) rootRef.current?.focus({ preventScroll: true });
     setFlow((prev) => goToStep(prev, index));
   };
 
