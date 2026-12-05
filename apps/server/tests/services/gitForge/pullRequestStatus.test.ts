@@ -15,8 +15,10 @@ const node = (number: number, contexts: ReadonlyArray<Record<string, string | nu
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: contexts } } } }] },
 });
 
-const payload = (nodes: ReadonlyArray<unknown>) => ({
-  data: { repository: { pullRequests: { nodes } } },
+const payload = (nodes: ReadonlyArray<{ readonly number: number } | null>) => ({
+  data: {
+    repository: Object.fromEntries(nodes.map((entry, index) => [`pr${index}`, entry])),
+  },
 });
 
 describe("parsePullRequestStatuses", () => {
@@ -61,6 +63,12 @@ describe("parsePullRequestStatuses", () => {
     });
   });
 
+  it("skips aliases GitHub resolved to null", () => {
+    const statuses = parsePullRequestStatuses(payload([node(175, []), null]));
+
+    expect([...(statuses?.keys() ?? [])]).toEqual([175]);
+  });
+
   it("returns null when the repository is missing or the response has another shape", () => {
     expect(parsePullRequestStatuses({ data: { repository: null } })).toBeNull();
     expect(parsePullRequestStatuses({ errors: [{ message: "Bad credentials" }] })).toBeNull();
@@ -85,6 +93,7 @@ describe("fetchPullRequestStatuses", () => {
         },
         "group",
         "project",
+        [1],
       ),
     );
 
@@ -105,13 +114,14 @@ describe("fetchPullRequestStatuses", () => {
         },
         "acme",
         "scuttle",
+        [175, 176],
       ),
     );
 
     expect(statuses.size).toBe(0);
   });
 
-  it("posts one GraphQL query for the repository", async () => {
+  it("posts one GraphQL query that asks for each listed pull request by number", async () => {
     const sent: Array<{ url: string; body: string }> = [];
     const statuses = await Effect.runPromise(
       fetchPullRequestStatuses(
@@ -128,12 +138,40 @@ describe("fetchPullRequestStatuses", () => {
         },
         "acme",
         "scuttle",
+        [175, 176],
       ),
     );
 
     expect(sent).toHaveLength(1);
     expect(sent[0]?.url).toBe("https://api.github.com/graphql");
     expect(sent[0]?.body).toContain('repository(owner: \\"acme\\", name: \\"scuttle\\")');
+    expect(sent[0]?.body).toContain("pr175: pullRequest(number: 175)");
+    expect(sent[0]?.body).toContain("pr176: pullRequest(number: 176)");
     expect(statuses.has(175)).toBe(true);
+  });
+
+  it("skips the forge call when there are no pull requests to look up", async () => {
+    const calls: Array<string> = [];
+    const statuses = await Effect.runPromise(
+      fetchPullRequestStatuses(
+        {
+          kind: "http",
+          forge: "github",
+          host: "github.com",
+          token: "ghp_test",
+          authSource: "token",
+          fetch: async (url) => {
+            calls.push(url);
+            return Response.json({});
+          },
+        },
+        "acme",
+        "scuttle",
+        [],
+      ),
+    );
+
+    expect(statuses.size).toBe(0);
+    expect(calls).toEqual([]);
   });
 });
