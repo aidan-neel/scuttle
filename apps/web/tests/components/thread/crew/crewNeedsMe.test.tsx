@@ -75,7 +75,8 @@ describe("Activity Needs me", () => {
 
   test.each([
     ["approved and back to work", [push(ask("p1")), push(tool)]],
-    ["stopped", [push(ask("p1")), push(tool), push(stopped)]],
+    ["stopped mid-ask", [push(ask("p1")), push(stopped)]],
+    ["stopped after it", [push(ask("p1")), push(tool), push(stopped)]],
     ["deleted", [push(ask("p1")), { kind: "thread.deleted", threadId: WORKER }]],
   ] as const)("drops an ask once its worker is %s and mutes it in All", (_, events) => {
     const state = storeWith(...events);
