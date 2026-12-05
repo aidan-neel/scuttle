@@ -3,6 +3,7 @@ import {
   type LiveOutput,
   type ServerPushEvent,
   type ThreadLive,
+  type ThreadTurn,
 } from "@scuttle/contracts";
 import { cleanOutputLine } from "@scuttle/shared/livePhrase";
 import { liveThreadIdOf, nextLive } from "./liveReducer.ts";
@@ -111,29 +112,30 @@ export const makeLiveTracker = (input: {
     clearPending(threadId);
   };
 
-  /** A bot answering its worker is not news for the user: put back what showed before it. */
-  const hide = (threadId: string, turnId: string) => {
-    hiddenTurn.set(threadId, turnId);
-    const before = beforeTurn.get(threadId);
+  /** A bot answering its worker is not news for the user, so its turn never shows as live. */
+  const hide = (threadId: string, turn: ThreadTurn) => {
+    hiddenTurn.set(threadId, turn.id);
     const current = states.get(threadId);
+    if (current?.turnStartedAt !== turn.startedAt) return;
+    const before = beforeTurn.get(threadId);
     outputs.delete(threadId);
     clearPending(threadId);
-    if (current === undefined || current === before) return;
-    const restored = before ?? {
-      ...current,
-      activity: { kind: "settled", since: current.turnStartedAt, outcome: "done", workedMs: 0 },
-    };
-    states.set(threadId, restored);
-    publish(restored);
+    if (before === undefined) return;
+    states.set(threadId, before);
+    publish(before);
   };
 
   const skipsHidden = (threadId: string, event: ServerPushEvent): boolean => {
     const turnId = hiddenTurn.get(threadId);
     if (turnId === undefined || event.kind === "thread.deleted") return false;
-    if (event.kind === "turn.upserted" && event.turn.id === turnId) {
+    if (event.kind !== "turn.upserted") return true;
+    if (event.turn.id === turnId) {
       if (event.turn.status !== "running") hiddenTurn.delete(threadId);
+      return true;
     }
-    return true;
+    if (event.turn.status !== "running") return true;
+    hiddenTurn.delete(threadId);
+    return false;
   };
 
   const onEvent = (event: ServerPushEvent) => {
@@ -145,7 +147,7 @@ export const makeLiveTracker = (input: {
       event.turn.origin === "bounce" &&
       event.turn.status === "running"
     ) {
-      hide(threadId, event.turn.id);
+      hide(threadId, event.turn);
       return;
     }
     const prev = states.get(threadId);

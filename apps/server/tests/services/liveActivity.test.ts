@@ -80,6 +80,13 @@ const turn = (status: ThreadTurn["status"]): ThreadTurn => ({
   approvals: [],
 });
 
+const startLiveAt = (startedAt: string): ThreadLive => ({
+  threadId: THREAD,
+  turnStartedAt: startedAt,
+  roundStartedAt: startedAt,
+  activity: { kind: "thinking", since: startedAt },
+});
+
 const reduce = (events: ReadonlyArray<ServerPushEvent>, start?: ThreadLive) =>
   events.reduce<ThreadLive | undefined>((live, event) => nextLive(live, event, NOW), start);
 
@@ -174,6 +181,47 @@ describe("nextLive", () => {
     });
   });
 
+  test("a wake-up turn keeps the user's round, so the round's work time is reported", () => {
+    const wakeStart = "2026-12-04T10:10:00.000Z";
+    const wake: ThreadTurn = {
+      ...turn("running"),
+      id: TurnId.make("turn-wake"),
+      origin: "system",
+      startedAt: wakeStart,
+    };
+    const live = reduce([
+      { kind: "turn.upserted", turn: turn("running") },
+      { kind: "turn.upserted", turn: turn("completed") },
+      { kind: "turn.upserted", turn: wake },
+      {
+        kind: "turn.upserted",
+        turn: {
+          ...wake,
+          status: "completed",
+          completedAt: "2026-12-04T10:10:20.000Z",
+          durationMs: 20_000,
+        },
+      },
+    ]);
+    expect(live).toMatchObject({
+      turnStartedAt: wakeStart,
+      roundStartedAt: STARTED,
+      activity: { kind: "settled", outcome: "done", workedMs: 620_000 },
+    });
+  });
+
+  test("a new user turn starts a new round", () => {
+    const later = "2026-12-04T11:00:00.000Z";
+    const live = reduce(
+      [
+        { kind: "turn.upserted", turn: turn("completed") },
+        { kind: "turn.upserted", turn: { ...turn("running"), startedAt: later } },
+      ],
+      startLiveAt(STARTED),
+    );
+    expect(live).toMatchObject({ turnStartedAt: later, roundStartedAt: later });
+  });
+
   test("an idle thread settles as done when no turn event arrived", () => {
     const live = reduce([
       { kind: "thread.upserted", thread: running },
@@ -245,13 +293,14 @@ describe("makeLiveTracker", () => {
     tracker.dispose();
   });
 
-  test("a hidden turn answering a worker leaves the settled state in place until it ends", () => {
+  test("a hidden turn answering a worker never shows as live", () => {
     const bus = makeBus();
     const tracker = makeLiveTracker({ eventBus: bus, now: () => Date.parse(NOW) });
     bus.publishSync({ kind: "thread.upserted", thread: running });
     bus.publishSync({ kind: "turn.upserted", turn: turn("completed") });
     const [settled] = tracker.snapshot();
     if (settled === undefined) throw new Error("The finished turn left no live state");
+    const pushesBefore = livePushes(bus.published).length;
     const bounceStart = "2026-12-04T10:07:00.000Z";
     const bounce: ThreadTurn = {
       ...turn("running"),
@@ -265,13 +314,28 @@ describe("makeLiveTracker", () => {
     });
     bus.publishSync({ kind: "turn.upserted", turn: bounce });
     bus.publishSync({ kind: "turn.activity", activity: activity({ turnId: bounce.id }) });
-    expect(tracker.snapshot()).toEqual([settled]);
-    expect(livePushes(bus.published).at(-1)).toEqual(settled);
-
     bus.publishSync({ kind: "turn.upserted", turn: { ...bounce, status: "completed" } });
     bus.publishSync({ kind: "thread.upserted", thread: thread({ kind: "idle" }) });
-    bus.publishSync({ kind: "thread.upserted", thread: running });
-    expect(tracker.snapshot()[0]?.activity.kind).toBe("thinking");
+    expect(livePushes(bus.published)).toHaveLength(pushesBefore);
+    expect(tracker.snapshot()).toEqual([settled]);
+    tracker.dispose();
+  });
+
+  test("a turn after a hidden one shows again, even if the hidden one never reported its end", () => {
+    const bus = makeBus();
+    const tracker = makeLiveTracker({ eventBus: bus, now: () => Date.parse(NOW) });
+    const bounce: ThreadTurn = {
+      ...turn("running"),
+      id: TurnId.make("turn-bounce"),
+      origin: "bounce",
+    };
+    bus.publishSync({ kind: "turn.upserted", turn: bounce });
+    const nextStart = "2026-12-04T10:09:00.000Z";
+    bus.publishSync({ kind: "turn.upserted", turn: { ...turn("running"), startedAt: nextStart } });
+    expect(tracker.snapshot()[0]).toMatchObject({
+      turnStartedAt: nextStart,
+      activity: { kind: "thinking" },
+    });
     tracker.dispose();
   });
 

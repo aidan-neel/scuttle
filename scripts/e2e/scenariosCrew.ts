@@ -349,6 +349,17 @@ const lifecycleAndBriefCard: Scenario = {
     check("No lifecycle line repeats a running worker", !(await page.exists(CREW_LIST)));
     await ctx.shot("waiting");
     await settleCrew(ctx, seed);
+    const roundDone = await succeeds(
+      page.waitFor(
+        `document.querySelector("[data-crew-dock]")?.innerText.includes("Done · 1 worker finished")`,
+        5_000,
+      ),
+    );
+    check(
+      "After the wake-up reply the dock briefly says the round is done and counts the worker",
+      roundDone,
+      await page.text("[data-crew-dock]"),
+    );
     const finished = await succeeds(
       page.waitFor(
         `document.querySelector(${js(`${CREW_LIST} [role="listitem"]`)})?.textContent.includes("finished")`,

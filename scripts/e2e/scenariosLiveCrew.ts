@@ -1,6 +1,6 @@
 import { createAgent, waitForRunning } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
-import { js, type Scenario, type ScenarioContext, succeeds } from "./scenarioKit.ts";
+import { js, type Scenario, type ScenarioContext, succeeds, TAB } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -113,6 +113,19 @@ const liveCrewDock: Scenario = {
     check("The rail is off until someone opens it", !(await page.exists(RAIL)));
     await Bun.sleep(1_200);
     await ctx.shot("obsidian-dock");
+
+    await page.goto(ctx.url(`/threads/${shell.childThreadId}`));
+    const leadTab = `[...document.querySelectorAll(${js(TAB)})].find((tab) => tab.textContent.includes("Scuttle Lead"))`;
+    const tabTimer = await succeeds(
+      page.waitFor(`/\\d+s$/.test((${leadTab})?.textContent.trim() ?? "")`, 10_000),
+    );
+    check(
+      "A background tab with a running turn shows its turn time",
+      tabTimer,
+      await page.eval(`(${leadTab})?.textContent ?? null`),
+    );
+    await page.goto(ctx.url(`/bots/${lead.agentId}`));
+    await page.waitForSelector(WORKER_ROWS, 20_000);
 
     await page.click(SHOW_RAIL);
     const railOpen = await succeeds(page.waitForSelector(RAIL, 5_000));

@@ -58,6 +58,7 @@ export type LiveActivity = typeof LiveActivity.Type;
 export const ThreadLive = Schema.Struct({
   threadId: ThreadId,
   turnStartedAt: Schema.String,
+  roundStartedAt: Schema.String,
   activity: LiveActivity,
 });
 export type ThreadLive = typeof ThreadLive.Type;

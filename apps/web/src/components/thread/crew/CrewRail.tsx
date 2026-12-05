@@ -171,7 +171,7 @@ export function CrewRail({
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
   );
   const live = useThreadLive(thread.id);
-  const crew = useCrew(thread.id, live?.turnStartedAt);
+  const crew = useCrew(thread.id, live?.roundStartedAt);
   const { tape } = useLiveState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const leadName = lead?.name ?? "Lead";

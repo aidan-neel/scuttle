@@ -115,7 +115,7 @@ export function CrewDock({
 }: CrewDockProps) {
   const navigate = useNavigate();
   const live = useThreadLive(threadId);
-  const crew = useCrew(threadId, live?.turnStartedAt);
+  const crew = useCrew(threadId, live?.roundStartedAt);
   const [expanded, setExpanded] = useState(true);
   const still = useReducedMotion() === true || isSoftwareRenderer();
   const presence = resolveLeadPresence(live, crew.members);

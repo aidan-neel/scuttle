@@ -18,6 +18,7 @@ const STARTED = "2026-12-04T10:00:00.000Z";
 const live = (activity: LiveActivity): ThreadLive => ({
   threadId: ThreadId.make("lead"),
   turnStartedAt: STARTED,
+  roundStartedAt: STARTED,
   activity,
 });
 

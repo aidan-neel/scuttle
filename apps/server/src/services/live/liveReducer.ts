@@ -14,9 +14,14 @@ const withActivity = (live: ThreadLive, activity: LiveActivity): ThreadLive => (
   activity,
 });
 
-const startLive = (threadId: Thread["id"], startedAt: string): ThreadLive => ({
+const startLive = (
+  threadId: Thread["id"],
+  startedAt: string,
+  roundStartedAt = startedAt,
+): ThreadLive => ({
   threadId,
   turnStartedAt: startedAt,
+  roundStartedAt,
   activity: { kind: "thinking", since: startedAt },
 });
 
@@ -28,20 +33,21 @@ const settle = (
   outcome: "done" | "failed" | "stopped",
   since: string,
   workedMs?: number,
-): ThreadLive =>
-  withActivity(live, {
+): ThreadLive => {
+  const wakeUp = live.roundStartedAt !== live.turnStartedAt;
+  const fromStart = Math.max(0, Date.parse(since) - Date.parse(live.roundStartedAt));
+  return withActivity(live, {
     kind: "settled",
     since,
     outcome,
-    workedMs: workedMs ?? Math.max(0, Date.parse(since) - Date.parse(live.turnStartedAt)),
+    workedMs: wakeUp ? fromStart : (workedMs ?? fromStart),
   });
+};
 
 const onThread = (prev: ThreadLive | undefined, thread: Thread, now: string) => {
   const status = thread.status;
   if (status.kind === "running") {
-    const fresh = prev === undefined || prev.turnStartedAt !== status.startedAt;
-    if (fresh) return startLive(thread.id, status.startedAt);
-    return prev.activity.kind === "settled" ? startLive(thread.id, status.startedAt) : prev;
+    return prev === undefined ? startLive(thread.id, status.startedAt) : prev;
   }
   if (status.kind === "needs-input" || prev === undefined || prev.activity.kind === "settled") {
     return prev;
@@ -55,8 +61,17 @@ const TURN_OUTCOME = {
   interrupted: "stopped",
 } as const;
 
+/** A wake-up turn about finished workers continues the round the user's turn began. */
+const startTurn = (prev: ThreadLive | undefined, turn: ThreadTurn) => {
+  const current = prev?.turnStartedAt === turn.startedAt && prev.activity.kind !== "settled";
+  if (current) return prev;
+  const round = turn.origin === "system" ? prev?.roundStartedAt : undefined;
+  return startLive(turn.threadId, turn.startedAt, round);
+};
+
 const onTurn = (prev: ThreadLive | undefined, turn: ThreadTurn, now: string) => {
-  if (turn.status === "running" || prev === undefined) return prev;
+  if (turn.status === "running") return startTurn(prev, turn);
+  if (prev === undefined) return prev;
   if (prev.turnStartedAt !== turn.startedAt) return prev;
   const since = turn.completedAt ?? now;
   const outcome = TURN_OUTCOME[turn.status];

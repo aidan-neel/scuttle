@@ -9,6 +9,7 @@ const LEAD = ThreadId.make("lead");
 const live = (activity: LiveActivity, threadId = LEAD): ThreadLive => ({
   threadId,
   turnStartedAt: "2026-12-04T10:00:00.000Z",
+  roundStartedAt: "2026-12-04T10:00:00.000Z",
   activity,
 });
 
