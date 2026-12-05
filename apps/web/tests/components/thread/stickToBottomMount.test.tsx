@@ -36,6 +36,7 @@ const TURNS = [turn("turn-1"), turn("turn-2"), turn("turn-3")];
 /** A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late. */
 class FakeScrollBox {
   contentHeight: number;
+  viewport = VIEWPORT_PX;
   scrollPending = false;
   el: HTMLDivElement | null = null;
   #top = 0;
@@ -49,16 +50,16 @@ class FakeScrollBox {
   }
 
   get gap() {
-    return Math.max(VIEWPORT_PX, this.contentHeight) - VIEWPORT_PX - this.#top;
+    return Math.max(this.viewport, this.contentHeight) - this.viewport - this.#top;
   }
 
   attach(el: HTMLDivElement) {
     this.el = el;
     Object.defineProperties(el, {
-      clientHeight: { configurable: true, get: () => VIEWPORT_PX },
+      clientHeight: { configurable: true, get: () => this.viewport },
       scrollHeight: {
         configurable: true,
-        get: () => Math.max(VIEWPORT_PX, this.contentHeight),
+        get: () => Math.max(this.viewport, this.contentHeight),
       },
       scrollTop: {
         configurable: true,
@@ -68,8 +69,13 @@ class FakeScrollBox {
     });
   }
 
+  /** Clamps the offset the way layout does after the content or the viewport shrinks. */
+  layout() {
+    this.scrollTo(this.#top);
+  }
+
   scrollTo(value: number) {
-    const max = Math.max(0, this.contentHeight - VIEWPORT_PX);
+    const max = Math.max(0, this.contentHeight - this.viewport);
     const next = Math.max(0, Math.min(value, max));
     if (next === this.#top) return;
     this.#top = next;
@@ -278,5 +284,87 @@ describe("useStickToBottom after a conversation opens", () => {
 
     expect(view.box.scrollTop).toBe(readingTop);
     expect(view.showsAtBottom()).toBe(false);
+  });
+});
+
+describe("useStickToBottom when the view itself resizes", () => {
+  test("stays pinned and snaps to the new bottom when the dock grows under a pinned reader", async () => {
+    const view = await openConversation(2_000);
+
+    view.box.viewport -= 180;
+    view.box.layout();
+    await view.resize();
+    await view.frame();
+    await view.frame();
+
+    expect(view.box.gap).toBe(0);
+    expect(view.showsAtBottom()).toBe(true);
+
+    view.box.contentHeight += 300;
+    await view.resize();
+    await view.frame();
+
+    expect(view.box.gap).toBe(0);
+    expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("follows again when the dock grows under a reader that collapsing content left at the end", async () => {
+    const view = await openConversation(2_000);
+    view.box.scrollTo(view.box.scrollTop - 100);
+    await view.frame();
+    view.box.contentHeight -= 100;
+    view.box.layout();
+    await view.frame();
+    await view.resize();
+    expect(view.box.gap).toBe(0);
+
+    view.box.viewport -= 180;
+    view.box.layout();
+    await view.resize();
+    await view.frame();
+    view.box.contentHeight += 300;
+    await view.resize();
+    await view.frame();
+
+    expect(view.box.gap).toBe(0);
+    expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("keeps a reader who scrolled up in place when the dock grows", async () => {
+    const view = await openConversation(2_000);
+    const readingTop = view.box.scrollTop - 400;
+    view.box.scrollTo(readingTop);
+    await view.frame();
+
+    view.box.viewport -= 180;
+    view.box.layout();
+    await view.resize();
+    await view.frame();
+    view.box.contentHeight += 300;
+    await view.resize();
+    await view.frame();
+
+    expect(view.box.scrollTop).toBe(readingTop);
+    expect(view.showsAtBottom()).toBe(false);
+  });
+
+  test("clears the scroll-to-end state when the content shrinks to fit the view", async () => {
+    const view = await openConversation(2_000);
+    view.box.scrollTo(0);
+    await view.frame();
+    expect(view.showsAtBottom()).toBe(false);
+
+    view.box.contentHeight = 400;
+    view.box.layout();
+    await view.resize();
+    await view.frame();
+
+    expect(view.showsAtBottom()).toBe(true);
+
+    view.box.contentHeight = 1_400;
+    await view.resize();
+    await view.frame();
+
+    expect(view.box.gap).toBe(0);
   });
 });
