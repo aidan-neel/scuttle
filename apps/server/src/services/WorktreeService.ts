@@ -42,6 +42,7 @@ import {
   readWorktreeSettings,
   readCreatedBranch,
   recordOwnedWorktree,
+  removeEmptyWorktreeFolder,
   threadsUsingWorktree,
   validateWorktreeSettingsInput,
   writeWorktreeSettings,
@@ -164,6 +165,12 @@ const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
 
   const getSettings = () => Effect.sync(() => readWorktreeSettings(db, config.worktreeRoot));
+
+  const removeEmptyFolder = (worktreePath: string) =>
+    removeEmptyWorktreeFolder(
+      worktreePath,
+      readWorktreeSettings(db, config.worktreeRoot).worktreeRoot,
+    );
 
   const updateSettings = Effect.fn("WorktreeService.updateSettings")(function* (
     input: UpdateWorktreeSettingsInput,
@@ -319,9 +326,11 @@ const make = Effect.gen(function* () {
         `Worktree ${match.path} has uncommitted changes. Commit them or pass force: true to discard.`,
       );
     }
+    const owned = isOwnedWorktree(db, match.path);
     yield* removeWorktree(root, match.path, input.force === true).pipe(Effect.mapError(invalid));
     forgetOwnedWorktree(db, match.path);
     setupResults.delete(canonicalPath(match.path));
+    if (owned) yield* removeEmptyFolder(match.path);
   });
 
   const ownedByThread = (worktreePath: string, threadId: string) =>
@@ -348,6 +357,7 @@ const make = Effect.gen(function* () {
     yield* removeWorktree(projectPath, worktreePath, true).pipe(Effect.ignore);
     forgetOwnedWorktree(db, worktreePath);
     setupResults.delete(canonicalPath(worktreePath));
+    yield* removeEmptyFolder(worktreePath);
     if (created !== null) {
       yield* dropUntouchedBranch(projectPath, created).pipe(Effect.ignore);
     }
