@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import type { Agent, AgentDelegation } from "@scuttle/contracts";
-import { ThreadId } from "@scuttle/shared/ids";
+import type { Agent, AgentDelegation, Thread } from "@scuttle/contracts";
+import { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -89,12 +89,16 @@ afterAll(async () => {
 const renderList = async (
   agents: ReadonlyArray<Agent>,
   delegations: ReadonlyArray<AgentDelegation>,
+  threads: ReadonlyArray<Thread> = [
+    makeThread("worker-1", { costUsd: 2.5 }),
+    makeThread("worker-2"),
+  ],
 ) => {
   state = {
     ...createInitialWorkspaceState(),
     loading: false,
     agents,
-    threads: [makeThread("worker-1", { costUsd: 2.5 }), makeThread("worker-2")],
+    threads,
     delegationLinks: delegations.map((d) => linkOf(d)),
   };
   const container = document.createElement("div");
@@ -185,5 +189,48 @@ describe("AgentList workers", () => {
       params: { threadId: "worker-1" },
     });
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+const WAITING: Thread["status"] = { kind: "needs-input", approvalId: ApprovalId.make("ap-1") };
+const RUNNING: Thread["status"] = {
+  kind: "running",
+  startedAt: "2026-12-04T10:00:00.000Z",
+  phase: "working",
+};
+const BUSY_SIVI = { ...SIVI, activeDelegationCount: 2 };
+
+const renderCrew = (first: Thread["status"], second: Thread["status"]) =>
+  renderList(
+    [BUSY_SIVI],
+    [delegation(1, "running"), delegation(2, "running")],
+    [makeThread("worker-1", { status: first }), makeThread("worker-2", { status: second })],
+  );
+
+const rowText = (container: HTMLElement) => botRow(container, "Sivi").textContent ?? "";
+
+const attentionText = (container: HTMLElement) =>
+  [...botRow(container, "Sivi").querySelectorAll(".text-input")].map((el) => el.textContent);
+
+describe("AgentList needs-you status", () => {
+  test("says the bot needs you when one worker waits on an approval", async () => {
+    const container = await renderCrew(WAITING, RUNNING);
+    expect(rowText(container)).not.toContain("Working");
+    expect(attentionText(container)).toContain("Needs you");
+    expect(attentionText(container)).toContain("Task 1 needs your OK");
+  });
+
+  test("counts every worker that waits on an approval", async () => {
+    const container = await renderCrew(WAITING, WAITING);
+    expect(rowText(container)).not.toContain("Working");
+    expect(attentionText(container)).toContain("Needs you · 2");
+    expect(attentionText(container)).toContain("Task 1 & Task 2 need your OK");
+  });
+
+  test("goes back to working once the workers are approved", async () => {
+    const container = await renderCrew(RUNNING, RUNNING);
+    expect(rowText(container)).toContain("Working · 2");
+    expect(rowText(container)).not.toContain("Needs you");
+    expect(rowText(container)).not.toContain("your OK");
   });
 });

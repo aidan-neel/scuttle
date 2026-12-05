@@ -1,18 +1,31 @@
 import { type Agent, isLiveActive } from "@scuttle/contracts";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
-import { activityPresence } from "@/lib/livePresence.ts";
+import { activityPresence, workersNeedYouPhrase } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 
 export const agentSubtitle = (agent: Agent) =>
   markdownToPlainText(agent.lastSummary ?? "") || agent.purpose.trim() || agent.projectName;
 
-export function AgentLiveSubtitle({ agent }: { readonly agent: Agent }) {
-  const live = useThreadLive(agent.primaryThreadId);
+interface AgentLiveSubtitleProps {
+  readonly agent: Agent;
+  readonly workersNeedingYou: ReadonlyArray<string>;
+}
 
-  if (isLiveActive(live)) {
-    const presence = activityPresence(live);
+export function AgentLiveSubtitle({ agent, workersNeedingYou }: AgentLiveSubtitleProps) {
+  const live = useThreadLive(agent.primaryThreadId);
+  const presence = isLiveActive(live) ? activityPresence(live) : null;
+
+  if (presence?.tone !== "input" && workersNeedingYou.length > 0) {
+    return (
+      <span data-live-subtitle="" className="min-w-0 flex-1 truncate text-input">
+        {workersNeedYouPhrase(workersNeedingYou)}
+      </span>
+    );
+  }
+
+  if (presence !== null) {
     return (
       <>
         <span

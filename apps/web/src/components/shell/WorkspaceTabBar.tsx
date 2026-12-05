@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
-import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -227,10 +227,16 @@ export function WorkspaceTabBar({
             );
           }
           const agentThread = threadMap.get(agent.primaryThreadId);
+          const agentDelegations = agentWork[agent.id]?.delegations;
           const agentStatus = resolveAgentActivityStatus(
             agent,
             agentThread,
-            agentWork[agent.id]?.delegations,
+            agentDelegations,
+            findWorkersNeedingYou(
+              agent,
+              [...delegationLinks, ...(agentDelegations ?? [])],
+              threadMap,
+            ).length,
           );
           const cue = agentTabCue(agent, agentStatus);
           return (

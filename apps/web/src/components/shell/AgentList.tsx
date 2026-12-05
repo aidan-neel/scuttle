@@ -12,6 +12,7 @@ import { Skeleton } from "skullet/react";
 import { AgentContextMenuContent } from "@/components/agents/AgentActionsMenu.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
+import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -19,6 +20,8 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
+  findWorkersNeedingYou,
+  formatAgentNeedsYouLabel,
   formatAgentWorkingLabel,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
@@ -69,7 +72,7 @@ function AgentRowStatus({
       return (
         <span className="flex h-5 shrink-0 items-center gap-1 text-label font-medium text-input">
           <Icon icon={QuestionCircleIcon} className="size-[0.9375rem]" />
-          Input
+          {formatAgentNeedsYouLabel(status.needsYou)}
         </span>
       );
     case "error":
@@ -98,6 +101,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
   const agents = useWorkspaceSelector((s) => s.agents);
   const threads = useWorkspaceSelector((s) => s.threads);
   const agentWork = useWorkspaceSelector((s) => s.agentWork);
+  const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const loading = useWorkspaceSelector((s) => s.loading);
   const { deleteAgent, loadAgentDetail } = useWorkspaceActions();
   const navigate = useNavigate();
@@ -125,11 +129,21 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
 
   const threadsById = new Map(threads.map((thread) => [thread.id, thread]));
 
-  const statusForAgent = (agent: Agent): AgentActivityStatus =>
+  const agentsByThread = new Map(agents.map((agent) => [agent.primaryThreadId, agent]));
+
+  const workersNeedingYou = (agent: Agent): ReadonlyArray<string> =>
+    findWorkersNeedingYou(
+      agent,
+      [...delegationLinks, ...(agentWork[agent.id]?.delegations ?? [])],
+      threadsById,
+    ).map((worker) => agentsByThread.get(worker.childThreadId)?.name ?? crewKeyLabel(worker));
+
+  const statusForAgent = (agent: Agent, waitingWorkers: number): AgentActivityStatus =>
     resolveAgentActivityStatus(
       agent,
       threadsById.get(agent.primaryThreadId),
       agentWork[agent.id]?.delegations,
+      waitingWorkers,
     );
 
   const clearFilter: SectionMenuEntry = {
@@ -193,7 +207,8 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
               const isFiltered = filterProjectId === agent.projectId;
               const isCurrent = pathname === `/bots/${agent.id}`;
               const isSelected = isCurrent || isFiltered;
-              const status = statusForAgent(agent);
+              const waitingWorkers = workersNeedingYou(agent);
+              const status = statusForAgent(agent, waitingWorkers.length);
               return (
                 <li key={agent.id}>
                   <ContextMenu.Root>
@@ -242,7 +257,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
                         </span>
                         <span className="flex items-center gap-1.5 text-label">
-                          <AgentLiveSubtitle agent={agent} />
+                          <AgentLiveSubtitle agent={agent} workersNeedingYou={waitingWorkers} />
                           {agent.pinned && (
                             <Icon
                               icon={PinIcon}

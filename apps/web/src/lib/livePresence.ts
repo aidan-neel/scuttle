@@ -106,6 +106,11 @@ const waitingPhrase = (names: ReadonlyArray<string>) =>
     ? `Waiting on ${names.length} workers`
     : `Waiting on ${joinNames(names)}`;
 
+export const workersNeedYouPhrase = (names: ReadonlyArray<string>): string => {
+  if (names.length > NAMED_WORKERS_MAX) return `${names.length} workers need your OK`;
+  return `${joinNames(names)} ${names.length === 1 ? "needs" : "need"} your OK`;
+};
+
 const latest = (stamps: ReadonlyArray<string>) => stamps.toSorted().at(-1) ?? null;
 
 export const resolveLeadPresence = (
@@ -193,7 +198,7 @@ export const countCrew = (crew: ReadonlyArray<CrewMemberStatus>): CrewCounts => 
 export const crewSummary = ({ working, needsYou, done }: CrewCounts): string =>
   [
     working > 0 ? `${working} working` : null,
-    needsYou > 0 ? `${needsYou} needs you` : null,
+    needsYou > 0 ? `${needsYou} ${needsYou === 1 ? "needs" : "need"} you` : null,
     done > 0 ? `${done} done` : null,
   ]
     .filter((part) => part !== null)
