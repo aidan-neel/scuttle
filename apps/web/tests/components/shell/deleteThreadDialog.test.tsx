@@ -175,6 +175,33 @@ describe("DeleteThreadDialog", () => {
     expect(deletes).toEqual([{ discardWorktreeChanges: true }]);
   });
 
+  test("says the changes and worktree go too while the discard switch is on", async () => {
+    await renderDialog(WORKTREE_THREAD, statusWith(["notes.txt", "README.md"]));
+    const alertText = () => document.querySelector("[role=alert]")?.textContent ?? "";
+
+    await act(async () => discardSwitch().click());
+
+    expect(alertText()).toContain(
+      `Deleting the thread permanently discards these changes and removes the worktree at ${PATH}.`,
+    );
+    expect(alertText()).not.toContain("keeps the worktree");
+    expect(button("Delete and discard")).toBeDefined();
+
+    await act(async () => discardSwitch().click());
+
+    expect(alertText()).toContain(`keeps the worktree and its files at ${PATH}`);
+    expect(alertText()).not.toContain("discards");
+    expect(button("Delete thread")).toBeDefined();
+  });
+
+  test("lets a long worktree path wrap only after its separators", async () => {
+    await renderDialog(WORKTREE_THREAD, statusWith(["notes.txt"]));
+
+    const spans = document.querySelectorAll("[role=alert] span");
+    const path = [...spans].find((span) => span.textContent === PATH);
+    expect(path?.querySelectorAll("wbr").length).toBe(3);
+  });
+
   test("says a clean worktree will be removed with the thread", async () => {
     await renderDialog(WORKTREE_THREAD);
 
