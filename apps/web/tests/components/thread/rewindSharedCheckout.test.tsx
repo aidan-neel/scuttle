@@ -100,7 +100,7 @@ const openRewindDialog = async () => {
   document.body.append(container);
   root = client.createRoot(container);
   await act(async () => root?.render(<Harness />));
-  await act(async () => flow?.requestRewind(TurnId.make("t2")));
+  return (turnId: string) => act(async () => flow?.requestRewind(TurnId.make(turnId)));
 };
 
 const radio = (title: string) => {
@@ -117,7 +117,9 @@ describe("rewind dialog file-restore option", () => {
       checkoutSharedWith: { id: ThreadId.make("peer"), title: "Fix the login form" },
     });
 
-    await openRewindDialog();
+    await (
+      await openRewindDialog()
+    )("t2");
 
     const restore = radio(RESTORE);
     expect(preflightThreadIds).toEqual([THREAD]);
@@ -133,7 +135,9 @@ describe("rewind dialog file-restore option", () => {
   test("keeps restoring files enabled and preselected when no other thread shares the checkout", async () => {
     preflight = async () => ({ checkoutSharedWith: null });
 
-    await openRewindDialog();
+    await (
+      await openRewindDialog()
+    )("t2");
 
     const restore = radio(RESTORE);
     expect(restore.disabled).toBe(false);
@@ -145,12 +149,30 @@ describe("rewind dialog file-restore option", () => {
     );
   });
 
+  test("opens the dialog for the latest Rewind click when an earlier check answers last", async () => {
+    const answers: Array<() => void> = [];
+    preflight = () =>
+      new Promise((resolve) => answers.push(() => resolve({ checkoutSharedWith: null })));
+    const requestRewind = await openRewindDialog();
+
+    const first = requestRewind("t1");
+    const second = requestRewind("t2");
+    answers[1]?.();
+    await second;
+    answers[0]?.();
+    await first;
+
+    expect(document.body.textContent).toContain("Removes 1 message");
+  });
+
   test("falls back to restoring files when the shared-checkout check fails, leaving the server guard to decide", async () => {
     preflight = async () => {
       throw new Error("offline");
     };
 
-    await openRewindDialog();
+    await (
+      await openRewindDialog()
+    )("t2");
 
     expect(radio(RESTORE).disabled).toBe(false);
     expect(radio(RESTORE).getAttribute("aria-checked")).toBe("true");

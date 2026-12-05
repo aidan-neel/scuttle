@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { DangerTriangle as DangerTriangleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { RewindPreflight, ThreadDetail } from "@scuttle/contracts";
-import { type RefObject, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import type { ComposerHandle } from "@/components/home/Composer.tsx";
 import { resolveAttachmentBaseUrl } from "@/components/home/composerEmbeds.ts";
 import { Button } from "@/components/ui/Button.tsx";
@@ -203,8 +203,12 @@ export function useRewindFlow({
   const plan =
     target === null ? null : planRewind(detail.turns, detail.checkpoints ?? [], target.turnId);
 
+  const latestRequest = useRef(0);
+
   const openRewind = async (turnId: string) => {
+    const request = ++latestRequest.current;
     const preflight = await getRewindPreflight(detail.thread.id).catch(() => null);
+    if (request !== latestRequest.current) return;
     setTarget({ turnId, checkoutSharedWith: preflight?.checkoutSharedWith ?? null });
   };
 
