@@ -82,6 +82,7 @@ export function Sidebar({
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const [desk, setDesk] = useState<Desk>("build");
   const navRef = useRef<HTMLElement | null>(null);
+  const newThreadRef = useRef<HTMLButtonElement | null>(null);
   useWheelScrollGuard(navRef);
 
   useEffect(() => {
@@ -119,13 +120,20 @@ export function Sidebar({
           >
             <button
               type="button"
+              tabIndex={0}
               onClick={leaveSettings}
               className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
             >
               <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
               <span className="truncate">Settings</span>
             </button>
-            <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
+            >
               <Icon icon={PanelLeftSolidIcon} />
             </Button>
           </div>
@@ -149,10 +157,22 @@ export function Sidebar({
             >
               <Icon icon={SearchIcon} />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>
+            <Button
+              ref={newThreadRef}
+              variant="ghost"
+              size="icon"
+              aria-label="New thread"
+              onClick={onNewThread}
+            >
               <Icon icon={EditOneIcon} />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
+            >
               <Icon icon={PanelLeftSolidIcon} />
             </Button>
           </div>
@@ -195,6 +215,7 @@ export function Sidebar({
                 onNewThread={onNewThread}
                 onSettled={setNotice}
                 scrollRef={navRef}
+                newThreadRef={newThreadRef}
               />
             </nav>
           </div>

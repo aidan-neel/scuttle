@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { SkulletProvider } from "skullet/react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
@@ -40,6 +41,7 @@ import {
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
+import { handOffSidebarToggleFocus } from "@/lib/sidebarToggleFocus.ts";
 import {
   clampSidebarWidth,
   readSidebarWidth,
@@ -134,7 +136,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
 
   const toggle = (next: boolean) => {
-    setOpen(next);
+    flushSync(() => setOpen(next));
+    handOffSidebarToggleFocus(next ? "collapse" : "expand");
     const target = next ? 0 : 1;
     collapseAnimation.current?.stop();
     collapseAnimation.current = null;

@@ -164,3 +164,13 @@ describe("Remove bot from the sidebar", () => {
     expect(document.activeElement?.getAttribute("aria-label")).toBe("New bot");
   });
 });
+
+describe("Bot rows in the sidebar", () => {
+  test("every bot row is in the WebKit Tab order", async () => {
+    const container = await renderList([ADA, BEA, CY]);
+    const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-agent-row]")];
+
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row.getAttribute("tabindex")).toBe("0");
+  });
+});
