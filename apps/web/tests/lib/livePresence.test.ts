@@ -11,6 +11,7 @@ import {
   quietForMs,
   resolveLeadPresence,
   resolveWorkerPresence,
+  workersNeedYouPhrase,
 } from "../../src/lib/livePresence.ts";
 
 const STARTED = "2026-12-04T10:00:00.000Z";
@@ -126,6 +127,22 @@ describe("crew counts", () => {
       member({ status: "completed" }),
     ];
     expect(crewSummary(countCrew(crew))).toBe("1 working · 1 needs you · 1 done");
+  });
+
+  test("more than one asking worker reads as plural", () => {
+    expect(crewSummary({ working: 0, needsYou: 2, done: 0 })).toBe("2 need you");
+    expect(crewSummary({ working: 1, needsYou: 3, done: 0 })).toBe("1 working · 3 need you");
+  });
+});
+
+describe("workersNeedYouPhrase", () => {
+  test("names the asking workers with a verb that agrees in number", () => {
+    expect(workersNeedYouPhrase(["SCUT-1"])).toBe("SCUT-1 needs your OK");
+    expect(workersNeedYouPhrase(["SCUT-1", "SCUT-2"])).toBe("SCUT-1 & SCUT-2 need your OK");
+  });
+
+  test("counts the workers once there are too many to name", () => {
+    expect(workersNeedYouPhrase(["A", "B", "C", "D"])).toBe("4 workers need your OK");
   });
 });
 

@@ -71,7 +71,7 @@ describe("botMoodFor", () => {
     });
     const stopped = makeTurn("thread-1", "turn-1", { status: "interrupted" });
 
-    expect(botMoodFor({ status: { kind: "needs-input" }, thread })).toBe("waiting");
+    expect(botMoodFor({ status: { kind: "needs-input", needsYou: 1 }, thread })).toBe("waiting");
     expect(botMoodFor({ status: { kind: "error" } })).toBe("error");
     expect(botMoodFor({ status: { kind: "idle" }, lastTurn: stopped })).toBe("sleeping");
     expect(botMoodFor({ status: { kind: "idle" } })).toBe("idle");
