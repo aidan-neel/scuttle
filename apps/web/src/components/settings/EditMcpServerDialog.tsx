@@ -1,7 +1,7 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { ExternalMcpServer, ExternalMcpTransport } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
-import { useState } from "react";
+import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import {
   DialogAlert,
@@ -22,6 +22,7 @@ import {
   buildMcpUpdateInput,
   draftFromMcpServer,
   emptyMcpDraft,
+  mcpNameError,
   type McpServerDraft,
   parseMcpServersJson,
 } from "./mcpServersModel.ts";
@@ -52,6 +53,13 @@ const MODE_OPTIONS: ReadonlyArray<SegmentOption<Mode>> = [
   { value: "json", label: "Paste JSON" },
 ];
 
+const ARROW_STEPS: Readonly<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  ArrowRight: 1,
+  ArrowDown: 1,
+};
+
 function SegmentedRadio<T extends string>({
   label,
   value,
@@ -65,32 +73,49 @@ function SegmentedRadio<T extends string>({
   readonly onChange: (value: T) => void;
   readonly className?: string;
 }) {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = ARROW_STEPS[event.key];
+    if (step === undefined) return;
+
+    const current = options.findIndex((option) => option.value === value);
+    const next = (current + step + options.length) % options.length;
+    const target = options[next];
+    if (target === undefined) return;
+
+    event.preventDefault();
+    onChange(target.value);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[next]?.focus();
+  };
+
   return (
     <div
       role="radiogroup"
       aria-label={label}
+      onKeyDown={onKeyDown}
       className={cn(
         "inline-flex h-7 items-center gap-0.5 rounded-control bg-fg/6 p-0.5",
         className,
       )}
     >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover)",
-            value === option.value
-              ? "bg-raised text-fg shadow-raised"
-              : "text-fg-muted hover:text-fg",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const checked = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "h-6 cursor-pointer rounded-chip px-2.5 text-label outline-none transition-[background-color,color,box-shadow] duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
+              checked ? "bg-raised text-fg shadow-raised" : "text-fg-muted hover:text-fg",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -108,10 +133,15 @@ function MonoInputRow({
   value,
   placeholder,
   onChange,
-}: TextFieldProps & { readonly type?: "text" | "url" }) {
+  inputRef,
+}: TextFieldProps & {
+  readonly type?: "text" | "url";
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
+}) {
   return (
     <DialogSettingRow label={label}>
       <input
+        ref={inputRef}
         type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -151,10 +181,12 @@ function TextBlock({
 
 function McpForm({
   server,
+  nameRef,
   onOpenChange,
   onSaved,
 }: {
   readonly server: ExternalMcpServer | null;
+  readonly nameRef: RefObject<HTMLInputElement | null>;
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved: () => void;
 }) {
@@ -183,6 +215,11 @@ function McpForm({
     setSaving(false);
   };
 
+  const failDraft = (message: string) => {
+    fail(message);
+    if (mcpNameError(draft) !== null) nameRef.current?.focus();
+  };
+
   const submit = async () => {
     if (saving) return;
     setError(null);
@@ -197,11 +234,11 @@ function McpForm({
         }
       } else if (editing) {
         const built = buildMcpUpdateInput(draft);
-        if (!built.ok) return fail(built.message);
+        if (!built.ok) return failDraft(built.message);
         await api.updateMcpServer(server.id, built.value);
       } else {
         const built = buildMcpCreateInput(draft);
-        if (!built.ok) return fail(built.message);
+        if (!built.ok) return failDraft(built.message);
         await api.createMcpServer(built.value);
       }
       onSaved();
@@ -265,6 +302,7 @@ function McpForm({
             <>
               <MonoInputRow
                 label="Name"
+                inputRef={nameRef}
                 value={draft.name}
                 onChange={(name) => patch({ name })}
                 placeholder="linear"
@@ -362,16 +400,20 @@ export function EditMcpServerDialog({
   readonly onOpenChange: (open: boolean) => void;
   readonly onSaved: () => void;
 }) {
+  const nameRef = useRef<HTMLInputElement>(null);
+
   return (
     <DialogShell
       open={open}
       onOpenChange={onOpenChange}
+      initialFocus={nameRef}
       className="top-[8vh] max-h-[84vh] w-[min(34rem,calc(100vw-2rem))]"
     >
       <DialogCloseButton />
       <McpForm
         key={server?.id ?? "new"}
         server={server}
+        nameRef={nameRef}
         onOpenChange={onOpenChange}
         onSaved={onSaved}
       />

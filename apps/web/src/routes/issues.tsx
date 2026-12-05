@@ -32,6 +32,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -71,6 +72,7 @@ function IssuesPage() {
   const [showSecondaryColumns, setShowSecondaryColumns] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialState, setCreateInitialState] = useState<AgentIssueState>("todo");
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
   const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
   const draggingIssueRef = useRef<AgentIssue | null>(null);
   const [dragOverState, setDragOverState] = useState<AgentIssueState | null>(null);
@@ -124,7 +126,8 @@ function IssuesPage() {
   const hasActiveFilters =
     filterAgentId !== null || filterPriority !== null || query.trim().length > 0;
 
-  const openCreateInColumn = (state: AgentIssueState) => {
+  const openCreateInColumn = (state: AgentIssueState, opener: HTMLElement) => {
+    rememberOpener(opener);
     setCreateInitialState(state);
     setCreateOpen(true);
   };
@@ -194,7 +197,7 @@ function IssuesPage() {
           variant="ghost"
           size="icon"
           aria-label="New issue"
-          onClick={() => openCreateInColumn("todo")}
+          onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
           className="desktop-no-drag"
         >
           <Icon icon={PlusIcon} />
@@ -400,6 +403,7 @@ function IssuesPage() {
         initialState={createInitialState}
         defaultAgentId={filterAgent?.id}
         onCreated={selectIssue}
+        returnFocus={returnFocus}
       />
     </section>
   );
