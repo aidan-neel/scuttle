@@ -3,12 +3,13 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import { motion, useReducedMotion } from "motion/react";
+import { animate, motion, useReducedMotion } from "motion/react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { easeOut } from "@/lib/motion.ts";
+import { easeOut, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
 import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
@@ -28,6 +29,54 @@ export const questionHint = (input: {
   const keys = Math.min(input.optionCount, 9);
   return `${keys === 1 ? "1" : `1–${keys}`} to pick · ${enter}`;
 };
+
+// Reduced motion skips the height spring but still clips, so an exiting layer fades inside the box.
+const STILL_CLIP_MS = 160;
+
+export function useHeightMorph(ref: RefObject<HTMLElement | null>, key: unknown) {
+  const still = useReducedMotion() === true;
+  const painted = useRef<number | null>(null);
+  const morphedKey = useRef(key);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null) return;
+    const observer = new ResizeObserver(([entry]) => {
+      painted.current = entry?.borderBoxSize[0]?.blockSize ?? null;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const from = painted.current;
+    if (morphedKey.current === key) return;
+    morphedKey.current = key;
+    if (element === null || from === null) return;
+    const to = element.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 1) return;
+    const settle = () => {
+      element.style.height = "";
+      element.style.overflow = "";
+    };
+    element.style.overflow = "clip";
+    if (still) {
+      const unclip = setTimeout(settle, STILL_CLIP_MS);
+      return () => {
+        clearTimeout(unclip);
+        settle();
+      };
+    }
+    element.style.height = `${from}px`;
+    const morph = animate(element, { height: [from, to] }, spring.layout);
+    void morph.then(settle);
+    return () => {
+      morph.stop();
+      settle();
+    };
+  }, [key, ref, still]);
+}
 
 function StepProgress({
   questions,
@@ -85,6 +134,7 @@ export function QuestionWizard({
   const still = useReducedMotion() === true;
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
   const { questions, question, draft, step, isLast, busy } = wizard;
+  useHeightMorph(wizard.rootRef, question?.id);
   if (question === undefined) return null;
 
   const total = questions.length;

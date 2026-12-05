@@ -123,9 +123,11 @@ export const classifyTurnChange = (
 
 const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const isEditable = (target: EventTarget | null) =>
+const consumesKey = (target: EventTarget | null, key: string) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || target.matches("input, textarea, select"));
+  (target.isContentEditable ||
+    target.matches("input, textarea, select") ||
+    (key === " " && target.matches("button, a[href], summary, [role=button]")));
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -353,7 +355,7 @@ export function useStickToBottom(
       pinnedRef.current = false;
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (SCROLL_KEYS.has(event.key) && !isEditable(event.target)) {
+      if (SCROLL_KEYS.has(event.key) && !consumesKey(event.target, event.key)) {
         readerInputAtRef.current = performance.now();
       }
     };

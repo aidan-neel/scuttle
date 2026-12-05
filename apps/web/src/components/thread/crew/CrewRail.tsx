@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { heightReveal, spring } from "@/lib/motion.ts";
+import { heightReveal } from "@/lib/motion.ts";
 import {
   countCrew,
   crewSummary,
@@ -17,11 +17,11 @@ import {
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { closeCrewRail } from "./CrewDock.tsx";
 import { RailRow } from "./CrewRailRow.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
+import { useCloseCrewRail } from "./railFocus.ts";
 
 function WorkerNode({
   member,
@@ -41,9 +41,9 @@ function WorkerNode({
   return (
     <motion.li
       layout="position"
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={spring.smooth}
+      {...heightReveal}
+      transition={still ? { duration: 0 } : heightReveal.transition}
+      className="overflow-clip pb-0.5 [overflow-clip-margin:0.25rem]"
     >
       <RailRow
         name={member.name}
@@ -83,6 +83,7 @@ export function CrewRail({
   readonly className?: string;
 }) {
   const navigate = useNavigate();
+  const close = useCloseCrewRail();
   const lead = useWorkspaceSelector((s) =>
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
   );
@@ -123,7 +124,7 @@ export function CrewRail({
           variant="ghost"
           size="icon-sm"
           aria-label="Close live crew rail"
-          onClick={closeCrewRail}
+          onClick={close}
           className="text-fg-muted hover:text-fg"
         >
           <Icon icon={XIcon} />
@@ -145,11 +146,12 @@ export function CrewRail({
               : navigate({ to: "/bots/$agentId", params: { agentId: lead.id } }))
           }
         />
-        {crew.members.length > 0 && (
-          <ul
-            aria-label="Workers"
-            className="ml-[1.375rem] flex flex-col gap-0.5 border-l border-line pl-2"
-          >
+        <ul
+          aria-label="Workers"
+          aria-hidden={crew.members.length === 0 || undefined}
+          className="ml-[1.375rem] flex flex-col border-l border-line pl-2"
+        >
+          <AnimatePresence initial={false}>
             {crew.members.map((member) => (
               <WorkerNode
                 key={member.delegationId}
@@ -158,8 +160,8 @@ export function CrewRail({
                 onSelect={() => setSelectedId(member.childThreadId)}
               />
             ))}
-          </ul>
-        )}
+          </AnimatePresence>
+        </ul>
       </div>
       <div className="mx-4 h-px shrink-0 bg-line" />
       <CrewTape tape={tape} byThread={byThread} actors={actors} />

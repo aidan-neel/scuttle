@@ -103,7 +103,7 @@ describe("two-row composer", () => {
   });
 
   test("a pending question replaces the draft editor without unmounting it", () => {
-    expect(composerSurface).toContain("hidden={takenOver}");
+    expect(composerSurface).toContain("hidden={takenOver && !bodyLeaving}");
     expect(composerSurface).toContain("inert={takenOver}");
     expect(composerSurface.indexOf("{takeover}")).toBeLessThan(
       composerSurface.indexOf("data-composer-body"),

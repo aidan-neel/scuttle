@@ -8,8 +8,15 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
-import { AnimatePresence, motion } from "motion/react";
-import { memo, type ReactNode, useState } from "react";
+import {
+  AnimatePresence,
+  type AnimationPlaybackControls,
+  animate,
+  motion,
+  motionValue,
+  useReducedMotion,
+} from "motion/react";
+import { memo, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
@@ -23,7 +30,7 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { MarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "./botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_LEAD_AVATAR_LAYOUT_ID } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -50,10 +57,6 @@ interface ThreadTurnViewProps {
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 const USER_TEXT = { userPlainText: true };
-const REPLY_REVEAL = {
-  initial: { ...heightReveal.initial, overflowY: "clip" },
-  animate: { ...heightReveal.animate, transitionEnd: { overflowY: "visible" } },
-} as const;
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -66,6 +69,91 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
       <span className="text-danger/85">−{checkpoint.deletions}</span>
       <span className="font-sans text-fg-faint">{files}</span>
     </span>
+  );
+}
+
+/**
+ * A reply that arrives live eases its height toward its content, so whatever sits below it
+ * rides down in step with each new line instead of jumping or overlapping it. It holds an
+ * explicit height while text still types in, and has no inline height or clip at rest.
+ */
+function GrowingReply({
+  entering,
+  streaming,
+  children,
+}: {
+  readonly entering: boolean;
+  readonly streaming: boolean;
+  readonly children: ReactNode;
+}) {
+  const outer = useRef<HTMLDivElement | null>(null);
+  const inner = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion() === true;
+  const [follows] = useState(entering || streaming);
+  const [startsEmpty] = useState(entering);
+
+  useLayoutEffect(() => {
+    const box = outer.current;
+    const content = inner.current;
+    if (box === null || content === null || !follows || reduced) return;
+    const height = motionValue(startsEmpty ? 0 : content.offsetHeight);
+    const paint = (value: number) => {
+      box.style.height = `${value}px`;
+    };
+    const release = () => {
+      box.style.height = "";
+      box.style.overflowY = "";
+    };
+    let target = height.get();
+    let easing: AnimationPlaybackControls | null = null;
+    const settle = () => {
+      if (easing === null && content.querySelector("[data-streaming]") === null) release();
+    };
+    const resized = new ResizeObserver(() => {
+      if (content.offsetHeight === target) return;
+      target = content.offsetHeight;
+      box.style.overflowY = "clip";
+      paint(height.get());
+      const run = animate(height, target, {
+        ...spring.snappy,
+        onComplete: () => {
+          if (easing !== run) return;
+          easing = null;
+          settle();
+        },
+      });
+      easing = run;
+    });
+    const typed = new MutationObserver(settle);
+    const unsubscribe = height.on("change", paint);
+    box.style.overflowY = "clip";
+    paint(height.get());
+    resized.observe(content);
+    typed.observe(content, {
+      attributes: true,
+      attributeFilter: ["data-streaming"],
+      subtree: true,
+    });
+    return () => {
+      resized.disconnect();
+      typed.disconnect();
+      easing?.stop();
+      unsubscribe();
+      release();
+    };
+  }, [follows, reduced, startsEmpty]);
+
+  return (
+    <motion.div
+      ref={outer}
+      initial={entering ? { opacity: 0 } : false}
+      animate={{ opacity: 1 }}
+      transition={spring.snappy}
+    >
+      <div ref={inner} className="response-prose">
+        {children}
+      </div>
+    </motion.div>
   );
 }
 
@@ -108,6 +196,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
     turn.assistantAttachments ?? NO_SENT_IMAGES,
   );
   const streaming = turn.status === "running";
+  const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
   const [repliedAtMount] = useState(hasReply);
   const isSystem = turn.origin === "system";
@@ -187,7 +276,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
 
         <div className="relative space-y-4 empty:hidden">
-          {assistantAvatar !== undefined && assistantAvatar !== null && (
+          {hasAvatar && (
             <motion.div
               data-bot-gutter=""
               layoutId={BOT_LEAD_AVATAR_LAYOUT_ID}
@@ -197,19 +286,25 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               {assistantAvatar}
             </motion.div>
           )}
+          <AnimatePresence initial={false}>
+            {hasAvatar && hasReply && (
+              <motion.div
+                key="inline-avatar"
+                {...heightReveal}
+                className={cn(BOT_INLINE_AVATAR, "mb-0 overflow-y-clip")}
+              >
+                <div className="pb-2">{assistantAvatar}</div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {questions.map(renderApproval)}
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && (
-              <motion.div
-                initial={repliedAtMount ? false : REPLY_REVEAL.initial}
-                animate={REPLY_REVEAL.animate}
-                transition={heightReveal.transition}
-                className="response-prose"
-              >
+              <GrowingReply entering={!repliedAtMount} streaming={streaming}>
                 <MarkdownView content={turn.assistantMessage} streaming={streaming} />
-              </motion.div>
+              </GrowingReply>
             )}
             {sentImages.length > 0 && (
               <div data-sent-images="">

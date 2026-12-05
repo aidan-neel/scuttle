@@ -2,9 +2,12 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { act } from "react";
+import { act, type ReactNode, useRef } from "react";
 import type { Root } from "react-dom/client";
-import { QuestionTakeover } from "../../../src/components/thread/QuestionTakeover.tsx";
+import {
+  QuestionTakeover,
+  useComposerTakeover,
+} from "../../../src/components/thread/QuestionTakeover.tsx";
 import { questionHint } from "../../../src/components/thread/QuestionWizard.tsx";
 
 type ClientModule = typeof import("react-dom/client");
@@ -416,5 +419,43 @@ describe("questionHint", () => {
       "2 picked + your own · Enter sends",
     );
     expect(questionHint(multi)).toBe("1–3 to pick · Enter sends");
+  });
+});
+
+function TakeoverHost({ takeover }: { readonly takeover: ReactNode }) {
+  const form = useRef<HTMLFormElement | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const { bodyLeaving } = useComposerTakeover(form, input, takeover);
+  return (
+    <form ref={form} data-body-leaving={bodyLeaving}>
+      <input ref={input} aria-label="Draft" />
+      <div data-question-panel="">
+        <button type="button">Send answer</button>
+      </div>
+    </form>
+  );
+}
+
+describe("composer takeover release", () => {
+  test("hands focus back to the draft when it was left inside the exiting question", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () => root?.render(<TakeoverHost takeover={<span key="q1" />} />));
+    find(container, "[data-question-panel] button").focus();
+
+    await act(async () => root?.render(<TakeoverHost takeover={null} />));
+
+    expect(document.activeElement).toBe(find(container, 'input[aria-label="Draft"]'));
+  });
+
+  test("keeps the draft body on screen while it fades out under a new takeover", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () => root?.render(<TakeoverHost takeover={null} />));
+    await act(async () => root?.render(<TakeoverHost takeover={<span key="q1" />} />));
+
+    expect(find(container, "form").dataset.bodyLeaving).toBe("true");
   });
 });

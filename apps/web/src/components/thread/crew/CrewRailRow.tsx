@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils.ts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 import { LiveElapsed } from "./PresenceLine.tsx";
 
+/** Outlines a face along its own shape, so a pale face still reads on a light panel. */
+export const FACE_RING =
+  "[filter:drop-shadow(0_0_0.5px_var(--color-edge-strong))_drop-shadow(0_0_0.5px_var(--color-edge-strong))]";
+
 const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
 
 function Location({
@@ -74,7 +78,7 @@ export function RailRow({
         size="md"
         mood={presence === null ? "idle" : presenceMood(presence)}
         still
-        className="mt-0.5"
+        className={cn("mt-0.5", FACE_RING)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">

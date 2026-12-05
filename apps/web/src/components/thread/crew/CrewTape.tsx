@@ -4,8 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { isOpenAsk, type LiveTapeEntry } from "@/lib/liveStore.ts";
-import { spring } from "@/lib/motion.ts";
+import { fadeSwap, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
+import { FACE_RING } from "./CrewRailRow.tsx";
 
 export type TapeFilter = "all" | "needs-me" | "workers";
 
@@ -65,7 +66,15 @@ export function CrewTape({
     FILTERS.map(({ id }) => [id, filterTape(tape, actors, byThread, id).length]),
   );
   const entries = filterTape(tape, actors, byThread, filter).toReversed();
-  const empty = entries.length > 0 ? null : EMPTY[filter];
+  const [drained, setDrained] = useState(entries.length === 0);
+  if (entries.length > 0 && drained) setDrained(false);
+  const empty = entries.length === 0 && drained ? EMPTY[filter] : null;
+  const [shownEmpty, setShownEmpty] = useState(empty);
+  const [afterEmpty, setAfterEmpty] = useState(false);
+  if (shownEmpty !== empty) {
+    setShownEmpty(empty);
+    if (empty === null) setAfterEmpty(true);
+  }
 
   return (
     <section aria-labelledby="crew-tape-heading" className="flex min-h-0 flex-1 flex-col">
@@ -116,7 +125,7 @@ export function CrewTape({
           aria-label="Activity"
           className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto px-2 pb-3"
         >
-          <AnimatePresence initial={false} mode="popLayout">
+          <AnimatePresence initial={false} mode="popLayout" onExitComplete={() => setDrained(true)}>
             {entries.map((entry) => {
               const actor = actors.get(entry.threadId);
               if (actor === undefined) return null;
@@ -127,7 +136,11 @@ export function CrewTape({
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 4 }}
-                  transition={spring.smooth}
+                  transition={
+                    afterEmpty
+                      ? { ...spring.smooth, delay: fadeSwap.exit.transition.duration }
+                      : spring.smooth
+                  }
                   className="flex min-w-0 items-center gap-2.5 rounded-chip px-2 py-1"
                 >
                   <time
@@ -136,7 +149,13 @@ export function CrewTape({
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
+                  <BotIdenticon
+                    avatar={actor.avatar}
+                    seed={actor.seed}
+                    size="sm"
+                    still
+                    className={FACE_RING}
+                  />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
                     <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>
@@ -148,14 +167,11 @@ export function CrewTape({
             })}
           </AnimatePresence>
         </ol>
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="wait" onExitComplete={() => setAfterEmpty(false)}>
           {empty !== null && (
             <motion.p
               key={empty}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={spring.smooth}
+              {...fadeSwap}
               className="pointer-events-none absolute inset-x-0 top-0 px-4 py-3 text-label text-fg-muted"
             >
               {empty}

@@ -6,7 +6,7 @@ import {
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import { COMPOSER_SHELF } from "@/components/home/ComposerBottomBar.tsx";
 import { queuedTrayMotion } from "@/components/home/QueuedTurnsTray.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -29,6 +29,7 @@ import type { WaitingOn } from "../waitingOn.ts";
 import { CrewDockList } from "./CrewDockList.tsx";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 import { LiveElapsed, PresenceLine } from "./PresenceLine.tsx";
+import { useRememberRailOpener } from "./railFocus.ts";
 import { type CrewMember, useCrew } from "./useCrew.ts";
 
 /**
@@ -83,29 +84,26 @@ export function CrewToggle({
   );
 }
 
-let railOpener: HTMLElement | null = null;
-
-export const closeCrewRail = () => {
-  setCrewRailOpen(false);
-  const toggle = railOpener?.isConnected
-    ? railOpener
-    : document.querySelector<HTMLElement>("[data-crew-rail-toggle]");
-  toggle?.focus();
-};
-
-export function RailToggle({ className }: { readonly className?: string }) {
+export function RailToggle({
+  className,
+  ref,
+}: {
+  readonly className?: string;
+  readonly ref?: Ref<HTMLButtonElement>;
+}) {
   const open = useCrewRailOpen();
+  const remember = useRememberRailOpener();
   return (
     <Button
+      ref={ref}
       type="button"
       variant="ghost"
       size="icon-sm"
-      data-crew-rail-toggle=""
       aria-label={open ? "Hide live crew rail" : "Show live crew rail"}
       aria-pressed={open}
       title={open ? "Hide live crew rail" : "Show live crew rail"}
       onClick={(event) => {
-        railOpener = event.currentTarget;
+        remember(event.currentTarget);
         setCrewRailOpen(!open);
       }}
       className={cn("shrink-0 text-fg-muted hover:text-fg aria-pressed:text-fg", className)}

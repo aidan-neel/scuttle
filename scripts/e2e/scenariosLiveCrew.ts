@@ -1,6 +1,15 @@
 import { createAgent, waitForRunning } from "./fixtures.ts";
 import { asArray, asRecord } from "./json.ts";
-import { RAIL, RAIL_LAYOUT, SAMPLE_RAIL_OPENING, SWITCH_FILTERS } from "./liveCrewRail.ts";
+import {
+  COMPOSER_CLEAR,
+  COVERED_PROBE_INERT,
+  COVERED_TABBABLE,
+  PLACE_COVERED_PROBE,
+  RAIL,
+  RAIL_LAYOUT,
+  SAMPLE_RAIL_OPENING,
+  SWITCH_FILTERS,
+} from "./liveCrewRail.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, TAB } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
@@ -132,7 +141,40 @@ const liveCrewTail: Scenario = {
       ),
     );
     check("Peek shows the worker's real output tail", tail);
+    for (const [width, height] of [
+      [1440, 940],
+      [1440, 900],
+      [1280, 800],
+    ] as const) {
+      await page.resize(width, height);
+      await Bun.sleep(500);
+      const clear = asRecord(await page.eval(COMPOSER_CLEAR), "composer clearance");
+      check(
+        `At ${width}x${height} the open rail ends above the composer`,
+        clear.clear === true,
+        clear,
+      );
+      check(
+        `At ${width}x${height} Send/Stop stays visible and clickable with the rail open`,
+        clear.clickable === true,
+        clear,
+      );
+      const covered = asArray(await page.eval(COVERED_TABBABLE), "covered controls");
+      check(
+        `At ${width}x${height} nothing under the rail stays in the Tab order`,
+        covered.length === 0,
+        covered,
+      );
+      if (height !== 940) await ctx.shot(`rail-open-${width}x${height}`);
+    }
+    await page.resize(1440, 940);
+    await page.eval(PLACE_COVERED_PROBE);
+    const probeCovered = await succeeds(page.waitFor(`${COVERED_PROBE_INERT} === true`, 3_000));
+    check("A control the rail covers goes inert while it is open", probeCovered);
     await page.click(HIDE_RAIL);
+    const probeFreed = await succeeds(page.waitFor(`${COVERED_PROBE_INERT} === false`, 3_000));
+    check("Closing the rail gives the covered control back", probeFreed);
+    await page.eval(`document.querySelector("[data-covered-probe]")?.remove()`);
     check(
       "Closing the rail returns focus to the toggle that opened it",
       (await page.eval("document.activeElement?.getAttribute('aria-label')")) ===
@@ -191,8 +233,14 @@ const liveCrewTail: Scenario = {
     );
     await Bun.sleep(600);
     await ctx.shot("obsidian-rail-open");
-    await page.click(HIDE_RAIL);
+    await page.focus(`${RAIL} [aria-label="Filter activity"] button`);
+    await page.press("Escape");
     await page.waitForGone(RAIL, 5_000);
+    check(
+      "Escape in the rail closes it and returns focus to its toggle",
+      (await page.eval("document.activeElement?.getAttribute('aria-label')")) ===
+        "Show live crew rail",
+    );
 
     await page.eval(
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "daylight" }))`,
@@ -221,9 +269,24 @@ const liveCrewTail: Scenario = {
         Number(docked.gutterAvatars) > 0,
       docked,
     );
+    check(
+      "Docking the rail glides the transcript to its new centre instead of jumping",
+      Number(docked.columnTravel) > 50 &&
+        Number(docked.columnMaxStep) < Number(docked.columnTravel) / 3,
+      docked,
+    );
     await ctx.shot("daylight-rail-docked");
+    await page.eval(SAMPLE_RAIL_OPENING);
     await page.click(HIDE_RAIL);
     await page.waitForGone(RAIL, 5_000);
+    await Bun.sleep(400);
+    const undocked = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
+    check(
+      "Undocking the rail glides the transcript back instead of jumping",
+      Number(undocked.columnTravel) > 50 &&
+        Number(undocked.columnMaxStep) < Number(undocked.columnTravel) / 3,
+      undocked,
+    );
 
     await page.eval(
       `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`,
@@ -234,6 +297,7 @@ const liveCrewTail: Scenario = {
     check("The page has no horizontal overflow at 740px", await noOverflow(ctx));
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);
+    await Bun.sleep(500);
     const railRect = await page.rect(RAIL);
     check(
       "At 740px the rail floats inside the window",

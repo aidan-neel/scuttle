@@ -1,5 +1,7 @@
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { AnimatePresence, motion } from "motion/react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 
 const STACK_MAX = 4;
@@ -13,15 +15,23 @@ export interface StackFace {
 export function AvatarStack({ faces }: { readonly faces: ReadonlyArray<StackFace> }) {
   return (
     <span aria-hidden className="flex shrink-0 items-center">
-      {faces.slice(0, STACK_MAX).map((face, index) => (
-        <span
-          key={face.id}
-          className={cn("rounded-full", index > 0 && "-ml-1")}
-          style={{ zIndex: STACK_MAX - index }}
-        >
-          <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
-        </span>
-      ))}
+      <AnimatePresence initial={false}>
+        {faces.slice(0, STACK_MAX).map((face, index) => (
+          <motion.span
+            key={face.id}
+            initial={{ width: 0, opacity: 0, scale: 0.8 }}
+            animate={{ width: "auto", opacity: 1, scale: 1 }}
+            exit={{ width: 0, opacity: 0, scale: 0.8 }}
+            transition={spring.snappy}
+            className="relative flex justify-end"
+            style={{ zIndex: STACK_MAX - index }}
+          >
+            <span className={cn("block rounded-full ring-1 ring-edge", index > 0 && "-ml-1")}>
+              <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
+            </span>
+          </motion.span>
+        ))}
+      </AnimatePresence>
     </span>
   );
 }

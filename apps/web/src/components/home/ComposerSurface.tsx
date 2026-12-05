@@ -5,6 +5,7 @@ import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { InteractionMode, ThreadAttachment } from "@scuttle/contracts";
 import { CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
+import { AnimatePresence, motion } from "motion/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -16,6 +17,7 @@ import {
 } from "react";
 import { isSubmitKey, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { useComposerTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
 import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
@@ -157,20 +159,13 @@ export function ComposerSurface({
   const snippetCountRef = useRef(0);
   const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
   const draftKeyRef = useRef(draftKey);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const takenOver = takeover !== null;
-  const wasTakenOverRef = useRef(false);
+  const { bodyLeaving, bodyFade } = useComposerTakeover(formRef, rootRef, takeover);
 
   useEffect(() => {
     draftKeyRef.current = draftKey;
   }, [draftKey]);
-
-  useEffect(() => {
-    const released = wasTakenOverRef.current && !takenOver;
-    wasTakenOverRef.current = takenOver;
-    if (released && document.activeElement === document.body) {
-      rootRef.current?.focus({ preventScroll: true });
-    }
-  }, [takenOver]);
 
   const edit = (fn: () => void) => {
     const editor = editorRef.current;
@@ -380,6 +375,7 @@ export function ComposerSurface({
       <ComposerDraftPlugin draftKey={draftKey} />
       <ComposerImageDiscardPlugin />
       <form
+        ref={formRef}
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -391,7 +387,7 @@ export function ComposerSurface({
           takenOver ? "flex min-h-0 flex-col" : "focus-within:bg-raised",
         )}
       >
-        {takeover}
+        <AnimatePresence mode="popLayout">{takeover}</AnimatePresence>
         {palette.content && !takenOver && (
           <ComposerPalette
             listboxId={palette.listboxId}
@@ -400,11 +396,15 @@ export function ComposerSurface({
             onActiveIndexChange={palette.setActiveIndex}
           />
         )}
-        <div
+        <motion.div
           data-composer-body=""
-          hidden={takenOver}
+          hidden={takenOver && !bodyLeaving}
           inert={takenOver}
-          className="@container/composer flex flex-wrap items-end"
+          {...bodyFade}
+          className={cn(
+            "@container/composer flex flex-wrap items-end",
+            bodyLeaving && "pointer-events-none absolute inset-x-0 top-0",
+          )}
         >
           <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
             <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
@@ -477,7 +477,7 @@ export function ComposerSurface({
             voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
             voicePill={<ComposerVoicePill composerVoice={voice} />}
           />
-        </div>
+        </motion.div>
         <ComposerDropOverlay active={dragging} />
       </form>
       <ComposerEmbedPreviewDialog

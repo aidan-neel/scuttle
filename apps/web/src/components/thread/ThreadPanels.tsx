@@ -1,6 +1,5 @@
 import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import type { ApprovalId } from "@scuttle/shared/ids";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
@@ -12,12 +11,9 @@ import {
 } from "@/components/preview/sidebarModel.ts";
 import { useSidebarShortcuts } from "@/components/preview/useThreadSidebar.ts";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
-import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
-import { RailToggle } from "./crew/CrewDock.tsx";
-import { CrewRail } from "./crew/CrewRail.tsx";
+import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
 import { PanelDoors } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
 import { ThreadPanelContext } from "./panelContext.ts";
@@ -43,53 +39,12 @@ interface ThreadPanelsProps {
   readonly children: ReactNode;
 }
 
-// Docked, the rail must leave the transcript 57.5rem: botGutter's 54.5rem plus padding and
-// scrollbar gutters. Narrower, it floats over the conversation instead of rewrapping it.
-const RAIL_OVERLAY =
-  "@max-[80rem]/panels:absolute @max-[80rem]/panels:inset-y-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20";
-const RAIL_CARD =
-  "my-2 mr-2 max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:shadow-(--shadow-menu)";
-
-function RailSlot({ thread }: { readonly thread: Thread }) {
-  const present = useIsPresent();
-  const still = useReducedMotion() === true;
-  const closed = still ? { opacity: 0 } : { width: 0, opacity: 0 };
-
-  return (
-    <motion.div
-      inert={!present}
-      initial={closed}
-      animate={{ width: "auto", opacity: 1 }}
-      exit={closed}
-      transition={spring.sidebar}
-      className={cn("flex min-h-0 max-w-full shrink-0 justify-end overflow-hidden", RAIL_OVERLAY)}
-    >
-      <CrewRail thread={thread} className={RAIL_CARD} />
-    </motion.div>
-  );
-}
-
-function CrewRailSlot({ thread }: { readonly thread: Thread }) {
-  const open = useCrewRailOpen();
-
-  return (
-    <AnimatePresence initial={false}>
-      {open && <RailSlot key="crew-rail" thread={thread} />}
-    </AnimatePresence>
-  );
-}
-
 export function ThreadPanels(props: ThreadPanelsProps) {
   if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
     return (
-      <div className="@container/panels relative flex min-h-0 flex-1 overflow-clip">
-        <WorkspaceHeaderActions>
-          <RailToggle />
-          {props.headerMenu}
-        </WorkspaceHeaderActions>
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</section>
-        <CrewRailSlot thread={props.thread} />
-      </div>
+      <CrewRailLayout thread={props.thread} headerMenu={props.headerMenu}>
+        {props.children}
+      </CrewRailLayout>
     );
   }
   return <ActiveThreadPanels {...props} />;

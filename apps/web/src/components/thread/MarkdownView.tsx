@@ -397,7 +397,7 @@ function MarkdownBody({
 
   const { settled, tail } = lexStreamingMarkdown(text, getStreamCache(cacheId));
   return (
-    <div ref={bodyRef} className={BODY_CLASS}>
+    <div ref={bodyRef} data-streaming="" className={BODY_CLASS}>
       <MarkdownBlocks
         tokens={[...settled, ...tail]}
         settledCount={settled.length}

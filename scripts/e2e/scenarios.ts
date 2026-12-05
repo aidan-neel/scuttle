@@ -29,6 +29,7 @@ import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
+import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
@@ -81,6 +82,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...NARROW_SIDEBAR_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,
   ...MOTION_SCENARIOS,
+  ...TAIL_STREAM_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

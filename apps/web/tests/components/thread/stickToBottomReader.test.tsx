@@ -90,6 +90,19 @@ describe("useStickToBottom when the reader scrolls away", () => {
     expect(view.box.gap).toBe(0);
   });
 
+  test("keeps following when Space presses a button whose card then collapses", async () => {
+    const view = await openConversation(2_000);
+    const allow = document.createElement("button");
+    document.body.append(allow);
+
+    allow.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    view.box.scrollTo(view.box.scrollTop - 60);
+    await view.frame();
+
+    await view.settle();
+    expect(view.box.gap).toBe(0);
+  });
+
   test("lets go when a finger drags the view up", async () => {
     const view = await openConversation(2_000);
     const readingTop = view.box.scrollTop - 250;
