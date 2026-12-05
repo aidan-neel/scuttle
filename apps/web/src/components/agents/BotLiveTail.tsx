@@ -71,7 +71,6 @@ interface BotLiveTailProps {
   readonly waiting: WaitingOn | null;
   readonly returnFocusId: string;
   readonly leadAvatar: ReactNode;
-  readonly onStopWorkers: () => void;
   readonly onOpenWorker: (childThreadId: string) => void;
 }
 
@@ -82,7 +81,6 @@ export function BotLiveTail({
   waiting,
   returnFocusId,
   leadAvatar,
-  onStopWorkers,
   onOpenWorker,
 }: BotLiveTailProps) {
   const active = crew.members.filter(isMemberActive);
@@ -125,7 +123,6 @@ export function BotLiveTail({
           <WaitingLine
             waiting={waiting}
             returnFocusId={returnFocusId}
-            onStop={onStopWorkers}
             className="min-w-0 flex-1 truncate text-left"
             elapsed={
               since !== null && (

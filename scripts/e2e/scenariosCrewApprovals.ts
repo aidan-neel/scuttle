@@ -1,6 +1,6 @@
 import { waitForIdle } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
-import { js, type Scenario } from "./scenarioKit.ts";
+import { COMPOSER, js, type Scenario } from "./scenarioKit.ts";
 import {
   delegateFromCaptain,
   settleCrew,
@@ -87,31 +87,27 @@ const crewApprovals: Scenario = {
     await ctx.shot("crew-approval-answered");
 
     const slow = await delegateFromCaptain(ctx, seed, "Slow worker", "Grind [slow:30]");
-    const stopAll = `${WAITING_LINE} button[aria-label="Stop all workers"]`;
+    const stop = 'form button[aria-label="Stop running turn"]';
+    await page.waitForSelector(WAITING_LINE, 20_000);
+    check(
+      "The waiting line has no Stop all button",
+      !(await page.exists(`${WAITING_LINE} button`)),
+    );
     const offered = await page
-      .waitForSelector(stopAll, 20_000)
+      .waitForSelector(stop, 20_000)
       .then(() => true)
       .catch(() => false);
-    check("The waiting line offers Stop all while a worker runs", offered);
+    check("The composer's Stop stands in while a worker runs", offered);
     if (!offered) return;
-    await page.eval(`document.querySelector(${js(stopAll)}).focus()`);
-    await page.press("Enter");
+    await page.click(COMPOSER);
+    await page.press("Escape");
     const stopped = await page
       .waitForGone(WAITING_LINE, 15_000)
       .then(() => true)
       .catch(() => false);
-    check("Stop all clears the waiting line", stopped);
-    await Bun.sleep(300);
-    const afterStop = String(
-      await page.eval(`document.activeElement?.id || document.activeElement?.tagName`),
-    );
-    check(
-      "Stopping all from the keyboard hands focus back to the composer",
-      afterStop.startsWith("composer-"),
-      afterStop,
-    );
+    check("Esc in the composer stops the workers and clears the waiting line", stopped);
     const slowStatus = await delegationStatus(ctx, slow.delegationId);
-    check("Stop all cancels the running worker", slowStatus === "canceled", slowStatus);
+    check("Stopping cancels the running worker", slowStatus === "canceled", slowStatus);
   },
 };
 

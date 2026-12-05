@@ -57,7 +57,7 @@ export function WaitingLine({
 }: {
   readonly waiting: WaitingOn;
   readonly returnFocusId: string;
-  readonly onStop: () => void;
+  readonly onStop?: (() => void) | undefined;
   readonly elapsed?: ReactNode;
   readonly className?: string;
 }) {
@@ -84,17 +84,21 @@ export function WaitingLine({
         </>
       )}
       {elapsed}
-      {" · "}
-      <button
-        ref={returnFocusOnUnmount(returnFocusId)}
-        type="button"
-        tabIndex={0}
-        aria-label="Stop all workers"
-        onClick={onStop}
-        className="cursor-pointer rounded-chip font-medium text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus"
-      >
-        Stop all
-      </button>
+      {onStop !== undefined && (
+        <>
+          {" · "}
+          <button
+            ref={returnFocusOnUnmount(returnFocusId)}
+            type="button"
+            tabIndex={0}
+            aria-label="Stop all workers"
+            onClick={onStop}
+            className="cursor-pointer rounded-chip font-medium text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus"
+          >
+            Stop all
+          </button>
+        </>
+      )}
     </div>
   );
 }

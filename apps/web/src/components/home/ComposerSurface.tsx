@@ -97,6 +97,7 @@ interface ComposerSurfaceProps {
   readonly sendLabel?: string;
   readonly slash: SlashOptions | null;
   readonly running?: boolean;
+  readonly stoppable?: boolean;
   readonly disabled?: boolean;
   readonly onSubmit: (
     payload: ComposerDraftPayload,
@@ -130,6 +131,7 @@ export function ComposerSurface({
   sendLabel = "Send message",
   slash,
   running = false,
+  stoppable = false,
   disabled = false,
   onSubmit,
   onStop,
@@ -325,7 +327,7 @@ export function ComposerSurface({
       historyRef.current = stepped;
       return true;
     }
-    if (event.key === "Escape" && running && onStop) {
+    if (event.key === "Escape" && (running || stoppable) && onStop) {
       event.preventDefault();
       onStop();
       return true;
@@ -467,7 +469,7 @@ export function ComposerSurface({
             uploadingCount={uploadingCount}
             uploadError={uploadError}
             onDismissUploadError={clearUploadError}
-            running={running}
+            running={running || stoppable}
             canSend={canSend}
             hasDraft={draft !== null || voice.dictating}
             onStop={onStop}

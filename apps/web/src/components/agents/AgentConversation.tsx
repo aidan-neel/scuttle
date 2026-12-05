@@ -259,7 +259,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 waiting={waiting}
                 returnFocusId={composerId}
                 leadAvatar={leadAvatar}
-                onStopWorkers={handleStopWorkers}
                 onOpenWorker={(childThreadId) =>
                   void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
                 }
@@ -320,8 +319,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               updateThread(thread.id, { compactAtTokens: tokens }).then(() => undefined)
             }
             running={isRunning}
+            stoppable={waiting !== null}
             onSubmit={handleSubmit}
-            onStop={handleStop}
+            onStop={isRunning ? handleStop : handleStopWorkers}
           />
         </VoiceNoticeStack>
       </ComposerDock>
