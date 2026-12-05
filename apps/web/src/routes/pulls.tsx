@@ -2,7 +2,6 @@ import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { HeaderSearch } from "@/components/issues/HeaderSearch.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
 import { PullRequestList } from "@/components/pulls/PullRequestList.tsx";
 import {
@@ -11,6 +10,7 @@ import {
   PullRequestsLoadError,
   PullRequestsNotice,
 } from "@/components/pulls/PullRequestStates.tsx";
+import { PullRequestSearchField } from "@/components/pulls/PullRequestSearchField.tsx";
 import { type PullTab, PullTabs } from "@/components/pulls/PullTabs.tsx";
 import {
   findOriginThread,
@@ -92,11 +92,11 @@ function PullRequestsPage() {
           contentClassName="pr-2"
           buttonClassName="-mr-0.5 ml-[calc(var(--desktop-mac-left-inset)-0.375rem)]"
         />
-        <h1 className="font-display text-title font-medium tracking-tight text-fg">
+        <h1 className="shrink-0 whitespace-nowrap font-display text-title font-medium tracking-tight text-fg">
           Pull requests
         </h1>
         <div className="flex-1" />
-        <HeaderSearch value={query} onChange={setQuery} label="Search pull requests" />
+        <PullRequestSearchField value={query} onChange={setQuery} className="w-60" />
         <Button
           variant="ghost"
           size="icon"
