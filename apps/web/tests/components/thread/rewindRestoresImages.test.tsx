@@ -65,7 +65,11 @@ beforeAll(async () => {
     useWorkspaceSelector: <T,>(selector: (s: typeof state) => T) => selector(state),
     useWorkspaceActions: () => ({
       rewindThread: async () => rewound,
-      getRewindPreflight: async () => ({ checkoutSharedWith: null }),
+      getRewindPreflight: async () => ({
+        checkoutSharedWith: null,
+        workingTreeDiff: { filesChanged: 0, insertions: 0, deletions: 0 },
+        hasUncheckpointedEdits: false,
+      }),
     }),
   }));
   GlobalRegistrator.register();

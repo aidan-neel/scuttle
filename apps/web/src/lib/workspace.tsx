@@ -310,7 +310,8 @@ const createWorkspaceController = (): WorkspaceController => {
       });
       return result;
     },
-    getRewindPreflight: (threadId) => api.getRewindPreflight(threadId),
+    getRewindPreflight: (threadId, checkpointOrdinal) =>
+      api.getRewindPreflight(threadId, checkpointOrdinal),
     editQueuedTurn: async (threadId, queuedId, input) => {
       const updated = await api.editQueuedTurn(threadId, queuedId, input);
       replaceQueue(threadId, (queued) => queued.map((q) => (q.id === updated.id ? updated : q)));

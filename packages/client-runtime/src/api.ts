@@ -181,7 +181,10 @@ export interface ScuttleApiClient {
     threadId: string,
     input: RewindThreadInput,
   ) => Promise<RewindThreadResult>;
-  readonly getRewindPreflight: (threadId: string) => Promise<RewindPreflight>;
+  readonly getRewindPreflight: (
+    threadId: string,
+    checkpointOrdinal: number,
+  ) => Promise<RewindPreflight>;
   readonly listQueuedTurns: (threadId: string) => Promise<ReadonlyArray<QueuedTurn>>;
   readonly editQueuedTurn: (
     threadId: string,
@@ -361,8 +364,12 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
       ),
     rewindThread: (threadId, input) =>
       json(threadPath(threadId, "/rewind"), postJson(input), decodeRewindResult),
-    getRewindPreflight: (threadId) =>
-      json(threadPath(threadId, "/rewind-preflight"), undefined, decodeRewindPreflight),
+    getRewindPreflight: (threadId, checkpointOrdinal) =>
+      json(
+        threadPath(threadId, `/rewind-preflight?checkpointOrdinal=${checkpointOrdinal}`),
+        undefined,
+        decodeRewindPreflight,
+      ),
     listQueuedTurns: (threadId) =>
       json(threadPath(threadId, "/queue"), undefined, decodeQueuedTurns),
     editQueuedTurn: (threadId, queuedId, input) =>

@@ -376,8 +376,19 @@ export const RewindThreadResult = Schema.Struct({
 });
 export type RewindThreadResult = typeof RewindThreadResult.Type;
 
+export const WorkingTreeDiff = Schema.Struct({
+  filesChanged: Schema.Number,
+  insertions: Schema.Number,
+  deletions: Schema.Number,
+});
+export type WorkingTreeDiff = typeof WorkingTreeDiff.Type;
+
 export const RewindPreflight = Schema.Struct({
   checkoutSharedWith: Schema.NullOr(Schema.Struct({ id: ThreadId, title: Schema.String })),
+  /** What restoring the requested checkpoint would change; null without an ordinal or when Git cannot compare. */
+  workingTreeDiff: Schema.NullOr(WorkingTreeDiff),
+  /** Whether restoring would discard edits no checkpointed turn made, such as hand edits. */
+  hasUncheckpointedEdits: Schema.Boolean,
 });
 export type RewindPreflight = typeof RewindPreflight.Type;
 
