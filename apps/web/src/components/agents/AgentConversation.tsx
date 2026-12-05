@@ -289,7 +289,6 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
               ref={composerRef}
               id={composerId}
               draftKey={`agent:${agent.id}`}
-              compact
               placeholder={`Message ${agent.name}, / for commands, @ for context`}
               providers={providers}
               modelSelection={thread.modelSelection}

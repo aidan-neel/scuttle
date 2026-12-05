@@ -106,6 +106,7 @@ describe("bot identicon motion", () => {
       );
     }
     expect(CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
+    expect(CSS).toContain('.bot-identicon[data-mood="idle"][data-wiggling] .bi-figure');
   });
 
   test("keeps idle rows still unless the identicon is a lively preview", () => {

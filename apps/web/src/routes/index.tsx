@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
+import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import {
   NewThreadCheckoutControls,
   useNewThreadCheckout,
@@ -149,6 +150,14 @@ function HomePage() {
             {submitError}
           </div>
         )}
+        <div className="mb-7 flex justify-center">
+          <ScuttleLogo
+            animated
+            className="gap-3 text-fg"
+            markClassName="size-8 translate-y-0.5"
+            wordmarkClassName="h-6 w-auto"
+          />
+        </div>
         <Composer
           draftKey="home"
           providers={providers}

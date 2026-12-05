@@ -86,10 +86,10 @@ describe("WorkspaceTabButton layout", () => {
     expect(classes).not.toContain("shrink");
   });
 
-  test("stops inactive tabs shrinking at a readable floor so the strip scrolls instead", () => {
+  test("stops inactive tabs shrinking at a readable floor without widening short tabs", () => {
     const classes = classesOf(tabMarkup(false));
     expect(classes).toContain("shrink");
-    expect(classes).toContain("min-w-28");
+    expect(classes).toContain("min-w-[min(7rem,max-content)]");
     expect(classes).not.toContain("shrink-0");
   });
 

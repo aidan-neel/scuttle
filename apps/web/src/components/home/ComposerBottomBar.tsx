@@ -210,7 +210,7 @@ export function ComposerBottomBar({
   return (
     <div
       data-composer-tray=""
-      className="@container/tray mx-[max(0.75rem,3%)] -mt-2 overflow-hidden rounded-b-composer bg-panel pt-2 shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      className="@container/tray mx-[max(0.75rem,3%)] -mt-2 overflow-hidden rounded-b-composer border border-t-0 border-edge bg-raised pt-2"
     >
       <div className="flex min-h-8 items-center gap-0.5 px-1.5 @max-sm/tray:flex-wrap @max-sm/tray:py-1">
         {(project || status) && (

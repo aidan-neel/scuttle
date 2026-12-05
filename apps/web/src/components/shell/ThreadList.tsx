@@ -12,6 +12,7 @@ import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -92,7 +93,7 @@ export function ThreadList({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
   const [deleting, setDeleting] = useState<Thread | null>(null);
-  const [renamingId, setRenamingId] = useState<Thread["id"] | null>(null);
+  const [renaming, setRenaming] = useState<RenameThreadTarget | null>(null);
   const rowMenu = useThreadRowMenu();
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -151,11 +152,7 @@ export function ThreadList({
       void interruptTurn(threadId);
     },
     remove: setDeleting,
-    rename: (thread) => setRenamingId(thread.id),
-    finishRename: (thread, title) => {
-      setRenamingId(null);
-      if (title !== null) void renameThread(thread.id, title);
-    },
+    rename: (thread) => setRenaming({ id: thread.id, title: thread.title }),
   };
 
   const menu: ReadonlyArray<SectionMenuEntry> = [
@@ -222,7 +219,6 @@ export function ThreadList({
                         thread={thread}
                         selected={selected}
                         unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
-                        renaming={thread.id === renamingId}
                         actions={rowActions}
                         onPrefetch={prefetchThreadById}
                       />
@@ -249,6 +245,11 @@ export function ThreadList({
         description={`“${deleting?.title ?? "This thread"}” and its conversation history will be permanently deleted.`}
         confirmLabel="Delete thread"
         onConfirm={confirmDelete}
+      />
+      <RenameThreadDialog
+        thread={renaming}
+        onOpenChange={(next) => !next && setRenaming(null)}
+        onRename={(threadId, title) => renameThread(threadId, title)}
       />
     </section>
   );

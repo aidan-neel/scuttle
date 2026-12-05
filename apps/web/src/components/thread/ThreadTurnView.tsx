@@ -1,4 +1,4 @@
-import { Navigation as NavigationIcon, Rewind as RewindIcon } from "@mynaui/icons-react";
+import { Navigation as NavigationIcon } from "@mynaui/icons-react";
 import type {
   AssistantAttachment,
   RespondApprovalInput,
@@ -8,7 +8,6 @@ import type {
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
 import { memo, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
@@ -82,7 +81,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   eager = false,
   checkpoint,
   visualizations = [],
-  onRewind,
   hidePrompt = false,
   agentPromptAuthor,
   afterContent = null,
@@ -133,19 +131,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             />
           )}
           <div className="group/prompt flex max-w-[78%] items-start justify-end gap-1">
-            {onRewind && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Rewind to before this message"
-                title="Rewind to before this message"
-                onClick={() => onRewind(turn.id)}
-                className="mt-1 opacity-0 transition-opacity duration-(--dur-hover) group-hover/prompt:opacity-100 focus-visible:opacity-100 active:scale-[0.94] [@media(hover:none)]:opacity-100"
-              >
-                <Icon icon={RewindIcon} />
-              </Button>
-            )}
             {prompt.length > 0 && (
               <div
                 data-user-bubble=""

@@ -360,18 +360,18 @@ export function ModelPicker({
 
       <Popover.Portal>
         <Popover.Positioner side={side} align={align} sideOffset={8} className="z-50 outline-none">
-          <Popover.Popup className="outline-none">
+          <Popover.Popup className="pointer-events-none outline-none">
             <motion.div
               initial={{ opacity: 0, y: side === "bottom" ? -6 : 6, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={spring.snappy}
               className={cn(
-                "flex gap-2",
+                "pointer-events-none flex gap-2",
                 side === "bottom" ? "items-start" : "items-end",
                 align === "end" && "flex-row-reverse",
               )}
             >
-              <div className="w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
+              <div className="pointer-events-auto w-[19.25rem] overflow-hidden rounded-card bg-menu shadow-menu">
                 <div className="flex items-center gap-1.5 border-b border-edge px-2.5 py-2">
                   <Icon icon={SearchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
                   <input

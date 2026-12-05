@@ -32,7 +32,7 @@ import { makeWorkerSettle } from "./agentWorkerSettle.ts";
 import type { CompletionProbe } from "./completionCheck.ts";
 import { makeDelegationFollowUpOps } from "./agentDelegationFollowUp.ts";
 import { makeDelegationWakeup, type SendTurn } from "./agentDelegationWakeup.ts";
-import { describeIssueAttachments, issueTurnAttachments } from "./agentIssueAttachments.ts";
+import { issueTurnAttachments } from "./agentIssueAttachments.ts";
 import { saveAutomaticIssueUpdate } from "./agentIssueTransitions.ts";
 import { makeAgentPeerOps } from "./agentPeerOps.ts";
 import { recordAgentReply } from "./agentReplySummary.ts";
@@ -347,9 +347,7 @@ export const makeAgentDelegationOps = (deps: {
     );
 
     const prompt = [
-      `Take ownership of issue **${issue.key}: ${promptIssueTitle(issue, 200)}** (${issue.id}).`,
-      ...(issue.description ? ["", ...promptIssueDescription(issue)] : []),
-      ...describeIssueAttachments(db, issue),
+      `Resolve this issue: ${issue.key}`,
       ...(input?.brief ? ["", `Guidance: ${input.brief}`] : []),
     ].join("\n");
     const turn = yield* sendAgentTurn(runner.id, {

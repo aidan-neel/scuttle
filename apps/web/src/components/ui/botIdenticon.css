@@ -35,6 +35,7 @@
 }
 
 .bot-identicon[data-mood="idle"]:hover .bi-figure,
+.bot-identicon[data-mood="idle"][data-wiggling] .bi-figure,
 :is(a, button, [role="button"], [role="radio"], [role="option"]):hover
   .bot-identicon[data-mood="idle"]
   .bi-figure {
@@ -42,6 +43,7 @@
 }
 
 .bot-identicon[data-mood="idle"]:hover .bi-gaze,
+.bot-identicon[data-mood="idle"][data-wiggling] .bi-gaze,
 :is(a, button, [role="button"], [role="radio"], [role="option"]):hover
   .bot-identicon[data-mood="idle"]
   .bi-gaze {

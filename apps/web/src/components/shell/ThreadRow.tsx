@@ -18,7 +18,6 @@ import {
 } from "@/lib/threadRowCue.ts";
 import { threadRowSurface } from "./sidebarRow.ts";
 import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
-import { ThreadTitleInput } from "./ThreadTitleInput.tsx";
 
 const CUE_ICON_SIZE = "size-[1.0625rem]";
 
@@ -67,7 +66,6 @@ interface ThreadRowProps {
   readonly thread: Thread;
   readonly selected: boolean;
   readonly unread: boolean;
-  readonly renaming: boolean;
   readonly actions: ThreadRowActions;
   readonly onPrefetch?: (threadId: Thread["id"]) => void;
 }
@@ -76,27 +74,11 @@ export const ThreadRow = memo(function ThreadRow({
   thread,
   selected,
   unread,
-  renaming,
   actions,
   onPrefetch,
 }: ThreadRowProps) {
   const tone = threadTitleTone(thread.status, { unread, selected });
   const cue = <CueIcon cue={threadRowCue(thread.status, unread)} />;
-
-  if (renaming) {
-    return (
-      <div
-        className={`relative flex h-9 items-center gap-2 rounded-row px-2 ${threadRowSurface(selected)}`}
-      >
-        <span className="grid size-5 shrink-0 place-items-center">{cue}</span>
-        <ThreadTitleInput
-          title={thread.title}
-          onDone={(title) => actions.finishRename(thread, title)}
-          className="-ml-1.5 h-7 flex-1 text-body"
-        />
-      </div>
-    );
-  }
 
   return (
     <div

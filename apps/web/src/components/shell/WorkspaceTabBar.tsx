@@ -10,7 +10,6 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { createWorkspaceTabRestore } from "@/lib/workspaceTabRestore.ts";
@@ -32,12 +31,12 @@ import {
   type WorkspaceTab,
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
+import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { ExpandSidebarButton } from "./SidebarContext.tsx";
 import { useTabListScroll } from "./useTabListScroll.ts";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
-  ActiveTabIndicator,
   agentTabCue,
   tabClass,
   type TabMenuActions,
@@ -45,7 +44,6 @@ import {
   ThreadTabLeading,
   threadTabCue,
   WorkspaceTabButton,
-  WorkspaceTabEditor,
 } from "./WorkspaceTabParts.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
@@ -93,8 +91,7 @@ export function WorkspaceTabBar({
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const { loadAgentDetail, loadThreadDetail, renameThread } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
-  const [renamingKey, setRenamingKey] = useState<string | null>(null);
-  const software = isSoftwareRenderer();
+  const [renamingThread, setRenamingThread] = useState<RenameThreadTarget | null>(null);
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
@@ -151,13 +148,12 @@ export function WorkspaceTabBar({
   const handleCloseTab = (keyToClose: string) =>
     applyTabClose(closeOpenTab(tabs, keyToClose, activeKey));
 
-  const finishRename = (threadId: Thread["id"], title: string | null) => {
-    setRenamingKey(null);
-    if (title !== null) void renameThread(threadId, title);
-  };
-
-  const tabMenu = (key: string, index: number, renamable: boolean): TabMenuActions => ({
-    rename: renamable ? () => setRenamingKey(key) : null,
+  const tabMenu = (
+    key: string,
+    index: number,
+    renameTarget: RenameThreadTarget | null,
+  ): TabMenuActions => ({
+    rename: renameTarget !== null ? () => setRenamingThread(renameTarget) : null,
     close: () => handleCloseTab(key),
     closeOthers: tabs.length > 1 ? () => applyTabClose(closeOtherTabs(tabs, key, activeKey)) : null,
     closeToRight:
@@ -214,12 +210,6 @@ export function WorkspaceTabBar({
         aria-label="Open sessions"
         className="scrollbar-none relative -mx-0.5 flex min-w-0 items-center gap-1.5 overflow-x-auto px-0.5 py-1 [--fade-end:0px] [--fade-start:0px] mask-[linear-gradient(to_right,transparent,black_var(--fade-start),black_calc(100%-var(--fade-end)),transparent)] data-overflow-end:[--fade-end:1.5rem] data-overflow-start:[--fade-start:1.5rem]"
       >
-        <ActiveTabIndicator
-          list={tabList}
-          activeKey={activeKey}
-          layoutKey={tabs}
-          software={software}
-        />
         {tabs.map((tab, index) => {
           const key = tabKey(tab);
           const isActive = key === activeKey;
@@ -249,7 +239,7 @@ export function WorkspaceTabBar({
                 key={key}
                 label={agent.name}
                 active={isActive}
-                menu={tabMenu(key, index, false)}
+                menu={tabMenu(key, index, null)}
                 onSelect={() =>
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
@@ -279,25 +269,12 @@ export function WorkspaceTabBar({
             <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
           );
 
-          if (key === renamingKey) {
-            return (
-              <WorkspaceTabEditor
-                key={key}
-                active={isActive}
-                title={thread.title}
-                onDone={(title) => finishRename(thread.id, title)}
-              >
-                {leading}
-              </WorkspaceTabEditor>
-            );
-          }
-
           return (
             <WorkspaceTabButton
               key={key}
               label={thread.title}
               active={isActive}
-              menu={tabMenu(key, index, true)}
+              menu={tabMenu(key, index, { id: thread.id, title: thread.title })}
               onSelect={() =>
                 void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
               }
@@ -322,6 +299,11 @@ export function WorkspaceTabBar({
       </div>
 
       <div ref={setSlot} className="desktop-no-drag ml-auto flex shrink-0 items-center gap-0.5" />
+      <RenameThreadDialog
+        thread={renamingThread}
+        onOpenChange={(next) => !next && setRenamingThread(null)}
+        onRename={(threadId, title) => renameThread(threadId, title)}
+      />
     </header>
   );
 }

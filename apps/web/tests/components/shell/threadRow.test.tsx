@@ -15,21 +15,16 @@ const makeActions = () => ({
   stop: mock<ThreadRowActions["stop"]>(),
   remove: mock<ThreadRowActions["remove"]>(),
   rename: mock<ThreadRowActions["rename"]>(),
-  finishRename: mock<ThreadRowActions["finishRename"]>(),
 });
 
 const NOW_ISO = new Date().toISOString();
 
-const render = (
-  thread: Thread,
-  flags: { selected?: boolean; unread?: boolean; renaming?: boolean } = {},
-) =>
+const render = (thread: Thread, flags: { selected?: boolean; unread?: boolean } = {}) =>
   renderToStaticMarkup(
     <ThreadRow
       thread={thread}
       selected={flags.selected ?? false}
       unread={flags.unread ?? false}
-      renaming={flags.renaming ?? false}
       actions={makeActions()}
     />,
   );
@@ -70,17 +65,6 @@ describe("ThreadRow", () => {
     expect(render(thread, { unread: true })).toContain("font-semibold");
     expect(render(thread)).not.toContain('aria-label="Unread"');
     expect(render(thread)).not.toContain("font-semibold");
-  });
-
-  test("swaps the title for a single-line title field while renaming", () => {
-    const markup = render(makeThread("a", { title: "Add rate limits" }), { renaming: true });
-
-    expect(markup).toContain('aria-label="Thread title"');
-    expect(markup).toContain('value="Add rate limits"');
-    expect(markup).toContain('maxLength="72"');
-    expect(markup).toContain("h-9");
-    expect(markup).not.toContain('aria-label="Settle Add rate limits"');
-    expect(markup).not.toContain('aria-label="Add rate limits options"');
   });
 
   test("marks the selected row as current", () => {

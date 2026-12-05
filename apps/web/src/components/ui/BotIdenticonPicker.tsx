@@ -23,12 +23,10 @@ export const withColor = (avatar: BotAvatar, color: unknown): BotAvatar =>
 export function BotIdenticonPreview({ avatar }: { readonly avatar: BotAvatar }) {
   return (
     <BotIdenticon
-      key={`${avatar.shape}:${avatar.color}`}
       avatar={avatar}
       size="hero"
       lively
       label={`${BOT_COLOR_SWATCHES[avatar.color].label} ${BOT_SHAPE_GEOMETRY[avatar.shape].label} bot`}
-      className="bi-entrance"
     />
   );
 }

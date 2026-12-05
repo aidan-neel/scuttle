@@ -320,7 +320,6 @@ function ThreadView({
               ref={composerRef}
               id={`composer-${thread.id}`}
               draftKey={`thread:${thread.id}`}
-              compact
               providers={providers}
               modelSelection={thread.modelSelection}
               onModelSelectionChange={handleModelSelectionChange}
