@@ -10,6 +10,7 @@ import {
 } from "../../../src/components/home/contextUsage.ts";
 
 const turn = (userMessage: string, assistantMessage: string, detail: string) => ({
+  modelSelection: { model: "claude-sonnet-4-5" },
   userMessage,
   assistantMessage,
   thinkingText: "",
@@ -59,6 +60,45 @@ describe("estimateContextUsage", () => {
     expect(usage.segments.reduce((sum, s) => sum + s.tokens, 0)).toBe(50_000);
   });
 
+  test("keeps the reported window and the measured overhead after a compact clears usage", () => {
+    const beforeCompact = {
+      ...turn("a".repeat(4_000), "b".repeat(4_000), ""),
+      activities: [],
+      modelSelection: { model: "claude-opus-5-5" },
+      sessionEpoch: 0,
+      status: "completed",
+      usage: { inputTokens: 31_700, outputTokens: 2_000, contextWindowTokens: 1_000_000 },
+    };
+    const usage = estimateContextUsage({
+      turns: [beforeCompact],
+      model: "claude-opus-5-5",
+      sessionEpoch: 1,
+      activeSummary: "s".repeat(2_000),
+    });
+    expect(usage.windowTokens).toBe(1_000_000);
+    expect(usage.compactAtTokens).toBe(800_000);
+    expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(31_700);
+    expect(usage.usedTokens).toBe(32_200);
+  });
+
+  test("uses the switched-to model's window and overhead, not the previous model's", () => {
+    const opusTurn = {
+      ...turn("a".repeat(400), "b".repeat(400), ""),
+      modelSelection: { model: "claude-opus-5-5" },
+      sessionEpoch: 0,
+      status: "completed",
+      usage: { inputTokens: 60_000, outputTokens: 1_000, contextWindowTokens: 1_000_000 },
+    };
+    const usage = estimateContextUsage({
+      turns: [opusTurn],
+      systemChars: 4_000,
+      model: "claude-haiku-4-5",
+      sessionEpoch: 1,
+    });
+    expect(usage.windowTokens).toBe(200_000);
+    expect(usage.segments.find((s) => s.key === "system")?.tokens).toBe(1_000);
+  });
+
   test("scopes fallback char estimation to active sessionEpoch plus activeSummary", () => {
     const oldTurn = { ...turn("old ".repeat(200), "old ".repeat(200), ""), sessionEpoch: 0 };
     const newTurn = {
@@ -100,6 +140,9 @@ describe("estimateContextUsage", () => {
 
     const poisonedStreamingTurn = {
       status: "running",
+      get modelSelection(): { readonly model: string } {
+        throw new Error("should not scan streaming modelSelection on cached lastUsage");
+      },
       get userMessage(): string {
         throw new Error("should not scan streaming userMessage on cached lastUsage");
       },
@@ -170,6 +213,7 @@ describe("estimateContextUsage", () => {
     // Reusing cached turn references hits turnCharCache rather than re-reading turn fields.
     let readCount = 0;
     const trackedCompleted = {
+      modelSelection: { model: "claude-sonnet-4-5" },
       sessionEpoch: 0,
       status: "completed",
       get userMessage(): string {

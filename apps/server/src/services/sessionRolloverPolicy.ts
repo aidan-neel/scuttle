@@ -23,8 +23,11 @@ export type AutoRolloverDecision =
     };
 
 /** The tokens a thread may fill before Scuttle resets it, or null when the user opted out. */
-export const compactBudgetTokens = (thread: Thread): number | null => {
-  const window = sessionWindowTokens(thread.modelSelection.model, thread.lastUsage);
+export const compactBudgetTokens = (
+  thread: Thread,
+  turns: ReadonlyArray<ThreadTurn>,
+): number | null => {
+  const window = sessionWindowTokens(thread.modelSelection.model, thread.lastUsage, turns);
   const budget = thread.compactAtTokens ?? defaultCompactAtTokens(window);
   return budget >= window ? null : budget;
 };
@@ -35,7 +38,7 @@ export const decideAutoRollover = (
   turns: ReadonlyArray<ThreadTurn>,
 ): AutoRolloverDecision => {
   if (thread.lastUsage === undefined) return { kind: "skip", reason: "no-usage" };
-  const budgetTokens = compactBudgetTokens(thread);
+  const budgetTokens = compactBudgetTokens(thread, turns);
   if (budgetTokens === null) return { kind: "skip", reason: "disabled" };
   const usedTokens = contextOccupancyTokens(thread.lastUsage);
   if (usedTokens < budgetTokens) return { kind: "skip", reason: "under-budget" };
