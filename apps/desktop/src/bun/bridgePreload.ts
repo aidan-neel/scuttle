@@ -64,6 +64,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
     const runtimeListeners = new Set();
     const voiceHotkeyListeners = new Set();
     const navigateListeners = new Set();
+    const beforeQuitListeners = new Set();
     const pendingReplies = new Map();
 
     const clampInset = (value) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
@@ -199,6 +200,14 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           }
           return;
         }
+        if (event.kind === "before-quit") {
+          for (const listener of beforeQuitListeners) {
+            try {
+              listener();
+            } catch {}
+          }
+          return;
+        }
         if (event.kind === "navigate" && typeof event.href === "string") {
           for (const listener of navigateListeners) {
             try {
@@ -326,6 +335,12 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           navigateListeners.add(listener);
           return () => {
             navigateListeners.delete(listener);
+          };
+        },
+        onBeforeQuit: (listener) => {
+          beforeQuitListeners.add(listener);
+          return () => {
+            beforeQuitListeners.delete(listener);
           };
         },
         setVoiceHudState: (state) => {

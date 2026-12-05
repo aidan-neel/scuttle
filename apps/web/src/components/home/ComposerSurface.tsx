@@ -71,6 +71,7 @@ import {
   serializeComposerSegments,
   type StoredImage,
 } from "./composerEmbeds.ts";
+import { lastSnippetIndex } from "./composerDraftEmbeds.ts";
 import { deleteComposerDraft, saveComposerDraft } from "./composerDrafts.ts";
 import { IDLE_HISTORY, reconcileHistoryBrowse, recordHistoryPrompt } from "./composerHistory.ts";
 import { type ScreenedFiles, useComposerFileIngest } from "./useComposerFileIngest.ts";
@@ -235,7 +236,7 @@ export function ComposerSurface({
     const restored = tags.has(DRAFT_RESTORE_TAG);
     if (restored) {
       historyRef.current = IDLE_HISTORY;
-      snippetCountRef.current = 0;
+      snippetCountRef.current = lastSnippetIndex(next.embeds);
       reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
     }
     if (!recalled) {
@@ -244,7 +245,8 @@ export function ComposerSurface({
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {
       planNodeRef.current = hasPlan;
-      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled && !restored) {
+      const restoredPlan = restored && hasPlan && interactionMode !== "plan";
+      if (!tags.has(SUBMIT_CLEAR_TAG) && !recalled && (!restored || restoredPlan)) {
         onInteractionModeChange?.(hasPlan ? "plan" : "default");
       }
     }

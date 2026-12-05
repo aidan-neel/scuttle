@@ -126,6 +126,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
       id TEXT PRIMARY KEY NOT NULL,
       task_id TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
       thread_id TEXT REFERENCES threads(id) ON DELETE SET NULL,
+      turn_id TEXT,
       status TEXT NOT NULL,
       error TEXT,
       started_at TEXT NOT NULL,
@@ -246,6 +247,7 @@ export const ensurePlatformSchemas = (db: Database): void => {
   `);
   ensureColumn(db, "scuttle_worktrees", "created_branch", "TEXT");
   ensureColumn(db, "scuttle_worktrees", "start_sha", "TEXT");
+  ensureColumn(db, "scheduled_task_runs", "turn_id", "TEXT");
 
   db.run(`
     INSERT INTO turns_fts(turn_id, thread_id, user_message, assistant_message)

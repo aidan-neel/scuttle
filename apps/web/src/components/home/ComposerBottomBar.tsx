@@ -66,6 +66,23 @@ export const toSubmitOutcome = (
 export const COMPOSER_INLINE_EDITOR = "@lg/composer:order-1 @lg/composer:basis-0 @lg/composer:grow";
 const COMPOSER_INLINE_TRAILING = "@lg/composer:order-2";
 
+export function PlanModePill({ onPlanOff }: { readonly onPlanOff: () => void }) {
+  return (
+    <Tooltip content="Plan mode is on. Click to turn it off.">
+      <button
+        type="button"
+        tabIndex={0}
+        aria-pressed
+        onClick={onPlanOff}
+        className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
+      >
+        <Icon icon={LampIcon} className="size-[0.9375rem]" />
+        Plan
+      </button>
+    </Tooltip>
+  );
+}
+
 interface ComposerActionRowProps {
   readonly compact: boolean;
   readonly plusMenu: ComponentProps<typeof ComposerPlusMenu>;
@@ -101,19 +118,7 @@ export function ComposerActionRow({
     <>
       <div className="flex max-w-1/2 min-w-0 items-center gap-1 pb-2 pl-2">
         <ComposerPlusMenu {...plusMenu} />
-        {onPlanOff && (
-          <Tooltip content="Plan mode is on. Click to turn it off.">
-            <button
-              type="button"
-              aria-pressed
-              onClick={onPlanOff}
-              className="flex h-7 cursor-pointer items-center gap-1 rounded-row px-2 font-mono text-[0.78125rem] text-input outline-none transition-colors duration-(--dur-hover) hover:bg-input/[0.1] focus-visible:shadow-focus"
-            >
-              <Icon icon={LampIcon} className="size-[0.9375rem]" />
-              Plan
-            </button>
-          </Tooltip>
-        )}
+        {onPlanOff && <PlanModePill onPlanOff={onPlanOff} />}
         <ComposerUploadStatus
           uploadingCount={uploadingCount}
           uploadError={uploadError}

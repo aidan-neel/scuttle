@@ -108,6 +108,7 @@ export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRo
         />
         <button
           type="button"
+          tabIndex={0}
           onClick={() =>
             void navigate({ to: "/threads/$threadId", params: { threadId: member.childThreadId } })
           }

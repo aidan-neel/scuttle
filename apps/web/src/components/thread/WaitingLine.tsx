@@ -88,6 +88,7 @@ export function WaitingLine({
       <button
         ref={returnFocusOnUnmount(returnFocusId)}
         type="button"
+        tabIndex={0}
         aria-label="Stop all workers"
         onClick={onStop}
         className="cursor-pointer rounded-chip font-medium text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus"

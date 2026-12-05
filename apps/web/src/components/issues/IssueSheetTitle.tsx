@@ -34,15 +34,16 @@ export function IssueSheetTitle({ id, issueId, title, onRename }: IssueSheetTitl
 
   if (active === null) {
     return (
-      <h2 id={id} className="min-w-0">
+      <h2 className="min-w-0">
         <button
           ref={buttonRef}
           type="button"
+          tabIndex={0}
           aria-label={`Title: ${title}. Edit title`}
           onClick={() => setEditing({ issueId, base: title, draft: title })}
           className={`-mx-1.5 block w-[calc(100%+0.75rem)] cursor-text rounded-control px-1.5 py-0.5 text-left break-words outline-none transition-colors hover:bg-fg/[0.03] focus-visible:shadow-focus ${TITLE_TEXT}`}
         >
-          {title}
+          <span id={id}>{title}</span>
         </button>
       </h2>
     );

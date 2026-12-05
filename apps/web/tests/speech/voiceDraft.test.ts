@@ -32,11 +32,15 @@ describe("appendDictationToDraft", () => {
   test("keeps the draft's images when dictation appends text", () => {
     const storage = memoryStorage();
     const image = { id: "shot", name: "shot.png", at: 4 };
-    saveComposerDraft("thread:a", { text: "see ", images: [image] }, storage);
+    saveComposerDraft("thread:a", { text: "see ", images: [image], embeds: [] }, storage);
 
     appendDictationToDraft("thread:a", "this", storage);
 
-    expect(readComposerDraft("thread:a", storage)).toEqual({ text: "see this", images: [image] });
+    expect(readComposerDraft("thread:a", storage)).toEqual({
+      text: "see this",
+      images: [image],
+      embeds: [],
+    });
   });
 
   test("reports failure when storage refuses the write", () => {
