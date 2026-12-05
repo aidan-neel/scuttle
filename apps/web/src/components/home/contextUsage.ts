@@ -27,7 +27,11 @@ interface ContextTurn extends ContextWindowEvidence {
   readonly userMessage: string;
   readonly assistantMessage: string;
   readonly thinkingText: string;
-  readonly activities: ReadonlyArray<{ readonly label: string; readonly detail?: string }>;
+  readonly activities: ReadonlyArray<{
+    readonly kind: string;
+    readonly label: string;
+    readonly detail?: string;
+  }>;
   readonly approvals: ReadonlyArray<{
     readonly title: string;
     readonly description?: string;
@@ -107,6 +111,22 @@ function sumTurns(
   return { tools, convo };
 }
 
+const ranTools = (turn: ContextTurn) =>
+  turn.approvals.length > 0 || turn.activities.some((activity) => activity.kind !== "thinking");
+
+// A turn's first request holds the system prompt, tool definitions, and the prompt. Tool output
+// joins only later requests, and the char count never sees it, so a stored tool turn without the
+// first-request figure cannot measure the overhead.
+function fixedContextTokens(turn: ContextTurn, usage: TurnUsage): number | undefined {
+  if (usage.startContextTokens !== undefined) {
+    return usage.startContextTokens - toTokens(turn.userMessage.length);
+  }
+  if (ranTools(turn)) return undefined;
+  const chars = getTurnChars(turn);
+
+  return contextOccupancyTokens(usage) - toTokens(chars.tools + chars.convo);
+}
+
 // The provider's smallest measured context for this model, minus that turn's own content, is
 // the fixed system and tool-definition overhead a fresh session starts with. Values under the
 // static system estimate come from content the char count saw but the prompt did not.
@@ -119,9 +139,8 @@ function systemOverheadTokens(
   for (const turn of turns) {
     if (turn.status !== "completed" || turn.usage === undefined) continue;
     if (turn.modelSelection.model !== model) continue;
-    const chars = getTurnChars(turn);
-    const fixed = contextOccupancyTokens(turn.usage) - toTokens(chars.tools + chars.convo);
-    if (fixed < estSystem) continue;
+    const fixed = fixedContextTokens(turn, turn.usage);
+    if (fixed === undefined || fixed < estSystem) continue;
     overhead = overhead === undefined ? fixed : Math.min(overhead, fixed);
   }
 

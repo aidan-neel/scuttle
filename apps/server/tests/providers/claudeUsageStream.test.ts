@@ -102,6 +102,7 @@ rl.on("line", () => {
       outputTokens: 50,
       cacheReadTokens: 500,
       contextWindowTokens: 1_000_000,
+      startContextTokens: 102,
     });
     expect(outcome.turnTotals).toEqual({ inputTokens: 5, outputTokens: 70, cacheReadTokens: 600 });
   });
@@ -145,6 +146,46 @@ rl.on("line", () => {
       outputTokens: 50,
       cacheReadTokens: 20_000,
       cacheCreationTokens: 3_000,
+    });
+  });
+
+  it("records a tool turn's first-request context beside its last request and summed totals", async () => {
+    const request = (input: number, cacheRead: number, cacheWrite: number, output: number) => ({
+      input_tokens: input,
+      cache_read_input_tokens: cacheRead,
+      cache_creation_input_tokens: cacheWrite,
+      output_tokens: output,
+    });
+    const delta = (usage: ReturnType<typeof request>) => ({
+      type: "stream_event",
+      parent_tool_use_id: null,
+      event: { type: "message_delta", usage },
+    });
+    const lastRequest = request(2, 45_717, 16_084, 107);
+    const { outcome } = await runFake([
+      callStart(2, 24_975, 20_742),
+      delta(request(2, 24_975, 20_742, 91)),
+      callStart(2, 45_717, 16_084),
+      delta(lastRequest),
+      {
+        ...result,
+        usage: { ...request(4, 70_692, 36_826, 198), iterations: [lastRequest] },
+      },
+    ]);
+
+    expect(outcome.usage).toEqual({
+      inputTokens: 2,
+      outputTokens: 107,
+      cacheReadTokens: 45_717,
+      cacheCreationTokens: 16_084,
+      contextWindowTokens: 1_000_000,
+      startContextTokens: 45_719,
+    });
+    expect(outcome.turnTotals).toEqual({
+      inputTokens: 4,
+      outputTokens: 198,
+      cacheReadTokens: 70_692,
+      cacheCreationTokens: 36_826,
     });
   });
 
