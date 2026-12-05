@@ -3,6 +3,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 
 interface ConfirmDialogProps {
   readonly open: boolean;
@@ -14,6 +15,7 @@ interface ConfirmDialogProps {
   readonly tone?: "danger" | "primary";
   readonly busy?: boolean;
   readonly onConfirm: () => Promise<void> | void;
+  readonly returnFocus?: OpenerReturnFocus;
   readonly children?: ReactNode;
 }
 
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   tone = "danger",
   busy = false,
   onConfirm,
+  returnFocus,
   children,
 }: ConfirmDialogProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -59,6 +62,9 @@ export function ConfirmDialog({
       onOpenChange={requestOpenChange}
       onExitComplete={() => setFailed(false)}
       initialFocus={tone === "danger" ? cancelRef : confirmRef}
+      {...(returnFocus
+        ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
+        : {})}
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
     >
       <div className="flex flex-col gap-2 px-5 pt-5 pb-1">

@@ -22,10 +22,7 @@ export function useEditorReturnFocus(open: boolean, owner?: RefObject<HTMLElemen
   // A `finalFocus` function turns off Base UI's own check, so this keeps it: focus that already
   // left the popup for the page stays where it went.
   const finalFocus = () => {
-    const active = document.activeElement;
-    if (active !== null && active !== document.body && !popupRef.current?.contains(active)) {
-      return false;
-    }
+    if (focusLeft(popupRef.current)) return false;
 
     const editor = editorRef.current;
     if (editor === null || editor.getRootElement()?.isConnected !== true) return true;
@@ -38,6 +35,14 @@ export function useEditorReturnFocus(open: boolean, owner?: RefObject<HTMLElemen
 
   return { popupRef, finalFocus };
 }
+
+// True when an unmount dropped focus to <body>.
+export const focusIsLost = () =>
+  document.activeElement === null || document.activeElement === document.body;
+
+// True once focus has moved from `container` to another control, where a focus return leaves it.
+export const focusLeft = (container: Element | null) =>
+  !focusIsLost() && container?.contains(document.activeElement) !== true;
 
 // For focus that returns to a composer outside Base UI: the same `editor.focus()` caret restore.
 export function focusEditorElement(element: HTMLElement) {

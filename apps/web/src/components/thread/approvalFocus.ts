@@ -1,6 +1,6 @@
 import type { RespondApprovalInput } from "@scuttle/contracts";
 import { useRef } from "react";
-import { focusEditorElement } from "@/lib/editorReturnFocus.ts";
+import { focusEditorElement, focusLeft } from "@/lib/editorReturnFocus.ts";
 
 const APPROVAL_SCOPE = "[data-approval-scope]";
 const PERMISSION_CARD = "[data-permission-card]";
@@ -27,8 +27,7 @@ const pendingCards = (own: Element | null, returnFocusId: string) => {
 // A resolved card unmounts with focus inside it, which drops focus to <body>. Focus moves on only
 // from the card or <body>, so it never leaves a field the reader went to while the answer was sent.
 function returnFocusFromApproval({ card, scope, returnFocusId }: ResolvedCard) {
-  const active = document.activeElement;
-  if (active !== null && active !== document.body && !card.contains(active)) return;
+  if (focusLeft(card)) return;
 
   const next = pendingCards(scope, returnFocusId).find(
     (other) => other !== card && other.isConnected,
@@ -38,6 +37,11 @@ function returnFocusFromApproval({ card, scope, returnFocusId }: ResolvedCard) {
     return;
   }
 
+  returnFocusToComposer(returnFocusId);
+}
+
+// A waiting question takes the composer's place, so it takes focus first.
+export function returnFocusToComposer(returnFocusId: string) {
   const composer = document.getElementById(returnFocusId);
   if (composer === null) return;
   const question = composer.closest("form")?.querySelector<HTMLElement>(QUESTION_PANEL);

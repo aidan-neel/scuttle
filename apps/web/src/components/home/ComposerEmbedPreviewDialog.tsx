@@ -53,6 +53,7 @@ function PreviewBody({ embed }: { readonly embed: PreviewableEmbed }) {
 
   return (
     <pre
+      data-dialog-select-all=""
       tabIndex={0}
       aria-label={`${embed.label} contents`}
       className="max-h-[min(60dvh,35rem)] min-h-0 flex-auto overflow-auto bg-black/20 px-4 py-3 font-mono text-meta leading-[1.65] whitespace-pre text-fg-secondary outline-none focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"

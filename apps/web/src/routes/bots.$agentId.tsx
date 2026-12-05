@@ -9,6 +9,7 @@ import { AgentConversation } from "@/components/agents/AgentConversation.tsx";
 import { AgentProfileDialog } from "@/components/agents/AgentProfileDialog.tsx";
 import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
+import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -16,6 +17,7 @@ import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
 } from "@/components/ui/SkeletonSamples.tsx";
+import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { useThreadDetail, useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -180,7 +182,9 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         confirmLabel="Remove bot"
         onConfirm={async () => {
           await deleteAgent(agent.id);
-          void navigate({ to: "/" });
+          await navigate({ to: "/" });
+          const composer = document.getElementById(COMPOSER_ID);
+          if (composer !== null && focusIsLost()) focusEditorElement(composer);
         }}
       />
     </>

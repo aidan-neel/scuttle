@@ -98,12 +98,22 @@ const crewApprovals: Scenario = {
       .catch(() => false);
     check("The waiting line offers Stop all while a worker runs", offered);
     if (!offered) return;
-    await page.click(stopAll);
+    await page.eval(`document.querySelector(${js(stopAll)}).focus()`);
+    await page.press("Enter");
     const stopped = await page
       .waitForGone(WAITING_LINE, 15_000)
       .then(() => true)
       .catch(() => false);
     check("Stop all clears the waiting line", stopped);
+    await Bun.sleep(300);
+    const afterStop = String(
+      await page.eval(`document.activeElement?.id || document.activeElement?.tagName`),
+    );
+    check(
+      "Stopping all from the keyboard hands focus back to the composer",
+      afterStop.startsWith("composer-"),
+      afterStop,
+    );
     const slowStatus = await delegationStatus(ctx, slow.delegationId);
     check("Stop all cancels the running worker", slowStatus === "canceled", slowStatus);
   },

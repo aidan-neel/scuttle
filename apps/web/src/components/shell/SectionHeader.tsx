@@ -1,5 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { Plus as PlusIcon, Dots as DotsIcon, Check as CheckIcon } from "@mynaui/icons-react";
+import type { Ref } from "react";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
@@ -89,6 +90,7 @@ interface SectionHeaderProps {
   addLabel: string;
   tone?: keyof typeof TITLE_TONE;
   onAdd?: () => void;
+  addRef?: Ref<HTMLButtonElement>;
   menu?: ReadonlyArray<SectionMenuEntry>;
 }
 
@@ -98,6 +100,7 @@ export function SectionHeader({
   addLabel,
   tone = "strong",
   onAdd,
+  addRef,
   menu,
 }: SectionHeaderProps) {
   return (
@@ -105,7 +108,7 @@ export function SectionHeader({
       <h2 id={id} className={`flex-1 text-button font-medium ${TITLE_TONE[tone]}`}>
         {title}
       </h2>
-      <Button variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>
+      <Button ref={addRef} variant="ghost" size="icon-sm" aria-label={addLabel} onClick={onAdd}>
         <Icon icon={PlusIcon} />
       </Button>
       {menu !== undefined && (
