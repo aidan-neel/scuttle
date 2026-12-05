@@ -168,7 +168,9 @@ const openPopover = async (running = false) => {
   const container = document.createElement("div");
   document.body.append(container);
   root = client.createRoot(container);
-  await act(async () => root?.render(<popover.WorktreeLocationPopover control={control(running)} />));
+  await act(async () =>
+    root?.render(<popover.WorktreeLocationPopover control={control(running)} />),
+  );
   const trigger = container.querySelector<HTMLButtonElement>("button[aria-label^='Location']");
   if (trigger === null) throw new Error("The location chip did not render.");
   await act(async () => trigger.click());

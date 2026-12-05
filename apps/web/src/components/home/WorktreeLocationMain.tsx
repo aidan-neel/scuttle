@@ -46,7 +46,9 @@ function ActionRow({
       <Icon icon={icon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {hint !== undefined && <span className="shrink-0 text-meta text-fg-faint">{hint}</span>}
-      {opens !== undefined && <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />}
+      {opens !== undefined && (
+        <Icon icon={ChevronRightIcon} className="size-3 shrink-0 text-fg-faint" />
+      )}
     </button>
   );
 }

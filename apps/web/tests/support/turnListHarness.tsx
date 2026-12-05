@@ -2,6 +2,7 @@ import type { ThreadTurn } from "@scuttle/contracts";
 import { useRef } from "react";
 import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
 import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
+import { useTurnJump } from "../../src/components/thread/useTurnJump.ts";
 import { deliverFrame, FakeScrollBox, mountRoot, notifyResize } from "./stickToBottomHarness.tsx";
 
 const INTRINSIC_PX = 320;
@@ -17,7 +18,7 @@ class TurnLayout {
   readonly remembered = new Set<string>();
   content: HTMLElement | null = null;
 
-  constructor(readonly heights: Readonly<Record<string, number>>) {}
+  constructor(readonly heights: Record<string, number>) {}
 
   articles(): ReadonlyArray<HTMLElement> {
     return [...(this.content?.querySelectorAll<HTMLElement>("article[data-turn-id]") ?? [])];
@@ -69,23 +70,29 @@ class TurnLayout {
   }
 }
 
+interface Jump {
+  readonly turnId: string | undefined;
+  readonly onHandled: () => void;
+}
+
+const NO_JUMP: Jump = { turnId: undefined, onHandled: () => {} };
+
 function TurnListConversation({
   box,
   layout,
   turns,
+  jump,
 }: {
   readonly box: FakeScrollBox;
   readonly layout: TurnLayout;
   readonly turns: ReadonlyArray<ThreadTurn>;
+  readonly jump: Jump;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } = useStickToBottom(
-    scrollRef,
-    contentRef,
-    turns,
-    "thread-1",
-  );
+  const { isAtBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
+    useStickToBottom(scrollRef, contentRef, turns, "thread-1");
+  const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
 
   return (
     <div
@@ -115,6 +122,7 @@ function TurnListConversation({
           scrollHold={scrollHold}
           anchoredTurnId={anchoredTurnId}
           anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+          revealTurnId={revealTurnId}
           returnFocusId="composer"
           onRespondApproval={() => Promise.resolve()}
         />
@@ -123,16 +131,32 @@ function TurnListConversation({
   );
 }
 
+/** happy-dom has no layout, so a turn scrolled into view goes to the top of the fake box. */
+const scrollTurnsIntoView = (layout: TurnLayout, box: FakeScrollBox) => {
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: HTMLElement) {
+      const turnId = this.dataset["turnId"];
+      if (turnId !== undefined) box.scrollTo(layout.topOf(turnId));
+    },
+  });
+};
+
 /** Mounts the real turn list under `useStickToBottom` in a scroll box laid out by `heights`. */
 export const openTurnList = async (
   turns: ReadonlyArray<ThreadTurn>,
-  heights: Readonly<Record<string, number>>,
+  heights: Record<string, number>,
+  initialJump: Jump = NO_JUMP,
 ) => {
   const layout = new TurnLayout(heights);
   const box = new FakeScrollBox(0);
   Object.defineProperty(box, "contentHeight", { get: () => layout.height() });
   box.clampOnRead = true;
-  const render = await mountRoot(<TurnListConversation box={box} layout={layout} turns={turns} />);
+  scrollTurnsIntoView(layout, box);
+  let shown = turns;
+  let jump = initialJump;
+  const view = () => <TurnListConversation box={box} layout={layout} turns={shown} jump={jump} />;
+  const render = await mountRoot(view());
 
   /** One browser frame: layout, resize observers, the late scroll event, then frame callbacks. */
   const frame = async () => {
@@ -147,9 +171,17 @@ export const openTurnList = async (
     box,
     frame,
     setTurns: async (next: ReadonlyArray<ThreadTurn>) => {
-      await render(<TurnListConversation box={box} layout={layout} turns={next} />);
+      shown = next;
+      await render(view());
       await frame();
     },
+    setJump: async (next: Jump) => {
+      jump = next;
+      await render(view());
+      await frame();
+    },
+    article: (turnId: string) =>
+      layout.content?.querySelector<HTMLElement>(`article[data-turn-id="${turnId}"]`) ?? null,
     relevancePass: async () => {
       layout.relevancePass();
       await frame();
