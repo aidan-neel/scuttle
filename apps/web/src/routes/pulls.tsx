@@ -78,6 +78,7 @@ function PullRequestsPage() {
   );
   const failures = state.kind === "ready" ? state.failures : [];
   const hasRepositories = state.kind === "ready" && (state.loaded > 0 || failures.length > 0);
+
   useNarrowPaneFocus(split || !showDetail ? null : (selected?.key ?? null));
 
   return (
