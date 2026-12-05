@@ -13,6 +13,7 @@ import * as Sqlite from "./persistence/Sqlite.ts";
 import { handleRpcMessage } from "./rpc.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
+import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
@@ -86,6 +87,10 @@ export const makeAppLayer = (
   );
   const attachmentLayer = AttachmentService.layer.pipe(
     Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+  );
+  const attachmentSweepLayer = AttachmentSweep.layer.pipe(
+    Layer.provide(attachmentLayer),
     Layer.provide(sqliteLayer),
   );
   const skillLayer = SkillService.layer.pipe(
@@ -210,6 +215,7 @@ export const makeAppLayer = (
     modelPerformanceLayer,
     healthLayer,
     attachmentLayer,
+    attachmentSweepLayer,
     skillLayer,
     usageLayer,
     modelTierLayer,

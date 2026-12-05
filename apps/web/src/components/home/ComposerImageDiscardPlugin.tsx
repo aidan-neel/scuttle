@@ -9,7 +9,11 @@ import {
   SUBMIT_CLEAR_TAG,
 } from "./ComposerLexicalPlugins.tsx";
 import { deleteUnsavedImages } from "./composerDrafts.ts";
-import { type ComposerEmbed, deleteImageAttachment } from "./composerEmbeds.ts";
+import {
+  type ComposerEmbed,
+  deleteImageAttachment,
+  resolveAttachmentBaseUrl,
+} from "./composerEmbeds.ts";
 
 const uploadedImageIds = (embeds: ReadonlyArray<ComposerEmbed>): ReadonlyArray<string> =>
   embeds.flatMap((embed) =>
@@ -43,6 +47,7 @@ export function ComposerImageDiscardPlugin() {
       if (!event.persisted) flush();
     };
 
+    resolveAttachmentBaseUrl().catch(() => undefined);
     window.addEventListener("pagehide", onPageHide);
     const unregister = mergeRegister(
       editor.registerCommand(

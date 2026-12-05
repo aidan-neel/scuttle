@@ -236,12 +236,10 @@ export function ComposerSurface({
     if (restored) {
       historyRef.current = IDLE_HISTORY;
       snippetCountRef.current = 0;
+      reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
     }
     if (!recalled) {
       historyRef.current = reconcileHistoryBrowse(historyRef.current, snapshotPlainText(next));
-      if (!submitting && !tags.has(SUBMIT_CLEAR_TAG)) {
-        reconcileTrackedBlobUrls(blobUrlsRef.current, next.embeds);
-      }
     }
     const hasPlan = next.embeds.some(({ embed }) => isPlan(embed));
     if (hasPlan !== planNodeRef.current) {

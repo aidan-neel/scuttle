@@ -18,7 +18,7 @@ import {
   type SerializedLexicalNode,
   type Spread,
 } from "lexical";
-import { createContext, type ReactElement, type ReactNode, use, useState } from "react";
+import { createContext, type ReactElement, type ReactNode, use } from "react";
 import { useEmbedImageSrc } from "@/components/thread/useAttachmentSrc.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -173,16 +173,15 @@ interface TokenLook {
 }
 
 function ImageLead({ embed }: { readonly embed: EmbedOf<"image"> }) {
-  const src = useEmbedImageSrc(embed);
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  if (src === undefined || src === failedSrc) return iconLead(ImageIcon, "text-fg-muted");
+  const { src, onError } = useEmbedImageSrc(embed);
+  if (src === undefined) return iconLead(ImageIcon, "text-fg-muted");
 
   return (
     <img
       src={src}
       alt=""
       draggable={false}
-      onError={() => setFailedSrc(src)}
+      onError={onError}
       className="inline-block size-[1.125rem] rounded-[0.25rem] object-cover align-[-0.25rem] outline outline-1 -outline-offset-1 outline-white/15"
     />
   );
