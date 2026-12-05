@@ -5,10 +5,12 @@ export function IssueSearchField({
   value,
   onChange,
   onClose,
+  label = "Search issues",
 }: {
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly onClose: () => void;
+  readonly label?: string;
 }) {
   return (
     <div className="desktop-no-drag flex h-7 items-center gap-1.5 rounded-control border border-edge-strong bg-panel px-2">
@@ -21,8 +23,8 @@ export function IssueSearchField({
         onKeyDown={(e) => {
           if (e.key === "Escape") onClose();
         }}
-        placeholder="Search issues…"
-        aria-label="Search issues"
+        placeholder={`${label}…`}
+        aria-label={label}
         autoComplete="off"
         autoCorrect="off"
         autoCapitalize="off"
