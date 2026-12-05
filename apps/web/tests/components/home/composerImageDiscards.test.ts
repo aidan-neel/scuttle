@@ -58,7 +58,7 @@ const serverAnswers = (answer: (id: string) => Response | Error) => {
 describe("composerImageDiscards", () => {
   test("deletes only images no saved draft still holds", () => {
     const { storage } = memoryStorage();
-    saveComposerDraft("thread:a", { text: "see  here", images: [SHOT] }, storage);
+    saveComposerDraft("thread:a", { text: "see  here", images: [SHOT], embeds: [] }, storage);
     const { removed, remove } = recordRemovals();
 
     deleteUnsavedImages(["shot", "gone"], remove, storage);
@@ -69,8 +69,12 @@ describe("composerImageDiscards", () => {
   test("discarding a removed thread's draft deletes the images only it held", () => {
     const { storage } = memoryStorage();
     const shared = { ...SHOT, id: "shared" };
-    saveComposerDraft("thread:gone", { text: "see  and ", images: [SHOT, shared] }, storage);
-    saveComposerDraft("home", { text: "also ", images: [shared] }, storage);
+    saveComposerDraft(
+      "thread:gone",
+      { text: "see  and ", images: [SHOT, shared], embeds: [] },
+      storage,
+    );
+    saveComposerDraft("home", { text: "also ", images: [shared], embeds: [] }, storage);
     const { removed, remove } = recordRemovals();
 
     discardComposerDrafts(["thread:gone"], remove, storage);
@@ -99,7 +103,7 @@ describe("composerImageDiscards", () => {
 
   test("a project's discarded drafts stay queued until the server confirms the delete", async () => {
     const { storage, pending } = memoryStorage();
-    saveComposerDraft("thread:t1", { text: "see  here", images: [SHOT] }, storage);
+    saveComposerDraft("thread:t1", { text: "see  here", images: [SHOT], embeds: [] }, storage);
     serverAnswers(() => new TypeError("Failed to fetch"));
 
     discardComposerDrafts(["thread:t1"], createScuttleApiClient().deleteAttachment, storage);

@@ -15,6 +15,7 @@ import {
 import { act, createRef, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { ComposerHandle } from "../../src/components/home/Composer.tsx";
+import type { ComposerEmbed } from "../../src/components/home/composerEmbeds.ts";
 import { resetRenderModeCache } from "../../src/lib/renderMode.ts";
 import { createInitialWorkspaceState } from "../../src/lib/workspaceReducer.ts";
 
@@ -132,7 +133,10 @@ export function setupComposerHarness() {
 
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-  async function mountComposer(draftKey: string) {
+  async function mountComposer(
+    draftKey: string,
+    options: { readonly onInteractionModeChange?: (mode: "default" | "plan") => void } = {},
+  ) {
     const composerRef = createRef<ComposerHandle>();
     const editorRef: { current: LexicalEditor | null } = { current: null };
     const submitted: Submitted[] = [];
@@ -146,6 +150,7 @@ export function setupComposerHarness() {
               ref={composerRef}
               draftKey={key}
               slash={null}
+              onInteractionModeChange={options.onInteractionModeChange}
               onSubmit={(payload) => {
                 submitted.push(payload);
               }}
@@ -194,6 +199,19 @@ export function setupComposerHarness() {
         { discrete: true },
       );
     });
+
+  const insertEmbedsAtEnd = (editor: LexicalEditor, embeds: ReadonlyArray<ComposerEmbed>) =>
+    act(async () => {
+      editor.update(
+        () => {
+          $getRoot().selectEnd();
+          plugins.$insertEmbedsAtSelection(embeds);
+        },
+        { discrete: true },
+      );
+    });
+
+  const readChips = (editor: LexicalEditor) => editor.read(() => plugins.$readSnapshot().segments);
 
   const chipKey = (editor: LexicalEditor, name: string) => {
     const placed = editor
@@ -277,7 +295,9 @@ export function setupComposerHarness() {
     mountComposer,
     unmount,
     readSegments,
+    readChips,
     typeAtEnd,
+    insertEmbedsAtEnd,
     findChip,
     openPreview,
     backspaceChip,

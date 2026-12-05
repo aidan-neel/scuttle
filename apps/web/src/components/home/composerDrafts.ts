@@ -1,5 +1,14 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import {
+  DraftEmbed,
+  DraftImage,
+  fitDraftEmbeds,
+  sameDraftChips,
+  sameDraftOffsets,
+} from "./composerDraftEmbeds.ts";
+
+export type { DraftEmbed, DraftImage } from "./composerDraftEmbeds.ts";
 
 export const COMPOSER_DRAFTS_KEY = "scuttle.composerDrafts.v1";
 export const COMPOSER_DRAFT_LIMIT = 80;
@@ -11,28 +20,24 @@ export interface DraftStorage {
   readonly setItem: (key: string, value: string) => void;
 }
 
-const DraftImage = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  mimeType: Schema.optionalKey(Schema.String),
-  sizeBytes: Schema.optionalKey(Schema.Number),
-  at: Schema.Number,
-});
-export type DraftImage = typeof DraftImage.Type;
-
 const DraftEntry = Schema.Struct({
   key: Schema.String,
   text: Schema.String,
   images: Schema.optionalKey(Schema.Array(DraftImage)),
+  embeds: Schema.optionalKey(Schema.Array(DraftEmbed)),
 });
 type DraftEntry = typeof DraftEntry.Type;
 
 export interface SavedDraft {
   readonly text: string;
   readonly images: ReadonlyArray<DraftImage>;
+  readonly embeds: ReadonlyArray<DraftEmbed>;
 }
 
-export const EMPTY_DRAFT: SavedDraft = { text: "", images: [] };
+export const EMPTY_DRAFT: SavedDraft = { text: "", images: [], embeds: [] };
+
+export const sameDraft = (a: SavedDraft, b: SavedDraft): boolean =>
+  a.text === b.text && sameDraftChips(a, b) && sameDraftOffsets(a, b);
 
 export const threadDraftKey = (threadId: string) => `thread:${threadId}`;
 export const agentDraftKey = (agentId: string) => `agent:${agentId}`;
@@ -57,7 +62,7 @@ export const projectDraftKeys = (
   ];
 };
 
-const decodeEntries = Schema.decodeUnknownOption(Schema.Array(DraftEntry));
+const decodeEntry = Schema.decodeUnknownOption(DraftEntry);
 
 export const browserStorage = (): DraftStorage | null => {
   try {
@@ -70,8 +75,11 @@ export const browserStorage = (): DraftStorage | null => {
 export const parseComposerDrafts = (raw: string | null): ReadonlyArray<DraftEntry> => {
   if (raw === null) return [];
   try {
-    const decoded = decodeEntries(JSON.parse(raw));
-    return Option.isSome(decoded) ? decoded.value.slice(-COMPOSER_DRAFT_LIMIT) : [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const entries = parsed.flatMap((entry: unknown) => Option.toArray(decodeEntry(entry)));
+
+    return entries.slice(-COMPOSER_DRAFT_LIMIT);
   } catch {
     return [];
   }
@@ -80,9 +88,18 @@ export const parseComposerDrafts = (raw: string | null): ReadonlyArray<DraftEntr
 const toEntry = (key: string, draft: SavedDraft): DraftEntry => {
   const text = draft.text.slice(0, COMPOSER_DRAFT_MAX_CHARS);
   const images = draft.images.filter((image) => image.at <= text.length);
+  const embeds = fitDraftEmbeds(draft.embeds, text.length);
 
-  return images.length === 0 ? { key, text } : { key, text, images };
+  return {
+    key,
+    text,
+    ...(images.length === 0 ? {} : { images }),
+    ...(embeds.length === 0 ? {} : { embeds }),
+  };
 };
+
+const isEmptyDraft = (draft: SavedDraft) =>
+  draft.text.trim().length === 0 && draft.images.length === 0 && draft.embeds.length === 0;
 
 export const upsertDraftEntry = (
   entries: ReadonlyArray<DraftEntry>,
@@ -90,12 +107,34 @@ export const upsertDraftEntry = (
   draft: SavedDraft,
 ): ReadonlyArray<DraftEntry> => {
   const rest = entries.filter((entry) => entry.key !== key);
-  if (draft.text.trim().length === 0 && draft.images.length === 0) {
-    return rest.length === entries.length ? entries : rest;
-  }
+  if (isEmptyDraft(draft)) return rest.length === entries.length ? entries : rest;
   const next = [...rest, toEntry(key, draft)];
 
   return next.slice(-COMPOSER_DRAFT_LIMIT);
+};
+
+// Chips past the storage budget stay whole for this session as long as storage still holds what was written.
+interface SessionDraft {
+  readonly draft: SavedDraft;
+  readonly stored: string | null;
+}
+
+const sessionDrafts = new WeakMap<DraftStorage, Map<string, SessionDraft>>();
+
+const sessionDraftsOf = (storage: DraftStorage): Map<string, SessionDraft> => {
+  const existing = sessionDrafts.get(storage);
+  if (existing !== undefined) return existing;
+  const created = new Map<string, SessionDraft>();
+  sessionDrafts.set(storage, created);
+
+  return created;
+};
+
+const storedForm = (entry: DraftEntry | undefined): string | null => {
+  if (entry === undefined) return null;
+  const decoded = decodeEntry(entry);
+
+  return Option.isSome(decoded) ? JSON.stringify(decoded.value) : null;
 };
 
 const readEntries = (storage: DraftStorage): ReadonlyArray<DraftEntry> => {
@@ -112,9 +151,13 @@ export const readComposerDraft = (
 ): SavedDraft | null => {
   if (storage === null) return null;
   const entry = readEntries(storage).find((candidate) => candidate.key === key);
+  const kept = sessionDraftsOf(storage).get(key);
+  if (kept !== undefined && kept.stored === storedForm(entry)) {
+    return kept.draft;
+  }
   if (entry === undefined) return null;
 
-  return { text: entry.text, images: entry.images ?? [] };
+  return { text: entry.text, images: entry.images ?? [], embeds: entry.embeds ?? [] };
 };
 
 export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<string> => {
@@ -124,21 +167,55 @@ export const listDraftImageIds = (storage: DraftStorage | null): ReadonlySet<str
   return new Set(entries.flatMap((entry) => (entry.images ?? []).map((image) => image.id)));
 };
 
+const writeEntries = (storage: DraftStorage, entries: ReadonlyArray<DraftEntry>): boolean => {
+  try {
+    storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const persistEntries = (
+  storage: DraftStorage,
+  key: string,
+  next: ReadonlyArray<DraftEntry>,
+): { readonly saved: boolean; readonly entry: DraftEntry | undefined } => {
+  for (let oldest = 0; oldest < next.length; oldest += 1) {
+    const kept = next.slice(oldest);
+    if (writeEntries(storage, kept)) return { saved: true, entry: kept.find((e) => e.key === key) };
+  }
+  const entry = next.find((candidate) => candidate.key === key);
+  if (entry?.embeds !== undefined) {
+    const { embeds: _dropped, ...withoutEmbeds } = entry;
+    if (writeEntries(storage, [withoutEmbeds])) return { saved: true, entry: withoutEmbeds };
+  }
+  writeEntries(
+    storage,
+    next.filter((candidate) => candidate.key !== key),
+  );
+
+  return { saved: false, entry: undefined };
+};
+
 export const saveComposerDraft = (
   key: string,
   draft: SavedDraft,
   storage: DraftStorage | null = browserStorage(),
 ): boolean => {
   if (storage === null) return false;
+  const session = sessionDraftsOf(storage);
   const entries = readEntries(storage);
   const next = upsertDraftEntry(entries, key, draft);
-  if (next === entries) return true;
-  try {
-    storage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(next));
+  if (next === entries) {
+    session.delete(key);
     return true;
-  } catch {
-    return false;
   }
+  const { saved, entry } = persistEntries(storage, key, next);
+  if (isEmptyDraft(draft)) session.delete(key);
+  else session.set(key, { draft, stored: storedForm(entry) });
+
+  return saved;
 };
 
 export const deleteComposerDraft = (
@@ -148,14 +225,24 @@ export const deleteComposerDraft = (
   saveComposerDraft(key, EMPTY_DRAFT, storage);
 };
 
+type QuitSignal = (listener: () => void) => () => void;
+
 export const createDraftAutosave = ({
   key,
   storage = browserStorage(),
   page = typeof window === "undefined" ? null : window,
+  document: doc = typeof document === "undefined" ? null : document,
+  onQuit,
 }: {
   readonly key: string;
   readonly storage?: DraftStorage | null;
   readonly page?: Pick<EventTarget, "addEventListener" | "removeEventListener"> | null;
+  readonly document?:
+    | (Pick<EventTarget, "addEventListener" | "removeEventListener"> & {
+        readonly visibilityState: string;
+      })
+    | null;
+  readonly onQuit?: QuitSignal | undefined;
 }) => {
   let pending: SavedDraft | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -166,15 +253,28 @@ export const createDraftAutosave = ({
     saveComposerDraft(key, pending, storage);
     pending = null;
   };
+  const flushWhenHidden = () => {
+    if (doc?.visibilityState === "hidden") flush();
+  };
+
   page?.addEventListener("pagehide", flush);
+  doc?.addEventListener("visibilitychange", flushWhenHidden);
+  const stopQuitListener = onQuit?.(flush);
+
   return {
     queue: (draft: SavedDraft) => {
       pending = draft;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(flush, DRAFT_SAVE_DELAY_MS);
     },
+    saveNow: (draft: SavedDraft) => {
+      pending = draft;
+      flush();
+    },
     dispose: () => {
       page?.removeEventListener("pagehide", flush);
+      doc?.removeEventListener("visibilitychange", flushWhenHidden);
+      stopQuitListener?.();
       flush();
     },
   };
