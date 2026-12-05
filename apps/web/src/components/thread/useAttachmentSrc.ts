@@ -27,10 +27,25 @@ export const useAttachmentSrc = (needed: boolean): ((id: string) => string | und
   return (id) => (!isDesktop || baseUrl !== undefined ? attachmentUrl(id, baseUrl) : undefined);
 };
 
-export const useEmbedImageSrc = (embed: EmbedOf<"image">): string | undefined => {
-  const id = embed.attachment.id;
-  const src = useAttachmentSrc(embed.previewUrl === null && id !== undefined);
-  if (embed.previewUrl !== null) return embed.previewUrl;
+interface EmbedImageSrc {
+  readonly src: string | undefined;
+  readonly onError: () => void;
+}
 
-  return id === undefined ? undefined : src(id);
+/** A local preview that stops loading, such as a released blob URL, falls back to the stored upload. */
+export const useEmbedImageSrc = (embed: EmbedOf<"image">): EmbedImageSrc => {
+  const id = embed.attachment.id;
+  const [failed, setFailed] = useState<ReadonlyArray<string>>([]);
+  const preview =
+    embed.previewUrl !== null && !failed.includes(embed.previewUrl) ? embed.previewUrl : null;
+  const storedSrc = useAttachmentSrc(preview === null && id !== undefined);
+  const candidate = preview ?? (id === undefined ? undefined : storedSrc(id));
+  const src = candidate !== undefined && failed.includes(candidate) ? undefined : candidate;
+
+  return {
+    src,
+    onError: () => {
+      if (src !== undefined) setFailed((previous) => [...previous, src]);
+    },
+  };
 };

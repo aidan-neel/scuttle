@@ -30,7 +30,7 @@ const describe = (embed: PreviewableEmbed) =>
       )}`;
 
 function ImagePreview({ embed }: { readonly embed: EmbedOf<"image"> }) {
-  const src = useEmbedImageSrc(embed);
+  const { src, onError } = useEmbedImageSrc(embed);
 
   return (
     <div className="flex min-h-0 flex-auto items-center justify-center overflow-hidden bg-black/20 p-4">
@@ -38,6 +38,7 @@ function ImagePreview({ embed }: { readonly embed: EmbedOf<"image"> }) {
         <img
           src={src}
           alt={embed.name}
+          onError={onError}
           className="max-h-[min(68dvh,45rem,calc(100dvh-10rem))] max-w-full rounded-row object-contain"
         />
       ) : (

@@ -170,9 +170,15 @@ export const uploadImageAttachment = async (file: File): Promise<UploadedAttachm
   return createScuttleApiClient(baseUrl).uploadAttachment(file);
 };
 
-export const deleteImageAttachment = async (id: string): Promise<void> => {
-  const baseUrl = await resolveAttachmentBaseUrl();
-  await createScuttleApiClient(baseUrl).deleteAttachment(id);
+// Sends the request in the same task when the base URL is known, so a page being torn down still gets it out.
+export const deleteImageAttachment = (id: string): Promise<void> => {
+  const remove = (baseUrl: string | undefined) =>
+    createScuttleApiClient(baseUrl).deleteAttachment(id);
+  if (getDesktopBridge() === null || cachedDesktopBaseUrl !== undefined) {
+    return remove(cachedDesktopBaseUrl);
+  }
+
+  return resolveAttachmentBaseUrl().then(remove);
 };
 
 export const trackLoadedBlobUrls = (
