@@ -36,7 +36,6 @@ export function useEditorReturnFocus(open: boolean, owner?: RefObject<HTMLElemen
   return { popupRef, finalFocus };
 }
 
-// True when an unmount dropped focus to <body>.
 export const focusIsLost = () =>
   document.activeElement === null || document.activeElement === document.body;
 
