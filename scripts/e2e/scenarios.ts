@@ -26,6 +26,7 @@ import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
+import { SEARCH_JUMP_SCENARIOS } from "./scenariosSearchJump.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
@@ -79,6 +80,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...MARKDOWN_SCENARIOS,
   ...SKILLS_TOAST_SCENARIOS,
   ...NARROW_SIDEBAR_SCENARIOS,
+  ...SEARCH_JUMP_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,
   ...KEYBOARD_FOCUS_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);

@@ -43,11 +43,13 @@ import { ThreadPanels } from "@/components/thread/ThreadPanels.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
 import { threadNotices } from "@/components/thread/threadNotices.ts";
 import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
+import { parseTurnSearch } from "@/components/thread/turnSearch.ts";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import {
   ConversationPageSkeleton,
   RoutePendingSkeleton,
@@ -59,11 +61,13 @@ export const Route = createFileRoute("/threads/$threadId")({
   pendingMs: 0,
   pendingMinMs: 0,
   pendingComponent: RoutePendingSkeleton,
+  validateSearch: parseTurnSearch,
   component: ThreadPage,
 });
 
 function ThreadPage() {
   const { threadId } = Route.useParams();
+  const search = Route.useSearch();
   const detail = useThreadDetail(threadId);
   const threadSummary = useWorkspaceSelector((s) => s.threads.find((t) => t.id === threadId));
   const syncEpoch = useWorkspaceSelector((s) => s.syncEpoch);
@@ -96,7 +100,9 @@ function ThreadPage() {
   const crew = useCrewDelegation(threadId);
 
   if (owningAgentId !== undefined) {
-    return <Navigate to="/bots/$agentId" params={{ agentId: owningAgentId }} replace />;
+    return (
+      <Navigate to="/bots/$agentId" params={{ agentId: owningAgentId }} search={search} replace />
+    );
   }
 
   const unavailable = removed ? "This thread was removed." : loadError;
@@ -156,11 +162,24 @@ function ThreadView({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<ComposerHandle | null>(null);
   useWheelScrollGuard(scrollRef);
+  const { turnId: jumpTurnId } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const detailSettled = useWorkspaceSelector(
+    (s) => s.threadDetailEpochs[detail.thread.id] === s.syncEpoch,
+  );
 
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const revealTurnId = useTurnJump({
+    turnId: jumpTurnId,
+    settled: detailSettled,
+    turns,
+    scrollRef,
+    unpin,
+    onHandled: () => void navigate({ search: {}, replace: true }),
+  });
   const isRunning = thread.status.kind === "running" || thread.status.kind === "needs-input";
   const queue = useQueuedTurnsTray({
     detail,
@@ -269,6 +288,7 @@ function ThreadView({
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
                 anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}

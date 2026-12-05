@@ -38,6 +38,7 @@ import { visibleConversationTurns } from "@/components/thread/conversationTurns.
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
@@ -54,9 +55,15 @@ interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
   readonly onViewAgent: (opener: HTMLElement) => void;
+  /** A search hit's turn to jump to, cleared by `onHandled`. */
+  readonly jump: {
+    readonly turnId: string | undefined;
+    readonly settled: boolean;
+    readonly onHandled: () => void;
+  };
 }
 
-export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
+export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentConversationProps) {
   const providers = useWorkspaceSelector((s) => s.providers);
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
@@ -100,6 +107,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const pendingQuestion = findPendingQuestion(detail.turns);
   const { isAtBottom, scrollToBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
@@ -227,6 +235,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                 scrollHold={scrollHold}
                 anchoredTurnId={anchoredTurnId}
                 anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
+                revealTurnId={revealTurnId}
                 checkpoints={detail.checkpoints}
                 visualizations={detail.visualizations}
                 onRewind={isRunning ? undefined : rewind.requestRewind}

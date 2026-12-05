@@ -314,6 +314,7 @@ export function useStickToBottom(
   const unpin = () => {
     scroller.cancel();
     pinnedRef.current = false;
+    pendingScrollRef.current = false;
     suppressPinUntilRef.current = performance.now() + UNPIN_SUPPRESS_MS;
   };
 

@@ -106,6 +106,8 @@ interface ThreadTurnListProps {
   readonly scrollHold: ScrollHold;
   readonly anchoredTurnId?: string | null;
   readonly anchoredTurnMinHeightPx?: number;
+  /** A turn to mount even when it is older than the turns the window holds. */
+  readonly revealTurnId?: string | null;
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
@@ -129,6 +131,7 @@ export function ThreadTurnList({
   scrollHold,
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
+  revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
@@ -150,6 +153,7 @@ export function ThreadTurnList({
     scrollRef,
     listRef,
     scrollHold,
+    revealIndex: revealTurnId === null ? -1 : turns.findIndex((turn) => turn.id === revealTurnId),
   });
   const loadEarlierRef = useRef(loadEarlier);
 

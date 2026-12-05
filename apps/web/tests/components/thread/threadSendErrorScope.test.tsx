@@ -53,7 +53,12 @@ const stubs: Record<string, () => object> = {
   }),
   [ROUTER]: () => ({
     ...originals[ROUTER],
-    createFileRoute: () => (options: object) => ({ options, useParams: () => params }),
+    createFileRoute: () => (options: object) => ({
+      options,
+      useParams: () => params,
+      useSearch: () => ({}),
+      useNavigate: () => () => Promise.resolve(),
+    }),
     useNavigate: () => () => Promise.resolve(),
   }),
   [COMPOSER]: () => ({

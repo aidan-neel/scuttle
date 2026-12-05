@@ -160,7 +160,7 @@ const settingsLinks = async ({ page, check, url }: ScenarioContext) => {
 };
 
 const keyboardFocus: Scenario = {
-  id: 68,
+  id: 70,
   name: "Keyboard focus: sidebar rows and Settings links tabbable, focus kept after toggles, settle and Create bot",
   run: async (ctx) => {
     await settleThreads(ctx);
