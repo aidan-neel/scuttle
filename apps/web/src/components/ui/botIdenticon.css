@@ -2,7 +2,10 @@
   container-type: size;
 }
 
-.bot-identicon .bi-figure,
+.bot-identicon .bi-figure {
+  transform-origin: 50% 100%;
+}
+
 .scuttle-logo .bi-figure {
   transform-box: fill-box;
   transform-origin: 50% 100%;
