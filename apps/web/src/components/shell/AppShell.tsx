@@ -137,7 +137,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const toggle = (next: boolean) => {
     flushSync(() => setOpen(next));
-    handOffSidebarToggleFocus(next ? "collapse" : "expand");
+    // Motion shows the Expand sidebar button on its next frame, and a hidden button can't take focus.
+    requestAnimationFrame(() => handOffSidebarToggleFocus(next ? "collapse" : "expand"));
     const target = next ? 0 : 1;
     collapseAnimation.current?.stop();
     collapseAnimation.current = null;
