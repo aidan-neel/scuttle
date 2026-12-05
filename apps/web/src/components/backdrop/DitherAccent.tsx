@@ -5,12 +5,14 @@ import { isSoftwareRenderer } from "@/lib/renderMode";
 
 export function DitherAccent({
   accent,
+  animate = true,
   className,
 }: {
   readonly accent: DitherAccentSpec;
+  readonly animate?: boolean;
   readonly className?: string;
 }) {
-  const animate = useDitherBackground();
+  const animatedBackdrop = useDitherBackground();
   if (isSoftwareRenderer()) {
     return null;
   }
@@ -23,7 +25,7 @@ export function DitherAccent({
       matrix={accent.matrix}
       cell={accent.cell}
       speed={accent.speed}
-      animate={animate}
+      animate={animate && animatedBackdrop}
       fps={accent.fps}
       stillTime={accent.stillTime}
       fallback={null}

@@ -5,16 +5,9 @@ import type { Root } from "react-dom/client";
 import { BAYER_8 } from "../../../src/lib/dither/matrices.ts";
 import { GlyphField } from "../../../src/lib/glyph/GlyphField.tsx";
 import type { GlyphMode } from "../../../src/lib/glyph/mode.ts";
+import { createFakeGl, type FakeGl } from "../../support/fakeWebGl.ts";
 
 type ClientModule = typeof import("react-dom/client");
-
-interface FakeGl {
-  readonly times: number[];
-  readonly draws: { count: number };
-  readonly sources: string[];
-  readonly uploads: unknown[][];
-  readonly context: object;
-}
 
 const INK = {
   ramp: ["#000", "#111", "#222", "#333", "#444", "#555", "#666", "#777"],
@@ -27,60 +20,6 @@ const INK = {
 const PALETTE = { dark: INK, light: INK };
 
 const FIELD = "vec3 field(vec2 uv, float aspect, float t) { return vec3(uv.y, 0.5, 0.0); }";
-
-const createFakeGl = (): FakeGl => {
-  const times: number[] = [];
-  const draws = { count: 0 };
-  const sources: string[] = [];
-  const uploads: unknown[][] = [];
-  const locations = new Map<object, string>();
-  const handlers: Record<string, (...args: unknown[]) => unknown> = {
-    drawArrays: () => {
-      draws.count += 1;
-    },
-    getExtension: () => ({ loseContext: () => undefined }),
-    getProgramParameter: () => true,
-    getShaderParameter: () => true,
-    getUniformLocation: (_program, name) => {
-      const location = {};
-      locations.set(location, String(name));
-      return location;
-    },
-    isContextLost: () => false,
-    shaderSource: (_shader, source) => {
-      sources.push(String(source));
-    },
-    texImage2D: (...args) => {
-      uploads.push(args);
-    },
-    uniform1f: (location, value) => {
-      if (
-        typeof location === "object" &&
-        location !== null &&
-        locations.get(location) === "u_time"
-      ) {
-        times.push(Number(value));
-      }
-    },
-  };
-  const context = new Proxy(
-    {},
-    {
-      get: (_target, property) => {
-        if (typeof property !== "string") {
-          return undefined;
-        }
-        if (/^[A-Z0-9_]+$/.test(property)) {
-          return 1;
-        }
-
-        return handlers[property] ?? (() => ({}));
-      },
-    },
-  );
-
-  return { context, draws, sources, times, uploads };
-};
 
 let client: ClientModule;
 let root: Root | null = null;

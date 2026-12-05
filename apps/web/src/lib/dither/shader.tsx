@@ -562,10 +562,11 @@ const CANVAS_CLASS =
 
 /**
  * A dithered full-bleed canvas driven by a GLSL `field`. Renders one pixel
- * per dither cell, scaled up with crisp edges. Pauses offscreen and in
- * hidden tabs, holds a still frame under reduced motion, follows the theme,
- * and shows `fallback` without WebGL or while far offscreen. `data-state`
- * reports `fallback`, `running`, `paused` or `static`.
+ * per dither cell, scaled up with crisp edges. Pauses offscreen, in hidden
+ * tabs and in unfocused windows, holds a still frame under reduced motion,
+ * follows the theme, and shows `fallback` without WebGL or while far
+ * offscreen. `data-state` reports `fallback`, `running`, `paused` or
+ * `static`.
  */
 export const DitherShader = ({
   field,
