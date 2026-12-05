@@ -164,6 +164,9 @@ function ThreadView({
   useWheelScrollGuard(scrollRef);
   const { turnId: jumpTurnId } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const detailSettled = useWorkspaceSelector(
+    (s) => s.threadDetailEpochs[detail.thread.id] === s.syncEpoch,
+  );
 
   const { thread } = detail;
   const turns = visibleConversationTurns(detail.turns);
@@ -171,6 +174,7 @@ function ThreadView({
     useStickToBottom(scrollRef, contentRef, turns, thread.id);
   const revealTurnId = useTurnJump({
     turnId: jumpTurnId,
+    settled: detailSettled,
     turns,
     scrollRef,
     unpin,

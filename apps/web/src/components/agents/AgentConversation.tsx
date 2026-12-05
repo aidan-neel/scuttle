@@ -56,7 +56,11 @@ interface AgentConversationProps {
   readonly detail: ThreadDetail;
   readonly onViewAgent: (opener: HTMLElement) => void;
   /** A search hit's turn to jump to, cleared by `onHandled`. */
-  readonly jump: { readonly turnId: string | undefined; readonly onHandled: () => void };
+  readonly jump: {
+    readonly turnId: string | undefined;
+    readonly settled: boolean;
+    readonly onHandled: () => void;
+  };
 }
 
 export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentConversationProps) {

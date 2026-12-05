@@ -254,6 +254,25 @@ describe("Location popover keyboard", () => {
     expect(focusedName()).toBe("Remove worktree stale-3c4d");
   });
 
+  test("puts every control of the New worktree and Attach views in the tab order", async () => {
+    await openPopover();
+    const controlsWithoutTabindex = () =>
+      [...popup().querySelectorAll("button, [role='switch']")]
+        .filter((control) => control.getAttribute("tabindex") !== "0")
+        .map((control) => control.outerHTML.slice(0, 80));
+
+    await act(async () => rowNamed("Move to new worktree").click());
+    await settle();
+    expect(popup().querySelector("[role='switch']")).not.toBeNull();
+    expect(controlsWithoutTabindex()).toEqual([]);
+
+    await act(async () => popup().querySelector<HTMLButtonElement>("[aria-label='Back']")?.click());
+    await act(async () => rowNamed("Attach existing worktree").click());
+    await settle();
+    expect(rowNamed("scuttle/old")).toBeDefined();
+    expect(controlsWithoutTabindex()).toEqual([]);
+  });
+
   test("keeps Home and End in the branch field instead of moving between rows", async () => {
     await openPopover();
     await act(async () => rowNamed("Move to new worktree").click());

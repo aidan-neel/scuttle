@@ -2,15 +2,19 @@ import type { KeyboardEvent } from "react";
 
 const ENABLED_ITEMS = "[data-roving-item]:not(:disabled)";
 
+type Move = (current: number, count: number) => number;
+
+const MOVES: Partial<Record<string, Move>> = {
+  Home: () => 0,
+  End: (_current, count) => count - 1,
+  ArrowDown: (current, count) => (current + 1) % count,
+  ArrowUp: (current, count) => (current < 0 ? count - 1 : (current - 1 + count) % count),
+};
+
 /** `current` is -1 when no item has focus. Returns null for keys that do not move focus. */
 export const rovingIndex = (key: string, current: number, count: number): number | null => {
-  if (count === 0) return null;
-  if (key === "Home") return 0;
-  if (key === "End") return count - 1;
-  if (key === "ArrowDown") return (current + 1) % count;
-  if (key === "ArrowUp") return current < 0 ? count - 1 : (current - 1 + count) % count;
-
-  return null;
+  const move = MOVES[key];
+  return move === undefined || count === 0 ? null : move(current, count);
 };
 
 /**

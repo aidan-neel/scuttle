@@ -12,10 +12,10 @@ const TURNS = Array.from({ length: TURN_COUNT }, (_, index) => makeTurn(`turn-${
 const heights = (): Record<string, number> =>
   Object.fromEntries(TURNS.map((turn) => [turn.id, TURN_PX]));
 
-const openAt = async (turnId: string) => {
+const openAt = async (turnId: string, strict = false) => {
   const onHandled = mock(() => {});
   const layout = heights();
-  const view = await openTurnList(TURNS, layout, { turnId, onHandled });
+  const view = await openTurnList(TURNS, layout, { jump: { turnId, onHandled }, strict });
   await view.frame();
   return { view, layout, onHandled };
 };
@@ -70,6 +70,19 @@ describe("a search hit that opens a long thread", () => {
   });
 });
 
+describe("a search hit under StrictMode, which mounts effects twice in development", () => {
+  test("still lands on the matched turn instead of the end", async () => {
+    const { view, layout } = await openAt("turn-5", true);
+
+    layout["turn-60"] = 1_400;
+    await view.relevancePass();
+    await view.frame();
+
+    expect(view.turnTop("turn-5")).toBe(0);
+    expect(view.showsAtBottom()).toBe(false);
+  });
+});
+
 describe("a second search hit in the thread that is already open", () => {
   test("moves to the new turn and highlights it", async () => {
     const { view } = await openAt("turn-40");
@@ -82,6 +95,34 @@ describe("a second search hit in the thread that is already open", () => {
     expect(onHandled).toHaveBeenCalledTimes(1);
     expect(view.turnTop("turn-3")).toBe(0);
     expect(view.article("turn-3")?.hasAttribute("data-turn-flash")).toBe(true);
+  });
+});
+
+describe("a search hit that opens a cached copy of the conversation", () => {
+  test("waits for the loaded turns, then jumps without the new turns pulling it to the end", async () => {
+    const onHandled = mock(() => {});
+    const cached = TURNS.slice(0, 50);
+    const view = await openTurnList(cached, heights(), {
+      jump: { turnId: "turn-55", onHandled, settled: false },
+    });
+
+    expect(onHandled).not.toHaveBeenCalled();
+    expect(view.showsAtBottom()).toBe(true);
+
+    const scrolledTo: number[] = [];
+    const scrollTo = view.box.scrollTo.bind(view.box);
+    view.box.scrollTo = (top) => {
+      scrolledTo.push(top);
+      scrollTo(top);
+    };
+    await view.load(TURNS, { turnId: "turn-55", onHandled, settled: true });
+    await view.frame();
+    await view.frame();
+
+    expect(onHandled).toHaveBeenCalledTimes(1);
+    expect(view.turnTop("turn-55")).toBe(0);
+    const end = view.box.contentHeight - view.box.viewport;
+    expect(scrolledTo.filter((top) => top >= end)).toEqual([]);
   });
 });
 

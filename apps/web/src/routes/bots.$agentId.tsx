@@ -127,6 +127,7 @@ function AgentView({ agentId }: { readonly agentId: string }) {
         onViewAgent={openProfile}
         jump={{
           turnId: jumpTurnId,
+          settled: detailEpoch === syncEpoch,
           onHandled: () => void navigate({ search: {}, replace: true }),
         }}
       />

@@ -45,6 +45,8 @@ const flash = (article: HTMLElement) => {
 interface TurnJumpInput {
   /** The turn a search hit asked for, until `onHandled` clears the request. */
   readonly turnId: string | undefined;
+  /** False while the view shows a cached copy that may not have the turn yet. */
+  readonly settled: boolean;
   readonly turns: ReadonlyArray<Pick<ThreadTurn, "id">>;
   readonly scrollRef: RefObject<HTMLDivElement | null>;
   readonly unpin: () => void;
@@ -57,19 +59,19 @@ interface TurnJumpInput {
  */
 export function useTurnJump({
   turnId,
+  settled,
   turns,
   scrollRef,
   unpin,
   onHandled,
 }: TurnJumpInput): string | null {
   const target = turnId !== undefined && turns.some((turn) => turn.id === turnId) ? turnId : null;
-  const handledRef = useRef<string | undefined>(undefined);
   const releaseRef = useRef<(() => void) | null>(null);
 
+  // Keyed on the request alone: StrictMode's second mount scrolls to the end again, so the jump
+  // must run again too, but a re-render while the param is being cleared must not.
   useLayoutEffect(() => {
-    if (turnId === handledRef.current) return;
-    handledRef.current = turnId;
-    if (turnId === undefined) return;
+    if (turnId === undefined || !settled) return;
 
     onHandled();
     const scroller = scrollRef.current;
@@ -81,7 +83,7 @@ export function useTurnJump({
     unpin();
     releaseRef.current = holdAtTop(scroller, article);
     flash(article);
-  });
+  }, [turnId, settled]);
 
   useEffect(() => () => releaseRef.current?.(), []);
 

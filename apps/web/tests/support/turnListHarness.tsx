@@ -1,5 +1,5 @@
 import type { ThreadTurn } from "@scuttle/contracts";
-import { useRef } from "react";
+import { StrictMode, useRef } from "react";
 import { ThreadTurnList } from "../../src/components/thread/ThreadTurnList.tsx";
 import { useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
 import { useTurnJump } from "../../src/components/thread/useTurnJump.ts";
@@ -79,6 +79,8 @@ class TurnLayout {
 interface Jump {
   readonly turnId: string | undefined;
   readonly onHandled: () => void;
+  /** False while the conversation still shows a cached copy. */
+  readonly settled?: boolean;
 }
 
 const NO_JUMP: Jump = { turnId: undefined, onHandled: () => {} };
@@ -98,7 +100,13 @@ function TurnListConversation({
   const contentRef = useRef<HTMLDivElement | null>(null);
   const { isAtBottom, unpin, anchoredTurnId, anchoredTurnMinHeightPx, scrollHold } =
     useStickToBottom(scrollRef, contentRef, turns, "thread-1");
-  const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
+  const revealTurnId = useTurnJump({
+    ...jump,
+    settled: jump.settled ?? true,
+    turns,
+    scrollRef,
+    unpin,
+  });
 
   return (
     <div
@@ -157,7 +165,10 @@ const scrollTurnsIntoView = (layout: TurnLayout, box: FakeScrollBox) => {
 export const openTurnList = async (
   turns: ReadonlyArray<ThreadTurn>,
   heights: Record<string, number>,
-  initialJump: Jump = NO_JUMP,
+  {
+    jump: initialJump = NO_JUMP,
+    strict = false,
+  }: { readonly jump?: Jump; readonly strict?: boolean } = {},
 ) => {
   const layout = new TurnLayout(heights);
   const box = new FakeScrollBox(0);
@@ -166,7 +177,12 @@ export const openTurnList = async (
   scrollTurnsIntoView(layout, box);
   let shown = turns;
   let jump = initialJump;
-  const view = () => <TurnListConversation box={box} layout={layout} turns={shown} jump={jump} />;
+  const view = () => {
+    const conversation = (
+      <TurnListConversation box={box} layout={layout} turns={shown} jump={jump} />
+    );
+    return strict ? <StrictMode>{conversation}</StrictMode> : conversation;
+  };
   const render = await mountRoot(view());
 
   /** One browser frame: layout, resize observers, the late scroll event, then frame callbacks. */
@@ -188,6 +204,13 @@ export const openTurnList = async (
     },
     setJump: async (next: Jump) => {
       jump = next;
+      await render(view());
+      await frame();
+    },
+    /** Swaps a cached conversation for the loaded one in a single render, as the store does. */
+    load: async (next: ReadonlyArray<ThreadTurn>, nextJump: Jump) => {
+      shown = next;
+      jump = nextJump;
       await render(view());
       await frame();
     },
