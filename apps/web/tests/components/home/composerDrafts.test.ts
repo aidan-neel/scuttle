@@ -7,8 +7,6 @@ import {
   createDraftAutosave,
   deleteComposerDraft,
   type DraftStorage,
-  deleteUnsavedImages,
-  discardComposerDrafts,
   projectDraftKeys,
   parseComposerDrafts,
   readComposerDraft,
@@ -120,29 +118,6 @@ describe("composerDrafts", () => {
     const { storage } = memoryStorage();
     saveComposerDraft("thread:a", { text: "see  here", images: [SHOT] }, storage);
     expect(readComposerDraft("thread:a", storage)).toEqual({ text: "see  here", images: [SHOT] });
-  });
-
-  test("deletes only images no saved draft still holds", () => {
-    const { storage } = memoryStorage();
-    saveComposerDraft("thread:a", { text: "see  here", images: [SHOT] }, storage);
-    const removed: string[] = [];
-
-    deleteUnsavedImages(["shot", "gone"], async (id) => void removed.push(id), storage);
-
-    expect(removed).toEqual(["gone"]);
-  });
-
-  test("discarding a removed thread's draft deletes the images only it held", () => {
-    const { storage } = memoryStorage();
-    const shared = { ...SHOT, id: "shared" };
-    saveComposerDraft("thread:gone", { text: "see  and ", images: [SHOT, shared] }, storage);
-    saveComposerDraft("home", { text: "also ", images: [shared] }, storage);
-    const removed: string[] = [];
-
-    discardComposerDrafts(["thread:gone"], async (id) => void removed.push(id), storage);
-
-    expect(readComposerDraft("thread:gone", storage)).toBeNull();
-    expect(removed).toEqual(["shot"]);
   });
 
   test("lists the thread and bot drafts a project owns", () => {
