@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentDelegationStatus } from "@scuttle/contracts";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
-import { ThreadId } from "@scuttle/shared/ids";
+import { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import { filterTape, type TapeActor } from "../../../../src/components/thread/crew/CrewTape.tsx";
 import { sortCrew, visibleDelegations } from "../../../../src/components/thread/crew/useCrew.ts";
 import type { LiveTapeEntry } from "../../../../src/lib/liveStore.ts";
@@ -65,23 +65,42 @@ describe("filterTape", () => {
     [lead, actor(true)],
     [worker, actor(false)],
   ]);
-  const entry = (id: number, threadId: string, kind: LiveTapeEntry["kind"]): LiveTapeEntry => ({
+  const entry = (id: number, threadId: string, kind: "thinking" | "tool"): LiveTapeEntry => ({
     id,
     at: id,
     threadId,
     kind,
     phrase: kind,
   });
-  const tape = [
+  const approvalId = ApprovalId.make("ask");
+  const tape: ReadonlyArray<LiveTapeEntry> = [
     entry(1, lead, "thinking"),
-    entry(2, worker, "blocked"),
+    { id: 2, at: 2, threadId: worker, kind: "blocked", approvalId, phrase: "Needs your OK" },
     entry(3, worker, "tool"),
     entry(4, "stranger", "tool"),
   ];
+  const since = at(0);
+  const byThread = new Map([
+    [
+      worker,
+      {
+        threadId: worker,
+        turnStartedAt: since,
+        roundStartedAt: since,
+        activity: {
+          kind: "blocked" as const,
+          since,
+          approvalId,
+          approvalKind: "permission" as const,
+          phrase: "Needs your OK",
+        },
+      },
+    ],
+  ]);
 
   test("keeps only this crew's entries and narrows to asks or workers", () => {
-    expect(filterTape(tape, actors, "all").map((e) => e.id)).toEqual([1, 2, 3]);
-    expect(filterTape(tape, actors, "needs-me").map((e) => e.id)).toEqual([2]);
-    expect(filterTape(tape, actors, "workers").map((e) => e.id)).toEqual([2, 3]);
+    expect(filterTape(tape, actors, byThread, "all").map((e) => e.id)).toEqual([1, 2, 3]);
+    expect(filterTape(tape, actors, byThread, "needs-me").map((e) => e.id)).toEqual([2]);
+    expect(filterTape(tape, actors, byThread, "workers").map((e) => e.id)).toEqual([2, 3]);
   });
 });

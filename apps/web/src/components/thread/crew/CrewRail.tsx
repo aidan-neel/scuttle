@@ -1,9 +1,8 @@
-import { GitBranch as GitBranchIcon, X as XIcon } from "@mynaui/icons-react";
+import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
-import { type BotAvatar, deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
+import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { setCrewRailOpen } from "@/lib/crewRail.ts";
@@ -11,116 +10,16 @@ import {
   countCrew,
   crewSummary,
   isMemberActive,
-  type Presence,
   resolveLeadPresence,
   resolveWorkerPresence,
 } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { liveOutputOf, OutputPeek, presenceMood } from "./CrewWorkerRow.tsx";
+import { RailRow } from "./CrewRailRow.tsx";
+import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
-import { LiveElapsed } from "./PresenceLine.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
-
-const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
-
-function Location({
-  branch,
-  runtime,
-}: {
-  readonly branch: string | undefined;
-  readonly runtime: string | undefined;
-}) {
-  if (branch === undefined) return null;
-  return (
-    <p className="flex min-w-0 items-center gap-1 font-mono text-[0.75rem] text-fg-muted">
-      <Icon icon={GitBranchIcon} className="size-3 shrink-0" />
-      <span className="truncate">{branch}</span>
-      {runtime !== undefined && (
-        <span className="shrink-0 font-sans">
-          · {runtime === "worktree" ? "Worktree" : "Local"}
-        </span>
-      )}
-    </p>
-  );
-}
-
-function RailRow({
-  name,
-  avatar,
-  seed,
-  presence,
-  branch,
-  runtime,
-  selected,
-  done,
-  onSelect,
-  onOpen,
-}: {
-  readonly name: string;
-  readonly avatar: BotAvatar;
-  readonly seed: string;
-  readonly presence: Presence | null;
-  readonly branch?: string | undefined;
-  readonly runtime?: string | undefined;
-  readonly selected: boolean;
-  readonly done: boolean;
-  readonly onSelect?: (() => void) | undefined;
-  readonly onOpen: () => void;
-}) {
-  return (
-    <div
-      data-selected={selected ? "" : undefined}
-      className={cn("flex min-w-0 gap-2.5 rounded-row px-2 py-1.5", selected && "bg-fg/6")}
-    >
-      <BotIdenticon
-        avatar={avatar}
-        seed={seed}
-        size="md"
-        mood={presence === null ? "idle" : presenceMood(presence)}
-        still
-        className="mt-0.5"
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpen}
-            className="min-w-0 flex-1 cursor-pointer truncate rounded-chip text-left text-label font-semibold text-fg outline-none hover:underline focus-visible:shadow-focus"
-          >
-            {name}
-          </button>
-          {done ? (
-            <span className="shrink-0 text-meta text-success">Done</span>
-          ) : (
-            presence?.since != null && (
-              <LiveElapsed since={presence.since} className="shrink-0 text-meta text-fg-muted" />
-            )
-          )}
-        </div>
-        {presence !== null &&
-          (onSelect === undefined ? (
-            <p className={cn("truncate text-label", TONE[presence.tone])}>{presence.phrase}</p>
-          ) : (
-            <button
-              type="button"
-              aria-pressed={selected}
-              title="Show latest output"
-              onClick={onSelect}
-              className={cn(
-                "cursor-pointer truncate rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
-                TONE[presence.tone],
-              )}
-            >
-              {presence.phrase}
-            </button>
-          ))}
-        <Location branch={branch} runtime={runtime} />
-      </div>
-    </div>
-  );
-}
 
 function WorkerNode({
   member,
@@ -172,7 +71,7 @@ export function CrewRail({
   );
   const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const { tape } = useLiveState();
+  const { tape, byThread } = useLiveState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const leadName = lead?.name ?? "Lead";
   const leadAvatar = lead === undefined ? deriveBotAvatar(thread.id) : botAvatarFor(lead);
@@ -246,7 +145,7 @@ export function CrewRail({
         )}
       </div>
       <div className="mx-4 h-px shrink-0 bg-line" />
-      <CrewTape tape={tape} actors={actors} />
+      <CrewTape tape={tape} byThread={byThread} actors={actors} />
     </aside>
   );
 }

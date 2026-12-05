@@ -1,16 +1,20 @@
 import type { LiveActivity, ServerPushEvent, ThreadLive } from "@scuttle/contracts";
+import type { ApprovalId } from "@scuttle/shared/ids";
 import { useSyncExternalStore } from "react";
 import { activityPresence } from "./livePresence.ts";
 
 export const LIVE_TAPE_LIMIT = 80;
 
-export interface LiveTapeEntry {
+interface TapeEntryBase {
   readonly id: number;
   readonly at: number;
   readonly threadId: string;
-  readonly kind: LiveActivity["kind"];
   readonly phrase: string;
 }
+
+export type LiveTapeEntry =
+  | (TapeEntryBase & { readonly kind: Exclude<LiveActivity["kind"], "blocked"> })
+  | (TapeEntryBase & { readonly kind: "blocked"; readonly approvalId: ApprovalId });
 
 export interface LiveState {
   readonly byThread: ReadonlyMap<string, ThreadLive>;
@@ -41,10 +45,21 @@ const stampedThreadId = (event: ServerPushEvent): string | null => {
   }
 };
 
-const tapeKey = (activity: LiveActivity) =>
-  activity.kind === "tool"
-    ? `tool:${activity.activityId}:${activity.note ?? activity.phrase}`
-    : activity.kind;
+const tapeKey = (activity: LiveActivity) => {
+  if (activity.kind === "tool")
+    return `tool:${activity.activityId}:${activity.note ?? activity.phrase}`;
+  if (activity.kind === "blocked") return `blocked:${activity.approvalId}`;
+  return activity.kind;
+};
+
+export const isOpenAsk = (
+  entry: LiveTapeEntry,
+  byThread: ReadonlyMap<string, ThreadLive>,
+): boolean => {
+  if (entry.kind !== "blocked") return false;
+  const current = byThread.get(entry.threadId)?.activity;
+  return current?.kind === "blocked" && current.approvalId === entry.approvalId;
+};
 
 export const createLiveStore = (now: () => number = Date.now): LiveStore => {
   let state: LiveState = { byThread: new Map(), tape: [] };
@@ -57,13 +72,19 @@ export const createLiveStore = (now: () => number = Date.now): LiveStore => {
     for (const listener of listeners) listener();
   };
 
-  const tapeEntry = (live: ThreadLive, at: number): LiveTapeEntry => ({
-    id: nextTapeId++,
-    at,
-    threadId: live.threadId,
-    kind: live.activity.kind,
-    phrase: activityPresence(live).phrase,
-  });
+  const tapeEntry = (live: ThreadLive, at: number): LiveTapeEntry => {
+    const base = {
+      id: nextTapeId++,
+      at,
+      threadId: live.threadId,
+      phrase: activityPresence(live).phrase,
+    };
+    const { activity } = live;
+
+    return activity.kind === "blocked"
+      ? { ...base, kind: "blocked", approvalId: activity.approvalId }
+      : { ...base, kind: activity.kind };
+  };
 
   /** A (re)loaded snapshot records each thread's current step at the time it began, once. */
   const seed = (lives: ReadonlyArray<ThreadLive>) => {
