@@ -162,11 +162,11 @@ const steerAutoScroll: Scenario = {
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(TAIL_WAITING_LINE)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        `document.querySelector("[data-bot-tail] [data-crew-workers]")?.textContent.includes(${js(`${seed.key} working`)})`,
         10_000,
       ),
     );
-    check(`"Waiting on ${seed.key}" ends the transcript, in view`, docked);
+    check(`"${seed.key} working" ends the transcript, in view`, docked);
     await reachesBottom(ctx, "The view stays at the bottom while the worker runs");
     await ctx.shot("crew-line-running");
     await settleCrew(ctx, seed);

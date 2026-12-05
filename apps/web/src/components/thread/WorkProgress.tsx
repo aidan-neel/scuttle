@@ -2,7 +2,8 @@ import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { formatElapsedSeconds } from "@/lib/format.ts";
-import { digitTick, heightReveal } from "@/lib/motion.ts";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { digitTick, heightReveal, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
@@ -255,11 +256,28 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           aria-controls={hasTrace ? panelId : undefined}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "inline-flex max-w-full items-center gap-1.5 py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums transition-colors",
+            "inline-flex max-w-full items-center py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums transition-colors",
             turn.status === "failed" ? "text-danger/80" : "text-fg-muted",
             "enabled:cursor-pointer enabled:hover:text-fg-secondary",
           )}
         >
+          <AnimatePresence initial={false}>
+            {running && (
+              <motion.span
+                key="spinner"
+                aria-hidden
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: "auto", opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={spring.snappy}
+                className="flex shrink-0 overflow-x-clip"
+              >
+                <span className="flex pr-1.5">
+                  <DotSpinner variant="working" label="Working" className="size-3" />
+                </span>
+              </motion.span>
+            )}
+          </AnimatePresence>
           <span className="shrink-0">
             <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={running} />
           </span>

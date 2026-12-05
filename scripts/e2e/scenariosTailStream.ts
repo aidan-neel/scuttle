@@ -1,7 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createAgent, waitForIdle, waitForRunning } from "./fixtures.ts";
-import { asRecord } from "./json.ts";
+import { asRecord, records } from "./json.ts";
 import { COMPOSER, js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 import { delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 
@@ -189,20 +189,25 @@ const tailFollowsStream: Scenario = {
 const SAMPLE_INLINE = `(() => {
   const state = { frames: 0, leaving: 0, tracks: {}, running: true };
   const targets = {
-    timer: () => document.querySelector("[data-bot-tail] [data-crew-workers] > span:last-child > :last-child"),
-    lead: () => document.querySelector("[data-bot-tail] [data-bot-lead] [role=group]")?.lastElementChild,
+    timer: () => document.querySelector("[data-bot-tail] [data-crew-workers] [data-crew-clock]"),
   };
-  const tick = () => {
-    if (!state.running) return;
+  const read = (now) => {
     state.frames += 1;
     if (document.querySelector("[data-bot-tail] :is([data-crew-workers], [role=group]) [data-leaving]")) state.leaving += 1;
     for (const [name, find] of Object.entries(targets)) {
       const node = find();
-      const track = (state.tracks[name] ??= { last: null, moves: [] });
+      const track = (state.tracks[name] ??= { last: null, at: null, moves: [] });
       const x = node ? Math.round(node.getBoundingClientRect().right * 10) / 10 : null;
-      if (x !== null && track.last !== null && x !== track.last) track.moves.push(x - track.last);
+      if (x !== null && track.last !== null && x !== track.last) track.moves.push([Math.round((x - track.last) * 10) / 10, Math.round(now - track.at)]);
       track.last = x;
+      track.at = now;
     }
+  };
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => read(performance.now());
+  const tick = () => {
+    if (!state.running) return;
+    channel.port2.postMessage(null);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -214,22 +219,93 @@ const INLINE_SWAP_FITS = `[...document.querySelectorAll("[data-bot-tail] .inline
   return shown !== null && Math.abs(box.getBoundingClientRect().width - shown.getBoundingClientRect().width) <= 1;
 })`;
 
-/** Every tracked edge that moved got there over several frames, never most of the way in one. */
+const FRAME_MS = 16.7;
+const MAX_STEP_PX = 40;
+
+/**
+ * Every tracked edge that moved got there at no more than 40px per 16.7ms of elapsed time, and no
+ * single on-time frame carried most of the way. Each frame is read once its rAF callbacks have run,
+ * timed with performance.now(), the clock motion animates on, so a frame that ran late stretches
+ * the allowance with it: load alone cannot fail a smooth slide while a real snap still does.
+ */
 const checkInlineMotion = async (ctx: ScenarioContext, label: string) => {
   const result = asRecord(await ctx.page.eval("window.__inlineSample.stop()"), "inline");
   const tracks = asRecord(result.tracks, "tracks");
   const jumps = Object.entries(tracks).flatMap(([name, value]) => {
-    const moves = list(asRecord(value, name).moves);
-    const path = moves.reduce((sum, dx) => sum + Math.abs(dx), 0);
-    const largest = Math.max(0, ...moves.map(Math.abs));
-    return path > 8 && largest > path * 0.6 ? [`${name}: ${largest}/${path}`] : [];
+    const moves = asRecord(value, name).moves;
+    const pairs = (Array.isArray(moves) ? moves : []).map((move) => list(move));
+    const path = pairs.reduce((sum, [dx = 0]) => sum + Math.abs(dx), 0);
+    return pairs.flatMap(([dx = 0, dt = FRAME_MS]) => {
+      const perFrame = (Math.abs(dx) * FRAME_MS) / Math.max(dt, FRAME_MS);
+      const snap = path > 8 && dt <= FRAME_MS * 1.5 && Math.abs(dx) > path * 0.6;
+      return perFrame > MAX_STEP_PX || snap ? [`${name}: ${dx}px in ${dt}ms of ${path}px`] : [];
+    });
   });
   ctx.note(`INLINE ${label} ${JSON.stringify(result)}`);
-  ctx.check(`${label}: tail text slides over instead of jumping`, jumps.length === 0, jumps);
+  ctx.check(
+    `${label}: tail text slides at most ${MAX_STEP_PX}px per ${FRAME_MS}ms, never most of the way in one frame`,
+    jumps.length === 0,
+    jumps,
+  );
   return result;
 };
 
 const workerLink = (threadId: string) => `[data-bot-tail] [data-waiting-worker=${js(threadId)}] a`;
+
+const RINGED_FACES = `[...document.querySelectorAll("[data-bot-tail] [data-crew-workers] .bot-identicon")].map((face) => ({
+  filter: getComputedStyle(face).filter,
+  stroke: getComputedStyle(face.querySelector(".bi-body")).stroke,
+}))`;
+
+const CLIPPED_TEXT = `[...document.querySelectorAll("[data-bot-tail] :is([data-crew-workers], [data-bot-lead]) *")]
+  .filter((el) => !el.closest("[data-leaving]") && [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+  .map((el) => {
+    const style = getComputedStyle(el);
+    const truncates = style.textOverflow === "ellipsis" && style.overflowX !== "visible";
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const right = truncates ? el.getBoundingClientRect().right : range.getBoundingClientRect().right;
+    let clip = Infinity;
+    for (let up = el.parentElement; up && !up.matches("[data-bot-tail]"); up = up.parentElement) {
+      if (getComputedStyle(up).overflowX !== "visible") clip = Math.min(clip, up.getBoundingClientRect().right);
+    }
+    return { text: el.textContent.trim(), cut: right > clip + 0.5, ellipsis: truncates && el.scrollWidth > el.clientWidth };
+  })`;
+
+const KEY_WIDTHS = `[...document.querySelectorAll("[data-bot-tail] [data-waiting-worker] .truncate")].map((label) => ({
+  key: label.textContent,
+  width: Math.round(label.getBoundingClientRect().width),
+  full: label.scrollWidth <= label.clientWidth,
+}))`;
+
+const NARROW_TAIL_PX = 260;
+
+const narrowTail = (width: string) =>
+  `(() => { document.querySelector("[data-bot-tail]").style.width = ${js(width)}; return true; })()`;
+
+const checkNarrowKeys = async (ctx: ScenarioContext) => {
+  const wide = records(await ctx.page.eval(KEY_WIDTHS), "keys");
+  ctx.check(
+    "At full width every worker key in the tail shows in full",
+    wide.length > 0 && wide.every((key) => key.full === true && Number(key.width) > 10),
+    wide,
+  );
+  await ctx.page.eval(narrowTail(`${NARROW_TAIL_PX}px`));
+  await Bun.sleep(400);
+  const texts = records(await ctx.page.eval(CLIPPED_TEXT), "texts");
+  const narrow = records(await ctx.page.eval(KEY_WIDTHS), "keys");
+  await ctx.shot("narrow-keys");
+  ctx.check(
+    `In a ${NARROW_TAIL_PX}px tail worker keys truncate with an ellipsis and no text is cut mid-glyph`,
+    texts.length > 0 &&
+      texts.every((text) => text.cut === false) &&
+      texts.some((text) => text.ellipsis) &&
+      narrow.every((key) => Number(key.width) >= 10),
+    { texts, narrow },
+  );
+  await ctx.page.eval(narrowTail(""));
+  await Bun.sleep(400);
+};
 
 const focusSurvivesSummary: Scenario = {
   id: 70,
@@ -245,9 +321,13 @@ const focusSurvivesSummary: Scenario = {
     await page.resize(1440, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(workerLink(watcher.childThreadId), 20_000);
-    await page.eval(`document.querySelector(${js(workerLink(watcher.childThreadId))}).focus()`);
-    const focusedLink = `document.activeElement === document.querySelector(${js(workerLink(watcher.childThreadId))})`;
-    check("The worker link takes focus", (await page.eval(focusedLink)) === true);
+    await Bun.sleep(400);
+    const faces = records(await page.eval(RINGED_FACES), "faces");
+    check(
+      "Ringed crew faces draw their outline as a stroke, with no CSS filter to repaint",
+      faces.length > 0 && faces.every((face) => face.filter === "none" && face.stroke !== "none"),
+      faces,
+    );
 
     await page.eval(SAMPLE_INLINE);
     await ctx.h.apiOk("PATCH", `/api/threads/${asker.childThreadId}`, {
@@ -259,13 +339,33 @@ const focusSurvivesSummary: Scenario = {
     await page.waitForSelector(workerLink(asker.childThreadId), 20_000);
     await page.waitForSelector("[data-bot-tail] [data-crew-ask]", 20_000);
     await Bun.sleep(600);
+    await ctx.shot("needs-you");
+    await checkInlineMotion(ctx, "needs-you in");
+    const leadText = String(await page.text("[data-bot-tail] [data-bot-lead]"));
+    const workersText = String(await page.text("[data-bot-tail] [data-crew-workers]"));
+    check(
+      "The Lead line names no worker and has no clock; the workers line says who needs you",
+      leadText.trim() === "Waiting on the crew" &&
+        workersText.includes(`${watcher.key} working`) &&
+        workersText.includes(`${asker.key} needs you`),
+      { leadText, workersText },
+    );
+    await checkNarrowKeys(ctx);
+
+    await page.eval(`document.querySelector(${js(workerLink(asker.childThreadId))}).focus()`);
+    const focusedLink = `document.activeElement === document.querySelector(${js(workerLink(asker.childThreadId))})`;
+    check("The asking worker's link takes focus", (await page.eval(focusedLink)) === true);
+    await page.eval(SAMPLE_INLINE);
+    await delegateFromCaptain(ctx, lead, "Watch the logs", "Watch them [slow:120]");
+    await page.waitForGone(workerLink(watcher.childThreadId), 20_000);
+    await Bun.sleep(600);
     await ctx.shot("summary-changed");
     check(
       "Focus stays on the same worker's link after the summary changes",
       (await page.eval(focusedLink)) === true,
       await page.eval("document.activeElement?.outerHTML.slice(0, 160) ?? null"),
     );
-    await checkInlineMotion(ctx, "needs-you in");
+    await checkInlineMotion(ctx, "worker joins");
     check(
       "Each swapped label's box fits its words at rest",
       (await page.eval(INLINE_SWAP_FITS)) === true,

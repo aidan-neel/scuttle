@@ -7,17 +7,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { heightReveal } from "@/lib/motion.ts";
-import {
-  countCrew,
-  crewSummary,
-  isMemberActive,
-  resolveLeadPresence,
-  resolveWorkerPresence,
-} from "@/lib/livePresence.ts";
+import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { RailRow } from "./CrewRailRow.tsx";
+import { CrewRailSummary } from "./CrewRailSummary.tsx";
 import { liveOutputOf, OutputPeek } from "./CrewWorkerRow.tsx";
 import { CrewTape, type TapeActor } from "./CrewTape.tsx";
 import { type CrewMember, useCrew } from "./useCrew.ts";
@@ -129,9 +124,7 @@ export function CrewRail({
     >
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="text-body font-semibold text-fg">Crew</h2>
-        <span className="min-w-0 flex-1 truncate text-label text-fg-muted">
-          {crewSummary(countCrew(crew.members)) || "No workers yet"}
-        </span>
+        <CrewRailSummary members={crew.members} />
         <Button
           type="button"
           variant="ghost"
@@ -143,7 +136,7 @@ export function CrewRail({
           <Icon icon={XIcon} />
         </Button>
       </div>
-      <div className="scrollbar-none max-h-[55%] shrink-0 overflow-y-auto px-2 pb-2">
+      <div className="scrollbar-none scroll-fade-y max-h-[55%] shrink-0 overflow-y-auto px-2 pb-2">
         <RailRow
           name={leadName}
           avatar={leadAvatar}

@@ -2,11 +2,13 @@ import type { Page } from "./cdpDriver.ts";
 import { asRecord } from "./json.ts";
 
 export interface QuestionFrame {
+  readonly t: number;
   readonly form: number;
   readonly gap: number;
   readonly turnBottom: number;
   readonly layers: ReadonlyArray<{ readonly opacity: number; readonly inert: boolean }>;
   readonly receipt: number;
+  readonly scroll: { readonly top: number; readonly height: number; readonly client: number };
 }
 
 /**
@@ -31,6 +33,7 @@ const START = `(() => {
     const question = document.querySelector('[aria-label="Question from the agent"]');
     const receipt = document.querySelector("[data-question-receipt]")?.parentElement?.parentElement;
     frames.push({
+      t: performance.now(),
       form: form?.getBoundingClientRect().height ?? 0,
       gap: scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight : -1,
       turnBottom: last && scroller ? last.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom : 0,
@@ -39,6 +42,7 @@ const START = `(() => {
         inert: layer.inert,
       })),
       receipt: receipt ? receipt.getBoundingClientRect().height : -1,
+      scroll: { top: scroller?.scrollTop ?? 0, height: scroller?.scrollHeight ?? 0, client: scroller?.clientHeight ?? 0 },
     });
   };
   const tick = () => {
@@ -61,7 +65,9 @@ export const stopQuestionFrames = async (page: Page): Promise<ReadonlyArray<Ques
   return raw.map((value) => {
     const frame = asRecord(value, "question frame");
     const layers = Array.isArray(frame.layers) ? frame.layers : [];
+    const scroll = asRecord(frame.scroll, "scroll");
     return {
+      t: Number(frame.t),
       form: Number(frame.form),
       gap: Number(frame.gap),
       turnBottom: Number(frame.turnBottom),
@@ -70,6 +76,11 @@ export const stopQuestionFrames = async (page: Page): Promise<ReadonlyArray<Ques
         return { opacity: Number(record.opacity), inert: record.inert === true };
       }),
       receipt: Number(frame.receipt),
+      scroll: {
+        top: Number(scroll.top),
+        height: Number(scroll.height),
+        client: Number(scroll.client),
+      },
     };
   });
 };
@@ -93,6 +104,51 @@ export const liveLeavingFrames = (frames: ReadonlyArray<QuestionFrame>) =>
     (frame) => frame.layers.length > 1 && frame.layers.filter((l) => !l.inert).length > 1,
   ).length;
 
-/** The receipt's heights from its first frame on screen, so a pop shows as one full-height frame. */
-export const receiptHeights = (frames: ReadonlyArray<QuestionFrame>) =>
-  frames.map((frame) => frame.receipt).filter((height) => height >= 0);
+/**
+ * The longest step a moving box may take per 16.7ms of elapsed time. A snappy spring over the
+ * 110px receipt peaks near 50px; the same box appearing in one frame steps 110px.
+ */
+export const STEP_LIMIT_PX = 64;
+/** The shortest time a box may take to open and still read as motion. */
+export const MIN_TRAVEL_MS = 80;
+const FRAME_MS = 1000 / 60;
+
+/** Each step scaled to one 16.7ms frame, so a dropped frame under load doesn't read as a snap. */
+export const stepsPerFrame = (
+  samples: ReadonlyArray<{ readonly t: number; readonly value: number }>,
+): ReadonlyArray<number> =>
+  samples.slice(1).map((sample, index) => {
+    const before = samples[index] ?? sample;
+    const elapsed = Math.max(sample.t - before.t, FRAME_MS);
+    return (Math.abs(sample.value - before.value) * FRAME_MS) / elapsed;
+  });
+
+/**
+ * How the receipt grew from its first frame on screen: its settled height, how long it took, and
+ * its biggest step per 16.7ms frame.
+ */
+export const receiptMotion = (frames: ReadonlyArray<QuestionFrame>) => {
+  const shown = frames.filter((frame) => frame.receipt >= 0);
+  const settled = shown.at(-1)?.receipt ?? 0;
+  const growing = shown.filter((frame) => frame.receipt > 0.5 && frame.receipt < settled - 0.5);
+  const steps = stepsPerFrame(shown.map((frame) => ({ t: frame.t, value: frame.receipt })));
+  return {
+    settled: Math.round(settled),
+    growMs: Math.round((growing.at(-1)?.t ?? 0) - (growing[0]?.t ?? 0)),
+    maxStep: Math.round(Math.max(0, ...steps)),
+  };
+};
+
+/** Each frame as [ms, composer, gap, receipt, scrollTop, scrollHeight, clientHeight], to trace a gap. */
+export const scrollFrames = (frames: ReadonlyArray<QuestionFrame>) =>
+  frames.map((frame) =>
+    [
+      frame.t,
+      frame.form,
+      frame.gap,
+      frame.receipt,
+      frame.scroll.top,
+      frame.scroll.height,
+      frame.scroll.client,
+    ].map(Math.round),
+  );

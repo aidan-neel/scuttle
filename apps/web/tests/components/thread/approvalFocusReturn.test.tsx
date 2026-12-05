@@ -15,6 +15,7 @@ import {
   $isRangeSelection,
   type LexicalEditor,
 } from "lexical";
+import * as motion from "motion/react";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -38,6 +39,7 @@ let cardModule: CardModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
@@ -61,6 +63,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -98,7 +101,8 @@ const deferred = (): Deferred => {
 const editorRef: { current: LexicalEditor | null } = { current: null };
 const harness: { resolve: (id: string) => void } = { resolve: () => {} };
 
-// Mirrors the thread page: permission cards in the turn list, the composer below it.
+// Mirrors the thread page: pending permission cards in the turn list, which close once answered,
+// and the composer below it.
 function Thread({
   initial,
   question,
@@ -128,15 +132,19 @@ function Thread({
     >
       <EditorRefPlugin editorRef={editorRef} />
       <div data-approval-scope="">
-        {approvals.map((approval) => (
-          <div key={approval.id} inert={leaving.includes(approval.id)}>
-            <ApprovalCard
-              approval={approval}
-              returnFocusId={COMPOSER_ID}
-              onRespond={(input) => respond(approval.id, input)}
-            />
-          </div>
-        ))}
+        <motion.AnimatePresence initial={false}>
+          {approvals
+            .filter((approval) => approval.status === "pending")
+            .map((approval) => (
+              <div key={approval.id} inert={leaving.includes(approval.id)}>
+                <ApprovalCard
+                  approval={approval}
+                  returnFocusId={COMPOSER_ID}
+                  onRespond={(input) => respond(approval.id, input)}
+                />
+              </div>
+            ))}
+        </motion.AnimatePresence>
       </div>
       <form>
         {question && <div data-question-panel="" tabIndex={-1} />}

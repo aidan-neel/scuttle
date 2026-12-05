@@ -1,15 +1,18 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AT_BOTTOM_PX, distanceFromBottom, makeAutoScroller } from "./autoScroller.ts";
+import {
+  AT_BOTTOM_PX,
+  carriedGrowthPx,
+  distanceFromBottom,
+  makeAutoScroller,
+} from "./autoScroller.ts";
 
 export const STICK_THRESHOLD_PX = 220;
 export const UNPIN_SUPPRESS_MS = 800;
 export const SCROLL_VERTICAL_PADDING_PX = 60;
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
-const RESTING_GROWTH_PX = 24;
-const EASING_GROWTH_PX = 64;
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -281,7 +284,11 @@ export function useStickToBottom(
 
     let viewportPx = el.clientHeight;
     let contentPx = el.scrollHeight;
+    let resizedAtMs = Number.NEGATIVE_INFINITY;
     const observer = new ResizeObserver(() => {
+      const nowMs = performance.now();
+      const sinceResizeMs = nowMs - resizedAtMs;
+      resizedAtMs = nowMs;
       const viewportShrinkPx = viewportPx - el.clientHeight;
       viewportPx = el.clientHeight;
       // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
@@ -304,8 +311,14 @@ export function useStickToBottom(
       // end a little each frame, and the offset takes that at once because easing it would trail.
       // A bigger step from rest is a pop and still eases. Layout may have clamped the offset
       // already, so it is set from the last frame's.
-      const growthCapPx = scroller.isActive() ? EASING_GROWTH_PX : RESTING_GROWTH_PX;
-      const carriedPx = viewportShrinkPx + (growthPx > 0 && growthPx <= growthCapPx ? growthPx : 0);
+      const carriedPx =
+        viewportShrinkPx +
+        carriedGrowthPx({
+          growthPx,
+          freedPx: -viewportShrinkPx,
+          sinceResizeMs,
+          easing: scroller.isActive(),
+        });
       if (carriedPx !== 0) {
         if (scroller.isActive()) scroller.shift(carriedPx);
         else el.scrollTop = prevScrollTopRef.current + carriedPx;

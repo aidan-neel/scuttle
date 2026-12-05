@@ -178,6 +178,15 @@
   font-synthesis-weight: none;
 }
 
+/* A hash or path longer than the column breaks inside it. Tables keep whole words and scroll. */
+.response-prose {
+  overflow-wrap: anywhere;
+}
+
+.response-prose table {
+  overflow-wrap: normal;
+}
+
 @utility scrim-backdrop {
   background-color: var(--scrim-bg);
 }

@@ -1,10 +1,12 @@
 import {
   type AnimationPlaybackControls,
   animate,
+  cancelFrame,
+  frame,
   motionValue,
   useReducedMotion,
 } from "motion/react";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { reducedMotionClipMs, spring } from "./motion.ts";
 
 interface MeasuredHeightOptions {
@@ -16,6 +18,8 @@ interface MeasuredHeightOptions {
   readonly holding?: boolean;
   /** Grows the box from zero when it mounts, for content that just arrived. */
   readonly fromZero?: boolean;
+  /** Called each time the box comes to rest and gives its height back to layout. */
+  readonly onRest?: () => void;
 }
 
 interface HeightSpring {
@@ -26,12 +30,13 @@ interface HeightSpring {
   readonly stop: () => void;
 }
 
-const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
+const createHeightSpring = (box: HTMLElement, still: boolean, rest: () => void): HeightSpring => {
   const height = motionValue(box.getBoundingClientRect().height);
   let run: AnimationPlaybackControls | null = null;
   let unclip: ReturnType<typeof setTimeout> | null = null;
   let pinned = false;
   let holding = false;
+  let starting = false;
 
   const paint = (px: number) => {
     if (pinned) box.style.height = `${px}px`;
@@ -45,7 +50,13 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
   };
 
   const settle = () => {
-    if (run === null && unclip === null && !holding) release();
+    if (starting || run !== null || unclip !== null) return;
+    if (holding) {
+      box.style.overflowY = "";
+      return;
+    }
+    release();
+    rest();
   };
 
   const natural = () => {
@@ -58,7 +69,6 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
 
   const pin = (px: number) => {
     pinned = true;
-    box.style.overflowY = "clip";
     height.jump(px);
     paint(px);
   };
@@ -84,6 +94,7 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
       return;
     }
     if (!pinned) pin(height.get());
+    box.style.overflowY = "clip";
     const next = animate(height, to, spring.snappy);
     run = next;
     void next.then(() => {
@@ -93,11 +104,23 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
     });
   };
 
+  const start = () => {
+    starting = false;
+    ease();
+  };
+
   return {
     ease,
     enter: () => {
-      if (!still) pin(0);
-      ease();
+      if (still) {
+        ease();
+        return;
+      }
+      pin(0);
+      box.style.overflowY = "clip";
+      // The spring starts on the first frame, so a slow commit doesn't paint it already partway open.
+      starting = true;
+      frame.update(start);
     },
     track: (px) => {
       if (!pinned) height.jump(px);
@@ -108,6 +131,8 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
       settle();
     },
     stop: () => {
+      cancelFrame(start);
+      starting = false;
       run?.stop();
       run = null;
       if (unclip !== null) clearTimeout(unclip);
@@ -120,22 +145,24 @@ const createHeightSpring = (box: HTMLElement, still: boolean): HeightSpring => {
 
 /**
  * Eases a box's height toward the height it lays out at, so whatever sits below rides along
- * instead of jumping. The box carries an inline height and clip only while it moves or holds.
+ * instead of jumping. The box carries an inline height only while it moves or holds, and a clip
+ * only while it moves, so focus rings at its edges show while it holds between steps.
  * Reduced motion skips the spring but clips the box briefly, so a layer that leaves fades inside.
  */
 export function useMeasuredHeight(
   box: RefObject<HTMLElement | null>,
-  { content, morphKey, holding = false, fromZero = false }: MeasuredHeightOptions = {},
+  { content, morphKey, holding = false, fromZero = false, onRest }: MeasuredHeightOptions = {},
 ) {
   const still = useReducedMotion() === true;
   const [enters] = useState(fromZero);
   const engine = useRef<HeightSpring | null>(null);
   const morphedKey = useRef(morphKey);
+  const rested = useEffectEvent(() => onRest?.());
 
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
-    const heightSpring = createHeightSpring(element, still);
+    const heightSpring = createHeightSpring(element, still, rested);
     engine.current = heightSpring;
     if (enters) heightSpring.enter();
     const followed = content?.current ?? null;

@@ -6,17 +6,17 @@ import {
   BOT_INLINE_AVATAR,
   BOT_LEAD_AVATAR_LAYOUT_ID,
 } from "@/components/thread/botGutter.ts";
-import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
-import type { Crew, CrewMember } from "@/components/thread/crew/useCrew.ts";
+import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
-import { WaitingLine } from "@/components/thread/WaitingLine.tsx";
+import { CrewWaitLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
-import { countCrew, isMemberActive, type Presence } from "@/lib/livePresence.ts";
+import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
 import { fadeSwap, heightReveal, spring, textSwap } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
-import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
+import { CrewWorkersLine } from "./CrewWorkersLine.tsx";
+import { InlineShow } from "./InlineMotion.tsx";
 
 const ROW_GAP = "pt-1.25";
 const CARD_GAP = "pt-3 pb-4.5";
@@ -103,58 +103,14 @@ function LeadRow({
   );
 }
 
-const SEPARATOR = <span className="text-fg-faint">{" · "}</span>;
-
-const workerCount = (count: number) => (count === 1 ? "1 worker" : `${count} workers`);
-
-function CrewWorkersLine({
-  members,
-  asking,
-  named,
-}: {
-  readonly members: ReadonlyArray<CrewMember>;
-  readonly asking: ReadonlyArray<CrewMember>;
-  /** False while the Lead's own line already names the workers it waits on. */
-  readonly named: boolean;
-}) {
-  const active = members.filter(isMemberActive);
-  const first = active[0];
-  if (first === undefined) return null;
-  const working = members.filter((member) => isMemberActive(member) && member.ask === undefined);
-  const { working: workingCount } = countCrew(members);
-  const who =
-    named && workingCount === 1 ? (working[0]?.name ?? first.name) : workerCount(workingCount);
-  const since = active.map((member) => member.createdAt).toSorted()[0] ?? first.createdAt;
-  const needs = asking.length === 1 ? `${asking[0]?.name} needs you` : `${asking.length} need you`;
-
-  return (
-    <p
-      data-crew-workers=""
-      className="flex h-7 min-w-0 items-center gap-2 text-label text-fg-muted"
-    >
-      <AvatarStack faces={active.map((member) => ({ ...member, id: member.delegationId }))} />
-      <span className="min-w-0 truncate">
-        <InlineShow when={workingCount > 0}>
-          <InlineSwap text={who}>
-            <span className="font-medium text-fg-secondary">{who}</span>
-          </InlineSwap>{" "}
-          working{SEPARATOR}
-        </InlineShow>
-        <InlineShow when={asking.length > 0}>
-          <InlineSwap text={needs}>
-            <span className="text-warning">{needs}</span>
-          </InlineSwap>
-          {SEPARATOR}
-        </InlineShow>
-        <LiveElapsed since={since} className="text-fg-faint" />
-      </span>
-    </p>
-  );
-}
-
 /** The Lead's own activity, worth a line of its own; waiting on workers has its own line. */
 export const leadActivity = (presence: Presence | null): Presence | null =>
   presence === null || presence.kind === "settled" || presence.kind === "workers" ? null : presence;
+
+const leadLine = (waiting: WaitingOn | null, activity: Presence | null) => {
+  if (waiting === null) return `presence:${activity?.phrase}`;
+  return waiting.asking.length > 0 ? "answering" : "waiting";
+};
 
 interface BotLiveTailProps {
   readonly threadId: string;
@@ -217,13 +173,13 @@ export function BotLiveTail({
             <LeadRow
               avatar={leadAvatar}
               returnFocusId={returnFocusId}
-              line={waiting === null ? `presence:${activity?.phrase}` : "waiting"}
+              line={leadLine(waiting, activity)}
             >
               {waiting === null && activity !== null && (
                 <PresenceLine presence={activity} threadId={threadId} className="min-w-0 flex-1" />
               )}
               {waiting !== null && (
-                <WaitingLine
+                <CrewWaitLine
                   waiting={waiting}
                   returnFocusId={returnFocusId}
                   className="min-w-0 flex-1 truncate text-left"
@@ -242,7 +198,7 @@ export function BotLiveTail({
         )}
         {active.length > 0 && (
           <Reveal key="workers" gap={ROW_GAP}>
-            <CrewWorkersLine members={crew.members} asking={asking} named={waiting === null} />
+            <CrewWorkersLine members={crew.members} asking={asking} returnFocusId={returnFocusId} />
           </Reveal>
         )}
       </AnimatePresence>

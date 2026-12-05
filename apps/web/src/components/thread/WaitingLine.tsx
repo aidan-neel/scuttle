@@ -51,7 +51,9 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
               threadId={worker.threadId}
               glyph="none"
               label={
-                <span className="inline-block max-w-64 truncate align-bottom">{worker.label}</span>
+                <span className="inline-block max-w-[min(16rem,30cqw)] truncate align-bottom">
+                  {worker.label}
+                </span>
               }
             />
           </span>
@@ -62,18 +64,26 @@ function WorkerLinks({ workers }: { readonly workers: ReadonlyArray<WaitingWorke
 }
 
 /**
- * A worker that moves between the running and asking lists remounts its link, and one that
- * leaves takes its link with it. Either drops focus to <body>; this puts it back on that worker's
- * link, or on the composer once the worker is gone.
+ * A worker whose words change remounts its link, and one that leaves takes its link with it.
+ * Focus then sits in a leaving copy or drops to <body>; this puts it back on that worker's link,
+ * or on the composer once the worker is gone. Links mark their worker with `data-waiting-worker`.
  */
-function useWorkerFocus(waiting: WaitingOn, returnFocusId: string) {
-  const group = useRef<HTMLDivElement | null>(null);
+export function useWorkerFocus<Group extends HTMLElement>(
+  revision: unknown,
+  returnFocusId: string,
+) {
+  const group = useRef<Group | null>(null);
   const focused = useRef<string | null>(null);
 
   useLayoutEffect(() => {
-    const threadId = focused.current;
-    const leaving = document.activeElement?.closest("[data-leaving]") != null;
-    if (threadId === null || !(leaving || focusIsLost())) return;
+    const active = document.activeElement;
+    const inLeaving =
+      group.current?.contains(active) === true && active?.closest("[data-leaving]") != null;
+    if (!inLeaving && !focusIsLost()) return;
+    const threadId = inLeaving
+      ? (active?.closest(`[${WORKER}]`)?.getAttribute(WORKER) ?? null)
+      : focused.current;
+    if (threadId === null) return;
     const link = [
       ...(group.current?.querySelectorAll<HTMLElement>(
         `[${WORKER}="${CSS.escape(threadId)}"] :is(a, button)`,
@@ -85,14 +95,14 @@ function useWorkerFocus(waiting: WaitingOn, returnFocusId: string) {
     }
     focused.current = null;
     returnFocusToComposer(returnFocusId);
-  }, [waiting, returnFocusId]);
+  }, [revision, returnFocusId]);
 
   return {
     ref: group,
-    onFocus: (event: FocusEvent<HTMLDivElement>) => {
+    onFocus: (event: FocusEvent<Group>) => {
       focused.current = event.target.closest(`[${WORKER}]`)?.getAttribute(WORKER) ?? null;
     },
-    onBlur: (event: FocusEvent<HTMLDivElement>) => {
+    onBlur: (event: FocusEvent<Group>) => {
       if (event.relatedTarget !== null || event.target.isConnected) focused.current = null;
     },
   };
@@ -119,7 +129,7 @@ export function WaitingLine({
   readonly elapsed?: ReactNode;
   readonly className?: string;
 }) {
-  const workerFocus = useWorkerFocus(waiting, returnFocusId);
+  const workerFocus = useWorkerFocus<HTMLDivElement>(waiting, returnFocusId);
 
   return (
     <div
@@ -159,6 +169,34 @@ export function WaitingLine({
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/** The Lead's line while its crew works: the workers it is answering, or that it waits on them. */
+export function CrewWaitLine({
+  waiting,
+  returnFocusId,
+  elapsed,
+  className,
+}: {
+  readonly waiting: WaitingOn;
+  readonly returnFocusId: string;
+  readonly elapsed: ReactNode;
+  readonly className?: string;
+}) {
+  const workerFocus = useWorkerFocus<HTMLDivElement>(waiting, returnFocusId);
+
+  return (
+    <div
+      {...workerFocus}
+      role="group"
+      aria-label="Waiting on workers"
+      className={cn("text-label leading-relaxed text-fg-muted", className)}
+    >
+      {waiting.asking.length > 0 ? "Answering " : "Waiting on the crew"}
+      <WorkerLinks workers={waiting.asking} />
+      {elapsed}
     </div>
   );
 }

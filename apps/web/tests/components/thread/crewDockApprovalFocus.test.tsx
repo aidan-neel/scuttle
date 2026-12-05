@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bu
 import type { CrewApproval, PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { AgentDelegationId, ApprovalId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import * as motion from "motion/react";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import type { Crew, CrewMember } from "../../../src/components/thread/crew/useCrew.ts";
@@ -32,6 +33,7 @@ let crewModule: CrewModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register({ settings: { device: { prefersReducedMotion: "reduce" } } });
@@ -50,6 +52,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");

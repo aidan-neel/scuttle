@@ -1,5 +1,6 @@
 import { createAgent, waitForIdle } from "./fixtures.ts";
 import { asRecord, getString, isRecord, type JsonRecord, records } from "./json.ts";
+import { checkHandoffMotion, SAMPLE_HANDOFF } from "./handoffMotion.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, within } from "./scenarioKit.ts";
 
 export const WAITING_LINE = '[role="group"][aria-label="Waiting on workers"]';
@@ -288,16 +289,23 @@ const lifecycleAndBriefCard: Scenario = {
       ctx,
       "Captain Lines",
       "Lifecycle worker",
-      `${phrase} [slow:6]`,
+      `${phrase} [slow:12]`,
     );
     await openCaptain(ctx, seed);
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(`[data-bot-tail] ${WAITING_LINE}`)})?.textContent.includes(${js(`Waiting on ${seed.key}`)})`,
+        `document.querySelector("[data-bot-tail] [data-crew-workers]")?.textContent.includes(${js(`${seed.key} working`)})`,
         10_000,
       ),
     );
-    check("The waiting line ends the transcript and names the worker", docked);
+    check("The workers line ends the transcript and names the worker", docked);
+    const tail = String(await page.text("[data-bot-tail]"));
+    check(
+      "The Lead waits on the crew and the tail names the worker once",
+      String(await page.text(`[data-bot-tail] ${WAITING_LINE}`)).trim() === "Waiting on the crew" &&
+        tail.split(seed.key).length === 2,
+      tail,
+    );
     check(
       "The turn that delegated says who it handed off to",
       String(await page.text("[data-crew-handoff]").catch(() => "")).includes(
@@ -321,6 +329,19 @@ const lifecycleAndBriefCard: Scenario = {
     await Bun.sleep(300);
     await ctx.shot("handoff-open");
     await ctx.shot("waiting");
+    await page.eval(SAMPLE_HANDOFF);
+    const joined = await delegateFromCaptain(ctx, seed, "Second worker", "Second brief [slow:1]");
+    await page.waitFor(
+      `document.querySelector("[data-crew-handoff] > button")?.textContent.includes("Handed off to 2 workers")`,
+      10_000,
+    );
+    const joinedHref = `/threads/${joined.childThreadId}`;
+    await page.waitForSelector(
+      `[data-crew-handoff] [aria-label="Workers"] a[href=${js(joinedHref)}]`,
+    );
+    await Bun.sleep(600);
+    await checkHandoffMotion(ctx, joinedHref);
+    await ctx.shot("handoff-joined");
     await settleCrew(ctx, seed);
     const roundDone = await succeeds(page.waitForGone("[data-crew-workers]", 10_000));
     check("The crew line leaves once the worker finishes", roundDone);

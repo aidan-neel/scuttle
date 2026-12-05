@@ -1,6 +1,6 @@
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
@@ -13,6 +13,7 @@ import { formatElapsedSeconds } from "@/lib/format.ts";
 import { heightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { InlineSwap } from "./InlineMotion.tsx";
 
 const settledVerb = (status: AgentDelegation["status"]): string => {
   if (status === "failed") return "Failed";
@@ -37,10 +38,18 @@ function HandoffWorker({
   readonly bot: Agent | undefined;
 }) {
   const face = delegationFace(delegation, bot);
+  const present = useIsPresent();
 
   return (
-    <li className="flex h-8 min-w-0 items-center gap-2 pr-2 text-label">
-      <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still />
+    <motion.li
+      data-leaving={present ? undefined : ""}
+      inert={!present}
+      {...heightReveal}
+      className="flex min-w-0 items-center gap-2 overflow-y-clip pr-2 text-label"
+    >
+      <span className="flex h-8 shrink-0 items-center">
+        <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still ringed />
+      </span>
       <SubagentInlineLink
         threadId={delegation.childThreadId}
         glyph="none"
@@ -54,7 +63,7 @@ function HandoffWorker({
           settledLabel(delegation)
         )}
       </span>
-    </li>
+    </motion.li>
   );
 }
 
@@ -91,7 +100,10 @@ export function CrewHandoffLine({
       >
         <AvatarStack faces={faces} />
         <span className="min-w-0 truncate">
-          Handed off to <span className="font-medium text-fg">{target}</span>
+          Handed off to{" "}
+          <InlineSwap text={target} className="font-medium text-fg">
+            {target}
+          </InlineSwap>
         </span>
         <Icon
           icon={ChevronDownIcon}
@@ -110,13 +122,15 @@ export function CrewHandoffLine({
             className="w-full overflow-hidden"
           >
             <ul aria-label="Workers" className="flex flex-col pt-1">
-              {delegations.map((delegation) => (
-                <HandoffWorker
-                  key={delegation.id}
-                  delegation={delegation}
-                  bot={botFor(delegation)}
-                />
-              ))}
+              <AnimatePresence initial={false}>
+                {delegations.map((delegation) => (
+                  <HandoffWorker
+                    key={delegation.id}
+                    delegation={delegation}
+                    bot={botFor(delegation)}
+                  />
+                ))}
+              </AnimatePresence>
             </ul>
           </motion.div>
         )}

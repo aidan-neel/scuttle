@@ -10,7 +10,7 @@ const GUTTER_AVATAR = '[class*="@max-[54.5rem]/transcript:hidden"]';
 const ACTIVITY = `${RAIL} ol[aria-label="Activity"]`;
 const FILTER = `${RAIL} [aria-label="Filter activity"] button`;
 
-/** Records how much of the rail shows inside the panels and the transcript column's box for 700ms. */
+/** Records, per frame for 700ms, how much of the rail shows inside the panels and the column's box. */
 export const SAMPLE_RAIL_OPENING = `(() => {
   window.__railWidths = [];
   window.__columnWidths = new Set();
@@ -18,33 +18,68 @@ export const SAMPLE_RAIL_OPENING = `(() => {
   window.__panelsLeft = null;
   const start = performance.now();
   const tick = () => {
+    const now = performance.now();
     const rail = document.querySelector(${js(RAIL)});
     const panels = rail?.closest(${js(SLOT)})?.parentElement;
     if (rail && panels) {
       const r = rail.getBoundingClientRect();
       const s = panels.getBoundingClientRect();
-      window.__railWidths.push(Math.max(0, Math.min(r.right, s.right) - Math.max(r.left, s.left)));
+      window.__railWidths.push([now, Math.max(0, Math.min(r.right, s.right) - Math.max(r.left, s.left))]);
+    } else {
+      window.__railWidths.push([now, 0]);
     }
     const column = document.querySelector(${js(COLUMN)});
     if (column) {
       const box = column.getBoundingClientRect();
       window.__columnWidths.add(Math.round(box.width));
-      window.__columnLefts.push(box.left);
+      window.__columnLefts.push([now, box.left]);
       window.__panelsLeft ??= column.closest('[class*="@container/panels"]')?.getBoundingClientRect().left ?? null;
     }
-    if (performance.now() - start < 700) requestAnimationFrame(tick);
+    if (now - start < 700) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+})()`;
+
+const FRAME_MS = 1000 / 60;
+
+const STEPS = `(samples) => samples.slice(1)
+  .map(([t, v], i) => [Math.round(t - samples[i][0]), Math.round(v - samples[i][1])])
+  .filter(([, move]) => move !== 0)`;
+
+/**
+ * The fastest move in [time, value] samples, in px per 60Hz frame of elapsed time, over two
+ * frame intervals. Samples carry the time they were read, since a late frame under load moves
+ * its content for the time it really took while rAF's timestamp still says one frame. A sample
+ * can also land before or after Motion writes its frame, so one interval may hold two frames'
+ * moves and the next none; two intervals cancel that, and a one-frame snap still shows at least
+ * half of its jump.
+ */
+const MAX_RATE = `(samples) => Math.round(Math.max(0, ...samples.slice(2).map(([t, v], i) => {
+  const [t0, v0] = samples[i];
+  return (Math.abs(v - v0) * ${FRAME_MS}) / Math.max(2 * ${FRAME_MS}, t - t0);
+})))`;
+
+/** How the rail's visible width moved while it opened or closed. */
+export const RAIL_SLIDE = `(() => {
+  const samples = window.__railWidths ?? [];
+  const widths = samples.map(([, width]) => Math.round(width));
+  return {
+    first: widths[0] ?? null,
+    last: widths.at(-1) ?? null,
+    maxRate: (${MAX_RATE})(samples),
+    steps: (${STEPS})(samples),
+  };
 })()`;
 
 export const RAIL_LAYOUT = `(() => {
   const rail = document.querySelector(${js(RAIL)});
   const avatars = [...document.querySelectorAll(${js(GUTTER_AVATAR)})];
-  const lefts = window.__columnLefts ?? [];
-  const steps = lefts.slice(1).map((left, i) => Math.abs(left - lefts[i]));
+  const samples = window.__columnLefts ?? [];
+  const lefts = samples.map(([, left]) => left);
   return {
     columnTravel: Math.round(Math.abs((lefts.at(-1) ?? 0) - (lefts[0] ?? 0))),
-    columnMaxStep: Math.round(Math.max(0, ...steps)),
+    columnMaxRate: (${MAX_RATE})(samples),
+    columnSteps: (${STEPS})(samples),
     docked: rail !== null && getComputedStyle(rail.closest(${js(SLOT)})).position !== "absolute",
     columnWidths: [...(window.__columnWidths ?? [])],
     gutterAvatars: avatars.filter((el) => getComputedStyle(el).display !== "none").length,
@@ -147,5 +182,34 @@ export const RAIL_CLEARANCE = `(() => {
     railWidth: Math.round(rail.width),
     cut,
     avatarsOnScreen: avatars.length > 0 && avatars.every((r) => r.left >= panels.left),
+  };
+})()`;
+
+/**
+ * Whether the rail's own words fit: the header summary and a worker's pending request show
+ * whole, with no ellipsis or clamp cutting them, and a worker list cut by its scroller fades out.
+ */
+export const RAIL_TEXT_FIT = `(() => {
+  const rail = document.querySelector(${js(RAIL)});
+  if (!rail) return null;
+  const cut = (el) => {
+    const style = getComputedStyle(el);
+    const clips = style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none";
+    return clips && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+  };
+  const cutText = (root) =>
+    root ? [...root.querySelectorAll("*")].filter(cut).map((el) => el.textContent.trim()) : [];
+  const summary = rail.querySelector("[data-crew-summary]");
+  const asking = [...rail.querySelectorAll("li")].find((li) => li.innerText.includes("Needs your OK"));
+  const list = rail.querySelector('ul[aria-label="Workers"]')?.parentElement;
+  const overflows = Boolean(list && list.scrollHeight > list.clientHeight + 1);
+  const mask = list ? getComputedStyle(list).maskImage : "none";
+  return {
+    summary: summary?.textContent ?? null,
+    summaryCut: summary ? cut(summary) || summary.scrollWidth > summary.clientWidth + 1 : null,
+    asking: asking?.innerText.split("\\n").slice(0, 4) ?? null,
+    askingCut: cutText(asking),
+    listOverflows: overflows,
+    listFades: !overflows || (list.scrollTop + list.clientHeight < list.scrollHeight - 1 && mask.includes("gradient")),
   };
 })()`;

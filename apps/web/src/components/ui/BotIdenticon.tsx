@@ -66,9 +66,16 @@ const gazeStyle = ({ box, eyes }: BotShapeGeometry): CSSProperties => ({
 
 const CANVAS = "absolute size-[100cqw] overflow-visible";
 
-/** Outlines a face along its own shape, so a pale face still reads on a light panel. */
-const FACE_RING =
-  "[filter:drop-shadow(0_0_0.5px_var(--color-edge-strong))_drop-shadow(0_0_0.5px_var(--color-edge-strong))]";
+/**
+ * Outlines a face along its own shape, so a pale face still reads on a light panel. A stroke under
+ * the fill moves with the figure; a filter on the face would repaint on every frame it animates.
+ */
+const FACE_RING: CSSProperties = {
+  stroke: "var(--color-edge-strong)",
+  strokeWidth: 2,
+  paintOrder: "stroke",
+  vectorEffect: "non-scaling-stroke",
+};
 
 interface BotIdenticonProps {
   readonly avatar: BotAvatar;
@@ -135,12 +142,7 @@ export function BotIdenticon({
       onAnimationEnd={(event) => {
         if (event.animationName === "bi-wiggle") setWiggling(false);
       }}
-      className={cn(
-        "bot-identicon relative block shrink-0 select-none",
-        SIZES[size],
-        ringed && FACE_RING,
-        className,
-      )}
+      className={cn("bot-identicon relative block shrink-0 select-none", SIZES[size], className)}
     >
       <span className="bi-figure absolute" style={figureStyle(shape)}>
         <svg
@@ -149,7 +151,12 @@ export function BotIdenticon({
           className={CANVAS}
           style={at(-shape.box.x, -shape.box.y)}
         >
-          <path className="bi-body" d={shape.path} fill={swatch.body} />
+          <path
+            className="bi-body"
+            d={shape.path}
+            fill={swatch.body}
+            style={ringed ? FACE_RING : undefined}
+          />
         </svg>
         <span className="bi-gaze absolute" style={gazeStyle(shape)}>
           <span className="bi-lids absolute inset-0">

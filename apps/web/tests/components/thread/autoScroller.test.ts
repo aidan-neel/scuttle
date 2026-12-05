@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  carriedGrowthPx,
   type FrameClock,
   makeAutoScroller,
   type ScrollBox,
@@ -227,5 +228,64 @@ describe("makeAutoScroller", () => {
     expect(box.scrollTop).toBe(stoppedAt);
     expect(clock.idle).toBe(true);
     expect(ends).toEqual([]);
+  });
+});
+
+describe("carriedGrowthPx", () => {
+  test("carries growth that continues a resize from the last frame past the resting step", () => {
+    expect(carriedGrowthPx({ growthPx: 31, freedPx: 0, sinceResizeMs: 12, easing: false })).toBe(
+      31,
+    );
+  });
+
+  test("scales the carried step by the frames a slow frame took", () => {
+    expect(carriedGrowthPx({ growthPx: 150, freedPx: 0, sinceResizeMs: 50, easing: false })).toBe(
+      150,
+    );
+  });
+
+  test("eases a pop that lands on a normal frame even while layout moves", () => {
+    expect(carriedGrowthPx({ growthPx: 200, freedPx: 0, sinceResizeMs: 16, easing: false })).toBe(
+      0,
+    );
+  });
+
+  test("eases a big step out of a resting layout", () => {
+    expect(carriedGrowthPx({ growthPx: 40, freedPx: 0, sinceResizeMs: 1_000, easing: false })).toBe(
+      0,
+    );
+  });
+
+  test("carries a small step out of a resting layout", () => {
+    expect(
+      carriedGrowthPx({
+        growthPx: 20,
+        freedPx: 0,
+        sinceResizeMs: Number.POSITIVE_INFINITY,
+        easing: false,
+      }),
+    ).toBe(20);
+  });
+
+  test("carries a bigger step while the view already eases", () => {
+    expect(carriedGrowthPx({ growthPx: 60, freedPx: 0, sinceResizeMs: 1_000, easing: true })).toBe(
+      60,
+    );
+  });
+
+  test("carries growth that fills the room a shrinking dock freed in the same frame", () => {
+    expect(
+      carriedGrowthPx({ growthPx: 75, freedPx: 89, sinceResizeMs: 1_000, easing: false }),
+    ).toBe(75);
+  });
+
+  test("eases growth past the room a dock freed when the rest is a pop", () => {
+    expect(carriedGrowthPx({ growthPx: 200, freedPx: 40, sinceResizeMs: 16, easing: false })).toBe(
+      0,
+    );
+  });
+
+  test("never carries shrinking content", () => {
+    expect(carriedGrowthPx({ growthPx: -30, freedPx: 0, sinceResizeMs: 16, easing: true })).toBe(0);
   });
 });

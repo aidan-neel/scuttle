@@ -8,6 +8,8 @@ import {
   RAIL,
   RAIL_CLEARANCE,
   RAIL_LAYOUT,
+  RAIL_SLIDE,
+  RAIL_TEXT_FIT,
   SAMPLE_RAIL_OPENING,
   SWITCH_FILTERS,
 } from "./liveCrewRail.ts";
@@ -29,6 +31,7 @@ const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const COMPOSER = "[data-composer-input]";
 const QUESTION = '[aria-label="Question from the agent"]';
 const STOP = 'form button[aria-label="Stop running turn"]';
+const GLIDE_MAX_PX_PER_FRAME = 40;
 const QUESTION_PROMPT = `Pick a fixture ${mcpDirective("scuttle_ask_user", {
   questions: [
     {
@@ -57,6 +60,29 @@ const askForPermission = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.h.apiOk("POST", `/api/delegations/${seed.delegationId}/messages`, {
     message: "Run the tests before the push [permission]",
   });
+};
+
+const glides = (layout: Record<string, unknown>, minTravel: number) =>
+  Number(layout.columnTravel) > minTravel &&
+  Number(layout.columnMaxRate) <= Math.min(GLIDE_MAX_PX_PER_FRAME, Number(layout.columnTravel) / 3);
+
+const checkRailText = async (ctx: ScenarioContext, where: string) => {
+  const fit = asRecord(await ctx.page.eval(RAIL_TEXT_FIT), "rail text fit");
+  ctx.check(
+    `${where} the rail's summary fits with no ellipsis and still says who needs you`,
+    fit.summaryCut === false && String(fit.summary).includes("needs you"),
+    fit,
+  );
+  ctx.check(
+    `${where} the pending worker request shows whole`,
+    fit.asking !== null && asArray(fit.askingCut, "cut request").length === 0,
+    fit,
+  );
+  ctx.check(
+    `${where} a worker list cut by its scroller fades at the bottom`,
+    fit.listFades === true,
+    fit,
+  );
 };
 
 const noOverflow = async (ctx: ScenarioContext) => {
@@ -189,12 +215,13 @@ const liveCrewTail: Scenario = {
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);
     await Bun.sleep(800);
-    const widths = await page.eval("window.__railWidths");
-    const sampled = Array.isArray(widths) ? widths.map(Number) : [];
+    const slide = asRecord(await page.eval(RAIL_SLIDE), "rail slide");
     check(
       "The rail slides open instead of popping in",
-      sampled.length > 2 && (sampled[0] ?? 0) < (sampled.at(-1) ?? 0) - 50,
-      sampled.slice(0, 6),
+      Number(slide.first) === 0 &&
+        Number(slide.last) > 200 &&
+        Number(slide.maxRate) <= Number(slide.last) / 3,
+      slide,
     );
     const overlay = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
     check(
@@ -209,8 +236,7 @@ const liveCrewTail: Scenario = {
     );
     check(
       "Opening the floating rail glides the transcript aside instead of jumping",
-      Number(overlay.columnTravel) > 50 &&
-        Number(overlay.columnMaxStep) < Number(overlay.columnTravel) / 3,
+      glides(overlay, 50),
       overlay,
     );
     const peek = await succeeds(page.waitFor(`Boolean(${railPeekButton(shell)})`, 15_000));
@@ -258,6 +284,7 @@ const liveCrewTail: Scenario = {
         covered.length === 0,
         covered,
       );
+      await checkRailText(ctx, `At ${width}x${height}`);
       if (height !== 940) await ctx.shot(`rail-open-${width}x${height}`);
     }
     for (const [toggle, motion] of [
@@ -270,8 +297,7 @@ const liveCrewTail: Scenario = {
       const glide = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
       check(
         `At 1280x800 ${motion} the rail rewraps the column once and glides it without a jump`,
-        Number(glide.columnTravel) > 20 &&
-          Number(glide.columnMaxStep) < Number(glide.columnTravel) / 3 &&
+        glides(glide, 20) &&
           asArray(glide.columnWidths, "column widths").length === 2 &&
           Number(glide.gutterRoom) >= 36,
         glide,
@@ -393,10 +419,10 @@ const liveCrewTail: Scenario = {
     );
     check(
       "Docking the rail glides the transcript to its new centre instead of jumping",
-      Number(docked.columnTravel) > 50 &&
-        Number(docked.columnMaxStep) < Number(docked.columnTravel) / 3,
+      glides(docked, 50),
       docked,
     );
+    await checkRailText(ctx, "Docked at 1600px");
     await ctx.shot("daylight-rail-docked");
     await page.eval(SAMPLE_RAIL_OPENING);
     await page.click(HIDE_RAIL);
@@ -405,8 +431,7 @@ const liveCrewTail: Scenario = {
     const undocked = asRecord(await page.eval(RAIL_LAYOUT), "rail layout");
     check(
       "Undocking the rail glides the transcript back instead of jumping",
-      Number(undocked.columnTravel) > 50 &&
-        Number(undocked.columnMaxStep) < Number(undocked.columnTravel) / 3,
+      glides(undocked, 50),
       undocked,
     );
 

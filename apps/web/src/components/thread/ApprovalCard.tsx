@@ -1,8 +1,8 @@
 import { QuestionCircle as QuestionCircleIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PendingApproval, RespondApprovalInput } from "@scuttle/contracts";
-import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { heightReveal } from "@/lib/motion.ts";
@@ -25,7 +25,57 @@ interface ApprovalCardProps extends PermissionPromptProps {
 const approvalTitle = (approval: PendingApproval) =>
   approval.title === "Approve ExitPlanMode" ? "Approve plan" : approval.title;
 
-export function ApprovalCard({ approval, returnFocusId, onRespond }: ApprovalCardProps) {
+/**
+ * Where a permission card sits decides how its spacing rides inside the reveal: a negative margin
+ * cancels the gap its container adds at once, and padding inside the clip opens it over time.
+ */
+const REVEAL_GAP = {
+  turn: { outer: "-mt-4 mb-0", inner: "py-4" },
+  list: { outer: "-mt-8", inner: "pt-8" },
+} as const;
+
+type RevealGap = keyof typeof REVEAL_GAP;
+
+/** Clips only while it moves, so the card's shadow and focus ring show once it has opened. */
+const revealCard = {
+  initial: { ...heightReveal.initial, overflowY: "clip" },
+  animate: { ...heightReveal.animate, transitionEnd: { overflowY: "visible" } },
+  exit: { ...heightReveal.exit, overflowY: "clip" },
+  transition: heightReveal.transition,
+} as const;
+
+/** Opens a permission card inside an AnimatePresence and closes it with its controls inert. */
+function PermissionReveal({
+  gap,
+  children,
+}: {
+  readonly gap: RevealGap;
+  readonly children: ReactNode;
+}) {
+  const present = useIsPresent();
+
+  return (
+    <motion.div
+      data-leaving={present ? undefined : ""}
+      inert={!present}
+      {...revealCard}
+      className={REVEAL_GAP[gap].outer}
+    >
+      <div className={REVEAL_GAP[gap].inner}>{children}</div>
+    </motion.div>
+  );
+}
+
+/**
+ * A question answers into a receipt in place. A permission is rendered only while pending, by an
+ * AnimatePresence around the list it sits in, so answering it closes the card.
+ */
+export function ApprovalCard({
+  approval,
+  returnFocusId,
+  onRespond,
+  gap = "turn",
+}: ApprovalCardProps & { readonly gap?: RevealGap }) {
   if (isQuestionApproval(approval)) {
     return (
       <AnimatePresence initial={false}>
@@ -39,15 +89,16 @@ export function ApprovalCard({ approval, returnFocusId, onRespond }: ApprovalCar
       </AnimatePresence>
     );
   }
-  if (approval.status === "resolved") return null;
 
   return (
-    <PermissionCard
-      variant="turn"
-      approval={approval}
-      returnFocusId={returnFocusId}
-      onRespond={onRespond}
-    />
+    <PermissionReveal gap={gap}>
+      <PermissionCard
+        variant="turn"
+        approval={approval}
+        returnFocusId={returnFocusId}
+        onRespond={onRespond}
+      />
+    </PermissionReveal>
   );
 }
 
@@ -71,7 +122,7 @@ export function PermissionCard(props: PermissionCardProps) {
       tabIndex={-1}
       className={cn(
         "outline-none focus-visible:shadow-focus",
-        turn ? "my-4 rounded-card bg-panel p-4 shadow-raised" : "rounded-control",
+        turn ? "rounded-card bg-panel p-4 shadow-raised" : "rounded-control",
       )}
     >
       <div className="flex items-start gap-2.5">

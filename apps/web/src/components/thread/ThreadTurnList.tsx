@@ -4,14 +4,9 @@ import type {
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import {
-  type AnimationPlaybackControls,
-  animate,
-  motion,
-  motionValue,
-  useReducedMotion,
-} from "motion/react";
-import {
+  createRef,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -21,8 +16,8 @@ import {
 } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
-import { spring } from "@/lib/motion.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
@@ -164,77 +159,90 @@ export const trackTurnKeys = (
   return { threadId, turns, keys, entering };
 };
 
-/** The list's `gap-8`, which a landing turn eases in instead of taking in one frame. */
+const AT_REST: RefObject<HTMLDivElement | null> = createRef();
+
+/** The list's `gap-8`, which a landing turn carries inside its box so the gap opens with it. */
 const TURN_GAP_PX = 32;
 
+type TurnLead = "none" | "joins" | "follows";
+
 /**
- * A turn that lands opens from zero height and follows its content as it fills in, so whatever
- * renders after the list rides down with it instead of jumping past it. It clips only while it
- * opens: the gutter avatar and focus rings overflow it at rest.
+ * A turn that lands opens from zero height and follows its content until it first comes to rest,
+ * so whatever renders after the list rides down with it instead of jumping past it. While it
+ * opens it is the only height engine: its reply leaves growth to it, then takes over once it rests.
+ * A turn after another carries the gap above it as padding: one that joins a group pulls itself
+ * up over the gap, and the first turn of a group that follows leaves that pull to its group.
  */
 function TurnReveal({
   entering,
-  joining,
+  lead,
   children,
 }: {
   readonly entering: boolean;
-  readonly joining: boolean;
-  readonly children: ReactNode;
+  readonly lead: TurnLead;
+  readonly children: (opening: boolean) => ReactNode;
 }) {
-  const outer = useRef<HTMLDivElement | null>(null);
-  const inner = useRef<HTMLDivElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion() === true;
-  const [opens] = useState(entering && !reduced);
-  const [lead] = useState(joining ? -TURN_GAP_PX : 0);
-
-  useLayoutEffect(() => {
-    const box = outer.current;
-    const content = inner.current;
-    if (!opens || box === null || content === null) return;
-    const height = motionValue(0);
-    const margin = motionValue(lead);
-    const unsubscribe = [
-      height.on("change", (value) => {
-        box.style.height = `${value}px`;
-      }),
-      margin.on("change", (value) => {
-        box.style.marginTop = `${value}px`;
-      }),
-    ];
-    const release = () => {
-      box.style.height = "";
-      box.style.marginTop = "";
-      box.style.overflowY = "";
-    };
-    let easing: AnimationPlaybackControls | null = null;
-    const resized = new ResizeObserver(() => {
-      const run = animate(height, content.offsetHeight, {
-        ...spring.snappy,
-        onComplete: () => {
-          if (easing !== run) return;
-          resized.disconnect();
-          release();
-        },
-      });
-      easing = run;
-    });
-    box.style.overflowY = "clip";
-    box.style.height = "0px";
-    box.style.marginTop = `${margin.get()}px`;
-    const settling = animate(margin, 0, spring.snappy);
-    resized.observe(content);
-    return () => {
-      resized.disconnect();
-      easing?.stop();
-      settling.stop();
-      for (const stop of unsubscribe) stop();
-      release();
-    };
-  }, [opens, lead]);
+  const [opening, setOpening] = useState(entering);
+  const [padded] = useState(entering && lead !== "none" && !reduced);
+  useMeasuredHeight(opening ? box : AT_REST, {
+    content,
+    fromZero: entering,
+    onRest: () => setOpening(false),
+  });
 
   return (
-    <div ref={outer}>
-      <div ref={inner}>{children}</div>
+    <div ref={box} className={cn(padded && lead === "joins" && "-mt-8")}>
+      <div ref={content} className={cn(padded && "pt-8")}>
+        {children(opening)}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A group that lands after another pulls up over the list's gap, which its first turn opens. A
+ * group can't lay out shorter than zero, so the pull sits here instead of on that turn's box.
+ */
+function TurnGroup({
+  pulls,
+  anchoredMinHeightPx,
+  overflowReserve,
+  children,
+}: {
+  readonly pulls: boolean;
+  readonly anchoredMinHeightPx: number;
+  readonly overflowReserve: boolean;
+  readonly children: ReactNode;
+}) {
+  const reduced = useReducedMotion() === true;
+  const [pulled] = useState(pulls && !reduced);
+  const minHeightPx = anchoredMinHeightPx + (pulled ? TURN_GAP_PX : 0);
+
+  return (
+    <div
+      data-turn-group=""
+      className={cn("flex flex-col gap-8", pulled && "-mt-8", overflowReserve && "relative")}
+      style={{
+        minHeight: anchoredMinHeightPx > 0 && !overflowReserve ? minHeightPx : undefined,
+      }}
+    >
+      {children}
+      {overflowReserve && (
+        // An absolute box still extends the scroll range. pb-10 matches the scroller's own
+        // bottom padding, which only in-flow content gets.
+        <div
+          aria-hidden
+          data-anchor-reserve=""
+          className={cn(
+            "pointer-events-none invisible absolute inset-x-0 box-content pb-10",
+            pulled ? "top-8" : "top-0",
+          )}
+          style={{ minHeight: anchoredMinHeightPx }}
+        />
+      )}
     </div>
   );
 }
@@ -294,7 +302,6 @@ export function ThreadTurnList({
   onRespondApproval,
 }: ThreadTurnListProps) {
   const listRef = useRef<HTMLDivElement | null>(null);
-  const reduced = useReducedMotion() === true;
   const [track, setTrack] = useState(() => trackTurnKeys(null, threadId, turns));
   const keyed = sameTurns(track, threadId, turns) ? track : trackTurnKeys(track, threadId, turns);
   if (keyed !== track) setTrack(keyed);
@@ -370,60 +377,45 @@ export function ThreadTurnList({
         const anchored = anchoredTurnMinHeightPx > 0 && group.id === anchoredTurnId;
         const overflowReserve = anchored && anchorReserve === "overflow";
         const follows = groupIndex > 0 || earlierCount > 0;
+        const first = group.turns[0]?.turn.id;
         return (
-          <motion.div
+          <TurnGroup
             key={keyOf(group.id)}
-            data-turn-group=""
-            initial={
-              follows && !reduced && keyed.entering.has(group.id)
-                ? { marginTop: -TURN_GAP_PX }
-                : false
-            }
-            animate={{ marginTop: 0 }}
-            transition={spring.snappy}
-            className={cn("flex flex-col gap-8", overflowReserve && "relative")}
-            style={{
-              minHeight: anchored && !overflowReserve ? anchoredTurnMinHeightPx : undefined,
-            }}
+            pulls={follows && first !== undefined && keyed.entering.has(first)}
+            anchoredMinHeightPx={anchored ? anchoredTurnMinHeightPx : 0}
+            overflowReserve={overflowReserve}
           >
             {group.turns.map(({ turn, index }, turnIndex) => (
               <TurnReveal
                 key={keyOf(turn.id)}
                 entering={keyed.entering.has(turn.id)}
-                joining={turnIndex > 0}
+                lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
               >
-                <ThreadTurnView
-                  turn={turn}
-                  timestamp={
-                    // The brief card above already shows when the first prompt was sent.
-                    turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                  }
-                  anchored={anchored}
-                  entering={keyed.entering.has(turn.id)}
-                  eager={inFirstPaint(turnWindow, index)}
-                  checkpoint={checkpointByTurn.get(turn.id)}
-                  visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                  onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-                  hidePrompt={turn.id === hidePromptTurnId}
-                  agentPromptAuthor={agentPromptAuthor}
-                  afterContent={renderAfterTurn?.(turn.id)}
-                  assistantAvatar={renderAssistantAvatar?.(turn.id)}
-                  returnFocusId={returnFocusId}
-                  onRespondApproval={onRespondApproval}
-                />
+                {(opening) => (
+                  <ThreadTurnView
+                    turn={turn}
+                    timestamp={
+                      // The brief card above already shows when the first prompt was sent.
+                      turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                    }
+                    anchored={anchored}
+                    entering={keyed.entering.has(turn.id)}
+                    eager={inFirstPaint(turnWindow, index)}
+                    checkpoint={checkpointByTurn.get(turn.id)}
+                    visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                    onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                    hidePrompt={turn.id === hidePromptTurnId}
+                    agentPromptAuthor={agentPromptAuthor}
+                    afterContent={renderAfterTurn?.(turn.id)}
+                    assistantAvatar={renderAssistantAvatar?.(turn.id)}
+                    returnFocusId={returnFocusId}
+                    onRespondApproval={onRespondApproval}
+                    opening={opening}
+                  />
+                )}
               </TurnReveal>
             ))}
-            {overflowReserve && (
-              // An absolute box still extends the scroll range. pb-10 matches the scroller's own
-              // bottom padding, which only in-flow content gets.
-              <div
-                aria-hidden
-                data-anchor-reserve=""
-                className="pointer-events-none invisible absolute inset-x-0 top-0 box-content pb-10"
-                style={{ minHeight: anchoredTurnMinHeightPx }}
-              />
-            )}
-          </motion.div>
+          </TurnGroup>
         );
       })}
       {unlinked.length > 0 && (
@@ -433,14 +425,17 @@ export function ThreadTurnList({
           ))}
         </div>
       )}
-      {permissionRequests.map((approval) => (
-        <ApprovalCard
-          key={approval.id}
-          approval={approval}
-          returnFocusId={returnFocusId}
-          onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
-        />
-      ))}
+      <AnimatePresence initial={false}>
+        {permissionRequests.map((approval) => (
+          <ApprovalCard
+            key={approval.id}
+            approval={approval}
+            gap="list"
+            returnFocusId={returnFocusId}
+            onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
+          />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

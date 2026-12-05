@@ -2,7 +2,6 @@ import type { BotAvatar } from "@scuttle/shared/botAvatar";
 import { AnimatePresence, motion } from "motion/react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { spring } from "@/lib/motion.ts";
-import { cn } from "@/lib/utils.ts";
 
 const STACK_MAX = 4;
 
@@ -14,7 +13,7 @@ export interface StackFace {
 
 export function AvatarStack({ faces }: { readonly faces: ReadonlyArray<StackFace> }) {
   return (
-    <span aria-hidden className="flex shrink-0 items-center">
+    <span aria-hidden className="flex shrink-0 items-center pl-1">
       <AnimatePresence initial={false}>
         {faces.slice(0, STACK_MAX).map((face, index) => (
           <motion.span
@@ -34,7 +33,7 @@ export function AvatarStack({ faces }: { readonly faces: ReadonlyArray<StackFace
               size="sm"
               still
               ringed
-              className={cn(index > 0 && "-ml-1")}
+              className="-ml-1"
             />
           </motion.span>
         ))}

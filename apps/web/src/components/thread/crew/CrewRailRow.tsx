@@ -11,6 +11,15 @@ import { LiveElapsed } from "./PresenceLine.tsx";
 
 const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
 
+function Phrase({ presence }: { readonly presence: Presence }) {
+  if (presence.tone !== "input") return <span className="block truncate">{presence.phrase}</span>;
+  return (
+    <span className="line-clamp-2 text-balance">
+      {presence.phrase.replaceAll(" · ", "\u00a0· ")}
+    </span>
+  );
+}
+
 function Location({
   branch,
   runtime,
@@ -97,7 +106,9 @@ export function RailRow({
         </div>
         {presence !== null &&
           (onSelect === undefined ? (
-            <p className={cn("truncate text-label", TONE[presence.tone])}>{presence.phrase}</p>
+            <p className={cn("text-label", TONE[presence.tone])}>
+              <Phrase presence={presence} />
+            </p>
           ) : (
             <button
               type="button"
@@ -106,11 +117,11 @@ export function RailRow({
               title="Show latest output"
               onClick={onSelect}
               className={cn(
-                "cursor-pointer truncate rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
+                "cursor-pointer rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
                 TONE[presence.tone],
               )}
             >
-              {presence.phrase}
+              <Phrase presence={presence} />
             </button>
           ))}
         <Location branch={branch} runtime={runtime} />

@@ -10,12 +10,16 @@ import { asRecord } from "./json.ts";
 import {
   blankStepFrames,
   liveLeavingFrames,
+  MIN_TRAVEL_MS,
   morphFrames,
-  receiptHeights,
+  receiptMotion,
+  scrollFrames,
+  STEP_LIMIT_PX,
   startQuestionFrames,
   stopQuestionFrames,
 } from "./questionMotionProbe.ts";
 import { STOP } from "./panelLayoutKit.ts";
+import { checkLandingTurn, checkLeadPermission } from "./turnMotion.ts";
 import {
   COMPOSER,
   composerText,
@@ -252,25 +256,29 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
   await page.waitForSelector(RECEIPT, 10_000);
   await Bun.sleep(600);
   const sendFrames = await stopQuestionFrames(page);
-  const heights = receiptHeights(sendFrames);
-  const settled = heights.at(-1) ?? 0;
+  const receipt = receiptMotion(sendFrames);
   const sendMotion = {
-    receipt: heights.slice(0, 12).map(Math.round),
+    ...receipt,
     morphGaps: morphFrames(sendFrames).map((frame) => Math.round(frame.gap)),
   };
   ctx.note(`SEND ${JSON.stringify(sendMotion)}`);
   check(
-    "The receipt grows in over several frames instead of appearing at full height",
-    settled > 0 && heights.filter((height) => height > 0.5 && height < settled - 0.5).length >= 3,
+    `The receipt grows in over at least ${MIN_TRAVEL_MS}ms, at most ${STEP_LIMIT_PX}px per frame`,
+    receipt.settled > 0 && receipt.growMs >= MIN_TRAVEL_MS && receipt.maxStep <= STEP_LIMIT_PX,
     sendMotion,
   );
-  const receipt = (await page.text(RECEIPT)) ?? "";
+  check(
+    "While the composer returns and the receipt grows, the pinned transcript stays at its end every frame",
+    sendMotion.morphGaps.length > 2 && sendMotion.morphGaps.every((gap) => gap <= 1),
+    { ...sendMotion, frames: scrollFrames(sendFrames) },
+  );
+  const answers = (await page.text(RECEIPT)) ?? "";
   check(
     "The answers land as a reply receipt with each header and answer",
     ["Scope", "Thread sync only", "Retry cap", "2 minutes", "Surfaces", "Thread header"].every(
-      (text) => receipt.includes(text),
-    ) && receipt.includes("only after the third failed attempt"),
-    receipt,
+      (text) => answers.includes(text),
+    ) && answers.includes("only after the third failed attempt"),
+    answers,
   );
   await waitForIdle(h, id);
   await page.waitFor(`document.querySelector("[data-composer-body]").hidden === false`);
@@ -415,6 +423,8 @@ const unifiedComposer: Scenario = {
     await answerQuestions(ctx, asking);
     await skipping(ctx, idle);
     await squeezing(ctx);
+    await checkLandingTurn(ctx);
+    await checkLeadPermission(ctx);
 
     await useTheme(page, "daylight");
     const light = await askThread(ctx);

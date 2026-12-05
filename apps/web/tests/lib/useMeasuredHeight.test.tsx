@@ -114,11 +114,11 @@ const resize = () =>
 // Motion's frame loop never ticks here once another test file loaded it before the DOM, so these
 // tests stop where a spring would start. E2E 61 and 69 cover the eased heights and the release.
 describe("useMeasuredHeight following its content", () => {
-  test("pins a live box at its laid-out height with a clip", async () => {
+  test("pins a live box at its laid-out height without a clip, so focus rings at its edges show", async () => {
     const box = await mount(<Reply live />);
 
     expect(box?.style.height).toBe("120px");
-    expect(box?.style.overflowY).toBe("clip");
+    expect(box?.style.overflowY).toBe("");
   });
 
   test("clears the inline height and clip once the box is no longer live", async () => {

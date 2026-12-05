@@ -27,6 +27,39 @@ export const distanceFromBottom = (el: ScrollBox): number =>
 
 const bottomOf = (el: ScrollBox) => Math.max(0, el.scrollHeight - el.clientHeight);
 
+const RESTING_GROWTH_PX = 24;
+const MOVING_GROWTH_PX = 64;
+/** A resize this soon after the last one continues the same animation. */
+const IN_MOTION_MS = 100;
+
+interface GrowthStep {
+  readonly growthPx: number;
+  /** Room a dock that shrank in the same frame freed under the view. */
+  readonly freedPx: number;
+  readonly sinceResizeMs: number;
+  readonly easing: boolean;
+}
+
+/**
+ * How much of a content growth a pinned view takes in the same frame instead of easing to it.
+ * What reads as a jump is the content above moving, so growth that fills room a shrinking dock
+ * freed doesn't count. Growth that continues a moving layout is carried up to a step per elapsed
+ * frame, so a dropped frame under load doesn't turn an animation into a pop. A big step out of a
+ * resting layout is a pop, and the view eases to it.
+ */
+export const carriedGrowthPx = ({
+  growthPx,
+  freedPx,
+  sinceResizeMs,
+  easing,
+}: GrowthStep): number => {
+  if (growthPx <= 0) return 0;
+  const moving = sinceResizeMs <= IN_MOTION_MS;
+  const frames = moving ? Math.max(1, sinceResizeMs / FIRST_FRAME_MS) : 1;
+  const capPx = (moving || easing ? MOVING_GROWTH_PX : RESTING_GROWTH_PX) * frames;
+  return growthPx - Math.max(0, freedPx) <= capPx ? growthPx : 0;
+};
+
 /**
  * One frame of a critically damped spring pulling `offset` to zero. The closed form stays stable
  * for any frame length, and from rest it settles in about 250ms without overshooting.

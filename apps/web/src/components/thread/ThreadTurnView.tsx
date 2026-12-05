@@ -33,6 +33,8 @@ interface ThreadTurnViewProps {
   readonly anchored?: boolean;
   /** A turn that just arrived, as opposed to one already on the page or loaded from history. */
   readonly entering?: boolean;
+  /** The landing turn still opens around this one, so its reply leaves the height to it. */
+  readonly opening?: boolean;
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
   readonly checkpoint?: ThreadCheckpoint | undefined;
@@ -67,19 +69,28 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
   );
 }
 
-/** A reply that arrives live grows toward its content, so whatever sits below rides down with it. */
+/**
+ * A reply that arrives live grows toward its content, so whatever sits below rides down with it.
+ * Inside a turn that is still opening, the turn's engine already follows it, so it waits.
+ */
 function GrowingReply({
   entering,
+  opening,
   live,
   children,
 }: {
   readonly entering: boolean;
+  readonly opening: boolean;
   readonly live: boolean;
   readonly children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
-  useMeasuredHeight(box, { content, holding: live, fromZero: entering });
+  useMeasuredHeight(box, {
+    content: opening ? undefined : content,
+    holding: live && !opening,
+    fromZero: entering && !opening,
+  });
 
   return (
     <motion.div
@@ -137,6 +148,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   timestamp,
   anchored = false,
   entering = false,
+  opening = false,
   eager = false,
   checkpoint,
   visualizations = [],
@@ -165,7 +177,9 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const prompt = steer ?? turn.userMessage;
   const clockTime = isSystem && timestamp === undefined ? formatClockTime(turn.startedAt) : "";
   const questions = turn.approvals.filter(isQuestionApproval);
-  const permissions = turn.approvals.filter((approval) => !isQuestionApproval(approval));
+  const permissions = turn.approvals.filter(
+    (approval) => !isQuestionApproval(approval) && approval.status === "pending",
+  );
   const renderApproval = (approval: PendingApproval) => (
     <ApprovalCard
       key={approval.id}
@@ -262,7 +276,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (
-              <GrowingReply entering={!repliedAtMount} live={replyLive}>
+              <GrowingReply entering={!repliedAtMount} opening={opening} live={replyLive}>
                 <PacedMarkdownView
                   content={turn.assistantMessage}
                   text={reply.text}
@@ -286,7 +300,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
             <ScuttleVizCard key={viz.id} spec={viz.spec} className="my-3" />
           ))}
 
-          {permissions.map(renderApproval)}
+          <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
       <LiveReveal shown={!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0}>
