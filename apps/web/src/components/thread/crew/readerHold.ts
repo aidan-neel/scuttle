@@ -1,7 +1,8 @@
-const READING_COLUMN = ".max-w-composer";
-const FRAMES = ".response-prose";
+/** A transcript's width-capped column, the direct child of the box that scrolls it. */
+export const READING_COLUMN = "[data-reading-column]";
+const FRAMES = "[data-transcript-row]";
 const ROWS =
-  ".response-prose :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-handoff], [data-bot-tail]";
+  "[data-transcript-row] :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-handoff], [data-bot-tail]";
 const AT_END_PX = 1;
 const RESTING_STEP_PX = 16;
 const SCRUB_PX = 4000;
@@ -38,6 +39,8 @@ interface Transcript {
   readonly rows: ReadonlyArray<Row>;
   readonly frames: ReadonlyArray<Row>;
   margin: number;
+  /** The offset the hold last left the box at, as the box reports it back. */
+  written: number;
 }
 
 /**
@@ -61,6 +64,19 @@ export const rowOffset = (row: {
  */
 export const releaseStep = (margin: number) =>
   margin < 0 ? Math.min(0, margin + RESTING_STEP_PX) : 0;
+
+/**
+ * Whether the box sits somewhere the hold did not put it: the reader scrolled, by wheel, touch,
+ * keyboard or scrollbar. The browser pulling the offset up to a shorter end is not the reader.
+ */
+export const readerScrolled = (scroll: {
+  readonly written: number;
+  readonly top: number;
+  readonly max: number;
+}) => {
+  const clamped = scroll.top < scroll.written && scroll.top >= scroll.max - STILL_PX;
+  return Math.abs(scroll.top - scroll.written) >= STILL_PX && !clamped;
+};
 
 const restsAtEnd = (box: HTMLElement) =>
   box.scrollHeight > box.clientHeight &&
@@ -121,7 +137,13 @@ const readTranscript = (column: HTMLElement): Transcript | null => {
     rows,
     frames,
     margin: 0,
+    written: box.scrollTop,
   };
+};
+
+const scrollTo = (transcript: Transcript, top: number) => {
+  transcript.box.scrollTop = top;
+  transcript.written = transcript.box.scrollTop;
 };
 
 const setMargin = (transcript: Transcript, margin: number) => {
@@ -139,7 +161,8 @@ const holdEnd = (transcript: Transcript) => {
   const { box } = transcript;
   const drift = box.scrollHeight - transcript.extent;
   if (Math.abs(drift) >= STILL_PX) setMargin(transcript, transcript.margin - drift);
-  if (Math.abs(box.scrollTop - transcript.offset) >= STILL_PX) box.scrollTop = transcript.offset;
+  if (Math.abs(box.scrollTop - transcript.offset) >= STILL_PX)
+    scrollTo(transcript, transcript.offset);
 };
 
 const layoutTop = (row: Row) =>
@@ -149,7 +172,7 @@ const anchorReader = (transcript: Transcript) => {
   const { reader, box } = transcript;
   if (reader === null) return;
   const drift = layoutTop(reader) - reader.top;
-  if (Math.abs(drift) >= STILL_PX) box.scrollTop += drift;
+  if (Math.abs(drift) >= STILL_PX) scrollTo(transcript, box.scrollTop + drift);
 };
 
 const scrubTo = (row: Row, offset: number) => {
@@ -194,8 +217,8 @@ const placeRows = (transcript: Transcript, eased: number) => {
  * transcript resting at its end keeps its end in place, one partway up keeps the reader's row in
  * place, and every row in view eases from where it sat to where it lands. Corrections run after
  * every frame's layout and resize callbacks, so no frame paints a row out of place, and stop
- * holding the reader's place once the reader scrolls. Measure before the rewrap, then call
- * `start` once it lands.
+ * holding the reader's place once the reader scrolls it anywhere the hold did not. Measure before
+ * the rewrap, then call `start` once it lands.
  */
 export function holdReader(content: HTMLElement) {
   const transcripts = [...content.querySelectorAll<HTMLElement>(READING_COLUMN)].flatMap(
@@ -217,9 +240,17 @@ export function holdReader(content: HTMLElement) {
   const readerScrolls = () => {
     reading = true;
   };
+  // At the end the hold only writes as it lands; the scroll view then follows the end itself.
+  const tookOver = ({ atEnd, box, written }: Transcript) =>
+    !atEnd &&
+    readerScrolled({ written, top: box.scrollTop, max: box.scrollHeight - box.clientHeight });
+  const noticeReader = () => {
+    if (transcripts.some(tookOver)) reading = true;
+  };
   for (const { box } of transcripts) {
     box.addEventListener("wheel", readerScrolls, { passive: true });
     box.addEventListener("touchstart", readerScrolls, { passive: true });
+    box.addEventListener("scroll", noticeReader, { passive: true });
   }
   let eased = 0;
   let rested = 0;
@@ -243,6 +274,7 @@ export function holdReader(content: HTMLElement) {
       for (const row of [...transcript.frames, ...transcript.rows]) row.scrub?.cancel();
       transcript.box.removeEventListener("wheel", readerScrolls);
       transcript.box.removeEventListener("touchstart", readerScrolls);
+      transcript.box.removeEventListener("scroll", noticeReader);
     }
     restoreAnchoring();
   };
@@ -256,6 +288,7 @@ export function holdReader(content: HTMLElement) {
 
   const tick = () => {
     frame = null;
+    noticeReader();
     for (const transcript of transcripts) {
       if (transcript.atEnd) setMargin(transcript, releaseStep(transcript.margin));
       else if (!reading) anchorReader(transcript);
@@ -290,7 +323,7 @@ export function holdReader(content: HTMLElement) {
   const startAtOnce = () => {
     for (const transcript of transcripts) {
       const { box } = transcript;
-      if (transcript.atEnd) box.scrollTop = box.scrollHeight - box.clientHeight;
+      if (transcript.atEnd) scrollTo(transcript, box.scrollHeight - box.clientHeight);
       else anchorReader(transcript);
     }
     requestAnimationFrame(stop);

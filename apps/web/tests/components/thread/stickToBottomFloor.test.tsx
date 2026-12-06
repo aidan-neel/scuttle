@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, type Mock, spyOn, test } from "bun:test";
+import { QUIET_END } from "../../../src/components/thread/endRoom.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
 
 const CARD_PX = 331;
+const MAX_DRAIN_STEP_PX = 32;
 
 type View = Awaited<ReturnType<typeof openConversation>>;
 
@@ -25,8 +27,56 @@ const closeCard = async (view: View) => {
 
 const roomOf = (view: View) => view.box.content?.style.paddingBottom ?? "";
 
-describe("useStickToBottom when content at the end leaves while the view follows it", () => {
-  test("keeps the text in view where it was and leaves the room as blank space", async () => {
+const roomPxOf = (view: View) => Number.parseFloat(roomOf(view)) || 0;
+
+/** The transcript's live end says nothing there is live any more, or that it is again. */
+const quietEnd = (view: View, quiet = true) => {
+  const content = view.box.content;
+  if (content === null) throw new Error("The conversation has no content box");
+  const end = content.querySelector(`[${QUIET_END}]`);
+  if (!quiet) {
+    end?.remove();
+    return;
+  }
+  if (end !== null) return;
+  const marker = document.createElement("div");
+  marker.setAttribute(QUIET_END, "");
+  content.append(marker);
+};
+
+/** An anchored turn's reserve reaching `endPx` into the transcript, outside the content's flow. */
+const reserveTo = (view: View, endPx: number) => {
+  view.box.reserveEnd = endPx;
+  const reserve = document.createElement("div");
+  reserve.dataset["anchorReserve"] = "";
+  reserve.getBoundingClientRect = () => new DOMRect(0, -view.box.scrollTop, 0, endPx);
+  view.box.content?.append(reserve);
+};
+
+/** Plays frames until the room stops changing, returning the room each frame left. */
+const drainFrames = async (view: View) => {
+  const rooms = [roomPxOf(view)];
+  for (let count = 0; count < 120 && rooms.at(-1) !== 0; count += 1) {
+    await view.frame();
+    rooms.push(roomPxOf(view));
+  }
+
+  return rooms;
+};
+
+const reducedMotion = (query: string) => ({
+  matches: query === "(prefers-reduced-motion: reduce)",
+  media: query,
+  onchange: null,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+});
+
+describe("useStickToBottom when content leaves a live end the view follows", () => {
+  test("keeps the text in view where it was, standing on room while the end stays live", async () => {
     const view = await openConversation(2_000);
     const top = view.box.scrollTop;
 
@@ -37,6 +87,59 @@ describe("useStickToBottom when content at the end leaves while the view follows
     expect(roomOf(view)).toBe(`${CARD_PX}px`);
     expect(view.box.gap).toBe(0);
     expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("keeps no room once an anchored reserve reaches the end the view stands on", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+    reserveTo(view, 2_000);
+
+    await closeCard(view);
+    await view.settle();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("gives up the room when a reserve that reaches the end arrives after it formed", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    const top = view.box.scrollTop;
+
+    reserveTo(view, 2_000);
+    await view.resize();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top);
+  });
+
+  test("keeps the whole room when a reserve stops short of the end", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+    reserveTo(view, 1_800);
+
+    await closeCard(view);
+    await view.settle();
+
+    expect(roomOf(view)).toBe(`${CARD_PX}px`);
+    expect(view.box.scrollTop).toBe(top);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("counts content that arrives while the box leaves against the room", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+
+    const release = await view.holdEnd();
+    await shrink(view, CARD_PX);
+    view.box.contentHeight += 100;
+    release();
+    await view.settle();
+
+    expect(roomOf(view)).toBe(`${CARD_PX - 100}px`);
+    expect(view.box.scrollTop).toBe(top);
+    expect(view.box.gap).toBe(0);
   });
 
   test("lets content that grows afterwards fill the room without moving the view", async () => {
@@ -133,5 +236,168 @@ describe("useStickToBottom when content at the end leaves while the view follows
     await closeCard(view);
 
     expect(roomOf(view)).toBe("");
+  });
+});
+
+describe("useStickToBottom when the end it follows is quiet", () => {
+  test("lets the end follow a box that leaves it down frame by frame, keeping no room", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+    quietEnd(view);
+
+    const release = await view.holdEnd();
+    for (const step of [1, 2, 3]) {
+      await shrink(view, 40);
+      expect(view.box.scrollTop).toBe(top - 40 * step);
+      expect(view.box.gap).toBe(0);
+      expect(view.box.content?.style.minHeight).toBe("");
+    }
+    release();
+    await view.settle();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top - 120);
+    expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("drains the room a live end left once the end turns quiet, a bounded step per frame", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    const top = view.box.scrollTop;
+
+    quietEnd(view);
+    await view.resize();
+    const rooms = await drainFrames(view);
+
+    const steps = rooms.slice(1).map((room, index) => (rooms[index] ?? 0) - room);
+    expect(rooms.at(-1)).toBe(0);
+    expect(steps.every((step) => step >= 0 && step <= MAX_DRAIN_STEP_PX)).toBe(true);
+    expect(steps.filter((step) => step > 0).length).toBeGreaterThan(CARD_PX / MAX_DRAIN_STEP_PX);
+    await view.settle();
+    expect(view.box.scrollTop).toBe(top - CARD_PX);
+    expect(view.box.gap).toBe(0);
+    expect(view.showsAtBottom()).toBe(true);
+  });
+
+  test("drains the room a live box leaves when the end has turned quiet by the time it is gone", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+
+    const release = await view.holdEnd();
+    await shrink(view, CARD_PX);
+    quietEnd(view);
+    release();
+    await view.frame();
+    await drainFrames(view);
+    await view.settle();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top - CARD_PX);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("stops draining when the reader scrolls up, leaving what they read in place", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    quietEnd(view);
+    await view.resize();
+    await view.frame();
+    await view.frame();
+
+    const readingTop = view.box.scrollTop - 100;
+    view.wheelTo(readingTop);
+    await view.frame();
+    const roomAfterWheel = roomOf(view);
+    await view.frame();
+    await view.frame();
+
+    expect(view.box.scrollTop).toBe(readingTop);
+    expect(roomOf(view)).toBe(roomAfterWheel);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("stops draining as soon as the end turns live again", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    quietEnd(view);
+    await view.resize();
+    await view.frame();
+    await view.frame();
+
+    quietEnd(view, false);
+    const roomBefore = roomOf(view);
+    const top = view.box.scrollTop;
+    await view.settle();
+
+    expect(roomPxOf(view)).toBeGreaterThan(0);
+    expect(roomOf(view)).toBe(roomBefore);
+    expect(view.box.scrollTop).toBe(top);
+  });
+
+  test("keeps the room while the end is live again and a box leaves it", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    quietEnd(view);
+    await view.resize();
+    await view.frame();
+    await view.frame();
+
+    quietEnd(view, false);
+    const roomBefore = roomPxOf(view);
+    const top = view.box.scrollTop;
+    const release = await view.holdEnd();
+    await shrink(view, 50);
+    release();
+    await view.settle();
+
+    expect(roomPxOf(view)).toBe(roomBefore + 50);
+    expect(view.box.scrollTop).toBe(top);
+  });
+});
+
+describe("useStickToBottom when the end it follows is quiet under reduced motion", () => {
+  let mediaSpy: Mock<typeof window.matchMedia> | null = null;
+
+  afterEach(() => {
+    mediaSpy?.mockRestore();
+    mediaSpy = null;
+  });
+
+  const openReduced = () => {
+    mediaSpy = spyOn(window, "matchMedia").mockImplementation(reducedMotion);
+    return openConversation(2_000);
+  };
+
+  test("lands the room a live end left in one commit once the end turns quiet", async () => {
+    const view = await openReduced();
+    await closeCard(view);
+    await view.settle();
+    const top = view.box.scrollTop;
+
+    quietEnd(view);
+    await view.resize();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top - CARD_PX);
+    expect(view.box.gap).toBe(0);
+  });
+
+  test("lands a box's removal from a quiet end and the room left before in one commit", async () => {
+    const view = await openReduced();
+    await closeCard(view);
+    await view.settle();
+    const top = view.box.scrollTop;
+    quietEnd(view);
+
+    const release = await view.holdEnd();
+    expect(view.box.scrollTop).toBe(top);
+    view.box.contentHeight -= 50;
+    release();
+
+    expect(roomOf(view)).toBe("");
+    expect(view.box.scrollTop).toBe(top - CARD_PX - 50);
+    await view.settle();
+    expect(view.box.scrollTop).toBe(top - CARD_PX - 50);
+    expect(view.box.gap).toBe(0);
   });
 });

@@ -1,3 +1,4 @@
+import { TRANSCRIPT_SCROLLER } from "./motionProbe.ts";
 import { COMPOSER, js, type ScenarioContext } from "./scenarioKit.ts";
 import { calibrate } from "./transitionCalibration.ts";
 import {
@@ -109,4 +110,34 @@ export const openBot = async (ctx: Matrix, agentId: string, options = { calibrat
   await Bun.sleep(1_200);
   await installTransitionProbe(ctx.page);
   if (options.calibrate) await calibrate(ctx, ctx.reduced);
+};
+
+/**
+ * The blank space between where the transcript's content, or an anchored turn's reserve, ends and
+ * the end of the view, while the live tail is quiet and the view rests at its end.
+ */
+const BLANK_UNDER_END = `(() => {
+  const scroller = document.querySelector(${js(TRANSCRIPT_SCROLLER)});
+  const column = scroller?.querySelector(":scope > .max-w-composer");
+  if (!scroller || !column) return "no transcript";
+  if (document.querySelector("[data-bot-tail]")) return "the tail is still live";
+  if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) return "the view is not at its end";
+  const pad = (el) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  const flowing = [...column.children].filter((el) => ["static", "relative"].includes(getComputedStyle(el).position));
+  const reserves = [...column.querySelectorAll("[data-anchor-reserve]")].map((el) => el.getBoundingClientRect().bottom - pad(el));
+  const end = Math.max(...flowing.map((el) => el.getBoundingClientRect().bottom), ...reserves);
+  return scroller.getBoundingClientRect().bottom - pad(scroller) - end;
+})()`;
+
+/**
+ * Once the live tail is quiet and the view rests at its end, the transcript leaves no blank room
+ * under its content: the view's end is the content's, or the reserve's an anchored turn keeps.
+ */
+export const restsWithoutBlank = async (ctx: Matrix, when: string) => {
+  await Bun.sleep(800);
+  const blank = await ctx.page.eval(BLANK_UNDER_END);
+  const name = `${ctx.reduced ? "Reduced motion · " : ""}${when}: no blank room is left under the transcript's end at rest`;
+  const ok = typeof blank === "number" && Math.abs(blank) <= 2;
+  ctx.check(name, ok, typeof blank === "number" ? `${blank.toFixed(1)}px blank` : String(blank));
+  if (!ok) ctx.failures.push(`${name} | ${String(blank)}`);
 };

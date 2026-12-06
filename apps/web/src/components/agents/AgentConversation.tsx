@@ -228,6 +228,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
           <BareKeyProjectContext value={thread.projectId}>
             <div
               ref={contentRef}
+              data-reading-column=""
               className="relative mx-auto flex w-full max-w-composer flex-col transition-none"
             >
               <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">

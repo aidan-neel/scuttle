@@ -14,7 +14,7 @@ import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
-import { spring } from "@/lib/motion.ts";
+import { crossfade, fadeAway, spring } from "@/lib/motion.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -26,7 +26,7 @@ import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
-import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "./botGutter.ts";
+import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_INLINE_ROOM } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
   readonly turn: ThreadTurn;
@@ -54,6 +54,20 @@ interface ThreadTurnViewProps {
 }
 
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
+
+/**
+ * The reply's inline avatar fades outside the room's height reveal, riding just above the reply's
+ * first line as the room opens or closes, so text never slides under it. It stays lit while the
+ * live tail's row, which carries the next avatar, opens past half its height, so the Lead's face
+ * is lit somewhere on every frame of the hand-off.
+ */
+const INLINE_FACE_FADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: { ...fadeAway, delay: 0.1 } },
+  transition: crossfade,
+} as const;
+
 const USER_TEXT = { userPlainText: true };
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
@@ -100,10 +114,38 @@ function GrowingReply({
       animate={{ opacity: 1 }}
       transition={spring.snappy}
     >
-      <div ref={content} className="response-prose">
+      <div ref={content} data-transcript-row="" className="response-prose">
         {children}
       </div>
     </motion.div>
+  );
+}
+
+/** The Lead's avatar above a reply below the gutter breakpoint, and the room it keeps there. */
+function InlineAvatar({ avatar }: { readonly avatar: ReactNode }) {
+  const shown = avatar !== null && avatar !== undefined;
+
+  return (
+    <>
+      <AnimatePresence initial={false}>
+        {shown && (
+          <HeightReveal key="room" className={cn(BOT_INLINE_ROOM, "mb-0")}>
+            <div className="h-8" />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {shown && (
+          <motion.div
+            key="face"
+            {...INLINE_FACE_FADE}
+            className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
+          >
+            <div className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}>{avatar}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 
@@ -257,13 +299,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {hasAvatar && (
             <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0.5 h-6 w-0")} />
           )}
-          <AnimatePresence initial={false}>
-            {hasAvatar && hasReply && (
-              <HeightReveal key="inline-avatar" className={cn(BOT_INLINE_AVATAR, "mb-0")}>
-                <div className="pb-2">{assistantAvatar}</div>
-              </HeightReveal>
-            )}
-          </AnimatePresence>
+          <InlineAvatar avatar={hasAvatar && hasReply ? assistantAvatar : null} />
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (
@@ -276,7 +312,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
               </GrowingReply>
             )}
             {hasReply && !liveAtMount && (
-              <div className="response-prose">
+              <div data-transcript-row="" className="response-prose">
                 <MarkdownView content={turn.assistantMessage} />
               </div>
             )}

@@ -18,7 +18,7 @@ const scrolling = (scrollTop: number, contentPx: number) => {
   const content = document.createElement("section");
   const transcript = document.createElement("div");
   const column = document.createElement("div");
-  column.className = "max-w-composer";
+  column.dataset.readingColumn = "";
   transcript.append(column);
   content.append(transcript);
   document.body.append(content);
@@ -45,7 +45,7 @@ const paragraph = (
   above: { px: number },
 ) => {
   const prose = document.createElement("div");
-  prose.className = "response-prose";
+  prose.dataset.transcriptRow = "";
   const line = document.createElement("p");
   prose.append(line);
   column.append(prose);

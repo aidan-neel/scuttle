@@ -1,6 +1,6 @@
 import { type AnimationPlaybackControls, animate, type MotionValue } from "motion/react";
 import { crossfade, spring } from "@/lib/motion.ts";
-import { holdReader } from "./readerHold.ts";
+import { holdReader, READING_COLUMN } from "./readerHold.ts";
 
 const COLUMN_WIDTH = "--container-composer";
 const COMPOSER_DOCK = ".composer-dock";
@@ -8,7 +8,6 @@ const CONTROLS = 'button, input, textarea, select, [role="button"], .pointer-eve
 const REWRAP_AT = 0.5;
 const REWRAP_OPACITY = 0.6;
 const FLIP_MS = 1000;
-const READING_COLUMN = ".max-w-composer";
 
 /** The reading column as it is drawn: the transcript's width cap and the composer's glide width. */
 export interface ColumnState {

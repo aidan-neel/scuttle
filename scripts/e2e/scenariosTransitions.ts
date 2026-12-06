@@ -11,6 +11,7 @@ import {
   clickButton,
   type Matrix,
   openBot,
+  restsWithoutBlank,
   textOf,
   transition,
   until,
@@ -144,6 +145,7 @@ const leadOwnTransitions = async (ctx: Matrix) => {
       await Bun.sleep(1_000);
     },
   );
+  await restsWithoutBlank(ctx, "The turn finishes");
 
   const cwd = getString(threadOf(await getThreadDetail(h, threadId)), "cwd", "thread");
   await h.apiOk("POST", `/api/threads/${threadId}/turns`, { prompt: "Write the notes [slow:4]" });
@@ -175,6 +177,7 @@ const leadOwnTransitions = async (ctx: Matrix) => {
     await waitForIdle(h, threadId);
     await Bun.sleep(1_000);
   });
+  await restsWithoutBlank(ctx, "The Lead's permission card resolves");
   await h.apiOk("PATCH", `/api/threads/${threadId}`, { runtimeMode: "full-access" });
 
   await transition(ctx, "A question from the Lead takes over the composer", async () => {
@@ -387,10 +390,20 @@ const crewTransitions = async (ctx: Matrix) => {
   await Bun.sleep(600);
   const watcher = seeds.get("watcher");
   if (watcher === undefined) return;
-  await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`).catch(() => undefined);
-  await page.waitForGone(WORKERS_LINE, 15_000);
-  await settleLead().catch(() => undefined);
-  await Bun.sleep(1_000);
+  await page.scrollBy(TRANSCRIPT_SCROLLER, 4_000);
+  await Bun.sleep(600);
+  await transition(
+    ctx,
+    "The last worker is canceled and the tail empties",
+    async () => {
+      await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`);
+      await page.waitForGone(WORKERS_LINE, 15_000);
+      await settleLead().catch(() => undefined);
+      await Bun.sleep(1_000);
+    },
+    SETTLES_ONCE,
+  );
+  await restsWithoutBlank(ctx, "The crew is done");
   const face = await page.eval(faceOnSlot);
   const name = `${ctx.reduced ? "Reduced motion · " : ""}The Lead's face settles on its slot, fully shown, once the crew is done`;
   ctx.check(name, face === "on its slot", String(face));

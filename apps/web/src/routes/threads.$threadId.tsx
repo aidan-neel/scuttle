@@ -256,7 +256,7 @@ function ThreadView({
           className="scroll-fade-y flex-1 overflow-y-auto px-4 pt-8 pb-10 [scrollbar-gutter:stable_both-edges]"
         >
           <BareKeyProjectContext value={thread.projectId}>
-            <div ref={contentRef} className="mx-auto w-full max-w-composer">
+            <div ref={contentRef} data-reading-column="" className="mx-auto w-full max-w-composer">
               {crewDelegation !== undefined && (
                 <CrewBriefCard thread={thread} delegation={crewDelegation} />
               )}

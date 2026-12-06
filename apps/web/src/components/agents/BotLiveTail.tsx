@@ -6,6 +6,7 @@ import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "@/components/thread/botGut
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
+import { QUIET_END } from "@/components/thread/endRoom.ts";
 import { CrewWaitLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -87,9 +88,11 @@ function LeadRow({
   readonly children: ReactNode;
 }) {
   return (
-    <div data-bot-lead="" className="flex h-7 min-w-0 items-center gap-2">
-      <span className={cn(BOT_INLINE_AVATAR, "shrink-0")}>{avatar}</span>
-      <div className="flex min-w-0 flex-1 items-center">
+    <div data-bot-lead="" className="flex h-7 min-w-0 items-center">
+      {/* With no offsets the face keeps its place in the row, while its containing block, the
+          reading column, sits outside the row's clipped reveal, so the reveal never cuts it. */}
+      <span className={cn(BOT_INLINE_AVATAR, "absolute")}>{avatar}</span>
+      <div className="flex min-w-0 flex-1 items-center @max-[54.5rem]/transcript:pl-8">
         <AnimatePresence initial={false}>
           {busy && (
             <motion.span
@@ -169,6 +172,7 @@ export function BotLiveTail({
   return (
     <div
       data-bot-tail={empty ? undefined : ""}
+      {...{ [QUIET_END]: empty ? "" : undefined }}
       data-approval-scope={returnFocusId}
       className="flex flex-col"
     >
