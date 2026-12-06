@@ -53,6 +53,7 @@ export function QuestionOptionRow({
   return (
     <button
       type="button"
+      tabIndex={0}
       role={multi ? "checkbox" : "radio"}
       aria-checked={selected}
       aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}

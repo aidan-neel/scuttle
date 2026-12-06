@@ -55,8 +55,6 @@ const MANAGED = new Map<string, number>([
   ["components/ui/Calendar.tsx", 1],
   // Base UI's RadioGroup roves tabIndex across Radio.Root, which renders this button.
   ["components/thread/RewindDialog.tsx", 1],
-  // Answer options are picked with their digit shortcuts while focus stays in the question card.
-  ["components/thread/QuestionOptionRow.tsx", 1],
 ]);
 
 // Files that other open pull requests are fixing. The count may only go down.
