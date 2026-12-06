@@ -19,6 +19,7 @@ import {
 import { reducedMotionClipMs, settleSpring } from "./motion.ts";
 
 const ignoreStep = () => {};
+const noLag = () => 0;
 
 /** The most a box moves in one frame, so a long frame never paints a spring's step as a jump. */
 export const MAX_PAINTED_STEP_PX = 32;
@@ -70,6 +71,33 @@ export const HeightStepContext = createContext<() => void>(ignoreStep);
  */
 export const HoldEndContext = createContext<() => () => void>(() => ignoreStep);
 
+/**
+ * How far a scroll view that follows the end still has to travel to reach it: zero at rest. A box
+ * that opens as it lands stays that far short of its content, so its end shows only once the view
+ * has landed and the end never slides on after it appears.
+ */
+export const FollowTravelContext = createContext<() => number>(() => 0);
+
+/** How long a change waits for the following view to land before it runs anyway. */
+const LANDING_WAIT_MS = 500;
+
+/**
+ * Runs `then` on the first frame the view that follows the end has landed, so a fade timed against
+ * a box that opens as it lands plays where it can be seen. Returns a cancel.
+ */
+export const afterLanding = (travelLeft: () => number, then: () => void) => {
+  const giveUpAt = performance.now() + LANDING_WAIT_MS;
+  const check = () => {
+    if (travelLeft() > 0 && performance.now() < giveUpAt) {
+      frame.read(check);
+      return;
+    }
+    then();
+  };
+  check();
+  return () => cancelFrame(check);
+};
+
 /** Calls the nearest `HeightStepContext` once the frame's renders are done. */
 export const useReportHeightStep = () => {
   const stepped = use(HeightStepContext);
@@ -89,6 +117,8 @@ interface MeasuredHeightOptions {
   readonly fromZero?: boolean;
   /** Called each time the box comes to rest and gives its height back to layout. */
   readonly onRest?: () => void;
+  /** Holds an opening box this far short of its content, as `FollowTravelContext` reports. */
+  readonly lag?: (() => number) | undefined;
 }
 
 interface HeightSpring {
@@ -104,10 +134,12 @@ const createHeightSpring = (
   still: boolean,
   rest: () => void,
   stepped: () => void,
+  lag: () => number,
 ): HeightSpring => {
   const height = motionValue(box.getBoundingClientRect().height);
   let run: AnimationPlaybackControls | null = null;
   let travelPx = 0;
+  let goalPx = height.get();
   let unclip: ReturnType<typeof setTimeout> | null = null;
   let pinned = false;
   let holding = false;
@@ -123,7 +155,9 @@ const createHeightSpring = (
   const draw = () => {
     if (!pinned) return;
     const target = height.get();
-    paintAt(pageStepBudget(frameData.timestamp, paintedPx, target));
+    const opening = goalPx > paintedPx;
+    const shownPx = opening ? Math.min(target, Math.max(0, goalPx - lag())) : target;
+    paintAt(pageStepBudget(frameData.timestamp, paintedPx, shownPx));
     if (paintedPx !== target) {
       frame.render(draw);
       return;
@@ -147,6 +181,12 @@ const createHeightSpring = (
     if (pinned && paintedPx !== height.get()) return;
     if (holding) {
       box.style.overflowY = "";
+      return;
+    }
+    // Content that grew in a commit this frame's resize callbacks haven't seen yet would show all
+    // at once when the clip comes off, so the box eases on to it instead.
+    if (pinned && Math.abs(natural() - paintedPx) >= 0.5) {
+      ease();
       return;
     }
     release();
@@ -189,6 +229,7 @@ const createHeightSpring = (
     }
     if (!pinned) pin(height.get());
     box.style.overflowY = "clip";
+    goalPx = to;
     // A run keeps the pace of the widest gap it has had to close, so a retarget never kicks it,
     // while a reply that streams in a line at a time stays snappy.
     const gapPx = Math.abs(to - height.get());
@@ -249,7 +290,14 @@ const createHeightSpring = (
  */
 export function useMeasuredHeight(
   box: RefObject<HTMLElement | null>,
-  { content, morphKey, holding = false, fromZero = false, onRest }: MeasuredHeightOptions = {},
+  {
+    content,
+    morphKey,
+    holding = false,
+    fromZero = false,
+    onRest,
+    lag = noLag,
+  }: MeasuredHeightOptions = {},
 ) {
   const still = useReducedMotion() === true;
   const [enters] = useState(fromZero);
@@ -258,11 +306,12 @@ export function useMeasuredHeight(
   const rested = useEffectEvent(() => onRest?.());
   const reportStep = useReportHeightStep();
   const stepped = useEffectEvent(reportStep);
+  const lagged = useEffectEvent(lag);
 
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
-    const heightSpring = createHeightSpring(element, still, rested, stepped);
+    const heightSpring = createHeightSpring(element, still, rested, stepped, lagged);
     engine.current = heightSpring;
     if (enters) heightSpring.enter();
     const followed = content?.current ?? null;

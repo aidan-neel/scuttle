@@ -11,6 +11,7 @@ import {
 } from "bun:test";
 import { act, useRef } from "react";
 import type { Root } from "react-dom/client";
+import { MotionGlobalConfig, processFrame } from "motion/react";
 import { useMeasuredHeight } from "../../src/lib/useMeasuredHeight.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -96,6 +97,17 @@ function Morph({ step }: { readonly step: number }) {
   return <div ref={box} data-box="" />;
 }
 
+function Opening() {
+  const box = useRef<HTMLDivElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  useMeasuredHeight(box, { content, fromZero: true });
+  return (
+    <div ref={box} data-box="">
+      <div ref={content} />
+    </div>
+  );
+}
+
 const mount = async (node: React.ReactNode) => {
   const container = document.createElement("div");
   document.body.append(container);
@@ -172,5 +184,32 @@ describe("useMeasuredHeight morphing on a key", () => {
 
     expect(box?.style.height).toBe("");
     expect(box?.style.overflowY).toBe("");
+  });
+});
+
+describe("useMeasuredHeight opening from zero", () => {
+  test("eases on to content that grew before its resize was observed instead of releasing it at once", async () => {
+    MotionGlobalConfig.useManualTiming = true;
+    try {
+      const box = await mount(<Opening />);
+      const painted: Array<string> = [];
+      let nowMs = performance.now();
+      const step = () =>
+        act(async () => {
+          nowMs += 1000 / 60;
+          processFrame(nowMs);
+          painted.push(box?.style.height ?? "");
+        });
+      for (let frame = 0; frame < 6; frame += 1) await step();
+
+      naturalPx = 300;
+      for (let frame = 0; frame < 120 && box?.style.height !== ""; frame += 1) await step();
+
+      const lastPaintedPx = Number.parseFloat(painted.at(-2) ?? "");
+      expect(box?.style.height).toBe("");
+      expect(lastPaintedPx).toBeGreaterThan(299);
+    } finally {
+      MotionGlobalConfig.useManualTiming = false;
+    }
   });
 });

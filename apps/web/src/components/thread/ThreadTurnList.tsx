@@ -5,11 +5,11 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import { createRef, type ReactNode, type RefObject, useRef, useState } from "react";
+import { createRef, type ReactNode, type RefObject, use, useRef, useState } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
-import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { FollowTravelContext, HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
@@ -187,10 +187,12 @@ function TurnReveal({
   const reduced = useReducedMotion() === true;
   const [opening, setOpening] = useState(entering);
   const [padded] = useState(entering && lead !== "none" && !reduced);
+  const travelLeft = use(FollowTravelContext);
   useMeasuredHeight(opening ? box : AT_REST, {
     content,
     fromZero: entering,
     onRest: () => setOpening(false),
+    lag: opening ? travelLeft : undefined,
   });
 
   return (
@@ -367,92 +369,94 @@ export function ThreadTurnList({
   if (empty) return null;
 
   return (
-    <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
-      {earlierCount > 0 && (
-        <div ref={sentinelRef} className="flex justify-center pb-1">
-          <button
-            ref={showEarlierButtonRef}
-            type="button"
-            tabIndex={0}
-            onClick={showEarlier}
-            onFocus={sentinelFocus.onFocus}
-            onBlur={sentinelFocus.onBlur}
-            className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
-          >
-            Show earlier messages ({earlierCount} more)
-          </button>
-        </div>
-      )}
-      {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
-        const anchored =
-          anchoredTurnMinHeightPx > 0 &&
-          anchoredTurnId !== null &&
-          keyOf(group.id) === keyOf(anchoredTurnId);
-        const overflowReserve = anchored && anchorReserve === "overflow";
-        const follows = groupIndex > 0 || earlierCount > 0;
-        const first = group.turns[0]?.turn.id;
-        return (
-          <TurnGroup
-            key={keyOf(group.id)}
-            pulls={follows && first !== undefined && keyed.entering.has(first)}
-            anchoredMinHeightPx={anchored ? anchoredTurnMinHeightPx : 0}
-            overflowReserve={overflowReserve}
-          >
-            {group.turns.map(({ turn, index }, turnIndex) => (
-              <TurnReveal
-                key={keyOf(turn.id)}
-                entering={keyed.entering.has(turn.id)}
-                lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
-              >
-                {(opening) => (
-                  <>
-                    <ThreadTurnView
-                      turn={turn}
-                      timestamp={
-                        // The brief card above already shows when the first prompt was sent.
-                        turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                      }
-                      anchored={anchored}
-                      entering={keyed.entering.has(turn.id)}
-                      eager={rendersEagerly(turnWindow, index)}
-                      checkpoint={checkpointByTurn.get(turn.id)}
-                      visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                      onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-                      hidePrompt={turn.id === hidePromptTurnId}
-                      agentPromptAuthor={agentPromptAuthor}
-                      assistantAvatar={renderAssistantAvatar?.(turn.id)}
-                      returnFocusId={returnFocusId}
-                      onRespondApproval={onRespondApproval}
-                      opening={opening}
-                    />
-                    {renderAfterTurn?.(turn.id)}
-                  </>
-                )}
-              </TurnReveal>
+    <FollowTravelContext value={scrollHold.travelLeft}>
+      <div ref={listRef} data-approval-scope={returnFocusId} className="flex flex-col gap-8">
+        {earlierCount > 0 && (
+          <div ref={sentinelRef} className="flex justify-center pb-1">
+            <button
+              ref={showEarlierButtonRef}
+              type="button"
+              tabIndex={0}
+              onClick={showEarlier}
+              onFocus={sentinelFocus.onFocus}
+              onBlur={sentinelFocus.onBlur}
+              className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
+            >
+              Show earlier messages ({earlierCount} more)
+            </button>
+          </div>
+        )}
+        {groupTurns(turns, turnWindow.start).map((group, groupIndex) => {
+          const anchored =
+            anchoredTurnMinHeightPx > 0 &&
+            anchoredTurnId !== null &&
+            keyOf(group.id) === keyOf(anchoredTurnId);
+          const overflowReserve = anchored && anchorReserve === "overflow";
+          const follows = groupIndex > 0 || earlierCount > 0;
+          const first = group.turns[0]?.turn.id;
+          return (
+            <TurnGroup
+              key={keyOf(group.id)}
+              pulls={follows && first !== undefined && keyed.entering.has(first)}
+              anchoredMinHeightPx={anchored ? anchoredTurnMinHeightPx : 0}
+              overflowReserve={overflowReserve}
+            >
+              {group.turns.map(({ turn, index }, turnIndex) => (
+                <TurnReveal
+                  key={keyOf(turn.id)}
+                  entering={keyed.entering.has(turn.id)}
+                  lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
+                >
+                  {(opening) => (
+                    <>
+                      <ThreadTurnView
+                        turn={turn}
+                        timestamp={
+                          // The brief card above already shows when the first prompt was sent.
+                          turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                        }
+                        anchored={anchored}
+                        entering={keyed.entering.has(turn.id)}
+                        eager={rendersEagerly(turnWindow, index)}
+                        checkpoint={checkpointByTurn.get(turn.id)}
+                        visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                        onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                        hidePrompt={turn.id === hidePromptTurnId}
+                        agentPromptAuthor={agentPromptAuthor}
+                        assistantAvatar={renderAssistantAvatar?.(turn.id)}
+                        returnFocusId={returnFocusId}
+                        onRespondApproval={onRespondApproval}
+                        opening={opening}
+                      />
+                      {renderAfterTurn?.(turn.id)}
+                    </>
+                  )}
+                </TurnReveal>
+              ))}
+            </TurnGroup>
+          );
+        })}
+        {unlinked.length > 0 && (
+          <div className="flex flex-col gap-3">
+            {unlinked.map((viz) => (
+              <ScuttleVizCard key={viz.id} spec={viz.spec} />
             ))}
-          </TurnGroup>
-        );
-      })}
-      {unlinked.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {unlinked.map((viz) => (
-            <ScuttleVizCard key={viz.id} spec={viz.spec} />
-          ))}
-        </div>
-      )}
-      <HoldEndContext value={scrollHold.holdEnd}>
-        <AnimatePresence initial={false}>
-          {permissionRequests.map((approval) => (
-            <ApprovalCard
-              key={approval.id}
-              approval={approval}
-              gap="list"
-              returnFocusId={returnFocusId}
-              onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
-            />
-          ))}
-        </AnimatePresence>
-      </HoldEndContext>
-    </div>
+          </div>
+        )}
+        <HoldEndContext value={scrollHold.holdEnd}>
+          <AnimatePresence initial={false}>
+            {permissionRequests.map((approval) => (
+              <ApprovalCard
+                key={approval.id}
+                approval={approval}
+                gap="list"
+                returnFocusId={returnFocusId}
+                onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
+              />
+            ))}
+          </AnimatePresence>
+        </HoldEndContext>
+      </div>
+    </FollowTravelContext>
   );
 }

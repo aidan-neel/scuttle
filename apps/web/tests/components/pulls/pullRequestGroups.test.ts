@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PullRequest, PullRequestStatus } from "@scuttle/contracts";
 import { ProjectId } from "@scuttle/shared/ids";
+import { makeThread } from "../../support/workspaceFixtures.ts";
 import {
+  findOriginThread,
   groupPullRequests,
   type PullRequestEntry,
   pullRequestGroupId,
@@ -114,5 +116,36 @@ describe("statusSummary", () => {
       statusSummary(pull({ status: known({ checks: { passed: 0, failed: 0, pending: 0 } }) })),
     ).toBe("No checks");
     expect(statusSummary(pull({ status: { kind: "unknown" } }))).toBe("Status unavailable");
+  });
+});
+
+describe("findOriginThread", () => {
+  const lead = makeThread("lead", {
+    projectId: ProjectId.make("p1"),
+    title: "Captain",
+    branch: "perf/identicon-layers",
+  });
+  const worker = makeThread("worker", {
+    projectId: ProjectId.make("p1"),
+    title: "Ada",
+    runtime: "worktree",
+    branch: "scuttle/fix-login",
+    worktreePath: "/work/scuttle-worktrees/fix-login",
+  });
+
+  test("names the worktree thread whose branch the pull request was opened from", () => {
+    const opened = entry(176, { headBranch: "scuttle/fix-login" });
+    expect(findOriginThread([lead, worker], opened)?.title).toBe("Ada");
+  });
+
+  test("names no thread for a pull request only a local thread's branch matches", () => {
+    expect(findOriginThread([lead, worker], entry(175))).toBeUndefined();
+  });
+
+  test("names no thread from another project on the same branch", () => {
+    const elsewhere = { ...worker, projectId: ProjectId.make("p2") };
+    expect(findOriginThread([elsewhere], entry(176, { headBranch: "scuttle/fix-login" }))).toBe(
+      undefined,
+    );
   });
 });

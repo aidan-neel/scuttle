@@ -61,6 +61,8 @@ export interface EndRoom {
   /** Layout changed: content or a reserve that reaches the view's end spends the room. */
   readonly fill: (content: HTMLElement) => void;
   readonly clear: (content: HTMLElement | null) => void;
+  /** The blank room under the content now, which the view can reach without moving the content. */
+  readonly heldPx: () => number;
 }
 
 // A write that changes nothing would still wake the observers that settle each layout change.
@@ -210,6 +212,7 @@ export const makeEndRoom = (
   };
 
   return {
+    heldPx: () => roomPx,
     hold: (content, scroller) => {
       stopDrain();
       if (settledQuiet(content)) {

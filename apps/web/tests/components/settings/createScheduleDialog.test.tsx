@@ -122,7 +122,7 @@ describe("CreateScheduleDialog", () => {
     await openDialog();
     await type(field("Prompt"), "Check dependencies");
 
-    const button = await submitFromCreateButton();
+    await submitFromCreateButton();
 
     expect(document.body.textContent).toContain("Give the schedule a name.");
     expect(document.activeElement).toBe(field("Name"));

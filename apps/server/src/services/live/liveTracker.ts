@@ -1,4 +1,5 @@
 import {
+  type ActivityItem,
   LIVE_OUTPUT_TAIL_LINES,
   type LiveOutput,
   type ServerPushEvent,
@@ -67,6 +68,14 @@ const outputOf = (buffer: OutputBuffer): LiveOutput => {
   };
 };
 
+/** A thread's running activities after `activity` changes, keeping only its turn's, oldest first. */
+const withRunning = (running: ReadonlyArray<ActivityItem>, activity: ActivityItem) => {
+  const sameTurn = running.filter((item) => item.turnId === activity.turnId);
+  if (activity.status !== "running") return sameTurn.filter((item) => item.id !== activity.id);
+  if (!sameTurn.some((item) => item.id === activity.id)) return [...sameTurn, activity];
+  return sameTurn.map((item) => (item.id === activity.id ? activity : item));
+};
+
 /**
  * Keeps one derived `ThreadLive` per thread from events the server already publishes, and pushes
  * `thread.live` only when that state changes. Command output is coalesced to one push per second.
@@ -84,6 +93,14 @@ export const makeLiveTracker = (input: {
   const pendingPush = new Map<string, ReturnType<typeof setTimeout>>();
   const beforeTurn = new Map<string, ThreadLive | undefined>();
   const hiddenTurn = new Map<string, string>();
+  const runningActivities = new Map<string, ReadonlyArray<ActivityItem>>();
+
+  const trackRunning = (event: ServerPushEvent, threadId: string) => {
+    if (event.kind !== "turn.activity") return runningActivities.get(threadId) ?? [];
+    const running = withRunning(runningActivities.get(threadId) ?? [], event.activity);
+    runningActivities.set(threadId, running);
+    return running;
+  };
 
   const withOutput = (live: ThreadLive): ThreadLive => {
     const buffer = outputs.get(live.threadId);
@@ -107,6 +124,7 @@ export const makeLiveTracker = (input: {
     states.delete(threadId);
     beforeTurn.delete(threadId);
     hiddenTurn.delete(threadId);
+    runningActivities.delete(threadId);
     outputs.delete(threadId);
     lastOutputPush.delete(threadId);
     clearPending(threadId);
@@ -151,7 +169,8 @@ export const makeLiveTracker = (input: {
       return;
     }
     const prev = states.get(threadId);
-    const next = nextLive(prev, event, new Date(now()).toISOString());
+    const running = trackRunning(event, threadId);
+    const next = nextLive(prev, event, new Date(now()).toISOString(), running);
     if (next === prev) return;
     if (next === undefined) {
       forget(threadId);

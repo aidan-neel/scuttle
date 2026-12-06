@@ -95,10 +95,14 @@ export const findWatch = (
       watch.status === "watching",
   );
 
+/** Only a worktree thread owns its branch; a local thread just records the project root's. */
 export const findOriginThread = (
   threads: ReadonlyArray<Thread>,
   entry: PullRequestEntry,
 ): Thread | undefined =>
   threads.find(
-    (thread) => thread.projectId === entry.projectId && thread.branch === entry.pull.headBranch,
+    (thread) =>
+      thread.runtime === "worktree" &&
+      thread.projectId === entry.projectId &&
+      thread.branch === entry.pull.headBranch,
   );

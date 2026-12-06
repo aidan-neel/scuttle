@@ -319,7 +319,7 @@ function TabSkeleton({
     <div
       role="tab"
       aria-selected={active}
-      className={cn(tabClass(active), active ? "text-fg" : "text-fg-secondary")}
+      className={cn(tabClass(active, label), active ? "text-fg" : "text-fg-secondary")}
     >
       <Skeleton loading label="Loading tab">
         <span className="flex items-center gap-2 font-medium text-fg">

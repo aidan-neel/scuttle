@@ -119,7 +119,16 @@ const onActivityWhileBlocked = (live: ThreadLive, blocked: LiveBlocked, activity
   return withActivity(live, { ...blocked, paused });
 };
 
-const onActivity = (prev: ThreadLive | undefined, activity: ActivityItem, now: string) => {
+/** The newest tool still running once the current one ends, so a parallel call's end can't hide it. */
+const stillRunningTool = (running: ReadonlyArray<ActivityItem>, ended: ActivityItem) =>
+  running.findLast((item) => item.id !== ended.id && item.kind !== "thinking");
+
+const onActivity = (
+  prev: ThreadLive | undefined,
+  activity: ActivityItem,
+  now: string,
+  running: ReadonlyArray<ActivityItem>,
+) => {
   const live = prev ?? startLive(activity.threadId, activity.startedAt);
   const current = live.activity;
   if (current.kind === "settled") return prev;
@@ -129,7 +138,11 @@ const onActivity = (prev: ThreadLive | undefined, activity: ActivityItem, now: s
   }
   if (activity.status !== "running") {
     const endedCurrentTool = current.kind === "tool" && current.activityId === activity.id;
-    return endedCurrentTool ? thinkingAgain(live, activity.completedAt ?? now) : prev;
+    if (!endedCurrentTool) return prev;
+    const resumed = stillRunningTool(running, activity);
+    return resumed === undefined
+      ? thinkingAgain(live, activity.completedAt ?? now)
+      : withActivity(live, toolOf(resumed));
   }
   if (activity.kind === "thinking") {
     return current.kind === "tool" ? prev : thinkingAgain(live, activity.startedAt);
@@ -198,11 +211,15 @@ export const liveThreadIdOf = (event: ServerPushEvent): string | null => {
   }
 };
 
-/** Derives one thread's next live state from a bus event; returns `prev` when nothing changed. */
+/**
+ * Derives one thread's next live state from a bus event; returns `prev` when nothing changed.
+ * `running` lists the thread's activities still running in this turn, oldest first.
+ */
 export const nextLive = (
   prev: ThreadLive | undefined,
   event: ServerPushEvent,
   now: string,
+  running: ReadonlyArray<ActivityItem> = [],
 ): ThreadLive | undefined => {
   switch (event.kind) {
     case "thread.upserted":
@@ -212,7 +229,7 @@ export const nextLive = (
     case "turn.upserted":
       return onTurn(prev, event.turn, now);
     case "turn.activity":
-      return onActivity(prev, event.activity, now);
+      return onActivity(prev, event.activity, now, running);
     case "approval.updated":
       return onApproval(prev, event.approval, now);
     case "turn.delta":

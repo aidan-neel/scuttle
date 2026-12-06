@@ -4,6 +4,8 @@ import {
   revealScrollLeft,
   TAB_LIST_FADE_PX,
   tabListEdges,
+  tabFadeCut,
+  widenedScrollLeft,
 } from "../../../src/components/shell/useTabListScroll.ts";
 import { WorkspaceTabButton } from "../../../src/components/shell/WorkspaceTabParts.tsx";
 
@@ -53,6 +55,75 @@ describe("revealScrollLeft", () => {
   });
 });
 
+describe("tabFadeCut", () => {
+  const LEAD = 28;
+  const cutAtStart = (visible: number) => ({
+    left: 300 - TAB_WIDTH + visible,
+    width: TAB_WIDTH,
+    lead: LEAD,
+  });
+  const cutAtEnd = (visible: number) => ({
+    left: 300 + VIEW_WIDTH - visible,
+    width: TAB_WIDTH,
+    lead: LEAD,
+  });
+
+  test("hides a tab that would show only a sliver inside an edge fade", () => {
+    expect(tabFadeCut(view(300), cutAtStart(TAB_LIST_FADE_PX - 3))).toBe("whole");
+    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX - 3))).toBe("whole");
+  });
+
+  test("hides only the icon of a tab the start edge cuts into", () => {
+    expect(tabFadeCut(view(300), cutAtStart(TAB_WIDTH - 10))).toBe("lead");
+  });
+
+  test("keeps a tab cut at the end whose icon clears the fade", () => {
+    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX + 10))).toBeNull();
+  });
+
+  test("leaves whole tabs and an unfaded edge alone", () => {
+    expect(tabFadeCut(view(300), { ...tabAt(4), lead: LEAD })).toBeNull();
+    expect(tabFadeCut(view(0), { left: 0, width: 10, lead: LEAD })).toBeNull();
+  });
+});
+
+describe("widenedScrollLeft", () => {
+  const tabs = Array.from({ length: TAB_COUNT }, (_, index) => tabAt(index));
+
+  test("scrolls a widened strip back so the tab its start edge cuts shows whole", () => {
+    const next = widenedScrollLeft(view(300), tabs, tabAt(5));
+
+    expect(next).toBeLessThan(300);
+    expect(fullyVisible(next, tabAt(2))).toBe(true);
+    expect(fullyVisible(next, tabAt(5))).toBe(true);
+  });
+
+  test("stays put when no tab is cut at the start", () => {
+    const aligned = tabAt(3).left - TAB_LIST_FADE_PX;
+
+    expect(widenedScrollLeft(view(aligned), tabs, tabAt(5))).toBe(aligned);
+    expect(widenedScrollLeft(view(0), tabs, tabAt(1))).toBe(0);
+  });
+
+  test("reads a strip whose sizes are prototype getters, as a DOM element's are", () => {
+    class Strip {
+      scrollLeft = 300;
+      get clientWidth() {
+        return VIEW_WIDTH;
+      }
+      get scrollWidth() {
+        return SCROLL_WIDTH;
+      }
+    }
+
+    expect(widenedScrollLeft(new Strip(), tabs, tabAt(5))).toBe(tabAt(2).left - TAB_LIST_FADE_PX);
+  });
+
+  test("stays put when showing the cut tab would push the active tab out of view", () => {
+    expect(widenedScrollLeft(view(300), tabs, tabAt(6))).toBe(300);
+  });
+});
+
 describe("tabListEdges", () => {
   test("fades only the edges that hide tabs", () => {
     expect(tabListEdges(view(0))).toEqual({ start: false, end: true });
@@ -66,16 +137,16 @@ describe("tabListEdges", () => {
 });
 
 describe("WorkspaceTabButton layout", () => {
-  const tabMarkup = (active: boolean) =>
+  const tabMarkup = (active: boolean, label = "Fix the release pipeline") =>
     renderToStaticMarkup(
       <WorkspaceTabButton
-        label="Fix the release pipeline"
+        label={label}
         active={active}
         menu={{ rename: null, close: () => {}, closeOthers: null, closeToRight: null }}
         onSelect={() => {}}
         onPrefetch={() => {}}
       >
-        <span className="truncate">Fix the release pipeline</span>
+        <span className="truncate">{label}</span>
       </WorkspaceTabButton>,
     );
   const classesOf = (markup: string) => (/class="([^"]*)"/.exec(markup)?.[1] ?? "").split(/\s+/);
@@ -89,8 +160,15 @@ describe("WorkspaceTabButton layout", () => {
   test("stops inactive tabs shrinking at a readable floor without widening short tabs", () => {
     const classes = classesOf(tabMarkup(false));
     expect(classes).toContain("shrink");
-    expect(classes).toContain("min-w-[min(7rem,max-content)]");
+    expect(classes).toContain("min-w-28");
     expect(classes).not.toContain("shrink-0");
+    expect(classes.some((name) => name.includes("max-content"))).toBe(false);
+  });
+
+  test("keeps an inactive tab with a short title at its own width", () => {
+    const classes = classesOf(tabMarkup(false, "REPO-1"));
+    expect(classes).toContain("shrink-0");
+    expect(classes).not.toContain("min-w-28");
   });
 
   test("shows the full tab label on hover whether or not the tab is active", () => {

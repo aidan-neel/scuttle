@@ -84,10 +84,17 @@ export interface TabMenuActions {
   readonly closeToRight: (() => void) | null;
 }
 
-export const tabClass = (active: boolean) =>
+// min() rejects max-content, so the 7rem floor goes only on tabs whose title alone runs past it;
+// a shorter tab keeps its own width.
+const FLOOR_TITLE_CHARS = 12;
+
+const inactiveSizing = (label: string) =>
+  label.length > FLOOR_TITLE_CHARS ? "min-w-28 shrink" : "shrink-0";
+
+export const tabClass = (active: boolean, label: string) =>
   cn(
-    "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label",
-    active ? "shrink-0 bg-selected shadow-(--shadow-tab)" : "min-w-[min(7rem,max-content)] shrink",
+    "desktop-no-drag relative flex h-8 items-center gap-2 rounded-row px-2.5 text-label data-[fade-cut=whole]:opacity-0 [&[data-fade-cut=lead]>:first-child]:invisible",
+    active ? "shrink-0 bg-selected shadow-(--shadow-tab)" : inactiveSizing(label),
   );
 
 export function WorkspaceTabButton({
@@ -130,7 +137,7 @@ export function WorkspaceTabButton({
               menu.close();
             }}
             className={cn(
-              tabClass(active),
+              tabClass(active, label),
               "cursor-pointer outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
               active ? "text-fg" : "text-fg-secondary hover:bg-(--wash) hover:text-fg",
             )}
@@ -183,13 +190,7 @@ export function ThreadTabLeading({
       className="flex shrink-0 items-center gap-1 text-fg-muted"
     >
       <BotIdenticon avatar={botAvatarFor(workerParent)} size="sm" className="size-[1.125rem]" />
-      <Icon
-        icon={GitMergeIcon}
-        className={cn(
-          "size-[0.8125rem]",
-          !active && "in-data-overflow-end:hidden in-data-overflow-start:hidden",
-        )}
-      />
+      <Icon icon={GitMergeIcon} className="size-[0.8125rem]" />
     </span>
   );
 }

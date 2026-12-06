@@ -13,6 +13,11 @@ export const spring = {
   gentle: { type: "spring", visualDuration: 0.38, bounce: 0.12 },
   layout: { type: "spring", stiffness: 560, damping: 42 },
   sidebar: { type: "spring", visualDuration: 0.26, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
+  /**
+   * The crew rail slides its full width while the column beside it glides along, so its fastest
+   * frame stays near 26px and a long frame never steps either past 40px.
+   */
+  rail: { type: "spring", visualDuration: 0.32, bounce: 0, restDelta: 0.002, restSpeed: 0.05 },
 } as const satisfies Record<string, Transition>;
 
 const SETTLE_SECONDS_PER_PX = 0.00115;

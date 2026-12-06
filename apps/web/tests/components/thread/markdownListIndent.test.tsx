@@ -38,7 +38,7 @@ const renderLists = async (content: string) => {
   return [...container.querySelectorAll("ol, ul")].map((list) => ({
     tag: list.tagName.toLowerCase(),
     items: list.children.length,
-    indent: [...list.classList].filter((name) => /^pl-/.test(name)),
+    indent: [...list.classList].filter((name) => name.startsWith("pl-")),
   }));
 };
 

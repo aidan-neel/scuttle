@@ -1,2 +1,5 @@
 [test]
-preload = ["./apps/web/tests/support/lexicalWithoutDom.ts"]
+preload = [
+  "./apps/web/tests/support/lexicalWithoutDom.ts",
+  "./apps/web/tests/support/happyDomAnimationCancel.ts",
+]
