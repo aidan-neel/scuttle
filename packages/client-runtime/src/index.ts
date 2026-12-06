@@ -6,3 +6,4 @@ export * from "./updateApi.ts";
 export * from "./wsClient.ts";
 export * from "./speechApi.ts";
 export * from "./speechStream.ts";
+export * from "./cloudApi.ts";
