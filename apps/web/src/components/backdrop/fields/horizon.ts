@@ -24,8 +24,8 @@ float field(vec2 uv, vec2 res, float t) {
   float rim = exp(-below * 60.0) * (0.85 + 0.4 * n);
   float surface = below > 0.0 ? horizonSurface * smoothstep(0.35, 0.8, n) * exp(-below * 9.0) : 0.0;
   float tone = e > 0.0 ? glow * horizonGlow : max(rim, surface);
-  vec2 cell = floor(uv * res);
-  float seed = hash21(vec2(hash21(cell), hash21(cell.yx + 31.7)) * 97.0);
+  vec2 speck = floor(bd_px(uv, res) / 2.0);
+  float seed = hash21(vec2(hash21(speck), hash21(speck.yx + 31.7)) * 97.0);
   float star = step(1.0 - 0.0016 * horizonStars, seed) * smoothstep(0.1, 0.32, above);
   return max(bd_finish(tone, uv, res), star * step(0.3, bd_keep(uv, res)));
 }
@@ -40,7 +40,7 @@ vec4 colorField(vec2 uv, vec2 res, float t) {
 `;
 
 export const HORIZON: DitherPreset = {
-  cell: 3,
+  cell: 1,
   colorField: COLOR_FIELD,
   field: FIELD,
   id: "horizon",

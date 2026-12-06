@@ -52,7 +52,7 @@ vec4 colorField(vec2 uv, vec2 res, float t) {
 `;
 
 export const MESH_GLOW: DitherPreset = {
-  cell: 3,
+  cell: 1,
   colorField: COLOR_FIELD,
   field: FIELD,
   id: "mesh-glow",

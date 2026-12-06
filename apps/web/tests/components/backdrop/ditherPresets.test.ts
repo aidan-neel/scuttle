@@ -17,7 +17,7 @@ const sourceOf = (preset: (typeof DITHER_PRESETS)[number]) =>
   `${preset.field}\n${preset.colorField ?? ""}`;
 
 describe("dither backdrop presets", () => {
-  test("offer several presets with unique ids and names", () => {
+  test("offer several presets with unique ids and names, dithered at one CSS pixel per cell", () => {
     const ids = DITHER_PRESETS.map((preset) => preset.id);
 
     expect(DITHER_PRESETS.length).toBeGreaterThanOrEqual(4);
@@ -25,8 +25,7 @@ describe("dither backdrop presets", () => {
     for (const preset of DITHER_PRESETS) {
       expect(preset.name.trim()).not.toBe("");
       expect(DITHER_MATRICES).toContain(preset.matrix);
-      expect(preset.cell).toBeGreaterThanOrEqual(2);
-      expect(preset.cell).toBeLessThanOrEqual(3);
+      expect(preset.cell).toBe(1);
     }
   });
 
@@ -88,6 +87,7 @@ describe("calmUniforms", () => {
   test("converts the calm area and top fade from CSS pixels to cells", () => {
     expect(calmUniforms(HOME_CALM, 2, 0.8)).toEqual({
       bdCalm: [HOME_CALM.width / 2, HOME_CALM.height / 2, HOME_CALM.lift / 2],
+      bdCell: 2,
       bdDensity: 0.8,
       bdFade: [HOME_CALM.fadeFrom / 2, HOME_CALM.fadeTo / 2],
     });

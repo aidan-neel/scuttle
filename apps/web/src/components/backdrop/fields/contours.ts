@@ -18,9 +18,9 @@ float ct_line(float h, float hx, float hy, float width) {
 }
 
 float field(vec2 uv, vec2 res, float t) {
-  float unit = contoursScale / 200.0;
-  vec2 p = (uv - 0.5) * res * unit;
-  vec2 e = vec2(unit, 0.0);
+  float unit = contoursScale / 400.0;
+  vec2 p = bd_px(uv - 0.5, res) * unit;
+  vec2 e = vec2(unit * bdCell, 0.0);
   float h = ct_height(p, t);
   float hx = ct_height(p + e.xy, t);
   float hy = ct_height(p + e.yx, t);
@@ -38,7 +38,7 @@ float field(vec2 uv, vec2 res, float t) {
 `;
 
 export const CONTOURS: DitherPreset = {
-  cell: 2,
+  cell: 1,
   field: FIELD,
   id: "contours",
   inks: {

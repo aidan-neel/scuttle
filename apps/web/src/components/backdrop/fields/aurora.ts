@@ -39,7 +39,7 @@ vec4 colorField(vec2 uv, vec2 res, float t) {
 `;
 
 export const AURORA: DitherPreset = {
-  cell: 2,
+  cell: 1,
   colorField: COLOR_FIELD,
   field: FIELD,
   id: "aurora",

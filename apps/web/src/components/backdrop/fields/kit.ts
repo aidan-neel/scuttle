@@ -46,6 +46,7 @@ export const calmUniforms = (
   density: number,
 ): DitherUniforms => ({
   bdCalm: [calm.width / cell, calm.height / cell, calm.lift / cell],
+  bdCell: cell,
   bdDensity: density,
   bdFade: [calm.fadeFrom / cell, calm.fadeTo / cell],
 });
@@ -56,6 +57,10 @@ export const inkMix = (color: string, share: number, base = "var(--color-canvas)
 // Fades thin the dot density instead of the alpha so every dot stays crisp,
 // and the floor drops faint tones that would only draw a sparse lattice.
 export const BACKDROP_KIT = `
+vec2 bd_px(vec2 uv, vec2 res) {
+  return uv * res * bdCell;
+}
+
 float bd_keep(vec2 uv, vec2 res) {
   vec2 cells = vec2((uv.x - 0.5) * res.x, (1.0 - uv.y) * res.y);
   float top = smoothstep(bdFade.x, bdFade.y, cells.y);
