@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   revealScrollLeft,
   TAB_LIST_FADE_PX,
+  TAB_MIN_LABEL_PX,
   tabListEdges,
   tabFadeCut,
   widenedScrollLeft,
@@ -73,12 +74,24 @@ describe("tabFadeCut", () => {
     expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX - 3))).toBe("whole");
   });
 
-  test("hides only the icon of a tab the start edge cuts into", () => {
-    expect(tabFadeCut(view(300), cutAtStart(TAB_WIDTH - 10))).toBe("lead");
+  test("hides a tab whose icon clears the end fade but only a letter or two of its label", () => {
+    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX + 10))).toBe("whole");
+    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX + TAB_MIN_LABEL_PX - 1))).toBe(
+      "whole",
+    );
   });
 
-  test("keeps a tab cut at the end whose icon clears the fade", () => {
-    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX + 10))).toBeNull();
+  test("hides a tab whose label end barely clears the start fade", () => {
+    expect(tabFadeCut(view(300), cutAtStart(TAB_LIST_FADE_PX + 10))).toBe("whole");
+  });
+
+  test("hides only the icon of a tab the start edge cuts into", () => {
+    expect(tabFadeCut(view(300), cutAtStart(TAB_WIDTH - 10))).toBe("lead");
+    expect(tabFadeCut(view(300), cutAtStart(TAB_LIST_FADE_PX + TAB_MIN_LABEL_PX + 1))).toBe("lead");
+  });
+
+  test("keeps a tab cut at the end that still shows a few letters of its label", () => {
+    expect(tabFadeCut(view(300), cutAtEnd(LEAD + TAB_LIST_FADE_PX + TAB_MIN_LABEL_PX))).toBeNull();
   });
 
   test("leaves whole tabs and an unfaded edge alone", () => {

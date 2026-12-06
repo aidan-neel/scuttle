@@ -1,6 +1,6 @@
 import type { Agent, Thread } from "@scuttle/contracts";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { type RefObject, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
@@ -219,14 +219,57 @@ export function WorkspaceTabBar({
 
   if (!visible) return null;
 
-  const overflowItems: ReadonlyArray<OverflowTabItem> = drawnTabs.map((tab) => ({
-    tab,
-    key: tabKey(tab),
-    label: tabLabel(tab, agentMap, threadMap),
-    active: tabKey(tab) === activeKey,
-  }));
-
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
+
+  const agentActivity = (agent: Agent) => {
+    const thread = threadMap.get(agent.primaryThreadId);
+    const delegations = agentWork[agent.id]?.delegations;
+    const needingYou = findWorkersNeedingYou(
+      agent,
+      [...delegationLinks, ...(delegations ?? [])],
+      threadMap,
+    );
+    const status = resolveAgentActivityStatus(agent, thread, delegations, needingYou.length);
+
+    return { thread, status };
+  };
+
+  const agentIcon = (agent: Agent, activity: ReturnType<typeof agentActivity>) => (
+    <LiveBotIdenticon
+      agent={agent}
+      status={activity.status}
+      thread={activity.thread}
+      size="sm"
+      className="size-[1.125rem]"
+    />
+  );
+
+  const threadIcon = (thread: Thread, active: boolean) => (
+    <ThreadTabLeading thread={thread} workerParent={workerParents.get(thread.id)} active={active} />
+  );
+
+  const tabIcon = (tab: WorkspaceTab, active: boolean): ReactNode => {
+    if (tab.kind === "agent") {
+      const agent = agentMap.get(tab.agentId);
+      return agent === undefined ? null : agentIcon(agent, agentActivity(agent));
+    }
+
+    const thread = threadMap.get(tab.threadId);
+    return thread === undefined ? null : threadIcon(thread, active);
+  };
+
+  const overflowItems: ReadonlyArray<OverflowTabItem> = drawnTabs.map((tab) => {
+    const key = tabKey(tab);
+    const active = key === activeKey;
+
+    return {
+      tab,
+      key,
+      label: tabLabel(tab, agentMap, threadMap),
+      icon: tabIcon(tab, active),
+      active,
+    };
+  });
 
   return (
     <>
@@ -259,19 +302,8 @@ export function WorkspaceTabBar({
                 />
               );
             }
-            const agentThread = threadMap.get(agent.primaryThreadId);
-            const agentDelegations = agentWork[agent.id]?.delegations;
-            const agentStatus = resolveAgentActivityStatus(
-              agent,
-              agentThread,
-              agentDelegations,
-              findWorkersNeedingYou(
-                agent,
-                [...delegationLinks, ...(agentDelegations ?? [])],
-                threadMap,
-              ).length,
-            );
-            const cue = agentTabCue(agent, agentStatus);
+            const activity = agentActivity(agent);
+            const cue = agentTabCue(agent, activity.status);
             return (
               <WorkspaceTabButton
                 key={key}
@@ -284,13 +316,7 @@ export function WorkspaceTabBar({
                 }
                 onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
               >
-                <LiveBotIdenticon
-                  agent={agent}
-                  status={agentStatus}
-                  thread={agentThread}
-                  size="sm"
-                  className="size-[1.125rem]"
-                />
+                {agentIcon(agent, activity)}
                 <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
                 <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
                 <TabStatus cue={cue} />
@@ -310,11 +336,6 @@ export function WorkspaceTabBar({
               />
             );
           }
-          const workerParent = workerParents.get(thread.id);
-          const leading = (
-            <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
-          );
-
           return (
             <ThreadTab
               key={key}
@@ -329,7 +350,7 @@ export function WorkspaceTabBar({
               }
               onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
             >
-              {leading}
+              {threadIcon(thread, isActive)}
             </ThreadTab>
           );
         })}

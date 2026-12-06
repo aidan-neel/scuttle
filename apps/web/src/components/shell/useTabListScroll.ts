@@ -3,6 +3,7 @@ import { ACTIVE_TAB_SELECTOR, TAB_SELECTION_ATTRIBUTES } from "./WorkspaceTabPar
 
 const WHEEL_LINE_PX = 16;
 export const TAB_LIST_FADE_PX = 24;
+export const TAB_MIN_LABEL_PX = 40;
 const REVEAL_INSET = { start: TAB_LIST_FADE_PX, end: TAB_LIST_FADE_PX + 12 } as const;
 
 interface TabListViewport {
@@ -51,8 +52,9 @@ interface FadedTab extends TabSpan {
 export type FadeCut = "whole" | "lead" | null;
 
 /**
- * How an edge fade cuts a tab. "whole" when no more than its leading icon would show, so it reads
- * as a stray sliver; "lead" when the start edge cuts into it, so its icon would show half faded.
+ * How an edge fade cuts a tab. "whole" when less than a few letters of its label would clear the
+ * fade, so it reads as a stray sliver; "lead" when the start edge cuts into it, so its icon would
+ * show half faded.
  */
 export const tabFadeCut = (
   view: TabListViewport,
@@ -63,11 +65,12 @@ export const tabFadeCut = (
   const right = tab.left + tab.width;
   const viewEnd = view.scrollLeft + view.clientWidth;
   if (edges.start && tab.left < view.scrollLeft && right > view.scrollLeft) {
-    return right <= view.scrollLeft + fade ? "whole" : "lead";
+    return right <= view.scrollLeft + fade + TAB_MIN_LABEL_PX ? "whole" : "lead";
   }
 
   const cutAtEnd = edges.end && right > viewEnd && tab.left < viewEnd;
-  return cutAtEnd && tab.left + tab.lead > viewEnd - fade ? "whole" : null;
+  const labelShown = viewEnd - fade - (tab.left + tab.lead);
+  return cutAtEnd && labelShown < TAB_MIN_LABEL_PX ? "whole" : null;
 };
 
 /**
