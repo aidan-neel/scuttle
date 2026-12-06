@@ -1,58 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  ActivityItem,
-  PendingApproval,
-  ServerPushEvent,
-  Thread,
-  ThreadLive,
-  ThreadTurn,
-} from "@scuttle/contracts";
-import {
-  ActivityId,
-  ApprovalId,
-  ProjectId,
-  ProviderId,
-  ThreadId,
-  TurnId,
-} from "@scuttle/shared/ids";
+import type { PendingApproval, ServerPushEvent, ThreadLive, ThreadTurn } from "@scuttle/contracts";
+import { ActivityId, ApprovalId, ProviderId, TurnId } from "@scuttle/shared/ids";
 import { nextLive } from "../../src/services/live/liveReducer.ts";
 import { makeLiveTracker } from "../../src/services/live/liveTracker.ts";
-
-const THREAD = ThreadId.make("thread-1");
-const TURN = TurnId.make("turn-1");
-const STARTED = "2026-12-04T10:00:00.000Z";
-const NOW = "2026-12-04T10:00:30.000Z";
-
-const thread = (status: Thread["status"]): Thread => ({
-  id: THREAD,
-  projectId: ProjectId.make("project-1"),
-  projectName: "scuttle",
-  title: "Bench rerun",
-  runtime: "local",
-  branch: "main",
-  cwd: "/repo",
-  modelSelection: { providerId: ProviderId.make("claude"), providerKind: "claude", model: "opus" },
-  runtimeMode: "auto",
-  interactionMode: "default",
-  status,
-  createdAt: STARTED,
-  updatedAt: STARTED,
-});
-
-const running = thread({ kind: "running", startedAt: STARTED, phase: "thinking" });
-
-const activity = (overrides: Partial<ActivityItem> = {}): ActivityItem => ({
-  id: ActivityId.make("activity-1"),
-  turnId: TURN,
-  threadId: THREAD,
-  kind: "command",
-  label: "Ran tests",
-  activeLabel: "Run the unit tests",
-  detail: "bun test --filter live",
-  status: "running",
-  startedAt: "2026-12-04T10:00:05.000Z",
-  ...overrides,
-});
+import {
+  activity,
+  livePushes,
+  makeBus,
+  NOW,
+  running,
+  STARTED,
+  THREAD,
+  TURN,
+  thread,
+} from "../support/liveFixtures.ts";
 
 const approval = (
   status: PendingApproval["status"],
@@ -303,25 +264,6 @@ describe("nextLive", () => {
     );
   });
 });
-
-const makeBus = () => {
-  const listeners = new Set<(event: ServerPushEvent) => void>();
-  const published: Array<ServerPushEvent> = [];
-  return {
-    published,
-    publishSync: (event: ServerPushEvent) => {
-      published.push(event);
-      for (const listener of listeners) listener(event);
-    },
-    subscribe: (listener: (event: ServerPushEvent) => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-};
-
-const livePushes = (events: ReadonlyArray<ServerPushEvent>) =>
-  events.flatMap((event) => (event.kind === "thread.live" ? [event.live] : []));
 
 describe("makeLiveTracker", () => {
   test("pushes thread.live only when the derived state changes", () => {
