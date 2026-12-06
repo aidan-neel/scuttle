@@ -236,6 +236,7 @@ export function QuestionWizard({
             type="button"
             variant={(isLast ? wizard.ready : answered) ? "primary" : "secondary"}
             size="dialog"
+            morphWidth={false}
             disabled={busy || (isLast && !wizard.ready)}
             onClick={wizard.advance}
             className="gap-1 pr-2 font-medium"
