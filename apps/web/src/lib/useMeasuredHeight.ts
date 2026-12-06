@@ -149,6 +149,12 @@ const createHeightSpring = (
       box.style.overflowY = "";
       return;
     }
+    // Content that grew in a commit this frame's resize callbacks haven't seen yet would show all
+    // at once when the clip comes off, so the box eases on to it instead.
+    if (pinned && Math.abs(natural() - paintedPx) >= 0.5) {
+      ease();
+      return;
+    }
     release();
     rest();
   };
