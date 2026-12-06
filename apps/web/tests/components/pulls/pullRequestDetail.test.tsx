@@ -1,13 +1,16 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
-import type { PrCheckItem, PrSnapshot } from "@scuttle/contracts";
+import type { PrCheckItem, PrSnapshot, Thread } from "@scuttle/contracts";
+import { ProjectId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import { makeEntry } from "../../support/pullRequestFixtures.ts";
+import { makeThread } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
 type RouterModule = typeof import("@tanstack/react-router");
 type DetailModule = typeof import("../../../src/components/pulls/PullRequestDetail.tsx");
+type GroupsModule = typeof import("../../../src/components/pulls/pullRequestGroups.ts");
 
 const PLATFORM = Bun.resolveSync("../../../src/lib/platformEvents.ts", import.meta.dir);
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
@@ -45,6 +48,7 @@ let isoLayoutEffect: Record<string, unknown>;
 let client: ClientModule;
 let router: RouterModule;
 let detail: DetailModule;
+let groups: GroupsModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
@@ -60,6 +64,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   router = await import("@tanstack/react-router");
   detail = await import("../../../src/components/pulls/PullRequestDetail.tsx");
+  groups = await import("../../../src/components/pulls/pullRequestGroups.ts");
 });
 
 afterEach(async () => {
@@ -75,8 +80,10 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-const render = async () => {
+const render = async (threads: ReadonlyArray<Thread> = []) => {
   const { PullRequestDetail } = detail;
+  const { findOriginThread } = groups;
+  const entry = makeEntry(640);
   const { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } =
     router;
   const rootRoute = createRootRoute();
@@ -85,8 +92,8 @@ const render = async () => {
     path: "/pulls",
     component: () => (
       <PullRequestDetail
-        entry={makeEntry(640)}
-        thread={undefined}
+        entry={entry}
+        thread={findOriginThread(threads, entry)}
         watch={undefined}
         watchThread={undefined}
         showBack
@@ -160,5 +167,25 @@ describe("PullRequestDetail keyboard access", () => {
     expect(document.activeElement === toggle).toBe(true);
     expect(toggle.textContent).toBe("2 more");
     expect(host.textContent).not.toContain("check-8");
+  });
+});
+
+describe("PullRequestDetail origin", () => {
+  const onBranch = (id: string, title: string, runtime: Thread["runtime"]) =>
+    makeThread(id, { projectId: ProjectId.make("p1"), title, runtime, branch: "cache-node" });
+
+  test("names the bot whose worktree thread opened the pull request", async () => {
+    const host = await render([
+      onBranch("lead", "Captain", "local"),
+      onBranch("w", "Ada", "worktree"),
+    ]);
+
+    expect(host.textContent).toContain("Opened from Ada");
+  });
+
+  test("shows no origin when only a local thread sits on the pull request's branch", async () => {
+    const host = await render([onBranch("lead", "Captain", "local")]);
+
+    expect(host.textContent).not.toContain("Opened from");
   });
 });
