@@ -43,6 +43,7 @@ type ThreadMenuEntry =
       readonly detail?: string;
       readonly danger?: boolean;
       readonly removesRow?: boolean;
+      readonly afterClose?: boolean;
       readonly onSelect: () => void;
     }
   | { readonly kind: "separator"; readonly id: string };
@@ -81,6 +82,7 @@ export const threadMenuEntries = (
       id: "rename",
       label: "Rename thread",
       icon: PencilIcon,
+      afterClose: true,
       onSelect: () => actions.rename(thread),
     },
     {
@@ -199,8 +201,11 @@ export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps)
             <Menu.Item
               key={entry.id}
               onClick={() => {
-                if (entry.removesRow === true) afterCloseRef.current = entry.onSelect;
-                else entry.onSelect();
+                if (entry.removesRow === true || entry.afterClose === true) {
+                  afterCloseRef.current = entry.onSelect;
+                } else {
+                  entry.onSelect();
+                }
               }}
               className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
             >

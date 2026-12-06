@@ -2,6 +2,7 @@ import type { Thread, ThreadWorktreeStatus } from "@scuttle/contracts";
 import { Fragment, useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 
 export interface DeleteThreadOptions {
@@ -78,11 +79,13 @@ export function DeleteThreadDialog({
   open,
   onOpenChange,
   onDelete,
+  returnFocus,
 }: {
   readonly thread: Thread | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDelete: (thread: Thread, options: DeleteThreadOptions) => Promise<void>;
+  readonly returnFocus?: OpenerReturnFocus;
 }) {
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
@@ -143,6 +146,7 @@ export function DeleteThreadDialog({
         </>
       }
       confirmLabel={dirty && discard ? "Delete and discard" : "Delete thread"}
+      {...(returnFocus ? { returnFocus } : {})}
       onConfirm={async () => {
         if (thread === null) return;
         await onDelete(thread, { discardWorktreeChanges: dirty && discard });

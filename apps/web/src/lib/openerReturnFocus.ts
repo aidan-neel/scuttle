@@ -9,6 +9,16 @@ export interface OpenerReturnFocus {
   readonly finalFocus: () => HTMLElement | boolean;
 }
 
+// For a confirm that leaves the page: the opener goes with the page, so Base UI's return is skipped
+// while the page is leaving, and focus the leaving page sets stays where it went.
+export const leavingReturnFocus = (
+  popupRef: RefObject<HTMLDivElement | null>,
+  leaving: RefObject<boolean>,
+): OpenerReturnFocus => ({
+  popupRef,
+  finalFocus: () => !leaving.current && !focusLeft(popupRef.current),
+});
+
 // A dialog with no `Dialog.Trigger` returns focus to whatever had it as the dialog opened. macOS
 // WebKit doesn't focus a clicked button, and a menu item unmounts as its dialog opens, so that is
 // often <body>, and Base UI then falls back to the last control any earlier dialog returned to.
