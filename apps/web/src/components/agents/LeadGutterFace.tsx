@@ -13,6 +13,7 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
 import { COLUMN_REWRAPPED } from "@/components/thread/crew/columnRewrap.ts";
 import { crossfade, fadeAway } from "@/lib/motion.ts";
+import { clipBottom, scrollerOf } from "@/lib/revealReach.ts";
 import { cn } from "@/lib/utils.ts";
 
 /** Replies and the live tail mark where the Lead's gutter face belongs with this attribute. */
@@ -35,19 +36,14 @@ const CROSS_WAIT_MS = 600;
 const SCROLL_QUIET_MS = 100;
 const AGAINST_PX = 4;
 
-const slotOf = (column: HTMLElement) => column.querySelector(`[${LEAD_SLOT}]`);
+const slotOf = (column: HTMLElement) => column.querySelector<HTMLElement>(`[${LEAD_SLOT}]`);
 
 /** A box between the slot and the column, such as a turn still opening, clips the slot away. */
 const slotClipped = (column: HTMLElement) => {
   const slot = slotOf(column);
   if (slot === null) return false;
-  const slotBottom = slot.getBoundingClientRect().top + FACE_PX;
-  for (let box = slot.parentElement; box !== null && box !== column; box = box.parentElement) {
-    const clips = getComputedStyle(box).overflowY !== "visible";
-    if (clips && box.getBoundingClientRect().bottom < slotBottom) return true;
-  }
 
-  return false;
+  return clipBottom(slot, column) < slot.getBoundingClientRect().top + FACE_PX;
 };
 
 const slotIn = (column: HTMLElement): Point | null => {
@@ -78,13 +74,6 @@ export const flightStart = (
   if (from < view.top - FACE_PX) return Math.min(Math.max(from, view.top - FACE_PX), to);
   if (from > view.bottom) return Math.max(Math.min(from, view.bottom), to);
   return from;
-};
-
-const scrollerOf = (node: HTMLElement): HTMLElement | null => {
-  for (let up = node.parentElement; up !== null; up = up.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(up).overflowY)) return up;
-  }
-  return null;
 };
 
 /**

@@ -12,16 +12,18 @@ import {
   AnimatePresence,
   type AnimationPlaybackControlsWithThen,
   animate,
+  type MotionValue,
   motion,
   useMotionValue,
   usePresence,
 } from "motion/react";
-import { memo, type ReactNode, use, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, type RefObject, use, useEffect, useRef, useState } from "react";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { crossfade, fadeAway, spring } from "@/lib/motion.ts";
+import { afterReveal } from "@/lib/revealReach.ts";
 import { afterLanding, FollowTravelContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
@@ -65,9 +67,14 @@ const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
  * The reply's inline avatar fades outside the room's height reveal, riding just above the reply's
  * first line as the room opens or closes, so text never slides under it. It stays lit while the
  * live tail's row, which carries the next avatar, opens past half its height, so the Lead's face
- * is lit somewhere on every frame of the hand-off. A landing turn opens only as the view that
- * follows the end lands, so an arriving face fades in, and a leaving one fades out, once it has.
+ * is lit somewhere on every frame of the hand-off. An arriving face shows only as much as the
+ * reply it sits beside, and a leaving one fades out once the view that follows the end lands.
  */
+const INLINE_FACE_FADE = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  transition: crossfade,
+} as const;
 const INLINE_FACE_EXIT = { ...fadeAway, delay: 0.1 } as const;
 
 const USER_TEXT = { userPlainText: true };
@@ -87,26 +94,24 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 }
 
 /**
- * Starts hidden when `entering` and fades in once the view lands, since an opening turn uncovers
- * its last rows only then, after its own entrance fade has ended.
+ * Fades a hidden box in once the reveal reaches it, since an opening turn and the scroll that
+ * follows it uncover its last rows only after the turn's own entrance fade has ended.
  */
-function useLandingFade(entering: boolean) {
-  const opacity = useMotionValue(entering ? 0 : 1);
-  const travelLeft = use(FollowTravelContext);
-
+function useRevealFade(target: RefObject<HTMLElement | null>, opacity: MotionValue<number>) {
   useEffect(() => {
     if (opacity.get() === 1) return;
     let fade: AnimationPlaybackControlsWithThen | null = null;
-    const cancel = afterLanding(travelLeft, () => {
-      fade = animate(opacity, 1, spring.snappy);
-    });
+    const cancel = afterReveal(
+      () => target.current,
+      () => {
+        fade = animate(opacity, 1, spring.snappy);
+      },
+    );
     return () => {
       cancel();
       fade?.stop();
     };
-  }, [opacity, travelLeft]);
-
-  return opacity;
+  }, [opacity, target]);
 }
 
 /** The work row of a turn that lands, which its opening uncovers last. */
@@ -117,9 +122,15 @@ function LandingWorkRow({
   readonly entering: boolean;
   readonly children: ReactNode;
 }) {
-  const opacity = useLandingFade(entering);
+  const row = useRef<HTMLDivElement | null>(null);
+  const opacity = useMotionValue(entering ? 0 : 1);
+  useRevealFade(row, opacity);
 
-  return <motion.div style={{ opacity }}>{children}</motion.div>;
+  return (
+    <motion.div ref={row} style={{ opacity }}>
+      {children}
+    </motion.div>
+  );
 }
 
 /**
@@ -130,16 +141,18 @@ function GrowingReply({
   entering,
   opening,
   live,
+  opacity,
   children,
 }: {
   readonly entering: boolean;
   readonly opening: boolean;
   readonly live: boolean;
+  readonly opacity: MotionValue<number>;
   readonly children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
-  const opacity = useLandingFade(entering);
+  useRevealFade(content, opacity);
   useMeasuredHeight(box, {
     content: opening ? undefined : content,
     holding: live && !opening,
@@ -155,8 +168,17 @@ function GrowingReply({
   );
 }
 
-/** The Lead's avatar above a reply below the gutter breakpoint, and the room it keeps there. */
-function InlineAvatar({ avatar }: { readonly avatar: ReactNode }) {
+/**
+ * The Lead's avatar above a reply below the gutter breakpoint, and the room it keeps there. The
+ * face takes the reply's `opacity`, so it never shows before the reply's text does.
+ */
+function InlineAvatar({
+  avatar,
+  opacity,
+}: {
+  readonly avatar: ReactNode;
+  readonly opacity: MotionValue<number>;
+}) {
   const shown = avatar !== null && avatar !== undefined;
 
   return (
@@ -169,22 +191,22 @@ function InlineAvatar({ avatar }: { readonly avatar: ReactNode }) {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {shown && <InlineFace key="face" avatar={avatar} />}
+        {shown && <InlineFace key="face" avatar={avatar} opacity={opacity} />}
       </AnimatePresence>
     </>
   );
 }
 
-function InlineFace({ avatar }: { readonly avatar: ReactNode }) {
+function InlineFace({
+  avatar,
+  opacity,
+}: {
+  readonly avatar: ReactNode;
+  readonly opacity: MotionValue<number>;
+}) {
   const [present, safeToRemove] = usePresence();
   const travelLeft = use(FollowTravelContext);
   const face = useRef<HTMLDivElement | null>(null);
-  const [landed, setLanded] = useState(() => travelLeft() <= 0);
-
-  useEffect(() => {
-    if (landed) return;
-    return afterLanding(travelLeft, () => setLanded(true));
-  }, [landed, travelLeft]);
 
   useEffect(() => {
     if (present || face.current === null) return;
@@ -203,12 +225,16 @@ function InlineFace({ avatar }: { readonly avatar: ReactNode }) {
   return (
     <motion.div
       ref={face}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: landed ? 1 : 0 }}
-      transition={crossfade}
+      {...INLINE_FACE_FADE}
       className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
     >
-      <div className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}>{avatar}</div>
+      <motion.div
+        data-inline-face=""
+        style={{ opacity }}
+        className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}
+      >
+        {avatar}
+      </motion.div>
     </motion.div>
   );
 }
@@ -272,6 +298,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const onWorkRow = !hasReply || workRowLive(turn);
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
+  const replyShown = useMotionValue(repliedAtMount ? 1 : 0);
   const reply = useSmoothedStream(turn.assistantMessage, streaming);
   // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
   // placeholder for a frame, before the browser sees it is in view, and the view jumps.
@@ -363,11 +390,19 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           {hasAvatar && !onWorkRow && (
             <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0 h-6 w-0")} />
           )}
-          <InlineAvatar avatar={hasAvatar && !onWorkRow ? assistantAvatar : null} />
+          <InlineAvatar
+            avatar={hasAvatar && !onWorkRow ? assistantAvatar : null}
+            opacity={replyShown}
+          />
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (
-              <GrowingReply entering={!repliedAtMount} opening={opening} live={replyLive}>
+              <GrowingReply
+                entering={!repliedAtMount}
+                opening={opening}
+                live={replyLive}
+                opacity={replyShown}
+              >
                 <PacedMarkdownView
                   content={turn.assistantMessage}
                   text={reply.text}
