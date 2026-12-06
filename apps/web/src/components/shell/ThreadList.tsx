@@ -18,11 +18,7 @@ import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.t
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDialog.tsx";
-import {
-  currentOpener,
-  RenameThreadDialog,
-  type RenameThreadTarget,
-} from "./RenameThreadDialog.tsx";
+import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
@@ -183,7 +179,9 @@ export function ThreadList({
     },
     remove: setDeleting,
     rename: (thread) => {
-      renameFocus.rememberOpener(currentOpener());
+      renameFocus.rememberOpener(
+        listRef.current?.querySelector<HTMLElement>(`[data-thread-row="${thread.id}"]`) ?? null,
+      );
       setRenaming({ id: thread.id, title: thread.title });
     },
     openWorkers: (thread) => {

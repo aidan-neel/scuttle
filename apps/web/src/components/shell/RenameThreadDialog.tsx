@@ -88,12 +88,6 @@ function RenameThreadForm({
   );
 }
 
-// The element focus should return to once the dialog closes, or null when it is not a control.
-export const currentOpener = (): HTMLElement | null => {
-  const active = document.activeElement;
-  return active instanceof HTMLElement && active !== document.body ? active : null;
-};
-
 export function RenameThreadDialog({
   thread,
   onOpenChange,

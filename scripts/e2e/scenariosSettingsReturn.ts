@@ -112,8 +112,13 @@ const settingsReturn: Scenario = {
     await openSettingsByShortcut(page);
     await openSection(page, "voice");
     await page.press("Escape");
-    await Bun.sleep(400);
-    check("Escape stays in settings", (await location(page)) === "/settings/voice");
+    await page.waitFor(`!window.location.pathname.startsWith("/settings")`, 10_000);
+    check(
+      "Escape leaves settings for the page open before",
+      (await location(page)) === `/bots/${agentId}`,
+    );
+    await openSettingsByShortcut(page);
+    await openSection(page, "voice");
     await open(ctx, "/settings/voice");
     check("Back survives a reload", (await pressBack(page)) === `/bots/${agentId}`);
 
