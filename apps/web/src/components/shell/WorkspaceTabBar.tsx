@@ -7,8 +7,10 @@ import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { createWorkspaceTabRestore } from "@/lib/workspaceTabRestore.ts";
 import {
+  canCloseToRight,
   closeOpenTab,
   closeOtherTabs,
   closeTabsToRight,
@@ -21,7 +23,7 @@ import {
   tabKey,
   tabPath,
   threadTabIds,
-  pruneOpenTabs,
+  pruneSettledTabs,
   updateStoredTabs,
   upsertOpenTab,
   type TabCloseResult,
@@ -43,6 +45,7 @@ import {
   threadTabCue,
   WorkspaceTabButton,
 } from "./WorkspaceTabParts.tsx";
+import { WorkspaceTabOverflow, type OverflowTabItem } from "./WorkspaceTabOverflow.tsx";
 import { WorkspaceTabStrip } from "./WorkspaceTabStrip.tsx";
 
 const cachedIndexById = <T extends { readonly id: string }>() => {
@@ -59,6 +62,21 @@ const cachedIndexById = <T extends { readonly id: string }>() => {
 
 const getAgentMap = cachedIndexById<Agent>();
 const getThreadMap = cachedIndexById<Thread>();
+
+const tabLabel = (
+  tab: WorkspaceTab,
+  agentMap: ReadonlyMap<string, Agent>,
+  threadMap: ReadonlyMap<string, Thread>,
+): string => {
+  const live =
+    tab.kind === "agent" ? agentMap.get(tab.agentId)?.name : threadMap.get(tab.threadId)?.title;
+  return live ?? tab.label ?? "Workspace tab";
+};
+
+const tabElement = (list: HTMLElement | null, key: string): HTMLElement | null =>
+  Array.from(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? []).find(
+    (el) => el.dataset.tabKey === key,
+  ) ?? null;
 
 export interface WorkspaceTabActions {
   readonly closeActiveTab: () => void;
@@ -91,6 +109,7 @@ export function WorkspaceTabBar({
   const { loadAgentDetail, loadThreadDetail, renameThread } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
   const [renamingThread, setRenamingThread] = useState<RenameThreadTarget | null>(null);
+  const renameFocus = useOpenerReturnFocus();
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
@@ -122,7 +141,7 @@ export function WorkspaceTabBar({
     const threadIds = threadTabIds(threads, agents);
 
     setStored((prev) => {
-      const pruned = pruneOpenTabs(prev.tabs, agentIds, threadIds);
+      const pruned = pruneSettledTabs(prev.tabs, { loading, error, agentIds, threadIds });
       const labeled = syncTabLabels(pruned, agentLabels, threadLabels);
 
       return updateStoredTabs(prev, labeled);
@@ -147,16 +166,27 @@ export function WorkspaceTabBar({
   const handleCloseTab = (keyToClose: string) =>
     applyTabClose(closeOpenTab(tabs, keyToClose, activeKey));
 
-  const tabMenu = (
-    key: string,
-    index: number,
-    renameTarget: RenameThreadTarget | null,
-  ): TabMenuActions => ({
-    rename: renameTarget !== null ? () => setRenamingThread(renameTarget) : null,
+  const agentMap = getAgentMap(agents);
+  const threadMap = getThreadMap(threads);
+  const resolvesTab = (tab: WorkspaceTab) =>
+    tab.kind === "agent" ? agentMap.has(tab.agentId) : threadMap.has(tab.threadId);
+  // The strip draws a tab only once its bot or thread resolves, or while the workspace loads.
+  const drawnTabs = tabs.filter((tab) => loading || resolvesTab(tab));
+  const drawnKeys = drawnTabs.map(tabKey);
+
+  const renameTab = (key: string, target: RenameThreadTarget) => {
+    renameFocus.rememberOpener(tabElement(tabList, key));
+    setRenamingThread(target);
+  };
+
+  const tabMenu = (key: string, renameTarget: RenameThreadTarget | null): TabMenuActions => ({
+    rename: renameTarget !== null ? () => renameTab(key, renameTarget) : null,
     close: () => handleCloseTab(key),
-    closeOthers: tabs.length > 1 ? () => applyTabClose(closeOtherTabs(tabs, key, activeKey)) : null,
-    closeToRight:
-      index < tabs.length - 1 ? () => applyTabClose(closeTabsToRight(tabs, key, activeKey)) : null,
+    closeOthers:
+      drawnKeys.length > 1 ? () => applyTabClose(closeOtherTabs(tabs, key, activeKey)) : null,
+    closeToRight: canCloseToRight(drawnKeys, key)
+      ? () => applyTabClose(closeTabsToRight(tabs, key, activeKey))
+      : null,
   });
 
   useEffect(() => {
@@ -195,8 +225,12 @@ export function WorkspaceTabBar({
 
   if (!visible) return null;
 
-  const agentMap = getAgentMap(agents);
-  const threadMap = getThreadMap(threads);
+  const overflowItems: ReadonlyArray<OverflowTabItem> = drawnTabs.map((tab) => ({
+    tab,
+    key: tabKey(tab),
+    label: tabLabel(tab, agentMap, threadMap),
+    active: tabKey(tab) === activeKey,
+  }));
 
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
 
@@ -207,8 +241,15 @@ export function WorkspaceTabBar({
         slotRef={setSlot}
         onNewThread={onNewThread}
         surface={tabBarSurface(pathname)}
+        overflow={
+          <WorkspaceTabOverflow
+            list={tabList}
+            items={overflowItems}
+            onSelect={(tab) => void navigate({ to: tabPath(tab) })}
+          />
+        }
       >
-        {tabs.map((tab, index) => {
+        {tabs.map((tab) => {
           const key = tabKey(tab);
           const isActive = key === activeKey;
           if (tab.kind === "agent") {
@@ -241,8 +282,9 @@ export function WorkspaceTabBar({
               <WorkspaceTabButton
                 key={key}
                 label={agent.name}
+                tabKey={key}
                 active={isActive}
-                menu={tabMenu(key, index, null)}
+                menu={tabMenu(key, null)}
                 onSelect={() =>
                   void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
                 }
@@ -284,9 +326,10 @@ export function WorkspaceTabBar({
               key={key}
               title={thread.title}
               threadId={thread.id}
+              tabKey={key}
               active={isActive}
               cue={threadTabCue(thread)}
-              menu={tabMenu(key, index, { id: thread.id, title: thread.title })}
+              menu={tabMenu(key, { id: thread.id, title: thread.title })}
               onSelect={() =>
                 void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
               }
@@ -301,6 +344,7 @@ export function WorkspaceTabBar({
         thread={renamingThread}
         onOpenChange={(next) => !next && setRenamingThread(null)}
         onRename={(threadId, title) => renameThread(threadId, title)}
+        returnFocus={renameFocus.returnFocus}
       />
     </>
   );

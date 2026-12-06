@@ -2,7 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Chat as ChatIcon, GitMerge as GitMergeIcon } from "@mynaui/icons-react";
 import { type Agent, isLiveActive, type Thread } from "@scuttle/contracts";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useRef } from "react";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -100,6 +100,7 @@ export const tabClass = (active: boolean, label: string) =>
 export function WorkspaceTabButton({
   ref,
   label,
+  tabKey,
   active,
   menu,
   onSelect,
@@ -108,12 +109,15 @@ export function WorkspaceTabButton({
 }: {
   readonly ref?: Ref<HTMLButtonElement>;
   readonly label: string;
+  readonly tabKey: string;
   readonly active: boolean;
   readonly menu: TabMenuActions;
   readonly onSelect: () => void;
   readonly onPrefetch: () => void;
   readonly children: ReactNode;
 }) {
+  const middlePressed = useRef(false);
+
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger
@@ -125,16 +129,28 @@ export function WorkspaceTabButton({
             role="tab"
             aria-selected={active}
             title={label}
-            onClick={onSelect}
+            data-tab-key={tabKey}
+            onClick={(event) => {
+              if (event.button === 0) onSelect();
+            }}
             onMouseEnter={onPrefetch}
             onFocus={onPrefetch}
             onMouseDown={(event) => {
-              if (event.button === 1) event.preventDefault();
-            }}
-            onAuxClick={(event) => {
               if (event.button !== 1) return;
               event.preventDefault();
+              middlePressed.current = true;
+            }}
+            onMouseUp={(event) => {
+              if (event.button !== 1 || !middlePressed.current) return;
+              middlePressed.current = false;
+              event.preventDefault();
               menu.close();
+            }}
+            onMouseLeave={() => {
+              middlePressed.current = false;
+            }}
+            onAuxClick={(event) => {
+              if (event.button === 1) event.preventDefault();
             }}
             className={cn(
               tabClass(active, label),
@@ -206,10 +222,12 @@ export function ThreadTab({
   onSelect,
   onPrefetch,
   threadId,
+  tabKey,
   children,
 }: {
   readonly title: string;
   readonly threadId: string;
+  readonly tabKey: string;
   readonly active: boolean;
   readonly cue: TabStatusCue;
   readonly menu: TabMenuActions;
@@ -220,6 +238,7 @@ export function ThreadTab({
   return (
     <WorkspaceTabButton
       label={title}
+      tabKey={tabKey}
       active={active}
       menu={menu}
       onSelect={onSelect}

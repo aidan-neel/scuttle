@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
+  canCloseToRight,
   closeOpenTab,
   closeOtherTabs,
   closeTabsToRight,
   pruneOpenTabs,
+  pruneSettledTabs,
   readStoredTabs,
   showsWorkspaceTabBar,
   syncTabLabels,
@@ -201,5 +203,51 @@ describe("showsWorkspaceTabBar", () => {
     expect(showsWorkspaceTabBar("/issues", 4)).toBe(false);
     expect(showsWorkspaceTabBar("/settings/general", 4)).toBe(false);
     expect(showsWorkspaceTabBar("/threads/thread-1/files", 4)).toBe(false);
+  });
+});
+
+describe("pruneSettledTabs", () => {
+  const tabs = [
+    { kind: "thread", threadId: "sivi-15" },
+    { kind: "agent", agentId: "ag-1" },
+  ] as const;
+  const idle = { loading: false, error: null } as const;
+
+  it("keeps every open tab when the thread and bot lists are empty", () => {
+    const result = pruneSettledTabs(tabs, {
+      ...idle,
+      agentIds: new Set(),
+      threadIds: new Set(),
+    });
+    expect(result).toEqual(tabs);
+  });
+
+  it("keeps every open tab while the lists are still loading or failed", () => {
+    const ids = { agentIds: new Set(["ag-2"]), threadIds: new Set(["th-2"]) };
+    expect(pruneSettledTabs(tabs, { ...ids, loading: true, error: null })).toEqual(tabs);
+    expect(pruneSettledTabs(tabs, { ...ids, loading: false, error: "offline" })).toEqual(tabs);
+  });
+
+  it("prunes tabs missing from a settled, non-empty list", () => {
+    const result = pruneSettledTabs(tabs, {
+      ...idle,
+      agentIds: new Set(["ag-1"]),
+      threadIds: new Set(["th-2"]),
+    });
+    expect(result).toEqual([{ kind: "agent", agentId: "ag-1" }]);
+  });
+});
+
+describe("canCloseToRight", () => {
+  it("is false for the last rendered tab even when stored entries sit after it", () => {
+    expect(canCloseToRight(["thread:a", "thread:b"], "thread:b")).toBe(false);
+  });
+
+  it("is true when a rendered tab sits to the right", () => {
+    expect(canCloseToRight(["thread:a", "thread:b"], "thread:a")).toBe(true);
+  });
+
+  it("is false for a tab that is not rendered", () => {
+    expect(canCloseToRight(["thread:a"], "thread:gone")).toBe(false);
   });
 });
