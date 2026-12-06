@@ -18,6 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as Sqlite from "../persistence/Sqlite.ts";
+import { runsAsStandaloneBinary } from "../standaloneBinary.ts";
 import {
   getSpeechModel,
   isSpeechPlatformSupported,
@@ -74,6 +75,7 @@ interface SpeechServiceOptions {
   readonly listGpuDevices?: () => Promise<ReadonlyArray<SpeechGpuDevice>>;
   readonly loadNativeModel?: typeof loadNativeSpeechModel;
   readonly moduleUrl?: string;
+  readonly standaloneBinary?: boolean;
 }
 
 export class SpeechService extends Context.Service<
@@ -120,6 +122,20 @@ const detectLinuxLibc = (): "gnu" | "musl" | undefined => {
   return report?.header?.glibcVersionRuntime ? "gnu" : "musl";
 };
 
+// The native speech package loads from node_modules, which a compiled scuttle binary does not ship.
+const speechUnsupportedReason = (input: {
+  readonly platform: NodeJS.Platform;
+  readonly architecture: string;
+  readonly libc: "gnu" | "musl" | undefined;
+  readonly standaloneBinary: boolean;
+}): string | null => {
+  if (input.standaloneBinary) return "voice transcription is not available in the scuttle CLI";
+
+  return isSpeechPlatformSupported(input.platform, input.architecture, input.libc)
+    ? null
+    : `voice transcription is not available on ${input.platform}-${input.architecture}`;
+};
+
 const make = (options: SpeechServiceOptions = {}) =>
   Effect.gen(function* () {
     const { db } = yield* Sqlite.SqliteDatabase;
@@ -128,9 +144,12 @@ const make = (options: SpeechServiceOptions = {}) =>
     const platform = options.platform ?? process.platform;
     const architecture = options.architecture ?? process.arch;
     const libc = options.libc ?? detectLinuxLibc();
-    const unsupportedReason = isSpeechPlatformSupported(platform, architecture, libc)
-      ? null
-      : `voice transcription is not available on ${platform}-${architecture}`;
+    const unsupportedReason = speechUnsupportedReason({
+      platform,
+      architecture,
+      libc,
+      standaloneBinary: options.standaloneBinary ?? runsAsStandaloneBinary,
+    });
 
     const listGpuDevices =
       options.listGpuDevices ?? (() => listNativeSpeechGpuDevices(options.moduleUrl));

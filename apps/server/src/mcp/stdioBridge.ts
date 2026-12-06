@@ -151,11 +151,15 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
     .catch(() => {});
 };
 
-if (import.meta.main) {
-  const endpoint = process.env.SCUTTLE_MCP_ENDPOINT;
-  const authorization = process.env.SCUTTLE_MCP_AUTHORIZATION;
+export const MCP_STDIO_BRIDGE_COMMAND = "mcp-stdio-bridge";
+
+export const runStdioBridgeFromEnv = async (
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<number> => {
+  const endpoint = env.SCUTTLE_MCP_ENDPOINT;
+  const authorization = env.SCUTTLE_MCP_AUTHORIZATION;
   let extraHeaders: Record<string, string> | undefined;
-  const rawHeaders = process.env.SCUTTLE_MCP_HEADERS_JSON;
+  const rawHeaders = env.SCUTTLE_MCP_HEADERS_JSON;
   if (rawHeaders) {
     try {
       const parsed: unknown = JSON.parse(rawHeaders);
@@ -169,7 +173,7 @@ if (import.meta.main) {
   }
   if (!endpoint) {
     process.stderr.write("SCUTTLE_MCP_ENDPOINT is required.\n");
-    process.exit(2);
+    return 2;
   }
   await runStdioBridge({
     endpoint,
@@ -177,4 +181,9 @@ if (import.meta.main) {
     input: process.stdin,
     output: process.stdout,
   });
+  return 0;
+};
+
+if (import.meta.main) {
+  process.exitCode = await runStdioBridgeFromEnv(process.env);
 }

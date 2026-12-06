@@ -45,7 +45,12 @@ import * as WorktreeService from "./services/WorktreeService.ts";
 import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
-import { buildStaticAssetCache, serveStaticFile, type StaticAssetCache } from "./staticAssets.ts";
+import {
+  buildEmbeddedAssetCache,
+  buildStaticAssetCache,
+  serveStaticFile,
+  type StaticAssetCache,
+} from "./staticAssets.ts";
 
 export interface ScuttleServerHandle {
   readonly host: string;
@@ -287,12 +292,27 @@ const apiPreflightResponse = (origin: string): Response =>
     },
   });
 
+const initialStaticAssets = (
+  webDistDir: string | undefined,
+  embeddedWebAssets: ReadonlyMap<string, string> | undefined,
+): StaticAssetCache | null => {
+  if (webDistDir !== undefined) return buildStaticAssetCache(webDistDir);
+
+  return embeddedWebAssets === undefined ? null : buildEmbeddedAssetCache(embeddedWebAssets);
+};
+
+export interface ScuttleServerStartOptions {
+  /** URL path (such as `/assets/app.js`) to a readable file, used when no web dist dir is set. */
+  readonly embeddedWebAssets?: ReadonlyMap<string, string>;
+}
+
 export const startScuttleServer = async (
   overrides?: ServerConfig.ServerConfigOverrides,
+  startOptions: ScuttleServerStartOptions = {},
 ): Promise<ScuttleServerHandle> => {
   const config = ServerConfig.defaultServerConfig(overrides);
   const staticAssetsHolder: { current: StaticAssetCache | null } = {
-    current: config.webDistDir !== undefined ? buildStaticAssetCache(config.webDistDir) : null,
+    current: initialStaticAssets(config.webDistDir, startOptions.embeddedWebAssets),
   };
   const mcpRegistry = makeMcpSessionRegistry();
   const browserEngine = new CdpBrowserEngine();
@@ -421,7 +441,8 @@ export const startScuttleServer = async (
   });
 
   const boundPort = server.port ?? config.port;
-  const boundUrl = `http://${config.host}:${boundPort}`;
+  const urlHost = config.host.includes(":") ? `[${config.host}]` : config.host;
+  const boundUrl = `http://${urlHost}:${boundPort}`;
   config.apiBaseUrlRef.url = boundUrl;
   // The woken turns call this server back, so it has to be listening first.
   await runtime.runPromise(
