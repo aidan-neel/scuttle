@@ -1,6 +1,7 @@
 /** A transcript's width-capped column, the direct child of the box that scrolls it. */
 export const READING_COLUMN = "[data-reading-column]";
 const FRAMES = "[data-transcript-row]";
+const RESERVE = "[data-anchor-reserve]";
 const ROWS =
   "[data-transcript-row] :is(p, li, pre, h1, h2, h3, h4, blockquote, table, hr), [data-user-bubble], [data-crew-handoff], [data-bot-tail]";
 const AT_END_PX = 1;
@@ -59,6 +60,24 @@ export const rowOffset = (row: {
   const rest = row.layout + row.shift;
   return row.from + (rest - row.from) * row.eased - row.layout;
 };
+
+/**
+ * Where the transcript's end sits: its lowest row, or the floor the scroll range stands on below
+ * it, the column's end room or an anchored turn's reserve. Rows that grow into that floor leave
+ * the scroll range, and so the end, where it was.
+ */
+export const transcriptEnd = (end: { readonly rows: number; readonly floor: number }) =>
+  Math.max(end.rows, end.floor);
+
+const paddingBottomOf = (el: Element) => Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
+
+const floorOf = (column: HTMLElement) =>
+  Math.max(
+    column.getBoundingClientRect().bottom,
+    ...[...column.querySelectorAll(RESERVE)].map(
+      (el) => el.getBoundingClientRect().bottom - paddingBottomOf(el),
+    ),
+  );
 
 /**
  * The next margin on the way back to zero. Growth comes back a resting step a frame, which the
@@ -134,7 +153,10 @@ const readTranscript = (column: HTMLElement): Transcript | null => {
     atEnd,
     extent: box.scrollHeight,
     offset: box.scrollTop,
-    lowest: Math.max(...rows.map((row) => row.bottom)),
+    lowest: transcriptEnd({
+      rows: Math.max(...rows.map((row) => row.bottom)),
+      floor: floorOf(column),
+    }),
     reader: whole.at(-1) ?? rows.at(-1) ?? null,
     rows,
     frames,
@@ -227,9 +249,10 @@ const placeRows = (transcript: Transcript, eased: number) => {
   const heldOf = (row: Row) => held.get(row.within ?? row) ?? 0;
   const heights = rows.map((row) => row.el.getBoundingClientRect().height);
   const tops = rows.map(layoutTop);
-  const lowest = Math.max(
-    ...rows.map((row, i) => (tops[i] ?? 0) + (heights[i] ?? 0) + heldOf(row)),
-  );
+  const lowest = transcriptEnd({
+    rows: Math.max(...rows.map((row, i) => (tops[i] ?? 0) + (heights[i] ?? 0) + heldOf(row))),
+    floor: floorOf(transcript.column),
+  });
   const shift = atEnd ? transcript.lowest - lowest : 0;
   const framed = frames.map((frame, i) =>
     scrubTo(
