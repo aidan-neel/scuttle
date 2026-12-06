@@ -10,7 +10,13 @@ import { Picker } from "@/components/ui/Picker.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
-import { BranchPicker, TRAY_YIELDS_FIRST, TRAY_YIELDS_NEXT } from "./ComposerContextBar.tsx";
+import {
+  BranchPicker,
+  TRAY_ICON_CHIP,
+  TRAY_ICON_LABEL,
+  TRAY_YIELDS_FIRST,
+  TRAY_YIELDS_NEXT,
+} from "./ComposerContextBar.tsx";
 import { attachableWorktrees } from "./WorktreeLocationViews.tsx";
 
 type CheckoutMode = "new-worktree" | "existing-worktree" | "local";
@@ -109,7 +115,8 @@ export function NewThreadCheckoutControls({
         value={mode}
         options={CHECKOUT_MODES}
         onValueChange={checkout.setMode}
-        className={TRAY_YIELDS_NEXT}
+        className={cn(TRAY_YIELDS_NEXT, TRAY_ICON_CHIP)}
+        labelClassName={TRAY_ICON_LABEL}
       />
       {mode === "existing-worktree" ? (
         checkout.worktrees.length > 0 && checkout.worktree !== null ? (
