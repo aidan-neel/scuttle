@@ -3,7 +3,13 @@ import { useLayoutEffect, useRef } from "react";
 const focusDropped = () =>
   document.activeElement === null || document.activeElement === document.body;
 
-export function useNarrowPaneFocus(detailKey: string | null) {
+const rowToReturnTo = (key: string | null) =>
+  key === null
+    ? null
+    : (document.querySelector<HTMLElement>(`[data-pull-key="${CSS.escape(key)}"]`) ??
+      document.querySelector<HTMLElement>('[data-pull-row][tabindex="0"]'));
+
+export function useDetailPaneFocus(detailKey: string | null) {
   const lastDetailKey = useRef<string | null>(null);
 
   useLayoutEffect(() => {
@@ -13,9 +19,7 @@ export function useNarrowPaneFocus(detailKey: string | null) {
     const target =
       detailKey !== null
         ? document.querySelector<HTMLElement>("[data-pull-back]")
-        : document.querySelector<HTMLElement>(
-            `[data-pull-key="${CSS.escape(lastDetailKey.current ?? "")}"]`,
-          );
+        : rowToReturnTo(lastDetailKey.current);
     target?.focus();
   }, [detailKey]);
 }

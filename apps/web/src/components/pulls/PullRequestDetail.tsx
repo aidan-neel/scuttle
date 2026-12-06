@@ -180,8 +180,8 @@ function OriginCard({
   const relation = thread !== undefined ? "Opened from" : "Watched from";
 
   return (
-    <div className="flex items-center gap-3 rounded-canvas border border-edge bg-panel px-4 py-3.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-canvas border border-edge bg-panel px-4 py-3.5">
+      <div className="flex min-w-48 flex-1 flex-col gap-0.5">
         <p className="truncate text-body text-fg-secondary">
           {relation} <span className="font-medium text-fg">{linked.title}</span>
         </p>
@@ -225,7 +225,7 @@ export function PullRequestDetail({
   return (
     <article
       aria-labelledby="pull-detail-title"
-      className="flex min-w-0 flex-col gap-7 px-5 py-6 sm:px-8 sm:py-7"
+      className="flex min-w-0 flex-col gap-7 px-5 py-6 @2xl/pull:px-8 @2xl/pull:py-7"
     >
       <header className="flex flex-col gap-2.5">
         {showBack && (
@@ -240,15 +240,28 @@ export function PullRequestDetail({
             Pull requests
           </Link>
         )}
-        <p className="flex min-w-0 items-center gap-2 font-mono text-meta text-fg-muted">
-          <PullRequestStateIcon entry={entry} />
-          <span className="truncate">
-            {repoNumberLabel(entry)} · {pull.headBranch} → {pull.baseBranch}
-          </span>
-        </p>
+        <div className="flex min-w-0 items-start gap-2">
+          <p className="flex min-w-0 flex-1 items-start gap-2 py-1 font-mono text-meta text-fg-muted">
+            <PullRequestStateIcon entry={entry} />
+            <span className="min-w-0 wrap-anywhere">
+              {repoNumberLabel(entry)} · {pull.headBranch} → {pull.baseBranch}
+            </span>
+          </p>
+          {!showBack && (
+            <Link
+              to="/pulls"
+              replace
+              tabIndex={0}
+              aria-label="Close pull request details"
+              className={buttonClass("ghost", "icon", "-mt-0.5 -mr-1.5 shrink-0 text-fg-muted")}
+            >
+              <Icon icon={XIcon} />
+            </Link>
+          )}
+        </div>
         <h2
           id="pull-detail-title"
-          className="text-[1.375rem] leading-7 font-semibold tracking-[-0.015em] text-pretty text-fg"
+          className="text-[1.375rem] leading-7 font-semibold tracking-[-0.015em] text-pretty wrap-anywhere text-fg"
         >
           {pull.title}
         </h2>

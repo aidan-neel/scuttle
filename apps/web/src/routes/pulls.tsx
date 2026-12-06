@@ -1,7 +1,8 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
 import { PullRequestList } from "@/components/pulls/PullRequestList.tsx";
 import {
@@ -18,9 +19,14 @@ import {
   groupPullRequests,
   type PullRequestEntry,
 } from "@/components/pulls/pullRequestGroups.ts";
+import {
+  pullDetailBounds,
+  useElementWidth,
+  usePullDetailWidth,
+} from "@/components/pulls/pullDetailWidth.ts";
 import { allProjectsFailed } from "@/components/pulls/pullRequestLoad.ts";
 import { matchesPullQuery } from "@/components/pulls/pullRequestSearch.ts";
-import { useNarrowPaneFocus } from "@/components/pulls/useNarrowPaneFocus.ts";
+import { useDetailPaneFocus } from "@/components/pulls/useDetailPaneFocus.ts";
 import { usePrWatches, usePullRequestList } from "@/components/pulls/usePullRequests.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
@@ -50,12 +56,16 @@ function PullRequestsPage() {
   const projects = useWorkspaceSelector((s) => s.projects);
   const threads = useWorkspaceSelector((s) => s.threads);
   const { pr: selectedParam } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const split = useMediaQuery(SPLIT_QUERY);
   const { state, refreshing, refresh } = usePullRequestList(projects);
   const watches = usePrWatches();
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
   const [query, setQuery] = useState("");
+  const panesRef = useRef<HTMLDivElement>(null);
+  const panesWidth = useElementWidth(panesRef);
+  const detailWidth = usePullDetailWidth();
 
   const entries = state.kind === "ready" ? state.entries : [];
   const watchedEntries = entries.filter((entry) => findWatch(watches, entry) !== undefined);
@@ -67,19 +77,19 @@ function PullRequestsPage() {
   const watchedMatches = watchedEntries.filter(matches);
   const visible = tab === "watching" ? watchedMatches : openMatches;
   const groups = groupPullRequests(visible);
-  const firstKey = groups[0]?.entries[0]?.key ?? null;
-  const selected: PullRequestEntry | undefined =
-    entries.find((entry) => entry.key === selectedParam) ??
-    (split ? visible.find((entry) => entry.key === firstKey) : undefined);
-  const showDetail = selected !== undefined && (split || selectedParam !== undefined);
-  const showList = split || !showDetail;
+  const selected = entries.find((entry) => entry.key === selectedParam);
+  const showList = split || selected === undefined;
   const projectsWithPulls = projects.filter((project) =>
     entries.some((entry) => entry.projectId === project.id),
   );
   const failures = state.kind === "ready" ? state.failures : [];
   const hasRepositories = state.kind === "ready" && (state.loaded > 0 || failures.length > 0);
 
-  useNarrowPaneFocus(split || !showDetail ? null : (selected?.key ?? null));
+  useDetailPaneFocus(selected?.key ?? null);
+
+  const closeDetail = () => {
+    void navigate({ to: "/pulls", search: {}, replace: true });
+  };
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -109,14 +119,9 @@ function PullRequestsPage() {
         </Button>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div ref={panesRef} className="flex min-h-0 flex-1">
         {showList && (
-          <div
-            className={cn(
-              "flex min-h-0 flex-col",
-              split ? "w-[min(33.75rem,50%)] shrink-0 border-r border-line" : "min-w-0 flex-1",
-            )}
-          >
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
               <PullTabs
                 tab={tab}
@@ -176,8 +181,16 @@ function PullRequestsPage() {
           </div>
         )}
 
-        {showDetail && selected !== undefined && (
-          <div className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto">
+        {selected !== undefined && (
+          <PullDetailPane
+            split={split}
+            width={detailWidth.width}
+            bounds={pullDetailBounds(panesWidth)}
+            onResize={detailWidth.resize}
+            onResizeEnd={detailWidth.commit}
+            onReset={detailWidth.reset}
+            onClose={closeDetail}
+          >
             <PullRequestDetail
               entry={selected}
               thread={findOriginThread(threads, selected)}
@@ -187,7 +200,7 @@ function PullRequestsPage() {
               )}
               showBack={!split}
             />
-          </div>
+          </PullDetailPane>
         )}
       </div>
     </section>
