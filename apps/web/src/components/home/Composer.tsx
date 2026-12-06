@@ -47,6 +47,8 @@ interface ComposerProps {
   readonly modelSelection: ModelSelection;
   readonly onModelSelectionChange: (selection: ModelSelection) => void;
   readonly running?: boolean;
+  /** Shows Stop and lets Esc stop without a running turn, such as while workers run. */
+  readonly stoppable?: boolean;
   readonly disabled?: boolean;
   readonly onSubmit: (
     payload: ComposerSubmitPayload,

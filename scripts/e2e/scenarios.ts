@@ -19,6 +19,7 @@ import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
+import { MOTION_SCENARIOS } from "./scenariosMotion.ts";
 import { MARKDOWN_SCENARIOS } from "./scenariosMarkdown.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
 import { NARROW_SIDEBAR_SCENARIOS } from "./scenariosNarrowSidebar.ts";
@@ -32,7 +33,9 @@ import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
 import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
+import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
+import { TRANSITION_SCENARIOS } from "./scenariosTransitions.ts";
 import { THEME_SCENARIOS } from "./scenariosThemes.ts";
 import { THREAD_WORKER_SCENARIOS } from "./scenariosThreadWorkers.ts";
 import { TURN_FILL_SCENARIOS } from "./scenariosTurnFill.ts";
@@ -84,6 +87,9 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...NARROW_SIDEBAR_SCENARIOS,
   ...SEARCH_JUMP_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,
+  ...MOTION_SCENARIOS,
+  ...TAIL_STREAM_SCENARIOS,
+  ...TRANSITION_SCENARIOS,
   ...KEYBOARD_FOCUS_SCENARIOS,
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,

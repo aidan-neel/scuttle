@@ -5,8 +5,6 @@ import type {
   ThreadRuntime,
   ThreadTurn,
 } from "@scuttle/contracts";
-import { isDelegationActive } from "@/lib/agentStatus.ts";
-import { formatElapsedSeconds } from "@/lib/format.ts";
 import { formatUsd } from "./agentCost.ts";
 
 type CrewSource = Pick<AgentDelegation, "key" | "title">;
@@ -59,89 +57,10 @@ export const findDelegationForThread = (
   return undefined;
 };
 
-type CrewLineVerb = "started" | "finished" | "failed" | "canceled";
-
-interface CrewLifecycleLine {
-  readonly id: string;
-  readonly members: ReadonlyArray<{ readonly threadId: string; readonly label: string }>;
-  readonly verb: CrewLineVerb;
-  readonly workedMs: number | null;
-  readonly failedCount: number;
-  readonly canceledCount: number;
-}
-
 const parseMs = (iso: string | undefined): number | null => {
   if (iso === undefined) return null;
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? ms : null;
-};
-
-const terminalVerb = (group: ReadonlyArray<AgentDelegation>): CrewLineVerb => {
-  if (group.every((d) => d.status === "failed")) return "failed";
-  if (group.every((d) => d.status === "canceled")) return "canceled";
-  return "finished";
-};
-
-const countStatus = (
-  group: ReadonlyArray<AgentDelegation>,
-  status: AgentDelegation["status"],
-): number => group.filter((d) => d.status === status).length;
-
-const workedSpan = (group: ReadonlyArray<AgentDelegation>): number | null => {
-  let start = Number.POSITIVE_INFINITY;
-  let end = Number.NEGATIVE_INFINITY;
-  for (const d of group) {
-    const created = parseMs(d.createdAt);
-    const completed = parseMs(d.completedAt);
-    if (created === null || completed === null) continue;
-    start = Math.min(start, created);
-    end = Math.max(end, completed);
-  }
-  return Number.isFinite(start) && end >= start ? end - start : null;
-};
-
-const toMembers = (group: ReadonlyArray<AgentDelegation>) =>
-  group.map((d) => ({ threadId: d.childThreadId, label: crewKeyLabel(d) }));
-
-export const buildCrewLifecycleLines = (
-  delegations: ReadonlyArray<AgentDelegation>,
-): ReadonlyArray<CrewLifecycleLine> => {
-  const sorted = [...delegations].sort(
-    (a, b) => (parseMs(a.createdAt) ?? 0) - (parseMs(b.createdAt) ?? 0),
-  );
-  const lines: Array<CrewLifecycleLine> = [];
-  const terminal = sorted.filter((d) => !isDelegationActive(d));
-  if (terminal.length > 0) {
-    const verb = terminalVerb(terminal);
-    lines.push({
-      id: `done:${terminal[0]?.id ?? ""}`,
-      members: toMembers(terminal),
-      verb,
-      workedMs: workedSpan(terminal),
-      failedCount: verb === "finished" ? countStatus(terminal, "failed") : 0,
-      canceledCount: verb === "finished" ? countStatus(terminal, "canceled") : 0,
-    });
-  }
-  const active = sorted.filter(isDelegationActive);
-  if (active.length > 0) {
-    lines.push({
-      id: `started:${active[0]?.id ?? ""}`,
-      members: toMembers(active),
-      verb: "started",
-      workedMs: null,
-      failedCount: 0,
-      canceledCount: 0,
-    });
-  }
-  return lines;
-};
-
-export const describeCrewLine = (line: CrewLifecycleLine): string => {
-  const parts: Array<string> = [line.verb];
-  if (line.workedMs !== null) parts.push(`worked for ${formatElapsedSeconds(line.workedMs)}`);
-  if (line.failedCount > 0) parts.push(`${line.failedCount} failed`);
-  if (line.canceledCount > 0) parts.push(`${line.canceledCount} canceled`);
-  return parts.join(" · ");
 };
 
 export const groupDelegationsByTurn = (
@@ -179,3 +98,16 @@ export const briefNeedsCollapse = (brief: string): boolean =>
 
 export const workerSpendLabel = (costUsd: number | undefined): string | null =>
   costUsd !== undefined && Number.isFinite(costUsd) && costUsd > 0 ? formatUsd(costUsd) : null;
+
+/**
+ * The turn whose reply wears the Lead's gutter face: its latest words, never a turn still landing
+ * empty. While the live tail speaks for the Lead, the tail wears it and no turn does.
+ */
+export const leadAvatarTurnId = (
+  turns: ReadonlyArray<Pick<ThreadTurn, "id" | "assistantMessage">>,
+  tailHasLead: boolean,
+): string | undefined => {
+  if (tailHasLead) return undefined;
+  const replied = turns.findLast((turn) => turn.assistantMessage.trim().length > 0);
+  return (replied ?? turns.at(-1))?.id;
+};

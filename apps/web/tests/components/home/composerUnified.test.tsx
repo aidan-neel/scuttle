@@ -17,6 +17,7 @@ type ClientModule = typeof import("react-dom/client");
 const AT = "2026-12-04T00:00:00.000Z";
 const source = (path: string) => Bun.file(new URL(`../../../src/${path}`, import.meta.url)).text();
 const composerSurface = await source("components/home/ComposerSurface.tsx");
+const composerEditorField = await source("components/home/ComposerEditorField.tsx");
 const threadRoute = await source("routes/threads.$threadId.tsx");
 const agentConversation = await source("components/agents/AgentConversation.tsx");
 const noop = () => undefined;
@@ -90,8 +91,10 @@ describe("composer voice control", () => {
 
 describe("two-row composer", () => {
   test("a full composer keeps the draft on its own row above the actions", () => {
-    expect(composerSurface).toContain("min-h-[4.3125rem] pt-[0.9375rem] pb-1.5");
-    expect(composerSurface).toMatch(/"relative min-w-0 basis-full", compact && COMPOSER_INLINE/);
+    expect(composerEditorField).toContain("min-h-[4.3125rem] pt-[0.9375rem] pb-1.5");
+    expect(composerEditorField).toMatch(
+      /"relative min-w-0 basis-full", compact && COMPOSER_INLINE/,
+    );
   });
 
   test("thread and bot composers are never the compact one-row variant", () => {
@@ -103,7 +106,7 @@ describe("two-row composer", () => {
   });
 
   test("a pending question replaces the draft editor without unmounting it", () => {
-    expect(composerSurface).toContain("hidden={takenOver}");
+    expect(composerSurface).toContain("hidden={takenOver && !bodyLeaving}");
     expect(composerSurface).toContain("inert={takenOver}");
     expect(composerSurface.indexOf("{takeover}")).toBeLessThan(
       composerSurface.indexOf("data-composer-body"),
@@ -113,7 +116,7 @@ describe("two-row composer", () => {
 
 describe("composer caret", () => {
   test("the draft editor paints in its own layer, so a fading caret repaints only the editor", () => {
-    const editable = composerSurface.match(/<ContentEditable\n[\s\S]*?\/>/)?.[0] ?? "";
+    const editable = composerEditorField.match(/<ContentEditable\n[\s\S]*?\/>/)?.[0] ?? "";
     expect(editable).toContain("data-composer-input");
     expect(editable).toContain("will-change-transform");
   });

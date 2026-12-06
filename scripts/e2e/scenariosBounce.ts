@@ -2,7 +2,6 @@ import { getThreadDetail, turnsOf, waitForThread } from "./fixtures.ts";
 import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { js, mcpDirective, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 import {
-  CREW_LIST,
   type CrewSeed,
   delegateFromCaptain,
   settleCrew,
@@ -42,7 +41,7 @@ const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
     ctx,
     `(() => {
       const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
-      return text.includes(${js(`${seed.key} is waiting for an answer`)}) && !document.querySelector(${js(CREW_LIST)});
+      return text.includes(${js(`Answering ${seed.key}`)});
     })()`,
   );
 
@@ -50,8 +49,9 @@ const waitingLineListsRunning = (ctx: ScenarioContext, seed: CrewSeed) =>
   appears(
     ctx,
     `(() => {
-      const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
-      return text.includes("Waiting on " + ${js(seed.key)}) && !text.includes("for an answer");
+      const lead = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
+      const workers = document.querySelector("[data-crew-workers]")?.textContent ?? "";
+      return lead === "Waiting on the crew" && workers.includes(${js(`${seed.key} working`)});
     })()`,
   );
 
@@ -120,7 +120,7 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
     check(
-      "While the Captain answers, the waiting line stays and says the worker is asking",
+      "While the Captain answers, its line says which worker it is answering",
       await waitingLineSaysAsking(ctx, seed),
     );
     await Bun.sleep(800);
@@ -134,7 +134,7 @@ const bounceTurns: Scenario = {
       first,
     );
     check(
-      "The waiting line lists the worker as running after the answer",
+      "After the answer the Lead waits on the crew and the workers line names the worker",
       await waitingLineListsRunning(ctx, seed),
     );
     await checkHidden(ctx, "answered", before);

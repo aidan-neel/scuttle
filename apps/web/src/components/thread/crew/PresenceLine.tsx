@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { InlineShow } from "@/components/agents/InlineMotion.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import {
@@ -46,6 +47,8 @@ interface PresenceLineProps {
   readonly trailing?: ReactNode;
   readonly onInspect?: (() => void) | undefined;
   readonly muted?: boolean;
+  /** Shows the elapsed time; off where another clock on screen already counts the same wait. */
+  readonly clock?: boolean;
   readonly className?: string;
 }
 
@@ -56,6 +59,7 @@ export function PresenceLine({
   trailing,
   onInspect,
   muted = false,
+  clock = true,
   className,
 }: PresenceLineProps) {
   const ticking = presence.since !== null;
@@ -74,7 +78,9 @@ export function PresenceLine({
           {presence.phrase}
         </span>
         {presence.since !== null && (
-          <Part>{formatLiveElapsed(elapsedSince(presence.since, now))}</Part>
+          <InlineShow when={clock}>
+            <Part>{formatLiveElapsed(elapsedSince(presence.since, now))}</Part>
+          </InlineShow>
         )}
         {presence.lines !== undefined && presence.lines > 0 && (
           <Part>{lineCount(presence.lines)}</Part>

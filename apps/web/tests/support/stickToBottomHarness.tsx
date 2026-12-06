@@ -1,14 +1,20 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, type Mock, spyOn } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
 import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
 import { act, type ReactNode, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
-import { type ScrollHold, useStickToBottom } from "../../src/components/thread/useStickToBottom.ts";
+import {
+  OPEN_SETTLE_MS,
+  type ScrollHold,
+  useStickToBottom,
+} from "../../src/components/thread/useStickToBottom.ts";
 
 type ClientModule = typeof import("react-dom/client");
 
 const VIEWPORT_PX = 600;
+const FRAME_MS = 16;
+const MAX_SETTLE_FRAMES = 120;
 const AT = "2026-12-04T00:00:00.000Z";
 
 export const makeTurn = (id: string, status: ThreadTurn["status"] = "completed"): ThreadTurn => ({
@@ -30,10 +36,15 @@ export const makeTurn = (id: string, status: ThreadTurn["status"] = "completed")
 
 const TURNS = [makeTurn("turn-1"), makeTurn("turn-2"), makeTurn("turn-3")];
 
-/** A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late. */
+/**
+ * A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late and
+ * clamps the offset as soon as anything reads it after the scroll range shrank.
+ */
 export class FakeScrollBox {
   contentHeight: number;
   viewport = VIEWPORT_PX;
+  /** Where an anchored turn's reserve, which sits outside the content's flow, ends. */
+  reserveEnd = 0;
   scrollPending = false;
   /** Like a browser, clamps the offset whenever script reads the layout. */
   clampOnRead = false;
@@ -45,30 +56,47 @@ export class FakeScrollBox {
   }
 
   get scrollTop() {
+    this.layout();
     return this.#top;
   }
 
+  get extent() {
+    return Math.max(this.viewport, this.laidOut, this.reserveEnd);
+  }
+
+  content: HTMLDivElement | null = null;
+
+  /** The content's laid-out height: its own and the blank room under it, or its floor if taller. */
+  get laidOut() {
+    const px = (value: string | undefined) => Number.parseFloat(value ?? "") || 0;
+    const style = this.content?.style;
+    return Math.max(this.contentHeight + px(style?.paddingBottom), px(style?.minHeight));
+  }
+
   get gap() {
-    return Math.max(this.viewport, this.contentHeight) - this.viewport - this.#top;
+    return this.extent - this.viewport - this.scrollTop;
+  }
+
+  attachContent(content: HTMLDivElement) {
+    this.content = content;
+    content.getBoundingClientRect = () => new DOMRect(0, -this.scrollTop, 0, this.laidOut);
   }
 
   attach(el: HTMLDivElement) {
     this.el = el;
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 0, this.viewport);
     Object.defineProperties(el, {
       clientHeight: { configurable: true, get: () => this.viewport },
       scrollHeight: {
         configurable: true,
         get: () => {
           if (this.clampOnRead) this.layout();
-          return Math.max(this.viewport, this.contentHeight);
+          return this.extent;
         },
       },
       scrollTop: {
         configurable: true,
-        get: () => {
-          if (this.clampOnRead) this.layout();
-          return this.#top;
-        },
+        get: () => this.scrollTop,
         set: (value: number) => {
           this.scrollTo(value);
         },
@@ -82,7 +110,7 @@ export class FakeScrollBox {
   }
 
   scrollTo(value: number) {
-    const max = Math.max(0, this.contentHeight - this.viewport);
+    const max = Math.max(0, this.extent - this.viewport);
     const next = Math.max(0, Math.min(value, max));
     if (next === this.#top) return;
     this.#top = next;
@@ -93,15 +121,33 @@ export class FakeScrollBox {
 const observers = new Set<() => void>();
 const frameCallbacks = new Map<number, FrameRequestCallback>();
 let nextFrameId = 1;
+let clockMs = 0;
+let clockSpy: Mock<() => number> | null = null;
 
+/** Reports each observed element's current box, the way a browser's resize observer does. */
 class FakeResizeObserver {
+  readonly #targets = new Set<Element>();
   readonly #notify: () => void;
 
-  constructor(callback: () => void) {
-    this.#notify = callback;
+  constructor(callback: ResizeObserverCallback) {
+    this.#notify = () => {
+      const entries = [...this.#targets].map((target) => {
+        const rect = target.getBoundingClientRect();
+        const size = { blockSize: rect.height, inlineSize: rect.width };
+        return {
+          target,
+          contentRect: rect,
+          borderBoxSize: [size],
+          contentBoxSize: [size],
+          devicePixelContentBoxSize: [size],
+        };
+      });
+      callback(entries, this);
+    };
   }
 
-  observe() {
+  observe(target: Element) {
+    this.#targets.add(target);
     observers.add(this.#notify);
   }
 
@@ -139,6 +185,8 @@ export const installStickToBottomDom = () => {
   });
 
   beforeEach(() => {
+    clockMs = 0;
+    clockSpy = spyOn(performance, "now").mockImplementation(() => clockMs);
     Reflect.set(globalThis, "ResizeObserver", FakeResizeObserver);
     globalThis.requestAnimationFrame = (callback) => {
       const id = nextFrameId++;
@@ -156,6 +204,8 @@ export const installStickToBottomDom = () => {
     document.body.innerHTML = "";
     observers.clear();
     frameCallbacks.clear();
+    clockSpy?.mockRestore();
+    clockSpy = null;
     for (const undo of teardowns.splice(0)) undo();
     globalThis.ResizeObserver = realGlobals.ResizeObserver;
     globalThis.requestAnimationFrame = realGlobals.requestAnimationFrame;
@@ -184,9 +234,10 @@ export const deliverFrame = (box: FakeScrollBox) =>
       box.scrollPending = false;
       box.el?.dispatchEvent(new Event("scroll"));
     }
+    clockMs += FRAME_MS;
     const callbacks = [...frameCallbacks.values()];
     frameCallbacks.clear();
-    for (const callback of callbacks) callback(performance.now());
+    for (const callback of callbacks) callback(clockMs);
   });
 
 export const notifyResize = () =>
@@ -197,6 +248,7 @@ export const notifyResize = () =>
 interface ConversationControls {
   readonly scrollHold: ScrollHold;
   readonly scrollToBottom: () => void;
+  readonly layoutStepped: () => void;
 }
 
 function Conversation({
@@ -208,14 +260,14 @@ function Conversation({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, scrollHold, scrollToBottom } = useStickToBottom(
+  const { isAtBottom, scrollHold, scrollToBottom, layoutStepped } = useStickToBottom(
     scrollRef,
     contentRef,
     TURNS,
     "thread-1",
   );
 
-  useLayoutEffect(() => onControls({ scrollHold, scrollToBottom }));
+  useLayoutEffect(() => onControls({ scrollHold, scrollToBottom, layoutStepped }));
 
   return (
     <div
@@ -225,12 +277,21 @@ function Conversation({
       }}
       data-at-bottom={String(isAtBottom)}
     >
-      <div ref={contentRef} />
+      <div
+        ref={(el) => {
+          if (el) box.attachContent(el);
+          contentRef.current = el;
+        }}
+      />
     </div>
   );
 }
 
-export const openConversation = async (contentHeight: number) => {
+/**
+ * Opens a conversation whose frames each advance a fake clock by 16 ms. Unless `fresh`, the
+ * clock then moves past the settle window that follows opening, so growth eases in.
+ */
+export const openConversation = async (contentHeight: number, { fresh = false } = {}) => {
   const box = new FakeScrollBox(contentHeight);
   let controls: ConversationControls | null = null;
   await mountRoot(
@@ -248,14 +309,49 @@ export const openConversation = async (contentHeight: number) => {
   };
 
   const frame = () => deliverFrame(box);
+
+  /** Plays frames until nothing is scrolling and no frame is queued. */
+  const settle = async () => {
+    for (let count = 0; frameCallbacks.size > 0 || box.scrollPending; count += 1) {
+      if (count >= MAX_SETTLE_FRAMES) throw new Error("The scroll never settled");
+      await frame();
+    }
+  };
+
   await frame();
+  if (!fresh) clockMs += OPEN_SETTLE_MS;
+
+  /** Scrolls the way a mouse wheel does: the wheel event lands before the offset moves. */
+  const wheelTo = (top: number) => {
+    box.el?.dispatchEvent(new WheelEvent("wheel", { deltaY: top - box.scrollTop }));
+    box.scrollTo(top);
+  };
+
+  /** Presses on the scroller's own box, as a scrollbar drag does, and moves the offset. */
+  const dragScrollbarTo = (top: number) => {
+    box.el?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    box.scrollTo(top);
+  };
 
   return {
     box,
     frame,
+    wheelTo,
+    dragScrollbarTo,
+    releasePointer: () => window.dispatchEvent(new PointerEvent("pointerup")),
+    settle,
     resize: notifyResize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
+    /** A height engine reports the step it just painted, before any resize observer runs. */
+    stepped: () => act(async () => control().layoutStepped()),
+    holdEnd: async () => {
+      let release = () => {};
+      await act(async () => {
+        release = control().scrollHold.holdEnd();
+      });
+      return release;
+    },
     showsAtBottom: () => box.el?.dataset["atBottom"] === "true",
   };
 };

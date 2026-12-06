@@ -6,9 +6,7 @@ import { AgentDelegationId, ProviderId, ThreadId, TurnId } from "@scuttle/shared
 import { crewThreadLabel } from "../../../src/components/agents/AgentProfileDialog.tsx";
 import {
   briefNeedsCollapse,
-  buildCrewLifecycleLines,
   crewKeyLabel,
-  describeCrewLine,
   findDelegationForThread,
   formatLocation,
   groupDelegationsByTurn,
@@ -46,58 +44,6 @@ describe("crewKeyLabel", () => {
   test("labels runtime locations", () => {
     expect(formatLocation("worktree")).toBe("Worktree");
     expect(formatLocation("local")).toBe("Local");
-  });
-});
-
-describe("buildCrewLifecycleLines", () => {
-  test("groups finished crew and reports the worked span and failures", () => {
-    const lines = buildCrewLifecycleLines([
-      delegation("a", {
-        key: "SCUT-41",
-        status: "completed",
-        createdAt: "2026-11-29T10:00:00.000Z",
-        completedAt: "2026-11-29T10:01:20.000Z",
-      }),
-      delegation("b", {
-        key: "SCUT-43",
-        status: "failed",
-        createdAt: "2026-11-29T10:00:10.000Z",
-        completedAt: "2026-11-29T10:00:50.000Z",
-      }),
-      delegation("c", { key: "SCUT-44", status: "running" }),
-    ]);
-    expect(lines).toHaveLength(2);
-    const [done, started] = lines;
-    expect(done?.members.map((m) => m.label)).toEqual(["SCUT-41", "SCUT-43"]);
-    expect(done?.verb).toBe("finished");
-    expect(done === undefined ? "" : describeCrewLine(done)).toBe(
-      "finished · worked for 1m 20s · 1 failed",
-    );
-    expect(started?.verb).toBe("started");
-    expect(started === undefined ? "" : describeCrewLine(started)).toBe("started");
-  });
-
-  test("uses failed or canceled when every member ended that way", () => {
-    const failed = buildCrewLifecycleLines([delegation("a", { status: "failed" })]);
-    expect(failed[0]?.verb).toBe("failed");
-    expect(failed[0]?.failedCount).toBe(0);
-    const canceled = buildCrewLifecycleLines([delegation("a", { status: "canceled" })]);
-    expect(canceled[0]?.verb).toBe("canceled");
-  });
-
-  test("counts canceled members in a mixed line instead of calling them finished", () => {
-    const [line] = buildCrewLifecycleLines([
-      delegation("a", { status: "completed" }),
-      delegation("b", { status: "failed" }),
-      delegation("c", { status: "canceled" }),
-    ]);
-    expect(line === undefined ? "" : describeCrewLine(line)).toBe(
-      "finished · 1 failed · 1 canceled",
-    );
-  });
-
-  test("returns nothing for an empty crew", () => {
-    expect(buildCrewLifecycleLines([])).toEqual([]);
   });
 });
 

@@ -1,10 +1,41 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AT_BOTTOM_PX, distanceFromBottom, makeAutoScroller } from "./autoScroller.ts";
+import { flushSync } from "react-dom";
+import { prefersSmooth } from "@/lib/motion.ts";
+import {
+  AT_BOTTOM_PX,
+  carriedScrollPx,
+  distanceFromBottom,
+  isPacedGrowth,
+  makeAutoScroller,
+} from "./autoScroller.ts";
+import {
+  canAnchorTurn,
+  classifyTurnChange,
+  computeAnchoredTurnMinHeight,
+  computeNextPinned,
+  shouldRepinAfterResize,
+  type TurnTrack,
+  UNPIN_SUPPRESS_MS,
+} from "./pinRules.ts";
+import { makeEndRoom } from "./endRoom.ts";
+import { settleWatchTargets } from "./settleWatch.ts";
 
-export const STICK_THRESHOLD_PX = 220;
-export const UNPIN_SUPPRESS_MS = 800;
-export const SCROLL_VERTICAL_PADDING_PX = 60;
+export const OPEN_SETTLE_MS = 600;
+const READER_INPUT_MS = 300;
+const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
+const ROUNDING_PX = 0.5;
+const keepNothing = () => {};
+const SCROLL_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+  " ",
+  "Tab",
+]);
 
 /**
  * For a list that mounts content above the reader. WebKit has no CSS scroll anchoring, so the
@@ -15,6 +46,12 @@ export interface ScrollHold {
   readonly isPinned: () => boolean;
   /** Runs `prepend`, which must commit before it returns, and keeps the reader on the same content. */
   readonly keepPlace: (prepend: () => void) => void;
+  /**
+   * Content at the end calls this as it starts to leave and the result once it is gone. While a
+   * view that follows the end holds, the height that content gives back stays as blank room under
+   * the transcript, so the text in view holds still instead of sliding down as the offset clamps.
+   */
+  readonly holdEnd: () => () => void;
 }
 
 interface StickToBottom {
@@ -24,90 +61,29 @@ interface StickToBottom {
   readonly anchoredTurnId: string | null;
   readonly anchoredTurnMinHeightPx: number;
   readonly scrollHold: ScrollHold;
+  /**
+   * A height engine calls this right after it paints a step, in the same frame, so a view at the
+   * end carries the step before anything draws instead of easing after a resize observer.
+   */
+  readonly layoutStepped: () => void;
 }
 
-export const computeAnchoredTurnMinHeight = (
-  viewportHeight: number,
-  verticalPaddingPx: number = SCROLL_VERTICAL_PADDING_PX,
-): number => Math.max(0, Math.floor(viewportHeight - verticalPaddingPx));
-
-export const isAnchorableTurn = (turn: Pick<ThreadTurn, "origin"> | undefined): boolean =>
-  turn !== undefined && turn.origin !== "system";
-
-// The first turn has no history to push out of view, so a minimum height would only add empty scroll.
-export const canAnchorTurn = (turns: ReadonlyArray<Pick<ThreadTurn, "origin">>): boolean =>
-  turns.length > 1 && isAnchorableTurn(turns.at(-1));
-
-interface PinTransitionInput {
-  readonly currentlyPinned: boolean;
-  readonly prevScrollTop: number;
-  readonly prevDistanceFromBottom: number;
-  readonly scrollTop: number;
-  readonly distanceFromBottom: number;
-  readonly nowMs: number;
-  readonly suppressPinUntilMs: number;
-}
-
-export const computeNextPinned = ({
-  currentlyPinned,
-  prevScrollTop,
-  prevDistanceFromBottom,
-  scrollTop,
-  distanceFromBottom,
-  nowMs,
-  suppressPinUntilMs,
-}: PinTransitionInput): boolean => {
-  if (nowMs < suppressPinUntilMs) return false;
-  if (scrollTop < prevScrollTop && distanceFromBottom > prevDistanceFromBottom) return false;
-  // Content that grows after the view's own scroll leaves the bottom without the reader moving.
-  if (currentlyPinned) return true;
-  return scrollTop > prevScrollTop && distanceFromBottom <= STICK_THRESHOLD_PX;
+const contentOf = (
+  scrollRef: RefObject<HTMLDivElement | null>,
+  contentRef: RefObject<HTMLDivElement | null> | undefined,
+) => {
+  const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
+  return content instanceof HTMLElement ? content : null;
 };
 
-interface ResizePinInput {
-  readonly viewportShrinkPx: number;
-  readonly distanceFromBottom: number;
-  readonly overflowPx: number;
-}
+const bottomPaddingOf = (el: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
-/**
- * A dock, Peek or tray that grows under the view moves it off the end without the reader
- * scrolling. A view that was at the end before the shrink follows again, as does one with
- * nothing left to scroll.
- */
-export const shouldRepinAfterResize = ({
-  viewportShrinkPx,
-  distanceFromBottom,
-  overflowPx,
-}: ResizePinInput): boolean =>
-  overflowPx <= AT_BOTTOM_PX ||
-  (viewportShrinkPx > 0 && distanceFromBottom - viewportShrinkPx <= AT_BOTTOM_PX);
-
-type TrackedTurn = Pick<ThreadTurn, "id" | "origin">;
-
-export interface TurnTrack {
-  readonly key: string | undefined;
-  readonly lastTurnId: string | null;
-  readonly count: number;
-}
-
-type TurnChange = "none" | "repin" | "follow";
-
-/**
- * A user or parent-agent prompt always brings the reader to the bottom, also when the server's
- * turn replaces its optimistic copy. A system turn only follows a reader who is already there.
- */
-export const classifyTurnChange = (
-  prev: TurnTrack,
-  next: TurnTrack,
-  lastTurn: TrackedTurn | undefined,
-): TurnChange => {
-  if (prev.key !== next.key || lastTurn === undefined) return "none";
-  if (next.lastTurnId === prev.lastTurnId || next.count < prev.count) return "none";
-  return isAnchorableTurn(lastTurn) ? "repin" : "follow";
-};
-
-const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const consumesKey = (target: EventTarget | null, key: string) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable ||
+    target.matches("input, textarea, select") ||
+    (key === " " && target.matches("button, a[href], summary, [role=button]")));
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -131,21 +107,56 @@ export function useStickToBottom(
   }));
 
   const pinnedRef = useRef(true);
+  const touchingRef = useRef(false);
+  const pressingRef = useRef(false);
+  const readerInputAtRef = useRef(Number.NEGATIVE_INFINITY);
   const pendingScrollRef = useRef(false);
   const prevScrollTopRef = useRef(0);
   const prevDistanceRef = useRef(0);
   const suppressPinUntilRef = useRef(0);
+  const easeFromMsRef = useRef(0);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
+  const settleRef = useRef<((paced: boolean) => void) | null>(null);
+  const [room] = useState(makeEndRoom);
   const hasTurns = turns.length > 0;
+  const [layoutStepped] = useState(() => () => settleRef.current?.(true));
 
   const [scroller] = useState(() =>
     makeAutoScroller((el) => {
-      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
       prevScrollTopRef.current = el.scrollTop;
       prevDistanceRef.current = distanceFromBottom(el);
       setIsAtBottom(prevDistanceRef.current <= AT_BOTTOM_PX);
     }),
   );
+
+  // Content that settles right after a conversation opens lands instead of scrolling into view.
+  const followSmoothly = () => prefersSmooth() && performance.now() >= easeFromMsRef.current;
+
+  // Chromium's scroll anchoring moves a view resting at the bottom to the new bottom during
+  // layout, before paint. Putting it back lets the follow ease there instead.
+  const followToBottom = (el: HTMLDivElement) => {
+    const smooth = followSmoothly();
+    const anchored =
+      !scroller.isActive() &&
+      prevDistanceRef.current <= 1 &&
+      el.scrollTop > prevScrollTopRef.current + 1;
+    if (smooth && anchored) el.scrollTop = prevScrollTopRef.current;
+    scroller.toBottom(el, smooth);
+  };
+
+  const holdEnd = () => {
+    const el = scrollRef.current;
+    const content = contentOf(scrollRef, contentRef);
+    if (!pinnedRef.current || el === null || content === null) return keepNothing;
+    return el.scrollHeight > el.clientHeight ? room.hold(content, el) : keepNothing;
+  };
+
+  // Measured from the content's own end, so giving room back never moves that end on screen.
+  const relaxRoom = (el: HTMLDivElement) => {
+    const content = contentOf(scrollRef, contentRef);
+    if (content === null) return false;
+    return room.relax(content, el.getBoundingClientRect().bottom - bottomPaddingOf(el));
+  };
 
   const [scrollHold] = useState<ScrollHold>(() => ({
     isPinned: () => pinnedRef.current,
@@ -163,6 +174,7 @@ export function useStickToBottom(
       prevScrollTopRef.current = el.scrollTop;
       prevDistanceRef.current = distanceFromBottom(el);
     },
+    holdEnd,
   }));
 
   const anchoredTurnId =
@@ -207,7 +219,7 @@ export function useStickToBottom(
     if (!el || !pendingScrollRef.current) return;
     if (lastTurnAnchorable && anchoredTurnId !== lastTurnId) return;
     pendingScrollRef.current = false;
-    scroller.start(el, prefersSmooth());
+    followToBottom(el);
   }, [
     anchoredTurnId,
     anchoredTurnMinHeightPx,
@@ -218,32 +230,46 @@ export function useStickToBottom(
   ]);
 
   useLayoutEffect(() => {
+    easeFromMsRef.current = performance.now() + OPEN_SETTLE_MS;
     const el = scrollRef.current;
     if (!el) return;
     pinnedRef.current = true;
     pendingScrollRef.current = false;
     scroller.cancel();
     suppressPinUntilRef.current = 0;
+    room.clear(contentOf(scrollRef, contentRef));
     el.scrollTop = el.scrollHeight;
     prevScrollTopRef.current = el.scrollTop;
     prevDistanceRef.current = distanceFromBottom(el);
     setIsAtBottom(true);
     return scroller.cancel;
-  }, [resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
-    const target = contentRef?.current ?? el.firstElementChild;
-    if (!target) return;
+    const content = contentOf(scrollRef, contentRef);
+    if (!el || !content) return;
 
     let viewportPx = el.clientHeight;
-    const observer = new ResizeObserver(() => {
-      const viewportShrinkPx = viewportPx - el.clientHeight;
+    let contentPx = el.scrollHeight;
+    let resizedAtMs = Number.NEGATIVE_INFINITY;
+    const settle = (paced: boolean) => {
+      const nowMs = performance.now();
+      const sinceResizeMs = nowMs - resizedAtMs;
+      resizedAtMs = nowMs;
+      const resizedPx = viewportPx - el.clientHeight;
       viewportPx = el.clientHeight;
+      // The room is what the view stands on, so it resizes with the view before any layout reads it.
+      const roomGrowthPx = room.resize(content, resizedPx);
+      // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
+      if (resizedPx !== 0) flushSync(() => setViewportHeight(viewportPx));
+      const viewportShrinkPx = resizedPx + roomGrowthPx;
+      room.fill(content);
+      const growthPx = el.scrollHeight - contentPx - roomGrowthPx;
+      contentPx = el.scrollHeight;
       if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({
-          viewportShrinkPx,
+          viewportShrinkPx: resizedPx,
           distanceFromBottom: distanceFromBottom(el),
           overflowPx: el.scrollHeight - el.clientHeight,
         });
@@ -252,17 +278,48 @@ export function useStickToBottom(
         setIsAtBottom(distanceFromBottom(el) <= AT_BOTTOM_PX);
         return;
       }
-      scroller.follow(el);
-      if (scroller.isActive()) return;
-      prevScrollTopRef.current = el.scrollTop;
-      prevDistanceRef.current = distanceFromBottom(el);
-      setIsAtBottom(true);
-    });
+      if (touchingRef.current || pressingRef.current) return;
+      // A dock that resizes under the view, or content that animates its own growth, moves the
+      // end a little each frame, and the offset takes that at once because easing it would trail.
+      // A bigger step from rest is a pop and still eases, unless a height engine reported it as
+      // one step of its own paced move. Layout may have clamped the offset already, so it is set
+      // from the last frame's.
+      const carriedPx =
+        paced && isPacedGrowth(growthPx)
+          ? viewportShrinkPx + growthPx
+          : carriedScrollPx({
+              viewportShrinkPx,
+              growthPx,
+              sinceResizeMs,
+              easing: scroller.isActive(),
+            });
+      if (carriedPx !== 0 || roomGrowthPx !== 0) {
+        if (scroller.isActive()) scroller.shift(carriedPx);
+        else el.scrollTop = prevScrollTopRef.current + carriedPx;
+        prevScrollTopRef.current = el.scrollTop;
+        prevDistanceRef.current = distanceFromBottom(el);
+      }
+      followToBottom(el);
+    };
+    const onResize = () => settle(false);
+    settleRef.current = settle;
 
-    observer.observe(target);
+    const observer = new ResizeObserver(onResize);
+    observer.observe(content);
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
+    // Reduced motion lands every height in the commit that changes it. A resize observer would
+    // only correct the offset and the anchored reserve after the next frame's callbacks ran, so
+    // the correction runs as that commit's DOM changes settle, before any frame sees them.
+    const settler = new MutationObserver(onResize);
+    if (!prefersSmooth()) {
+      for (const watched of settleWatchTargets(el)) settler.observe(watched, SETTLE_WATCH);
+    }
+    return () => {
+      settleRef.current = null;
+      observer.disconnect();
+      settler.disconnect();
+    };
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -274,26 +331,40 @@ export function useStickToBottom(
       setIsAtBottom((prev) => (prev === nextAtBottom ? prev : nextAtBottom));
     };
 
+    const readerScrolling = () =>
+      touchingRef.current ||
+      pressingRef.current ||
+      performance.now() - readerInputAtRef.current < READER_INPUT_MS;
+
     const onScroll = () => {
       const scrollTop = el.scrollTop;
       const dist = distanceFromBottom(el);
-      if (scroller.isActive()) {
-        const movedAway = scrollTop < prevScrollTopRef.current && dist > prevDistanceRef.current;
-        pinnedRef.current = !movedAway;
-        if (movedAway || dist <= AT_BOTTOM_PX) scroller.cancel();
-      } else {
-        pinnedRef.current = computeNextPinned({
-          currentlyPinned: pinnedRef.current,
-          prevScrollTop: prevScrollTopRef.current,
-          prevDistanceFromBottom: prevDistanceRef.current,
-          scrollTop,
-          distanceFromBottom: dist,
-          nowMs: performance.now(),
-          suppressPinUntilMs: suppressPinUntilRef.current,
-        });
+      const reading = readerScrolling();
+      const wasPinned = pinnedRef.current;
+      pinnedRef.current = computeNextPinned({
+        currentlyPinned: wasPinned,
+        readerScrolling: reading,
+        prevScrollTop: prevScrollTopRef.current,
+        prevDistanceFromBottom: prevDistanceRef.current,
+        scrollTop,
+        distanceFromBottom: dist,
+        nowMs: performance.now(),
+        suppressPinUntilMs: suppressPinUntilRef.current,
+      });
+      if (wasPinned && !pinnedRef.current) scroller.cancel();
+
+      // A follow easing toward content that grew keeps the room; the reader leaving gives it back.
+      const leaving = reading || !pinnedRef.current;
+      const restDist =
+        leaving && dist > ROUNDING_PX && relaxRoom(el) ? distanceFromBottom(el) : dist;
+      const anchored = prevDistanceRef.current <= 1 && scrollTop > prevScrollTopRef.current + 1;
+      if (pinnedRef.current && !reading && !scroller.isActive() && (restDist > 1 || anchored)) {
+        followToBottom(el);
+        return;
       }
+
       prevScrollTopRef.current = scrollTop;
-      prevDistanceRef.current = dist;
+      prevDistanceRef.current = restDist;
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
@@ -301,15 +372,70 @@ export function useStickToBottom(
       });
     };
 
+    // The follow writes the offset every frame, so it yields on the reader's input rather
+    // than waiting for a scroll event whose delta beats its own step.
+    const onWheel = (event: WheelEvent) => {
+      readerInputAtRef.current = performance.now();
+      if (event.deltaY >= 0) return;
+      scroller.cancel();
+      pinnedRef.current = false;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(event.key) && !consumesKey(event.target, event.key)) {
+        readerInputAtRef.current = performance.now();
+      }
+    };
+    const onTouchStart = () => {
+      touchingRef.current = true;
+      scroller.cancel();
+    };
+    const onTouchEnd = () => {
+      touchingRef.current = false;
+      readerInputAtRef.current = performance.now();
+    };
+    // A press on the scroller's own box, not its content, is a scrollbar drag.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target !== el) return;
+      pressingRef.current = true;
+      scroller.cancel();
+    };
+    const onPointerUp = () => {
+      if (!pressingRef.current) return;
+      pressingRef.current = false;
+      readerInputAtRef.current = performance.now();
+    };
+    // A release outside the window never reaches it, so a buttonless move ends the press too.
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.buttons === 0) onPointerUp();
+    };
+
     prevScrollTopRef.current = el.scrollTop;
     prevDistanceRef.current = distanceFromBottom(el);
     measureAtBottom();
     el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    el.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("pointerup", onPointerUp, { passive: true });
+    window.addEventListener("pointercancel", onPointerUp, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("keydown", onKeyDown, { passive: true });
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
       el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+      el.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [hasTurns, resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   const unpin = () => {
     scroller.cancel();
@@ -323,7 +449,8 @@ export function useStickToBottom(
     if (!el) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
-    scroller.start(el, prefersSmooth());
+    relaxRoom(el);
+    scroller.toBottom(el, prefersSmooth(), "reach");
   };
 
   return {
@@ -333,5 +460,6 @@ export function useStickToBottom(
     anchoredTurnId,
     anchoredTurnMinHeightPx,
     scrollHold,
+    layoutStepped,
   };
 }

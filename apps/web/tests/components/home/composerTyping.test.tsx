@@ -12,7 +12,7 @@ import {
   $setComposerPlainText,
   ComposerEditorPlugin,
 } from "../../../src/components/home/ComposerLexicalPlugins.tsx";
-import { COMPOSER_TYPING_PROPS } from "../../../src/components/home/ComposerSurface.tsx";
+import { COMPOSER_TYPING_PROPS } from "../../../src/components/home/ComposerEditorField.tsx";
 import {
   $selectText,
   dash,

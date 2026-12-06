@@ -7,7 +7,19 @@ import {
   waitForThread,
 } from "./fixtures.ts";
 import { asRecord } from "./json.ts";
+import {
+  blankStepFrames,
+  liveLeavingFrames,
+  MIN_TRAVEL_MS,
+  morphFrames,
+  receiptMotion,
+  scrollFrames,
+  STEP_LIMIT_PX,
+  startQuestionFrames,
+  stopQuestionFrames,
+} from "./questionMotionProbe.ts";
 import { STOP } from "./panelLayoutKit.ts";
+import { checkLandingTurn, checkLeadPermission } from "./turnMotion.ts";
 import {
   COMPOSER,
   composerText,
@@ -160,20 +172,16 @@ const steering = async (ctx: ScenarioContext) => {
     await page.press("Enter", ["Alt"]);
     await page.waitFor(`document.querySelector(${js(TRAY)})?.innerText.includes(${js(prompt)})`);
   }
-  check("With no draft, Stop and an empty Send both show", await page.exists(`${FORM} ${STOP}`));
   check(
-    "The empty Send is disabled",
-    (await page.eval(`document.querySelector(${js(SEND)}).disabled`)) === true,
+    "With no draft, the send slot is Stop",
+    (await page.exists(`${FORM} ${STOP}`)) && !(await page.exists(SEND)),
   );
   await typeInComposer(page, "Skip the wash tokens");
-  const [stop, send] = await Promise.all([page.rect(`${FORM} ${STOP}`), page.rect(SEND)]);
+  await page.waitForSelector(SEND, 5_000);
   check(
-    "With a draft, Stop sits left of a ready Send",
-    stop !== null &&
-      send !== null &&
-      stop.x + stop.width <= send.x &&
+    "With a draft, a ready Send takes Stop's place",
+    !(await page.exists(`${FORM} ${STOP}`)) &&
       (await page.eval(`document.querySelector(${js(SEND)}).dataset.sendState`)) === "ready",
-    { stop, send },
   );
   await checkShelves(ctx);
   await ctx.shot("steer");
@@ -196,9 +204,41 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
       (await page.text(`${QUESTION} footer`))?.includes("1–2 to pick · Enter for next") === true,
     await page.text(`${QUESTION} footer`),
   );
+  await startQuestionFrames(page);
   await page.press("1");
   await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("2 of 3")`);
   check("A number key picks and moves on", true);
+  await Bun.sleep(500);
+  const stepFrames = await stopQuestionFrames(page);
+  const strength = (frame: (typeof stepFrames)[number]) =>
+    frame.layers.reduce((sum, layer) => sum + layer.opacity, 0);
+  const dimFrom = stepFrames.find((frame) => frame.layers.length > 0 && strength(frame) < 0.6)?.t;
+  const litAgain = stepFrames.find(
+    (frame) => dimFrom !== undefined && frame.t > dimFrom && strength(frame) >= 0.6,
+  )?.t;
+  const stepMotion = {
+    frames: stepFrames.length,
+    overlapping: stepFrames.filter((frame) => frame.layers.length > 1).length,
+    blank: blankStepFrames(stepFrames),
+    twoShown: stepFrames.filter(
+      (frame) => frame.layers.filter((layer) => layer.opacity >= 0.1).length > 1,
+    ).length,
+    dark: stepFrames.filter(
+      (frame) => frame.layers.length > 0 && frame.layers.every((layer) => layer.opacity < 0.05),
+    ).length,
+    dimMs: dimFrom === undefined ? 0 : Math.round((litAgain ?? Number.POSITIVE_INFINITY) - dimFrom),
+    liveLeaving: liveLeavingFrames(stepFrames),
+  };
+  ctx.note(`STEP ${JSON.stringify(stepMotion)}`);
+  check(
+    "The next question takes over as the leaving one fades: never two questions at once, never dark, dim for at most 80ms, and the leaving one inert",
+    stepMotion.overlapping > 0 &&
+      stepMotion.twoShown === 0 &&
+      stepMotion.dark === 0 &&
+      stepMotion.dimMs <= 80 &&
+      stepMotion.liveLeaving === 0,
+    stepMotion,
+  );
   await page.press("2");
   await page.waitFor(`document.querySelector(${js(QUESTION)}).innerText.includes("3 of 3")`);
   await page.press("ArrowLeft");
@@ -227,16 +267,35 @@ const answerQuestions = async (ctx: ScenarioContext, id: string) => {
     await page.text(`${QUESTION} footer`),
   );
   await ctx.shot("question-last");
+  await startQuestionFrames(page);
   await page.press("Enter");
   await page.waitForGone(QUESTION, 10_000);
   await page.waitForSelector(RECEIPT, 10_000);
-  const receipt = (await page.text(RECEIPT)) ?? "";
+  await Bun.sleep(600);
+  const sendFrames = await stopQuestionFrames(page);
+  const receipt = receiptMotion(sendFrames);
+  const sendMotion = {
+    ...receipt,
+    morphGaps: morphFrames(sendFrames).map((frame) => Math.round(frame.gap)),
+  };
+  ctx.note(`SEND ${JSON.stringify(sendMotion)}`);
+  check(
+    `The receipt grows in over at least ${MIN_TRAVEL_MS}ms, at most ${STEP_LIMIT_PX}px per frame`,
+    receipt.settled > 0 && receipt.growMs >= MIN_TRAVEL_MS && receipt.maxStep <= STEP_LIMIT_PX,
+    sendMotion,
+  );
+  check(
+    "While the composer returns and the receipt grows, the pinned transcript stays at its end every frame",
+    sendMotion.morphGaps.length > 2 && sendMotion.morphGaps.every((gap) => gap <= 1),
+    { ...sendMotion, frames: scrollFrames(sendFrames) },
+  );
+  const answers = (await page.text(RECEIPT)) ?? "";
   check(
     "The answers land as a reply receipt with each header and answer",
     ["Scope", "Thread sync only", "Retry cap", "2 minutes", "Surfaces", "Thread header"].every(
-      (text) => receipt.includes(text),
-    ) && receipt.includes("only after the third failed attempt"),
-    receipt,
+      (text) => answers.includes(text),
+    ) && answers.includes("only after the third failed attempt"),
+    answers,
   );
   await waitForIdle(h, id);
   await page.waitFor(`document.querySelector("[data-composer-body]").hidden === false`);
@@ -257,9 +316,22 @@ const skipping = async (ctx: ScenarioContext, id: string) => {
   const { h, page, check } = ctx;
   await openThread(ctx, id);
   await typeInComposer(page, "keep this draft 2");
+  await startQuestionFrames(page);
   await h.apiOk("POST", `/api/threads/${id}/turns`, { prompt: QUESTIONS_PROMPT });
   await page.waitForSelector(QUESTION, 15_000);
-  await Bun.sleep(300);
+  await Bun.sleep(600);
+  const arrival = morphFrames(await stopQuestionFrames(page));
+  const arrivalMotion = {
+    frames: arrival.length,
+    gaps: arrival.map((frame) => Math.round(frame.gap)),
+    turnBottoms: arrival.map((frame) => Math.round(frame.turnBottom)),
+  };
+  ctx.note(`ARRIVAL ${JSON.stringify(arrivalMotion)}`);
+  check(
+    "While the composer grows into the question, the pinned transcript stays at its end every frame",
+    arrival.length > 2 && arrival.every((frame) => frame.gap <= 1),
+    arrivalMotion,
+  );
   await page.press("2");
   check(
     "A digit typed mid-draft does not pick an option",
@@ -368,6 +440,8 @@ const unifiedComposer: Scenario = {
     await answerQuestions(ctx, asking);
     await skipping(ctx, idle);
     await squeezing(ctx);
+    await checkLandingTurn(ctx);
+    await checkLeadPermission(ctx);
 
     await useTheme(page, "daylight");
     const light = await askThread(ctx);

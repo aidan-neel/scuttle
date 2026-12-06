@@ -1,8 +1,10 @@
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { formatElapsedSeconds } from "@/lib/format.ts";
-import { easeOut } from "@/lib/motion.ts";
+import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { digitTick, spring } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils";
 
@@ -108,8 +110,6 @@ function useLiveNow(active: boolean, startedAt: string): number {
   return now;
 }
 
-const DIGIT_TICK_TRANSITION = { duration: 0.22, ease: easeOut } as const;
-
 function TickingSummary({
   bare,
   timed,
@@ -123,14 +123,20 @@ function TickingSummary({
 }) {
   const reducedMotion = useReducedMotion() === true;
   const summaryText = formatPhaseText(bare, timed, ms);
-  const shimmerClass = live ? "work-shimmer" : "work-shimmer-settled";
   const animateDigits = live && !reducedMotion && !isSoftwareRenderer();
   const tokens = animateDigits && ms >= 1000 ? formatElapsedTokens(ms) : null;
 
   return (
     <>
       <span className="sr-only">{summaryText}</span>
-      <span aria-hidden className={cn("inline-flex items-baseline leading-[1.25]", shimmerClass)}>
+      <span
+        aria-hidden
+        data-work-live={live ? "" : undefined}
+        className={cn(
+          "inline-flex items-baseline leading-[1.25] transition-colors duration-300",
+          live && "text-fg",
+        )}
+      >
         {tokens === null ? (
           <span>{summaryText}</span>
         ) : (
@@ -149,7 +155,7 @@ function TickingSummary({
                       initial={{ y: "100%", opacity: 0 }}
                       animate={{ y: "0%", opacity: 1 }}
                       exit={{ y: "-100%", opacity: 0 }}
-                      transition={DIGIT_TICK_TRANSITION}
+                      transition={digitTick}
                       className="col-start-1 row-start-1"
                     >
                       {token.char}
@@ -164,21 +170,6 @@ function TickingSummary({
         )}
       </span>
     </>
-  );
-}
-
-function Reveal({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
-  return (
-    <motion.div
-      id={id}
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: "auto" }}
-      exit={{ opacity: 0, height: 0 }}
-      transition={{ duration: 0.2, ease: easeOut }}
-      className="overflow-hidden"
-    >
-      {children}
-    </motion.div>
   );
 }
 
@@ -213,7 +204,7 @@ function TraceStep({
           className={cn(
             "min-w-0 truncate transition-colors",
             live
-              ? "work-shimmer"
+              ? "text-fg"
               : failed
                 ? "text-danger/90"
                 : "text-fg-muted group-enabled/step:group-hover/step:text-fg-secondary",
@@ -224,11 +215,11 @@ function TraceStep({
       </button>
       <AnimatePresence initial={false}>
         {open && canExpand && (
-          <Reveal>
+          <HeightReveal className="overflow-hidden">
             <pre className="mt-1 mb-1.5 max-h-48 overflow-auto rounded-control bg-chrome/80 px-3 py-2 font-mono text-[0.78125rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
               {detail}
             </pre>
-          </Reveal>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </li>
@@ -260,11 +251,28 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           aria-controls={hasTrace ? panelId : undefined}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "inline-flex max-w-full items-center gap-1.5 rounded-[0.25rem] py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums outline-none transition-colors focus-visible:shadow-focus",
+            "inline-flex max-w-full items-center rounded-[0.25rem] py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums outline-none transition-colors focus-visible:shadow-focus",
             turn.status === "failed" ? "text-danger/80" : "text-fg-muted",
             "enabled:cursor-pointer enabled:hover:text-fg-secondary",
           )}
         >
+          <AnimatePresence initial={false}>
+            {running && (
+              <motion.span
+                key="spinner"
+                aria-hidden
+                initial={{ width: 0, opacity: 0 }}
+                animate={{ width: "auto", opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={spring.snappy}
+                className="flex shrink-0 overflow-x-clip"
+              >
+                <span className="flex pr-1.5">
+                  <DotSpinner variant="working" label="Working" className="size-3" />
+                </span>
+              </motion.span>
+            )}
+          </AnimatePresence>
           <span className="shrink-0">
             <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={running} />
           </span>
@@ -273,7 +281,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
 
       <AnimatePresence initial={false}>
         {open && hasTrace && (
-          <Reveal id={panelId}>
+          <HeightReveal id={panelId} className="overflow-hidden">
             <div className="mt-3 space-y-2">
               {showThinking && (
                 <p className="border-l border-line/80 pl-3 text-[0.875rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
@@ -293,7 +301,7 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
                 </ol>
               )}
             </div>
-          </Reveal>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </div>

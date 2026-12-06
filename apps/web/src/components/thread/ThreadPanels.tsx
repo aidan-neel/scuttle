@@ -11,11 +11,9 @@ import {
 } from "@/components/preview/sidebarModel.ts";
 import { useSidebarShortcuts } from "@/components/preview/useThreadSidebar.ts";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
-import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { cn } from "@/lib/utils.ts";
-import { RailToggle } from "./crew/CrewDock.tsx";
-import { CrewRail } from "./crew/CrewRail.tsx";
+import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
 import { PanelDoors } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
 import { ThreadPanelContext } from "./panelContext.ts";
@@ -41,26 +39,12 @@ interface ThreadPanelsProps {
   readonly children: ReactNode;
 }
 
-// Below the breakpoint the rail floats over the conversation instead of squeezing it.
-const RAIL_OVERLAY =
-  "border-l border-line @max-[68rem]/panels:absolute @max-[68rem]/panels:inset-y-0 @max-[68rem]/panels:right-0 @max-[68rem]/panels:z-20 @max-[68rem]/panels:shadow-(--shadow-menu)";
-
-function CrewRailSlot({ thread }: { readonly thread: Thread }) {
-  const open = useCrewRailOpen();
-  return open ? <CrewRail thread={thread} className={RAIL_OVERLAY} /> : null;
-}
-
 export function ThreadPanels(props: ThreadPanelsProps) {
   if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
     return (
-      <div className="@container/panels relative flex min-h-0 flex-1 overflow-clip">
-        <WorkspaceHeaderActions>
-          <RailToggle />
-          {props.headerMenu}
-        </WorkspaceHeaderActions>
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</section>
-        <CrewRailSlot thread={props.thread} />
-      </div>
+      <CrewRailLayout thread={props.thread} headerMenu={props.headerMenu}>
+        {props.children}
+      </CrewRailLayout>
     );
   }
   return <ActiveThreadPanels {...props} />;

@@ -139,14 +139,14 @@ export function IssueSheetBody({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full max-w-[48rem] px-5 pt-1 pb-6">
+        <div className="mx-auto w-full max-w-[48rem] px-5 pt-4 pb-6">
           <IssueSheetTitle
             id={titleId}
             issueId={issue.id}
             title={issue.title}
             onRename={(title) => void patch({ title })}
           />
-          <div className="-mx-2 mt-2 flex flex-wrap items-center gap-0.5">
+          <div className="mt-2 flex flex-wrap items-center gap-0.5">
             <IssueStatePicker
               value={issue.state}
               className={CHIP_CLASS}

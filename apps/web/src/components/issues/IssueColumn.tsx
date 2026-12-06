@@ -92,14 +92,22 @@ export const IssueColumn = memo(function IssueColumn({
     });
     if (top !== null) scroller.scrollTop = top + listTop;
     const board = root.closest<HTMLElement>("[data-issue-board]");
-    const sheet = document.querySelector("[data-issue-sheet]");
     if (board === null) return;
-    const delta = revealColumn(
-      root.getBoundingClientRect(),
-      board.getBoundingClientRect(),
-      sheet?.getBoundingClientRect() ?? null,
-    );
-    if (delta !== 0) board.scrollBy({ left: delta });
+
+    const reveal = () => {
+      const sheet = document.querySelector("[data-issue-sheet]");
+      const delta = revealColumn(
+        root.getBoundingClientRect(),
+        board.getBoundingClientRect(),
+        sheet?.getBoundingClientRect() ?? null,
+      );
+      if (delta !== 0) board.scrollBy({ left: delta });
+    };
+
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(board);
+    return () => observer.disconnect();
   }, [selectedIssueId]);
 
   let pinnedDragItem: AgentIssue | null = null;

@@ -1,10 +1,9 @@
 import { Check as CheckIcon } from "@mynaui/icons-react";
 import type { Token, Tokens } from "marked";
-import { useReducedMotion } from "motion/react";
-import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { easeOut } from "@/lib/motion.ts";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
 import { CodeBlock } from "./MarkdownCodeBlock.tsx";
@@ -23,83 +22,13 @@ import {
   MarkdownGalleryScope,
   MarkdownImages,
 } from "./MarkdownImageGallery.tsx";
+import { useSmoothedStream } from "./useSmoothedStream.ts";
 
-const MIN_CHARS_PER_SECOND = 90;
-const CATCHUP_PER_SECOND = 7;
-const MAX_LAG_CHARS = 480;
-const MAX_FRAME_SECONDS = 0.05;
-const STREAM_PAINT_INTERVAL_MS = 33;
 const MAX_STREAM_CACHES = 128;
+const BLOCK_REVEAL: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+const BLOCK_REVEAL_TIMING = { duration: 160, easing: `cubic-bezier(${easeOut.join(",")})` };
 
 const streamCaches = new Map<string, MarkdownStreamCache>();
-
-function useSmoothedStream(content: string, streaming: boolean) {
-  const reducedMotion = useReducedMotion() === true;
-  const animate = streaming && !reducedMotion && !isSoftwareRenderer();
-  const target = content.length;
-  const targetRef = useRef(target);
-  const positionRef = useRef(target);
-  const lastPaintRef = useRef(0);
-  const frameRef = useRef<number | null>(null);
-  const lastTimeRef = useRef(0);
-  const [shown, setShown] = useState(target);
-
-  targetRef.current = target;
-
-  useEffect(() => {
-    if (!animate) {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-      positionRef.current = targetRef.current;
-      lastPaintRef.current = 0;
-      return;
-    }
-
-    positionRef.current = Math.min(Math.max(positionRef.current, target - MAX_LAG_CHARS), target);
-    if (positionRef.current >= target || frameRef.current !== null) {
-      return;
-    }
-
-    lastTimeRef.current = performance.now();
-    const tick = (now: number) => {
-      const currentTarget = targetRef.current;
-      const elapsed = Math.min((now - lastTimeRef.current) / 1000, MAX_FRAME_SECONDS);
-      lastTimeRef.current = now;
-      positionRef.current = Math.min(
-        Math.max(positionRef.current, currentTarget - MAX_LAG_CHARS),
-        currentTarget,
-      );
-      const backlog = currentTarget - positionRef.current;
-      const velocity = Math.max(MIN_CHARS_PER_SECOND, backlog * CATCHUP_PER_SECOND);
-      positionRef.current = Math.min(currentTarget, positionRef.current + velocity * elapsed);
-      const done = positionRef.current >= currentTarget;
-      if (done || now - lastPaintRef.current >= STREAM_PAINT_INTERVAL_MS) {
-        lastPaintRef.current = now;
-        setShown(Math.floor(positionRef.current));
-      }
-      if (!done) {
-        frameRef.current = requestAnimationFrame(tick);
-      } else {
-        frameRef.current = null;
-      }
-    };
-    frameRef.current = requestAnimationFrame(tick);
-  }, [animate, target]);
-
-  useEffect(
-    () => () => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-    },
-    [],
-  );
-
-  return animate ? content.slice(0, Math.min(shown, target)) : content;
-}
 
 const renderInline = (
   tokens: ReadonlyArray<Token> | undefined,
@@ -419,9 +348,39 @@ const getStreamCache = (cacheId: string): MarkdownStreamCache => {
   return cache;
 };
 
-function StreamingMarkdownBody({ content }: { readonly content: string }) {
-  const shown = useSmoothedStream(content, true);
+function useBlockReveal() {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const seenRef = useRef<WeakSet<Element> | null>(null);
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (body === null) return;
+
+    const firstCommit = seenRef.current === null;
+    const seen = seenRef.current ?? new WeakSet<Element>();
+    seenRef.current = seen;
+    for (const block of body.children) {
+      if (seen.has(block)) continue;
+
+      seen.add(block);
+      if (!firstCommit) block.animate(BLOCK_REVEAL, BLOCK_REVEAL_TIMING);
+    }
+  });
+
+  return bodyRef;
+}
+
+function MarkdownBody({
+  text,
+  live,
+  softWrapped,
+}: {
+  readonly text: string;
+  readonly live: boolean;
+  readonly softWrapped: boolean;
+}) {
   const cacheId = useId();
+  const bodyRef = useBlockReveal();
 
   useEffect(
     () => () => {
@@ -430,34 +389,39 @@ function StreamingMarkdownBody({ content }: { readonly content: string }) {
     [cacheId],
   );
 
-  const cache = getStreamCache(cacheId);
-  const { settled, tail } = lexStreamingMarkdown(shown, cache);
+  if (!live) {
+    const tokens = lexMarkdown(text, softWrapped);
+    return (
+      <div ref={bodyRef} className={BODY_CLASS}>
+        <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
+      </div>
+    );
+  }
 
+  const { settled, tail } = lexStreamingMarkdown(text, getStreamCache(cacheId));
   return (
-    <div className={BODY_CLASS}>
+    <div ref={bodyRef} className={BODY_CLASS}>
       <MarkdownBlocks
         tokens={[...settled, ...tail]}
         settledCount={settled.length}
-        openEnd={!/\s$/.test(settledStreamingText(shown))}
+        openEnd={!/\s$/.test(settledStreamingText(text))}
       />
     </div>
   );
 }
 
-const StaticMarkdownBody = memo(function StaticMarkdownBody({
+function SmoothedMarkdownBody({
   content,
+  streaming,
   softWrapped,
 }: {
   readonly content: string;
+  readonly streaming: boolean;
   readonly softWrapped: boolean;
 }) {
-  const tokens = lexMarkdown(content, softWrapped);
-  return (
-    <div className={BODY_CLASS}>
-      <MarkdownBlocks tokens={tokens} settledCount={tokens.length} />
-    </div>
-  );
-});
+  const { text, typing } = useSmoothedStream(content, streaming);
+  return <MarkdownBody text={text} live={streaming || typing} softWrapped={softWrapped} />;
+}
 
 interface MarkdownViewProps {
   readonly content: string;
@@ -473,11 +437,24 @@ export const MarkdownView = memo(function MarkdownView({
 }: MarkdownViewProps) {
   return (
     <MarkdownGalleryScope markdown={content}>
-      {streaming ? (
-        <StreamingMarkdownBody content={content} />
-      ) : (
-        <StaticMarkdownBody content={content} softWrapped={softWrapped} />
-      )}
+      <SmoothedMarkdownBody content={content} streaming={streaming} softWrapped={softWrapped} />
+    </MarkdownGalleryScope>
+  );
+});
+
+/** Markdown whose caller paces `text` in from `content` with `useSmoothedStream`, `live` until it lands. */
+export const PacedMarkdownView = memo(function PacedMarkdownView({
+  content,
+  text,
+  live,
+}: {
+  readonly content: string;
+  readonly text: string;
+  readonly live: boolean;
+}) {
+  return (
+    <MarkdownGalleryScope markdown={content}>
+      <MarkdownBody text={text} live={live} softWrapped={false} />
     </MarkdownGalleryScope>
   );
 });

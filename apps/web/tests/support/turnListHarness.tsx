@@ -41,7 +41,7 @@ class TurnLayout {
   groups(): ReadonlyArray<{ readonly articles: ReadonlyArray<HTMLElement>; readonly px: number }> {
     const byGroup = new Map<HTMLElement, Array<HTMLElement>>();
     for (const article of this.articles()) {
-      const group = article.parentElement;
+      const group = article.closest<HTMLElement>("[data-turn-group]");
       if (group) byGroup.set(group, [...(byGroup.get(group) ?? []), article]);
     }
     return [...byGroup].map(([group, articles]) => {

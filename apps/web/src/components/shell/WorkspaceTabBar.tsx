@@ -5,7 +5,6 @@ import { Skeleton } from "skullet/react";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { mapWorkerParents } from "@/components/agents/crewModel.ts";
 import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { createWorkspaceTabRestore } from "@/lib/workspaceTabRestore.ts";
@@ -29,10 +28,10 @@ import {
   writeStoredTabs,
 } from "@/lib/workspaceTabs.ts";
 import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
+import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { useTabListScroll } from "./useTabListScroll.ts";
 import { useWorkspaceHeaderSlot } from "./WorkspaceHeaderContext.tsx";
 import {
-  ActiveTabIndicator,
   agentTabCue,
   tabClass,
   type TabMenuActions,
@@ -90,8 +89,7 @@ export function WorkspaceTabBar({
   const delegationLinks = useWorkspaceSelector((s) => s.delegationLinks);
   const { loadAgentDetail, loadThreadDetail, renameThread } = useWorkspaceActions();
   const [tabList, setTabList] = useState<HTMLDivElement | null>(null);
-  const [renamingKey, setRenamingKey] = useState<string | null>(null);
-  const software = isSoftwareRenderer();
+  const [renamingThread, setRenamingThread] = useState<RenameThreadTarget | null>(null);
 
   const activeTab = tabFromPathname(pathname);
   const activeKey = activeTab ? tabKey(activeTab) : null;
@@ -148,13 +146,12 @@ export function WorkspaceTabBar({
   const handleCloseTab = (keyToClose: string) =>
     applyTabClose(closeOpenTab(tabs, keyToClose, activeKey));
 
-  const finishRename = (threadId: Thread["id"], title: string | null) => {
-    setRenamingKey(null);
-    if (title !== null) void renameThread(threadId, title);
-  };
-
-  const tabMenu = (key: string, index: number, renamable: boolean): TabMenuActions => ({
-    rename: renamable ? () => setRenamingKey(key) : null,
+  const tabMenu = (
+    key: string,
+    index: number,
+    renameTarget: RenameThreadTarget | null,
+  ): TabMenuActions => ({
+    rename: renameTarget !== null ? () => setRenamingThread(renameTarget) : null,
     close: () => handleCloseTab(key),
     closeOthers: tabs.length > 1 ? () => applyTabClose(closeOtherTabs(tabs, key, activeKey)) : null,
     closeToRight:
@@ -203,104 +200,103 @@ export function WorkspaceTabBar({
   const workerParents = mapWorkerParents(agents, delegationLinks, agentWork);
 
   return (
-    <WorkspaceTabStrip listRef={setTabList} slotRef={setSlot} onNewThread={onNewThread}>
-      <ActiveTabIndicator
-        list={tabList}
-        activeKey={activeKey}
-        layoutKey={tabs}
-        software={software}
-      />
-      {tabs.map((tab, index) => {
-        const key = tabKey(tab);
-        const isActive = key === activeKey;
-        if (tab.kind === "agent") {
-          const agent = agentMap.get(tab.agentId);
-          if (!agent) {
+    <>
+      <WorkspaceTabStrip listRef={setTabList} slotRef={setSlot} onNewThread={onNewThread}>
+        {tabs.map((tab, index) => {
+          const key = tabKey(tab);
+          const isActive = key === activeKey;
+          if (tab.kind === "agent") {
+            const agent = agentMap.get(tab.agentId);
+            if (!agent) {
+              if (!loading) return null;
+              return (
+                <TabSkeleton
+                  key={key}
+                  active={isActive}
+                  label={tab.label ?? "Workspace bot"}
+                  labelClassName="max-w-[10.5rem]"
+                />
+              );
+            }
+            const agentThread = threadMap.get(agent.primaryThreadId);
+            const agentDelegations = agentWork[agent.id]?.delegations;
+            const agentStatus = resolveAgentActivityStatus(
+              agent,
+              agentThread,
+              agentDelegations,
+              findWorkersNeedingYou(
+                agent,
+                [...delegationLinks, ...(agentDelegations ?? [])],
+                threadMap,
+              ).length,
+            );
+            const cue = agentTabCue(agent, agentStatus);
+            return (
+              <WorkspaceTabButton
+                key={key}
+                label={agent.name}
+                active={isActive}
+                menu={tabMenu(key, index, null)}
+                onSelect={() =>
+                  void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
+                }
+                onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
+              >
+                <LiveBotIdenticon
+                  agent={agent}
+                  status={agentStatus}
+                  thread={agentThread}
+                  size="sm"
+                  className="size-[1.125rem]"
+                />
+                <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
+                <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
+                <TabStatus cue={cue} />
+              </WorkspaceTabButton>
+            );
+          }
+
+          const thread = threadMap.get(tab.threadId);
+          if (!thread) {
             if (!loading) return null;
             return (
               <TabSkeleton
                 key={key}
                 active={isActive}
-                label={tab.label ?? "Workspace bot"}
-                labelClassName="max-w-[10.5rem]"
+                label={tab.label ?? "Workspace thread"}
+                labelClassName="max-w-[11rem]"
               />
             );
           }
-          const agentThread = threadMap.get(agent.primaryThreadId);
-          const agentDelegations = agentWork[agent.id]?.delegations;
-          const agentStatus = resolveAgentActivityStatus(
-            agent,
-            agentThread,
-            agentDelegations,
-            findWorkersNeedingYou(
-              agent,
-              [...delegationLinks, ...(agentDelegations ?? [])],
-              threadMap,
-            ).length,
+          const workerParent = workerParents.get(thread.id);
+          const leading = (
+            <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
           );
-          const cue = agentTabCue(agent, agentStatus);
+
           return (
-            <WorkspaceTabButton
+            <ThreadTab
               key={key}
-              label={agent.name}
+              title={thread.title}
+              threadId={thread.id}
               active={isActive}
-              menu={tabMenu(key, index, false)}
+              cue={threadTabCue(thread)}
+              menu={tabMenu(key, index, { id: thread.id, title: thread.title })}
               onSelect={() =>
-                void navigate({ to: "/bots/$agentId", params: { agentId: agent.id } })
+                void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
               }
-              onPrefetch={() => void loadAgentDetail(agent.id).catch(() => undefined)}
+              onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
             >
-              <LiveBotIdenticon
-                agent={agent}
-                status={agentStatus}
-                thread={agentThread}
-                size="sm"
-                className="size-[1.125rem]"
-              />
-              <span className="max-w-[10.5rem] truncate font-medium">{agent.name}</span>
-              <TabLiveElapsed threadId={agent.primaryThreadId} active={isActive} />
-              <TabStatus cue={cue} />
-            </WorkspaceTabButton>
+              {leading}
+            </ThreadTab>
           );
-        }
-
-        const thread = threadMap.get(tab.threadId);
-        if (!thread) {
-          if (!loading) return null;
-          return (
-            <TabSkeleton
-              key={key}
-              active={isActive}
-              label={tab.label ?? "Workspace thread"}
-              labelClassName="max-w-[11rem]"
-            />
-          );
-        }
-        const workerParent = workerParents.get(thread.id);
-        const leading = (
-          <ThreadTabLeading thread={thread} workerParent={workerParent} active={isActive} />
-        );
-
-        return (
-          <ThreadTab
-            key={key}
-            title={thread.title}
-            threadId={thread.id}
-            active={isActive}
-            renaming={key === renamingKey}
-            cue={threadTabCue(thread)}
-            menu={tabMenu(key, index, true)}
-            onSelect={() =>
-              void navigate({ to: "/threads/$threadId", params: { threadId: thread.id } })
-            }
-            onPrefetch={() => void loadThreadDetail(thread.id).catch(() => undefined)}
-            onRename={(title) => finishRename(thread.id, title)}
-          >
-            {leading}
-          </ThreadTab>
-        );
-      })}
-    </WorkspaceTabStrip>
+        })}
+      </WorkspaceTabStrip>
+      <RenameThreadDialog
+        thread={renamingThread}
+        onOpenChange={(next) => !next && setRenamingThread(null)}
+        onRename={(threadId, title) => renameThread(threadId, title)}
+      />
+    </>
   );
 }
 

@@ -1,10 +1,8 @@
-import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { EditorRefPlugin } from "@lexical/react/LexicalEditorRefPlugin";
-import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
 import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
-import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import type { InteractionMode, ThreadAttachment } from "@scuttle/contracts";
 import { CLEAR_HISTORY_COMMAND, HISTORIC_TAG, type LexicalEditor } from "lexical";
+import { AnimatePresence, motion } from "motion/react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -16,6 +14,7 @@ import {
 } from "react";
 import { isSubmitKey, usePreferences } from "@/components/settings/preferences.ts";
 import { COMPOSER_ID } from "@/components/shell/AppShell.tsx";
+import { useComposerTakeover } from "@/components/thread/QuestionTakeover.tsx";
 import { ComposerVoiceButton } from "@/components/speech/ComposerVoiceButton.tsx";
 import { ComposerVoiceNotice } from "@/components/speech/ComposerVoiceNotice.tsx";
 import { ComposerVoicePill } from "@/components/speech/VoiceInputPill.tsx";
@@ -25,13 +24,13 @@ import { selectActiveSkills } from "@/lib/skillSettings.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
   type ActiveDispatchMode,
-  COMPOSER_INLINE_EDITOR,
   ComposerActionRow,
   type ComposerSubmitOutcome,
   isQueueShortcut,
   resolveSendMode,
 } from "./ComposerBottomBar.tsx";
-import { ComposerDropOverlay, EmbedTokenContext } from "./ComposerEmbedNode.tsx";
+import { ComposerEditorField } from "./ComposerEditorField.tsx";
+import { ComposerDropOverlay } from "./ComposerEmbedNode.tsx";
 import {
   ComposerEmbedPreviewDialog,
   type PreviewableEmbed,
@@ -97,6 +96,7 @@ interface ComposerSurfaceProps {
   readonly sendLabel?: string;
   readonly slash: SlashOptions | null;
   readonly running?: boolean;
+  readonly stoppable?: boolean;
   readonly disabled?: boolean;
   readonly onSubmit: (
     payload: ComposerDraftPayload,
@@ -114,15 +114,6 @@ interface ComposerSurfaceProps {
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
 
-// macOS WebKit autocorrect and macOS 15 inline predictions rewrite "mul(" to "multiple(". React
-// has no writingSuggestions prop, so only the lowercase spelling reaches the DOM without a warning.
-export const COMPOSER_TYPING_PROPS = {
-  spellCheck: false,
-  autoCorrect: "off",
-  autoCapitalize: "off",
-  writingsuggestions: "false",
-} as const;
-
 export function ComposerSurface({
   ref,
   id = COMPOSER_ID,
@@ -132,6 +123,7 @@ export function ComposerSurface({
   sendLabel = "Send message",
   slash,
   running = false,
+  stoppable = false,
   disabled = false,
   onSubmit,
   onStop,
@@ -157,20 +149,13 @@ export function ComposerSurface({
   const snippetCountRef = useRef(0);
   const historyRef = useRef<ComposerHistoryBrowse>(IDLE_HISTORY);
   const draftKeyRef = useRef(draftKey);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const takenOver = takeover !== null;
-  const wasTakenOverRef = useRef(false);
+  const { bodyLeaving, bodyFade } = useComposerTakeover(formRef, rootRef, takeover);
 
   useEffect(() => {
     draftKeyRef.current = draftKey;
   }, [draftKey]);
-
-  useEffect(() => {
-    const released = wasTakenOverRef.current && !takenOver;
-    wasTakenOverRef.current = takenOver;
-    if (released && document.activeElement === document.body) {
-      rootRef.current?.focus({ preventScroll: true });
-    }
-  }, [takenOver]);
 
   const edit = (fn: () => void) => {
     const editor = editorRef.current;
@@ -327,7 +312,7 @@ export function ComposerSurface({
       historyRef.current = stepped;
       return true;
     }
-    if (event.key === "Escape" && running && onStop) {
+    if (event.key === "Escape" && (running || stoppable) && onStop) {
       event.preventDefault();
       onStop();
       return true;
@@ -365,8 +350,13 @@ export function ComposerSurface({
     }
   };
 
-  const activeOptionId =
-    palette.content === null ? undefined : paletteOptionId(palette.listboxId, palette.activeIndex);
+  const paletteOpen =
+    palette.content === null
+      ? null
+      : {
+          listboxId: palette.listboxId,
+          activeOptionId: paletteOptionId(palette.listboxId, palette.activeIndex),
+        };
 
   return (
     <div className={cn(takenOver && "flex min-h-0 shrink! flex-col")}>
@@ -380,6 +370,7 @@ export function ComposerSurface({
       <ComposerDraftPlugin draftKey={draftKey} />
       <ComposerImageDiscardPlugin />
       <form
+        ref={formRef}
         onSubmit={(event) => {
           event.preventDefault();
           submit();
@@ -391,7 +382,7 @@ export function ComposerSurface({
           takenOver ? "flex min-h-0 flex-col" : "focus-within:bg-raised",
         )}
       >
-        {takeover}
+        <AnimatePresence mode="popLayout">{takeover}</AnimatePresence>
         {palette.content && !takenOver && (
           <ComposerPalette
             listboxId={palette.listboxId}
@@ -400,54 +391,26 @@ export function ComposerSurface({
             onActiveIndexChange={palette.setActiveIndex}
           />
         )}
-        <div
+        <motion.div
           data-composer-body=""
-          hidden={takenOver}
+          hidden={takenOver && !bodyLeaving}
           inert={takenOver}
-          className="@container/composer flex flex-wrap items-end"
+          {...bodyFade}
+          className={cn(
+            "@container/composer flex flex-wrap items-end",
+            bodyLeaving && "pointer-events-none absolute inset-x-0 top-0",
+          )}
         >
-          <EmbedTokenContext value={{ onPreview: setPreviewKey }}>
-            <div className={cn("relative min-w-0 basis-full", compact && COMPOSER_INLINE_EDITOR)}>
-              <PlainTextPlugin
-                contentEditable={
-                  <ContentEditable
-                    ref={rootRef}
-                    id={id}
-                    data-composer-input=""
-                    role="combobox"
-                    aria-label={ariaLabel}
-                    aria-multiline
-                    aria-autocomplete="list"
-                    aria-expanded={palette.content !== null}
-                    aria-controls={palette.content ? palette.listboxId : undefined}
-                    aria-activedescendant={activeOptionId}
-                    {...COMPOSER_TYPING_PROPS}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    // macOS WebKit redraws a focused caret every frame as it fades. Its own layer
-                    // keeps each frame from repainting the conversation around it.
-                    className={cn(
-                      "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none will-change-transform",
-                      compact
-                        ? "max-h-[12.5rem] min-h-12 pt-3 pb-1 @lg/composer:min-h-[2.875rem] @lg/composer:px-1.5 @lg/composer:py-3"
-                        : "max-h-[13.75rem] min-h-[4.3125rem] pt-[0.9375rem] pb-1.5",
-                    )}
-                  />
-                }
-                placeholder={
-                  <div
-                    className={cn(
-                      "pointer-events-none absolute right-3.5 left-3.5 truncate text-prompt text-fg-muted select-none",
-                      compact ? "top-3 @lg/composer:inset-x-1.5" : "top-[0.9375rem]",
-                    )}
-                  >
-                    {placeholder}
-                  </div>
-                }
-                ErrorBoundary={LexicalErrorBoundary}
-              />
-            </div>
-          </EmbedTokenContext>
+          <ComposerEditorField
+            inputRef={rootRef}
+            id={id}
+            ariaLabel={ariaLabel}
+            placeholder={placeholder}
+            compact={compact}
+            palette={paletteOpen}
+            onFocusChange={setFocused}
+            onPreviewEmbed={setPreviewKey}
+          />
           <input
             ref={fileInputRef}
             type="file"
@@ -469,7 +432,7 @@ export function ComposerSurface({
             uploadingCount={uploadingCount}
             uploadError={uploadError}
             onDismissUploadError={clearUploadError}
-            running={running}
+            running={running || stoppable}
             canSend={canSend}
             hasDraft={draft !== null || voice.dictating}
             onStop={onStop}
@@ -477,7 +440,7 @@ export function ComposerSurface({
             voice={<ComposerVoiceButton composerVoice={voice} disabled={disabled} />}
             voicePill={<ComposerVoicePill composerVoice={voice} />}
           />
-        </div>
+        </motion.div>
         <ComposerDropOverlay active={dragging} />
       </form>
       <ComposerEmbedPreviewDialog

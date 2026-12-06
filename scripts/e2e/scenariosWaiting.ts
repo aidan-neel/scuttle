@@ -8,13 +8,9 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import {
-  CREW_LIST,
-  type CrewSeed,
-  delegateFromCaptain,
-  startCaptain,
-  WAITING_LINE,
-} from "./scenariosCrew.ts";
+import { type CrewSeed, delegateFromCaptain, startCaptain, WAITING_LINE } from "./scenariosCrew.ts";
+
+const WORKERS_LINE = "[data-bot-tail] [data-crew-workers]";
 
 const readConversation = async (ctx: ScenarioContext) =>
   asRecord(
@@ -26,44 +22,42 @@ const readConversation = async (ctx: ScenarioContext) =>
       const count = (el) => (el?.innerText ?? "").split("Waiting on").length - 1;
       return {
         lineCount: lines.length,
-        keys: line ? [...line.querySelectorAll("a")].map((a) => a.textContent.trim()) : [],
-        docked: Boolean(line?.closest("[data-crew-dock]")) && !line?.closest("article"),
-        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')) + count(document.querySelector("[data-crew-dock]")),
-        history: [...column.querySelectorAll(${js(`${CREW_LIST} [role="listitem"]`)})].map((el) => el.textContent.trim()),
+        lead: line?.textContent ?? "",
+        workers: document.querySelector(${js(WORKERS_LINE)})?.textContent ?? "",
+        docked: Boolean(line?.closest("[data-bot-tail]")) && !line?.closest("article"),
+        waitingOnCount: count(column) - count(column.querySelector('[role="status"].sr-only')),
       };
     })()`),
     "conversation",
   );
 
-const lineLists = (ctx: ScenarioContext, seeds: ReadonlyArray<CrewSeed>) =>
-  ctx.page
-    .waitFor(
-      `[...document.querySelectorAll(${js(`${WAITING_LINE} a`)})].map((a) => a.textContent.trim()).join() === ${js(seeds.map((seed) => seed.key).join())}`,
+const lineCounts = (ctx: ScenarioContext, seeds: ReadonlyArray<CrewSeed>) =>
+  succeeds(
+    ctx.page.waitFor(
+      `document.querySelector(${js(WORKERS_LINE)})?.textContent.includes(${js(`${seeds.length} workers working`)})`,
       10_000,
-    )
-    .then(() => true)
-    .catch(() => false);
+    ),
+  );
 
 const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyArray<CrewSeed>) => {
-  const shown = await lineLists(ctx, seeds);
+  const counted = await lineCounts(ctx, seeds);
   const view = await readConversation(ctx);
   ctx.check(
-    `[${when}] The line lists ${seeds.length} running workers, oldest first`,
-    shown,
-    view.keys,
+    `[${when}] The workers line counts ${seeds.length} running workers`,
+    counted,
+    view.workers,
   );
   ctx.check(
-    `[${when}] There is one waiting line, docked on the composer below every message`,
+    `[${when}] The Lead's line waits on the crew without naming a worker`,
+    view.lead === "Waiting on the crew",
+    view.lead,
+  );
+  ctx.check(
+    `[${when}] There is one waiting line, at the end of the transcript below every message`,
     view.lineCount === 1 && view.docked === true,
     view,
   );
   ctx.check(`[${when}] No earlier message says "Waiting on"`, view.waitingOnCount === 1, view);
-  const history = Array.isArray(view.history) ? view.history.map(String) : [];
-  ctx.check(
-    `[${when}] History lines never say waiting or running`,
-    history.every((text) => !/waiting|running/i.test(text)),
-    history,
-  );
 };
 
 /** Samples the conversation after every DOM change, so a one-frame flicker cannot slip through. */
@@ -73,7 +67,8 @@ const watchConversation = (ctx: ScenarioContext) =>
     const said = () => column.querySelector(':scope > p[role="status"]')?.textContent ?? "missing";
     const seen = { samples: 0, missing: 0, doubled: 0, working: 0, overlap: 0, announced: [said()] };
     const read = () => {
-      const lines = document.querySelectorAll(${js(WAITING_LINE)}).length;
+      const lines = [...document.querySelectorAll(${js(WAITING_LINE)})]
+        .filter((line) => !line.closest("[data-leaving]")).length;
       const working = [...column.querySelectorAll("article[data-turn-id] button")]
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;
@@ -103,11 +98,11 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   );
   const asking = await succeeds(
     page.waitFor(
-      `document.querySelector(${js(WAITING_LINE)})?.textContent.includes(${js(`${asker.key} is waiting for an answer`)})`,
+      `document.querySelector(${js(WAITING_LINE)})?.textContent.includes(${js(`Answering ${asker.key}`)})`,
       4_000,
     ),
   );
-  check("The line says who is waiting for an answer while the agent answers", asking);
+  check("The Lead's line says which worker it is answering", asking);
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -119,7 +114,7 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
     turnsOf(detail).every((turn) => turn.status === "completed"),
   );
   await page.waitFor(
-    `!document.querySelector(${js(WAITING_LINE)})?.textContent.includes("for an answer")`,
+    `!document.querySelector(${js(WAITING_LINE)})?.textContent.includes("Answering")`,
     10_000,
   );
   await Bun.sleep(500);

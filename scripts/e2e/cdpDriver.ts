@@ -324,6 +324,12 @@ export class Page {
     await this.handle.cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   }
 
+  async emulateReducedMotion(reduce: boolean) {
+    await this.handle.cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }],
+    });
+  }
+
   async layoutShiftScore(): Promise<number> {
     const value = await this.eval("window.__e2eLayoutShift ?? 0");
     return typeof value === "number" ? value : 0;

@@ -142,18 +142,17 @@ describe("dispatch outcome", () => {
     }
   });
 
-  test("an active run with a draft keeps Stop beside Send, and only Send submits", () => {
+  test("an active run with a draft shows only Send, and it is the one submit button", () => {
     const html = renderRow({ running: true, hasDraft: true });
-    expect(html.indexOf(STOP)).toBeGreaterThan(-1);
-    expect(html.indexOf(SEND)).toBeGreaterThan(html.indexOf(STOP));
+    expect(html).not.toContain(STOP);
     expect(html.match(/type="submit"/g)).toHaveLength(1);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*aria-label="Send message"/);
   });
 
-  test("Stop joins a disabled Send without a draft, and Send stands alone without a run", () => {
+  test("Stop takes the send slot without a draft, and Send stands alone without a run", () => {
     const running = renderRow({ running: true, hasDraft: false });
     expect(running).toContain(STOP);
-    expect(running).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Send message"/);
+    expect(running).not.toContain(SEND);
     const idle = renderRow({ running: false, hasDraft: true });
     expect(idle).toContain(SEND);
     expect(idle).not.toContain(STOP);

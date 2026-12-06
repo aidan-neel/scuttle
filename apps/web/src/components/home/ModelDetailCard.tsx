@@ -1,11 +1,12 @@
 import { Plus as PlusIcon, StarSolid as StarSolidIcon } from "@mynaui/icons-react";
-import type { EffortLevel, ProviderStatusKind } from "@scuttle/contracts";
+import { contextWindowFor, type EffortLevel, type ProviderStatusKind } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { ModelEntry } from "@/lib/modelGrouping.ts";
 import { heightReveal } from "@/lib/motion.ts";
+import { formatTokens } from "./contextUsage.ts";
 import { ReasoningSlider } from "./ReasoningSlider.tsx";
 
 const STATUS_DOT: Record<ProviderStatusKind, string> = {
@@ -32,14 +33,15 @@ export function ModelDetailCard({
   onToggleFavorite,
 }: ModelDetailCardProps) {
   const showReasoning = entry.model.efforts.length > 0 && effort !== undefined;
+  const contextWindow = contextWindowFor(entry.model.slug);
 
   return (
-    <div className="hidden w-[15.25rem] overflow-hidden rounded-card bg-menu p-3.5 shadow-menu sm:block">
-      <div className="flex flex-col gap-3.5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <BrandLogo brand={entry.provider.kind} className="size-[0.9375rem] shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
+    <div className="pointer-events-auto hidden w-[15.25rem] overflow-hidden rounded-card bg-menu p-3.5 shadow-menu sm:block">
+      <div className="flex flex-col gap-3">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <BrandLogo brand={entry.provider.kind} className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-label font-medium text-fg">
               {entry.displayName}
             </span>
             <span
@@ -47,26 +49,11 @@ export function ModelDetailCard({
               className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[entry.provider.status]}`}
             />
           </div>
-          <div className="flex items-center gap-1.5 text-meta text-fg-muted">
-            <span className="truncate">{entry.provider.name}</span>
-            {entry.upstream && (
-              <>
-                <span className="text-fg-faint">·</span>
-                <span className="truncate">{entry.upstream.label}</span>
-              </>
-            )}
-            {entry.provider.version && (
-              <>
-                <span className="text-fg-faint">·</span>
-                <span className="font-mono text-fg-faint">v{entry.provider.version}</span>
-              </>
-            )}
+
+          <div className="flex items-center justify-between text-meta">
+            <span className="text-fg-muted">Context</span>
+            <span className="font-medium text-fg tabular-nums">{formatTokens(contextWindow)}</span>
           </div>
-          {entry.model.slug !== entry.displayName && (
-            <div className="truncate font-mono text-[0.6875rem] text-fg-faint">
-              {entry.model.slug}
-            </div>
-          )}
         </div>
 
         <AnimatePresence initial={false}>

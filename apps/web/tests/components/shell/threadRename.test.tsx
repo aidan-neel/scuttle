@@ -1,35 +1,34 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { THREAD_TITLE_MAX_LENGTH } from "@scuttle/contracts";
+import { ThreadId } from "@scuttle/shared/ids";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
+import * as motion from "motion/react";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
-import { makeThread } from "../../support/workspaceFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
-type TabPartsModule = typeof import("../../../src/components/shell/WorkspaceTabParts.tsx");
-type RowModule = typeof import("../../../src/components/shell/ThreadRow.tsx");
+type DialogModule = typeof import("../../../src/components/shell/RenameThreadDialog.tsx");
 
 let client: ClientModule;
-let tabParts: TabPartsModule;
-let rowModule: RowModule;
+let dialogModule: DialogModule;
 let root: Root | null = null;
 
 // Base UI picks its layout-effect hook when first imported; another test file may have loaded it without a DOM.
 const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
-  Bun.resolveSync("@base-ui/react/context-menu", import.meta.dir),
+  Bun.resolveSync("@base-ui/react/dialog", import.meta.dir),
 );
 let isoLayoutEffect: Record<string, unknown>;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
-  tabParts = await import("../../../src/components/shell/WorkspaceTabParts.tsx");
-  rowModule = await import("../../../src/components/shell/ThreadRow.tsx");
+  dialogModule = await import("../../../src/components/shell/RenameThreadDialog.tsx");
 });
 
 afterEach(async () => {
@@ -39,73 +38,34 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
   resetRenderModeCache();
 });
 
-const noop = () => undefined;
+const THREAD_ID = ThreadId.make("thread-rename");
 
-const TAB_MENU = { rename: noop, close: noop, closeOthers: null, closeToRight: null };
-
-function TabHarness({ title }: { readonly title: string }) {
-  const [renaming, setRenaming] = useState(true);
-  const { ThreadTab } = tabParts;
-
-  return (
-    <div role="tablist">
-      <ThreadTab
-        title={title}
-        threadId="thread-rename"
-        active
-        renaming={renaming}
-        cue={{ kind: "idle" }}
-        menu={TAB_MENU}
-        onSelect={noop}
-        onPrefetch={noop}
-        onRename={() => setRenaming(false)}
-      >
-        <span />
-      </ThreadTab>
-      <button type="button">Elsewhere</button>
-    </div>
-  );
-}
-
-function RowHarness({ title }: { readonly title: string }) {
-  const [renaming, setRenaming] = useState(true);
-  const { ThreadRow } = rowModule;
-  const actions = {
-    open: noop,
-    settle: noop,
-    stop: noop,
-    remove: noop,
-    rename: noop,
-    openWorkers: noop,
-    finishRename: () => setRenaming(false),
-  };
-
-  return (
-    <>
-      <ThreadRow
-        thread={makeThread("a", { title })}
-        selected={false}
-        unread={false}
-        renaming={renaming}
-        workerCount={0}
-        actions={actions}
+const mountDialog = async (
+  initialTitle: string,
+  onRename: (id: ThreadId, title: string) => void = () => undefined,
+) => {
+  const { RenameThreadDialog } = dialogModule;
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return (
+      <RenameThreadDialog
+        thread={open ? { id: THREAD_ID, title: initialTitle } : null}
+        onOpenChange={setOpen}
+        onRename={onRename}
       />
-      <button type="button">Elsewhere</button>
-    </>
-  );
-}
-
-const mount = async (node: React.ReactNode) => {
+    );
+  }
   const container = document.createElement("div");
   document.body.replaceChildren(container);
   root = client.createRoot(container);
-  await act(async () => root?.render(node));
+  await act(async () => root?.render(<Harness />));
 };
 
 const titleInput = () => {
@@ -114,92 +74,36 @@ const titleInput = () => {
   return input;
 };
 
-const press = async (key: "Enter" | "Escape") => {
-  const input = titleInput();
-  await act(async () => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-  });
-};
-
-const clickElsewhere = async () => {
-  const elsewhere = [...document.querySelectorAll("button")].find(
-    (button) => button.textContent === "Elsewhere",
-  );
-  if (elsewhere === undefined) throw new Error("The Elsewhere button is not on screen.");
-  await act(async () => {
-    document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    elsewhere.focus();
-  });
-  return elsewhere;
-};
-
-const surfaces = [
-  {
-    name: "tab",
-    harness: (title: string) => <TabHarness title={title} />,
-    returnTarget: () => document.querySelector('[role="tab"]'),
-  },
-  {
-    name: "sidebar row",
-    harness: (title: string) => <RowHarness title={title} />,
-    returnTarget: () => document.querySelector('button[aria-label="Old title"]'),
-  },
-] as const;
-
-describe("inline thread rename", () => {
-  test("the tab rename field is a text field outside any tab role", async () => {
-    await mount(<TabHarness title="Old title" />);
+describe("RenameThreadDialog", () => {
+  test("opens with the title focused, selected, and capped at the shared limit", async () => {
+    await mountDialog("Old title");
     const input = titleInput();
 
-    expect(input.closest('[role="tab"]')).toBeNull();
-    expect(document.querySelector(tabParts.ACTIVE_TAB_SELECTOR)?.contains(input)).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("Old title".length);
+    expect(input.maxLength).toBe(THREAD_TITLE_MAX_LENGTH);
   });
 
-  for (const surface of surfaces) {
-    for (const key of ["Enter", "Escape"] as const) {
-      test(`${key} in the ${surface.name} rename returns focus to the ${surface.name}`, async () => {
-        await mount(surface.harness("Old title"));
-        expect(document.activeElement).toBe(titleInput());
+  test("submits the trimmed title and closes when saved", async () => {
+    const onRename = mock<(id: ThreadId, title: string) => void>();
+    await mountDialog("Old title", onRename);
+    const save = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent.trim() === "Save",
+    );
+    if (save === undefined) throw new Error("Expected Save button");
 
-        await press(key);
-
-        const target = surface.returnTarget();
-        expect(target).not.toBeNull();
-        expect(document.activeElement).toBe(target);
-      });
-    }
-
-    test(`clicking away from the ${surface.name} rename leaves focus where it went`, async () => {
-      await mount(surface.harness("Old title"));
-
-      const elsewhere = await clickElsewhere();
-
-      expect(document.querySelector('input[aria-label="Thread title"]')).toBeNull();
-      expect(document.activeElement).toBe(elsewhere);
+    await act(async () => {
+      const input = titleInput();
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "  New title  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-  }
+    await act(async () => {
+      save.click();
+    });
 
-  test("the field caps titles at the shared limit", async () => {
-    await mount(<RowHarness title="Old title" />);
-
-    expect(THREAD_TITLE_MAX_LENGTH).toBe(72);
-    expect(titleInput().maxLength).toBe(THREAD_TITLE_MAX_LENGTH);
-  });
-
-  test("the count appears from 60 characters and the limit is announced at 72", async () => {
-    const status = () => document.querySelector('[role="status"]')?.textContent ?? null;
-    const visibleCount = () => document.querySelector("[aria-hidden]")?.textContent ?? null;
-
-    await mount(<TabHarness title={"a".repeat(59)} />);
-    expect(document.body.textContent).not.toContain("/72");
-    expect(status()).toBe("");
-
-    await mount(<TabHarness title={"a".repeat(60)} />);
-    expect(visibleCount()).toBe("60/72");
-    expect(status()).toBe("");
-
-    await mount(<RowHarness title={"a".repeat(72)} />);
-    expect(document.body.textContent).toContain("72/72");
-    expect(status()).toBe("Titles are limited to 72 characters");
+    expect(onRename).toHaveBeenCalledWith(THREAD_ID, "New title");
+    expect(document.querySelector('input[aria-label="Thread title"]')).toBeNull();
   });
 });

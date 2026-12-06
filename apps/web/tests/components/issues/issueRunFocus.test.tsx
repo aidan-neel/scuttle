@@ -144,6 +144,7 @@ const renderSheet = async () => {
         allIssues={[ISSUE]}
         expanded={false}
         onExpandedChange={() => undefined}
+        openProgress={motion.motionValue(1)}
         onSelectIssue={() => undefined}
         onClose={() => undefined}
         issueHref={() => "/issues/RUN-1"}

@@ -66,6 +66,17 @@ const gazeStyle = ({ box, eyes }: BotShapeGeometry): CSSProperties => ({
 
 const CANVAS = "absolute size-[100cqw] overflow-visible";
 
+/**
+ * Outlines a face along its own shape, so a pale face still reads on a light panel. A stroke under
+ * the fill moves with the figure; a filter on the face would repaint on every frame it animates.
+ */
+const FACE_RING: CSSProperties = {
+  stroke: "var(--color-edge-strong)",
+  strokeWidth: 2,
+  paintOrder: "stroke",
+  vectorEffect: "non-scaling-stroke",
+};
+
 interface BotIdenticonProps {
   readonly avatar: BotAvatar;
   readonly size: BotIdenticonSize;
@@ -73,8 +84,12 @@ interface BotIdenticonProps {
   readonly seed?: string | undefined;
   readonly label?: string | undefined;
   readonly still?: boolean | undefined;
+  readonly ringed?: boolean | undefined;
   readonly className?: string | undefined;
 }
+
+const HOVER_ANCESTOR = 'a, button, [role="button"], [role="radio"], [role="option"]';
+const WIGGLE_MS = 620;
 
 export function BotIdenticon({
   avatar,
@@ -83,14 +98,34 @@ export function BotIdenticon({
   seed = encodeBotAvatar(avatar),
   label,
   still = false,
+  ringed = false,
   className,
 }: BotIdenticonProps) {
   const shown = useCelebratedMood(mood);
+  const [wiggling, setWiggling] = useState(false);
   const shape = BOT_SHAPE_GEOMETRY[avatar.shape];
   const swatch = BOT_COLOR_SWATCHES[avatar.color];
   const personality = botIdlePersonality(seed);
   const ref = useRef<HTMLSpanElement>(null);
   useBotIdleBeats(ref, !still && shown === "idle");
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || shown !== "idle") {
+      setWiggling(false);
+      return;
+    }
+    const target = el.closest(HOVER_ANCESTOR) ?? el;
+    const onEnter = () => setWiggling(true);
+    target.addEventListener("pointerenter", onEnter);
+    return () => target.removeEventListener("pointerenter", onEnter);
+  }, [shown]);
+
+  useEffect(() => {
+    if (!wiggling) return;
+    const timer = setTimeout(() => setWiggling(false), WIGGLE_MS);
+    return () => clearTimeout(timer);
+  }, [wiggling]);
 
   return (
     <span
@@ -102,7 +137,11 @@ export function BotIdenticon({
       data-color={avatar.color}
       data-mood={shown}
       data-idle={personality.routine}
+      data-wiggling={wiggling && shown === "idle" ? "" : undefined}
       style={motionStyle(personality.phase)}
+      onAnimationEnd={(event) => {
+        if (event.animationName === "bi-wiggle") setWiggling(false);
+      }}
       className={cn("bot-identicon relative block shrink-0 select-none", SIZES[size], className)}
     >
       <span className="bi-figure absolute" style={figureStyle(shape)}>
@@ -112,7 +151,12 @@ export function BotIdenticon({
           className={CANVAS}
           style={at(-shape.box.x, -shape.box.y)}
         >
-          <path className="bi-body" d={shape.path} fill={swatch.body} />
+          <path
+            className="bi-body"
+            d={shape.path}
+            fill={swatch.body}
+            style={ringed ? FACE_RING : undefined}
+          />
         </svg>
         <span className="bi-gaze absolute" style={gazeStyle(shape)}>
           <span className="bi-lids absolute inset-0">

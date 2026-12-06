@@ -32,7 +32,6 @@ export interface ThreadRowActions {
   readonly remove: (thread: Thread) => void;
   readonly rename: (thread: Thread) => void;
   readonly openWorkers: (thread: Thread) => void;
-  readonly finishRename: (thread: Thread, title: string | null) => void;
 }
 
 type ThreadMenuEntry =

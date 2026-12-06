@@ -88,7 +88,11 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
       allTurns,
       threadId: THREAD_ID,
       scrollRef: { current: null },
-      scrollHold: { isPinned: () => true, keepPlace: (prepend) => prepend() },
+      scrollHold: {
+        isPinned: () => true,
+        keepPlace: (prepend) => prepend(),
+        holdEnd: () => () => {},
+      },
       returnFocusId: "composer",
       onRespondApproval: async () => undefined,
     }),

@@ -103,6 +103,7 @@ const renderSheet = async () => {
         agents={[]}
         allIssues={[ISSUE]}
         expanded={false}
+        openProgress={motion.motionValue(1)}
         onExpandedChange={() => undefined}
         onSelectIssue={() => undefined}
         onClose={() => undefined}

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(ls -la .commandcode/design/ 2>/dev/null; echo \"---\"; ls -la .commandcode/ 2>/dev/null)"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}

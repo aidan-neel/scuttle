@@ -60,6 +60,7 @@ const watchFill = (lastTurnId: string, scrollUpPx: number) => `(() => {
     if (!scroller) return;
     if (frames.length === 0 && ${scrollUpPx} > 0) {
       // A wheel scroll reaches the page as a scroll event before the frame's other callbacks.
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -${scrollUpPx} }));
       scroller.scrollTop -= ${scrollUpPx};
       scroller.dispatchEvent(new Event("scroll"));
     }
@@ -155,7 +156,9 @@ const progressiveTurnFill: Scenario = {
     await page.eval(
       `[...document.querySelectorAll("button")].find((b) => b.textContent.startsWith("Show earlier messages")).focus()`,
     );
-    await page.eval(`${SCROLLER}.scrollTop = 300`);
+    await page.eval(
+      `${SCROLLER}.dispatchEvent(new WheelEvent("wheel", { deltaY: -1 })); ${SCROLLER}.scrollTop = 300`,
+    );
     const loaded = await succeeds(
       page.waitFor(
         `document.querySelectorAll("article[data-turn-id]").length === ${tall.turnIds.length}`,

@@ -1,13 +1,24 @@
 import { GitBranch as GitBranchIcon } from "@mynaui/icons-react";
 import type { BotAvatar } from "@scuttle/shared/botAvatar";
+import { motion } from "motion/react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import type { Presence } from "@/lib/livePresence.ts";
+import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 import { LiveElapsed } from "./PresenceLine.tsx";
 
 const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
+
+function Phrase({ presence }: { readonly presence: Presence }) {
+  if (presence.tone !== "input") return <span className="block truncate">{presence.phrase}</span>;
+  return (
+    <span className="line-clamp-2 text-balance">
+      {presence.phrase.replaceAll(" · ", "\u00a0· ")}
+    </span>
+  );
+}
 
 function Location({
   branch,
@@ -56,14 +67,23 @@ export function RailRow({
   return (
     <div
       data-selected={selected ? "" : undefined}
-      className={cn("flex min-w-0 gap-2.5 rounded-row px-2 py-1.5", selected && "bg-fg/6")}
+      className="relative isolate flex min-w-0 gap-2.5 rounded-row px-2 py-1.5"
     >
+      {selected && (
+        <motion.span
+          layoutId="crew-rail-selected"
+          aria-hidden
+          transition={spring.snappy}
+          className="absolute inset-0 -z-10 rounded-row bg-fg/6"
+        />
+      )}
       <BotIdenticon
         avatar={avatar}
         seed={seed}
         size="md"
         mood={presence === null ? "idle" : presenceMood(presence)}
         still
+        ringed
         className="mt-0.5"
       />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -86,7 +106,9 @@ export function RailRow({
         </div>
         {presence !== null &&
           (onSelect === undefined ? (
-            <p className={cn("truncate text-label", TONE[presence.tone])}>{presence.phrase}</p>
+            <p className={cn("text-label", TONE[presence.tone])}>
+              <Phrase presence={presence} />
+            </p>
           ) : (
             <button
               type="button"
@@ -95,11 +117,11 @@ export function RailRow({
               title="Show latest output"
               onClick={onSelect}
               className={cn(
-                "cursor-pointer truncate rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
+                "cursor-pointer rounded-chip text-left text-label outline-none hover:text-fg focus-visible:shadow-focus",
                 TONE[presence.tone],
               )}
             >
-              {presence.phrase}
+              <Phrase presence={presence} />
             </button>
           ))}
         <Location branch={branch} runtime={runtime} />

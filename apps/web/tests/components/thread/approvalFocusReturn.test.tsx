@@ -15,6 +15,7 @@ import {
   $isRangeSelection,
   type LexicalEditor,
 } from "lexical";
+import * as motion from "motion/react";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
@@ -38,6 +39,7 @@ let cardModule: CardModule;
 let root: Root | null = null;
 
 beforeAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = true;
   isoLayoutEffect = { ...(await import(ISO_LAYOUT_EFFECT)) };
   await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
   GlobalRegistrator.register();
@@ -61,6 +63,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   resetRenderModeCache();
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -98,14 +101,17 @@ const deferred = (): Deferred => {
 const editorRef: { current: LexicalEditor | null } = { current: null };
 const harness: { resolve: (id: string) => void } = { resolve: () => {} };
 
-// Mirrors the thread page: permission cards in the turn list, the composer below it.
+// Mirrors the thread page: pending permission cards in the turn list, which close once answered,
+// and the composer below it.
 function Thread({
   initial,
   question,
+  leaving,
   respond,
 }: {
   readonly initial: ReadonlyArray<PendingApproval>;
   readonly question: boolean;
+  readonly leaving: ReadonlyArray<string>;
   readonly respond: (id: string, input: RespondApprovalInput) => Promise<void>;
 }) {
   const { ApprovalCard } = cardModule;
@@ -126,14 +132,19 @@ function Thread({
     >
       <EditorRefPlugin editorRef={editorRef} />
       <div data-approval-scope="">
-        {approvals.map((approval) => (
-          <ApprovalCard
-            key={approval.id}
-            approval={approval}
-            returnFocusId={COMPOSER_ID}
-            onRespond={(input) => respond(approval.id, input)}
-          />
-        ))}
+        <motion.AnimatePresence initial={false}>
+          {approvals
+            .filter((approval) => approval.status === "pending")
+            .map((approval) => (
+              <div key={approval.id} inert={leaving.includes(approval.id)}>
+                <ApprovalCard
+                  approval={approval}
+                  returnFocusId={COMPOSER_ID}
+                  onRespond={(input) => respond(approval.id, input)}
+                />
+              </div>
+            ))}
+        </motion.AnimatePresence>
       </div>
       <form>
         {question && <div data-question-panel="" tabIndex={-1} />}
@@ -151,14 +162,19 @@ function Thread({
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 
-async function renderThread(approvals: ReadonlyArray<PendingApproval>, { question = false } = {}) {
+async function renderThread(
+  approvals: ReadonlyArray<PendingApproval>,
+  { question = false, leaving = [] as ReadonlyArray<string> } = {},
+) {
   const answer = deferred();
   const respond = mock(async (_id: string, _input: RespondApprovalInput) => answer.promise);
   const host = document.createElement("div");
   document.body.append(host);
   await act(async () => {
     root = client.createRoot(host);
-    root.render(<Thread initial={approvals} question={question} respond={respond} />);
+    root.render(
+      <Thread initial={approvals} question={question} leaving={leaving} respond={respond} />,
+    );
   });
   for (let tries = 0; tries < 20 && !editorRef.current?.getRootElement(); tries++) await settle();
 
@@ -265,6 +281,21 @@ describe("permission card focus return", () => {
       permission("first"),
       permission("second"),
     ]);
+    await typeDraft(editor, editable);
+
+    await pressButton("first", "Allow");
+    await resolveCard("first");
+    await answerArrives(answer);
+    await settle();
+
+    expect(document.activeElement).toBe(card("second"));
+  });
+
+  test("answering a card skips a card that is animating out for the next waiting one", async () => {
+    const { editor, editable, answer } = await renderThread(
+      [permission("first"), permission("leaving"), permission("second")],
+      { leaving: ["leaving"] },
+    );
     await typeDraft(editor, editable);
 
     await pressButton("first", "Allow");

@@ -2,11 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentDelegation, Thread, ThreadStatus, ThreadTurn } from "@scuttle/contracts";
 import { AgentDelegationId, ProjectId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import {
-  buildCrewLifecycleLines,
-  describeCrewLine,
-  groupDelegationsByTurn,
-} from "../../../src/components/agents/crewModel.ts";
+import { groupDelegationsByTurn } from "../../../src/components/agents/crewModel.ts";
 import { resolveWaitingOn } from "../../../src/components/thread/waitingOn.ts";
 import {
   createInitialWorkspaceState,
@@ -181,23 +177,21 @@ describe("the waiting line while the agent runs a turn", () => {
   );
 });
 
-describe("history lines under earlier messages", () => {
-  test("say workers started or settled, and never that anything is waiting", () => {
+describe("handoff lines under earlier messages", () => {
+  test("group each worker under the turn that started it, settled or not", () => {
     const crew = [
       { ...FIRST_TURN[0]!, status: "waiting_parent" as const },
       FIRST_TURN[1]!,
       { ...SECOND_TURN[0]!, status: "completed" as const },
       SECOND_TURN[1]!,
     ];
-    const text = [...groupDelegationsByTurn(TURNS, crew)].map(([turnId, group]) => [
+    const keys = [...groupDelegationsByTurn(TURNS, crew)].map(([turnId, group]) => [
       turnId,
-      buildCrewLifecycleLines(group).map(
-        (line) => `${line.members.map((m) => m.label).join(" ")} ${describeCrewLine(line)}`,
-      ),
+      group.map((delegation) => delegation.key),
     ]);
-    expect(text).toEqual([
-      ["t1", ["SCUT-1 SCUT-2 started"]],
-      ["t2", ["SCUT-3 finished", "SCUT-4 started"]],
+    expect(keys).toEqual([
+      ["t1", ["SCUT-1", "SCUT-2"]],
+      ["t2", ["SCUT-3", "SCUT-4"]],
     ]);
   });
 });

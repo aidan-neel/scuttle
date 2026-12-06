@@ -227,9 +227,9 @@ const threadErrorNotice: Scenario = {
   },
 };
 
-const stopBesideSend: Scenario = {
+const stopSendSlot: Scenario = {
   id: 43,
-  name: "Stop stays beside Send while a run has a draft",
+  name: "Stop and Send share one slot while a run has a draft",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const id = await createThread(h, fx, "Stop beside send [slow:60]");
@@ -237,17 +237,7 @@ const stopBesideSend: Scenario = {
     await openThread(ctx, id);
     await page.waitForSelector(STOP, 10_000);
     check("Without a draft there is only Stop", !(await page.exists(SEND)));
-
-    await typeInComposer(page, "Keep this draft");
-    await page.waitForSelector(SEND, 5_000);
     const stopBox = await page.rect(STOP);
-    const sendBox = await page.rect(SEND);
-    check(
-      "With a draft Stop sits to the left of Send",
-      stopBox !== null && sendBox !== null && stopBox.x + stopBox.width <= sendBox.x,
-      { stopBox, sendBox },
-    );
-    await ctx.shot("stop-and-send");
 
     await page.emulatePhone(390, 844);
     await Bun.sleep(500);
@@ -256,13 +246,34 @@ const stopBesideSend: Scenario = {
       (await page.eval(`matchMedia("(pointer: coarse)").matches`)) === true,
     );
     await checkTouchTarget(ctx, "At 390 on touch Stop is 44px", STOP);
+    await page.resize(1440, 900);
+    await Bun.sleep(300);
+
+    await typeInComposer(page, "Keep this draft");
+    await page.waitForSelector(SEND, 5_000);
+    const sendBox = await page.rect(SEND);
+    check("With a draft Send takes Stop's place", !(await page.exists(STOP)));
+    check(
+      "Send sits where Stop was",
+      stopBox !== null &&
+        sendBox !== null &&
+        Math.abs(stopBox.x + stopBox.width - (sendBox.x + sendBox.width)) <= 1,
+      { stopBox, sendBox },
+    );
+    await ctx.shot("send-in-stop-slot");
+
+    await page.emulatePhone(390, 844);
+    await Bun.sleep(500);
     await checkTouchTarget(ctx, "At 390 on touch Send is 44px", SEND);
-    await ctx.shot("stop-and-send-390");
     await page.resize(1440, 900);
 
-    await page.click(STOP);
+    await page.click(COMPOSER);
+    await page.press("Escape");
     await waitForIdle(h, id);
-    check("Stop keeps the draft", (await composerText(page)) === "Keep this draft");
+    check(
+      "Esc stops the run and keeps the draft",
+      (await composerText(page)) === "Keep this draft",
+    );
     await page.waitForGone(STOP, 5_000);
 
     await page.click(COMPOSER);
@@ -288,5 +299,5 @@ const stopBesideSend: Scenario = {
 export const RUN_STATE_SCENARIOS: ReadonlyArray<Scenario> = [
   permissionPill,
   threadErrorNotice,
-  stopBesideSend,
+  stopSendSlot,
 ];

@@ -3,26 +3,18 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import { useReducedMotion } from "motion/react";
-import { useId, useLayoutEffect, useRef } from "react";
+import { motion } from "motion/react";
+import { useId, useState } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { easeOut } from "@/lib/motion.ts";
+import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
 import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
 import { useQuestionFlow } from "./useQuestionFlow.ts";
-
-const STEP_IN: Keyframe[] = [
-  { opacity: 0, transform: "translateX(6px)" },
-  { opacity: 1, transform: "none" },
-];
-const STEP_IN_TIMING: KeyframeAnimationOptions = {
-  duration: 140,
-  easing: `cubic-bezier(${easeOut.join(", ")})`,
-};
+import { useQuestionStepFade } from "./useQuestionStepFade.ts";
 
 export const questionHint = (input: {
   readonly optionCount: number;
@@ -93,17 +85,17 @@ export function QuestionWizard({
   onRespond,
   onStop,
 }: QuestionWizardProps) {
-  const still = useReducedMotion() === true;
   const labelId = useId();
-  const bodyRef = useRef<HTMLDivElement | null>(null);
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
   const { questions, question, draft, step, isLast, busy } = wizard;
-
-  // Replays the step-in on the mounted body: remounting it per question makes WebKit clamp the
-  // transcript's scroll offset, which unpins a view held at the end.
-  useLayoutEffect(() => {
-    if (!still) bodyRef.current?.animate(STEP_IN, STEP_IN_TIMING);
-  }, [question?.id, still]);
+  const [shownStep, setShownStep] = useState(step);
+  const [direction, setDirection] = useState(1);
+  if (shownStep !== step) {
+    setShownStep(step);
+    setDirection(step > shownStep ? 1 : -1);
+  }
+  useMeasuredHeight(wizard.rootRef, { morphKey: question?.id });
+  const stepFade = useQuestionStepFade(step, direction);
   if (question === undefined) return null;
 
   const total = questions.length;
@@ -130,17 +122,27 @@ export function QuestionWizard({
       data-question-panel=""
       onFocus={wizard.claimKeys}
       onPointerDown={wizard.claimKeys}
-      className="flex min-h-0 flex-col outline-none"
+      className="@container/question flex min-h-0 flex-col outline-none"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3.5">
         {total > 1 && (
           <StepProgress questions={questions} flow={wizard.flow} onStep={wizard.moveTo} />
         )}
-        <span
-          id={`${labelId}-step`}
-          className="shrink-0 text-label font-medium text-fg-secondary tabular-nums"
-        >
-          {total > 1 ? `Question ${step + 1} of ${total}` : "Question"}
+        <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
+          {total > 1 ? (
+            <>
+              <span
+                id={`${labelId}-step`}
+                className="@max-md/question:hidden"
+              >{`Question ${step + 1} of ${total}`}</span>
+              <span className="hidden @max-md/question:inline">
+                <span className="sr-only">Question </span>
+                {`${step + 1} of ${total}`}
+              </span>
+            </>
+          ) : (
+            <span id={`${labelId}-step`}>Question</span>
+          )}
         </span>
         {topic !== null && (
           <span className="min-w-0 truncate rounded-chip bg-(--wash) px-1.5 text-label leading-5 text-fg-muted">
@@ -164,12 +166,19 @@ export function QuestionWizard({
           ))}
         <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={wizard.skip}>
           Skip
-          <kbd className="font-mono text-[0.6875rem] text-fg-faint">Esc</kbd>
+          <kbd className="font-mono text-[0.6875rem] text-fg-faint @max-md/question:hidden">
+            Esc
+          </kbd>
         </Button>
       </header>
 
-      <div className="scrollbar-none flex min-h-20 flex-col overflow-y-auto">
-        <div ref={bodyRef} className="flex min-h-0 flex-col">
+      <div className="scrollbar-none relative flex min-h-20 flex-col overflow-y-auto">
+        <motion.div
+          ref={stepFade.liveRef}
+          data-question-step=""
+          style={stepFade.style}
+          className="flex min-h-0 flex-col"
+        >
           <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
             <span id={`${labelId}-prompt`}>{question.question}</span>
             {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
@@ -194,7 +203,15 @@ export function QuestionWizard({
               ))}
             </div>
           )}
-        </div>
+        </motion.div>
+        <motion.div
+          ref={stepFade.ghostHostRef}
+          data-question-step=""
+          aria-hidden
+          inert
+          style={stepFade.ghostStyle}
+          className="pointer-events-none absolute inset-x-0 top-0"
+        />
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow

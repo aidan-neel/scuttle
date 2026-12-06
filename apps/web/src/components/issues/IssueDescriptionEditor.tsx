@@ -15,7 +15,7 @@ import {
   ComposerEditorPlugin,
   classifyComposerPaste,
 } from "@/components/home/ComposerLexicalPlugins.tsx";
-import { COMPOSER_TYPING_PROPS } from "@/components/home/ComposerSurface.tsx";
+import { COMPOSER_TYPING_PROPS } from "@/components/home/ComposerEditorField.tsx";
 import type { IssueDescriptionController } from "./useIssueDescription.ts";
 
 const EDITOR_CONFIG = { ...COMPOSER_EDITOR_CONFIG, namespace: "scuttle-issue-description" };

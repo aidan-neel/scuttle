@@ -17,7 +17,6 @@ import {
 } from "@/lib/threadRowCue.ts";
 import { threadRowSurface } from "./sidebarRow.ts";
 import { type ThreadRowActions, ThreadRowMenu } from "./ThreadRowMenu.tsx";
-import { ThreadTitleInput, useRenameReturnFocus } from "./ThreadTitleInput.tsx";
 
 const CUE_ICON_SIZE = "size-3.5";
 
@@ -74,7 +73,6 @@ interface ThreadRowProps {
   readonly thread: Thread;
   readonly selected: boolean;
   readonly unread: boolean;
-  readonly renaming: boolean;
   readonly workerCount: number;
   readonly actions: ThreadRowActions;
   readonly onPrefetch?: (threadId: Thread["id"]) => void;
@@ -84,39 +82,18 @@ export const ThreadRow = memo(function ThreadRow({
   thread,
   selected,
   unread,
-  renaming,
   workerCount,
   actions,
   onPrefetch,
 }: ThreadRowProps) {
   const tone = threadTitleTone(thread.status, { unread, selected });
   const cue = <CueSlot cue={threadRowCue(thread.status, unread)} />;
-  const returnFocus = useRenameReturnFocus();
-
-  if (renaming) {
-    return (
-      <div
-        className={`relative flex h-9 items-center gap-2 rounded-row px-2 ${threadRowSurface(selected)}`}
-      >
-        <ThreadTitleInput
-          title={thread.title}
-          onDone={(title, refocus) => {
-            returnFocus.arm(refocus);
-            actions.finishRename(thread, title);
-          }}
-          className="-ml-1.5 h-7 flex-1 text-body"
-        />
-        {cue}
-      </div>
-    );
-  }
 
   return (
     <div
       className={`group/row relative flex h-9 items-center rounded-row px-2 [--title-fade:linear-gradient(to_left,transparent_3rem,black_4.5rem)] ${threadRowSurface(selected)}`}
     >
       <button
-        ref={returnFocus.target}
         type="button"
         tabIndex={0}
         data-thread-row={thread.id}

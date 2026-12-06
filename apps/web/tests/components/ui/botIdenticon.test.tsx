@@ -229,6 +229,8 @@ describe("bot identicon motion", () => {
         ),
       );
     }
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
+    expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"][data-wiggling] .bi-figure');
   });
 
   test("keeps happy and error bots moving with eye motion of their own", () => {

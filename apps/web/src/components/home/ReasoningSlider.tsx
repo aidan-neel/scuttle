@@ -1,6 +1,6 @@
 import type { EffortLevel } from "@scuttle/contracts";
-import { motion } from "motion/react";
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { animate, motion } from "motion/react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { DitherShader } from "@/lib/dither";
 import { EFFORT_LABELS } from "@/lib/format.ts";
 import { spring } from "@/lib/motion.ts";
@@ -20,14 +20,64 @@ const SHORT_LABELS: Record<EffortLevel, string> = {
   max: "Max",
 };
 
-const SLIDER_PALETTE = ["#0d0d10", "#172d62", "#3570f1", "#9ec4ff"] as const;
+const SLIDER_PALETTE = ["#0f1526", "#2563eb", "#4f46e5", "#9333ea", "#ec4899", "#f97316"] as const;
+
+type Rgb = readonly [number, number, number];
+
+const GRADIENT_STOPS: ReadonlyArray<readonly [Rgb, Rgb]> = [
+  [
+    [23, 45, 98],
+    [37, 99, 235],
+  ],
+  [
+    [23, 45, 98],
+    [79, 70, 229],
+  ],
+  [
+    [37, 99, 235],
+    [147, 51, 234],
+  ],
+  [
+    [79, 70, 229],
+    [236, 72, 153],
+  ],
+  [
+    [147, 51, 234],
+    [249, 115, 22],
+  ],
+];
+
+const mixRgb = (a: Rgb, b: Rgb, t: number): string => {
+  const r = Math.round(a[0] + (b[0] - a[0]) * t);
+  const g = Math.round(a[1] + (b[1] - a[1]) * t);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+  return `${r} ${g} ${bl}`;
+};
+
+const gradientForLevel = (level: number): string => {
+  const scaled = Math.max(0, Math.min(1, level)) * (GRADIENT_STOPS.length - 1);
+  const idx = Math.min(GRADIENT_STOPS.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const from = GRADIENT_STOPS[idx] ?? GRADIENT_STOPS[0]!;
+  const to = GRADIENT_STOPS[idx + 1] ?? GRADIENT_STOPS[GRADIENT_STOPS.length - 1]!;
+  return `linear-gradient(90deg, rgb(${mixRgb(from[0], to[0], frac)} / 80%) 0%, rgb(${mixRgb(from[1], to[1], frac)} / 94%) 100%)`;
+};
 
 const SLIDER_FIELD = `
 float field(vec2 uv, vec2 res, float t) {
   float x = clamp(uv.x, 0.0, 1.0);
-  float curve = 0.22 + 0.72 * pow(x, 0.78);
-  float sheen = 1.0 - abs(uv.y - 0.38) * 0.45;
-  return clamp(curve * sheen, 0.0, 1.0);
+  float base = 0.1 + 0.85 * pow(x, 0.82);
+  float wave = 0.12 * sin(x * 11.0 - t * 2.2) + 0.06 * cos(uv.y * 5.0 + t * 1.4);
+  float sheen = 1.0 - pow(abs(uv.y - 0.42) * 1.15, 2.0) * 0.28;
+  return clamp((base + wave) * sheen, 0.0, 1.0);
+}
+`;
+
+const SLIDER_COLOR_FIELD = `
+vec3 colorField(vec2 uv, vec2 res, float t) {
+  float shimmer = 0.05 * sin(uv.x * 6.0 - t * 1.6);
+  float c = clamp(level * 0.72 + uv.x * 0.28 + shimmer, 0.0, 1.0);
+  return paletteColor(c).rgb;
 }
 `;
 
@@ -43,6 +93,23 @@ export function ReasoningSlider({ efforts, value, onChange }: ReasoningSliderPro
   const count = efforts.length;
   const activeIndex = Math.max(0, efforts.indexOf(value));
   const activePct = stopPercent(activeIndex, count);
+  const targetLevel = count <= 1 ? 0.5 : activeIndex / (count - 1);
+  const [displayLevel, setDisplayLevel] = useState(targetLevel);
+  const levelRef = useRef(targetLevel);
+
+  useEffect(() => {
+    const controls = animate(levelRef.current, targetLevel, {
+      duration: 0.35,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (latest) => {
+        levelRef.current = latest;
+        setDisplayLevel(latest);
+      },
+    });
+    return () => controls.stop();
+  }, [targetLevel]);
+
+  const speed = 0.28 + Math.pow(displayLevel, 1.4) * 2.2;
 
   const indexFromClientX = (clientX: number): number => {
     const rect = trackRef.current?.getBoundingClientRect();
@@ -119,6 +186,7 @@ export function ReasoningSlider({ efforts, value, onChange }: ReasoningSliderPro
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={() => setDragging(false)}
         onKeyDown={onKeyDown}
         className="group/slider relative h-7 w-full cursor-pointer touch-none overflow-visible outline-none select-none"
       >
@@ -150,23 +218,21 @@ export function ReasoningSlider({ efforts, value, onChange }: ReasoningSliderPro
               transition={spring.snappy}
               className="absolute inset-0"
             >
+              <div
+                className="absolute inset-0"
+                style={{ background: gradientForLevel(displayLevel) }}
+              />
               <DitherShader
                 field={SLIDER_FIELD}
+                colorField={SLIDER_COLOR_FIELD}
+                uniforms={{ level: displayLevel }}
                 palette={SLIDER_PALETTE}
-                matrix="blue-noise"
+                matrix="bayer8"
                 cell={1}
-                animate={false}
-                stillTime={0}
+                speed={speed}
+                style={{ opacity: 0.5 + displayLevel * 0.15 }}
                 className="absolute inset-0"
-                fallback={
-                  <div
-                    className="absolute inset-0"
-                    style={{
-                      background:
-                        "linear-gradient(90deg, rgb(42 84 196 / 35%) 0%, rgb(126 166 255 / 90%) 100%)",
-                    }}
-                  />
-                }
+                fallback={null}
               />
             </motion.div>
           </div>
