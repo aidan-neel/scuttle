@@ -15,6 +15,7 @@ import {
   type MotionValue,
   motion,
   useMotionValue,
+  useReducedMotion,
 } from "motion/react";
 import { memo, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
@@ -64,6 +65,13 @@ interface ThreadTurnViewProps {
 const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
 
 const USER_TEXT = { userPlainText: true };
+
+/**
+ * A landing turn rises 8px as it fades in. Reduced motion skips the rise but would still paint the
+ * first frame 8px low and then snap up, so it only fades.
+ */
+const enteringFrom = (reduced: boolean) =>
+  reduced ? ({ opacity: 0 } as const) : ({ opacity: 0, y: 8 } as const);
 
 function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
   const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
@@ -210,6 +218,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const streaming = turn.status === "running";
   const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
+  const reduced = useReducedMotion() === true;
   const onWorkRow = !hasReply || workRowLive(turn);
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
@@ -242,7 +251,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   return (
     <motion.article
       data-turn-id={turn.id}
-      initial={entering ? { opacity: 0, y: 8 } : false}
+      initial={entering ? enteringFrom(reduced) : false}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
       className={
