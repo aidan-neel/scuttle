@@ -65,6 +65,7 @@ export function ExpandSidebarButton({
           variant="ghost"
           size="icon"
           aria-label="Expand sidebar"
+          data-sidebar-toggle="expand"
           tooltipSide="bottom"
           onClick={onExpand}
           className={cn("desktop-no-drag ml-(--desktop-mac-left-inset)", buttonClassName)}

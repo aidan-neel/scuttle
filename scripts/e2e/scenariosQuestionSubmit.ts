@@ -82,7 +82,7 @@ const checkAdvance = async (ctx: ScenarioContext, where: string) => {
 };
 
 const questionSubmitLabel: Scenario = {
-  id: 70,
+  id: 71,
   name: "Question card: Next to Send answers never clips the submit label",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

@@ -129,4 +129,35 @@ describe("PullRequestDetail keyboard access", () => {
 
     expect(more?.getAttribute("tabindex")).toBe("0");
   });
+
+  test("moves focus to the first revealed check after N more", async () => {
+    const host = await render();
+    const more = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "2 more",
+    );
+    if (more === undefined) throw new Error("The 2 more toggle is not on screen.");
+    more.focus();
+    await act(async () => more.click());
+
+    expect(document.activeElement?.tagName).toBe("LI");
+    expect(document.activeElement?.textContent).toContain("check-8");
+    expect(more.isConnected).toBe(true);
+    expect(more.textContent).toBe("Show fewer");
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  test("keeps focus on the toggle after Show fewer", async () => {
+    const host = await render();
+    const toggle = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "2 more",
+    );
+    if (toggle === undefined) throw new Error("The 2 more toggle is not on screen.");
+    await act(async () => toggle.click());
+    toggle.focus();
+    await act(async () => toggle.click());
+
+    expect(document.activeElement === toggle).toBe(true);
+    expect(toggle.textContent).toBe("2 more");
+    expect(host.textContent).not.toContain("check-8");
+  });
 });

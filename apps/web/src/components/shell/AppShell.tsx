@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { SkulletProvider } from "skullet/react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
@@ -40,6 +41,7 @@ import {
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
+import { focusGoesInert, focusShownSidebarToggle } from "@/lib/sidebarToggleFocus.ts";
 import {
   clampSidebarWidth,
   readSidebarWidth,
@@ -134,7 +136,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
 
   const toggle = (next: boolean) => {
-    setOpen(next);
+    const shown = next ? "collapse" : "expand";
+    const handOffFocus = focusGoesInert(shown);
+    flushSync(() => setOpen(next));
+    // Motion shows the Expand sidebar button on its next frame, and a hidden button can't take focus.
+    if (handOffFocus) requestAnimationFrame(() => focusShownSidebarToggle(shown));
     const target = next ? 0 : 1;
     collapseAnimation.current?.stop();
     collapseAnimation.current = null;
@@ -283,6 +289,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )
                     ) : (
                       <motion.aside
+                        data-sidebar-rail=""
                         style={{ width: frameWidth }}
                         className="relative z-10 hidden shrink-0 overflow-x-clip md:block"
                       >

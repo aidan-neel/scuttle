@@ -46,6 +46,14 @@ const labels = (entries: ReturnType<typeof threadMenuEntries>) =>
   entries.flatMap((entry) => (entry.kind === "item" ? [entry.label] : []));
 
 describe("ThreadRow", () => {
+  test("puts the row's open button in the WebKit Tab order with a focus ring", () => {
+    const markup = render(makeThread("a", { title: "Add rate limits" }));
+    const open = markup.match(/<button[^>]*aria-label="Add rate limits"[^>]*>/)?.[0] ?? "";
+
+    expect(open).toContain('tabindex="0"');
+    expect(open).toContain("focus-visible:shadow-(--shadow-focus)");
+  });
+
   test("renders the title, age and quick actions on a single line", () => {
     const markup = render(makeThread("a", { title: "Add rate limits", updatedAt: NOW_ISO }));
 
