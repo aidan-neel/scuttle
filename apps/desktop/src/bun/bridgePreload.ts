@@ -269,6 +269,14 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
           postToHost({ kind: "window.toggleMaximize" });
           return Promise.resolve();
         },
+        endWindowMove: () => {
+          const internal = window.__electrobunInternalBridge;
+          if (internal && typeof window.__electrobunWindowId === "number") {
+            const stop = { type: "message", id: "stopWindowMove", payload: { id: window.__electrobunWindowId } };
+            internal.postMessage(JSON.stringify([JSON.stringify(stop)]));
+          }
+          return Promise.resolve();
+        },
         closeWindow: () => {
           postToHost({ kind: "window.close" });
           return Promise.resolve();

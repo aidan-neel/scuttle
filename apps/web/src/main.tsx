@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import { initTheme } from "./components/settings/preferences.ts";
 import { getDesktopBridge } from "./lib/desktopBridge.ts";
+import { installWindowDragGuard } from "./lib/desktopWindowDrag.ts";
 import { initRenderMode } from "./lib/renderMode.ts";
 import { clearStaleSkulletShapes } from "./lib/skeletonLayout.ts";
 import { prefetchInitialWorkspace } from "./lib/workspace.tsx";
@@ -20,9 +21,13 @@ const router = createRouter({
   ...(window.location.protocol === "views:" ? { history: createHashHistory() } : {}),
 });
 
-getDesktopBridge()?.onNavigate?.((href) => {
+const desktopBridge = getDesktopBridge();
+
+desktopBridge?.onNavigate?.((href) => {
   void router.navigate({ href });
 });
+
+if (desktopBridge !== null) installWindowDragGuard(desktopBridge);
 
 declare module "@tanstack/react-router" {
   interface Register {
