@@ -196,6 +196,16 @@ describe("LeadGutterFace", () => {
     expect(faceModule.flightStart(2400, 1200, view)).toBe(1200);
   });
 
+  test("a scroll on while the face flies down the column carries it back against its flight", () => {
+    expect(faceModule.scrollsAgainst(116, 34)).toBe(true);
+    expect(faceModule.scrollsAgainst(-80, -20)).toBe(true);
+  });
+
+  test("a scroll that carries the face along its flight, or only nudges it, leaves the glide", () => {
+    expect(faceModule.scrollsAgainst(116, -34)).toBe(false);
+    expect(faceModule.scrollsAgainst(7, 1)).toBe(false);
+  });
+
   test("a face already on screen starts where it is", () => {
     expect(faceModule.flightStart(500, 2600, { top: 0, bottom: 800 })).toBe(500);
   });

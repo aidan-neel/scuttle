@@ -126,6 +126,73 @@ describe("Show earlier messages and the keyboard", () => {
   });
 });
 
+describe("Show earlier messages and keyboard focus", () => {
+  const tabOnto = (button: HTMLButtonElement) => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    button.focus();
+  };
+
+  const scrollRoot = () => document.querySelector<HTMLElement>("[data-at-bottom]");
+
+  test("does not load a batch when Tab focus scrolls the button into range", async () => {
+    const reachSentinel = captureSentinel();
+    await openFilled(30);
+    const button = showEarlierButton();
+    if (button === null) throw new Error("No Show earlier messages button.");
+
+    tabOnto(button);
+    await reachSentinel();
+
+    expect(showEarlierButton()).toBe(button);
+  });
+
+  test("loads the held batch when the reader wheels after Tab focus", async () => {
+    const reachSentinel = captureSentinel();
+    const view = await openFilled(30);
+    const button = showEarlierButton();
+    if (button === null) throw new Error("No Show earlier messages button.");
+    tabOnto(button);
+    await reachSentinel();
+
+    await act(async () => {
+      scrollRoot()?.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+    });
+
+    expect(showEarlierButton()).toBeNull();
+    expect(document.activeElement).toBe(view.article("turn-1"));
+  });
+
+  test("loads the held batch when the reader presses PageUp after Tab focus", async () => {
+    const reachSentinel = captureSentinel();
+    await openFilled(30);
+    const button = showEarlierButton();
+    if (button === null) throw new Error("No Show earlier messages button.");
+    tabOnto(button);
+    await reachSentinel();
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    });
+
+    expect(showEarlierButton()).toBeNull();
+  });
+
+  test("loads a later intersection once the reader has scrolled since the Tab", async () => {
+    const reachSentinel = captureSentinel();
+    await openFilled(30);
+    const button = showEarlierButton();
+    if (button === null) throw new Error("No Show earlier messages button.");
+    tabOnto(button);
+    await act(async () => {
+      scrollRoot()?.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+    });
+
+    await reachSentinel();
+
+    expect(showEarlierButton()).toBeNull();
+  });
+});
+
 describe("turns the reader asks for render eagerly", () => {
   test("renders the batch Show earlier messages mounts without content-visibility", async () => {
     const view = await openFilled(30);

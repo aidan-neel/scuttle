@@ -1,6 +1,6 @@
 import type { Page } from "./cdpDriver.ts";
 import { createThread, getThreadDetail, threadOf, waitForIdle } from "./fixtures.ts";
-import { getString } from "./json.ts";
+import { asBoolean, getString } from "./json.ts";
 import {
   COMPOSER,
   js,
@@ -81,8 +81,11 @@ const pressFromLocationChip = async (page: Page, selector: string, button: "left
   await page.click(selector, button);
 };
 
-const focusIsOn = (page: Page, selector: string) =>
-  page.eval(`document.activeElement === document.querySelector(${js(selector)})`);
+const focusIsOn = async (page: Page, selector: string) =>
+  asBoolean(
+    await page.eval(`document.activeElement === document.querySelector(${js(selector)})`),
+    "focus is on selector",
+  );
 
 const tabEditor = (page: Page) =>
   page.eval(`(() => {
@@ -264,7 +267,10 @@ const renameThreads: Scenario = {
     await page.waitForGone(TITLE_INPUT, 3_000);
     check(
       "Clicking away leaves focus in the composer",
-      await page.eval(`document.activeElement?.closest(${js(COMPOSER)}) !== null`),
+      asBoolean(
+        await page.eval(`document.activeElement?.closest(${js(COMPOSER)}) !== null`),
+        "focus in composer",
+      ),
     );
     await sidebarShows(page, second, "Renamed from the tab");
     check(

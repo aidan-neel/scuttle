@@ -11,7 +11,6 @@ import {
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useId, useState } from "react";
-import { InlineShow } from "@/components/agents/InlineMotion.tsx";
 import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
@@ -22,13 +21,12 @@ import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils";
 import { LeadMark } from "./LeadMark.tsx";
 
-const STATUS_LEAD: Record<ThreadTurn["status"], { readonly bare: string; readonly join: string }> =
-  {
-    running: { bare: "Working", join: "for" },
-    completed: { bare: "Worked", join: "for" },
-    interrupted: { bare: "Stopped", join: "after" },
-    failed: { bare: "Failed", join: "after" },
-  };
+const STATUS_LEAD: Record<ThreadTurn["status"], string> = {
+  running: "Working for",
+  completed: "Worked for",
+  interrupted: "Stopped after",
+  failed: "Failed after",
+};
 
 const STEP_ICON: Record<ActivityItem["kind"], typeof FileIcon> = {
   thinking: SparklesIcon,
@@ -96,6 +94,8 @@ export function useWorkPhase(turn: ThreadTurn): WorkPhase {
   return { kind: "receipt", ms: frozenMs ?? elapsedSince(turn.startedAt, now) };
 }
 
+const MIN_RECEIPT_MS = 1000;
+
 const settledStatus = (status: ThreadTurn["status"]) =>
   status === "running" ? "completed" : status;
 
@@ -103,15 +103,12 @@ function PhaseText({ turn, phase }: { readonly turn: ThreadTurn; readonly phase:
   const live = phase.kind === "working";
   const now = useLiveNow(live);
   const lead = STATUS_LEAD[live ? "running" : settledStatus(turn.status)];
-  const ms = live ? elapsedSince(phase.since, now) : phase.ms;
+  const ms = live ? elapsedSince(phase.since, now) : Math.max(phase.ms, MIN_RECEIPT_MS);
 
   return (
     <span data-work-live={live ? "" : undefined}>
-      {lead.bare}
-      <InlineShow when={live || ms >= 1000}>
-        {` ${lead.join} `}
-        <RollingText text={formatLiveElapsed(ms)} live={live} />
-      </InlineShow>
+      {`${lead} `}
+      <RollingText text={formatLiveElapsed(ms)} live={live} />
     </span>
   );
 }

@@ -144,6 +144,32 @@ describe("WorkProgress row", () => {
     expect(button?.textContent).toBe("Worked for 1m 15s");
   });
 
+  test("reads Worked for 1s, never a bare Worked or 0s, when a settled turn took under a second", async () => {
+    const quick = await render(
+      makeTurn({ status: "completed", assistantMessage: "Done", durationMs: 0 }),
+    );
+
+    expect(quick?.textContent).toBe("Worked for 1s");
+
+    const sub = await render(
+      makeTurn({ status: "completed", assistantMessage: "Done", durationMs: 420 }),
+    );
+
+    expect(sub?.textContent).toBe("Worked for 1s");
+  });
+
+  test("reads Worked for 1s while a sub-second turn's reply is still streaming", async () => {
+    const button = await render(makeTurn({ startedAt: ago(300), assistantMessage: "On it" }));
+
+    expect(button?.textContent).toBe("Worked for 1s");
+  });
+
+  test("keeps the unit lead on a stopped turn that took under a second", async () => {
+    const button = await render(makeTurn({ status: "interrupted", durationMs: 100 }));
+
+    expect(button?.textContent).toBe("Stopped after 1s");
+  });
+
   test("centres the row and hangs the Lead's slot off the text's left, out of flow", async () => {
     const button = await render(makeTurn(), true);
     const head = button?.parentElement;

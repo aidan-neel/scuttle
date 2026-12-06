@@ -3,6 +3,7 @@ import {
   heldShift,
   releaseStep,
   rowOffset,
+  transcriptEnd,
 } from "../../../../src/components/thread/crew/readerHold.ts";
 
 describe("rowOffset", () => {
@@ -53,5 +54,16 @@ describe("heldShift", () => {
 
   test("does not move a reply that fills its box", () => {
     expect(heldShift({ gap: 0, grown: 0 })).toBe(0);
+  });
+});
+
+describe("transcriptEnd", () => {
+  test("keeps the end on the floor while rows grow into the room below them", () => {
+    expect(transcriptEnd({ rows: 341, floor: 584 })).toBe(584);
+    expect(transcriptEnd({ rows: 409, floor: 584 })).toBe(584);
+  });
+
+  test("moves the end with the rows once they reach past the floor", () => {
+    expect(transcriptEnd({ rows: 640, floor: 584 })).toBe(640);
   });
 });
