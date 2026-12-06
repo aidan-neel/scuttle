@@ -84,18 +84,15 @@ describe("dither backdrop presets", () => {
 });
 
 describe("calmUniforms", () => {
-  test("converts the calm area and top fade from CSS pixels to cells", () => {
+  test("converts the calm area to cells with no top fade so backdrops bleed to the top edge", () => {
     expect(calmUniforms(HOME_CALM, 2, 0.8)).toEqual({
       bdCalm: [HOME_CALM.width / 2, HOME_CALM.height / 2, HOME_CALM.lift / 2],
       bdCell: 2,
       bdDensity: 0.8,
-      bdFade: [HOME_CALM.fadeFrom / 2, HOME_CALM.fadeTo / 2],
     });
   });
 
-  test("starts the top fade below the tab bar's edge and clears the logo and composer", () => {
-    expect(HOME_CALM.fadeFrom).toBeGreaterThan(0);
-    expect(HOME_CALM.fadeTo).toBeGreaterThan(HOME_CALM.fadeFrom);
+  test("clears a wide calm around the logo and composer", () => {
     expect(HOME_CALM.width).toBeGreaterThan(HOME_CALM.height);
   });
 });

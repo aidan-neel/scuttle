@@ -25,16 +25,12 @@ export interface DitherPreset {
 }
 
 export interface BackdropCalm {
-  readonly fadeFrom: number;
-  readonly fadeTo: number;
   readonly width: number;
   readonly height: number;
   readonly lift: number;
 }
 
 export const HOME_CALM: BackdropCalm = {
-  fadeFrom: 24,
-  fadeTo: 220,
   height: 240,
   lift: 20,
   width: 620,
@@ -48,14 +44,13 @@ export const calmUniforms = (
   bdCalm: [calm.width / cell, calm.height / cell, calm.lift / cell],
   bdCell: cell,
   bdDensity: density,
-  bdFade: [calm.fadeFrom / cell, calm.fadeTo / cell],
 });
 
 export const inkMix = (color: string, share: number, base = "var(--color-canvas)"): string =>
   `color-mix(in oklch, ${color} ${share}%, ${base})`;
 
-// Fades thin the dot density instead of the alpha so every dot stays crisp,
-// and the floor drops faint tones that would only draw a sparse lattice.
+// The calm thins dot density instead of alpha so every dot stays crisp, and
+// the floor drops faint tones that would only draw a sparse lattice.
 export const BACKDROP_KIT = `
 vec2 bd_px(vec2 uv, vec2 res) {
   return uv * res * bdCell;
@@ -63,9 +58,8 @@ vec2 bd_px(vec2 uv, vec2 res) {
 
 float bd_keep(vec2 uv, vec2 res) {
   vec2 cells = vec2((uv.x - 0.5) * res.x, (1.0 - uv.y) * res.y);
-  float top = smoothstep(bdFade.x, bdFade.y, cells.y);
   vec2 q = vec2(cells.x, cells.y - res.y * 0.5 + bdCalm.z) / bdCalm.xy;
-  return top * smoothstep(0.55, 1.3, length(q));
+  return smoothstep(0.55, 1.3, length(q));
 }
 
 float bd_finish(float tone, vec2 uv, vec2 res) {
