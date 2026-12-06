@@ -6,6 +6,7 @@ import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
+import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -83,6 +84,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...SEARCH_JUMP_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,
   ...KEYBOARD_FOCUS_SCENARIOS,
+  ...QUESTION_SUBMIT_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {
