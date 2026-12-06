@@ -137,6 +137,51 @@ describe("TurnWindow", () => {
     expect(loadEarlierTurns(revealed).start).toBe(0);
   });
 
+  test("renders the turns a jump mounts above a filled window eagerly and leaves the window lazy", () => {
+    const revealed = revealTurn(filled(openTurnWindow("t", 30)), 2);
+    expect([2, 5, 6, 27, 28].map((index) => rendersEagerly(revealed, index))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  test("renders every turn a jump mounts while the window is still filling eagerly", () => {
+    const revealed = revealTurn(openTurnWindow("t", 200), 4);
+    expect([4, 100, 197, 198].every((index) => rendersEagerly(revealed, index))).toBe(true);
+  });
+
+  test("renders each batch of earlier turns eagerly and leaves the window lazy", () => {
+    const window = filled(openTurnWindow("t", 200));
+    const once = loadEarlierTurns(window);
+    const twice = loadEarlierTurns(once);
+    expect([152, 175, 176].map((index) => rendersEagerly(once, index))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect([128, 151, 175, 176].map((index) => rendersEagerly(twice, index))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  test("keeps earlier turns eager after a later jump mounts more above them", () => {
+    const earlier = loadEarlierTurns(filled(openTurnWindow("t", 200)));
+    const jumped = revealTurn(earlier, 10);
+    expect([10, 151, 152, 175, 176].map((index) => rendersEagerly(jumped, index))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   test("leaves the window alone for a turn it already mounts or no turn", () => {
     const opened = openTurnWindow("t", 200);
     expect(revealTurn(opened, 199)).toBe(opened);

@@ -152,6 +152,9 @@ const progressiveTurnFill: Scenario = {
       (await page.eval(`document.body.innerText.includes("Show earlier messages (2 more)")`)) ===
         true,
     );
+    await page.eval(
+      `[...document.querySelectorAll("button")].find((b) => b.textContent.startsWith("Show earlier messages")).focus()`,
+    );
     await page.eval(`${SCROLLER}.scrollTop = 300`);
     const loaded = await succeeds(
       page.waitFor(
@@ -160,6 +163,13 @@ const progressiveTurnFill: Scenario = {
       ),
     );
     check("Scrolling to the top loads the earlier turns", loaded);
+    check(
+      "Focus on Show earlier messages moves to the first turn when the button goes away",
+      (await page.eval(
+        `document.activeElement === document.querySelector("article[data-turn-id]")`,
+      )) === true,
+      await page.eval(`document.activeElement?.tagName`),
+    );
 
     // WebKit has no requestIdleCallback either, so the rest runs the fill on its timer.
     await page.eval("window.requestIdleCallback = undefined");
