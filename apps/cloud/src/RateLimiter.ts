@@ -12,16 +12,17 @@ const RATE_LIMITS = {
   pairPoll: { limit: 60, windowMs: MINUTE },
   devicePoll: { limit: 60, windowMs: MINUTE },
   telemetry: { limit: 120, windowMs: MINUTE },
+  newInstalls: { limit: 5, windowMs: 60 * MINUTE },
   approveFailures: { limit: 10, windowMs: 10 * MINUTE },
 } as const;
 
 export type RateLimitBucket = keyof typeof RATE_LIMITS;
 
-const SWEEP_THRESHOLD = 50_000;
+/** Keys tracked per bucket; past this the oldest window is dropped, so memory stays bounded. */
+export const MAX_KEYS_PER_BUCKET = 50_000;
 
 interface Window {
   readonly startedAt: number;
-  readonly windowMs: number;
   count: number;
 }
 
@@ -39,46 +40,73 @@ export class RateLimiter extends Context.Service<
   }
 >()("scuttle/cloud/RateLimiter") {}
 
+/**
+ * One Map per bucket, in window start order: a fresh window is re-inserted at the end, so the
+ * first entries are always the oldest. Each new window drops the ended ones from the front and,
+ * at the cap, the oldest live one, so ended windows never pile up.
+ */
+export const makeRateLimiter = (
+  now: () => number,
+  maxKeysPerBucket = MAX_KEYS_PER_BUCKET,
+): (typeof RateLimiter)["Service"] => {
+  const buckets = new Map<RateLimitBucket, Map<string, Window>>();
+
+  const windowsOf = (bucket: RateLimitBucket) => {
+    const existing = buckets.get(bucket);
+    if (existing !== undefined) return existing;
+
+    const created = new Map<string, Window>();
+    buckets.set(bucket, created);
+
+    return created;
+  };
+
+  const live = (bucket: RateLimitBucket, key: string): Window | null => {
+    const window = windowsOf(bucket).get(key);
+    if (window === undefined) return null;
+
+    return now() - window.startedAt < RATE_LIMITS[bucket].windowMs ? window : null;
+  };
+
+  const hit = (bucket: RateLimitBucket, key: string): Window => {
+    const current = live(bucket, key);
+    if (current !== null) {
+      current.count += 1;
+
+      return current;
+    }
+
+    const windows = windowsOf(bucket);
+    const startedAt = now();
+    windows.delete(key);
+    for (const [oldestKey, oldest] of windows) {
+      const expired = startedAt - oldest.startedAt >= RATE_LIMITS[bucket].windowMs;
+      if (!expired && windows.size < maxKeysPerBucket) break;
+      windows.delete(oldestKey);
+    }
+    const fresh: Window = { startedAt, count: 1 };
+    windows.set(key, fresh);
+
+    return fresh;
+  };
+
+  return RateLimiter.of({
+    take: (bucket, key) => Effect.sync(() => hit(bucket, key).count <= RATE_LIMITS[bucket].limit),
+    isExhausted: (bucket, key) =>
+      Effect.sync(() => (live(bucket, key)?.count ?? 0) >= RATE_LIMITS[bucket].limit),
+    record: (bucket, key) =>
+      Effect.sync(() => {
+        hit(bucket, key);
+      }),
+  });
+};
+
 export const layer = Layer.effect(
   RateLimiter,
   Effect.gen(function* () {
     const clock = yield* Clock;
-    const windows = new Map<string, Window>();
 
-    const sweep = (now: number) => {
-      for (const [id, window] of windows) {
-        if (now - window.startedAt >= window.windowMs) windows.delete(id);
-      }
-    };
-
-    const current = (bucket: RateLimitBucket, key: string): Window => {
-      const now = clock.now();
-      const id = `${bucket}:${key}`;
-      const existing = windows.get(id);
-      if (existing && now - existing.startedAt < existing.windowMs) return existing;
-
-      if (windows.size >= SWEEP_THRESHOLD) sweep(now);
-      const fresh: Window = { startedAt: now, windowMs: RATE_LIMITS[bucket].windowMs, count: 0 };
-      windows.set(id, fresh);
-
-      return fresh;
-    };
-
-    return RateLimiter.of({
-      take: (bucket, key) =>
-        Effect.sync(() => {
-          const window = current(bucket, key);
-          window.count += 1;
-
-          return window.count <= RATE_LIMITS[bucket].limit;
-        }),
-      isExhausted: (bucket, key) =>
-        Effect.sync(() => current(bucket, key).count >= RATE_LIMITS[bucket].limit),
-      record: (bucket, key) =>
-        Effect.sync(() => {
-          current(bucket, key).count += 1;
-        }),
-    });
+    return makeRateLimiter(clock.now);
   }),
 );
 

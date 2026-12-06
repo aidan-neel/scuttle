@@ -150,7 +150,7 @@ const telemetryRoutes: ReadonlyArray<Route> = [
       Effect.gen(function* () {
         const telemetry = yield* TelemetryService;
         const ingested = readJson(ctx.request, TelemetryBatch, TELEMETRY_MAX_BODY_BYTES).pipe(
-          Effect.flatMap((batch) => telemetry.ingest(batch)),
+          Effect.flatMap((batch) => telemetry.ingest(batch, ctx.clientIp)),
         );
 
         return yield* respond(ingested, 202);

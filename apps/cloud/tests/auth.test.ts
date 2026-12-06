@@ -145,6 +145,33 @@ describe("device sign-in codes", () => {
     expect(second.body).toEqual({ status: "expired" });
   });
 
+  test("redeem a code approved in its last second within 5 minutes of approval, and not after", async () => {
+    cloud = await bootCloud();
+    const { cookie } = await cloud.signIn("alice");
+    const start = () =>
+      cloud.json(DeviceStartResponse, "/v1/auth/device/start", { method: "POST" });
+    const late = await start();
+    const abandoned = await start();
+    const pollFor = (deviceCode: string) =>
+      cloud.json(DevicePollResponse, "/v1/auth/device/poll", { body: { deviceCode } });
+
+    cloud.clock.advance(10 * 60_000 - 1);
+    for (const started of [late, abandoned]) {
+      await cloud.call("/v1/auth/device/approve", {
+        body: { userCode: started.body.userCode },
+        cookie,
+        origin: PUBLIC_URL,
+      });
+    }
+    cloud.clock.advance(5 * 60_000 - 1);
+    const redeemed = await pollFor(late.body.deviceCode);
+    cloud.clock.advance(1);
+    const tooLate = await pollFor(abandoned.body.deviceCode);
+
+    expect(redeemed.body).toMatchObject({ status: "approved", user: { login: "alice" } });
+    expect(tooLate.body).toEqual({ status: "expired" });
+  });
+
   test("answer 404 for a device code the server never issued", async () => {
     cloud = await bootCloud();
 
@@ -165,6 +192,40 @@ describe("sessions", () => {
     const me = await cloud.call("/v1/auth/me", { token: sessionToken });
 
     expect(loggedOut.status).toBe(204);
+    expect(me.status).toBe(401);
+  });
+
+  test("slide with use and expire after 90 idle days", async () => {
+    cloud = await bootCloud();
+    const { sessionToken } = await cloud.signIn("alice");
+    const me = () => cloud.call("/v1/auth/me", { token: sessionToken });
+    const day = 24 * 60 * 60_000;
+
+    cloud.clock.advance(89 * day);
+    const afterFirstGap = await me();
+    cloud.clock.advance(89 * day);
+    const afterSecondGap = await me();
+    cloud.clock.advance(90 * day);
+    const afterIdle = await me();
+    cloud.clock.advance(-90 * day);
+    const rewound = await me();
+
+    expect(afterFirstGap.status).toBe(200);
+    expect(afterSecondGap.status).toBe(200);
+    expect(afterIdle.status).toBe(401);
+    expect(rewound.status).toBe(401);
+  });
+
+  test("idle for 90 days are deleted when anyone signs in, without being used first", async () => {
+    cloud = await bootCloud();
+    const alice = await cloud.signIn("alice");
+    const day = 24 * 60 * 60_000;
+
+    cloud.clock.advance(90 * day);
+    await cloud.signIn("bob");
+    cloud.clock.advance(-90 * day);
+    const me = await cloud.call("/v1/auth/me", { token: alice.sessionToken });
+
     expect(me.status).toBe(401);
   });
 

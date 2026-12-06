@@ -63,14 +63,32 @@ const makeCloudLayer = (options: StartCloudServerOptions) => {
 
 const route = makeRouter([...pageRoutes, ...authRoutes, ...apiRoutes]);
 
+const UNTRUSTED_PROXY_WARNING =
+  "A request arrived with proxy headers, but SCUTTLE_CLOUD_TRUST_PROXY is off, so every client shares the proxy's rate-limit bucket. Set SCUTTLE_CLOUD_TRUST_PROXY=1 behind a reverse proxy.";
+
+/** Logs the untrusted-proxy warning on the first proxied request only, without the address. */
+const makeProxyWarning = (trustProxy: boolean) => {
+  let warned = trustProxy;
+
+  return (proxied: boolean): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      if (warned || !proxied) return Effect.void;
+      warned = true;
+
+      return Effect.logWarning(UNTRUSTED_PROXY_WARNING);
+    });
+};
+
 const handleRequest = (
   request: Request,
   socketIp: string | null,
   trustProxy: boolean,
+  warnUntrustedProxy: (proxied: boolean) => Effect.Effect<void>,
 ): Effect.Effect<Response, never, CloudServices> =>
   Effect.gen(function* () {
     const url = new URL(request.url);
-    const address = clientAddress(request, socketIp, trustProxy);
+    const { proxied, ...address } = clientAddress(request, socketIp, trustProxy);
+    yield* warnUntrustedProxy(proxied);
     const dispatched = yield* route({ request, url, ...address }).pipe(
       Effect.catchCause((cause) =>
         Effect.logError(`Unhandled failure: ${Cause.squash(cause)}`).pipe(
@@ -98,6 +116,7 @@ export const startCloudServer = async (
   const { config } = options;
   const runtime = ManagedRuntime.make(makeCloudLayer(options));
   await runtime.runPromise(Effect.void);
+  const warnUntrustedProxy = makeProxyWarning(config.trustProxy);
 
   const server = Bun.serve({
     hostname: config.host,
@@ -105,7 +124,12 @@ export const startCloudServer = async (
     maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
     fetch: (request, bunServer) =>
       runtime.runPromise(
-        handleRequest(request, bunServer.requestIP(request)?.address ?? null, config.trustProxy),
+        handleRequest(
+          request,
+          bunServer.requestIP(request)?.address ?? null,
+          config.trustProxy,
+          warnUntrustedProxy,
+        ),
       ),
   });
   const port = server.port ?? config.port;

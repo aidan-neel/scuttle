@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Clock } from "../clock.ts";
 import { CloudDatabase, tryDb } from "../db/CloudDatabase.ts";
-import { type UserRow, insertSession, toCloudUser } from "../db/accounts.ts";
+import { SESSION_IDLE_MS, type UserRow, insertSession, toCloudUser } from "../db/accounts.ts";
 import { type DatabaseError, Unauthorized } from "../errors.ts";
 import type { GithubProfile } from "../GithubOAuth.ts";
 import { isTokenOf, newId, sha256Hex } from "../tokens.ts";
@@ -60,20 +60,23 @@ export const layer = Layer.effect(
     const authenticate = Effect.fn("AccountService.authenticate")(function* (token: string) {
       if (!isTokenOf("session", token)) return yield* invalidSession;
       const tokenHash = sha256Hex(token);
+      const now = clock.now();
       const user = yield* tryDb("authenticate", () => {
         const row = db
-          .query<UserRow, [string]>(
-            `SELECT users.id, users.login, users.name, users.avatar_url, users.created_at
+          .query<UserRow & { readonly last_used_at: number }, [string]>(
+            `SELECT users.id, users.login, users.name, users.avatar_url, users.created_at,
+               sessions.last_used_at
              FROM sessions JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = ?`,
           )
           .get(tokenHash);
-        if (row !== null) {
-          db.query("UPDATE sessions SET last_used_at = ? WHERE token_hash = ?").run(
-            clock.now(),
-            tokenHash,
-          );
+        if (row === null) return null;
+        if (row.last_used_at <= now - SESSION_IDLE_MS) {
+          db.query("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+
+          return null;
         }
+        db.query("UPDATE sessions SET last_used_at = ? WHERE token_hash = ?").run(now, tokenHash);
 
         return row;
       });

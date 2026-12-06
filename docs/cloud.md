@@ -16,7 +16,8 @@ is `{ "error": "<message>" }`.
 | Browser session | The `/pair` and `/device` pages after GitHub sign-in     | `scuttle_session` cookie (HttpOnly, SameSite=Lax, Secure on https), accepted only with a same-origin `Origin` header | SHA-256 hash |
 | Machine token   | A paired machine, in `~/.scuttle/cloud.json` (mode 0600) | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
 
-A machine token can only heartbeat and revoke its own environment.
+A machine token can only heartbeat and revoke its own environment. Session tokens and browser
+sessions expire after 90 days without use; each use renews them.
 
 ## Endpoints
 
@@ -52,13 +53,23 @@ A machine token can only heartbeat and revoke its own environment.
    8-character code such as `K7QD-3MXH`, a private poll secret, and an approve URL. The code
    lasts 10 minutes and works once.
 2. The user enters the code in **Settings → Cloud & Account** (or opens the approve URL). The
+   approve page shows the requesting machine's name, hostname, OS, and architecture. The
    signed-in user's `pair/approve` binds the pairing to their account.
 3. The machine's next `pair/poll` mints its machine token, returns it once, and marks the
    pairing consumed. The CLI writes it to `~/.scuttle/cloud.json` with mode 0600 and sends a
    first heartbeat.
 
-A pairing moves `pending → approved → consumed`, or to `expired` after 10 minutes. Wrong codes
-count against a per-user and per-IP limit, so guessing codes is impractical.
+A pairing moves `pending → approved → consumed`. A pending code expires 10 minutes after it was
+issued. An approved code stays redeemable for at least 5 minutes after approval, so a code
+approved in its last second still pairs. Device sign-in codes follow the same rules. Wrong codes,
+including lookups on the approve page, count against a per-user and per-IP limit, so guessing
+codes is impractical.
+
+## Rate limits
+
+Limits are kept in memory per client address. An IPv6 client is keyed by its /64 prefix, since
+one host usually owns a whole /64. One address can register at most 5 new telemetry installs
+per hour; events past that still count toward the totals but not toward active installs.
 
 ## Environments
 
@@ -75,14 +86,20 @@ docker build -f apps/cloud/Dockerfile -t scuttle-cloud .
 docker run -d -p 127.0.0.1:8787:8787 -v scuttle-cloud:/data --env-file cloud.env scuttle-cloud
 ```
 
-| Variable                                   | Required    | Meaning                                                                                                                     |
-| ------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `SCUTTLE_CLOUD_PUBLIC_URL`                 | yes         | Public origin, such as `https://api.usescuttle.com`                                                                         |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | for sign-in | GitHub OAuth app; callback `<public URL>/v1/auth/github/callback`. Without them, GitHub sign-in answers 503                 |
-| `SCUTTLE_CLOUD_DB_PATH`                    | no          | SQLite path, default `/data/cloud.sqlite` in the image                                                                      |
-| `SCUTTLE_CLOUD_HOST`, `SCUTTLE_CLOUD_PORT` | no          | Listen address, default `0.0.0.0:8787` in the image                                                                         |
-| `SCUTTLE_CLOUD_METRICS_TOKEN`              | in Docker   | Bearer token for `/metrics`. When unset, only an unproxied loopback peer may scrape, which a published Docker port never is |
-| `SCUTTLE_CLOUD_TRUST_PROXY`                | no          | `1` to read the client IP from `X-Forwarded-For` for rate limits                                                            |
+| Variable                                   | Required       | Meaning                                                                                                                     |
+| ------------------------------------------ | -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `SCUTTLE_CLOUD_PUBLIC_URL`                 | yes            | Public origin, such as `https://api.usescuttle.com`                                                                         |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | for sign-in    | GitHub OAuth app; callback `<public URL>/v1/auth/github/callback`. Without them, GitHub sign-in answers 503                 |
+| `SCUTTLE_CLOUD_DB_PATH`                    | no             | SQLite path, default `/data/cloud.sqlite` in the image                                                                      |
+| `SCUTTLE_CLOUD_HOST`, `SCUTTLE_CLOUD_PORT` | no             | Listen address, default `0.0.0.0:8787` in the image                                                                         |
+| `SCUTTLE_CLOUD_METRICS_TOKEN`              | in Docker      | Bearer token for `/metrics`. When unset, only an unproxied loopback peer may scrape, which a published Docker port never is |
+| `SCUTTLE_CLOUD_TRUST_PROXY`                | behind a proxy | `1` to read the client IP from the last `X-Forwarded-For` hop. Set it behind a reverse proxy                                |
+
+Behind a reverse proxy such as Caddy or nginx, set `SCUTTLE_CLOUD_TRUST_PROXY=1` and have the
+proxy append the client address to `X-Forwarded-For`. Without it, every client shares the
+proxy's address, so one busy client can rate-limit everyone and only 5 new telemetry installs
+per hour count in total. The server logs a warning on the first proxied request when the
+setting is off. Proxied requests are never local, so set `SCUTTLE_CLOUD_METRICS_TOKEN` too.
 
 Import `apps/cloud/deploy/grafana-scuttle-cloud.json` into Grafana and pick your Prometheus data
 source.

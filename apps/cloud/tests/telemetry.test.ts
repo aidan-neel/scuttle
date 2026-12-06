@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { captureOutput } from "./support/captureOutput.ts";
 import { type CloudHarness, bootCloud } from "./support/cloudHarness.ts";
 
 let cloud: CloudHarness;
@@ -31,6 +32,15 @@ const turn = (overrides: Record<string, unknown> = {}) => ({
 
 const sendBatch = (harness: CloudHarness, events: Array<unknown>, token?: string) =>
   harness.call("/v1/telemetry/events", { body: { events }, ...(token ? { token } : {}) });
+
+const installId = (index: number) =>
+  `0f8fad5b-d9cb-469f-a165-7086772895${index.toString().padStart(2, "0")}`;
+
+const sendFrom = (harness: CloudHarness, clientIp: string, events: Array<unknown>) =>
+  harness.call("/v1/telemetry/events", {
+    body: { events },
+    headers: { "X-Forwarded-For": clientIp },
+  });
 
 describe("telemetry ingest", () => {
   test.each(["prompt", "userId", "email", "filePath"])(
@@ -109,16 +119,84 @@ describe("telemetry ingest", () => {
 
   test("folds model series past the 500 cap into other/other", async () => {
     cloud = await bootCloud();
-    const events = Array.from({ length: 501 }, (_, index) => turn({ model: `model-${index}` }));
+    const events = Array.from({ length: 501 }, (_, index) => turn({ model: `gpt-${index}` }));
 
     for (let offset = 0; offset < events.length; offset += 100) {
       await sendBatch(cloud, events.slice(offset, offset + 100));
     }
     const metrics = await (await cloud.call("/metrics")).text();
 
-    expect(metrics).toContain('scuttle_turns_total{provider="claude",model="model-499"} 1');
-    expect(metrics).not.toContain('model="model-500"');
+    expect(metrics).toContain('scuttle_turns_total{provider="claude",model="gpt-499"} 1');
+    expect(metrics).not.toContain('model="gpt-500"');
     expect(metrics).toContain('scuttle_turns_total{provider="other",model="other"} 1');
+  });
+
+  test("records a model outside the known public families as other", async () => {
+    cloud = await bootCloud();
+
+    const accepted = await sendBatch(cloud, [
+      turn({ model: "acme-internal-finetune" }),
+      turn({ model: "gpt-6.2-sol" }),
+    ]);
+    const metrics = await (await cloud.call("/metrics")).text();
+
+    expect(accepted.status).toBe(202);
+    expect(metrics).toContain('scuttle_turns_total{provider="claude",model="other"} 1');
+    expect(metrics).toContain('scuttle_turns_total{provider="claude",model="gpt-6.2-sol"} 1');
+    expect(metrics).not.toContain("acme-internal-finetune");
+  });
+
+  test("lets one address register at most 5 new installs an hour but still counts every event", async () => {
+    cloud = await bootCloud({ SCUTTLE_CLOUD_TRUST_PROXY: "1" });
+    const flood = Array.from({ length: 7 }, (_, index) => turn({ installId: installId(index) }));
+
+    const accepted = await sendFrom(cloud, "203.0.113.9", flood);
+    const repeat = await sendFrom(cloud, "203.0.113.9", flood.slice(0, 5));
+    const otherAddress = await sendFrom(cloud, "198.51.100.7", [turn({ installId: installId(7) })]);
+    const afterCap = await (await cloud.call("/metrics")).text();
+    cloud.clock.advance(60 * 60_000);
+    await sendFrom(cloud, "203.0.113.9", [turn({ installId: installId(8) })]);
+    const nextHour = await (await cloud.call("/metrics")).text();
+
+    expect(await accepted.json()).toEqual({ accepted: 7 });
+    expect(repeat.status).toBe(202);
+    expect(otherAddress.status).toBe(202);
+    expect(afterCap).toContain('scuttle_turns_total{provider="claude",model="claude-opus-5-5"} 13');
+    expect(afterCap).toContain('scuttle_active_installs{window="24h"} 6');
+    expect(nextHour).toContain('scuttle_active_installs{window="24h"} 7');
+  });
+});
+
+describe("install retention", () => {
+  test("deletes install hashes not seen for 31 days", async () => {
+    cloud = await bootCloud();
+    const day = 24 * 60 * 60_000;
+
+    await sendBatch(cloud, [turn({ installId: installId(1) })]);
+    cloud.clock.advance(32 * day);
+    await sendBatch(cloud, [turn({ installId: installId(2) })]);
+    cloud.clock.advance(-32 * day);
+    const metrics = await (await cloud.call("/metrics")).text();
+
+    expect(metrics).toContain('scuttle_active_installs{window="24h"} 1');
+  });
+});
+
+describe("proxy headers without SCUTTLE_CLOUD_TRUST_PROXY", () => {
+  test("log one warning, with no address in it", async () => {
+    const output = captureOutput();
+    try {
+      cloud = await bootCloud();
+      await sendFrom(cloud, "203.0.113.9", [turn()]);
+      await sendFrom(cloud, "203.0.113.10", [turn()]);
+    } finally {
+      output.restore();
+    }
+    const warnings = output.text().match(/SCUTTLE_CLOUD_TRUST_PROXY=1/g) ?? [];
+
+    expect(warnings).toHaveLength(1);
+    expect(output.text()).not.toContain("203.0.113");
+    expect(output.text()).not.toContain("127.0.0.1");
   });
 });
 

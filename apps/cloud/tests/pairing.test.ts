@@ -71,6 +71,30 @@ describe("pairing codes", () => {
     expect(polled.body).toEqual({ status: "expired" });
   });
 
+  test("redeem a code approved in its last second within 5 minutes of approval, and not after", async () => {
+    cloud = await bootCloud();
+    const { sessionToken } = await cloud.signIn("alice");
+    const late = await startPairing(cloud);
+    const abandoned = await startPairing(cloud);
+    const pollFor = (pollSecret: string) =>
+      cloud.json(PairPollResponse, "/v1/environments/pair/poll", { body: { pollSecret } });
+
+    cloud.clock.advance(10 * 60_000 - 1);
+    for (const started of [late, abandoned]) {
+      await cloud.call("/v1/environments/pair/approve", {
+        body: { code: started.body.code },
+        token: sessionToken,
+      });
+    }
+    cloud.clock.advance(5 * 60_000 - 1);
+    const redeemed = await pollFor(late.body.pollSecret);
+    cloud.clock.advance(1);
+    const tooLate = await pollFor(abandoned.body.pollSecret);
+
+    expect(redeemed.body.status).toBe("approved");
+    expect(tooLate.body).toEqual({ status: "expired" });
+  });
+
   test("lock a user out with 429 after 10 wrong codes, even for a valid code", async () => {
     cloud = await bootCloud();
     const { sessionToken } = await cloud.signIn("alice");

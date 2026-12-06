@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { CloudUser, PairingCode } from "@scuttle/contracts";
+import type { PendingMachine } from "../services/PairingService.ts";
 
 const escapeHtml = (value: string): string =>
   value
@@ -101,11 +102,18 @@ export const contentSecurityPolicy = (nonce: string): string =>
     "frame-ancestors 'none'",
   ].join("; ");
 
+/** The pending pairing a signed-in `/pair` visitor is about to approve, or why there is none. */
+export type PairingLookup =
+  | { readonly kind: "found"; readonly machine: PendingMachine }
+  | { readonly kind: "missing"; readonly message: string };
+
 export interface ApprovePageInput {
   readonly kind: "pair" | "device";
   readonly code: PairingCode | null;
   readonly user: CloudUser | null;
   readonly signInUrl: string;
+  /** Set only for `/pair` with a signed-in user and a well-formed code. */
+  readonly pairing: PairingLookup | null;
 }
 
 const COPY = {
@@ -133,6 +141,15 @@ const codeEntryForm = (kind: ApprovePageInput["kind"]) => `
 <p><button type="submit">Continue</button></p>
 </form>`;
 
+const machineDetails = (machine: PendingMachine) => `
+<table>
+<tr><th scope="row">Machine</th><td>${escapeHtml(machine.name)}</td></tr>
+<tr><th scope="row">Hostname</th><td>${escapeHtml(machine.hostname)}</td></tr>
+<tr><th scope="row">OS</th><td>${escapeHtml(machine.os)}</td></tr>
+<tr><th scope="row">Architecture</th><td>${escapeHtml(machine.arch)}</td></tr>
+</table>
+<p>Only approve if this is your machine and the code matches the one on its screen.</p>`;
+
 const approveForm = (input: ApprovePageInput, code: PairingCode, user: CloudUser) => {
   const copy = COPY[input.kind];
   const nameField =
@@ -140,11 +157,15 @@ const approveForm = (input: ApprovePageInput, code: PairingCode, user: CloudUser
       ? `<label for="name">Name for this machine (optional)</label>
 <input id="name" name="name" maxlength="100" autocomplete="off">`
       : "";
+  const check =
+    input.pairing?.kind === "found"
+      ? machineDetails(input.pairing.machine)
+      : "<p>Only approve if this code matches the one on your screen.</p>";
 
   return `
 <p class="muted">Signed in as <strong>${escapeHtml(user.login)}</strong>.</p>
 <p class="code" aria-label="Code ${escapeHtml(code.split("").join(" "))}">${escapeHtml(code)}</p>
-<p>Only approve if this code matches the one on your screen.</p>
+${check}
 <form id="approve" data-endpoint="${copy.endpoint}" data-field="${copy.field}" data-code="${escapeHtml(code)}" data-done="${escapeHtml(copy.done)}">
 ${nameField}
 <p><button type="submit">Approve</button></p>
@@ -162,6 +183,11 @@ export const approvePage = (input: ApprovePageInput): Page => {
 <p><a class="button" href="${escapeHtml(input.signInUrl)}">Sign in with GitHub</a></p>`;
 
     return page(copy.title, `${heading}${signIn}`, null);
+  }
+  if (input.pairing?.kind === "missing") {
+    const missing = `<p role="alert">${escapeHtml(input.pairing.message)}</p>`;
+
+    return page(copy.title, `${heading}${missing}${codeEntryForm(input.kind)}`, null);
   }
 
   return page(

@@ -27,9 +27,16 @@ export const findUser = (db: Database, userId: string): UserRow | null =>
     )
     .get(userId);
 
-/** Stores only the token's hash; the caller hands the returned plaintext out exactly once. */
+/** Sessions slide: each use renews them, and one left unused this long is deleted. */
+export const SESSION_IDLE_MS = 90 * 24 * 60 * 60_000;
+
+/**
+ * Stores only the token's hash; the caller hands the returned plaintext out exactly once.
+ * Each new session also clears sessions that went idle.
+ */
 export const insertSession = (db: Database, userId: string, now: number): string => {
   const token = newToken("session");
+  db.query("DELETE FROM sessions WHERE last_used_at <= ?").run(now - SESSION_IDLE_MS);
   db.query(
     "INSERT INTO sessions (token_hash, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)",
   ).run(sha256Hex(token), userId, now, now);

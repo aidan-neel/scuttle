@@ -14,6 +14,7 @@ import { type DatabaseError, NotFound, type RateLimited } from "../errors.ts";
 import { RateLimiter, guardFailedApprovals } from "../RateLimiter.ts";
 import { newToken, sha256Hex } from "../tokens.ts";
 import {
+  APPROVAL_GRACE_MS,
   type ApproveCaller,
   CODE_TTL_MS,
   type FlowStatus,
@@ -128,13 +129,15 @@ export const layer = Layer.effect(
       Effect.gen(function* () {
         const code = normalizePairingCode(userCode);
         if (code === null) return yield* noPendingSignIn;
+        const now = clock.now();
         const changes = yield* tryDb("approveDeviceSignIn", () => {
           const result = db
             .query(
-              `UPDATE device_codes SET status = 'approved', user_id = ?
+              `UPDATE device_codes
+               SET status = 'approved', user_id = ?, expires_at = MAX(expires_at, ?)
                WHERE user_code = ? AND status = 'pending' AND expires_at > ?`,
             )
-            .run(userId, code, clock.now());
+            .run(userId, now + APPROVAL_GRACE_MS, code, now);
 
           return result.changes;
         });

@@ -5,6 +5,7 @@ import {
   type PairApproveResponse,
   type PairPollResponse,
   type PairStartResponse,
+  type PairingCode,
   EnvironmentId,
   normalizePairingCode,
 } from "@scuttle/contracts";
@@ -20,6 +21,7 @@ import { type DatabaseError, NotFound, type RateLimited } from "../errors.ts";
 import { RateLimiter, guardFailedApprovals } from "../RateLimiter.ts";
 import { newId, newToken, sha256Hex } from "../tokens.ts";
 import {
+  APPROVAL_GRACE_MS,
   type ApproveCaller,
   CODE_TTL_MS,
   type FlowStatus,
@@ -37,6 +39,14 @@ const noPendingPairing = new NotFound({
   message: "No pending pairing matches that code. Codes work once and expire after 10 minutes.",
 });
 
+/** What the approve page shows so the user can tell which machine they are linking. */
+export interface PendingMachine {
+  readonly name: string;
+  readonly hostname: string;
+  readonly os: OsPlatform;
+  readonly arch: string;
+}
+
 export class PairingService extends Context.Service<
   PairingService,
   {
@@ -48,6 +58,11 @@ export class PairingService extends Context.Service<
       caller: ApproveCaller,
       request: PairApproveRequest,
     ) => Effect.Effect<PairApproveResponse, NotFound | RateLimited | DatabaseError>;
+    /** A miss counts against the same wrong-code limit as `approve`, so it can't probe codes. */
+    readonly describePending: (
+      caller: ApproveCaller,
+      code: PairingCode,
+    ) => Effect.Effect<PendingMachine, NotFound | RateLimited | DatabaseError>;
   }
 >()("scuttle/cloud/PairingService") {}
 
@@ -185,14 +200,25 @@ export const layer = Layer.effect(
         const environmentId = newId("env");
         const machine = yield* tryDb("approvePairing", () =>
           db
-            .query<ApprovedMachine, [string, string | null, string, number, string, number]>(
+            .query<
+              ApprovedMachine,
+              [string, string | null, string, number, number, string, number]
+            >(
               `UPDATE pairings
                SET status = 'approved', user_id = ?, name_override = ?, environment_id = ?,
-                 approved_at = ?
+                 approved_at = ?, expires_at = MAX(expires_at, ?)
                WHERE code = ? AND status = 'pending' AND expires_at > ?
                RETURNING ${MACHINE_COLUMNS}`,
             )
-            .get(userId, request.name ?? null, environmentId, now, code, now),
+            .get(
+              userId,
+              request.name ?? null,
+              environmentId,
+              now,
+              now + APPROVAL_GRACE_MS,
+              code,
+              now,
+            ),
         );
         if (machine === null) return yield* noPendingPairing;
 
@@ -225,6 +251,31 @@ export const layer = Layer.effect(
       );
     });
 
-    return PairingService.of({ start, poll, approve });
+    const findPending = (code: PairingCode) =>
+      Effect.gen(function* () {
+        const machine = yield* tryDb("describePairing", () =>
+          db
+            .query<PendingMachine, [string, number]>(
+              `SELECT machine_name AS name, hostname, os, arch FROM pairings
+               WHERE code = ? AND status = 'pending' AND expires_at > ?`,
+            )
+            .get(code, clock.now()),
+        );
+
+        return machine ?? (yield* noPendingPairing);
+      });
+
+    const describePending = Effect.fn("PairingService.describePending")(function* (
+      caller: ApproveCaller,
+      code: PairingCode,
+    ) {
+      return yield* guardFailedApprovals(
+        limiter,
+        [`user:${caller.user.id}`, `ip:${caller.clientIp}`],
+        findPending(code),
+      );
+    });
+
+    return PairingService.of({ start, poll, approve, describePending });
   }),
 );

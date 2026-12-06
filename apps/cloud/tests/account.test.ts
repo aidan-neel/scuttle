@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
-import { EnvironmentList, SettingsSnapshot } from "@scuttle/contracts";
-import { type CloudHarness, PUBLIC_URL, bootCloud, Health } from "./support/cloudHarness.ts";
+import { EnvironmentList, PairStartResponse, SettingsSnapshot } from "@scuttle/contracts";
+import {
+  type CloudHarness,
+  MACHINE,
+  PUBLIC_URL,
+  bootCloud,
+  Health,
+} from "./support/cloudHarness.ts";
 import { captureOutput } from "./support/captureOutput.ts";
 
 let cloud: CloudHarness;
@@ -111,6 +117,50 @@ describe("pages and static files", () => {
     expect(page).toContain(`<script nonce="${nonce}">`);
     expect(page).toContain('data-endpoint="/v1/auth/device/approve"');
     expect(page).toContain("Signed in as <strong>alice</strong>");
+  });
+
+  test("/pair shows a signed-in user the escaped name, hostname, OS and arch of the pending machine", async () => {
+    cloud = await bootCloud();
+    const { cookie } = await cloud.signIn("alice");
+    const started = await cloud.json(PairStartResponse, "/v1/environments/pair/start", {
+      body: { ...MACHINE, name: "<img src=x onerror=alert(1)>", arch: "arm64" },
+    });
+
+    const page = await (await cloud.call(`/pair?code=${started.body.code}`, { cookie })).text();
+
+    expect(page).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(page).not.toContain("<img");
+    expect(page).toContain("<td>build-box.local</td>");
+    expect(page).toContain("<td>linux</td>");
+    expect(page).toContain("<td>arm64</td>");
+    expect(page).toContain('data-endpoint="/v1/environments/pair/approve"');
+  });
+
+  test("/pair offers no Approve button when no pending pairing matches, and counts the miss as a wrong code", async () => {
+    cloud = await bootCloud();
+    const { cookie, sessionToken } = await cloud.signIn("alice");
+    const started = await cloud.json(PairStartResponse, "/v1/environments/pair/start", {
+      body: MACHINE,
+    });
+
+    const missing = await (await cloud.call("/pair?code=ZZZZ-ZZZZ", { cookie })).text();
+    for (let attempt = 1; attempt < 10; attempt += 1) {
+      await cloud.call("/pair?code=ZZZZ-ZZZZ", { cookie });
+    }
+    const locked = await cloud.call("/v1/environments/pair/approve", {
+      body: { code: started.body.code },
+      token: sessionToken,
+    });
+    const lockedPage = await (
+      await cloud.call(`/pair?code=${started.body.code}`, { cookie })
+    ).text();
+
+    expect(missing).toContain("No pending pairing matches that code");
+    expect(missing).not.toContain('id="approve"');
+    expect(missing).not.toContain("<script");
+    expect(locked.status).toBe(429);
+    expect(lockedPage).toContain("Too many wrong codes");
+    expect(lockedPage).not.toContain("build-box.local");
   });
 
   test("/pair escapes what it echoes and ignores a malformed code", async () => {
