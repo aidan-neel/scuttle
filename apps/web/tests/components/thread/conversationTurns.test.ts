@@ -92,6 +92,7 @@ const renderList = (allTurns: ReadonlyArray<ThreadTurn>) =>
         isPinned: () => true,
         keepPlace: (prepend) => prepend(),
         holdEnd: () => () => {},
+        travelLeft: () => 0,
       },
       returnFocusId: "composer",
       onRespondApproval: async () => undefined,

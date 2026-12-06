@@ -17,6 +17,7 @@ const scrollHold: ScrollHold = {
   isPinned: () => true,
   keepPlace: (prepend) => prepend(),
   holdEnd: () => () => {},
+  travelLeft: () => 0,
 };
 
 let client: ClientModule;

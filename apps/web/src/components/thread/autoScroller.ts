@@ -25,7 +25,8 @@ export interface ScrollBox {
 }
 
 export interface FrameClock {
-  readonly request: (callback: (nowMs: number) => void) => number;
+  /** `frameMs` names the frame, as `document.timeline.currentTime` does inside it. */
+  readonly request: (callback: (nowMs: number, frameMs: number) => void) => number;
   readonly cancel: (id: number) => void;
 }
 
@@ -111,7 +112,7 @@ export const stepSpring = ({ offset, velocity }: Spring, dtMs: number): Spring =
 // A frame's timestamp is when it began, which can trail a busy frame's callback by tens of
 // milliseconds. The step is paced by when it actually runs.
 const animationFrames: FrameClock = {
-  request: (callback) => requestAnimationFrame(() => callback(performance.now())),
+  request: (callback) => requestAnimationFrame((frameMs) => callback(performance.now(), frameMs)),
   cancel: (id) => cancelAnimationFrame(id),
 };
 
@@ -124,6 +125,12 @@ interface Run {
   movedPx: number;
   stepPx: number;
   readonly maxStepPx: number;
+  /** What the last frame's step moved the view, and that frame, which `yieldStep` can take back. */
+  steppedPx: number;
+  steppedFrameMs: number;
+  /** A shrink reported in a frame before its step, which that step leaves out. */
+  yieldedPx: number;
+  yieldedFrameMs: number;
 }
 
 interface AutoScroller {
@@ -131,6 +138,13 @@ interface AutoScroller {
   readonly toBottom: (el: ScrollBox, smooth: boolean, pace?: ScrollPace) => void;
   /** Moves a running ease and its box by `px` together, so it keeps its distance from the end. */
   readonly shift: (px: number) => void;
+  /**
+   * Content above the end shrank by `px` in frame `frameMs` and moved what is below it up on
+   * screen. The ease takes that much off its own step in that frame, whether it stepped already or
+   * steps later, never more, so the two never add up past one step and the rows above the shrink
+   * never move back.
+   */
+  readonly yieldStep: (px: number, frameMs: number) => void;
   readonly cancel: () => void;
 }
 
@@ -157,7 +171,7 @@ export const makeAutoScroller = (
     onEnd(el);
   };
 
-  const tick = (nowMs: number) => {
+  const tick = (nowMs: number, frameMs: number) => {
     if (run === null) return;
 
     const dtMs =
@@ -178,11 +192,15 @@ export const makeAutoScroller = (
     const offset = run.position - target;
     run.stepPx = Math.min(run.maxStepPx, Math.max(run.stepPx, -offset / FOLLOW_FRAMES));
     const sprung = stepSpring({ offset, velocity: run.velocity }, dtMs);
+    const yieldedPx = run.yieldedFrameMs === frameMs ? run.yieldedPx : 0;
     const roomPx = Math.max(
       0,
-      (run.stepPx * Math.min(dtMs, FIRST_FRAME_MS)) / FIRST_FRAME_MS - Math.abs(run.movedPx),
+      (run.stepPx * Math.min(dtMs, FIRST_FRAME_MS)) / FIRST_FRAME_MS -
+        Math.abs(run.movedPx) -
+        yieldedPx,
     );
     run.movedPx = 0;
+    run.yieldedPx = 0;
     const next =
       sprung.offset - offset <= roomPx
         ? sprung
@@ -195,6 +213,8 @@ export const makeAutoScroller = (
       return;
     }
 
+    run.steppedPx = Math.max(0, target + next.offset - run.position);
+    run.steppedFrameMs = frameMs;
     run.position = target + next.offset;
     run.velocity = next.velocity;
     el.scrollTop = run.position;
@@ -218,6 +238,10 @@ export const makeAutoScroller = (
       movedPx: 0,
       stepPx: MAX_FOLLOW_STEP_PX,
       maxStepPx: pace === "reach" ? Number.POSITIVE_INFINITY : MAX_PINNED_STEP_PX,
+      steppedPx: 0,
+      steppedFrameMs: Number.NaN,
+      yieldedPx: 0,
+      yieldedFrameMs: Number.NaN,
     };
   };
 
@@ -228,5 +252,19 @@ export const makeAutoScroller = (
     run.el.scrollTop = run.position;
   };
 
-  return { isActive: () => run !== null, toBottom, shift, cancel };
+  const yieldStep = (px: number, frameMs: number) => {
+    if (run === null) return;
+    if (run.steppedFrameMs !== frameMs) {
+      if (run.yieldedFrameMs !== frameMs) run.yieldedPx = 0;
+      run.yieldedFrameMs = frameMs;
+      run.yieldedPx += Math.max(0, px);
+      return;
+    }
+    const backPx = Math.min(Math.max(0, px), run.steppedPx);
+    run.steppedPx -= backPx;
+    run.position -= backPx;
+    run.el.scrollTop = run.position;
+  };
+
+  return { isActive: () => run !== null, toBottom, shift, yieldStep, cancel };
 };

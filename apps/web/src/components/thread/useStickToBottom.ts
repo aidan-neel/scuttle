@@ -52,6 +52,8 @@ export interface ScrollHold {
    * the transcript, so the text in view holds still instead of sliding down as the offset clamps.
    */
   readonly holdEnd: () => () => void;
+  /** How far a follow that is still easing will still move the content: blank room under it doesn't count. */
+  readonly travelLeft: () => number;
 }
 
 interface StickToBottom {
@@ -84,6 +86,15 @@ const consumesKey = (target: EventTarget | null, key: string) =>
   (target.isContentEditable ||
     target.matches("input, textarea, select") ||
     (key === " " && target.matches("button, a[href], summary, [role=button]")));
+
+/**
+ * The last row and its top in content coordinates. It moves up only when content above it shrinks,
+ * even a shrink an anchored turn's reserve takes up without the scroll height changing.
+ */
+const endRowOf = (content: HTMLElement, el: HTMLElement) => {
+  const row = content.lastElementChild;
+  return row === null ? null : { row, topPx: row.getBoundingClientRect().top + el.scrollTop };
+};
 
 export function useStickToBottom(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -175,6 +186,11 @@ export function useStickToBottom(
       prevDistanceRef.current = distanceFromBottom(el);
     },
     holdEnd,
+    travelLeft: () => {
+      const el = scrollRef.current;
+      if (el === null || !scroller.isActive()) return 0;
+      return Math.max(0, distanceFromBottom(el) - room.heldPx());
+    },
   }));
 
   const anchoredTurnId =
@@ -252,6 +268,7 @@ export function useStickToBottom(
 
     let viewportPx = el.clientHeight;
     let contentPx = el.scrollHeight;
+    let endRow = endRowOf(content, el);
     let resizedAtMs = Number.NEGATIVE_INFINITY;
     const settle = (paced: boolean) => {
       const nowMs = performance.now();
@@ -267,6 +284,15 @@ export function useStickToBottom(
       room.fill(content);
       const growthPx = el.scrollHeight - contentPx - roomGrowthPx;
       contentPx = el.scrollHeight;
+      const nextEndRow = endRowOf(content, el);
+      const shrunkAbovePx =
+        endRow !== null && endRow.row === nextEndRow?.row ? endRow.topPx - nextEndRow.topPx : 0;
+      endRow = nextEndRow;
+      const shrinkPx = Math.max(-growthPx, shrunkAbovePx);
+      if (shrinkPx > 0 && pinnedRef.current) {
+        scroller.yieldStep(shrinkPx, Number(document.timeline.currentTime));
+        prevScrollTopRef.current = el.scrollTop;
+      }
       if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({
           viewportShrinkPx: resizedPx,

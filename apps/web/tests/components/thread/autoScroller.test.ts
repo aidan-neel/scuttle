@@ -40,9 +40,9 @@ class FakeBox implements ScrollBox {
 class FakeClock implements FrameClock {
   #now = 0;
   #nextId = 1;
-  readonly #pending = new Map<number, (nowMs: number) => void>();
+  readonly #pending = new Map<number, (nowMs: number, frameMs: number) => void>();
 
-  readonly request = (callback: (nowMs: number) => void) => {
+  readonly request = (callback: (nowMs: number, frameMs: number) => void) => {
     const id = this.#nextId++;
     this.#pending.set(id, callback);
     return id;
@@ -60,7 +60,11 @@ class FakeClock implements FrameClock {
     this.#now += ms;
     const callbacks = [...this.#pending.values()];
     this.#pending.clear();
-    for (const callback of callbacks) callback(this.#now);
+    for (const callback of callbacks) callback(this.#now, this.#now);
+  }
+
+  get now() {
+    return this.#now;
   }
 }
 
@@ -264,6 +268,41 @@ describe("makeAutoScroller", () => {
     clock.frame();
 
     expect(box.scrollTop - before).toBeLessThanOrEqual(MAX_FOLLOW_STEP_PX - 30);
+  });
+
+  test("content that shrinks above the end in a stepped frame takes back up to that frame's step", () => {
+    const { box, scroller, clock } = setup(new FakeBox(2000));
+    scroller.toBottom(box, true);
+    clock.frame();
+    clock.frame();
+    const before = box.scrollTop;
+    clock.frame();
+    const stepPx = box.scrollTop - before;
+
+    box.scrollHeight -= 10;
+    scroller.yieldStep(10, clock.now);
+    expect(box.scrollTop).toBeCloseTo(before + stepPx - 10, 5);
+
+    scroller.yieldStep(500, clock.now);
+    expect(box.scrollTop).toBeCloseTo(before, 5);
+  });
+
+  test("a shrink in a frame the ease hasn't stepped yet never moves the view back and shortens that frame's step", () => {
+    const steady = setup(new FakeBox(2000));
+    const { box, scroller, clock } = setup(new FakeBox(2000));
+    for (const run of [steady, { box, scroller, clock }]) {
+      run.scroller.toBottom(run.box, true);
+      run.clock.frame();
+      run.clock.frame();
+    }
+    const top = box.scrollTop;
+
+    scroller.yieldStep(10, clock.now + FRAME_MS);
+    expect(box.scrollTop).toBe(top);
+
+    clock.frame();
+    steady.clock.frame();
+    expect(box.scrollTop).toBeCloseTo(steady.box.scrollTop - 10, 5);
   });
 
   test("a shift does nothing without a running ease", () => {

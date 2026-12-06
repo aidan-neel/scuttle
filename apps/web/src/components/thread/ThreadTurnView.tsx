@@ -8,14 +8,21 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { parseParentSteer } from "@scuttle/shared/crewSteer";
-import { AnimatePresence, motion } from "motion/react";
-import { memo, type ReactNode, useRef, useState } from "react";
+import {
+  AnimatePresence,
+  type AnimationPlaybackControlsWithThen,
+  animate,
+  motion,
+  useMotionValue,
+  usePresence,
+} from "motion/react";
+import { memo, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatClockTime } from "@/lib/format.ts";
 import { crossfade, fadeAway, spring } from "@/lib/motion.ts";
-import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { afterLanding, FollowTravelContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { renderEntityText } from "./EntityHoverCards.tsx";
@@ -58,14 +65,15 @@ const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
  * The reply's inline avatar fades outside the room's height reveal, riding just above the reply's
  * first line as the room opens or closes, so text never slides under it. It stays lit while the
  * live tail's row, which carries the next avatar, opens past half its height, so the Lead's face
- * is lit somewhere on every frame of the hand-off.
+ * is lit somewhere on every frame of the hand-off. That row opens only as the view that follows
+ * the end lands, so a leaving face waits for the landing.
  */
 const INLINE_FACE_FADE = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
-  exit: { opacity: 0, transition: { ...fadeAway, delay: 0.1 } },
   transition: crossfade,
 } as const;
+const INLINE_FACE_EXIT = { ...fadeAway, delay: 0.1 } as const;
 
 const USER_TEXT = { userPlainText: true };
 
@@ -85,7 +93,8 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 
 /**
  * A reply that arrives live grows toward its content, so whatever sits below rides down with it.
- * Inside a turn that is still opening, the turn's engine already follows it, so it waits.
+ * Inside a turn that is still opening, the turn's engine already follows it, so it waits. It fades
+ * in once the view lands, as the opening turn only uncovers it then.
  */
 function GrowingReply({
   entering,
@@ -100,19 +109,28 @@ function GrowingReply({
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
+  const opacity = useMotionValue(entering ? 0 : 1);
+  const travelLeft = use(FollowTravelContext);
   useMeasuredHeight(box, {
     content: opening ? undefined : content,
     holding: live && !opening,
     fromZero: entering && !opening,
   });
 
+  useEffect(() => {
+    if (opacity.get() === 1) return;
+    let fade: AnimationPlaybackControlsWithThen | null = null;
+    const cancel = afterLanding(travelLeft, () => {
+      fade = animate(opacity, 1, spring.snappy);
+    });
+    return () => {
+      cancel();
+      fade?.stop();
+    };
+  }, [opacity, travelLeft]);
+
   return (
-    <motion.div
-      ref={box}
-      initial={entering ? { opacity: 0 } : false}
-      animate={{ opacity: 1 }}
-      transition={spring.snappy}
-    >
+    <motion.div ref={box} style={{ opacity }}>
       <div ref={content} data-transcript-row="" className="response-prose">
         {children}
       </div>
@@ -134,17 +152,39 @@ function InlineAvatar({ avatar }: { readonly avatar: ReactNode }) {
         )}
       </AnimatePresence>
       <AnimatePresence initial={false}>
-        {shown && (
-          <motion.div
-            key="face"
-            {...INLINE_FACE_FADE}
-            className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
-          >
-            <div className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}>{avatar}</div>
-          </motion.div>
-        )}
+        {shown && <InlineFace key="face" avatar={avatar} />}
       </AnimatePresence>
     </>
+  );
+}
+
+function InlineFace({ avatar }: { readonly avatar: ReactNode }) {
+  const [present, safeToRemove] = usePresence();
+  const travelLeft = use(FollowTravelContext);
+  const face = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (present || face.current === null) return;
+    const element = face.current;
+    let fade: AnimationPlaybackControlsWithThen | null = null;
+    const cancel = afterLanding(travelLeft, () => {
+      fade = animate(element, { opacity: 0 }, INLINE_FACE_EXIT);
+      void fade.then(safeToRemove);
+    });
+    return () => {
+      cancel();
+      fade?.stop();
+    };
+  }, [present, travelLeft, safeToRemove]);
+
+  return (
+    <motion.div
+      ref={face}
+      {...INLINE_FACE_FADE}
+      className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
+    >
+      <div className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}>{avatar}</div>
+    </motion.div>
   );
 }
 
