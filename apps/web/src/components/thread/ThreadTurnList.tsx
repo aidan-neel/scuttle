@@ -5,15 +5,7 @@ import type {
   ThreadVisualization,
 } from "@scuttle/contracts";
 import { AnimatePresence, useReducedMotion } from "motion/react";
-import {
-  createRef,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createRef, type ReactNode, type RefObject, useRef, useState } from "react";
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
@@ -24,6 +16,7 @@ import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
 import { rendersEagerly } from "./turnWindow.ts";
+import { useEarlierSentinel } from "./useEarlierSentinel.ts";
 import { useTurnWindow } from "./useTurnWindow.ts";
 
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
@@ -347,28 +340,12 @@ export function ThreadTurnList({
     if (first) focusOnce(first);
   };
 
-  const showEarlierRef = useRef(showEarlier);
-
-  useLayoutEffect(() => {
-    showEarlierRef.current = showEarlier;
+  const sentinelFocus = useEarlierSentinel({
+    scrollRef,
+    sentinelRef,
+    earlierCount,
+    onReach: showEarlier,
   });
-
-  useEffect(() => {
-    if (earlierCount <= 0) return;
-    const root = scrollRef.current;
-    const sentinel = sentinelRef.current;
-    if (!root || !sentinel) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) showEarlierRef.current();
-      },
-      { root, rootMargin: "400px 0px 0px 0px" },
-    );
-
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [scrollRef, earlierCount]);
 
   const vizByTurn = groupVisualizationsByTurn(visualizations);
   const unlinked = unlinkedVisualizations(allTurns, visualizations);
@@ -398,6 +375,8 @@ export function ThreadTurnList({
             type="button"
             tabIndex={0}
             onClick={showEarlier}
+            onFocus={sentinelFocus.onFocus}
+            onBlur={sentinelFocus.onBlur}
             className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
           >
             Show earlier messages ({earlierCount} more)
