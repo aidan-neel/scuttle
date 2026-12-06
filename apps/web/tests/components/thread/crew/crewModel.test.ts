@@ -3,7 +3,11 @@ import type { AgentDelegationStatus } from "@scuttle/contracts";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import { filterTape, type TapeActor } from "../../../../src/components/thread/crew/CrewTape.tsx";
-import { railDelegations, sortCrew, visibleDelegations } from "../../../../src/components/thread/crew/useCrew.ts";
+import {
+  railDelegations,
+  sortCrew,
+  visibleDelegations,
+} from "../../../../src/components/thread/crew/useCrew.ts";
 import type { LiveTapeEntry } from "../../../../src/lib/liveStore.ts";
 
 const at = (minute: number) => `2026-12-04T10:${String(minute).padStart(2, "0")}:00.000Z`;

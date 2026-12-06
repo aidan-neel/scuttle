@@ -43,7 +43,6 @@ interface ThreadTurnViewProps {
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
   readonly agentPromptAuthor?: string | undefined;
-  readonly afterContent?: ReactNode;
   readonly assistantAvatar?: ReactNode | undefined;
   readonly returnFocusId: string;
   readonly onRespondApproval: (
@@ -193,7 +192,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   visualizations = [],
   hidePrompt = false,
   agentPromptAuthor,
-  afterContent = null,
   assistantAvatar,
   returnFocusId,
   onRespondApproval,
@@ -345,9 +343,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           </div>
         </div>
       </LiveReveal>
-      <AnimatePresence initial={false}>
-        {afterContent !== null && <HeightReveal key="after">{afterContent}</HeightReveal>}
-      </AnimatePresence>
     </motion.article>
   );
 });

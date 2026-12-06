@@ -10,6 +10,19 @@ const MIN_DRAIN_STEP_PX = 1;
 /** Set on the live end of a transcript while nothing there is live: no activity, ask or worker. */
 export const QUIET_END = "data-end-quiet";
 
+/**
+ * Set on a live row at the end that grows in place, such as a crew row whose roster gains a
+ * worker. The view follows that growth instead of spending end room on it, so a box that arrives
+ * below the row a moment later spends the room and the view only ever moves one way.
+ */
+export const FOLLOWED_ROW = "data-end-followed";
+
+const followedHeightPx = (content: HTMLElement) =>
+  [...content.querySelectorAll(`[${FOLLOWED_ROW}]`)].reduce(
+    (sum, row) => sum + row.getBoundingClientRect().height,
+    0,
+  );
+
 /** How long the end stays quiet before it counts as settled: a Lead that wakes sooner finds its room. */
 export const QUIET_SETTLE_MS = 600;
 
@@ -80,6 +93,7 @@ export const makeEndRoom = (
   let held: EndHold | null = null;
   let leavingQuietly = 0;
   let flowPx: number | null = null;
+  let followedPx: number | null = null;
   let drainRun = 0;
   let draining = false;
   let quietSinceMs: number | null = null;
@@ -245,8 +259,11 @@ export const makeEndRoom = (
     },
     fill: (content) => {
       if (held !== null) return;
+      const nextFollowedPx = followedHeightPx(content);
+      const followedGrowthPx = Math.max(0, nextFollowedPx - (followedPx ?? nextFollowedPx));
+      followedPx = nextFollowedPx;
       if (roomPx > 0 && flowPx !== null) {
-        writeRoom(content, Math.min(roomPx, roomTo(content, flowPx + roomPx)));
+        writeRoom(content, Math.min(roomPx, roomTo(content, flowPx + followedGrowthPx + roomPx)));
       }
       flowPx = flowOf(content);
       if (settledQuiet(content)) drain(content);
@@ -261,6 +278,7 @@ export const makeEndRoom = (
       roomPx = 0;
       held = null;
       flowPx = null;
+      followedPx = null;
       leavingQuietly = 0;
     },
   };

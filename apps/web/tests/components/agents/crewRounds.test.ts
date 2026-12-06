@@ -7,7 +7,7 @@ import {
   crewVerb,
   groupCrewRounds,
   leadSpotFor,
-  liveRoundKey,
+  tailRoundKey,
   namedWorkers,
   receiptText,
   roundSpan,
@@ -80,18 +80,25 @@ describe("groupCrewRounds", () => {
   });
 });
 
-describe("liveRoundKey", () => {
+describe("tailRoundKey", () => {
   test("names the newest round while any of its workers runs, so it stays in the tail", () => {
     const turns = [turn("a", 0), turn("b", 5)];
     const rounds = groupCrewRounds(turns, [worker("w1", 0, "completed", 3), worker("w2", 5)]);
 
-    expect(liveRoundKey(rounds)).toBe("b");
+    expect(tailRoundKey(rounds, "b")).toBe("b");
   });
 
-  test("has no live round once every worker settled", () => {
+  test("keeps a round that just settled in the tail while its turn is still the last", () => {
     const rounds = groupCrewRounds([turn("a", 0)], [worker("w1", 0, "completed", 3)]);
 
-    expect(liveRoundKey(rounds)).toBeUndefined();
+    expect(tailRoundKey(rounds, "a")).toBe("a");
+  });
+
+  test("hands a settled round to its turn once a newer turn lands below it", () => {
+    const turns = [turn("a", 0), turn("wake", 6)];
+    const rounds = groupCrewRounds(turns, [worker("w1", 0, "completed", 5)]);
+
+    expect(tailRoundKey(rounds, "wake")).toBeUndefined();
   });
 });
 

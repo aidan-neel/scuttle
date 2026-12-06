@@ -405,26 +405,28 @@ export function ThreadTurnList({
                 lead={turnIndex > 0 ? "joins" : follows ? "follows" : "none"}
               >
                 {(opening) => (
-                  <ThreadTurnView
-                    turn={turn}
-                    timestamp={
-                      // The brief card above already shows when the first prompt was sent.
-                      turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
-                    }
-                    anchored={anchored}
-                    entering={keyed.entering.has(turn.id)}
-                    eager={rendersEagerly(turnWindow, index)}
-                    checkpoint={checkpointByTurn.get(turn.id)}
-                    visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
-                    onRewind={rewindable.has(turn.id) ? onRewind : undefined}
-                    hidePrompt={turn.id === hidePromptTurnId}
-                    agentPromptAuthor={agentPromptAuthor}
-                    afterContent={renderAfterTurn?.(turn.id)}
-                    assistantAvatar={renderAssistantAvatar?.(turn.id)}
-                    returnFocusId={returnFocusId}
-                    onRespondApproval={onRespondApproval}
-                    opening={opening}
-                  />
+                  <>
+                    <ThreadTurnView
+                      turn={turn}
+                      timestamp={
+                        // The brief card above already shows when the first prompt was sent.
+                        turn.id === hidePromptTurnId ? undefined : turnTimestamp(turns, index)
+                      }
+                      anchored={anchored}
+                      entering={keyed.entering.has(turn.id)}
+                      eager={rendersEagerly(turnWindow, index)}
+                      checkpoint={checkpointByTurn.get(turn.id)}
+                      visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
+                      onRewind={rewindable.has(turn.id) ? onRewind : undefined}
+                      hidePrompt={turn.id === hidePromptTurnId}
+                      agentPromptAuthor={agentPromptAuthor}
+                      assistantAvatar={renderAssistantAvatar?.(turn.id)}
+                      returnFocusId={returnFocusId}
+                      onRespondApproval={onRespondApproval}
+                      opening={opening}
+                    />
+                    {renderAfterTurn?.(turn.id)}
+                  </>
                 )}
               </TurnReveal>
             ))}

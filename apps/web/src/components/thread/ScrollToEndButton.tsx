@@ -8,7 +8,12 @@ import type { RefObject } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { easeOut, spring } from "@/lib/motion.ts";
+import { cn } from "@/lib/utils.ts";
 import { type PendingPermission, usePendingPermission } from "./usePendingPermission.ts";
+
+// The raised fill is translucent, so the canvas paints under it in the button's own box.
+const OPAQUE_FILL =
+  "[background:linear-gradient(180deg,var(--button-top),var(--button-bottom)),var(--color-canvas)]";
 
 interface ScrollPillProps {
   readonly visible: boolean;
@@ -38,7 +43,7 @@ export function ScrollPill({ visible, onClick, permission }: ScrollPillProps) {
               variant="secondary"
               size="sm"
               onClick={permission.outOfView ? permission.reveal : onClick}
-              className={permission.outOfView ? "text-input" : undefined}
+              className={cn(OPAQUE_FILL, permission.outOfView && "text-input")}
             >
               <Icon icon={permission.outOfView ? QuestionCircleIcon : ArrowDownIcon} />
               {permission.outOfView ? "Input needed" : "Scroll to end"}

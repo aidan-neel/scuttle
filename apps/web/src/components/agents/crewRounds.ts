@@ -28,12 +28,17 @@ const byCreation = (a: RoundDelegation, b: RoundDelegation) =>
  * while workers run moves the live row under it, and the Lead's wake-up turn lands below it. The
  * placement only depends on timestamps, so a row stays put as its workers settle.
  */
-/** The newest round while any of its workers runs: it stays in the tail instead of under a turn. */
-export const liveRoundKey = (
+/**
+ * The round the conversation's live tail holds: the newest one while it sits under the last turn.
+ * A running round always does, so the row never remounts as turns land above it, and a round that
+ * just settled stays there as its receipt until a newer turn lands below it.
+ */
+export const tailRoundKey = (
   rounds: ReadonlyMap<string, ReadonlyArray<RoundDelegation>>,
+  lastTurnId: string | undefined,
 ): string | undefined => {
-  const last = [...rounds].at(-1);
-  return last !== undefined && last[1].some(isDelegationActive) ? last[0] : undefined;
+  const newest = [...rounds.keys()].at(-1);
+  return newest !== undefined && newest === lastTurnId ? newest : undefined;
 };
 
 export const groupCrewRounds = (

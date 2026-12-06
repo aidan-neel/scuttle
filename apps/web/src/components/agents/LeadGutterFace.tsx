@@ -113,7 +113,10 @@ const between = (from: Point, to: Point, progress: number): Point => ({
   y: from.y + (to.y - from.y) * progress,
 });
 
-const columnOf = (face: HTMLElement | null) => face?.parentElement ?? null;
+const GUTTER_LAYER = "data-gutter-layer";
+
+const columnOf = (face: HTMLElement | null) =>
+  face?.closest<HTMLElement>(`[${GUTTER_LAYER}]`)?.parentElement ?? null;
 
 const placeAt = (node: HTMLElement, at: Point) => {
   const transform = `translate(${at.x}px, ${at.y}px)`;
@@ -378,8 +381,14 @@ export function LeadGutterFace({
   }, [slotKey]);
 
   // `transition-none`: reduced motion's global transition rule would place the face a frame late.
+  // The layer clips at the column's end, so a face waiting beside a turn that is still opening
+  // neither shows past it nor stretches the scroll range a follow eases into.
   return (
-    <>
+    <div
+      {...{ [GUTTER_LAYER]: "" }}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 overflow-y-clip"
+    >
       <motion.div
         ref={faceNode}
         data-bot-gutter=""
@@ -398,6 +407,6 @@ export function LeadGutterFace({
       >
         {children}
       </motion.div>
-    </>
+    </div>
   );
 }

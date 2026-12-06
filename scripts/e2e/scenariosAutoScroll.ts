@@ -209,7 +209,7 @@ const WAKE_SETTLED = `new Promise((done) => {
 const probeWake = async (ctx: ScenarioContext) => {
   const probe = asRecord(
     await ctx.page.eval(`(() => {
-      const line = document.querySelector("article[data-turn-id] [data-crew-row]");
+      const line = document.querySelector("article[data-turn-id] + * [data-crew-row]");
       const content = line.parentElement.previousElementSibling;
       const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
       return {

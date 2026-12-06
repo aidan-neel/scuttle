@@ -21,7 +21,8 @@ export function CodePill({
 export function InlineCodeText({ text }: { readonly text: string }) {
   const parts = text.split("`");
   if (parts.length < 3) return <>{text}</>;
-  const closed = parts.length % 2 === 1 ? parts : [...parts.slice(0, -2), parts.slice(-2).join("`")];
+  const closed =
+    parts.length % 2 === 1 ? parts : [...parts.slice(0, -2), parts.slice(-2).join("`")];
 
   return closed.map((part, index) =>
     index % 2 === 1 ? <CodePill key={index}>{part}</CodePill> : part,
