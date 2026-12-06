@@ -14,7 +14,7 @@ import { LeadIdentityContext } from "@/components/agents/leadIdentity.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { crossfade, settleSpring } from "@/lib/motion.ts";
+import { crossfade, leaveSpring, settleSpring } from "@/lib/motion.ts";
 import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
@@ -92,9 +92,9 @@ const reopenFrame = (element: HTMLElement) => {
 
 /**
  * The card's height springs at a pace set by how far it travels, so a tall card moves the rows
- * below it as gently as a short one. A leaving card closes its frame from the height it last
- * painted at, keeping its last content in view, and never lays out collapsed first: Chromium's
- * scroll anchoring would shift the transcript in that pass.
+ * below it as gently as a short one. A leaving card closes its frame on `leaveSpring` from the
+ * height it last painted at, keeping its last content in view, and never lays out collapsed
+ * first: Chromium's scroll anchoring would shift the transcript in that pass.
  *
  * The close starts once per leave: `usePresence` hands out a new `safeToRemove` on every render,
  * and a restarted spring starts from the velocity Motion last measured on the height, which can
@@ -121,7 +121,7 @@ function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
     }
     const release = holdEnd();
     element.style.overflowY = "clip";
-    const closing = animate(element, { height: [from, 0], opacity: 0 }, settleSpring(from));
+    const closing = animate(element, { height: [from, 0], opacity: 0 }, leaveSpring(from));
     void closing.then(removed);
 
     return () => {

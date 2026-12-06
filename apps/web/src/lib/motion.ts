@@ -36,6 +36,24 @@ export const settleSpring = (travelPx: number) =>
     ),
   }) as const satisfies Transition;
 
+const LEAVE_SECONDS_PER_PX = 0.0017;
+const LEAVE_MIN_SECONDS = 0.3;
+const LEAVE_MAX_SECONDS = 1;
+
+/**
+ * A card that closes moves everything below it, and a loaded browser can paint two of its frames
+ * between two of the reader's. Its fastest frame stays near 19px, half of `settleSpring`'s, so
+ * even two together stay under 40px.
+ */
+export const leaveSpring = (travelPx: number) =>
+  ({
+    ...spring.snappy,
+    visualDuration: Math.min(
+      LEAVE_MAX_SECONDS,
+      Math.max(LEAVE_MIN_SECONDS, Math.abs(travelPx) * LEAVE_SECONDS_PER_PX),
+    ),
+  }) as const satisfies Transition;
+
 const swapIn = { duration: 0.2, ease: easeOut } as const;
 const swapOut = { duration: 0.1, ease: easeOut } as const;
 
