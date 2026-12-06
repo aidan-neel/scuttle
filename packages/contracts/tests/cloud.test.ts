@@ -7,7 +7,7 @@ import {
   strictParseOptions,
   SyncedSettings,
 } from "../src/cloud.ts";
-import { TelemetryBatch } from "../src/cloudTelemetry.ts";
+import { TelemetryBatch, telemetryModelLabel } from "../src/cloudTelemetry.ts";
 
 const decodeBatch = (input: unknown) =>
   Schema.decodeUnknownExit(TelemetryBatch)(input, strictParseOptions);
@@ -56,6 +56,31 @@ describe("TelemetryBatch", () => {
 
   test("rejects a model label that could explode metric cardinality", () => {
     expect(Exit.isFailure(decodeBatch({ events: [{ ...turn, model: "a b{c}" }] }))).toBe(true);
+  });
+});
+
+describe("telemetryModelLabel", () => {
+  test("keeps public model ids", () => {
+    expect(telemetryModelLabel("claude-opus-5-5")).toBe("claude-opus-5-5");
+    expect(telemetryModelLabel("GPT-6.2-sol")).toBe("gpt-6.2-sol");
+    expect(telemetryModelLabel("o4-mini")).toBe("o4-mini");
+  });
+
+  test.each([
+    "C:/Users/alice/models/x.gguf",
+    "home/alice/models/q4.gguf",
+    "alice@example.com",
+    "ft:gpt-4o-mini-2024-07-18:acme-corp:secret-proj:9xYz",
+    "acme-internal/llama-70b",
+    "acme-secret-model",
+  ])("maps %s to other", (model) => {
+    expect(telemetryModelLabel(model)).toBe("other");
+  });
+
+  test("the strict schema rejects a path or an email as a label", () => {
+    for (const model of ["home/alice/x.gguf", "alice@example.com", "ft:gpt:acme"]) {
+      expect(Exit.isFailure(decodeBatch({ events: [{ ...turn, model }] }))).toBe(true);
+    }
   });
 });
 

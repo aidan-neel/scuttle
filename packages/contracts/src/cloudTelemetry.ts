@@ -27,10 +27,21 @@ const CostUsd = Schema.Number.check(
   Schema.isLessThanOrEqualTo(10_000),
 );
 
-/** Provider and model ids become Prometheus labels, so their charset and length are bounded. */
-export const TelemetryLabel = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:/@+[\]-]{0,79}$/),
-);
+/**
+ * Provider and model ids become Prometheus labels. Lower case with no `/`, `:` or `@`, so a
+ * local path, an email or a fine-tune id with an org name can't pass.
+ */
+export const TelemetryLabel = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,63}$/));
+
+const KNOWN_MODEL_FAMILY =
+  /^(claude|sonnet|opus|haiku|fable|gpt|o[1-9]|codex|gemini|gemma|grok|llama|qwen|deepseek|mistral|mixtral|codestral|devstral|kimi|glm|minimax|swe|phi|command)([._-][a-z0-9._-]{0,56})?$/;
+
+/** A user-configured model id can name a file or an org, so only known public families pass. */
+export const telemetryModelLabel = (model: string): string => {
+  const normalized = model.trim().toLowerCase();
+
+  return KNOWN_MODEL_FAMILY.test(normalized) ? normalized : "other";
+};
 
 export const InstallId = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
