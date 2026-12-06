@@ -204,7 +204,14 @@ export function QuestionWizard({
             </div>
           )}
         </motion.div>
-        <div ref={stepFade.ghostHostRef} />
+        <motion.div
+          ref={stepFade.ghostHostRef}
+          data-question-step=""
+          aria-hidden
+          inert
+          style={stepFade.ghostStyle}
+          className="pointer-events-none absolute inset-x-0 top-0"
+        />
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow
