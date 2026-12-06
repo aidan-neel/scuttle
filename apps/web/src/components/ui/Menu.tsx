@@ -1,7 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import { Check as CheckIcon } from "@mynaui/icons-react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { cn } from "@/lib/utils";
 import { Icon } from "./Icon.tsx";
 
@@ -20,17 +20,19 @@ export function MenuPopup({
   side = "bottom",
   align = "start",
   className,
+  popupRef,
 }: {
   children: ReactNode;
   label: string;
   side?: "top" | "bottom";
   align?: "start" | "end";
   className?: string;
+  popupRef?: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <Menu.Portal>
       <Menu.Positioner side={side} sideOffset={4} align={align} className="z-50 outline-none">
-        <Menu.Popup aria-label={label} className={cn(POPUP_CLASS, className)}>
+        <Menu.Popup ref={popupRef} aria-label={label} className={cn(POPUP_CLASS, className)}>
           {children}
         </Menu.Popup>
       </Menu.Positioner>

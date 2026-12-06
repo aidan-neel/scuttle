@@ -285,8 +285,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           setWorkersAgent(agent);
                           setWorkersOpen(true);
                         },
-                        isFiltered,
-                        onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
                       }}
                     />
                   </ContextMenu.Root>
