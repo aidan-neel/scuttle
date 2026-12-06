@@ -1,29 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 16 96 96" fill="none">
-  <defs>
-    <mask id="cut" maskUnits="userSpaceOnUse" x="14" y="16" width="96" height="96">
-      <rect x="14" y="16" width="96" height="96" fill="#fff"/>
-      <g stroke="#000" stroke-width="9" stroke-linecap="round">
-        <path d="M-10 56H44"/>
-        <path d="M-10 76H34"/>
-      </g>
-    </mask>
-    <mask id="sh" maskUnits="userSpaceOnUse" x="14" y="16" width="96" height="96">
-      <circle cx="62" cy="64" r="44" fill="#fff"/>
-      <circle cx="57" cy="56" r="44" fill="#000"/>
-    </mask>
-    <linearGradient id="bg" x1="0" y1="20" x2="0" y2="108" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#f4f4f6"/>
-      <stop offset="1" stop-color="#c8c9d0"/>
-    </linearGradient>
-  </defs>
-  <g mask="url(#cut)">
-    <circle cx="62" cy="64" r="44" fill="url(#bg)"/>
-    <rect x="14" y="16" width="96" height="96" fill="#6e707a" opacity="0.45" mask="url(#sh)"/>
-    <path d="M32.56 47A34 34 0 0 1 46.04 33.98" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" opacity="0.72"/>
-    <circle cx="54.93" cy="30.74" r="3.3" fill="#ffffff" opacity="0.72"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <style>
+    .mark { fill: #f0f0f0; }
+    .eye { fill: #141416; }
+    @media (prefers-color-scheme: light) {
+      .mark { fill: #141416; }
+      .eye { fill: #ffffff; }
+    }
+  </style>
+  <path class="mark" d="M27.096 33.24L27.096 33.24Q32.028 13.452 51.828 18.384L86.76 27.096Q106.548 32.028 101.616 51.828L92.904 86.76Q87.972 106.548 68.172 101.616L33.24 92.904Q13.452 87.972 18.384 68.172Z"/>
+  <g class="eye" transform="translate(55 47)">
+    <rect x="-4.905" y="-3.705" width="10.821" height="22.845" rx="4.5" transform="translate(-0.15 1.74) rotate(10)"/>
+    <rect x="19.035" y="-4.401" width="10.821" height="22.845" rx="4.5" transform="translate(0.15 -1.74) rotate(10)"/>
   </g>
-  <ellipse cx="79" cy="58" rx="6.5" ry="7.8" fill="#09090a"/>
-  <ellipse cx="95" cy="58" rx="6.5" ry="7.8" fill="#09090a"/>
-  <circle cx="81" cy="54.8" r="2.4" fill="#ffffff"/>
-  <circle cx="97" cy="54.8" r="2.4" fill="#ffffff"/>
 </svg>

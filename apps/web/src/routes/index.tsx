@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
+import { BACKDROP_EDGE_FEATHER, BACKDROP_TOP_FEATHER } from "@/components/backdrop/blend.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import {
   NewThreadCheckoutControls,
@@ -127,9 +128,13 @@ function HomePage() {
           initial={reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.48, ease: easeOut }}
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+          style={{ maskImage: BACKDROP_TOP_FEATHER }}
+          className="pointer-events-none absolute inset-x-0 -top-[var(--workspace-tab-bar-height,0px)] bottom-0 -z-10 overflow-hidden"
         >
-          <div className="absolute inset-0 opacity-85 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-100">
+          <div
+            style={{ maskImage: BACKDROP_EDGE_FEATHER }}
+            className="absolute inset-0 opacity-90 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-100"
+          >
             <Suspense fallback={null}>
               <LazyGlyphBackdrop className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2" />
             </Suspense>
@@ -152,12 +157,7 @@ function HomePage() {
             </div>
           )}
           <div className="-mt-6 mb-12 flex justify-center">
-            <ScuttleLogo
-              animated
-              className="gap-3 text-fg"
-              markClassName="size-8 translate-y-0.5"
-              wordmarkClassName="h-6 w-auto"
-            />
+            <ScuttleLogo animated className="text-[1.75rem] text-fg" />
           </div>
           <Composer
             draftKey="home"

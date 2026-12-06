@@ -24,6 +24,7 @@
 @theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
+  --font-brand: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, monospace;
   --font-weight-normal: 400;
   --font-weight-medium: 450;
@@ -250,10 +251,7 @@
   --fill-primary-hover-bottom: #2a61dc;
   --fill-primary-press-top: #2a5fd4;
   --fill-primary-press-bottom: #2658c7;
-  --brand-mark-top: #f4f4f4;
-  --brand-mark-bottom: #c9c9c9;
-  --brand-mark-shadow: #707070;
-  --brand-mark-highlight-opacity: 0.72;
+  --brand-mark-eye: var(--color-chrome);
   --dither-paper: var(--color-canvas);
   --dither-ink: #313131;
   --dither-cell: 3px;

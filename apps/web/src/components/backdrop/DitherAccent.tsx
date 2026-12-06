@@ -1,4 +1,5 @@
 import type { DitherAccentSpec } from "@/components/backdrop/accents";
+import { ACCENT_STRENGTH } from "@/components/backdrop/blend";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
 import { DitherShader } from "@/lib/dither/shader";
 import { isSoftwareRenderer } from "@/lib/renderMode";
@@ -29,6 +30,7 @@ export function DitherAccent({
       fps={accent.fps}
       stillTime={accent.stillTime}
       fallback={null}
+      style={{ filter: `opacity(${ACCENT_STRENGTH})` }}
       className={className}
     />
   );

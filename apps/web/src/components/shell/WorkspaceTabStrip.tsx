@@ -2,6 +2,8 @@ import { Plus as PlusIcon } from "@mynaui/icons-react";
 import type { ReactNode, Ref } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { cn } from "@/lib/utils.ts";
+import type { TabBarSurface } from "@/lib/workspaceTabs.ts";
 import { ExpandSidebarButton } from "./SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 
@@ -9,6 +11,7 @@ interface WorkspaceTabStripProps {
   readonly listRef: Ref<HTMLDivElement>;
   readonly slotRef: Ref<HTMLDivElement>;
   readonly onNewThread: () => void;
+  readonly surface?: TabBarSurface;
   readonly children: ReactNode;
 }
 
@@ -16,12 +19,17 @@ export function WorkspaceTabStrip({
   listRef,
   slotRef,
   onNewThread,
+  surface = "solid",
   children,
 }: WorkspaceTabStripProps) {
   return (
     <header
       onDoubleClick={handleDesktopDragDoubleClick}
-      className="desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5"
+      data-surface={surface}
+      className={cn(
+        "desktop-drag @container/header flex h-11 shrink-0 items-center gap-1.5 pr-[calc(0.75rem+var(--desktop-controls-inset))] pl-2.5",
+        surface === "solid" && "bg-canvas",
+      )}
     >
       <ExpandSidebarButton className="-mr-1.5 shrink-0" contentClassName="pr-1.5" divider />
       <div
