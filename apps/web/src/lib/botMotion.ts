@@ -5,8 +5,8 @@ import {
   type IdleBeatTarget,
 } from "@/lib/botIdleBeats.ts";
 import { BOT_IDLE_ROUTINES } from "@/lib/botMood.ts";
+import { REDUCED_MOTION_QUERY } from "@/lib/motion.ts";
 
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const HOVER_HOSTS = ':is(a, button, [role="button"], [role="radio"], [role="option"]):hover';
 export const PAUSED_ATTRIBUTE = "data-bot-motion-paused";
 
@@ -38,7 +38,7 @@ const beatTarget = (bot: HTMLElement): IdleBeatTarget => ({
 export const createBotMotion = (win: Window, clock: IdleBeatClock): BotMotion => {
   const doc = win.document;
   const idle = new Set<HTMLElement>();
-  const reducedMotion = win.matchMedia(REDUCED_MOTION);
+  const reducedMotion = win.matchMedia(REDUCED_MOTION_QUERY);
   const scheduler = createIdleBeatScheduler({
     clock,
     targets: () => [...idle].filter((bot) => !hovered(bot) && inView(bot, win)).map(beatTarget),

@@ -1,12 +1,12 @@
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CardReveal } from "@/components/thread/ApprovalCard.tsx";
 import { returnFocusToComposer } from "@/components/thread/approvalFocus.ts";
 import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "@/components/thread/botGutter.ts";
 import { LiveElapsed, PresenceLine } from "@/components/thread/crew/PresenceLine.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
-import { QUIET_END } from "@/components/thread/endRoom.ts";
+import { QUIET_END, QUIET_SETTLE_MS } from "@/components/thread/endRoom.ts";
 import { CrewWaitLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -89,8 +89,7 @@ function LeadRow({
 }) {
   return (
     <div data-bot-lead="" className="flex h-7 min-w-0 items-center">
-      {/* With no offsets the face keeps its place in the row, while its containing block, the
-          reading column, sits outside the row's clipped reveal, so the reveal never cuts it. */}
+      {/* Positioned against the reading column, outside the row's clipped reveal. */}
       <span className={cn(BOT_INLINE_AVATAR, "absolute")}>{avatar}</span>
       <div className="flex min-w-0 flex-1 items-center @max-[54.5rem]/transcript:pl-8">
         <AnimatePresence initial={false}>
@@ -126,6 +125,31 @@ function LeadRow({
 export const leadActivity = (presence: Presence | null): Presence | null =>
   presence === null || presence.kind === "settled" || presence.kind === "workers" ? null : presence;
 
+/**
+ * Whether the Lead's row stays up for a moment after the Lead stops waiting on workers with nothing
+ * else to say. The Lead usually wakes to their results, and its next line then takes over the same
+ * row instead of the row closing and opening again. Reduced motion lands the tail in the commit
+ * that empties it, like the room under it.
+ */
+export function useLeadRowHeld(waiting: WaitingOn | null, leadShown: boolean) {
+  const smooth = useReducedMotion() !== true;
+  const waited = waiting !== null;
+  const [row, setRow] = useState({ waited, held: false });
+  if (row.waited !== waited) setRow({ waited, held: smooth && row.waited && !leadShown });
+  else if (row.held && leadShown) setRow({ waited, held: false });
+
+  useEffect(() => {
+    if (!row.held) return;
+    const timer = window.setTimeout(
+      () => setRow((current) => ({ ...current, held: false })),
+      QUIET_SETTLE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [row.held]);
+
+  return row.held;
+}
+
 /** The permission card above already names what it asks, so the Lead's line only says it waits. */
 const AWAITING_OK = "Waiting for your OK";
 
@@ -141,6 +165,8 @@ interface BotLiveTailProps {
   readonly waiting: WaitingOn | null;
   /** The Lead is paused on its own permission card. */
   readonly awaitingOk: boolean;
+  /** The Lead's row stays up after the Lead stops waiting, from `useLeadRowHeld`. */
+  readonly leadHeld: boolean;
   readonly returnFocusId: string;
   readonly leadAvatar: ReactNode;
   readonly onOpenWorker: (childThreadId: string) => void;
@@ -152,6 +178,7 @@ export function BotLiveTail({
   presence,
   waiting,
   awaitingOk,
+  leadHeld,
   returnFocusId,
   leadAvatar,
   onOpenWorker,
@@ -160,7 +187,7 @@ export function BotLiveTail({
   const asking = crew.members.filter((member) => member.approval !== undefined);
   const lead = leadActivity(presence);
   const activity = lead !== null && awaitingOk ? { ...lead, phrase: AWAITING_OK } : lead;
-  const leadShown = waiting !== null || activity !== null;
+  const leadShown = waiting !== null || activity !== null || leadHeld;
   const since = presence?.since ?? null;
   const empty =
     waiting === null &&
@@ -171,7 +198,7 @@ export function BotLiveTail({
 
   return (
     <div
-      data-bot-tail={empty ? undefined : ""}
+      data-bot-tail={empty && !leadHeld ? undefined : ""}
       {...{ [QUIET_END]: empty ? "" : undefined }}
       data-approval-scope={returnFocusId}
       className="flex flex-col"

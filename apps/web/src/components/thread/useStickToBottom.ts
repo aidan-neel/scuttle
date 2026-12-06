@@ -1,6 +1,7 @@
 import type { ThreadTurn } from "@scuttle/contracts";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { prefersSmooth } from "@/lib/motion.ts";
 import {
   AT_BOTTOM_PX,
   carriedScrollPx,
@@ -77,8 +78,6 @@ const contentOf = (
 
 const bottomPaddingOf = (el: HTMLElement) =>
   Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
-
-const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const consumesKey = (target: EventTarget | null, key: string) =>
   target instanceof HTMLElement &&

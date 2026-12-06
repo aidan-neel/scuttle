@@ -1,3 +1,4 @@
+import { prefersSmooth } from "@/lib/motion.ts";
 import { MAX_FOLLOW_STEP_PX, stepSpring } from "./autoScroller.ts";
 import { relaxedRoomPx } from "./pinRules.ts";
 
@@ -8,6 +9,12 @@ const MIN_DRAIN_STEP_PX = 1;
 
 /** Set on the live end of a transcript while nothing there is live: no activity, ask or worker. */
 export const QUIET_END = "data-end-quiet";
+
+/** How long the end stays quiet before it counts as settled: a Lead that wakes sooner finds its room. */
+export const QUIET_SETTLE_MS = 600;
+
+// Reduced motion lands a quiet end in the commit that quiets it; a later one would be a second jump.
+const quietSettleMs = () => (prefersSmooth() ? QUIET_SETTLE_MS : 0);
 
 /** An anchored turn's reserve, which reaches past the content's flow without being part of it. */
 const RESERVE = "[data-anchor-reserve]";
@@ -23,8 +30,10 @@ interface EndHold {
  * holds the content at the height it had, so no layout pass ever sees it shorter. Once the box is
  * gone, the floor becomes bottom padding, only as much as the view still stands on: a reserve or
  * content that reaches its end already spends it. Content that grows afterwards fills the room
- * before the view has to follow it. Once the end is quiet, the room drains, and a box that leaves
- * a quiet end keeps no room at all: the view's end follows its exit down.
+ * before the view has to follow it. Once the end has stayed quiet for `QUIET_SETTLE_MS` (at once
+ * under reduced motion), the room drains, and a box that leaves a settled end keeps no room at all:
+ * the view's end follows its exit down. A shorter quiet is a pause between two live moments, so it
+ * keeps the room.
  */
 export interface EndRoom {
   /** Content at the end starts to leave. Returns the release, to call once it is gone. */
@@ -64,8 +73,6 @@ const reserveReachPx = (content: HTMLElement) => {
 
 const isQuiet = (content: HTMLElement) => content.querySelector(`[${QUIET_END}]`) !== null;
 
-const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 export const makeEndRoom = (
   nextFrame: (callback: () => void) => void = (callback) => requestAnimationFrame(callback),
 ): EndRoom => {
@@ -75,6 +82,9 @@ export const makeEndRoom = (
   let flowPx: number | null = null;
   let drainRun = 0;
   let draining = false;
+  let quietSinceMs: number | null = null;
+  let quietRun = 0;
+  let watchingQuiet = false;
 
   const writeRoom = (content: HTMLElement, px: number) => {
     const next = px > ROUNDING_PX ? px : 0;
@@ -87,8 +97,11 @@ export const makeEndRoom = (
   const flowOf = (content: HTMLElement) => content.getBoundingClientRect().height - roomPx;
 
   /** Room that keeps the content reaching `endPx`: none once a reserve reaches it instead. */
-  const roomTo = (content: HTMLElement, endPx: number) =>
-    reserveReachPx(content) >= endPx - ROUNDING_PX ? 0 : endPx - flowOf(content);
+  const roomTo = (content: HTMLElement, endPx: number) => {
+    const flowRoomPx = endPx - flowOf(content);
+    if (flowRoomPx <= ROUNDING_PX) return 0;
+    return reserveReachPx(content) >= endPx - ROUNDING_PX ? 0 : flowRoomPx;
+  };
 
   const stopDrain = () => {
     drainRun += 1;
@@ -104,6 +117,7 @@ export const makeEndRoom = (
       if (run !== drainRun) return;
       if (!isQuiet(content)) {
         draining = false;
+        quietSinceMs = null;
         return;
       }
       const nowMs = performance.now();
@@ -131,6 +145,45 @@ export const makeEndRoom = (
     easeOut(content);
   };
 
+  const stopWatchingQuiet = () => {
+    quietRun += 1;
+    quietSinceMs = null;
+    watchingQuiet = false;
+  };
+
+  // Checks every frame, so a quiet that breaks and returns without any layout change still restarts.
+  const watchQuiet = (content: HTMLElement) => {
+    if (watchingQuiet) return;
+    watchingQuiet = true;
+    const run = quietRun;
+    const step = () => {
+      if (run !== quietRun) return;
+      if (!isQuiet(content)) {
+        stopWatchingQuiet();
+        return;
+      }
+      if (performance.now() - (quietSinceMs ?? 0) < quietSettleMs()) {
+        nextFrame(step);
+        return;
+      }
+      watchingQuiet = false;
+      drain(content);
+    };
+    nextFrame(step);
+  };
+
+  /** True once the end has stayed quiet long enough to count as settled; starts the clock if not. */
+  const settledQuiet = (content: HTMLElement) => {
+    if (!isQuiet(content)) {
+      stopWatchingQuiet();
+      return false;
+    }
+    quietSinceMs ??= performance.now();
+    if (performance.now() - quietSinceMs >= quietSettleMs()) return true;
+    watchQuiet(content);
+    return false;
+  };
+
   // Measuring without the floor clamps the offset for a moment, so it is put back before paint.
   const settleHold = (content: HTMLElement, scroller: HTMLElement, hold: EndHold) => {
     held = null;
@@ -139,13 +192,13 @@ export const makeEndRoom = (
     writeRoom(content, roomTo(content, hold.floorPx));
     flowPx = flowOf(content);
     scroller.scrollTop = topPx;
-    if (isQuiet(content)) drain(content);
+    if (settledQuiet(content)) drain(content);
   };
 
   return {
     hold: (content, scroller) => {
       stopDrain();
-      if (isQuiet(content)) {
+      if (settledQuiet(content)) {
         leavingQuietly += 1;
         let open = true;
         // Lands with the removal, so a view that moves at once moves in that one commit.
@@ -153,7 +206,7 @@ export const makeEndRoom = (
           if (!open) return;
           open = false;
           leavingQuietly -= 1;
-          if (isQuiet(content)) drain(content);
+          if (settledQuiet(content)) drain(content);
         };
       }
       const heightPx = content.getBoundingClientRect().height;
@@ -176,6 +229,7 @@ export const makeEndRoom = (
     relax: (content, viewEndPx) => {
       if (roomPx === 0) return false;
       stopDrain();
+      stopWatchingQuiet();
       const slackPx = content.getBoundingClientRect().bottom - viewEndPx;
       return writeRoom(content, relaxedRoomPx(roomPx, slackPx));
     },
@@ -195,10 +249,11 @@ export const makeEndRoom = (
         writeRoom(content, Math.min(roomPx, roomTo(content, flowPx + roomPx)));
       }
       flowPx = flowOf(content);
-      if (isQuiet(content)) drain(content);
+      if (settledQuiet(content)) drain(content);
     },
     clear: (content) => {
       stopDrain();
+      stopWatchingQuiet();
       if (content !== null) {
         setFloor(content, null);
         content.style.paddingBottom = "";

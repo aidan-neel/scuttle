@@ -2,6 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, type ComponentProps } from "react";
 import type { Root } from "react-dom/client";
+import { QUIET_END, QUIET_SETTLE_MS } from "../../../src/components/thread/endRoom.ts";
 import type { Presence } from "../../../src/lib/livePresence.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -67,6 +68,7 @@ const tailProps = (overrides: Partial<TailProps>): TailProps => ({
   presence: null,
   waiting: null,
   awaitingOk: false,
+  leadHeld: false,
   returnFocusId: "composer",
   leadAvatar: <span data-face="" />,
   onOpenWorker: () => undefined,
@@ -133,6 +135,55 @@ describe("BotLiveTail Lead line", () => {
     expect(leadText()).toContain("Waiting for your OK");
     expect(leadText()).not.toContain("Run bun test");
     expect(document.querySelector('[data-bot-lead] svg[aria-label="Working"]')).toBeNull();
+  });
+});
+
+const waitingOnWorker = { running: [{ threadId: "worker-1", label: "REPO-1" }], asking: [] };
+
+/** The tail as the conversation wires it, with the Lead's row held through a wake-up. */
+function HeldTail(props: TailProps) {
+  const leadSays = props.waiting !== null || tail.leadActivity(props.presence) !== null;
+  const leadHeld = tail.useLeadRowHeld(props.waiting, leadSays);
+  return <tail.BotLiveTail {...props} leadHeld={leadHeld} />;
+}
+
+const renderHeldTail = async (props: TailProps) => {
+  const next = root ?? (await mount());
+  await act(async () => next.render(<HeldTail {...props} />));
+};
+
+describe("BotLiveTail Lead row through a wake-up", () => {
+  test("keeps the row and its face slot when the Lead stops waiting on workers", async () => {
+    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
+    await renderHeldTail(tailProps({}));
+
+    expect(document.querySelector("[data-bot-lead]")).not.toBeNull();
+    expect(document.querySelector("[data-lead-slot]")).not.toBeNull();
+    expect(document.querySelector(`[${QUIET_END}]`)).not.toBeNull();
+  });
+
+  test("lets the Lead's next line take over the held row", async () => {
+    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
+    await renderHeldTail(tailProps({}));
+    await renderHeldTail(tailProps({ presence: thinking }));
+
+    expect(document.querySelectorAll("[data-bot-lead]").length).toBe(1);
+    expect(leadText()).toContain("Thinking");
+  });
+
+  test("closes the held row once the Lead stays silent for the settle time", async () => {
+    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
+    await renderHeldTail(tailProps({}));
+    await act(() => Bun.sleep(QUIET_SETTLE_MS + 50));
+
+    expect(document.querySelector("[data-lead-slot]")).toBeNull();
+  });
+
+  test("closes at once when the Lead falls silent without having waited on workers", async () => {
+    await renderHeldTail(tailProps({ presence: thinking }));
+    await renderHeldTail(tailProps({}));
+
+    expect(document.querySelector("[data-lead-slot]")).toBeNull();
   });
 });
 

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, type Mock, spyOn, test } from "bun:test";
-import { QUIET_END } from "../../../src/components/thread/endRoom.ts";
+import { QUIET_END, QUIET_SETTLE_MS } from "../../../src/components/thread/endRoom.ts";
 import { installStickToBottomDom, openConversation } from "../../support/stickToBottomHarness.tsx";
 
 installStickToBottomDom();
 
 const CARD_PX = 331;
 const MAX_DRAIN_STEP_PX = 32;
+const FRAME_MS = 16;
+const QUIET_FRAMES = Math.ceil(QUIET_SETTLE_MS / FRAME_MS);
 
 type View = Awaited<ReturnType<typeof openConversation>>;
 
@@ -42,6 +44,17 @@ const quietEnd = (view: View, quiet = true) => {
   const marker = document.createElement("div");
   marker.setAttribute(QUIET_END, "");
   content.append(marker);
+};
+
+const playFrames = async (view: View, count: number) => {
+  for (let played = 0; played < count; played += 1) await view.frame();
+};
+
+/** The end turns quiet and stays quiet long enough to count as settled. */
+const settleQuiet = async (view: View) => {
+  quietEnd(view);
+  await view.resize();
+  await playFrames(view, QUIET_FRAMES + 1);
 };
 
 /** An anchored turn's reserve reaching `endPx` into the transcript, outside the content's flow. */
@@ -243,7 +256,7 @@ describe("useStickToBottom when the end it follows is quiet", () => {
   test("lets the end follow a box that leaves it down frame by frame, keeping no room", async () => {
     const view = await openConversation(2_000);
     const top = view.box.scrollTop;
-    quietEnd(view);
+    await settleQuiet(view);
 
     const release = await view.holdEnd();
     for (const step of [1, 2, 3]) {
@@ -299,17 +312,14 @@ describe("useStickToBottom when the end it follows is quiet", () => {
   test("stops draining when the reader scrolls up, leaving what they read in place", async () => {
     const view = await openConversation(2_000);
     await closeCard(view);
-    quietEnd(view);
-    await view.resize();
-    await view.frame();
+    await settleQuiet(view);
     await view.frame();
 
     const readingTop = view.box.scrollTop - 100;
     view.wheelTo(readingTop);
     await view.frame();
     const roomAfterWheel = roomOf(view);
-    await view.frame();
-    await view.frame();
+    await playFrames(view, QUIET_FRAMES + 2);
 
     expect(view.box.scrollTop).toBe(readingTop);
     expect(roomOf(view)).toBe(roomAfterWheel);
@@ -319,9 +329,7 @@ describe("useStickToBottom when the end it follows is quiet", () => {
   test("stops draining as soon as the end turns live again", async () => {
     const view = await openConversation(2_000);
     await closeCard(view);
-    quietEnd(view);
-    await view.resize();
-    await view.frame();
+    await settleQuiet(view);
     await view.frame();
 
     quietEnd(view, false);
@@ -337,9 +345,7 @@ describe("useStickToBottom when the end it follows is quiet", () => {
   test("keeps the room while the end is live again and a box leaves it", async () => {
     const view = await openConversation(2_000);
     await closeCard(view);
-    quietEnd(view);
-    await view.resize();
-    await view.frame();
+    await settleQuiet(view);
     await view.frame();
 
     quietEnd(view, false);
@@ -351,6 +357,63 @@ describe("useStickToBottom when the end it follows is quiet", () => {
     await view.settle();
 
     expect(roomPxOf(view)).toBe(roomBefore + 50);
+    expect(view.box.scrollTop).toBe(top);
+  });
+});
+
+describe("useStickToBottom when the end it follows has only just turned quiet", () => {
+  test("keeps the room until the end has stayed quiet for the settle time", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    const top = view.box.scrollTop;
+
+    quietEnd(view);
+    await view.resize();
+    await playFrames(view, QUIET_FRAMES - 2);
+
+    expect(roomPxOf(view)).toBe(CARD_PX);
+    expect(view.box.scrollTop).toBe(top);
+    await drainFrames(view);
+    expect(roomOf(view)).toBe("");
+  });
+
+  test("starts the wait again when the end turns live and quiet in between", async () => {
+    const view = await openConversation(2_000);
+    await closeCard(view);
+    const top = view.box.scrollTop;
+
+    quietEnd(view);
+    await view.resize();
+    await playFrames(view, QUIET_FRAMES - 4);
+    quietEnd(view, false);
+    await view.frame();
+    quietEnd(view);
+    await view.resize();
+    await playFrames(view, QUIET_FRAMES - 4);
+
+    expect(roomPxOf(view)).toBe(CARD_PX);
+    expect(view.box.scrollTop).toBe(top);
+  });
+
+  test("holds a box leaving an end that just turned quiet as room, so a Lead that wakes reuses it", async () => {
+    const view = await openConversation(2_000);
+    const top = view.box.scrollTop;
+    quietEnd(view);
+    await view.resize();
+
+    const release = await view.holdEnd();
+    await shrink(view, 40);
+    release();
+    await view.frame();
+
+    expect(view.box.scrollTop).toBe(top);
+    expect(roomPxOf(view)).toBe(40);
+    quietEnd(view, false);
+    view.box.contentHeight += 40;
+    view.box.layout();
+    await view.resize();
+    await view.settle();
+    expect(roomOf(view)).toBe("");
     expect(view.box.scrollTop).toBe(top);
   });
 });

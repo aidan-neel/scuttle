@@ -49,7 +49,7 @@ import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
-import { BotLiveTail, leadActivity } from "./BotLiveTail.tsx";
+import { BotLiveTail, leadActivity, useLeadRowHeld } from "./BotLiveTail.tsx";
 import { CrewHandoffLine } from "./CrewHandoffLine.tsx";
 import { groupDelegationsByTurn, leadAvatarTurnId } from "./crewModel.ts";
 import { LeadGutterFace } from "./LeadGutterFace.tsx";
@@ -103,7 +103,9 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
   const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt);
   const presence = resolveLeadPresence(live, crew.members);
-  const tailHasLead = waiting !== null || leadActivity(presence) !== null;
+  const leadSays = waiting !== null || leadActivity(presence) !== null;
+  const leadHeld = useLeadRowHeld(waiting, leadSays);
+  const tailHasLead = leadSays || leadHeld;
   const avatarTurnId = leadAvatarTurnId(turns, tailHasLead);
   const awaitingOk =
     live?.activity.kind === "blocked" && live.activity.approvalKind === "permission";
@@ -284,6 +286,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                   presence={presence}
                   waiting={waiting}
                   awaitingOk={awaitingOk}
+                  leadHeld={leadHeld}
                   returnFocusId={composerId}
                   leadAvatar={leadAvatar}
                   onOpenWorker={(childThreadId) =>

@@ -2,6 +2,11 @@ import { type Transition, useReducedMotion } from "motion/react";
 
 export const easeOut = [0.23, 1, 0.32, 1] as const;
 
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+/** For motion written by hand, outside motion/react's `MotionConfig`. */
+export const prefersSmooth = () => !window.matchMedia(REDUCED_MOTION_QUERY).matches;
+
 export const spring = {
   snappy: { type: "spring", visualDuration: 0.15, bounce: 0 },
   smooth: { type: "spring", visualDuration: 0.24, bounce: 0.08 },
