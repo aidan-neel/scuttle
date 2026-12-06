@@ -50,11 +50,11 @@ const TURN: ThreadTurn = {
   startedAt: "2026-12-04T00:00:00.000Z",
 };
 
-const render = (anchored: boolean) =>
+const render = (anchored: boolean, turn: ThreadTurn = TURN) =>
   act(async () =>
     root?.render(
       <turnView.ThreadTurnView
-        turn={TURN}
+        turn={turn}
         anchored={anchored}
         returnFocusId="composer"
         onRespondApproval={async () => undefined}
@@ -81,5 +81,18 @@ describe("ThreadTurnView deferral", () => {
     await render(false);
 
     expect(deferred()).toBe(false);
+  });
+});
+
+describe("ThreadTurnView live mark", () => {
+  test("marks the turn live while it runs, after its reply starts, and drops the mark once it settles", async () => {
+    root = client.createRoot(document.body.appendChild(document.createElement("div")));
+    const live = () => document.querySelector("article")?.hasAttribute("data-turn-live");
+
+    await render(true, { ...TURN, status: "running" });
+    expect(live()).toBe(true);
+
+    await render(true);
+    expect(live()).toBe(false);
   });
 });

@@ -42,7 +42,7 @@ const START = `(() => {
       turn: shown ? shown.getBoundingClientRect().height : 0,
       turnClip: wrapper ? wrapper.style.overflowY === "clip" : false,
       replyClip: reply ? reply.style.overflowY === "clip" : false,
-      live: last ? last.querySelector("[data-work-live]") !== null : false,
+      live: last ? last.hasAttribute("data-turn-live") : false,
       card: card ? card.getBoundingClientRect().height : -1,
       leaving: card ? card.closest("[data-leaving]") !== null : false,
       inert: card ? card.closest("[inert]") !== null : false,

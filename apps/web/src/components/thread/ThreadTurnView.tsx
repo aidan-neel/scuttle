@@ -251,6 +251,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   return (
     <motion.article
       data-turn-id={turn.id}
+      data-turn-live={streaming ? "" : undefined}
       initial={entering ? enteringFrom(reduced) : false}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
