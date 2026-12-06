@@ -8,7 +8,7 @@ import { findWorkersNeedingYou, resolveAgentActivityStatus } from "@/lib/agentSt
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
-import { createWorkspaceTabRestore } from "@/lib/workspaceTabRestore.ts";
+import { createWorkspaceTabRestore, storedTabsForRoute } from "@/lib/workspaceTabRestore.ts";
 import {
   canCloseToRight,
   closeOpenTab,
@@ -25,7 +25,6 @@ import {
   threadTabIds,
   pruneSettledTabs,
   updateStoredTabs,
-  upsertOpenTab,
   type TabCloseResult,
   type WorkspaceTab,
   writeStoredTabs,
@@ -115,23 +114,19 @@ export function WorkspaceTabBar({
   const activeKey = activeTab ? tabKey(activeTab) : null;
   useTabListScroll(tabList, activeKey);
 
-  const [stored, setStored] = useState(() => {
-    const stored = readStoredTabs();
-    if (activeTab === null) return stored;
-
-    return updateStoredTabs(stored, upsertOpenTab(stored.tabs, activeTab), activeKey);
-  });
+  const [launch] = useState(() => createWorkspaceTabRestore(router.history));
+  const [stored, setStored] = useState(() =>
+    storedTabsForRoute(readStoredTabs(), pathname, launch.isPending()),
+  );
   const { tabs } = stored;
-  const [restoreTab] = useState(() => createWorkspaceTabRestore(router.history));
 
   useEffect(() => {
-    restoreTab(stored, { loading, error, agents, threads });
-  }, [restoreTab, stored, loading, error, agents, threads]);
+    launch.restore(stored, { loading, error, agents, threads });
+  }, [launch, stored, loading, error, agents, threads]);
 
   useEffect(() => {
-    if (activeTab === null) return;
-    setStored((prev) => updateStoredTabs(prev, upsertOpenTab(prev.tabs, activeTab), activeKey));
-  }, [activeKey]);
+    setStored((prev) => storedTabsForRoute(prev, pathname, launch.isPending()));
+  }, [launch, pathname]);
 
   useEffect(() => {
     if (loading || error !== null) return;
