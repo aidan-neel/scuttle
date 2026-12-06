@@ -358,7 +358,7 @@ function UsageReportContent({
 
         {isSample ? (
           <div className="w-full px-3 pt-1 pb-2">
-            <div skullet-block="" className="h-[10.25rem] w-full rounded-control" />
+            <div skullet-block="" className="aspect-[560/160] w-full rounded-control" />
           </div>
         ) : (
           <UsageChart

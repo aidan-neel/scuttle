@@ -57,6 +57,7 @@ import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
 import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
+import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeVars } from "./desktopChromeVars.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
@@ -71,8 +72,7 @@ import {
 import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
-export const COMPOSER_ID = "composer-prompt";
-export const agentComposerId = (agentId: string) => `composer-agent-${agentId}`;
+export { agentComposerId, COMPOSER_ID } from "./composerIds.ts";
 
 type SkulletTheme = NonNullable<ComponentProps<typeof SkulletProvider>["theme"]>;
 

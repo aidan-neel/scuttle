@@ -136,6 +136,30 @@ export const pruneOpenTabs = (
   return next.length === tabs.length ? tabs : next;
 };
 
+export interface TabSource {
+  readonly loading: boolean;
+  readonly error: string | null;
+  readonly agentIds: ReadonlySet<string>;
+  readonly threadIds: ReadonlySet<string>;
+}
+
+// A tab is dropped only when a settled, non-empty list lacks it. Loading, failed, and empty lists
+// are transient states a tab must survive, so they never prune.
+export const pruneSettledTabs = (
+  tabs: ReadonlyArray<WorkspaceTab>,
+  source: TabSource,
+): ReadonlyArray<WorkspaceTab> => {
+  if (source.loading || source.error !== null) return tabs;
+  if (source.agentIds.size === 0 && source.threadIds.size === 0) return tabs;
+  return pruneOpenTabs(tabs, source.agentIds, source.threadIds);
+};
+
+// Close-to-the-right is offered from the tabs the strip draws, so stored entries it skips never count.
+export const canCloseToRight = (renderedKeys: ReadonlyArray<string>, key: string): boolean => {
+  const idx = renderedKeys.indexOf(key);
+  return idx !== -1 && idx < renderedKeys.length - 1;
+};
+
 // An agent's primary thread is shown by its agent tab, never as a thread tab of its own.
 export const threadTabIds = (
   threads: ReadonlyArray<{ readonly id: string }>,

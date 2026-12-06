@@ -393,7 +393,7 @@ export function UsageBreakdownCard({
                   </div>
                 }
                 barPct={Math.max(1, (point.processedTokens / maxSeriesTokens) * 100)}
-                barColor={leadProvider ? PROVIDER_META[leadProvider].color : "#d97757"}
+                barColor={leadProvider ? PROVIDER_META[leadProvider].color : "var(--usage-claude)"}
                 costUsd={point.costUsd}
                 share={point.processedTokens / totalSeriesTokens}
                 tokens={point.processedTokens}

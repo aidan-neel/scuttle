@@ -368,7 +368,7 @@ export function PerformanceSection() {
             action={
               summaryText.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={() => copy("summary", summaryText)}>
-                  <Icon icon={copied === "summary" ? CheckIcon : CopyIcon} />
+                  <Icon icon={copied === "summary" ? CheckIcon : CopyIcon} className="size-4" />
                   {copied === "summary" ? "Copied" : "Copy summary"}
                 </Button>
               )

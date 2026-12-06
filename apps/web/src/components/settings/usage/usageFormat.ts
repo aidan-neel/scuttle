@@ -4,12 +4,12 @@ export const PROVIDER_META: Record<
   ProviderKind,
   { readonly label: string; readonly color: string }
 > = {
-  claude: { label: "Claude Code", color: "#d97757" },
-  antigravity: { label: "Antigravity", color: "#8f7ef4" },
-  codex: { label: "Codex", color: "#d8d8dc" },
-  opencode: { label: "OpenCode", color: "#5cb8ff" },
-  copilot: { label: "GitHub Copilot", color: "#4fc27a" },
-  "acp-registry": { label: "ACP agent", color: "#c9a26b" },
+  claude: { label: "Claude Code", color: "var(--usage-claude)" },
+  antigravity: { label: "Antigravity", color: "var(--usage-antigravity)" },
+  codex: { label: "Codex", color: "var(--usage-codex)" },
+  opencode: { label: "OpenCode", color: "var(--usage-opencode)" },
+  copilot: { label: "GitHub Copilot", color: "var(--usage-copilot)" },
+  "acp-registry": { label: "ACP agent", color: "var(--usage-acp)" },
 };
 
 export const RANGE_OPTIONS: ReadonlyArray<{ readonly value: UsageRange; readonly label: string }> =

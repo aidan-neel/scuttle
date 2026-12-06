@@ -3,14 +3,18 @@ import {
   Copy as CopyIcon,
   DangerTriangle as DangerTriangleIcon,
 } from "@mynaui/icons-react";
-import { useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import { useHighlightedCode } from "./codeHighlight.ts";
+import { normalizeCodeLanguage, useHighlightedCode } from "./codeHighlight.ts";
+import { diffRowKinds, type DiffRowKind } from "./diffRows.ts";
+import { useScrollOverflow } from "./useScrollOverflow.ts";
 
 type CopyState = "idle" | "copied" | "failed";
+
+type CodeLine = ReadonlyArray<{ readonly content: string; readonly color?: string | undefined }>;
 
 const COPY_LABEL: Record<CopyState, string> = {
   idle: "Copy code",
@@ -21,6 +25,51 @@ const COPY_LABEL: Record<CopyState, string> = {
 const COPY_ICON = { idle: CopyIcon, copied: CheckIcon, failed: DangerTriangleIcon };
 
 const EDGE = "h-[0.6875rem] self-end border-t border-edge";
+
+const ARROW_SCROLL: Partial<Record<string, number>> = { ArrowLeft: -40, ArrowRight: 40 };
+
+const scrollWithArrows = (event: KeyboardEvent<HTMLPreElement>) => {
+  const step = ARROW_SCROLL[event.key];
+  if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+
+  event.preventDefault();
+  event.currentTarget.scrollBy({ left: step });
+};
+
+const DIFF_ROW = "-mx-4 block w-max min-w-[calc(100%_+_2rem)] px-4";
+
+const DIFF_ROW_KIND: Record<DiffRowKind, string> = {
+  add: "bg-(--diff-add-bg) text-(--diff-add-fg)",
+  remove: "bg-(--diff-remove-bg) text-(--diff-remove-fg)",
+};
+
+const plainLines = (code: string): ReadonlyArray<CodeLine> =>
+  code.split("\n").map((content) => [{ content }]);
+
+function CodeLines({
+  lines,
+  rowKinds,
+}: {
+  readonly lines: ReadonlyArray<CodeLine>;
+  readonly rowKinds: ReadonlyArray<DiffRowKind | null> | null;
+}) {
+  return lines.map((line, lineIdx) => {
+    const kind = rowKinds?.[lineIdx] ?? null;
+    return (
+      <span key={lineIdx} className={kind === null ? undefined : cn(DIFF_ROW, DIFF_ROW_KIND[kind])}>
+        {line.map((tok, tokIdx) => (
+          <span
+            key={tokIdx}
+            style={kind === null && tok.color !== undefined ? { color: tok.color } : undefined}
+          >
+            {tok.content}
+          </span>
+        ))}
+        {lineIdx < lines.length - 1 ? "\n" : null}
+      </span>
+    );
+  });
+}
 
 export function CodeBlock({
   code,
@@ -34,6 +83,9 @@ export function CodeBlock({
   const [copy, setCopy] = useState<CopyState>("idle");
   const { appearance } = useTheme();
   const tokens = useHighlightedCode(code, streaming ? undefined : lang, appearance);
+  const preRef = useRef<HTMLPreElement>(null);
+  const overflowing = useScrollOverflow(preRef, code);
+  const rowKinds = normalizeCodeLanguage(lang) === "diff" ? diffRowKinds(code) : null;
 
   const onCopy = () => {
     const write = navigator.clipboard?.writeText(code);
@@ -65,7 +117,7 @@ export function CodeBlock({
           <Icon
             icon={COPY_ICON[copy]}
             className={cn(
-              "size-[0.8125rem]",
+              "size-4",
               copy === "copied" && "text-success",
               copy === "failed" && "text-danger",
             )}
@@ -73,23 +125,19 @@ export function CodeBlock({
         </Button>
         <span aria-hidden className={cn(EDGE, "w-2.5 rounded-tr-card border-r")} />
       </figcaption>
-      <pre className="overflow-x-auto rounded-b-card border-x border-b border-edge px-4 pt-2 pb-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary">
+      <pre
+        ref={preRef}
+        role={overflowing ? "region" : undefined}
+        aria-label={overflowing ? "Code, scroll horizontally" : undefined}
+        tabIndex={overflowing ? 0 : undefined}
+        onKeyDown={overflowing ? scrollWithArrows : undefined}
+        className={cn(
+          "overflow-x-auto rounded-b-card border-x border-b border-edge px-4 pt-2 pb-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary",
+          overflowing && "focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none",
+        )}
+      >
         <code>
-          {tokens === null
-            ? code
-            : tokens.map((line, lineIdx) => (
-                <span key={lineIdx}>
-                  {line.map((tok, tokIdx) => (
-                    <span
-                      key={tokIdx}
-                      style={tok.color !== undefined ? { color: tok.color } : undefined}
-                    >
-                      {tok.content}
-                    </span>
-                  ))}
-                  {lineIdx < tokens.length - 1 ? "\n" : null}
-                </span>
-              ))}
+          <CodeLines lines={tokens ?? plainLines(code)} rowKinds={rowKinds} />
         </code>
       </pre>
     </figure>

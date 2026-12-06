@@ -6,8 +6,11 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
+import { COMPOSER_ID } from "@/components/shell/composerIds.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
+import { focusEditorElement, focusIsLost } from "@/lib/editorReturnFocus.ts";
+import { leavingReturnFocus, useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
@@ -102,6 +105,9 @@ export function ThreadList({
   const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
   const [workersOpen, setWorkersOpen] = useState(false);
   const rowMenu = useThreadRowMenu();
+  const renameFocus = useOpenerReturnFocus();
+  const deletePopupRef = useRef<HTMLDivElement | null>(null);
+  const leavingRef = useRef(false);
   const [skeletonHints] = useState(readSidebarSkeletonHints);
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -172,7 +178,12 @@ export function ThreadList({
       void interruptTurn(threadId);
     },
     remove: setDeleting,
-    rename: (thread) => setRenaming({ id: thread.id, title: thread.title }),
+    rename: (thread) => {
+      renameFocus.rememberOpener(
+        listRef.current?.querySelector<HTMLElement>(`[data-thread-row="${thread.id}"]`) ?? null,
+      );
+      setRenaming({ id: thread.id, title: thread.title });
+    },
     openWorkers: (thread) => {
       setWorkersThreadId(thread.id);
       setWorkersOpen(true);
@@ -207,9 +218,23 @@ export function ThreadList({
     },
   ];
 
+  // Deleting the open thread leaves for Home, and Base UI would then return focus to the row the
+  // dialog opened from, which is gone. Home's composer takes it instead.
+  const deleteReturnFocus = leavingReturnFocus(deletePopupRef, leavingRef);
+
   const confirmDelete = async (thread: Thread, options: DeleteThreadOptions) => {
-    await deleteThread(thread.id, options);
-    if (pathname === `/threads/${thread.id}`) void navigate({ to: "/" });
+    const leaving = pathname === `/threads/${thread.id}`;
+    leavingRef.current = leaving;
+    try {
+      await deleteThread(thread.id, options);
+    } catch (error) {
+      leavingRef.current = false;
+      throw error;
+    }
+    if (!leaving) return;
+    await navigate({ to: "/" });
+    const composer = document.getElementById(COMPOSER_ID);
+    if (composer !== null && focusIsLost()) focusEditorElement(composer);
   };
 
   return (
@@ -278,11 +303,13 @@ export function ThreadList({
         open={deleting !== null}
         onOpenChange={(next) => !next && setDeleting(null)}
         onDelete={confirmDelete}
+        returnFocus={deleteReturnFocus}
       />
       <RenameThreadDialog
         thread={renaming}
         onOpenChange={(next) => !next && setRenaming(null)}
         onRename={(threadId, title) => renameThread(threadId, title)}
+        returnFocus={renameFocus.returnFocus}
       />
     </section>
   );

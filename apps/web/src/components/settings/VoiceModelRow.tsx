@@ -25,7 +25,7 @@ function Badge({
     <span
       className={cn(
         "shrink-0 rounded-chip px-1.5 py-px text-meta",
-        tone === "primary" && "bg-primary/12 text-primary",
+        tone === "primary" && "bg-primary/12 text-input",
         tone === "success" && "bg-success/12 text-success",
         tone === "muted" && "bg-fg/6 text-fg-secondary",
       )}

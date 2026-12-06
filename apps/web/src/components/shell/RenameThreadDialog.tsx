@@ -3,6 +3,7 @@ import { type FormEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell, DialogTitle } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { nextThreadTitle } from "./ThreadTitleInput.tsx";
 
 export interface RenameThreadTarget {
@@ -14,6 +15,7 @@ interface RenameThreadDialogProps {
   readonly thread: RenameThreadTarget | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onRename: (threadId: Thread["id"], title: string) => Promise<unknown> | void;
+  readonly returnFocus?: OpenerReturnFocus;
 }
 
 function RenameThreadForm({
@@ -86,12 +88,20 @@ function RenameThreadForm({
   );
 }
 
-export function RenameThreadDialog({ thread, onOpenChange, onRename }: RenameThreadDialogProps) {
+export function RenameThreadDialog({
+  thread,
+  onOpenChange,
+  onRename,
+  returnFocus,
+}: RenameThreadDialogProps) {
   return (
     <DialogShell
       open={thread !== null}
       onOpenChange={onOpenChange}
       className="top-[22vh] w-[min(25.625rem,calc(100vw-2rem))]"
+      {...(returnFocus
+        ? { popupRef: returnFocus.popupRef, finalFocus: returnFocus.finalFocus }
+        : {})}
     >
       {thread !== null && (
         <RenameThreadForm

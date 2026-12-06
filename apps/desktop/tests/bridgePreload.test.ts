@@ -4,6 +4,8 @@ import { buildDesktopBridgePreload, resolveDesktopPlatform } from "../src/bun/br
 
 interface FakePreloadWindow {
   __electrobunSendToHost?: (message: unknown) => void;
+  __electrobunInternalBridge?: { postMessage: (message: string) => void };
+  __electrobunWindowId?: number;
   __scuttleDesktopEmit?: (event: unknown) => void;
   scuttleDesktop?: DesktopBridge;
   open?: (...args: unknown[]) => void;
@@ -25,6 +27,8 @@ const evalPreload = (
   new Function("window", script)(win);
   return { win, sentMessages };
 };
+
+const MAC = { platform: "darwin", appVersion: "0.1.0-dev", serverUrl: "" } as const;
 
 describe("desktop bridge preload", () => {
   it("normalizes platform and serializes bridge info", () => {
@@ -167,6 +171,28 @@ describe("desktop bridge preload", () => {
       insets: { top: 0, right: 0, bottom: 0, left: 0 },
     });
     unsubscribe?.();
+  });
+
+  it("ends a native window move through Electrobun's internal bridge for this window", async () => {
+    const posted: string[] = [];
+    const win: FakePreloadWindow = {
+      __electrobunInternalBridge: { postMessage: (message) => posted.push(message) },
+      __electrobunWindowId: 7,
+    };
+    new Function("window", buildDesktopBridgePreload(MAC))(win);
+
+    await win.scuttleDesktop?.endWindowMove?.();
+
+    expect(
+      posted.map((batch) => (JSON.parse(batch) as string[]).map((m) => JSON.parse(m))),
+    ).toEqual([[{ type: "message", id: "stopWindowMove", payload: { id: 7 } }]]);
+  });
+
+  it("does nothing on endWindowMove when Electrobun's internal bridge is missing", async () => {
+    const win: FakePreloadWindow = {};
+    new Function("window", buildDesktopBridgePreload(MAC))(win);
+
+    await expect(win.scuttleDesktop?.endWindowMove?.()).resolves.toBeUndefined();
   });
 
   it("delivers navigate events to subscribers until they unsubscribe", () => {

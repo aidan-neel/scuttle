@@ -4,10 +4,10 @@ import { cn } from "@/lib/utils";
 import { formatTokens } from "./usageFormat.ts";
 
 const TOKEN_TYPE_SEGMENTS = [
-  { key: "inputTokens", label: "Input", color: "#8a8a93" },
-  { key: "cacheReadTokens", label: "Cache read", color: "#5e5e66" },
-  { key: "cacheWriteTokens", label: "Cache write", color: "#b6b6be" },
-  { key: "outputTokens", label: "Output", color: "#ebebec" },
+  { key: "inputTokens", label: "Input", color: "var(--usage-token-input)" },
+  { key: "cacheReadTokens", label: "Cache read", color: "var(--usage-token-cache-read)" },
+  { key: "cacheWriteTokens", label: "Cache write", color: "var(--usage-token-cache-write)" },
+  { key: "outputTokens", label: "Output", color: "var(--usage-token-output)" },
 ] as const;
 
 type TokenTypeKey = (typeof TOKEN_TYPE_SEGMENTS)[number]["key"];

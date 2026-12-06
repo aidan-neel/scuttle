@@ -72,6 +72,7 @@ export interface DesktopBridge {
   readonly saveFile?: (input: DesktopSaveFileInput) => Promise<DesktopSavedFile>;
   readonly minimizeWindow?: () => Promise<void>;
   readonly toggleMaximizeWindow?: () => Promise<void>;
+  readonly endWindowMove?: () => Promise<void>;
   readonly closeWindow?: () => Promise<void>;
   readonly getWindowState?: () => Promise<DesktopWindowState>;
   readonly onWindowStateChange?: (listener: (state: DesktopWindowState) => void) => () => void;

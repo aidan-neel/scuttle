@@ -9,10 +9,13 @@ test("canceling a running animation rejects finished without an unhandled reject
   const node = document.createElement("div");
   document.body.append(node);
   const animation = node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 5000 });
-  const finished = animation.finished;
+  const outcome = animation.finished.then(
+    () => "finished",
+    (error: unknown) => error,
+  );
 
   animation.cancel();
   await new Promise((resolve) => setTimeout(resolve, 10));
 
-  await expect(finished).rejects.toMatchObject({ name: "AbortError" });
+  expect(await outcome).toMatchObject({ name: "AbortError" });
 });

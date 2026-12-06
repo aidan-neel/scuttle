@@ -141,6 +141,7 @@ describe("WorkspaceTabButton layout", () => {
     renderToStaticMarkup(
       <WorkspaceTabButton
         label={label}
+        tabKey="thread:layout"
         active={active}
         menu={{ rename: null, close: () => {}, closeOthers: null, closeToRight: null }}
         onSelect={() => {}}

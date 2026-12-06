@@ -12,6 +12,7 @@ interface WorkspaceTabStripProps {
   readonly slotRef: Ref<HTMLDivElement>;
   readonly onNewThread: () => void;
   readonly surface?: TabBarSurface;
+  readonly overflow?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function WorkspaceTabStrip({
   slotRef,
   onNewThread,
   surface = "solid",
+  overflow = null,
   children,
 }: WorkspaceTabStripProps) {
   return (
@@ -40,6 +42,7 @@ export function WorkspaceTabStrip({
       >
         {children}
       </div>
+      {overflow}
       <Button
         variant="ghost"
         size="icon"

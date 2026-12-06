@@ -16,6 +16,7 @@ import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
+import { focusComposerWhenNavigated } from "./composerIds.ts";
 import { messageDestination } from "./searchDestination.ts";
 import { SearchMessagePreview } from "./SearchMessagePreview.tsx";
 import { matchSearchPages, type SearchPage } from "./searchPages.ts";
@@ -226,7 +227,7 @@ function SearchDialogContent({
       void navigate(messageDestination(result.match, owningAgent?.id));
     } else {
       selectProject(result.project.id);
-      void navigate(NEW_THREAD_LOCATION);
+      void focusComposerWhenNavigated(navigate(NEW_THREAD_LOCATION));
     }
   };
 

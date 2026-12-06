@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { CodeBlock } from "../../../src/components/thread/MarkdownCodeBlock.tsx";
@@ -81,6 +81,143 @@ describe("CodeBlock", () => {
     await act(async () => button.click());
 
     expect(button.getAttribute("aria-label")).toBe("Copy failed");
+  });
+});
+
+type Widths = { readonly scroll: number; readonly client: number };
+
+const widths = { scroll: 0, client: 0 };
+const restoreWidths = () => {
+  Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth");
+  Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+};
+
+const stubWidths = (next: Widths) => {
+  widths.scroll = next.scroll;
+  widths.client = next.client;
+  Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+    configurable: true,
+    get: () => widths.scroll,
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => widths.client,
+  });
+};
+
+const resizeCallbacks: Array<() => void> = [];
+const originalResizeObserver = globalThis.ResizeObserver;
+
+class StubResizeObserver {
+  constructor(callback: () => void) {
+    resizeCallbacks.push(callback);
+  }
+  observe() {}
+  disconnect() {}
+}
+
+const withResizeObserver = () =>
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    configurable: true,
+    value: StubResizeObserver,
+  });
+
+describe("CodeBlock keyboard scrolling", () => {
+  afterEach(() => {
+    restoreWidths();
+    resizeCallbacks.length = 0;
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: originalResizeObserver,
+    });
+  });
+
+  test("makes an overflowing pre a labelled tab stop", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 900, client: 300 });
+    const { container } = await renderBlock("ts");
+    const pre = container.querySelector("pre");
+
+    expect(pre?.getAttribute("tabindex")).toBe("0");
+    expect(pre?.getAttribute("aria-label")).toBe("Code, scroll horizontally");
+    expect(pre?.className).toContain("focus-visible:shadow-[var(--shadow-focus)]");
+  });
+
+  test("keeps a block that fits out of the tab order", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 300, client: 300 });
+    const { container } = await renderBlock("ts");
+
+    expect(container.querySelector("pre")?.hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("adds the tab stop when a resize makes the block overflow", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 300, client: 300 });
+    const { container } = await renderBlock("ts");
+
+    stubWidths({ scroll: 900, client: 300 });
+    await act(async () => resizeCallbacks.forEach((notify) => notify()));
+
+    expect(container.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
+  });
+
+  test("scrolls an overflowing block sideways on arrow keys and leaves other keys alone", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 900, client: 300 });
+    const { container } = await renderBlock("ts");
+    const pre = container.querySelector("pre");
+    if (pre === null) throw new Error("expected a pre");
+    const scrollBy = mock((_options?: ScrollToOptions) => {});
+    pre.scrollBy = scrollBy as typeof pre.scrollBy;
+
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      pre.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(press("ArrowRight")).toBe(true);
+    expect(press("ArrowLeft")).toBe(true);
+    expect(press("ArrowDown")).toBe(false);
+    expect(scrollBy.mock.calls.map(([options]) => options?.left)).toEqual([40, -40]);
+  });
+});
+
+describe("CodeBlock diff rows", () => {
+  beforeEach(() => {
+    withResizeObserver();
+    stubWidths({ scroll: 300, client: 300 });
+  });
+
+  afterEach(() => {
+    restoreWidths();
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: originalResizeObserver,
+    });
+  });
+
+  test("tints added and removed lines as full-width rows and leaves context and file headers plain", async () => {
+    const diff = "--- a/file.ts\n+++ b/file.ts\n-old line\n+new line\n context";
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = client.createRoot(container);
+    await act(async () => root?.render(<CodeBlock code={diff} lang="diff" streaming />));
+    const rows = [...(container.querySelectorAll("pre > code > span") ?? [])];
+    const classes = rows.map((row) => row.className);
+
+    expect(classes[0]).toBe("");
+    expect(classes[1]).toBe("");
+    expect(classes[2]).toContain("bg-(--diff-remove-bg)");
+    expect(classes[2]).toContain("text-(--diff-remove-fg)");
+    expect(classes[3]).toContain("bg-(--diff-add-bg)");
+    expect(classes[3]).toContain("text-(--diff-add-fg)");
+    expect(classes[4]).toBe("");
+    for (const row of [rows[2], rows[3]]) {
+      expect(row?.className).toContain("min-w-[calc(100%_+_2rem)]");
+      expect(row?.className).toContain("w-max");
+    }
   });
 });
 

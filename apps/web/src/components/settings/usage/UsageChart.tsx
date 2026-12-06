@@ -1,5 +1,7 @@
 import type { ProviderKind, UsageTimePoint } from "@scuttle/contracts";
 import { useId } from "react";
+import { UsageChartLabel } from "./UsageChartLabel.tsx";
+import { axisTicks } from "./usageAxis.ts";
 import { formatAxisTokens, formatTokens, PROVIDER_META } from "./usageFormat.ts";
 
 interface Point {
@@ -16,13 +18,10 @@ const PAD_BOTTOM = 24;
 const PLOT_W = CHART_WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_H = CHART_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
-const niceMax = (rawMax: number): number => {
-  if (rawMax <= 0) return 1000;
-  const exp = 10 ** Math.floor(Math.log10(rawMax));
-  const scaled = rawMax / exp;
-  const step = scaled <= 1.2 ? 1.5 : scaled <= 2 ? 2 : scaled <= 3 ? 3 : scaled <= 5 ? 5 : 10;
-  return step * exp;
-};
+const at = (x: number, y: number) => ({
+  left: `${(x / CHART_WIDTH) * 100}%`,
+  top: `${(y / CHART_HEIGHT) * 100}%`,
+});
 
 // Monotone cubic Hermite spline (Fritsch-Carlson) so area curves never overshoot below zero.
 const monotoneLinePath = (pts: ReadonlyArray<Point>): string => {
@@ -118,8 +117,7 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
       peak = point.processedTokens;
     }
   }
-  const yMax = niceMax(peak);
-  const yTicks = [0, yMax / 3, (yMax * 2) / 3, yMax];
+  const { max: yMax, ticks: yTicks } = axisTicks(peak);
 
   const xAt = (idx: number): number =>
     count <= 1 ? PAD_LEFT + PLOT_W / 2 : PAD_LEFT + (idx / (count - 1)) * PLOT_W;
@@ -168,7 +166,8 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
     } else if (event.key === "End") {
       event.preventDefault();
       onHoverIndex(count - 1);
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && hoveredIndex !== null) {
+      event.preventDefault();
       onHoverIndex(null);
     }
   };
@@ -181,47 +180,48 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
 
   return (
     <div className="w-full px-3 pt-1 pb-2">
-      <svg
-        role="img"
-        tabIndex={0}
-        aria-label={
-          activePoint !== null
-            ? `${activePoint.label}: ${formatTokens(activePoint.processedTokens)} tokens`
-            : "Processed tokens over time. Use left and right arrow keys to inspect individual periods."
-        }
-        viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-        className="h-[10.25rem] w-full cursor-crosshair touch-pan-y select-none overflow-visible rounded-chip outline-none focus-visible:shadow-focus"
-        onPointerDown={(event) => {
-          handlePointer(event.clientX, event.currentTarget.getBoundingClientRect());
-        }}
-        onPointerMove={(event) => {
-          handlePointer(event.clientX, event.currentTarget.getBoundingClientRect());
-        }}
-        onPointerLeave={() => onHoverIndex(null)}
-        onBlur={() => onHoverIndex(null)}
-        onKeyDown={handleKeyDown}
-      >
-        <defs>
-          {providerLines.map((line) => (
-            <linearGradient
-              key={line.providerKind}
-              id={`${uid}-${line.providerKind}`}
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="1"
-            >
-              <stop offset="0%" stopColor={line.color} stopOpacity="0.26" />
-              <stop offset="100%" stopColor={line.color} stopOpacity="0.01" />
-            </linearGradient>
-          ))}
-        </defs>
+      <div className="relative w-full" style={{ aspectRatio: `${CHART_WIDTH} / ${CHART_HEIGHT}` }}>
+        <svg
+          role="img"
+          tabIndex={0}
+          aria-label={
+            activePoint !== null
+              ? `${activePoint.label}: ${formatTokens(activePoint.processedTokens)} tokens`
+              : "Processed tokens over time. Use left and right arrow keys to inspect individual periods."
+          }
+          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
+          className="absolute inset-0 h-full w-full cursor-crosshair touch-pan-y select-none overflow-visible rounded-chip outline-none focus-visible:shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--color-primary)_52%,transparent)]"
+          onPointerDown={(event) => {
+            handlePointer(event.clientX, event.currentTarget.getBoundingClientRect());
+          }}
+          onPointerMove={(event) => {
+            handlePointer(event.clientX, event.currentTarget.getBoundingClientRect());
+          }}
+          onPointerLeave={() => onHoverIndex(null)}
+          onBlur={() => onHoverIndex(null)}
+          onKeyDown={handleKeyDown}
+        >
+          <defs>
+            {providerLines.map((line) => (
+              <linearGradient
+                key={line.providerKind}
+                id={`${uid}-${line.providerKind}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopOpacity="0.26" style={{ stopColor: line.color }} />
+                <stop offset="100%" stopOpacity="0.01" style={{ stopColor: line.color }} />
+              </linearGradient>
+            ))}
+          </defs>
 
-        {yTicks.map((tick, idx) => {
-          const y = yAt(tick);
-          return (
-            <g key={idx}>
+          {yTicks.map((tick, idx) => {
+            const y = yAt(tick);
+            return (
               <line
+                key={tick}
                 x1={PAD_LEFT}
                 y1={y}
                 x2={PAD_LEFT + PLOT_W}
@@ -229,97 +229,104 @@ export function UsageChart({ series, providers, hoveredIndex, onHoverIndex }: Us
                 stroke={idx === 0 ? "rgb(255 255 255 / 11%)" : "rgb(255 255 255 / 5%)"}
                 strokeWidth="1"
               />
-              <text
-                x={PAD_LEFT - 7}
-                y={y + 3.5}
-                textAnchor="end"
-                fill="var(--color-fg-faint)"
-                fontSize="10"
-                className="font-mono tabular-nums"
-              >
-                {formatAxisTokens(tick)}
-              </text>
-            </g>
-          );
-        })}
+            );
+          })}
 
-        {providerLines.map((line) => (
-          <g key={line.providerKind}>
-            <path d={line.areaD} fill={`url(#${uid}-${line.providerKind})`} />
-            <path
-              d={line.lineD}
-              fill="none"
-              stroke={line.color}
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </g>
+          {providerLines.map((line) => (
+            <g key={line.providerKind}>
+              <path d={line.areaD} fill={`url(#${uid}-${line.providerKind})`} />
+              <path
+                d={line.lineD}
+                fill="none"
+                style={{ stroke: line.color }}
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
+          ))}
+
+          {hoveredIndex !== null && activePoint !== null && (
+            <g className="pointer-events-none">
+              <line
+                x1={xAt(hoveredIndex)}
+                y1={PAD_TOP}
+                x2={xAt(hoveredIndex)}
+                y2={PAD_TOP + PLOT_H}
+                stroke="rgb(255 255 255 / 22%)"
+                strokeWidth="1"
+                strokeDasharray="2 2"
+              />
+              {providerLines.map((line) => {
+                const pt = line.pts[hoveredIndex];
+                if (!pt) return null;
+                return (
+                  <g key={line.providerKind}>
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="6.5"
+                      opacity="0.2"
+                      style={{ fill: line.color }}
+                    />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r="3.2"
+                      style={{ fill: line.color, stroke: "var(--color-panel)" }}
+                      strokeWidth="1.5"
+                    />
+                  </g>
+                );
+              })}
+            </g>
+          )}
+        </svg>
+
+        {yTicks.map((tick) => (
+          <UsageChartLabel
+            key={tick}
+            {...at(PAD_LEFT - 7, yAt(tick))}
+            align="end"
+            valign="middle"
+            className="text-fg-faint"
+          >
+            {formatAxisTokens(tick)}
+          </UsageChartLabel>
         ))}
 
         {xLabelIndices.map((idx) => {
           const item = series[idx];
           if (!item) return null;
           const x = xAt(idx);
-          const anchor = idx === 0 ? "start" : idx === count - 1 ? "end" : "middle";
+          const align = idx === 0 ? "start" : idx === count - 1 ? "end" : "middle";
           const overlapsActive = activePoint !== null && Math.abs(x - activeTickX) < 46;
+          const opacity = overlapsActive ? 0 : activePoint !== null ? 0.35 : 1;
           return (
-            <text
+            <UsageChartLabel
               key={item.bucket}
-              x={x}
-              y={CHART_HEIGHT - 5}
-              textAnchor={anchor}
-              fill="var(--color-fg-faint)"
-              fontSize="10"
-              opacity={overlapsActive ? 0 : activePoint !== null ? 0.35 : 1}
-              className="font-mono uppercase transition-opacity duration-100"
+              {...at(x, CHART_HEIGHT - 5)}
+              align={align}
+              valign="bottom"
+              opacity={opacity}
+              className="text-fg-faint uppercase"
             >
               {item.label}
-            </text>
+            </UsageChartLabel>
           );
         })}
 
         {hoveredIndex !== null && activePoint !== null && (
-          <g className="pointer-events-none">
-            <line
-              x1={xAt(hoveredIndex)}
-              y1={PAD_TOP}
-              x2={xAt(hoveredIndex)}
-              y2={PAD_TOP + PLOT_H}
-              stroke="rgb(255 255 255 / 22%)"
-              strokeWidth="1"
-              strokeDasharray="2 2"
-            />
-            {providerLines.map((line) => {
-              const pt = line.pts[hoveredIndex];
-              if (!pt) return null;
-              return (
-                <g key={line.providerKind}>
-                  <circle cx={pt.x} cy={pt.y} r="6.5" fill={line.color} opacity="0.2" />
-                  <circle
-                    cx={pt.x}
-                    cy={pt.y}
-                    r="3.2"
-                    fill={line.color}
-                    stroke="var(--color-panel)"
-                    strokeWidth="1.5"
-                  />
-                </g>
-              );
-            })}
-            <text
-              x={activeTickX}
-              y={CHART_HEIGHT - 5}
-              textAnchor="middle"
-              fill="var(--color-fg-secondary)"
-              fontSize="10"
-              className="font-mono font-medium uppercase"
-            >
-              {activePoint.label}
-            </text>
-          </g>
+          <UsageChartLabel
+            {...at(activeTickX, CHART_HEIGHT - 5)}
+            align="middle"
+            valign="bottom"
+            className="font-medium text-fg-secondary uppercase"
+          >
+            {activePoint.label}
+          </UsageChartLabel>
         )}
-      </svg>
+      </div>
     </div>
   );
 }
