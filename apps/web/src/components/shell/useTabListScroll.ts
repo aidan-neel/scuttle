@@ -70,6 +70,35 @@ export const tabFadeCut = (
   return cutAtEnd && tab.left + tab.lead > viewEnd - fade ? "whole" : null;
 };
 
+/**
+ * Where a strip that just widened scrolls so the tab its start edge cuts into shows whole. The
+ * browser clamps the offset as the strip widens, which can leave a tab's label cut under the start
+ * fade. The strip stays put when no tab is cut, or when showing it would hide the active tab.
+ */
+export const widenedScrollLeft = (
+  view: TabListViewport,
+  tabs: ReadonlyArray<TabSpan>,
+  active: TabSpan | null,
+): number => {
+  if (!tabListEdges(view).start) return view.scrollLeft;
+  const cut = tabs.find(
+    (tab) =>
+      tab.left < view.scrollLeft && tab.left + tab.width > view.scrollLeft + TAB_LIST_FADE_PX,
+  );
+  if (cut === undefined) return view.scrollLeft;
+
+  const next = Math.max(0, cut.left - REVEAL_INSET.start);
+  const keepsActive =
+    active === null ||
+    revealScrollLeft(
+      { scrollLeft: next, clientWidth: view.clientWidth, scrollWidth: view.scrollWidth },
+      active,
+    ) === next;
+  return keepsActive ? next : view.scrollLeft;
+};
+
+const spanOf = (tab: HTMLElement): TabSpan => ({ left: tab.offsetLeft, width: tab.offsetWidth });
+
 const leadOf = (tab: HTMLElement) => {
   const icon = tab.firstElementChild;
   return icon instanceof HTMLElement ? icon.offsetLeft + icon.offsetWidth : 0;
@@ -81,18 +110,21 @@ const markEdges = (list: HTMLElement) => {
   list.toggleAttribute("data-overflow-end", edges.end);
 
   for (const tab of list.querySelectorAll<HTMLElement>('[role="tab"]')) {
-    const cut = tabFadeCut(list, {
-      left: tab.offsetLeft,
-      width: tab.offsetWidth,
-      lead: leadOf(tab),
-    });
+    const cut = tabFadeCut(list, { ...spanOf(tab), lead: leadOf(tab) });
     if (cut === null) tab.removeAttribute("data-fade-cut");
     else tab.setAttribute("data-fade-cut", cut);
   }
 };
 
 const revealTabScrollLeft = (list: HTMLElement, tab: HTMLElement) =>
-  revealScrollLeft(list, { left: tab.offsetLeft, width: tab.offsetWidth });
+  revealScrollLeft(list, spanOf(tab));
+
+const snapWidened = (list: HTMLElement) => {
+  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')].map(spanOf);
+  const active = list.querySelector<HTMLElement>(ACTIVE_TAB_SELECTOR);
+  const next = widenedScrollLeft(list, tabs, active === null ? null : spanOf(active));
+  if (Math.abs(next - list.scrollLeft) >= 1) list.scrollTo({ left: next, behavior: "smooth" });
+};
 
 export function useTabListScroll(list: HTMLDivElement | null, activeKey: string | null) {
   const revealedRef = useRef<Element | null>(null);
@@ -162,9 +194,11 @@ export function useTabListScroll(list: HTMLDivElement | null, activeKey: string 
     });
     let width = list.clientWidth;
     const resize = new ResizeObserver(() => {
+      const widened = list.clientWidth > width;
       if (tabListNarrowed(width, list.clientWidth, list.scrollWidth)) revealedRef.current = null;
       width = list.clientWidth;
       follow();
+      if (widened) snapWidened(list);
     });
     resize.observe(list);
     list.addEventListener("wheel", onWheel, { passive: false });
