@@ -1,10 +1,6 @@
-import type { GlyphMode } from "@/lib/glyph/mode";
 import type { GlyphScrim } from "@/lib/glyph/palette";
 
-export const BACKDROP_STRENGTH: Readonly<Record<GlyphMode["kind"], number>> = {
-  dither: 0.18,
-  glyph: 0.5,
-};
+export const GLYPH_BACKDROP_STRENGTH = 0.5;
 
 export const COMPOSER_SCRIM: GlyphScrim = { height: 170, strength: 0.72, width: 540 };
 

@@ -1,5 +1,3 @@
-import type { GlyphMode } from "@/lib/glyph/mode";
-
 const PRECISION = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -63,7 +61,7 @@ float glyph_veil() {
 // ramp, so the scene reads in its own colours rather than the page's. Deep
 // stops wash fully opaque so silhouettes stay crisp on light pages. The
 // scrim settles the centre toward the calm stop and drops its glyphs.
-const GLYPH_COMPOSITE = `${COMPOSITE_COMMON}
+export const COMPOSITE_SHADER = `${COMPOSITE_COMMON}
 uniform float u_glyphs;
 
 float glyph_jitter(vec2 p) {
@@ -94,36 +92,3 @@ void main() {
   gl_FragColor = vec4(paper.rgb * paperAlpha + ink.rgb * inkAlpha, paperAlpha + inkAlpha);
 }
 `;
-
-// Ordered dithering over the same scene. Each cell lands between two ramp
-// stops (its shade, lifted by the tone the way a glyph would ink it) and
-// the threshold matrix picks one, so colour bands stay flat and their
-// edges break into the matrix's pattern. Stops are never blended. The
-// accent dithers in against a transposed threshold so its dots do not line
-// up with the ramp's, and the scrim pulls the centre toward the calm stop.
-const DITHER_COMPOSITE = `${COMPOSITE_COMMON}
-uniform float u_matrixSize;
-
-float dither_threshold(vec2 cell) {
-  return texture2D(u_pattern, (mod(cell, u_matrixSize) + 0.5) / u_matrixSize).r;
-}
-
-void main() {
-  vec2 cell = floor(gl_FragCoord.xy / u_cellPx);
-  vec3 value = texture2D(u_cells, (cell + 0.5) / u_grid).rgb;
-
-  float last = u_paletteSize - 2.0;
-  float veil = glyph_veil();
-  float position = mix(u_calm, value.y * last + value.x * u_lift * 0.6, veil);
-  float lower = floor(position);
-  float stop = clamp(lower + step(dither_threshold(cell), position - lower), 0.0, last);
-  float accent = step(dither_threshold(cell.yx), value.z * veil * 0.75);
-
-  vec4 color = mix(glyph_entry(stop), glyph_entry(u_paletteSize - 1.0), accent);
-  float alpha = mix(1.0, u_wash, value.y) * color.a;
-  gl_FragColor = vec4(color.rgb * alpha, alpha);
-}
-`;
-
-export const compositeShader = (mode: GlyphMode): string =>
-  mode.kind === "glyph" ? GLYPH_COMPOSITE : DITHER_COMPOSITE;

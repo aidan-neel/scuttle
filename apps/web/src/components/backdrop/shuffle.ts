@@ -51,15 +51,18 @@ const groupCounts = (ids: readonly string[], groupOf: (id: string) => string) =>
 
 // Takes ids in shuffled order, but always from the group with the most ids
 // left that differs from the one just shown, so no group shows twice in a
-// row whenever that is possible.
+// row whenever that is possible. A fresh bag opens with its first shuffled
+// id, so the larger group does not always go first.
 const spreadGroups = (
   order: readonly string[],
   last: string | null,
   groupOf: (id: string) => string,
 ): string[] => {
   const remaining = [...order];
-  const result: string[] = [];
-  let previous = last === null ? null : groupOf(last);
+  const opener = last === null ? remaining.shift() : undefined;
+  const result = opener === undefined ? [] : [opener];
+  const shown = opener ?? last;
+  let previous = shown === null ? null : groupOf(shown);
   while (remaining.length > 0) {
     const counts = groupCounts(remaining, groupOf);
     let pick = 0;

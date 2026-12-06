@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
-import { BACKDROP_EDGE_FEATHER, BACKDROP_TOP_FEATHER } from "@/components/backdrop/blend.ts";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import {
   NewThreadCheckoutControls,
@@ -16,9 +15,9 @@ import { easeOut } from "@/lib/motion.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-const LazyGlyphBackdrop = lazy(() =>
-  import("@/components/backdrop/GlyphBackdrop.tsx").then((m) => ({
-    default: m.GlyphBackdrop,
+const LazyHomeBackdrop = lazy(() =>
+  import("@/components/backdrop/HomeBackdrop.tsx").then((m) => ({
+    default: m.HomeBackdrop,
   })),
 );
 
@@ -128,17 +127,11 @@ function HomePage() {
           initial={reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.48, ease: easeOut }}
-          style={{ maskImage: BACKDROP_TOP_FEATHER }}
           className="pointer-events-none absolute inset-x-0 -top-[var(--workspace-tab-bar-height,0px)] bottom-0 -z-10 overflow-hidden"
         >
-          <div
-            style={{ maskImage: BACKDROP_EDGE_FEATHER }}
-            className="absolute inset-0 opacity-90 transition-opacity duration-300 ease-out group-has-[form:focus-within]/home:opacity-100"
-          >
-            <Suspense fallback={null}>
-              <LazyGlyphBackdrop className="absolute inset-y-0 left-1/2 w-screen -translate-x-1/2" />
-            </Suspense>
-          </div>
+          <Suspense fallback={null}>
+            <LazyHomeBackdrop />
+          </Suspense>
         </motion.div>
       )}
       <section className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 py-12">

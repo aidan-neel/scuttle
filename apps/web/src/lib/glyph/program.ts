@@ -1,10 +1,7 @@
-import type { ThresholdMap } from "@/lib/dither/matrices";
 import type { Rgba } from "@/lib/dither/tokens";
-import { thresholdBytes } from "@/lib/glyph/mode";
-import type { GlyphMode } from "@/lib/glyph/mode";
 import { NO_SCRIM } from "@/lib/glyph/palette";
 import type { GlyphInkLevels, GlyphScrim } from "@/lib/glyph/palette";
-import { compositeShader, fieldShader, VERTEX_SHADER } from "@/lib/glyph/shaders";
+import { COMPOSITE_SHADER, fieldShader, VERTEX_SHADER } from "@/lib/glyph/shaders";
 
 export interface GlyphFrame {
   readonly columns: number;
@@ -17,7 +14,6 @@ export interface GlyphFrame {
 
 export interface GlyphRenderer {
   readonly setAtlas: (atlas: HTMLCanvasElement, glyphs: number) => void;
-  readonly setMatrix: (map: ThresholdMap) => void;
   readonly setPalette: (colors: readonly Rgba[], ink: GlyphInkLevels) => void;
   readonly setScrim: (scrim: GlyphScrim) => void;
   readonly draw: (frame: GlyphFrame) => void;
@@ -78,10 +74,9 @@ const createTexture = (gl: WebGLRenderingContext) => {
 export const createGlyphRenderer = (
   gl: WebGLRenderingContext,
   field: string,
-  mode: GlyphMode,
 ): GlyphRenderer | null => {
   const fieldProgram = link(gl, fieldShader(field));
-  const compositeProgram = link(gl, compositeShader(mode));
+  const compositeProgram = link(gl, COMPOSITE_SHADER);
   if (!fieldProgram || !compositeProgram) {
     return null;
   }
@@ -101,7 +96,6 @@ export const createGlyphRenderer = (
   const framebuffer = gl.createFramebuffer();
   let cellSize = { columns: 0, rows: 0 };
   let glyphs = 1;
-  let matrixSize = 1;
   let paletteSize = 2;
   let levels: GlyphInkLevels = { calm: 0, lift: 0, wash: 0 };
   let scrim = NO_SCRIM;
@@ -153,7 +147,6 @@ export const createGlyphRenderer = (
       gl.uniform2f(compositeAt("u_grid"), columns, rows);
       gl.uniform2f(compositeAt("u_cellPx"), cellWidth, cellHeight);
       gl.uniform1f(compositeAt("u_glyphs"), glyphs);
-      gl.uniform1f(compositeAt("u_matrixSize"), matrixSize);
       gl.uniform1f(compositeAt("u_paletteSize"), paletteSize);
       gl.uniform1f(compositeAt("u_wash"), levels.wash);
       gl.uniform1f(compositeAt("u_lift"), levels.lift);
@@ -168,22 +161,6 @@ export const createGlyphRenderer = (
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, pattern);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    },
-    setMatrix: (map) => {
-      matrixSize = map.size;
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, pattern);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.LUMINANCE,
-        map.size,
-        map.size,
-        0,
-        gl.LUMINANCE,
-        gl.UNSIGNED_BYTE,
-        thresholdBytes(map),
-      );
     },
     setPalette: (colors, nextLevels) => {
       paletteSize = colors.length;

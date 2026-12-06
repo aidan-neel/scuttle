@@ -76,6 +76,23 @@ describe("drawFromBag", () => {
     }
   });
 
+  test("opens a fresh bag with either group, not always the larger one", () => {
+    const ids = ["a1", "a2", "a3", "b1"] as const;
+    const openers = new Set(
+      Array.from({ length: 40 }, (_, seed) => {
+        let state = seed + 1;
+        const random = () => {
+          state = (state * 16_807) % 2_147_483_647;
+          return state / 2_147_483_647;
+        };
+
+        return drawFromBag(EMPTY_BAG, ids, random, (id) => id.charAt(0)).id.charAt(0);
+      }),
+    );
+
+    expect(openers).toEqual(new Set(["a", "b"]));
+  });
+
   test("drops stored scene ids that are no longer in the catalog", () => {
     const draw = drawFromBag({ last: null, queue: ["retired", "c"] }, IDS, seeded(3));
 
