@@ -23,8 +23,11 @@ export interface EndRoom {
    * Returns how far the room grew, which is neither content growth nor a move of the view.
    */
   readonly resize: (content: HTMLElement, viewportShrinkPx: number) => number;
-  /** Content grew: it fills the room before the view has to move. Returns how much it filled. */
-  readonly fill: (content: HTMLElement, growthPx: number) => number;
+  /**
+   * Content in flow grew: it fills the room before the view has to move. An anchored reserve
+   * that reaches further is not content, so it never spends the room.
+   */
+  readonly fill: (content: HTMLElement) => void;
   readonly clear: (content: HTMLElement | null) => void;
 }
 
@@ -39,6 +42,7 @@ export const makeEndRoom = (
 ): EndRoom => {
   let roomPx = 0;
   let held: EndHold | null = null;
+  let flowPx: number | null = null;
 
   const writeRoom = (content: HTMLElement, px: number) => {
     const next = px > ROUNDING_PX ? px : 0;
@@ -48,6 +52,8 @@ export const makeEndRoom = (
     return true;
   };
 
+  const flowOf = (content: HTMLElement) => content.getBoundingClientRect().height - roomPx;
+
   // Measuring without the floor clamps the offset for a moment, so it is put back before paint.
   const settleHold = (content: HTMLElement, scroller: HTMLElement, hold: EndHold) => {
     held = null;
@@ -55,6 +61,7 @@ export const makeEndRoom = (
     setFloor(content, null);
     const shortPx = hold.floorPx - content.getBoundingClientRect().height;
     if (shortPx > 0) writeRoom(content, roomPx + shortPx);
+    flowPx = flowOf(content);
     scroller.scrollTop = topPx;
   };
 
@@ -92,11 +99,12 @@ export const makeEndRoom = (
       if (roomPx > 0) writeRoom(content, roomPx - viewportShrinkPx);
       return roomPx - beforePx;
     },
-    fill: (content, growthPx) => {
-      if (held !== null || roomPx === 0 || growthPx <= 0) return 0;
-      const beforePx = roomPx;
-      writeRoom(content, roomPx - Math.min(growthPx, roomPx));
-      return beforePx - roomPx;
+    fill: (content) => {
+      if (held !== null) return;
+      const nowPx = flowOf(content);
+      const growthPx = flowPx === null ? 0 : nowPx - flowPx;
+      if (growthPx > 0 && roomPx > 0) writeRoom(content, roomPx - Math.min(growthPx, roomPx));
+      flowPx = flowOf(content);
     },
     clear: (content) => {
       if (content !== null) {
@@ -105,6 +113,7 @@ export const makeEndRoom = (
       }
       roomPx = 0;
       held = null;
+      flowPx = null;
     },
   };
 };

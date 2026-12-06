@@ -167,6 +167,11 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
   const reply = useSmoothedStream(turn.assistantMessage, streaming);
+  // A turn that has laid out in full keeps doing so: deferring it later sizes it at the
+  // placeholder for a frame, before the browser sees it is in view, and the view jumps.
+  const [laidOutInFull, setLaidOutInFull] = useState(false);
+  const inFull = streaming || anchored || eager || laidOutInFull;
+  if (inFull && !laidOutInFull) setLaidOutInFull(true);
   const replyLive = streaming || reply.typing;
   const isSystem = turn.origin === "system";
   const isAgent = turn.origin === "agent";
@@ -193,7 +198,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       animate={{ opacity: 1, y: 0 }}
       transition={spring.smooth}
       className={
-        streaming || anchored || eager
+        inFull
           ? "scroll-mt-6"
           : "scroll-mt-6 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       }

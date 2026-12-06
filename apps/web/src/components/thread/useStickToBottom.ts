@@ -255,8 +255,6 @@ export function useStickToBottom(
     let contentPx = el.scrollHeight;
     let resizedAtMs = Number.NEGATIVE_INFINITY;
     const settle = (paced: boolean) => {
-      // A dock or tray resizing the view is the resize observer's to carry.
-      if (paced && el.clientHeight !== viewportPx) return;
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
@@ -267,8 +265,8 @@ export function useStickToBottom(
       // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
       if (resizedPx !== 0) flushSync(() => setViewportHeight(viewportPx));
       const viewportShrinkPx = resizedPx + roomGrowthPx;
-      const grownPx = el.scrollHeight - contentPx - roomGrowthPx;
-      const growthPx = grownPx - room.fill(content, grownPx);
+      room.fill(content);
+      const growthPx = el.scrollHeight - contentPx - roomGrowthPx;
       contentPx = el.scrollHeight;
       if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({

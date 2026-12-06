@@ -6,6 +6,7 @@ import { TRANSCRIPT_SCROLLER } from "./motionProbe.ts";
 import { js, mcpDirective, type Scenario, typeInComposer } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 import { firstTurnTransitions } from "./scenariosTransitionsFirst.ts";
+import { railOverLongReplies } from "./scenariosTransitionsRail.ts";
 import {
   clickButton,
   type Matrix,
@@ -447,6 +448,7 @@ const transitionMatrix: Scenario = {
         await ctx.shot(`first-turn${suffix}`);
         await crewTransitions(matrix);
         await ctx.shot(`crew${suffix}`);
+        await railOverLongReplies(matrix);
       } finally {
         await ctx.page.emulateReducedMotion(false);
       }

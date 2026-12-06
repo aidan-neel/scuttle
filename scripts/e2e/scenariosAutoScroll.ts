@@ -175,19 +175,58 @@ const steerAutoScroll: Scenario = {
   },
 };
 
-const probeHandoff = async (ctx: ScenarioContext) =>
-  asRecord(
+/** The delegating turn's own reserve: a grown turn group, or the reserve box past its end. */
+const ANCHOR_RESERVE = '[data-turn-group][style*="min-height"], [data-anchor-reserve]';
+
+/**
+ * The last turn is the captain's wake-up reply and its top has held still across ten frames, so
+ * neither the reply's reveal nor the scroller is still moving it.
+ */
+const WAKE_SETTLED = `new Promise((done) => {
+  const topOf = () => [...document.querySelectorAll("article[data-turn-id]")].at(-1)?.getBoundingClientRect().top;
+  const isWake = () => {
+    const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
+    return last !== undefined && last.querySelector("[data-crew-handoff], .bg-bubble") === null;
+  };
+  let still = 0;
+  let last = topOf();
+  setTimeout(() => done(false), 2000);
+  const tick = () => {
+    const top = topOf();
+    still = isWake() && top === last ? still + 1 : 0;
+    last = top;
+    if (still >= 10) done(true);
+    else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+})`;
+
+/** The handoff line and the wake-up reply, read in one frame so no scroll lands between them. */
+const probeWake = async (ctx: ScenarioContext) => {
+  const probe = asRecord(
     await ctx.page.eval(`(() => {
       const line = document.querySelector("article[data-turn-id] [data-crew-handoff]");
       const content = line.parentElement.previousElementSibling;
+      const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
       return {
-        gap: line.getBoundingClientRect().top - content.getBoundingClientRect().bottom,
-        contentText: content.textContent.slice(0, 80),
-        lineBottom: line.getBoundingClientRect().bottom,
+        finished: {
+          gap: line.getBoundingClientRect().top - content.getBoundingClientRect().bottom,
+          contentText: content.textContent.slice(0, 80),
+          lineBottom: line.getBoundingClientRect().bottom,
+        },
+        wake: {
+          top: last.getBoundingClientRect().top,
+          hasBubble: Boolean(last.querySelector(".bg-bubble")),
+          hasLine: Boolean(last.querySelector("[data-crew-handoff]")),
+          text: last.innerText.slice(0, 80),
+        },
       };
     })()`),
-    "handoff",
+    "wake",
   );
+
+  return { finished: asRecord(probe.finished, "finished"), wake: asRecord(probe.wake, "wake") };
+};
 
 const crewLinePlacement: Scenario = {
   id: 33,
@@ -209,7 +248,7 @@ const crewLinePlacement: Scenario = {
     await Bun.sleep(300);
     const minHeight = Number(
       await page.eval(
-        `parseFloat(document.querySelector('[style*="min-height"]')?.style.minHeight ?? "0")`,
+        `parseFloat(document.querySelector(${js(ANCHOR_RESERVE)})?.style.minHeight ?? "0")`,
       ),
     );
     check(
@@ -224,24 +263,13 @@ const crewLinePlacement: Scenario = {
     await ctx.shot("running");
 
     await settleCrew(ctx, seed);
-    await Bun.sleep(500);
-    const finished = await probeHandoff(ctx);
+    const woke = await page.waitFor(WAKE_SETTLED, 10_000).catch(() => false);
+    check("The wake-up reply comes to rest before it is measured", woke === true, String(woke));
+    const { finished, wake } = await probeWake(ctx);
     check(
       "The handoff line keeps its place under the message once the worker finishes",
       Number(finished.gap) >= 0 && Number(finished.gap) < MAX_LINE_GAP_PX,
       finished,
-    );
-    const wake = asRecord(
-      await page.eval(`(() => {
-        const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
-        return {
-          top: last.getBoundingClientRect().top,
-          hasBubble: Boolean(last.querySelector(".bg-bubble")),
-          hasLine: Boolean(last.querySelector("[data-crew-handoff]")),
-          text: last.innerText.slice(0, 80),
-        };
-      })()`),
-      "wake",
     );
     const wakeGap = Number(wake.top) - Number(finished.lineBottom);
     check(

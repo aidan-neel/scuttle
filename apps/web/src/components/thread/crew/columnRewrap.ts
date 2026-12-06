@@ -1,14 +1,14 @@
 import { type AnimationPlaybackControls, animate, type MotionValue } from "motion/react";
 import { crossfade, spring } from "@/lib/motion.ts";
+import { holdReader } from "./readerHold.ts";
 
 const COLUMN_WIDTH = "--container-composer";
 const COMPOSER_DOCK = ".composer-dock";
-const CONTROLS = 'button, input, textarea, select, [role="button"]';
+const CONTROLS = 'button, input, textarea, select, [role="button"], .pointer-events-auto';
 const REWRAP_AT = 0.5;
 const REWRAP_OPACITY = 0.6;
 const FLIP_MS = 1000;
 const READING_COLUMN = ".max-w-composer";
-const AT_END_PX = 1;
 
 /** The reading column as it is drawn: the transcript's width cap and the composer's glide width. */
 export interface ColumnState {
@@ -44,10 +44,16 @@ export const releaseDock = (content: HTMLElement, state: ColumnState) => {
   sizeDock(content.querySelector<HTMLElement>(COMPOSER_DOCK), null, state.column);
 };
 
-/** Holds every transcript control where it was across `rewrap`, as paused offsets to play down. */
+/**
+ * Holds every transcript control, and every chip floating over the transcript, where it was across
+ * `rewrap`, as paused offsets to play down. A control inside another moves with it.
+ */
 const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: () => void) => {
-  const controls = [...content.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+  const found = [...content.querySelectorAll<HTMLElement>(CONTROLS)].filter(
     (control) => dock?.contains(control) !== true,
+  );
+  const controls = found.filter(
+    (control) => !found.some((outer) => outer !== control && outer.contains(control)),
   );
   const before = controls.map((control) => control.getBoundingClientRect().left);
   rewrap();
@@ -72,52 +78,19 @@ const readingColumnsIn = (content: HTMLElement) => [
   ...content.querySelectorAll<HTMLElement>(READING_COLUMN),
 ];
 
-const transcriptsIn = (content: HTMLElement) =>
-  readingColumnsIn(content).flatMap((column) =>
-    column.parentElement === null ? [] : [column.parentElement],
-  );
-
-const restsAtEnd = (box: HTMLElement) =>
-  box.scrollHeight > box.clientHeight &&
-  box.scrollHeight - box.clientHeight - box.scrollTop <= AT_END_PX;
-
 /**
  * Lands a rewrap in the commit that makes it, for reduced motion. What a reading column places by
  * measure, the Lead's face, follows its rows first, since its stale box still holds the old
- * scroll height open. Then a transcript resting at its end is put back at its end, so no row
- * shifts for a frame before the scroll catches up.
+ * scroll height open. Then a transcript resting at its end is put back at its end, and one partway
+ * up keeps the reader's row where it was, so no row shifts for a frame before the scroll catches up.
  */
 export const rewrapAtOnce = (content: HTMLElement, rewrap: () => void) => {
-  const atEnd = transcriptsIn(content).filter(restsAtEnd);
+  const reader = holdReader(content);
   rewrap();
   for (const column of readingColumnsIn(content)) {
     column.dispatchEvent(new Event(COLUMN_REWRAPPED));
   }
-  for (const box of atEnd) box.scrollTop = box.scrollHeight - box.clientHeight;
-};
-
-/**
- * Keeps the transcript's offset across `rewrap`. Rewrapped rows lay out shorter until their own
- * height springs pin the heights they had, so Chromium would clamp a transcript resting at its
- * end and drop every row by the difference for a frame. The reading column keeps its height as a
- * floor until the next frame, when the springs hold it. Only a box that scrolls a reading column
- * is read, never every node in the conversation.
- */
-export const keepScroll = (content: HTMLElement, rewrap: () => void) => {
-  const floors = transcriptsIn(content)
-    .filter((box) => box.scrollTop > 0)
-    .flatMap((box) => [...box.children])
-    .filter((row) => row instanceof HTMLElement)
-    .map((row) => [row, row.style.minHeight, row.getBoundingClientRect().height] as const);
-  for (const [row, , px] of floors) row.style.minHeight = `${px}px`;
-  rewrap();
-  if (floors.length === 0) return;
-
-  requestAnimationFrame(() => {
-    for (const [row, minHeight, px] of floors) {
-      if (row.style.minHeight === `${px}px`) row.style.minHeight = minHeight;
-    }
-  });
+  reader.startAtOnce();
 };
 
 /**
@@ -140,20 +113,21 @@ export function glideColumn(
   const hold = (target.column - state.column) / 2;
   let wrappedAt = hold === 0 ? 0 : null;
   let holds: ReadonlyArray<Animation> = [];
+  let reader: ReturnType<typeof holdReader> | null = null;
   let unfade: AnimationPlaybackControls | null = hold === 0 ? animate(fade, 1, crossfade) : null;
 
   const xAt = (p: number) =>
     from + (target.rest - hold - from) * p + (wrappedAt === null ? 0 : hold);
   const rewrap = (p: number) => {
     content.style.transform = `translateX(${xAt(p)}px)`;
-    keepScroll(content, () => {
-      holds = holdControls(content, dock, () => {
-        wrappedAt = p;
-        state.column = target.column;
-        capColumn(content, target.column, target.full);
-        content.style.transform = `translateX(${xAt(p)}px)`;
-      });
+    reader = holdReader(content);
+    holds = holdControls(content, dock, () => {
+      wrappedAt = p;
+      state.column = target.column;
+      capColumn(content, target.column, target.full);
+      content.style.transform = `translateX(${xAt(p)}px)`;
     });
+    reader.start();
     fade.set(REWRAP_OPACITY);
     unfade = animate(fade, 1, crossfade);
   };
@@ -168,6 +142,7 @@ export function glideColumn(
     x.set(xAt(p));
     const settled = wrappedAt === null || wrappedAt >= 1 ? 1 : (p - wrappedAt) / (1 - wrappedAt);
     for (const control of holds) control.currentTime = Math.min(1, settled) * FLIP_MS;
+    reader?.ease(settled);
   };
   const release = () => {
     for (const control of holds) control.cancel();
@@ -179,6 +154,7 @@ export function glideColumn(
     onUpdate: frame,
     onComplete: () => {
       release();
+      reader?.ease(1);
       releaseDock(content, state);
       x.set(target.rest);
     },
@@ -188,5 +164,6 @@ export function glideColumn(
     glide.stop();
     unfade?.stop();
     release();
+    reader?.stop();
   };
 }

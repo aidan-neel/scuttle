@@ -36,10 +36,15 @@ const turn = (id: string): ThreadTurn => ({
 
 const TURNS = [turn("turn-1"), turn("turn-2"), turn("turn-3")];
 
-/** A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late. */
+/**
+ * A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late and
+ * clamps the offset as soon as anything reads it after the scroll range shrank.
+ */
 export class FakeScrollBox {
   contentHeight: number;
   viewport = VIEWPORT_PX;
+  /** Where an anchored turn's reserve, which sits outside the content's flow, ends. */
+  reserveEnd = 0;
   scrollPending = false;
   el: HTMLDivElement | null = null;
   #top = 0;
@@ -49,7 +54,12 @@ export class FakeScrollBox {
   }
 
   get scrollTop() {
+    this.layout();
     return this.#top;
+  }
+
+  get extent() {
+    return Math.max(this.viewport, this.laidOut, this.reserveEnd);
   }
 
   content: HTMLDivElement | null = null;
@@ -62,12 +72,12 @@ export class FakeScrollBox {
   }
 
   get gap() {
-    return Math.max(this.viewport, this.laidOut) - this.viewport - this.#top;
+    return this.extent - this.viewport - this.scrollTop;
   }
 
   attachContent(content: HTMLDivElement) {
     this.content = content;
-    content.getBoundingClientRect = () => new DOMRect(0, -this.#top, 0, this.laidOut);
+    content.getBoundingClientRect = () => new DOMRect(0, -this.scrollTop, 0, this.laidOut);
   }
 
   attach(el: HTMLDivElement) {
@@ -77,11 +87,11 @@ export class FakeScrollBox {
       clientHeight: { configurable: true, get: () => this.viewport },
       scrollHeight: {
         configurable: true,
-        get: () => Math.max(this.viewport, this.laidOut),
+        get: () => this.extent,
       },
       scrollTop: {
         configurable: true,
-        get: () => this.#top,
+        get: () => this.scrollTop,
         set: (value: number) => {
           this.scrollTo(value);
         },
@@ -95,7 +105,7 @@ export class FakeScrollBox {
   }
 
   scrollTo(value: number) {
-    const max = Math.max(0, this.laidOut - this.viewport);
+    const max = Math.max(0, this.extent - this.viewport);
     const next = Math.max(0, Math.min(value, max));
     if (next === this.#top) return;
     this.#top = next;
@@ -183,6 +193,7 @@ export const installStickToBottomDom = () => {
 interface ConversationControls {
   readonly scrollHold: ScrollHold;
   readonly scrollToBottom: () => void;
+  readonly layoutStepped: () => void;
 }
 
 function Conversation({
@@ -194,14 +205,14 @@ function Conversation({
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { isAtBottom, scrollHold, scrollToBottom } = useStickToBottom(
+  const { isAtBottom, scrollHold, scrollToBottom, layoutStepped } = useStickToBottom(
     scrollRef,
     contentRef,
     TURNS,
     "thread-1",
   );
 
-  useLayoutEffect(() => onControls({ scrollHold, scrollToBottom }));
+  useLayoutEffect(() => onControls({ scrollHold, scrollToBottom, layoutStepped }));
 
   return (
     <div
@@ -298,6 +309,8 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     resize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
+    /** A height engine reports the step it just painted, before any resize observer runs. */
+    stepped: () => act(async () => control().layoutStepped()),
     holdEnd: async () => {
       let release = () => {};
       await act(async () => {
