@@ -59,6 +59,7 @@ let root: Root | null = null;
 let container: HTMLElement | null = null;
 let travelPx = 0;
 let revealBottomPx = 0;
+let replyHeightPx = 48;
 let nowMs = 0;
 let nativeRect: HTMLElement["getBoundingClientRect"];
 
@@ -68,7 +69,9 @@ const rectOf = (element: Element) => {
   if (element.querySelector(":scope > [data-work-row]") !== null) {
     return new DOMRect(0, ROW_TOP_PX, 600, 28);
   }
-  if (element.matches("[data-transcript-row]")) return new DOMRect(0, REPLY_TOP_PX, 600, 48);
+  if (element.matches("[data-transcript-row]")) {
+    return new DOMRect(0, REPLY_TOP_PX, 600, replyHeightPx);
+  }
 
   return new DOMRect(0, 0, 600, 10_000);
 };
@@ -88,6 +91,7 @@ beforeEach(() => {
   nowMs = performance.now();
   travelPx = 0;
   revealBottomPx = 0;
+  replyHeightPx = 48;
 });
 
 afterEach(async () => {
@@ -255,6 +259,24 @@ describe("the Lead's inline face beside a reply that arrives", () => {
     expect(replyOpacity()).toBe(0);
 
     revealBottomPx = REPLY_TOP_PX + 14;
+    const pairs: Array<readonly [number, number]> = [];
+    await frames(40, () => pairs.push([opacityOf("[data-inline-face]"), replyOpacity()]));
+
+    for (const [face, reply] of pairs) expect(face).toBeLessThanOrEqual(reply);
+    expect(pairs.at(-1)).toEqual([1, 1]);
+  });
+
+  test("stays hidden while the reply's box is uncovered but no words have typed in yet", async () => {
+    revealBottomPx = 10_000;
+    replyHeightPx = 0;
+    await mountTurn(runningTurn, false);
+    await renderTurn(repliedTurn, false);
+    await frames(20);
+
+    expect(opacityOf("[data-inline-face]")).toBe(0);
+    expect(replyOpacity()).toBe(0);
+
+    replyHeightPx = 24;
     const pairs: Array<readonly [number, number]> = [];
     await frames(40, () => pairs.push([opacityOf("[data-inline-face]"), replyOpacity()]));
 

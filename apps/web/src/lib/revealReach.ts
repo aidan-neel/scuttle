@@ -26,10 +26,12 @@ export const clipBottom = (element: HTMLElement, until: HTMLElement | null) => {
 
 /**
  * Whether the boxes still opening around `element`, and its scroll view, show enough of it that a
- * fade starting now plays where it can be seen.
+ * fade starting now plays where it can be seen. A box with nothing laid out in it yet, such as a
+ * reply before its first words type in, isn't reached.
  */
 export const revealReached = (element: HTMLElement) => {
   const { top, height } = element.getBoundingClientRect();
+  if (height <= 0) return false;
   const until = scrollerOf(element)?.parentElement ?? null;
 
   return clipBottom(element, until) - top >= Math.min(REACH_PX, height);
