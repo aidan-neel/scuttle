@@ -9,7 +9,7 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
 import { COLUMN_REWRAPPED } from "@/components/thread/crew/columnRewrap.ts";
 import { crossfade, fadeAway } from "@/lib/motion.ts";
@@ -140,7 +140,7 @@ const movesSlot = (column: HTMLElement, faces: ReadonlyArray<HTMLElement | null>
 };
 
 interface Layer {
-  readonly node: HTMLDivElement | null;
+  readonly node: RefObject<HTMLDivElement | null>;
   readonly opacity: MotionValue<number>;
 }
 
@@ -151,10 +151,10 @@ interface Layer {
  * column rewraps, or a DOM change that can move the slot settles, before a frame can show it
  * stale, and every frame while it flies. A slot that goes missing keeps the face on its last spot
  * for two frames, so a slot that returns in a later commit is a hand-off, not a fade out and back.
- * Under reduced motion it never glides: a copy takes the face's place and fades where it sits while
- * the face fades in on the new slot. A hand-off that starts or runs while the transcript scrolls
- * crosses over the same way, since a glide there sails against the scroll and reads as the face
- * going one way and coming back.
+ * Under reduced motion it never glides: the face fades where it sits while its twin fades in on the
+ * new slot and is the face from then on, so neither one ever lights or goes dark in a single frame.
+ * A hand-off that starts or runs while the transcript scrolls crosses over the same way, since a
+ * glide there sails against the scroll and reads as the face going one way and coming back.
  */
 export function LeadGutterFace({
   slotKey,
@@ -165,10 +165,9 @@ export function LeadGutterFace({
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion() === true;
-  const faceNode = useRef<HTMLDivElement | null>(null);
-  const copyNode = useRef<HTMLDivElement | null>(null);
-  const faceOpacity = useMotionValue(1);
-  const copyOpacity = useMotionValue(0);
+  const first: Layer = { node: useRef<HTMLDivElement | null>(null), opacity: useMotionValue(1) };
+  const second: Layer = { node: useRef<HTMLDivElement | null>(null), opacity: useMotionValue(0) };
+  const lead = useRef<0 | 1>(0);
   const placed = useRef<Point | null>(null);
   const hold = useRef<number | null>(null);
   const flight = useRef<Flight | null>(null);
@@ -176,29 +175,34 @@ export function LeadGutterFace({
   const crossing = useRef<number | null>(null);
   const lastScroll = useRef({ at: Number.NEGATIVE_INFINITY, by: 0 });
 
+  const face = () => (lead.current === 0 ? first : second);
+  const twin = () => (lead.current === 0 ? second : first);
+
   const hide = ({ node, opacity }: Layer) => {
     // Motion paints a value on its next frame; a layer that must vanish now hides before that.
     opacity.jump(0);
-    if (node !== null) node.style.opacity = "0";
+    if (node.current !== null) node.current.style.opacity = "0";
   };
 
-  // A copy brighter than the face, still fading from an earlier hand-off, keeps fading where it is;
+  // A twin brighter than the face, still fading from an earlier hand-off, keeps fading where it is;
   // only the dim face moves.
   const cross = (to: Point) => {
-    const face = faceNode.current;
-    const copy = copyNode.current;
+    const leaving = face();
+    const arriving = twin();
     const from = placed.current;
     placed.current = to;
-    if (face === null) return;
-    if (copy !== null && from !== null && faceOpacity.get() > copyOpacity.get()) {
-      placeAt(copy, from);
-      copyOpacity.jump(faceOpacity.get());
-      copy.style.opacity = String(faceOpacity.get());
-      hide({ node: face, opacity: faceOpacity });
-      animate(copyOpacity, 0, fadeAway);
+    if (leaving.node.current === null) return;
+    const swaps =
+      arriving.node.current !== null &&
+      from !== null &&
+      leaving.opacity.get() > arriving.opacity.get();
+    if (swaps) {
+      lead.current = lead.current === 0 ? 1 : 0;
+      animate(leaving.opacity, 0, fadeAway);
     }
-    placeAt(face, to);
-    animate(faceOpacity, 1, crossfade);
+    const landing = face();
+    if (landing.node.current !== null) placeAt(landing.node.current, to);
+    animate(landing.opacity, 1, crossfade);
   };
 
   const endCross = () => {
@@ -213,7 +217,7 @@ export function LeadGutterFace({
     endCross();
     crossing.current = requestAnimationFrame(() => {
       crossing.current = null;
-      const host = columnOf(faceNode.current);
+      const host = columnOf(face().node.current);
       const to = host === null ? null : slotIn(host);
       if (host === null || to === null) {
         lose();
@@ -231,7 +235,7 @@ export function LeadGutterFace({
 
   const follow = () => {
     if (crossing.current !== null) return;
-    const node = faceNode.current;
+    const node = face().node.current;
     const host = columnOf(node);
     const to = host === null ? null : slotIn(host);
     if (node === null || to === null) {
@@ -255,7 +259,7 @@ export function LeadGutterFace({
       handOff(to);
       return;
     }
-    if (from === null && faceOpacity.get() < 1) animate(faceOpacity, 1, crossfade);
+    if (from === null && face().opacity.get() < 1) animate(face().opacity, 1, crossfade);
     const shown =
       flight.current === null
         ? to
@@ -266,26 +270,26 @@ export function LeadGutterFace({
 
   const lose = () => {
     if (placed.current === null) {
-      if (!faceOpacity.isAnimating()) hide({ node: faceNode.current, opacity: faceOpacity });
+      if (!face().opacity.isAnimating()) hide(face());
       return;
     }
     if (hold.current !== null) return;
     hold.current = requestAnimationFrame(() => {
       hold.current = requestAnimationFrame(() => {
         hold.current = null;
-        const host = columnOf(faceNode.current);
+        const host = columnOf(face().node.current);
         if (host !== null && slotIn(host) !== null) {
           follow();
           return;
         }
         placed.current = null;
-        animate(faceOpacity, 0, crossfade);
+        animate(face().opacity, 0, crossfade);
       });
     });
   };
 
   const handOff = (to: Point) => {
-    const host = columnOf(faceNode.current);
+    const host = columnOf(face().node.current);
     const placedAt = placed.current;
     flight.current?.run.stop();
     flight.current = null;
@@ -328,7 +332,7 @@ export function LeadGutterFace({
   };
 
   useLayoutEffect(() => {
-    const node = faceNode.current;
+    const node = first.node.current;
     const host = columnOf(node);
     if (node === null || host === null) return;
     let columnWidth = -1;
@@ -343,7 +347,7 @@ export function LeadGutterFace({
     });
     observer.current = watcher;
     const settler = new MutationObserver((records) => {
-      const changes = records.filter(movesSlot(host, [node, copyNode.current]));
+      const changes = records.filter(movesSlot(host, [node, second.node.current]));
       if (changes.length === 0) return;
       if (changes.some((record) => record.type === "childList")) watchAbove(watcher, host);
       follow();
@@ -367,13 +371,13 @@ export function LeadGutterFace({
       endHold();
       endCross();
       flight.current?.run.stop();
-      faceOpacity.stop();
-      copyOpacity.stop();
+      first.opacity.stop();
+      second.opacity.stop();
     };
   }, []);
 
   useLayoutEffect(() => {
-    const host = columnOf(faceNode.current);
+    const host = columnOf(face().node.current);
     if (host !== null && observer.current !== null) watchAbove(observer.current, host);
     const to = host === null ? null : slotIn(host);
     endHold();
@@ -391,28 +395,30 @@ export function LeadGutterFace({
   // `transition-none`: reduced motion's global transition rule would place the face a frame late.
   // The layer clips only at the column's end, so a face waiting beside a turn that is still opening
   // neither shows past it nor stretches the scroll range a follow eases into. Its top reaches far
-  // above the column, and the faces start back at the column's top.
+  // above the column and its left edge out over the gutter, and the faces start back at the
+  // column's top left. WebKit clips a box that clips one axis on both, so a face left of the layer
+  // would never paint.
   return (
     <div
       {...{ [GUTTER_LAYER]: "" }}
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 -top-[100vh] bottom-0 overflow-y-clip"
+      className="pointer-events-none absolute right-0 -left-9 -top-[100vh] bottom-0 overflow-y-clip"
     >
       <motion.div
-        ref={faceNode}
+        ref={first.node}
         data-bot-gutter=""
         aria-hidden
-        style={{ opacity: faceOpacity }}
-        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-0 transition-none")}
+        style={{ opacity: first.opacity }}
+        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-9 transition-none")}
       >
         {children}
       </motion.div>
       <motion.div
-        ref={copyNode}
+        ref={second.node}
         data-bot-gutter=""
         aria-hidden
-        style={{ opacity: copyOpacity }}
-        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-0 transition-none")}
+        style={{ opacity: second.opacity }}
+        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-9 transition-none")}
       >
         {children}
       </motion.div>

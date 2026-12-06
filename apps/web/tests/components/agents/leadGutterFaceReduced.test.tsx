@@ -81,48 +81,79 @@ const commit = async (slotTop: number) => {
 
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
 
+const playFrames = () =>
+  act(async () => {
+    const start = performance.now();
+    for (let ms = 0; ms <= 600; ms += 16) motion.processFrame(start + ms);
+  });
+
 const render = async (slotTop: number) => {
   await commit(slotTop);
   await settle();
 };
 
-const face = () => document.querySelector<HTMLElement>("[data-bot-gutter]");
+const faces = () => [...document.querySelectorAll<HTMLElement>("[data-bot-gutter]")];
 
-const copy = () => document.querySelectorAll<HTMLElement>("[data-bot-gutter]")[1];
+const at = (slotTop: number) =>
+  faces().find((node) => node.style.transform === `translate(-36px, ${slotTop}px)`);
 
-const lit = () => Math.max(Number(face()?.style.opacity ?? 0), Number(copy()?.style.opacity ?? 0));
+const opacityOf = (node: HTMLElement | undefined) => Number(node?.style.opacity ?? 0);
+
+const lit = () => Math.max(...faces().map(opacityOf));
 
 describe("LeadGutterFace under reduced motion", () => {
-  test("a hand-off leaves a lit copy where the face sat to fade, and the face lands on the new slot", async () => {
+  test("a hand-off fades the lit face where it sits while its twin fades in on the new slot", async () => {
     await render(120);
+    const before = at(120);
     motion.MotionGlobalConfig.skipAnimations = false;
     try {
       await commit(480);
 
-      expect(copy()?.style.transform).toBe("translate(-36px, 120px)");
-      expect(Number(copy()?.style.opacity ?? 0)).toBe(1);
-      expect(face()?.style.transform).toBe("translate(-36px, 480px)");
+      expect(at(120)).toBe(before);
+      expect(opacityOf(before)).toBe(1);
+      expect(at(480)).not.toBe(before);
+      expect(opacityOf(at(480))).toBeLessThan(0.5);
       expect(lit()).toBeGreaterThanOrEqual(0.5);
     } finally {
       motion.MotionGlobalConfig.skipAnimations = true;
     }
   });
 
-  test("once a hand-off settles, only the first face is lit, on the new slot", async () => {
+  test("once a hand-off settles, only the face on the new slot is lit", async () => {
+    await render(120);
+    const before = at(120);
+    motion.MotionGlobalConfig.skipAnimations = false;
+    motion.MotionGlobalConfig.useManualTiming = true;
+    try {
+      await commit(480);
+      await settle();
+      await playFrames();
+
+      expect(opacityOf(at(480))).toBe(1);
+      expect(opacityOf(before)).toBe(0);
+    } finally {
+      motion.MotionGlobalConfig.useManualTiming = false;
+      motion.MotionGlobalConfig.skipAnimations = true;
+    }
+  });
+
+  test("a second hand-off moves the new face on and fades the old one where it sat", async () => {
     await render(120);
     motion.MotionGlobalConfig.skipAnimations = false;
     motion.MotionGlobalConfig.useManualTiming = true;
     try {
       await commit(480);
       await settle();
-      const start = performance.now();
-      await act(async () => {
-        for (let ms = 0; ms <= 600; ms += 16) motion.processFrame(start + ms);
-      });
+      await playFrames();
+      const second = at(480);
 
-      expect(face()?.style.transform).toBe("translate(-36px, 480px)");
-      expect(Number(face()?.style.opacity)).toBe(1);
-      expect(Number(copy()?.style.opacity)).toBe(0);
+      await commit(720);
+      await settle();
+      await playFrames();
+
+      expect(opacityOf(at(720))).toBe(1);
+      expect(at(720)).not.toBe(second);
+      expect(opacityOf(second)).toBe(0);
     } finally {
       motion.MotionGlobalConfig.useManualTiming = false;
       motion.MotionGlobalConfig.skipAnimations = true;
