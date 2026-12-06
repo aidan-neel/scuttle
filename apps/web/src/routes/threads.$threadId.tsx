@@ -27,6 +27,7 @@ import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTur
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
+import { threadComposerId } from "@/components/shell/composerIds.ts";
 import { UnavailablePage } from "@/components/shell/UnavailablePage.tsx";
 import {
   briefTurnId,
@@ -294,7 +295,7 @@ function ThreadView({
                 onRewind={isRunning ? undefined : rewind.requestRewind}
                 hidePromptTurnId={briefTurnId(turns, crewDelegation)}
                 agentPromptAuthor={crewParent?.name}
-                returnFocusId={`composer-${thread.id}`}
+                returnFocusId={threadComposerId(thread.id)}
                 onRespondApproval={respondApproval}
               />
               <WaitingAnnouncement waiting={waiting} />
@@ -327,14 +328,14 @@ function ThreadView({
         <VoiceNoticeStack>
           <CrewDock
             threadId={thread.id}
-            returnFocusId={`composer-${thread.id}`}
+            returnFocusId={threadComposerId(thread.id)}
             waiting={waiting}
             onStopWorkers={handleStopWorkers}
           />
           <QueuedTurnsTray {...queue.tray} />
           <Composer
             ref={composerRef}
-            id={`composer-${thread.id}`}
+            id={threadComposerId(thread.id)}
             draftKey={threadDraftKey(thread.id)}
             question={
               pendingQuestion && {

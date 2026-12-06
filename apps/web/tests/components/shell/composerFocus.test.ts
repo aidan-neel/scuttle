@@ -5,6 +5,7 @@ import {
   COMPOSER_ID,
   composerIdForHref,
   focusComposerWhenNavigated,
+  threadComposerId,
 } from "../../../src/components/shell/composerIds.ts";
 import { focusWhenMounted } from "../../../src/lib/editorReturnFocus.ts";
 
@@ -27,7 +28,8 @@ const mountComposer = (id: string) => {
 describe("composer id for a settings return page", () => {
   test.each([
     ["/", COMPOSER_ID],
-    ["/threads/worker", COMPOSER_ID],
+    ["/threads/worker", threadComposerId("worker")],
+    ["/threads/worker?turnId=t2", threadComposerId("worker")],
     ["/issues?issue=QA-7#activity", COMPOSER_ID],
     ["/bots/ag-1", agentComposerId("ag-1")],
     ["/bots/ag-1?turnId=t2", agentComposerId("ag-1")],
@@ -40,7 +42,7 @@ describe("focus after leaving Settings", () => {
   test("moves focus from the body to the composer of the page Settings returns to", () => {
     const composer = mountComposer(COMPOSER_ID);
 
-    focusWhenMounted(composerIdForHref("/threads/worker"));
+    focusWhenMounted(composerIdForHref("/"));
 
     expect(document.activeElement).toBe(composer);
   });
