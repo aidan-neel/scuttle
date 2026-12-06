@@ -15,7 +15,13 @@ import { crossfade, spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { RailToggle } from "./CrewDock.tsx";
 import { CrewRail } from "./CrewRail.tsx";
-import { type ColumnState, capColumn, glideColumn, releaseDock } from "./columnRewrap.ts";
+import {
+  type ColumnState,
+  capColumn,
+  glideColumn,
+  releaseDock,
+  rewrapAtOnce,
+} from "./columnRewrap.ts";
 import { fitBesideRail } from "./railFit.ts";
 import { RailFocusContext, railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
 import { useCoveredInert } from "./useCoveredInert.ts";
@@ -95,8 +101,9 @@ const settle = (x: MotionValue<number>, content: HTMLElement, offset: number) =>
  * Keeps the reading column clear of the rail. Docked, the conversation resizes once and glides
  * to its new centre instead of jumping there. Floating, it glides left beside the rail so the
  * rail hides none of it; when the column must narrow too, glideColumn rewraps it mid-slide.
- * A resize holds the left edge for the first frame. Applied at commit, before any frame
- * paints, and again on resize.
+ * A resize holds the left edge for the first frame. Under reduced motion it lands in one commit
+ * instead, with the transcript still at its end. Applied at commit, before any frame paints, and
+ * again on resize.
  */
 function useReadingColumn(
   area: RefObject<HTMLElement | null>,
@@ -154,11 +161,15 @@ function useReadingColumn(
     const state = drawn.current ?? { column: placed.full, dock: null };
     drawn.current = state;
     if (still || before === null || before.open === open) {
-      releaseDock(content, state);
-      state.column = placed.column;
-      capColumn(content, placed.column, placed.full);
-      fade.jump(1);
-      settle(x, content, rest);
+      const land = () => {
+        releaseDock(content, state);
+        state.column = placed.column;
+        capColumn(content, placed.column, placed.full);
+        fade.jump(1);
+        settle(x, content, rest);
+      };
+      if (still) rewrapAtOnce(content, land);
+      else land();
       return;
     }
 

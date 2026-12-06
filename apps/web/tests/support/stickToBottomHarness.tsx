@@ -52,17 +52,32 @@ export class FakeScrollBox {
     return this.#top;
   }
 
+  content: HTMLDivElement | null = null;
+
+  /** The content's laid-out height: its own and the blank room under it, or its floor if taller. */
+  get laidOut() {
+    const px = (value: string | undefined) => Number.parseFloat(value ?? "") || 0;
+    const style = this.content?.style;
+    return Math.max(this.contentHeight + px(style?.paddingBottom), px(style?.minHeight));
+  }
+
   get gap() {
-    return Math.max(this.viewport, this.contentHeight) - this.viewport - this.#top;
+    return Math.max(this.viewport, this.laidOut) - this.viewport - this.#top;
+  }
+
+  attachContent(content: HTMLDivElement) {
+    this.content = content;
+    content.getBoundingClientRect = () => new DOMRect(0, -this.#top, 0, this.laidOut);
   }
 
   attach(el: HTMLDivElement) {
     this.el = el;
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 0, this.viewport);
     Object.defineProperties(el, {
       clientHeight: { configurable: true, get: () => this.viewport },
       scrollHeight: {
         configurable: true,
-        get: () => Math.max(this.viewport, this.contentHeight),
+        get: () => Math.max(this.viewport, this.laidOut),
       },
       scrollTop: {
         configurable: true,
@@ -80,7 +95,7 @@ export class FakeScrollBox {
   }
 
   scrollTo(value: number) {
-    const max = Math.max(0, this.contentHeight - this.viewport);
+    const max = Math.max(0, this.laidOut - this.viewport);
     const next = Math.max(0, Math.min(value, max));
     if (next === this.#top) return;
     this.#top = next;
@@ -196,7 +211,12 @@ function Conversation({
       }}
       data-at-bottom={String(isAtBottom)}
     >
-      <div ref={contentRef} />
+      <div
+        ref={(el) => {
+          if (el) box.attachContent(el);
+          contentRef.current = el;
+        }}
+      />
     </div>
   );
 }
@@ -278,6 +298,13 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     resize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
+    holdEnd: async () => {
+      let release = () => {};
+      await act(async () => {
+        release = control().scrollHold.holdEnd();
+      });
+      return release;
+    },
     showsAtBottom: () => box.el?.dataset["atBottom"] === "true",
   };
 };

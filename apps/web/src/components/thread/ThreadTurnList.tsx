@@ -17,7 +17,7 @@ import {
 import { ScuttleVizCard } from "@/components/viz/index.ts";
 import { formatTurnTimestamp, shouldShowTurnTimestamp } from "@/lib/format.ts";
 import { isOptimisticTurnId, rewindTargetFor } from "@/lib/threadDetailReducer.ts";
-import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
@@ -434,17 +434,19 @@ export function ThreadTurnList({
           ))}
         </div>
       )}
-      <AnimatePresence initial={false}>
-        {permissionRequests.map((approval) => (
-          <ApprovalCard
-            key={approval.id}
-            approval={approval}
-            gap="list"
-            returnFocusId={returnFocusId}
-            onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
-          />
-        ))}
-      </AnimatePresence>
+      <HoldEndContext value={scrollHold.holdEnd}>
+        <AnimatePresence initial={false}>
+          {permissionRequests.map((approval) => (
+            <ApprovalCard
+              key={approval.id}
+              approval={approval}
+              gap="list"
+              returnFocusId={returnFocusId}
+              onRespond={(input) => onRespondApproval(threadId, approval.id, input)}
+            />
+          ))}
+        </AnimatePresence>
+      </HoldEndContext>
     </div>
   );
 }

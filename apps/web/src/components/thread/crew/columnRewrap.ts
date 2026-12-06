@@ -8,6 +8,7 @@ const REWRAP_AT = 0.5;
 const REWRAP_OPACITY = 0.6;
 const FLIP_MS = 1000;
 const READING_COLUMN = ".max-w-composer";
+const AT_END_PX = 1;
 
 /** The reading column as it is drawn: the transcript's width cap and the composer's glide width. */
 export interface ColumnState {
@@ -64,6 +65,37 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
   });
 };
 
+/** Fired on each reading column once a rewrap lands, so what it places by measure can follow. */
+export const COLUMN_REWRAPPED = "scuttle:column-rewrapped";
+
+const readingColumnsIn = (content: HTMLElement) => [
+  ...content.querySelectorAll<HTMLElement>(READING_COLUMN),
+];
+
+const transcriptsIn = (content: HTMLElement) =>
+  readingColumnsIn(content).flatMap((column) =>
+    column.parentElement === null ? [] : [column.parentElement],
+  );
+
+const restsAtEnd = (box: HTMLElement) =>
+  box.scrollHeight > box.clientHeight &&
+  box.scrollHeight - box.clientHeight - box.scrollTop <= AT_END_PX;
+
+/**
+ * Lands a rewrap in the commit that makes it, for reduced motion. What a reading column places by
+ * measure, the Lead's face, follows its rows first, since its stale box still holds the old
+ * scroll height open. Then a transcript resting at its end is put back at its end, so no row
+ * shifts for a frame before the scroll catches up.
+ */
+export const rewrapAtOnce = (content: HTMLElement, rewrap: () => void) => {
+  const atEnd = transcriptsIn(content).filter(restsAtEnd);
+  rewrap();
+  for (const column of readingColumnsIn(content)) {
+    column.dispatchEvent(new Event(COLUMN_REWRAPPED));
+  }
+  for (const box of atEnd) box.scrollTop = box.scrollHeight - box.clientHeight;
+};
+
 /**
  * Keeps the transcript's offset across `rewrap`. Rewrapped rows lay out shorter until their own
  * height springs pin the heights they had, so Chromium would clamp a transcript resting at its
@@ -72,8 +104,7 @@ const holdControls = (content: HTMLElement, dock: HTMLElement | null, rewrap: ()
  * is read, never every node in the conversation.
  */
 export const keepScroll = (content: HTMLElement, rewrap: () => void) => {
-  const floors = [...content.querySelectorAll<HTMLElement>(READING_COLUMN)]
-    .flatMap((column) => (column.parentElement === null ? [] : [column.parentElement]))
+  const floors = transcriptsIn(content)
     .filter((box) => box.scrollTop > 0)
     .flatMap((box) => [...box.children])
     .filter((row) => row instanceof HTMLElement)

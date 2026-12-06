@@ -1,6 +1,10 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { keepScroll } from "../../../../src/components/thread/crew/columnRewrap.ts";
+import {
+  COLUMN_REWRAPPED,
+  keepScroll,
+  rewrapAtOnce,
+} from "../../../../src/components/thread/crew/columnRewrap.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -60,5 +64,64 @@ describe("keepScroll", () => {
     });
 
     expect(during).toBe("");
+  });
+});
+
+/** A transcript whose content height the test sets, scrolled to `scrollTop`. */
+const scrolling = (scrollTop: number, contentPx: number) => {
+  const content = document.createElement("section");
+  const transcript = document.createElement("div");
+  const column = document.createElement("div");
+  column.className = "max-w-composer";
+  transcript.append(column);
+  content.append(transcript);
+  document.body.append(content);
+  const state = { scrollTop, contentPx };
+  Object.defineProperties(transcript, {
+    clientHeight: { get: () => 600 },
+    scrollHeight: { get: () => state.contentPx },
+    scrollTop: {
+      get: () => state.scrollTop,
+      set: (value: number) => {
+        state.scrollTop = Math.min(value, state.contentPx - 600);
+      },
+    },
+  });
+
+  return { content, column, state };
+};
+
+describe("rewrapAtOnce", () => {
+  test("keeps a transcript resting at its end at its end when the rewrap grows it", () => {
+    const { content, state } = scrolling(1400, 2000);
+
+    rewrapAtOnce(content, () => {
+      state.contentPx = 2185;
+    });
+
+    expect(state.scrollTop).toBe(1585);
+  });
+
+  test("lets the column's measured parts follow before it reads the new end", () => {
+    const { content, column, state } = scrolling(1400, 2000);
+    column.addEventListener(COLUMN_REWRAPPED, () => {
+      state.contentPx = 1815;
+    });
+
+    rewrapAtOnce(content, () => {
+      state.contentPx = 1890;
+    });
+
+    expect(state.scrollTop).toBe(1215);
+  });
+
+  test("leaves a transcript the reader scrolled up where it is", () => {
+    const { content, state } = scrolling(300, 2000);
+
+    rewrapAtOnce(content, () => {
+      state.contentPx = 2185;
+    });
+
+    expect(state.scrollTop).toBe(300);
   });
 });

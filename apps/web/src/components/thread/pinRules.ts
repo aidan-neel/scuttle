@@ -87,3 +87,11 @@ export const classifyTurnChange = (
   if (next.lastTurnId === prev.lastTurnId || next.count < prev.count) return "none";
   return isAnchorableTurn(lastTurn) ? "repin" : "follow";
 };
+
+/**
+ * Room the view has left, as when the reader scrolls up, is given back: `slackPx` is how far the
+ * content's end, room included, sits below the end of the view. Lowering it to there never moves
+ * anything on screen.
+ */
+export const relaxedRoomPx = (roomPx: number, slackPx: number): number =>
+  Math.max(0, roomPx - Math.max(0, slackPx));

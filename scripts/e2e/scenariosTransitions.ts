@@ -2,6 +2,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createAgent, getThreadDetail, threadOf, waitForIdle, waitForRunning } from "./fixtures.ts";
 import { getString } from "./json.ts";
+import { TRANSCRIPT_SCROLLER } from "./motionProbe.ts";
 import { js, mcpDirective, type Scenario, typeInComposer } from "./scenarioKit.ts";
 import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.ts";
 import { firstTurnTransitions } from "./scenariosTransitionsFirst.ts";
@@ -93,6 +94,23 @@ const watchedTransition = async (
   const ok = report.seen > 0 && report.problems.length === 0;
   ctx.check(`${name}: ${watch.label}`, ok, detail);
   if (!ok) ctx.failures.push(`${name} | ${watch.label} | worst: ${detail[0]}`);
+};
+
+/**
+ * Wheels the transcript up until `selector` is in view, the way a reader reaches a control the
+ * blank room under the transcript's end left above the view, so the driver never jumps to it.
+ */
+const wheelIntoView = async (ctx: Matrix, selector: string) => {
+  const above = `(() => {
+    const view = document.querySelector(${js(TRANSCRIPT_SCROLLER)})?.getBoundingClientRect();
+    const box = document.querySelector(${js(selector)})?.getBoundingClientRect();
+    return view !== undefined && box !== undefined && box.top < view.top + 8;
+  })()`;
+  for (let step = 0; step < 12 && (await ctx.page.eval(above)) === true; step += 1) {
+    await ctx.page.scrollBy(TRANSCRIPT_SCROLLER, -120);
+    await Bun.sleep(60);
+  }
+  await Bun.sleep(600);
 };
 
 const leadOwnTransitions = async (ctx: Matrix) => {
@@ -325,6 +343,7 @@ const crewTransitions = async (ctx: Matrix) => {
   );
   await settleLead().catch(() => undefined);
   await Bun.sleep(600);
+  await wheelIntoView(ctx, HANDOFF_TOGGLE);
   await watchedTransition(ctx, "The handoff roster closes", ROSTER_CLOSES_IN_PLACE, async () => {
     await page.click(HANDOFF_TOGGLE);
     await page.waitForGone(ROSTER_ROW, 5_000);

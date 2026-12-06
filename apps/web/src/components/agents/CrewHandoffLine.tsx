@@ -1,6 +1,6 @@
 import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useId, useState } from "react";
 import { AvatarStack } from "@/components/thread/crew/AvatarStack.tsx";
 import { LiveElapsed } from "@/components/thread/crew/PresenceLine.tsx";
@@ -11,7 +11,6 @@ import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatLiveElapsed } from "@/lib/livePresence.ts";
-import { useHeightReveal } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
@@ -57,16 +56,9 @@ function HandoffWorker({
   readonly bot: Agent | undefined;
 }) {
   const face = delegationFace(delegation, bot);
-  const present = useIsPresent();
-  const reveal = useHeightReveal();
 
   return (
-    <motion.li
-      data-leaving={present ? undefined : ""}
-      inert={!present}
-      {...reveal}
-      className="flex min-w-0 items-center gap-2 overflow-y-clip pr-2 text-label"
-    >
+    <HeightReveal as="li" className="flex min-w-0 items-center gap-2 pr-2 text-label">
       <span className="flex h-8 shrink-0 items-center">
         <BotIdenticon avatar={face.avatar} seed={face.avatarSeed} size="sm" still ringed />
       </span>
@@ -77,7 +69,7 @@ function HandoffWorker({
       />
       <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
       <RosterStatus delegation={delegation} />
-    </motion.li>
+    </HeightReveal>
   );
 }
 

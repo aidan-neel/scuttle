@@ -31,6 +31,13 @@ export const boundedStepPx = (paintedPx: number, targetPx: number): number =>
  */
 export const HeightStepContext = createContext<() => void>(ignoreStep);
 
+/**
+ * Told as a box starts to leave, before it gives any height back, so a scroll view that follows
+ * the end can keep that height as blank room and hold the text in view still. The box calls what
+ * it returns once it is gone.
+ */
+export const HoldEndContext = createContext<() => () => void>(() => ignoreStep);
+
 /** Calls the nearest `HeightStepContext` once the frame's renders are done. */
 export const useReportHeightStep = () => {
   const stepped = use(HeightStepContext);

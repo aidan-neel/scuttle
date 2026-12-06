@@ -13,7 +13,11 @@ type MotionModule = typeof import("motion/react");
 
 const THREAD = "thread-1";
 const RESERVE_PX = 600;
-const scrollHold: ScrollHold = { isPinned: () => true, keepPlace: (prepend) => prepend() };
+const scrollHold: ScrollHold = {
+  isPinned: () => true,
+  keepPlace: (prepend) => prepend(),
+  holdEnd: () => () => {},
+};
 
 let client: ClientModule;
 let listModule: ListModule;

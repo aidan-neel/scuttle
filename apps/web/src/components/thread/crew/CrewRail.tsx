@@ -2,12 +2,11 @@ import { X as XIcon } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
 import { deriveBotAvatar, botAvatarFor } from "@scuttle/shared/botAvatar";
 import { useNavigate } from "@tanstack/react-router";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { useHeightReveal } from "@/lib/motion.ts";
 import { isMemberActive, resolveLeadPresence, resolveWorkerPresence } from "@/lib/livePresence.ts";
 import { useLiveState, useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
@@ -34,23 +33,15 @@ function WorkerNode({
   const live = useThreadLive(member.childThreadId);
   const presence = resolveWorkerPresence(live, member);
   const output = liveOutputOf(live);
-  const reveal = useHeightReveal();
-  const present = useIsPresent();
-  const row = useRef<HTMLLIElement>(null);
-
-  useLayoutEffect(() => {
-    const li = row.current;
-    if (li === null) return;
-    const rail = li.closest(RAIL);
-    if (!present && rail !== null && li.contains(document.activeElement)) handFocusOn(li, rail);
-    li.inert = !present;
-  }, [present]);
 
   return (
-    <motion.li
-      ref={row}
+    <HeightReveal
+      as="li"
       layout="position"
-      {...reveal}
+      onLeave={(li) => {
+        const rail = li.closest(RAIL);
+        if (rail !== null && li.contains(document.activeElement)) handFocusOn(li, rail);
+      }}
       className="overflow-clip pb-0.5 [overflow-clip-margin:0.25rem]"
     >
       <RailRow
@@ -74,7 +65,7 @@ function WorkerNode({
           </HeightReveal>
         )}
       </AnimatePresence>
-    </motion.li>
+    </HeightReveal>
   );
 }
 

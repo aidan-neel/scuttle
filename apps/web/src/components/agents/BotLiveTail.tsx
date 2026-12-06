@@ -9,9 +9,9 @@ import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
 import { CrewWaitLine } from "@/components/thread/WaitingLine.tsx";
 import type { WaitingOn } from "@/components/thread/waitingOn.ts";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { isMemberActive, type Presence } from "@/lib/livePresence.ts";
-import { fadeSwap, spring, textSwap, useHeightReveal } from "@/lib/motion.ts";
-import { useReportHeightStep } from "@/lib/useMeasuredHeight.ts";
+import { fadeSwap, spring, textSwap } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 import { CrewWorkersLine } from "./CrewWorkersLine.tsx";
@@ -19,24 +19,6 @@ import { InlineShow } from "./InlineMotion.tsx";
 
 const ROW_GAP = "pt-1.25";
 const CARD_GAP = "pt-3 pb-4.5";
-
-function Reveal({ gap, children }: { readonly gap: string; readonly children: ReactNode }) {
-  const present = useIsPresent();
-  const reveal = useHeightReveal();
-  const reportStep = useReportHeightStep();
-
-  return (
-    <motion.div
-      data-leaving={present ? undefined : ""}
-      inert={!present}
-      {...reveal}
-      onUpdate={reportStep}
-      className="overflow-y-clip"
-    >
-      <div className={gap}>{children}</div>
-    </motion.div>
-  );
-}
 
 function LeadLine({
   returnFocusId,
@@ -214,43 +196,51 @@ export function BotLiveTail({
       {leadShown && <LeadSlot />}
       <AnimatePresence initial={false}>
         {leadShown && (
-          <Reveal key="lead" gap={ROW_GAP}>
-            <LeadRow
-              avatar={leadAvatar}
-              returnFocusId={returnFocusId}
-              line={leadLine(waiting, activity)}
-              busy={waiting === null && activity !== null && activity.tone === "default"}
-            >
-              {waiting === null && activity !== null && (
-                <PresenceLine
-                  presence={activity}
-                  threadId={threadId}
-                  clock={active.length === 0}
-                  className="min-w-0 flex-1"
-                />
-              )}
-              {waiting !== null && (
-                <CrewWaitLine
-                  waiting={waiting}
-                  returnFocusId={returnFocusId}
-                  className="min-w-0 flex-1 truncate text-left"
-                  elapsed={
-                    <InlineShow when={since !== null && active.length === 0}>
-                      <span aria-hidden className="text-fg-faint">
-                        {" · "}
-                      </span>
-                      {since !== null && <LiveElapsed since={since} className="text-fg-faint" />}
-                    </InlineShow>
-                  }
-                />
-              )}
-            </LeadRow>
-          </Reveal>
+          <HeightReveal key="lead">
+            <div className={ROW_GAP}>
+              <LeadRow
+                avatar={leadAvatar}
+                returnFocusId={returnFocusId}
+                line={leadLine(waiting, activity)}
+                busy={waiting === null && activity !== null && activity.tone === "default"}
+              >
+                {waiting === null && activity !== null && (
+                  <PresenceLine
+                    presence={activity}
+                    threadId={threadId}
+                    clock={active.length === 0}
+                    className="min-w-0 flex-1"
+                  />
+                )}
+                {waiting !== null && (
+                  <CrewWaitLine
+                    waiting={waiting}
+                    returnFocusId={returnFocusId}
+                    className="min-w-0 flex-1 truncate text-left"
+                    elapsed={
+                      <InlineShow when={since !== null && active.length === 0}>
+                        <span aria-hidden className="text-fg-faint">
+                          {" · "}
+                        </span>
+                        {since !== null && <LiveElapsed since={since} className="text-fg-faint" />}
+                      </InlineShow>
+                    }
+                  />
+                )}
+              </LeadRow>
+            </div>
+          </HeightReveal>
         )}
         {active.length > 0 && (
-          <Reveal key="workers" gap={ROW_GAP}>
-            <CrewWorkersLine members={crew.members} asking={asking} returnFocusId={returnFocusId} />
-          </Reveal>
+          <HeightReveal key="workers">
+            <div className={ROW_GAP}>
+              <CrewWorkersLine
+                members={crew.members}
+                asking={asking}
+                returnFocusId={returnFocusId}
+              />
+            </div>
+          </HeightReveal>
         )}
       </AnimatePresence>
     </div>

@@ -11,6 +11,7 @@ import {
 } from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { BOT_GUTTER_AVATAR } from "@/components/thread/botGutter.ts";
+import { COLUMN_REWRAPPED } from "@/components/thread/crew/columnRewrap.ts";
 import { crossfade, fadeAway } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -109,13 +110,20 @@ const movesSlot = (column: HTMLElement, faces: ReadonlyArray<HTMLElement | null>
   };
 };
 
+interface Layer {
+  readonly node: HTMLDivElement | null;
+  readonly opacity: MotionValue<number>;
+}
+
 /**
  * The Lead's one gutter face, placed as a direct child of the reading column. Replies and the live
  * tail only mark a slot, and this single element glides between slots, so a handoff never
- * unmounts, clips or fades the face. It follows its slot whenever anything above it resizes and
- * as soon as a DOM change that can move the slot settles, before a frame can show it stale, and
- * every frame while it flies. Under reduced motion it never glides: a copy holds the old spot and
- * fades while the face fades in on its new slot, so the gutter never goes dark.
+ * unmounts, clips or fades the face. It follows its slot whenever anything above it resizes, the
+ * column rewraps, or a DOM change that can move the slot settles, before a frame can show it
+ * stale, and every frame while it flies. A slot that goes missing keeps the face on its last spot
+ * for two frames, so a slot that returns in a later commit is a hand-off, not a fade out and back.
+ * Under reduced motion it never glides: the lit layer stays and fades where it sits while a second
+ * layer fades in on the new slot, and once both settle the first layer takes the face back.
  */
 export function LeadGutterFace({
   slotKey,
@@ -126,101 +134,145 @@ export function LeadGutterFace({
   readonly children: ReactNode;
 }) {
   const reduced = useReducedMotion() === true;
-  const face = useRef<HTMLDivElement | null>(null);
-  const ghost = useRef<HTMLDivElement | null>(null);
-  const opacity = useMotionValue(1);
-  const ghostOpacity = useMotionValue(0);
+  const faceNode = useRef<HTMLDivElement | null>(null);
+  const copyNode = useRef<HTMLDivElement | null>(null);
+  const faceOpacity = useMotionValue(1);
+  const copyOpacity = useMotionValue(0);
+  const live = useRef<0 | 1>(0);
+  const handOffs = useRef(0);
+  const fades = useRef<[AnimationPlaybackControls | null, AnimationPlaybackControls | null]>([
+    null,
+    null,
+  ]);
   const placed = useRef<Point | null>(null);
+  const hold = useRef<number | null>(null);
   const flight = useRef<Flight | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
 
-  const follow = () => {
-    const node = face.current;
-    const host = columnOf(node);
-    const to = host === null ? null : slotIn(host);
-    if (node === null || to === null) {
-      if (placed.current !== null) animate(opacity, 0, crossfade);
-      else {
-        // Motion paints a value on its next frame; a face with nowhere to sit hides before that.
-        opacity.jump(0);
-        if (node !== null) node.style.opacity = "0";
-      }
-      placed.current = null;
+  const layer = (index: 0 | 1): Layer =>
+    index === 0
+      ? { node: faceNode.current, opacity: faceOpacity }
+      : { node: copyNode.current, opacity: copyOpacity };
+
+  const hide = ({ node, opacity }: Layer) => {
+    // Motion paints a value on its next frame; a layer that must vanish now hides before that.
+    opacity.jump(0);
+    if (node !== null) node.style.opacity = "0";
+  };
+
+  const settleHome = (handOff: number) => {
+    const at = placed.current;
+    const face = layer(0);
+    const copy = layer(1);
+    if (handOff !== handOffs.current || live.current === 0 || at === null) return;
+    if (face.node === null || copy.node === null) return;
+    placeAt(face.node, at);
+    face.opacity.jump(1);
+    face.node.style.opacity = "1";
+    hide(copy);
+    live.current = 0;
+  };
+
+  const fade = (index: 0 | 1, to: number, transition: typeof crossfade | typeof fadeAway) => {
+    fades.current[index] = animate(layer(index).opacity, to, transition);
+  };
+
+  // The first layer takes the face back only after the other has shown fully faded for a frame,
+  // so the swap reads as one face standing still, never as a face arriving from where it faded.
+  const settleWhenFaded = (handOff: number) => {
+    void Promise.all(fades.current).then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => settleHome(handOff))),
+    );
+  };
+
+  const crossTo = (to: Point) => {
+    const leaving = layer(live.current);
+    const next = live.current === 0 ? 1 : 0;
+    const arriving = layer(next);
+    placed.current = to;
+    handOffs.current += 1;
+    const handOff = handOffs.current;
+    if (leaving.node === null) return;
+    // A copy still fading from an earlier hand-off keeps fading where it is; the dim face moves.
+    if (arriving.node === null || arriving.opacity.get() > leaving.opacity.get()) {
+      placeAt(leaving.node, to);
+      fade(live.current, 1, crossfade);
+      settleWhenFaded(handOff);
       return;
     }
 
-    if (placed.current === null && opacity.get() < 1) animate(opacity, 1, crossfade);
+    hide(arriving);
+    placeAt(arriving.node, to);
+    fade(live.current, 0, fadeAway);
+    fade(next, 1, crossfade);
+    live.current = next;
+    settleWhenFaded(handOff);
+  };
+
+  const endHold = () => {
+    if (hold.current !== null) cancelAnimationFrame(hold.current);
+    hold.current = null;
+  };
+
+  const follow = () => {
+    const current = layer(live.current);
+    const host = columnOf(faceNode.current);
+    const to = host === null ? null : slotIn(host);
+    if (current.node === null || to === null) {
+      lose();
+      return;
+    }
+
+    const held = hold.current !== null;
+    endHold();
+    const from = placed.current;
+    if (held && from !== null && Math.hypot(to.x - from.x, to.y - from.y) >= 0.5) {
+      handOff(to);
+      return;
+    }
+    if (from === null && current.opacity.get() < 1) animate(current.opacity, 1, crossfade);
     const shown =
       flight.current === null
         ? to
         : between(flight.current.from, to, flight.current.progress.get());
     placed.current = shown;
-    placeAt(node, shown);
+    placeAt(current.node, shown);
   };
 
-  useLayoutEffect(() => {
-    const node = face.current;
-    const host = columnOf(node);
-    if (node === null || host === null) return;
-    let columnWidth = -1;
-    // The column grows with every streamed line; only a new width can rewrap the rows above.
-    const watcher = new ResizeObserver((entries) => {
-      let moved = false;
-      for (const entry of entries) {
-        if (entry.target !== host || entry.contentRect.width !== columnWidth) moved = true;
-        if (entry.target === host) columnWidth = entry.contentRect.width;
-      }
-      if (moved) follow();
+  const lose = () => {
+    const current = layer(live.current);
+    if (placed.current === null) {
+      if (!current.opacity.isAnimating()) hide(current);
+      return;
+    }
+    if (hold.current !== null) return;
+    hold.current = requestAnimationFrame(() => {
+      hold.current = requestAnimationFrame(() => {
+        hold.current = null;
+        const host = columnOf(faceNode.current);
+        if (host !== null && slotIn(host) !== null) {
+          follow();
+          return;
+        }
+        placed.current = null;
+        animate(layer(live.current).opacity, 0, crossfade);
+      });
     });
-    observer.current = watcher;
-    const settler = new MutationObserver((records) => {
-      const changes = records.filter(movesSlot(host, [node, ghost.current]));
-      if (changes.length === 0) return;
-      if (changes.some((record) => record.type === "childList")) watchAbove(watcher, host);
-      follow();
-    });
-    settler.observe(host, { subtree: true, childList: true, attributeFilter: ["style", "class"] });
+  };
 
-    return () => {
-      watcher.disconnect();
-      settler.disconnect();
-      flight.current?.run.stop();
-      opacity.stop();
-      ghostOpacity.stop();
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const node = face.current;
-    const host = columnOf(node);
-    if (host !== null && observer.current !== null) watchAbove(observer.current, host);
+  const handOff = (to: Point) => {
+    const host = columnOf(faceNode.current);
     const placedAt = placed.current;
-    const to = host === null ? null : slotIn(host);
     flight.current?.run.stop();
     flight.current = null;
-    if (node === null || host === null || placedAt === null || to === null) {
+    cancelFrame(follow);
+    if (host === null || placedAt === null) {
       follow();
       return;
     }
-
     if (reduced) {
-      if (Math.hypot(to.x - placedAt.x, to.y - placedAt.y) < 0.5) {
-        follow();
-        return;
-      }
-      const copy = ghost.current;
-      const shown = opacity.get();
-      // A copy still fading from an earlier hand-off keeps fading where it is.
-      if (copy !== null && shown >= ghostOpacity.get()) {
-        placeAt(copy, placedAt);
-        ghostOpacity.jump(shown);
-        copy.style.opacity = String(shown);
-        animate(ghostOpacity, 0, fadeAway);
-        opacity.jump(0);
-        node.style.opacity = "0";
-      }
-      follow();
-      animate(opacity, 1, crossfade);
+      if (Math.hypot(to.x - placedAt.x, to.y - placedAt.y) < 0.5) follow();
+      else crossTo(to);
       return;
     }
 
@@ -247,6 +299,61 @@ export function LeadGutterFace({
       cancelFrame(follow);
       follow();
     });
+  };
+
+  useLayoutEffect(() => {
+    const node = faceNode.current;
+    const host = columnOf(node);
+    if (node === null || host === null) return;
+    let columnWidth = -1;
+    // The column grows with every streamed line; only a new width can rewrap the rows above.
+    const watcher = new ResizeObserver((entries) => {
+      let moved = false;
+      for (const entry of entries) {
+        if (entry.target !== host || entry.contentRect.width !== columnWidth) moved = true;
+        if (entry.target === host) columnWidth = entry.contentRect.width;
+      }
+      if (moved) follow();
+    });
+    observer.current = watcher;
+    const settler = new MutationObserver((records) => {
+      const changes = records.filter(movesSlot(host, [node, copyNode.current]));
+      if (changes.length === 0) return;
+      if (changes.some((record) => record.type === "childList")) watchAbove(watcher, host);
+      follow();
+    });
+    settler.observe(host, { subtree: true, childList: true, attributeFilter: ["style", "class"] });
+    host.addEventListener(COLUMN_REWRAPPED, follow);
+
+    return () => {
+      watcher.disconnect();
+      settler.disconnect();
+      host.removeEventListener(COLUMN_REWRAPPED, follow);
+      endHold();
+      flight.current?.run.stop();
+      faceOpacity.stop();
+      copyOpacity.stop();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (reduced || live.current === 0) return;
+    live.current = 0;
+    if (placed.current !== null) faceOpacity.jump(1);
+  }, [reduced]);
+
+  useLayoutEffect(() => {
+    const host = columnOf(faceNode.current);
+    if (host !== null && observer.current !== null) watchAbove(observer.current, host);
+    const to = host === null ? null : slotIn(host);
+    endHold();
+    if (to === null) {
+      flight.current?.run.stop();
+      flight.current = null;
+      follow();
+    } else {
+      handOff(to);
+    }
 
     return () => cancelFrame(follow);
   }, [slotKey]);
@@ -255,20 +362,20 @@ export function LeadGutterFace({
   return (
     <>
       <motion.div
-        ref={face}
+        ref={faceNode}
         data-bot-gutter=""
         aria-hidden
-        style={{ opacity }}
+        style={{ opacity: faceOpacity }}
         className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
       >
         {children}
       </motion.div>
       {reduced && (
         <motion.div
-          ref={ghost}
+          ref={copyNode}
           data-bot-gutter=""
           aria-hidden
-          style={{ opacity: ghostOpacity }}
+          style={{ opacity: copyOpacity }}
           className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
         >
           {children}

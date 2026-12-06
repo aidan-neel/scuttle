@@ -1,4 +1,4 @@
-import { type Transition, useIsPresent, useReducedMotion } from "motion/react";
+import { type Transition, useReducedMotion } from "motion/react";
 
 export const easeOut = [0.23, 1, 0.32, 1] as const;
 
@@ -63,8 +63,10 @@ export const fadeAway = { duration: 0.12, ease: "linear", delay: 0.034 } as cons
 
 /**
  * The reduced-motion `heightReveal`: height never animates, only opacity eases. A box lands at its
- * full height in the commit that mounts it, so whatever else changes in that commit moves once.
- * With no height to animate it never clips, so shadows and focus rings at its edges show.
+ * full height in the commit that mounts it, so whatever else changes in that commit moves once,
+ * and a leaving box fades where it sits, holding its height until it is removed, so nothing moves
+ * into a place it still paints. With no height to animate it never clips, so shadows and focus
+ * rings at its edges show.
  */
 export const reducedHeightReveal = {
   initial: { opacity: 0 },
@@ -74,24 +76,9 @@ export const reducedHeightReveal = {
   style: { overflow: "visible" },
 } as const;
 
-/**
- * A reduced-motion box that leaves gives its height back in the commit that removes it, like one
- * that arrives, while its content stays painted where it sat and fades out there. Layout
- * containment keeps that content out of the scroller's height, so a box leaving the end of the
- * transcript gives its height back in that one step too.
- */
-export const reducedHeightLeave = {
-  ...reducedHeightReveal,
-  style: { height: 0, overflow: "visible", contain: "layout" },
-} as const;
-
-/** Call it inside the box that `AnimatePresence` adds and removes, so it knows when it leaves. */
-export const useHeightReveal = () => {
-  const reduced = useReducedMotion() === true;
-  const present = useIsPresent();
-  if (!reduced) return heightReveal;
-  return present ? reducedHeightReveal : reducedHeightLeave;
-};
+/** The reveal for a box that `AnimatePresence` adds and removes. */
+export const useHeightReveal = () =>
+  useReducedMotion() === true ? reducedHeightReveal : heightReveal;
 
 /** A digit rolling to its next value. */
 export const digitTick = { duration: 0.22, ease: easeOut } as const;

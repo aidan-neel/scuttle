@@ -17,11 +17,14 @@ import {
   type TurnTrack,
   UNPIN_SUPPRESS_MS,
 } from "./pinRules.ts";
+import { makeEndRoom } from "./endRoom.ts";
 import { settleWatchTargets } from "./settleWatch.ts";
 
 export const OPEN_SETTLE_MS = 600;
 const READER_INPUT_MS = 300;
 const SETTLE_WATCH = { subtree: true, childList: true, attributeFilter: ["style", "class"] };
+const ROUNDING_PX = 0.5;
+const keepNothing = () => {};
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -42,6 +45,12 @@ export interface ScrollHold {
   readonly isPinned: () => boolean;
   /** Runs `prepend`, which must commit before it returns, and keeps the reader on the same content. */
   readonly keepPlace: (prepend: () => void) => void;
+  /**
+   * Content at the end calls this as it starts to leave and the result once it is gone. While a
+   * view that follows the end holds, the height that content gives back stays as blank room under
+   * the transcript, so the text in view holds still instead of sliding down as the offset clamps.
+   */
+  readonly holdEnd: () => () => void;
 }
 
 interface StickToBottom {
@@ -65,6 +74,9 @@ const contentOf = (
   const content = contentRef?.current ?? scrollRef.current?.firstElementChild;
   return content instanceof HTMLElement ? content : null;
 };
+
+const bottomPaddingOf = (el: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
 
 const prefersSmooth = () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -106,6 +118,7 @@ export function useStickToBottom(
   const easeFromMsRef = useRef(0);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
   const settleRef = useRef<((paced: boolean) => void) | null>(null);
+  const [room] = useState(makeEndRoom);
   const hasTurns = turns.length > 0;
   const [layoutStepped] = useState(() => () => settleRef.current?.(true));
 
@@ -132,6 +145,20 @@ export function useStickToBottom(
     scroller.toBottom(el, smooth);
   };
 
+  const holdEnd = () => {
+    const el = scrollRef.current;
+    const content = contentOf(scrollRef, contentRef);
+    if (!pinnedRef.current || el === null || content === null) return keepNothing;
+    return el.scrollHeight > el.clientHeight ? room.hold(content, el) : keepNothing;
+  };
+
+  // Measured from the content's own end, so giving room back never moves that end on screen.
+  const relaxRoom = (el: HTMLDivElement) => {
+    const content = contentOf(scrollRef, contentRef);
+    if (content === null) return false;
+    return room.relax(content, el.getBoundingClientRect().bottom - bottomPaddingOf(el));
+  };
+
   const [scrollHold] = useState<ScrollHold>(() => ({
     isPinned: () => pinnedRef.current,
     keepPlace: (prepend) => {
@@ -148,6 +175,7 @@ export function useStickToBottom(
       prevScrollTopRef.current = el.scrollTop;
       prevDistanceRef.current = distanceFromBottom(el);
     },
+    holdEnd,
   }));
 
   const anchoredTurnId =
@@ -210,12 +238,13 @@ export function useStickToBottom(
     pendingScrollRef.current = false;
     scroller.cancel();
     suppressPinUntilRef.current = 0;
+    room.clear(contentOf(scrollRef, contentRef));
     el.scrollTop = el.scrollHeight;
     prevScrollTopRef.current = el.scrollTop;
     prevDistanceRef.current = distanceFromBottom(el);
     setIsAtBottom(true);
     return scroller.cancel;
-  }, [hasTurns, resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -231,15 +260,19 @@ export function useStickToBottom(
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
-      const viewportShrinkPx = viewportPx - el.clientHeight;
+      const resizedPx = viewportPx - el.clientHeight;
       viewportPx = el.clientHeight;
+      // The room is what the view stands on, so it resizes with the view before any layout reads it.
+      const roomGrowthPx = room.resize(content, resizedPx);
       // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
-      if (viewportShrinkPx !== 0) flushSync(() => setViewportHeight(viewportPx));
-      const growthPx = el.scrollHeight - contentPx;
+      if (resizedPx !== 0) flushSync(() => setViewportHeight(viewportPx));
+      const viewportShrinkPx = resizedPx + roomGrowthPx;
+      const grownPx = el.scrollHeight - contentPx - roomGrowthPx;
+      const growthPx = grownPx - room.fill(content, grownPx);
       contentPx = el.scrollHeight;
       if (!pinnedRef.current && performance.now() >= suppressPinUntilRef.current) {
         pinnedRef.current = shouldRepinAfterResize({
-          viewportShrinkPx,
+          viewportShrinkPx: resizedPx,
           distanceFromBottom: distanceFromBottom(el),
           overflowPx: el.scrollHeight - el.clientHeight,
         });
@@ -263,7 +296,7 @@ export function useStickToBottom(
               sinceResizeMs,
               easing: scroller.isActive(),
             });
-      if (carriedPx !== 0) {
+      if (carriedPx !== 0 || roomGrowthPx !== 0) {
         if (scroller.isActive()) scroller.shift(carriedPx);
         else el.scrollTop = prevScrollTopRef.current + carriedPx;
         prevScrollTopRef.current = el.scrollTop;
@@ -289,7 +322,7 @@ export function useStickToBottom(
       observer.disconnect();
       settler.disconnect();
     };
-  }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -323,14 +356,18 @@ export function useStickToBottom(
       });
       if (wasPinned && !pinnedRef.current) scroller.cancel();
 
+      // A follow easing toward content that grew keeps the room; the reader leaving gives it back.
+      const leaving = reading || !pinnedRef.current;
+      const restDist =
+        leaving && dist > ROUNDING_PX && relaxRoom(el) ? distanceFromBottom(el) : dist;
       const anchored = prevDistanceRef.current <= 1 && scrollTop > prevScrollTopRef.current + 1;
-      if (pinnedRef.current && !reading && !scroller.isActive() && (dist > 1 || anchored)) {
+      if (pinnedRef.current && !reading && !scroller.isActive() && (restDist > 1 || anchored)) {
         followToBottom(el);
         return;
       }
 
       prevScrollTopRef.current = scrollTop;
-      prevDistanceRef.current = dist;
+      prevDistanceRef.current = restDist;
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;
@@ -401,7 +438,7 @@ export function useStickToBottom(
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [contentRef, hasTurns, resetKey, scroller, scrollRef]);
+  }, [contentRef, hasTurns, resetKey, room, scroller, scrollRef]);
 
   const unpin = () => {
     scroller.cancel();
@@ -414,6 +451,7 @@ export function useStickToBottom(
     if (!el) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
+    relaxRoom(el);
     scroller.toBottom(el, prefersSmooth(), "reach");
   };
 

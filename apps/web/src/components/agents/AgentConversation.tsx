@@ -45,7 +45,7 @@ import { resolveLeadPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
-import { HeightStepContext } from "@/lib/useMeasuredHeight.ts";
+import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
@@ -229,7 +229,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
             <HeightStepContext value={layoutStepped}>
               <div
                 ref={contentRef}
-                className="relative mx-auto flex w-full max-w-composer flex-col"
+                className="relative mx-auto flex w-full max-w-composer flex-col transition-none"
               >
                 <header className="relative isolate flex flex-col items-center pt-2 pb-7 text-center">
                   {showsWelcomeHalo(turns) && (
@@ -279,18 +279,23 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                     onRespondApproval={respondApproval}
                   />
                 </LeadIdentityContext>
-                <BotLiveTail
-                  threadId={thread.id}
-                  crew={crew}
-                  presence={presence}
-                  waiting={waiting}
-                  awaitingOk={awaitingOk}
-                  returnFocusId={composerId}
-                  leadAvatar={leadAvatar}
-                  onOpenWorker={(childThreadId) =>
-                    void navigate({ to: "/threads/$threadId", params: { threadId: childThreadId } })
-                  }
-                />
+                <HoldEndContext value={scrollHold.holdEnd}>
+                  <BotLiveTail
+                    threadId={thread.id}
+                    crew={crew}
+                    presence={presence}
+                    waiting={waiting}
+                    awaitingOk={awaitingOk}
+                    returnFocusId={composerId}
+                    leadAvatar={leadAvatar}
+                    onOpenWorker={(childThreadId) =>
+                      void navigate({
+                        to: "/threads/$threadId",
+                        params: { threadId: childThreadId },
+                      })
+                    }
+                  />
+                </HoldEndContext>
                 <WaitingAnnouncement key={thread.id} waiting={waiting} />
                 <LeadGutterFace slotKey={tailHasLead ? "tail" : `turn:${avatarTurnId}`}>
                   {leadAvatar}

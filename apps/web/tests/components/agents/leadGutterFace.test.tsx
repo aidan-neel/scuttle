@@ -6,10 +6,12 @@ import type { Root } from "react-dom/client";
 type ClientModule = typeof import("react-dom/client");
 type MotionModule = typeof import("motion/react");
 type FaceModule = typeof import("../../../src/components/agents/LeadGutterFace.tsx");
+type RewrapModule = typeof import("../../../src/components/thread/crew/columnRewrap.ts");
 
 let client: ClientModule;
 let motion: MotionModule;
 let faceModule: FaceModule;
+let rewrapModule: RewrapModule;
 let rects: Mock<() => DOMRect>;
 let root: Root | null = null;
 
@@ -23,6 +25,7 @@ beforeAll(async () => {
   motion.hasReducedMotionListener.current = true;
   motion.prefersReducedMotion.current = false;
   faceModule = await import("../../../src/components/agents/LeadGutterFace.tsx");
+  rewrapModule = await import("../../../src/components/thread/crew/columnRewrap.ts");
   rects = spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -92,6 +95,48 @@ describe("LeadGutterFace", () => {
     expect(face()).toBe(before);
     expect(shown()).toBe("1");
     expect(face()?.style.transform).toBe("translate(-36px, 480px)");
+  });
+
+  test("a slot that leaves in one commit and returns in the next never dims the face", async () => {
+    await render(120);
+    const current = root;
+    const node = face();
+    if (current === null || node === null) throw new Error("no face");
+    let dimmest = 1;
+    const watch = new MutationObserver(() => {
+      dimmest = Math.min(dimmest, Number(node.style.opacity || 1));
+    });
+    watch.observe(node, { attributeFilter: ["style"] });
+
+    await act(async () => current.render(<Column slotTop={null} />));
+    await act(async () => current.render(<Column slotTop={480} />));
+    watch.disconnect();
+
+    expect(dimmest).toBe(1);
+    expect(shown()).toBe("1");
+  });
+
+  test("a slot that leaves keeps the face lit on its last spot while it might come back", async () => {
+    await render(120);
+    const current = root;
+    if (current === null) throw new Error("no root");
+
+    await act(async () => current.render(<Column slotTop={null} />));
+
+    expect(shown()).toBe("1");
+    expect(face()?.style.transform).toBe("translate(-36px, 120px)");
+  });
+
+  test("a column rewrap moves the face to its slot at once, before any frame", async () => {
+    await render(120);
+    const slot = document.querySelector<HTMLElement>("[data-lead-slot]");
+    const column = slot?.parentElement;
+    if (slot === null || column === null || column === undefined) throw new Error("no slot");
+
+    slot.dataset.top = "188";
+    column.dispatchEvent(new Event(rewrapModule.COLUMN_REWRAPPED));
+
+    expect(face()?.style.transform).toBe("translate(-36px, 188px)");
   });
 
   test("a face with no slot hides on the element the page shows, not only inside it", async () => {

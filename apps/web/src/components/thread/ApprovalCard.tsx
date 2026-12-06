@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { crossfade, settleSpring } from "@/lib/motion.ts";
-import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
+import { HoldEndContext, useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils.ts";
 import { useApprovalFocusReturn } from "./approvalFocus.ts";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -101,6 +101,7 @@ function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
   const [opens] = useState(use(PresenceContext)?.initial !== false);
   const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const holdEnd = use(HoldEndContext);
   useMeasuredHeight(box, { fromZero: opens });
 
   useLayoutEffect(() => {
@@ -113,12 +114,16 @@ function PacedCardReveal({ outer, inner, children }: CardRevealProps) {
       queueMicrotask(safeToRemove);
       return;
     }
+    const release = holdEnd();
     element.style.overflowY = "clip";
     const closing = animate(element, { height: [from, 0], opacity: 0 }, settleSpring(from));
     void closing.then(safeToRemove);
 
-    return () => closing.stop();
-  }, [present, safeToRemove]);
+    return () => {
+      closing.stop();
+      release();
+    };
+  }, [present, safeToRemove, holdEnd]);
 
   return (
     <div ref={frame} data-leaving={present ? undefined : ""} inert={!present} className={outer}>
