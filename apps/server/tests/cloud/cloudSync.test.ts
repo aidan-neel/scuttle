@@ -6,6 +6,7 @@ import { useTempDirs } from "../support/tempDirs.ts";
 import {
   call,
   CLOUD_URL,
+  cloudFilePath,
   json,
   makeFakeCloud,
   readCloudFile,
@@ -32,7 +33,7 @@ const consoleOutput = () => {
 };
 
 describe("cloud sign-in and state file", () => {
-  it("writes cloud.json with mode 0600 and drops the token on sign-out", async () => {
+  it("writes cloud-account.json with mode 0600 and drops the token on sign-out", async () => {
     const dataDir = dirs.make("scuttle-cloud-");
     const fake = makeFakeCloud();
 
@@ -44,7 +45,7 @@ describe("cloud sign-in and state file", () => {
           cloud: { account: { kind: "signed-in", user: { login: "ada" } } },
         });
 
-        const file = NodePath.join(dataDir, "cloud.json");
+        const file = cloudFilePath(dataDir);
         expect(NodeFS.statSync(file).mode & 0o777).toBe(0o600);
         expect(readCloudFile(dataDir)).toContain(SESSION_TOKEN);
         expect(JSON.stringify(signedIn.body)).not.toContain(SESSION_TOKEN);
@@ -83,16 +84,36 @@ describe("cloud sign-in and state file", () => {
     );
   });
 
-  it("recovers from a corrupt cloud.json with defaults", async () => {
+  it("recovers from a corrupt state file signed out, with telemetry off", async () => {
     const dataDir = dirs.make("scuttle-cloud-");
-    NodeFS.writeFileSync(NodePath.join(dataDir, "cloud.json"), "{not json");
+    NodeFS.writeFileSync(cloudFilePath(dataDir), "{not json");
 
     await runCloudApp({ dataDir, fake: makeFakeCloud() }, () =>
       Effect.gen(function* () {
         const status = yield* call("GET", "/api/cloud/status");
-        expect(status.body).toMatchObject({ account: { kind: "signed-out" } });
+        expect(status.body).toMatchObject({
+          account: { kind: "signed-out" },
+          telemetry: { enabled: false, blockedBy: null },
+        });
       }),
     );
+  });
+
+  it("leaves a CLI cloud.json in the same folder alone", async () => {
+    const dataDir = dirs.make("scuttle-cloud-");
+    const cliCreds = JSON.stringify({ server: "https://cloud.test", machineToken: "mt_cli" });
+    NodeFS.writeFileSync(NodePath.join(dataDir, "cloud.json"), cliCreds);
+
+    await runCloudApp({ dataDir, fake: makeFakeCloud() }, () =>
+      Effect.gen(function* () {
+        yield* signIn;
+        const status = yield* call("GET", "/api/cloud/status");
+        expect(status.body).toMatchObject({ telemetry: { enabled: true } });
+      }),
+    );
+
+    expect(NodeFS.readFileSync(NodePath.join(dataDir, "cloud.json"), "utf8")).toBe(cliCreds);
+    expect(readCloudFile(dataDir)).toContain(SESSION_TOKEN);
   });
 });
 

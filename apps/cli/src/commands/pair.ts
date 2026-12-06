@@ -5,8 +5,8 @@ import {
   describeFailure,
   heartbeat,
   pairPoll,
+  pairServer,
   pairStart,
-  resolveServer,
 } from "../cloud.ts";
 import { type Creds, readCreds, scuttleHome, writeCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
@@ -37,7 +37,15 @@ export async function pairCommand(deps: CliDeps, options: PairOptions): Promise<
     return 1;
   }
 
-  const server = resolveServer(deps, options.server, null);
+  const chosen = pairServer(deps, options.server);
+
+  if (chosen.kind === "invalid") {
+    warn(deps, chosen.message);
+
+    return 2;
+  }
+
+  const { server } = chosen;
   const info: MachineInfo = {
     name: options.name || deps.hostname,
     hostname: deps.hostname,

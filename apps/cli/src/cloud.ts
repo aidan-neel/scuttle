@@ -9,16 +9,40 @@ import {
 
 import type { Creds } from "./creds.ts";
 import type { CliDeps } from "./deps.ts";
-import { type ApiResult, callApi, callApiEmpty, trimServer } from "./http.ts";
+import { type ApiResult, callApi, callApiEmpty, normalizeServer } from "./http.ts";
 
-export function resolveServer(
+export type PairServer = { kind: "ok"; server: string } | { kind: "invalid"; message: string };
+
+export function pairServer(deps: CliDeps, flag: string | undefined): PairServer {
+  const source = flag ? "--server" : "SCUTTLE_CLOUD_URL";
+  const chosen = flag || deps.env.SCUTTLE_CLOUD_URL || DEFAULT_CLOUD_URL;
+  const server = normalizeServer(chosen);
+
+  if (server !== null) return { kind: "ok", server };
+
+  return {
+    kind: "invalid",
+    message: `${source} must be a full https URL, like ${DEFAULT_CLOUD_URL}. Plain http is allowed only for localhost.`,
+  };
+}
+
+/** The machine token only ever goes to the server that issued it, so a different one is refused. */
+export function serverMismatch(
   deps: CliDeps,
   flag: string | undefined,
-  saved: Creds | null,
-): string {
-  const chosen = flag || deps.env.SCUTTLE_CLOUD_URL || saved?.server || DEFAULT_CLOUD_URL;
+  creds: Creds,
+): string | null {
+  const requested = flag || deps.env.SCUTTLE_CLOUD_URL;
 
-  return trimServer(chosen);
+  if (!requested) return null;
+
+  const wanted = normalizeServer(requested);
+
+  if (wanted !== null && wanted === normalizeServer(creds.server)) return null;
+
+  const source = flag ? "--server" : "SCUTTLE_CLOUD_URL";
+
+  return `This machine is paired with ${creds.server}, but ${source} names ${requested}. Its token is only sent to ${creds.server}. Drop ${source}, or run \`scuttle unpair\` and then \`scuttle pair --server ${requested}\`.`;
 }
 
 export const pairStart = (deps: CliDeps, server: string, info: MachineInfo) =>

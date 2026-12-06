@@ -28,7 +28,7 @@ Scuttle **never** sends:
 - API keys, tokens, or any other secret
 
 The server rejects any event with a field outside the list above. It does not store your IP
-address; it keeps it in memory for a few minutes only to rate-limit requests.
+address; it keeps it in memory for at most an hour, only to rate-limit requests.
 
 ### How to opt out
 

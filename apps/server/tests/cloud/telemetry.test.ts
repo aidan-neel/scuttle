@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
 import { strictParseOptions, TelemetryBatch } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -6,6 +7,7 @@ import { TelemetryService } from "../../src/cloud/TelemetryService.ts";
 import { useTempDirs } from "../support/tempDirs.ts";
 import {
   call,
+  cloudFilePath,
   completedTurn,
   makeFakeCloud,
   readCloudFile,
@@ -135,6 +137,61 @@ describe("telemetry", () => {
         yield* publish({ kind: "turn.upserted", turn: completedTurn("turn_1") });
         yield* flush;
         expect(fake.calls).toHaveLength(0);
+      }),
+    );
+  });
+
+  it("sends a private model id as other, so a path, email or org fine-tune never leaves", async () => {
+    const fake = makeFakeCloud();
+    const privateModels = [
+      "/home/ada/models/llama.gguf",
+      "ada@example.com",
+      "ft:gpt-4o:acme:support-bot:abc123",
+      "acme-internal-support-bot",
+    ];
+
+    await runCloudApp(
+      { dataDir: dirs.make("scuttle-cloud-"), fake, enableTelemetry: true },
+      (_e, publish) =>
+        Effect.gen(function* () {
+          for (const [index, model] of privateModels.entries()) {
+            yield* publish({
+              kind: "turn.upserted",
+              turn: completedTurn(`turn_${index}`, { model }),
+            });
+          }
+          yield* flush;
+
+          const body = fake.telemetryCalls()[0]?.body ?? "";
+          const batch = Schema.decodeUnknownSync(TelemetryBatch)(JSON.parse(body));
+          const models = batch.events.flatMap((event) =>
+            event.eventType === "turn_completed" ? [event.model] : [],
+          );
+          expect(models).toEqual(["other", "other", "other", "other"]);
+          for (const model of privateModels) expect(body).not.toContain(model);
+          expect(body).not.toContain("acme");
+        }),
+    );
+  });
+
+  it("keeps telemetry off when the state file is unreadable, until the user turns it on", async () => {
+    const dataDir = dirs.make("scuttle-cloud-");
+    const fake = makeFakeCloud();
+    NodeFS.writeFileSync(cloudFilePath(dataDir), JSON.stringify({ telemetry: "nope" }));
+
+    await runCloudApp({ dataDir, fake, enableTelemetry: true }, (_e, publish) =>
+      Effect.gen(function* () {
+        yield* publish({ kind: "turn.upserted", turn: completedTurn("turn_1") });
+        yield* flush;
+        expect(fake.telemetryCalls()).toHaveLength(0);
+
+        const status = yield* call("GET", "/api/cloud/status");
+        expect(status.body).toMatchObject({ telemetry: { enabled: false, blockedBy: null } });
+
+        yield* call("PUT", "/api/cloud/telemetry", { enabled: true });
+        yield* publish({ kind: "turn.upserted", turn: completedTurn("turn_2") });
+        yield* flush;
+        expect(fake.telemetryCalls()).toHaveLength(1);
       }),
     );
   });

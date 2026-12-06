@@ -10,6 +10,7 @@ import { CloudRequestError } from "./cloudErrors.ts";
 
 const CloudSession = Schema.Struct({
   token: Schema.String,
+  issuer: Schema.String,
   user: CloudUser,
   signedInAt: Schema.String,
 });
@@ -28,22 +29,41 @@ export type CloudState = typeof CloudStateFile.Type;
 
 const decodeStateFile = Schema.decodeUnknownOption(CloudStateFile);
 
-const defaultState = (): CloudState => ({
+const defaultState = (telemetryEnabled: boolean): CloudState => ({
   sync: { version: null, lastSyncedAt: null },
-  telemetry: { enabled: true },
+  telemetry: { enabled: telemetryEnabled },
   install: { id: crypto.randomUUID(), createdAt: new Date().toISOString() },
 });
 
 const INSTALL_ID_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
-const readStateFile = (path: string): CloudState | null => {
+type StateFileRead =
+  | { readonly kind: "missing" }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "ok"; readonly state: CloudState };
+
+const readStateFile = (path: string): StateFileRead => {
+  let text: string;
   try {
-    const parsed: unknown = JSON.parse(NodeFS.readFileSync(path, "utf8"));
-    const decoded = decodeStateFile(parsed);
-    return decoded._tag === "Some" ? decoded.value : null;
-  } catch {
-    return null;
+    text = NodeFS.readFileSync(path, "utf8");
+  } catch (error) {
+    const missing = error instanceof Error && "code" in error && error.code === "ENOENT";
+    return missing ? { kind: "missing" } : { kind: "unreadable" };
   }
+
+  try {
+    const decoded = decodeStateFile(JSON.parse(text));
+    return decoded._tag === "Some" ? { kind: "ok", state: decoded.value } : { kind: "unreadable" };
+  } catch {
+    return { kind: "unreadable" };
+  }
+};
+
+/** A file we can't read may hold an opt-out, so telemetry stays off until the user picks again. */
+const initialState = (read: StateFileRead): CloudState => {
+  if (read.kind === "ok") return read.state;
+
+  return defaultState(read.kind === "missing");
 };
 
 /** The temp file is opened `wx` with mode 0600, so the token is never readable by others. */
@@ -79,12 +99,13 @@ export class CloudStateStore extends Context.Service<
   }
 >()("scuttle/server/cloud/CloudStateStore") {}
 
-export const cloudStatePath = (dataDir: string) => NodePath.join(dataDir, "cloud.json");
+/** Not `cloud.json`: the data dir can be `~/.scuttle`, where the CLI keeps its own `cloud.json`. */
+export const cloudStatePath = (dataDir: string) => NodePath.join(dataDir, "cloud-account.json");
 
 export const makeStateStore = (path: string) => {
   const loaded = readStateFile(path);
-  let current = loaded ?? defaultState();
-  let persisted = loaded !== null;
+  let current = initialState(loaded);
+  let persisted = loaded.kind === "ok";
   const listeners = new Set<StateListener>();
 
   const commit = (next: CloudState) => {

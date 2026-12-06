@@ -5,10 +5,13 @@ import { DEFAULT_CLOUD_URL } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
 
 export interface CloudConfig {
   readonly url: string;
+  /** True when `SCUTTLE_CLOUD_URL` was set but unusable, so `url` fell back to the default. */
+  readonly urlRejected: boolean;
   readonly telemetryBlockedBy: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly isDesktop: boolean;
 }
@@ -61,6 +64,19 @@ const expandHomeDir = (value: string): string => {
   return value;
 };
 
+const readCloudUrl = (overrides?: Partial<CloudConfig>) => {
+  if (overrides?.url !== undefined) {
+    return { url: overrides.url, urlRejected: overrides.urlRejected ?? false };
+  }
+
+  const raw = process.env.SCUTTLE_CLOUD_URL?.trim();
+  if (!raw) return { url: DEFAULT_CLOUD_URL, urlRejected: false };
+
+  const url = normalizeCloudUrl(raw);
+
+  return url === null ? { url: DEFAULT_CLOUD_URL, urlRejected: true } : { url, urlRejected: false };
+};
+
 const readCloudConfig = (overrides?: Partial<CloudConfig>): CloudConfig => {
   const doNotTrack = process.env.DO_NOT_TRACK?.trim().toLowerCase();
   const telemetry = process.env.SCUTTLE_TELEMETRY?.trim().toLowerCase();
@@ -72,7 +88,7 @@ const readCloudConfig = (overrides?: Partial<CloudConfig>): CloudConfig => {
         : null;
 
   return {
-    url: overrides?.url ?? (process.env.SCUTTLE_CLOUD_URL?.trim() || DEFAULT_CLOUD_URL),
+    ...readCloudUrl(overrides),
     telemetryBlockedBy:
       overrides !== undefined && "telemetryBlockedBy" in overrides
         ? (overrides.telemetryBlockedBy ?? null)

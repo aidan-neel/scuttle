@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -68,6 +77,38 @@ describe("scripts/install.sh", () => {
     const result = runInstaller(assets, bin, { SCUTTLE_CLOUD_URL: "https://self.test" });
 
     expect(result.stdout.toString()).toContain("pair --server https://self.test");
+  });
+
+  test("pins curl to https and TLS 1.2 for an https download URL", () => {
+    const { assets, bin } = release("#!/bin/sh\n");
+    const stubDir = mkdtempSync(join(tmpdir(), "scuttle-install-curl-"));
+    const log = join(stubDir, "curl.log");
+    const stub = join(stubDir, "curl");
+
+    writeFileSync(
+      stub,
+      [
+        "#!/bin/sh",
+        'printf \'%s\\n\' "$*" >> "$CURL_LOG"',
+        'out=""; url=""',
+        'while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2 ;; https://*) url="$1"; shift ;; *) shift ;; esac; done',
+        'cp "$CURL_ASSETS/${url##*/}" "$out"',
+        "",
+      ].join("\n"),
+    );
+    chmodSync(stub, 0o755);
+
+    const result = runInstaller(assets, bin, {
+      PATH: `${stubDir}:${process.env.PATH ?? ""}`,
+      SCUTTLE_INSTALL_BASE_URL: "https://releases.test/download",
+      CURL_LOG: log,
+      CURL_ASSETS: assets,
+    });
+    const lines = readFileSync(log, "utf8").trim().split("\n");
+
+    expect(result.exitCode).toBe(0);
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line).toStartWith("--proto =https --tlsv1.2 -fsSL https://");
   });
 
   test("installs nothing when the checksum is wrong", () => {

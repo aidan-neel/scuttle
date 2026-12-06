@@ -1,4 +1,4 @@
-import { deleteEnvironment, describeFailure, resolveServer } from "../cloud.ts";
+import { deleteEnvironment, describeFailure, serverMismatch } from "../cloud.ts";
 import { credsPath, readCreds, removeFile } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
 
@@ -31,8 +31,16 @@ export async function unpairCommand(
   }
 
   const { creds } = state;
-  const server = resolveServer(deps, options.server, creds);
-  const removed = await deleteEnvironment(deps, { ...creds, server });
+  const mismatch = serverMismatch(deps, options.server, creds);
+
+  if (mismatch !== null) {
+    warn(deps, mismatch);
+
+    return 2;
+  }
+
+  const { server } = creds;
+  const removed = await deleteEnvironment(deps, creds);
   const gone =
     removed.kind === "ok" || (removed.kind === "status" && [401, 404].includes(removed.status));
 

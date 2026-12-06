@@ -18,6 +18,26 @@ const decodeErrorBody = Schema.decodeUnknownOption(Schema.Struct({ error: Schema
 
 export const trimServer = (server: string): string => server.replace(/\/+$/, "");
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** The server URL without a trailing slash, or null unless it is https or http on this machine. */
+export function normalizeServer(input: string): string | null {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(input.trim());
+  } catch {
+    return null;
+  }
+
+  const loopback = LOOPBACK_HOSTS.has(parsed.hostname);
+  const allowed = parsed.protocol === "https:" || (loopback && parsed.protocol === "http:");
+
+  if (!allowed || parsed.username !== "" || parsed.password !== "") return null;
+
+  return `${parsed.origin}${trimServer(parsed.pathname)}`;
+}
+
 export async function callApi<T>(
   deps: CliDeps,
   server: string,

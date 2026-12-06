@@ -25,24 +25,28 @@ const COMMANDS: Record<string, string> = {
 Prints an 8-character code. Enter it in Scuttle, under Settings, Cloud & Account,
 or open the approve URL, to link this machine to your account.
 
-  --server URL   Scuttle Cloud server
+  --server URL   Scuttle Cloud server (https; plain http only for localhost)
   --name NAME    Name shown in the app (default: this machine's hostname)
   --force        Pair again even if this machine is already paired
 `,
   status: `Usage: scuttle status [--server URL]
 
 Shows the saved pairing and asks the cloud whether this machine is online.
+--server, like SCUTTLE_CLOUD_URL, must name the server this machine is paired with.
 `,
   unpair: `Usage: scuttle unpair [--server URL] [--force]
 
 Unlinks this machine from the cloud and deletes the saved credentials.
 
   --force   Delete the credentials even if the cloud cannot be reached
+
+--server, like SCUTTLE_CLOUD_URL, must name the server this machine is paired with.
 `,
   connect: `Usage: scuttle connect [--server URL] [--local-url URL]
 
 Heartbeats to Scuttle Cloud until you press Ctrl-C, and reports whether a local
 Scuttle server answers at --local-url (default http://127.0.0.1:4310).
+--server, like SCUTTLE_CLOUD_URL, must name the server this machine is paired with.
 `,
   agent: `Usage: scuttle agent <start|stop|status> [--local-url URL]
 

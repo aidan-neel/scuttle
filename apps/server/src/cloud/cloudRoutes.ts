@@ -8,6 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describeSchemaError, jsonError, makeResponders, matchRoute } from "../httpHelpers.ts";
+import { isAllowedLocalOrigin } from "../httpResponse.ts";
 import { CloudRequestError, CloudSignedOutError, CloudUnavailableError } from "./cloudErrors.ts";
 import { CloudSyncService } from "./CloudSyncService.ts";
 
@@ -21,9 +22,34 @@ const cloudResponders = makeResponders((error) => {
   return jsonError(error.message, 400);
 });
 
+/** A browser page on another site may send no-preflight requests here; only Scuttle's own pages may. */
+const originHost = (origin: string): string | null => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+};
+
+// Host, not origin: behind a TLS-terminating proxy the page is https while the server sees http.
+const isTrustedOrigin = (origin: string | null, url: URL) =>
+  origin === null || isAllowedLocalOrigin(origin) || originHost(origin) === url.host;
+
+const isJsonContentType = (header: string | null) =>
+  header?.split(";")[0]?.trim().toLowerCase() === "application/json";
+
 /** Unlike `readAndDecode`, an unknown key fails the request instead of being stripped. */
 const readStrict = <A>(request: Request, schema: Schema.Decoder<A>) =>
   Effect.gen(function* () {
+    if (!isJsonContentType(request.headers.get("content-type"))) {
+      return yield* Effect.fail(
+        new CloudRequestError({
+          status: 415,
+          detail: "Send the request body as JSON with Content-Type: application/json.",
+        }),
+      );
+    }
+
     const raw: unknown = yield* Effect.tryPromise({
       try: () => request.json(),
       catch: () => new Error("Request body must be valid JSON."),
@@ -41,6 +67,9 @@ export const handleCloudApiRequest = (
   Effect.gen(function* () {
     const { pathname } = url;
     if (!pathname.startsWith("/api/cloud/")) return null;
+    if (!isTrustedOrigin(request.headers.get("origin"), url)) {
+      return jsonError("Scuttle Cloud settings only accept requests from Scuttle itself.", 403);
+    }
 
     const method = request.method.toUpperCase();
     const cloud = yield* CloudSyncService;

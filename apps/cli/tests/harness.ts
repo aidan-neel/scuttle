@@ -1,7 +1,8 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { type Creds, credsPath } from "../src/creds.ts";
 import type { CliDeps } from "../src/deps.ts";
 
 export interface Call {
@@ -26,6 +27,22 @@ export interface Harness {
 
 export const json = (status: number, body?: unknown): Response =>
   new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+export const TOKEN = "mt_secret_machine_token_0123456789";
+
+export const creds: Creds = {
+  server: "https://cloud.test",
+  environmentId: "env_abc" as Creds["environmentId"],
+  environmentName: "box-1",
+  accountLogin: "ada",
+  machineToken: TOKEN,
+  pairedAt: "2026-12-06T11:00:00.000Z",
+};
+
+export const saveCreds = (h: Harness, value: Creds = creds) => {
+  mkdirSync(join(h.home, ".scuttle"), { recursive: true });
+  writeFileSync(credsPath(h.deps), JSON.stringify(value));
+};
 
 export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = {}): Harness {
   const home = mkdtempSync(join(tmpdir(), "scuttle-cli-test-"));

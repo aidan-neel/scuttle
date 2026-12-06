@@ -3,6 +3,7 @@ import {
   strictParseOptions,
   TelemetryEvent,
   TelemetryLabel,
+  telemetryModelLabel,
   type ThreadTurn,
   type TurnCompletedEvent,
 } from "@scuttle/contracts";
@@ -73,7 +74,7 @@ export const turnCompletedEvent = (
       eventType: "turn_completed",
       ...commonFields(context),
       provider: label(turn.modelSelection.providerKind),
-      model: label(turn.modelSelection.model),
+      model: telemetryModelLabel(turn.modelSelection.model),
       inputTokens: count(usage?.inputTokens),
       outputTokens: count(usage?.outputTokens),
       cacheReadTokens: count(usage?.cacheReadTokens),

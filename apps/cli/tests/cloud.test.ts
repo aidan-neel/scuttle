@@ -1,27 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { runCli } from "../src/cli.ts";
-import { type Creds, credsPath } from "../src/creds.ts";
-import { type Call, type Harness, json, makeHarness } from "./harness.ts";
+import { credsPath } from "../src/creds.ts";
+import { type Call, json, makeHarness, saveCreds, TOKEN } from "./harness.ts";
 
-const TOKEN = "mt_secret_machine_token_0123456789";
 const POLL_SECRET = "poll_secret_0123456789abcdef";
-
-const creds: Creds = {
-  server: "https://cloud.test",
-  environmentId: "env_abc" as Creds["environmentId"],
-  environmentName: "box-1",
-  accountLogin: "ada",
-  machineToken: TOKEN,
-  pairedAt: "2026-12-06T11:00:00.000Z",
-};
-
-const saveCreds = (h: Harness, value: Creds = creds) => {
-  mkdirSync(join(h.home, ".scuttle"), { recursive: true });
-  writeFileSync(credsPath(h.deps), JSON.stringify(value));
-};
 
 const pairApi = (pollResults: unknown[]) => {
   const queue = [...pollResults];

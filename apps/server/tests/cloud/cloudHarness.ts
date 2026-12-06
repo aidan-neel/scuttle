@@ -4,6 +4,7 @@ import { ThreadTurn, type ServerPushEvent } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { CloudFetch } from "../../src/cloud/cloudClient.ts";
+import { handleApiRequest } from "../../src/httpRoutes.ts";
 import { makeAppLayer } from "../../src/server.ts";
 import { apiRequest, runApp, type AppServices } from "../support/appRun.ts";
 import * as EventBus from "../../src/services/EventBus.ts";
@@ -79,8 +80,10 @@ export const makeFakeCloud = (initial: CloudHandler = standardHandler) => {
   };
 };
 
+export const cloudFilePath = (dataDir: string) => NodePath.join(dataDir, "cloud-account.json");
+
 export const readCloudFile = (dataDir: string) =>
-  NodeFS.readFileSync(NodePath.join(dataDir, "cloud.json"), "utf8");
+  NodeFS.readFileSync(cloudFilePath(dataDir), "utf8");
 
 export const decodeTurn = Schema.decodeUnknownSync(ThreadTurn);
 
@@ -112,6 +115,8 @@ export const completedTurn = (
 export interface CloudAppOptions {
   readonly dataDir: string;
   readonly fake: ReturnType<typeof makeFakeCloud>;
+  readonly cloudUrl?: string;
+  readonly cloudUrlRejected?: boolean;
   readonly telemetryBlockedBy?: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly enableTelemetry?: boolean;
 }
@@ -132,7 +137,8 @@ export const runCloudApp = (
         dataDir: options.dataDir,
         seedCwdProject: false,
         cloud: {
-          url: CLOUD_URL,
+          url: options.cloudUrl ?? CLOUD_URL,
+          urlRejected: options.cloudUrlRejected ?? false,
           telemetryBlockedBy: options.telemetryBlockedBy ?? null,
         },
       },
@@ -151,6 +157,18 @@ export const readJson = (response: Response | null) =>
 
 export const call = (method: string, path: string, body?: unknown) =>
   Effect.flatMap(apiRequest(method, path, body), readJson);
+
+/** Like `call`, but with the raw body and headers a browser on another page could send. */
+export const rawCall = (
+  method: string,
+  path: string,
+  init: { readonly headers?: Record<string, string>; readonly body?: string } = {},
+) => {
+  const url = `http://127.0.0.1${path}`;
+  const request = new Request(url, { method, headers: init.headers, body: init.body });
+
+  return Effect.flatMap(handleApiRequest(request, new URL(url)), readJson);
+};
 
 export const signIn = Effect.gen(function* () {
   yield* call("POST", "/api/cloud/signin/start");

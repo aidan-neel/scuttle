@@ -45,7 +45,10 @@ download() {
   url="$1"
   out="$2"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$url" -o "$out" || fail "could not download $url. Check your network, or set SCUTTLE_INSTALL_BASE_URL."
+    case "$url" in
+      https://*) curl --proto '=https' --tlsv1.2 -fsSL "$url" -o "$out" ;;
+      *) curl -fsSL "$url" -o "$out" ;;
+    esac || fail "could not download $url. Check your network, or set SCUTTLE_INSTALL_BASE_URL."
   elif command -v wget >/dev/null 2>&1; then
     wget -qO "$out" "$url" || fail "could not download $url. Check your network, or set SCUTTLE_INSTALL_BASE_URL."
   else
@@ -85,7 +88,8 @@ pick_install_dir() {
 }
 
 main() {
-  trap cleanup EXIT INT TERM
+  trap cleanup EXIT
+  trap 'cleanup; exit 130' INT TERM
 
   os="$(detect_os)"
   arch="$(detect_arch "$os")"

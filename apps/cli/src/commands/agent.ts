@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { serverMismatch } from "../cloud.ts";
 import { readCreds, removeFile, scuttleHome } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -42,10 +43,20 @@ function startAgent(
     return 0;
   }
 
-  if (readCreds(deps).kind !== "ok") {
+  const state = readCreds(deps);
+
+  if (state.kind !== "ok") {
     warn(deps, "Not paired. Run `scuttle pair` first.");
 
     return 1;
+  }
+
+  const mismatch = serverMismatch(deps, options.server, state.creds);
+
+  if (mismatch !== null) {
+    warn(deps, mismatch);
+
+    return 2;
   }
 
   const args = ["connect"];

@@ -27,6 +27,9 @@ import { decideSync } from "./settingsSyncDecision.ts";
 const INVALID_PAIRING_CODE_MESSAGE =
   "Enter the 8-character code scuttle pair printed, like K7QD-3MXH.";
 
+const SIGN_IN_REPLACED_MESSAGE =
+  "The Scuttle Cloud URL changed or a new sign-in started before this one finished. Sign in again.";
+
 export interface CloudSyncServiceOptions {
   readonly fetch?: CloudFetch | undefined;
   readonly now?: () => Date;
@@ -71,19 +74,33 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
 
       const cloudUrl = () => store.get().cloudUrl ?? config.cloud.url;
 
+      /** A session counts only against the cloud that issued it, so its bearer never goes elsewhere. */
+      const activeSession = () => {
+        const { session } = store.get();
+
+        return session !== undefined && session.issuer === cloudUrl() ? session : null;
+      };
+
+      if (config.cloud.urlRejected) {
+        yield* Effect.logWarning(
+          `Ignoring SCUTTLE_CLOUD_URL: use a full https URL, or http only for this machine. Using ${config.cloud.url}.`,
+        );
+      }
+
+      if (store.get().session !== undefined && activeSession() === null) {
+        yield* store.update(withoutSession).pipe(Effect.ignore);
+      }
+
       const status = Effect.fn("CloudSyncService.status")(() =>
         Effect.sync(() => {
           const state = store.get();
+          const session = activeSession();
           const blockedBy = config.cloud.telemetryBlockedBy;
 
           return {
             cloudUrl: cloudUrl(),
-            account: state.session
-              ? {
-                  kind: "signed-in" as const,
-                  user: state.session.user,
-                  signedInAt: state.session.signedInAt,
-                }
+            account: session
+              ? { kind: "signed-in" as const, user: session.user, signedInAt: session.signedInAt }
               : { kind: "signed-out" as const },
             sync: state.sync,
             telemetry: { enabled: blockedBy === null && state.telemetry.enabled, blockedBy },
@@ -101,10 +118,10 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         }) => Effect.Effect<A, CloudError>,
       ) =>
         Effect.gen(function* () {
-          const session = store.get().session;
+          const session = activeSession();
           if (!session) return yield* Effect.fail(new CloudSignedOutError());
 
-          return yield* run({ baseUrl: cloudUrl(), token: session.token }).pipe(
+          return yield* run({ baseUrl: session.issuer, token: session.token }).pipe(
             Effect.tapError((error) =>
               error._tag === "CloudSignedOutError" ? clearSession(session.token) : Effect.void,
             ),
@@ -130,10 +147,9 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
           );
         }
 
-        const previous = cloudUrl();
-        if (next !== previous) {
-          const session = store.get().session;
-          if (session) yield* logoutBestEffort(previous, session.token);
+        if (next !== cloudUrl()) {
+          const session = activeSession();
+          if (session) yield* logoutBestEffort(session.issuer, session.token);
           pendingSignIn = null;
           yield* store.update((state) => ({ ...withoutSession(state), cloudUrl: next }));
         }
@@ -185,13 +201,23 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
           },
           DevicePollResponse,
         );
+        if (pendingSignIn !== pending || cloudUrl() !== pending.baseUrl) {
+          return yield* Effect.fail(
+            new CloudRequestError({ status: 409, detail: SIGN_IN_REPLACED_MESSAGE }),
+          );
+        }
         if (reply.status === "pending") return reply satisfies CloudSignInPoll;
         pendingSignIn = null;
         if (reply.status === "expired") return reply satisfies CloudSignInPoll;
 
         yield* store.update((state) => ({
           ...state,
-          session: { token: reply.sessionToken, user: reply.user, signedInAt: now().toISOString() },
+          session: {
+            token: reply.sessionToken,
+            issuer: pending.baseUrl,
+            user: reply.user,
+            signedInAt: now().toISOString(),
+          },
           sync: { version: null, lastSyncedAt: null },
         }));
 
@@ -199,14 +225,14 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
       });
 
       const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
-        const session = store.get().session;
+        const session = activeSession();
         if (!session) return;
-        yield* logoutBestEffort(cloudUrl(), session.token);
+        yield* logoutBestEffort(session.issuer, session.token);
         yield* clearSession(session.token);
       });
 
       const deleteAccount = Effect.fn("CloudSyncService.deleteAccount")(function* () {
-        const token = store.get().session?.token;
+        const token = activeSession()?.token;
         yield* authed(({ baseUrl, token: bearer }) =>
           client.requestEmpty({ baseUrl, method: "DELETE", path: "/v1/account", token: bearer }),
         );

@@ -1,4 +1,4 @@
-import { describeFailure, heartbeat, resolveServer } from "../cloud.ts";
+import { describeFailure, heartbeat, serverMismatch } from "../cloud.ts";
 import { readCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
 
@@ -24,8 +24,16 @@ export async function statusCommand(
   }
 
   const { creds } = state;
-  const server = resolveServer(deps, options.server, creds);
-  const beat = await heartbeat(deps, { ...creds, server }, { scuttleVersion: deps.version });
+  const mismatch = serverMismatch(deps, options.server, creds);
+
+  if (mismatch !== null) {
+    warn(deps, mismatch);
+
+    return 2;
+  }
+
+  const { server } = creds;
+  const beat = await heartbeat(deps, creds, { scuttleVersion: deps.version });
 
   say(deps, `Server:       ${server}`);
   say(deps, `Account:      ${creds.accountLogin}`);

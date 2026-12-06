@@ -1,6 +1,6 @@
 import type { LocalServerState } from "@scuttle/contracts";
 
-import { backoffMs, describeFailure, heartbeat, resolveServer } from "../cloud.ts";
+import { backoffMs, describeFailure, heartbeat, serverMismatch } from "../cloud.ts";
 import { readCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
 
@@ -18,8 +18,16 @@ export async function connectCommand(
     return 1;
   }
 
-  const server = resolveServer(deps, options.server, state.creds);
-  const creds = { ...state.creds, server };
+  const { creds } = state;
+  const mismatch = serverMismatch(deps, options.server, creds);
+
+  if (mismatch !== null) {
+    warn(deps, mismatch);
+
+    return 2;
+  }
+
+  const { server } = creds;
   const localUrl = options.localUrl || DEFAULT_LOCAL_URL;
   let failures = 0;
   let lastLocal: LocalServerState | null = null;
