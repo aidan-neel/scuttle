@@ -61,7 +61,7 @@ export const LIVE_CLOCKS = `document.querySelectorAll('[data-reading-column] :is
 /** Lead face slots in the transcript: exactly one marks where the face sits. */
 export const LEAD_SLOTS = `document.querySelectorAll("[data-reading-column] [data-lead-slot]").length`;
 
-/** Face bodies that still draw a ring, and figure animations that move a face up or down. */
+/** Face bodies that still draw a ring, and figure, eye or lid animations that move a face up or down. */
 export const FACE_MOTION = `(() => {
   const keyframes = new Map();
   for (const sheet of document.styleSheets) {
@@ -73,9 +73,14 @@ export const FACE_MOTION = `(() => {
   const ringed = faces
     .map((face) => getComputedStyle(face.querySelector(".bi-body")))
     .filter((style) => style.stroke !== "none" && parseFloat(style.strokeWidth) > 0).length;
-  const moving = faces
-    .map((face) => getComputedStyle(face.querySelector(".bi-figure")).animationName)
-    .filter((name) => name !== "none" && /translate/.test(keyframes.get(name) ?? ""));
+  const named = (face, part) => getComputedStyle(face.querySelector(part)).animationName;
+  const moving = faces.flatMap((face) => [
+    [named(face, ".bi-figure"), /translate/],
+    [named(face, ".bi-gaze"), /translate(Y|3d)\\(/],
+    [named(face, ".bi-lids"), /translate(Y|3d)\\(/],
+  ])
+    .filter(([name, rule]) => name !== "none" && rule.test(keyframes.get(name) ?? ""))
+    .map(([name]) => name);
   return { faces: faces.length, ringed, moving };
 })()`;
 
@@ -87,15 +92,43 @@ export const OVERLAPS = `[...document.querySelectorAll("[data-crew-row]")].flatM
   return boxes.slice(1).filter((box, index) => box.left < boxes[index].right - 0.5).length;
 }).reduce((sum, count) => sum + count, 0)`;
 
+/** How far an element's centre sits from the reading column's centre, in whole px. */
+export const centreOffset = (selector: string) => `(() => {
+  const node = document.querySelector(${JSON.stringify(selector)});
+  const column = document.querySelector("[data-reading-column]");
+  if (!node || !column) return null;
+  const box = node.getBoundingClientRect();
+  const lane = column.getBoundingClientRect();
+  // CDP cannot return -0, which a centre a hair left of the column's rounds to.
+  return Math.round(box.left + box.width / 2 - (lane.left + lane.width / 2)) || 0;
+})()`;
+
+/** The gap from the visible Lead face's right edge to the text's left edge, in whole px. */
+export const leadGap = (textSelector: string) => `(() => {
+  const face = ${LEAD_FACE};
+  const text = document.querySelector(${JSON.stringify(textSelector)});
+  if (!face || !text) return null;
+  return Math.round(text.getBoundingClientRect().left - face.getBoundingClientRect().right) || 0;
+})()`;
+
+/** Whether every named worker in the selected row is painted in the input blue. */
+export const namesInInputBlue = (selector: string) => `(() => {
+  const names = [...document.querySelectorAll(${JSON.stringify(selector)})];
+  const probe = document.createElement("span");
+  probe.style.color = "var(--color-input)";
+  document.body.append(probe);
+  const blue = getComputedStyle(probe).color;
+  probe.remove();
+  return { count: names.length, blue: names.length > 0 && names.every((name) => getComputedStyle(name).color === blue) };
+})()`;
+
 export const WORK_ROW_STYLE = `(() => {
   const button = document.querySelector('[data-work-row] button');
-  const column = document.querySelector('[data-reading-column]');
-  if (!button || !column) return null;
+  if (!button) return null;
   const style = getComputedStyle(button);
   return {
     weight: style.fontWeight,
     size: style.fontSize,
-    left: Math.round(button.getBoundingClientRect().left - column.getBoundingClientRect().left),
     spinner: button.closest('[data-work-row]').querySelector('svg[aria-label="Working"]') !== null,
   };
 })()`;

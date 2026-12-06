@@ -299,10 +299,10 @@ const lifecycleAndBriefCard: Scenario = {
     check("The crew row follows the turn that delegated and names the worker", docked);
     const headline = String(await page.text(header).catch(() => ""));
     check(
-      "The Lead waits on the named worker, once, with its face on the crew row",
+      "The Lead waits on the named worker, once, with no Lead face on the crew row",
       headline.startsWith(`Waiting on ${seed.key} · `) &&
         headline.split(seed.key).length === 2 &&
-        (await page.exists(`${row} [data-lead-slot]`)),
+        !(await page.exists(`${row} [data-lead-slot]`)),
       headline,
     );
     check(

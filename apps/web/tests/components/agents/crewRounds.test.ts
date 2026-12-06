@@ -22,6 +22,7 @@ const turn = (id: string, minute: number, status: "running" | "completed" = "com
   startedAt: at(minute),
   assistantMessage: id === "silent" ? "" : `Reply ${id}`,
   status,
+  activities: [],
 });
 
 const worker = (
@@ -95,30 +96,32 @@ describe("liveRoundKey", () => {
 });
 
 describe("leadSpotFor", () => {
-  test("puts the face on the crew row while the Lead waits on it", () => {
-    expect(leadSpotFor({ turns: [turn("a", 0)], crewTurnId: "a" })).toEqual({
-      kind: "crew",
-      turnId: "a",
-    });
+  test("puts the face beside Working for while the newest turn has no words yet", () => {
+    const turns = [turn("a", 0), turn("silent", 1, "running")];
+
+    expect(leadSpotFor(turns)).toEqual({ kind: "work", turnId: "silent" });
   });
 
-  test("puts the face on the newest turn while it runs, even before it has words", () => {
-    const turns = [turn("a", 0), { ...turn("silent", 1, "running") }];
-
-    expect(leadSpotFor({ turns, crewTurnId: undefined })).toEqual({
-      kind: "turn",
-      turnId: "silent",
+  test("moves the face to the reply once the running turn has words", () => {
+    expect(leadSpotFor([turn("a", 0), turn("b", 1, "running")])).toEqual({
+      kind: "reply",
+      turnId: "b",
     });
   });
 
   test("keeps the face on the last reply when a settled turn has no words", () => {
-    const turns = [turn("a", 0), turn("silent", 1)];
+    expect(leadSpotFor([turn("a", 0), turn("silent", 1)])).toEqual({
+      kind: "reply",
+      turnId: "a",
+    });
+  });
 
-    expect(leadSpotFor({ turns, crewTurnId: undefined })).toEqual({ kind: "turn", turnId: "a" });
+  test("shows no face on a settled Worked for row before the Lead has said anything", () => {
+    expect(leadSpotFor([turn("silent", 0)])).toEqual({ kind: "none" });
   });
 
   test("has no spot before the first turn", () => {
-    expect(leadSpotFor({ turns: [], crewTurnId: undefined })).toEqual({ kind: "none" });
+    expect(leadSpotFor([])).toEqual({ kind: "none" });
   });
 });
 

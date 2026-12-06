@@ -4,12 +4,9 @@ import {
 } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { type ReactNode, useId, useState } from "react";
-import { BOT_LEAD_INDENT } from "@/components/thread/botGutter.ts";
+import { useId, useState } from "react";
 import { FaceRow } from "@/components/thread/crew/FaceRow.tsx";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
-import { LeadMark } from "@/components/thread/LeadMark.tsx";
-import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
@@ -37,25 +34,15 @@ interface Named {
   readonly bot: Agent | undefined;
 }
 
-function NamedFaces({ workers }: { readonly workers: ReadonlyArray<Named> }) {
-  return workers.map(({ delegation, bot }, index) => {
-    const face = delegationFace(delegation, bot);
-    return (
-      <span key={delegation.id} className="contents">
-        {nameSeparator(index, workers.length)}
-        <span data-crew-name="" className="inline-flex shrink-0 items-center gap-1">
-          <BotIdenticon
-            avatar={face.avatar}
-            seed={face.avatarSeed}
-            size="row"
-            still
-            className={FACE_ON_TEXT}
-          />
-          <span className="text-fg-secondary">{workerName(delegation, bot)}</span>
-        </span>
+function NamedIds({ workers }: { readonly workers: ReadonlyArray<Named> }) {
+  return workers.map(({ delegation, bot }, index) => (
+    <span key={delegation.id} className="contents">
+      {nameSeparator(index, workers.length)}
+      <span data-crew-name="" className="shrink-0 font-medium text-input">
+        {workerName(delegation, bot)}
       </span>
-    );
-  });
+    </span>
+  ));
 }
 
 function Clock({ since }: { readonly since: string }) {
@@ -70,19 +57,21 @@ function Clock({ since }: { readonly since: string }) {
 const SEPARATOR = <span aria-hidden>{" · "}</span>;
 
 /**
- * Only the row carrying the Lead's face shows the clock, so the transcript never runs two. Its words
- * crossfade in place as workers join, leave or open into the roster. With the Crew Rail open the
- * rail owns the roster, so the row only counts and does not open.
+ * Only the row the Lead waits on says "Waiting on" and shows the clock, so the transcript never runs
+ * two. The Lead's face never sits here: it stays on the Lead's own words. The header is centred and
+ * its words crossfade in place as workers join, leave or open into the roster, which stays
+ * left-aligned below it. With the Crew Rail open the rail owns the roster, so the row only counts
+ * and does not open.
  */
 export function CrewRow({
   delegations,
   needsYou,
-  lead,
+  current,
   railOpen,
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly needsYou: ReadonlySet<string>;
-  readonly lead: ReactNode;
+  readonly current: boolean;
   readonly railOpen: boolean;
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
@@ -95,7 +84,6 @@ export function CrewRow({
     agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
   const active = delegations.filter(isDelegationActive);
   const live = active.length > 0;
-  const marked = lead !== null && lead !== undefined;
   const since = roundSince(delegations);
   const named = namedWorkers(active.map((delegation) => ({ delegation, bot: botFor(delegation) })));
   const expanded = open && !railOpen;
@@ -108,7 +96,7 @@ export function CrewRow({
   const verb = `${crewVerb(active)} `;
   const headline = !live ? null : (
     <>
-      <InlineShow when={marked}>
+      <InlineShow when={current}>
         <InlineSwap text={verb}>{verb}</InlineSwap>
       </InlineShow>
       <InlineSwap text={whoText}>
@@ -116,12 +104,12 @@ export function CrewRow({
           workerCount(active.length)
         ) : (
           <span className="inline-flex items-center">
-            <NamedFaces workers={named} />
+            <NamedIds workers={named} />
           </span>
         )}
       </InlineSwap>
-      <InlineShow when={!marked}>{" working"}</InlineShow>
-      <InlineShow when={marked && since !== undefined}>
+      <InlineShow when={!current}>{" working"}</InlineShow>
+      <InlineShow when={current && since !== undefined}>
         {SEPARATOR}
         {since !== undefined && <Clock since={since} />}
       </InlineShow>
@@ -152,10 +140,9 @@ export function CrewRow({
   return (
     <div
       data-crew-row={!present ? "leaving" : live ? "live" : "done"}
-      className="flex flex-col items-start pt-3"
+      className="flex flex-col items-center pt-3"
     >
-      <div className={cn("relative flex h-7 max-w-full items-center", marked && BOT_LEAD_INDENT)}>
-        {marked && present && <LeadMark face={lead} />}
+      <div className="flex h-7 max-w-full items-center">
         <button
           type="button"
           tabIndex={railOpen ? -1 : 0}

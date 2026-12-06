@@ -42,7 +42,7 @@ export const TRACKS: ReadonlyArray<Track> = [
     selector: "[data-crew-row] > div > :is(button, p) > span:first-child",
     text: true,
   },
-  { name: "crew row face", selector: "[data-crew-row] > div [data-crew-name] .bot-identicon" },
+  { name: "crew row name", selector: "[data-crew-row] > div [data-crew-name]", text: true },
   { name: "crew roster row", selector: "[data-crew-row] li", text: true },
   { name: "workers timer", selector: "[data-crew-clock]" },
   { name: "worker ask card", selector: "[data-crew-ask]" },

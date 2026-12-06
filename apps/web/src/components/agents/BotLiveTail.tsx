@@ -1,37 +1,13 @@
-import { AnimatePresence, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import type { ReactNode } from "react";
 import { CardReveal } from "@/components/thread/ApprovalCard.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import type { Crew } from "@/components/thread/crew/useCrew.ts";
 import { CrewApprovalList } from "@/components/thread/CrewApprovalsPanel.tsx";
-import { QUIET_END, QUIET_SETTLE_MS } from "@/components/thread/endRoom.ts";
+import { QUIET_END } from "@/components/thread/endRoom.ts";
 import { CrewAskCard } from "./CrewAskCard.tsx";
 
 const CARD_GAP = "pt-3 pb-4.5";
-
-/**
- * Whether the Lead's face stays on the crew row for a moment after the Lead stops waiting on its
- * workers with nothing else to show. The Lead usually wakes to their results, and its next work row
- * then takes the face straight from the crew row instead of the face gliding up to the last reply
- * and back down. Reduced motion lets go in the commit that ends the wait.
- */
-export function useCrewRowHeld(waiting: boolean, leadBusy: boolean) {
-  const smooth = useReducedMotion() !== true;
-  const [row, setRow] = useState({ waiting, held: false });
-  if (row.waiting !== waiting) setRow({ waiting, held: smooth && row.waiting && !leadBusy });
-  else if (row.held && leadBusy) setRow({ waiting, held: false });
-
-  useEffect(() => {
-    if (!row.held) return;
-    const timer = window.setTimeout(
-      () => setRow((current) => ({ ...current, held: false })),
-      QUIET_SETTLE_MS,
-    );
-    return () => window.clearTimeout(timer);
-  }, [row.held]);
-
-  return row.held;
-}
 
 interface BotLiveTailProps {
   readonly crewRow: ReactNode;

@@ -240,11 +240,13 @@ describe("BotIdenticon", () => {
 });
 
 describe("bot identicon motion", () => {
-  test("keeps every busy, waiting or happy bot still while its eyes loop", () => {
-    for (const mood of ["thinking", "working", "streaming", "waiting", "happy"]) {
+  test("keeps a streaming, waiting or happy bot still while its eyes loop", () => {
+    for (const mood of ["streaming", "waiting", "happy"]) {
       expect(MOOD_CSS).not.toMatch(
         new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:`),
       );
+    }
+    for (const mood of ["thinking", "working", "streaming", "waiting", "happy"]) {
       expect(MOOD_CSS).toMatch(
         new RegExp(
           `\\[data-mood="${mood}"\\] \\.bi-(gaze|lids) \\{\\s*animation: bi-[a-z-]+ [^;]*infinite`,
@@ -253,6 +255,30 @@ describe("bot identicon motion", () => {
     }
     expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"]:hover .bi-figure');
     expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"][data-wiggling] .bi-figure');
+  });
+
+  test("lets a thinking or working bot only tilt its head while its eyes read, blink and squint", () => {
+    const keyframes = (name: string) =>
+      CSS.match(new RegExp(`@keyframes ${name} \\{[\\s\\S]*?\\n\\}`))?.[0] ?? "";
+    for (const mood of ["thinking", "working"]) {
+      const figure = MOOD_CSS.match(
+        new RegExp(
+          `\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: (bi-[a-z-]+) [^;]*infinite`,
+        ),
+      )?.[1];
+      const transforms = keyframes(figure ?? "missing").match(/transform: [^;]+/g) ?? [];
+
+      expect(transforms.length).toBeGreaterThan(0);
+      expect(transforms.every((value) => /^transform: rotate\(-?[0-4]deg\)$/.test(value))).toBe(
+        true,
+      );
+    }
+    for (const part of ["bi-gaze", "bi-lids"]) {
+      const name = MOOD_CSS.match(
+        new RegExp(`\\[data-mood="working"\\] \\.${part} \\{\\s*animation: (bi-[a-z-]+)`),
+      )?.[1];
+      expect(keyframes(name ?? "missing")).not.toMatch(/translateY|translate\([^,]+, -?[1-9]/);
+    }
   });
 
   test("never moves a figure up or down in any keyframe it plays", () => {

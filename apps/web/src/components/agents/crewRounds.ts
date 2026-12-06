@@ -1,4 +1,5 @@
 import type { AgentDelegation, ThreadTurn } from "@scuttle/contracts";
+import { workRowLive } from "@/components/thread/WorkProgress.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { formatLiveElapsed, joinNames } from "@/lib/livePresence.ts";
 import { groupDelegationsByTurn, parseMs } from "./crewModel.ts";
@@ -65,25 +66,22 @@ export const groupCrewRounds = (
 };
 
 export type LeadSpot =
-  | { readonly kind: "turn"; readonly turnId: string }
-  | { readonly kind: "crew"; readonly turnId: string }
+  | { readonly kind: "work"; readonly turnId: string }
+  | { readonly kind: "reply"; readonly turnId: string }
   | { readonly kind: "none" };
 
+type SpotTurn = Pick<ThreadTurn, "id" | "assistantMessage" | "status" | "activities">;
+
 /**
- * Where the Lead's one face sits: beside the crew row while the Lead waits on its workers, else on
- * the newest turn while it runs (its work row, then its reply's first line), else on its latest
- * words. A turn that settled without words never takes the face from an earlier reply.
+ * Where the Lead's one face sits: beside the newest turn's centred "Working for" while that row is
+ * the live edge, else beside the first line of the Lead's latest words. A crew row or a turn that
+ * settled without words never carries it, so before the Lead has said anything there is no face.
  */
-export const leadSpotFor = (input: {
-  readonly turns: ReadonlyArray<Pick<ThreadTurn, "id" | "assistantMessage" | "status">>;
-  readonly crewTurnId: string | undefined;
-}): LeadSpot => {
-  if (input.crewTurnId !== undefined) return { kind: "crew", turnId: input.crewTurnId };
-  const last = input.turns.at(-1);
-  if (last === undefined) return { kind: "none" };
-  if (last.status === "running") return { kind: "turn", turnId: last.id };
-  const replied = input.turns.findLast((turn) => turn.assistantMessage.trim().length > 0);
-  return { kind: "turn", turnId: (replied ?? last).id };
+export const leadSpotFor = (turns: ReadonlyArray<SpotTurn>): LeadSpot => {
+  const last = turns.at(-1);
+  if (last?.status === "running" && workRowLive(last)) return { kind: "work", turnId: last.id };
+  const replied = turns.findLast((turn) => turn.assistantMessage.trim().length > 0);
+  return replied === undefined ? { kind: "none" } : { kind: "reply", turnId: replied.id };
 };
 
 const NAMED_MAX = 3;

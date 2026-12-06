@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils.ts";
-import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "./botGutter.ts";
+import { BOT_INLINE_AVATAR } from "./botGutter.ts";
 
 /**
  * Centres the 24px face on the row's one line of text. The line box's middle sits half a pixel
@@ -10,17 +9,20 @@ import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR } from "./botGutter.ts";
 const ON_ROW_MIDDLE = "top-[calc(50%+1px)] -translate-y-1/2";
 
 /**
- * Marks a live row as the Lead's: the slot the gutter face glides to, and below the gutter
- * breakpoint the face itself at the row's start. The row must be `relative` and keep its text one
- * line tall, so its middle is the text's middle.
+ * Marks a live row as the Lead's: a 24px slot hung off the left of the row's centred text, out of
+ * flow, so the text stays centred when the face glides away. The gutter face glides into this slot;
+ * below the gutter breakpoint, where that face is hidden, the slot shows the face itself. The parent
+ * must be `relative` and wrap only the text, one line tall, so its middle is the text's middle.
  */
 export function LeadMark({ face }: { readonly face: ReactNode }) {
   return (
-    <>
-      <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, ON_ROW_MIDDLE, "h-6 w-0")} />
-      <span data-lead-inline="" className={cn(BOT_INLINE_AVATAR, "absolute left-0", ON_ROW_MIDDLE)}>
+    <span
+      data-lead-slot="beside"
+      className={`pointer-events-none absolute right-full mr-1.5 size-6 ${ON_ROW_MIDDLE}`}
+    >
+      <span data-lead-inline="" className={BOT_INLINE_AVATAR}>
         {face}
       </span>
-    </>
+    </span>
   );
 }

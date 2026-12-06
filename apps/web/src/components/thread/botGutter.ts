@@ -6,5 +6,3 @@ export const BOT_INLINE_AVATAR = "pointer-events-none hidden @max-[54.5rem]/tran
 
 /** Shown where the inline avatar is: the room a reply keeps for it, and the layer it fades in. */
 export const BOT_INLINE_ROOM = "hidden @max-[54.5rem]/transcript:flex";
-
-export const BOT_LEAD_INDENT = "@max-[54.5rem]/transcript:pl-8";

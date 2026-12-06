@@ -144,6 +144,18 @@ describe("WorkProgress row", () => {
     expect(button?.textContent).toBe("Worked for 1m 15s");
   });
 
+  test("centres the row and hangs the Lead's slot off the text's left, out of flow", async () => {
+    const button = await render(makeTurn(), true);
+    const head = button?.parentElement;
+    const slot = head?.querySelector(":scope > [data-lead-slot='beside']");
+
+    expect(head?.parentElement?.className).toContain("justify-center");
+    expect(head?.className).toContain("relative");
+    expect(slot?.className).toContain("absolute");
+    expect(slot?.className).toContain("right-full");
+    expect(slot?.querySelector("[data-lead-inline] [data-face]")).not.toBeNull();
+  });
+
   test("marks the Lead's slot and inline face only when it is the live edge", async () => {
     await render(makeTurn(), true);
     expect(document.querySelectorAll("[data-lead-slot]").length).toBe(1);

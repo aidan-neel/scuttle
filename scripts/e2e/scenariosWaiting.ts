@@ -57,8 +57,8 @@ const checkOneLine = async (ctx: ScenarioContext, when: string, seeds: ReadonlyA
   const view = await readConversation(ctx);
   ctx.check(`[${when}] The crew row reads "${headlineFor(seeds)}"`, counted, view.header);
   ctx.check(
-    `[${when}] The crew row carries the Lead's face and the one clock`,
-    view.leadFace === true && view.clock === true,
+    `[${when}] The crew row carries the one clock and never the Lead's face`,
+    view.leadFace === false && view.clock === true,
     view,
   );
   ctx.check(
@@ -109,8 +109,11 @@ const answerWorker = async (ctx: ScenarioContext, captainThreadId: string, asker
   await waitForThread(h, captainThreadId, (detail) =>
     turnsOf(detail).some((turn) => turn.origin === "bounce" && turn.status === "running"),
   );
-  const asking = await succeeds(page.waitForSelector(`${LIVE_CREW_ROW} [data-lead-slot]`, 4_000));
-  check("The crew row keeps the Lead's face while it answers a worker", asking);
+  const asking = await succeeds(page.waitForSelector(`${LIVE_CREW_ROW} [data-crew-clock]`, 4_000));
+  check(
+    "The crew row keeps its clock, and no Lead face, while the Lead answers a worker",
+    asking && !(await page.exists(`${LIVE_CREW_ROW} [data-lead-slot]`)),
+  );
   await Bun.sleep(1_500);
   check(
     "The hidden turn adds no message to the conversation",
@@ -199,7 +202,7 @@ const oneLineAcrossTurns: Scenario = {
         4_000,
       ),
     );
-    check("During the agent's own turn the crew row gives up the face and clock", handed);
+    check("During the agent's own turn the crew row gives up the clock", handed);
     const during = await readConversation(ctx);
     check(`Nothing says "Waiting on" during the turn`, during.waitingOnCount === 0, during);
     await ctx.shot("own-turn");

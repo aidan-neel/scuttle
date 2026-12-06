@@ -6,7 +6,6 @@ import type {
   RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
-  ThreadTurn,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
@@ -37,7 +36,6 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
-import { workRowLive } from "@/components/thread/WorkProgress.tsx";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
@@ -53,7 +51,7 @@ import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
-import { BotLiveTail, useCrewRowHeld } from "./BotLiveTail.tsx";
+import { BotLiveTail } from "./BotLiveTail.tsx";
 import { CrewRow } from "./CrewRow.tsx";
 import { groupCrewRounds, type LeadSpot, leadSpotFor, liveRoundKey } from "./crewRounds.ts";
 import { LeadGutterFace } from "./LeadGutterFace.tsx";
@@ -62,13 +60,8 @@ import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
 
 /** Changes whenever the face's slot moves, including from a turn's work row to its reply. */
-const leadSlotKey = (spot: LeadSpot, turns: ReadonlyArray<ThreadTurn>): string => {
-  if (spot.kind === "none") return "none";
-  if (spot.kind === "crew") return `crew:${spot.turnId}`;
-  const turn = turns.find((candidate) => candidate.id === spot.turnId);
-  const onWorkRow = turn === undefined || turn.assistantMessage.trim() === "" || workRowLive(turn);
-  return `turn:${spot.turnId}:${onWorkRow ? "work" : "reply"}`;
-};
+const leadSlotKey = (spot: LeadSpot): string =>
+  spot.kind === "none" ? "none" : `${spot.kind}:${spot.turnId}`;
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -125,11 +118,8 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const needsYou = new Set(
     crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
   );
-  const crewHeld = useCrewRowHeld(waiting !== null, turns.at(-1)?.status === "running");
-  const spot = leadSpotFor({
-    turns,
-    crewTurnId: waiting !== null || crewHeld ? [...crewRounds.keys()].at(-1) : undefined,
-  });
+  const spot = leadSpotFor(turns);
+  const waitedTurnId = waiting === null ? undefined : [...crewRounds.keys()].at(-1);
   const leadIdentity = {
     name: agent.name,
     face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
@@ -234,13 +224,12 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     const round = turnId === undefined ? undefined : crewRounds.get(turnId);
     if (round === undefined) return null;
 
-    const waitsHere = spot.kind === "crew" && spot.turnId === turnId;
     return (
       <CrewRow
         delegations={round}
         needsYou={needsYou}
         railOpen={railOpen}
-        lead={waitsHere ? leadAvatar : null}
+        current={turnId === waitedTurnId}
       />
     );
   };
@@ -311,7 +300,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                     turnId === liveTurnId ? null : renderCrewRow(turnId)
                   }
                   renderAssistantAvatar={(turnId) =>
-                    spot.kind === "turn" && spot.turnId === turnId ? leadAvatar : null
+                    spot.kind !== "none" && spot.turnId === turnId ? leadAvatar : null
                   }
                   returnFocusId={composerId}
                   onRespondApproval={respondApproval}
@@ -331,7 +320,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 />
               </HoldEndContext>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
-              <LeadGutterFace slotKey={leadSlotKey(spot, turns)}>{leadAvatar}</LeadGutterFace>
+              <LeadGutterFace slotKey={leadSlotKey(spot)}>{leadAvatar}</LeadGutterFace>
             </div>
           </BareKeyProjectContext>
         </motion.div>

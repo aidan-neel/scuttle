@@ -67,8 +67,16 @@ html[data-appearance="light"] .bot-identicon[data-color="white"] .bi-body {
   animation: bi-squish 280ms var(--ease-out-quint) both;
 }
 
+/*
+ * Busy bots work in place: a head tilt, eyes that read across and back, a blink and a focused
+ * squint, all one transform-only loop. Nothing moves the face up or down.
+ */
+.bot-identicon[data-mood="thinking"] .bi-figure {
+  animation: bi-mull 9s ease-in-out var(--bi-phase) infinite;
+}
+
 .bot-identicon[data-mood="thinking"] .bi-gaze {
-  animation: bi-ponder 3.2s ease-in-out var(--bi-phase) infinite;
+  animation: bi-ponder 9s ease-in-out var(--bi-phase) infinite;
 }
 
 /* Thinking eyes sit at translate(-3 -3.5) in BotIdenticonEyes.tsx; blink about their center. */
@@ -77,8 +85,16 @@ html[data-appearance="light"] .bot-identicon[data-color="white"] .bi-body {
   animation: bi-blink 4.6s ease-in-out var(--bi-phase) infinite;
 }
 
+.bot-identicon[data-mood="working"] .bi-figure {
+  animation: bi-mull 7.2s ease-in-out var(--bi-phase) infinite;
+}
+
 .bot-identicon[data-mood="working"] .bi-gaze {
-  animation: bi-eager 800ms ease-in-out var(--bi-phase) infinite;
+  animation: bi-read 7.2s ease-in-out var(--bi-phase) infinite;
+}
+
+.bot-identicon[data-mood="working"] .bi-lids {
+  animation: bi-focus 7.2s ease-in-out var(--bi-phase) infinite;
 }
 
 .bot-identicon[data-mood="streaming"] .bi-gaze {
@@ -172,25 +188,79 @@ html[data-appearance="light"] .bot-identicon[data-color="white"] .bi-body {
 @keyframes bi-ponder {
   0%,
   100% {
-    transform: translate(-6cqw, -4cqw);
+    transform: translate(0, -5cqw);
   }
-  35%,
-  45% {
+  14%,
+  30% {
+    transform: translate(-6cqw, -5cqw);
+  }
+  48%,
+  66% {
     transform: translate(6cqw, -5cqw);
   }
-  70%,
   80% {
-    transform: translate(0, -7cqw);
+    transform: translate(0, -5cqw);
   }
 }
 
-@keyframes bi-eager {
+@keyframes bi-mull {
   0%,
+  36%,
+  78%,
   100% {
-    transform: translateY(0) scale(1);
+    transform: rotate(0deg);
   }
-  35% {
-    transform: translateY(-3cqw) scale(1.08);
+  12%,
+  26% {
+    transform: rotate(-4deg);
+  }
+  52%,
+  66% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes bi-read {
+  0%,
+  36%,
+  78%,
+  100% {
+    transform: translateX(0) scale(1);
+  }
+  12%,
+  26% {
+    transform: translateX(-5cqw) scale(1);
+  }
+  44% {
+    transform: translateX(1.5cqw) scale(1);
+  }
+  52%,
+  66% {
+    transform: translateX(5cqw) scale(1);
+  }
+  86%,
+  92% {
+    transform: translateX(0) scale(1.08);
+  }
+}
+
+@keyframes bi-focus {
+  0%,
+  30%,
+  36%,
+  68%,
+  76%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  33%,
+  97% {
+    transform: scaleY(0.1);
+  }
+  71%,
+  73% {
+    transform: scaleY(0.7);
   }
 }
 

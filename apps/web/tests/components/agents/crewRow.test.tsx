@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { AgentDelegation } from "@scuttle/contracts";
 import { ThreadId } from "@scuttle/shared/ids";
-import { act, type ReactNode, useLayoutEffect } from "react";
+import { act, useLayoutEffect } from "react";
 import type { Root } from "react-dom/client";
 import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
 import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
@@ -80,12 +80,12 @@ const crew = (count: number) => Array.from({ length: count }, (_, i) => worker(`
 
 const mount = async ({
   delegations,
-  lead = null,
+  current = false,
   railOpen = false,
   needsYou = new Set<string>(),
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
-  readonly lead?: ReactNode;
+  readonly current?: boolean;
   readonly railOpen?: boolean;
   readonly needsYou?: ReadonlySet<string>;
 }) => {
@@ -97,7 +97,7 @@ const mount = async ({
       <crewRow.CrewRow
         delegations={delegations}
         needsYou={needsYou}
-        lead={lead}
+        current={current}
         railOpen={railOpen}
       />,
     );
@@ -106,42 +106,46 @@ const mount = async ({
   return host;
 };
 
-const LEAD = <span data-face="" />;
-
 describe("CrewRow", () => {
-  test("names up to three workers, each beside its own 20px face", async () => {
-    const host = await mount({ delegations: crew(3), lead: LEAD });
+  test("names up to three workers as highlighted blue IDs with no faces", async () => {
+    const host = await mount({ delegations: crew(3), current: true });
     const names = [...host.querySelectorAll("[data-crew-name]")];
 
     expect(names.map((name) => name.textContent)).toEqual(["SCUT-9", "SCUT-10", "SCUT-11"]);
-    expect(names.every((name) => name.querySelector(".bot-identicon.size-5"))).toBe(true);
+    expect(names.every((name) => name.className.includes("text-input"))).toBe(true);
+    expect(host.querySelector("button .bot-identicon")).toBeNull();
     expect(host.querySelector("button")?.textContent).toMatch(
       /^Waiting on SCUT-9, SCUT-10 & SCUT-11 · /,
     );
     expect(host.querySelector("[data-face-row]")).toBeNull();
   });
 
+  test("centres its header and never carries the Lead's face", async () => {
+    const host = await mount({ delegations: crew(2), current: true });
+
+    expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
+    expect(host.querySelector("[data-lead-slot], [data-lead-inline]")).toBeNull();
+  });
+
   test("counts four or more workers instead of naming them", async () => {
-    const host = await mount({ delegations: crew(4), lead: LEAD });
+    const host = await mount({ delegations: crew(4), current: true });
 
     expect(host.querySelector("[data-crew-name]")).toBeNull();
     expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on 4 workers · /);
   });
 
-  test("carries the clock and the Lead's slot only while the Lead waits on the row", async () => {
-    const marked = await mount({ delegations: crew(2), lead: LEAD });
-    expect(marked.querySelector("[data-crew-clock]")).not.toBeNull();
-    expect(marked.querySelectorAll("[data-lead-slot]").length).toBe(1);
+  test("carries the clock only while the Lead waits on the row", async () => {
+    const waited = await mount({ delegations: crew(2), current: true });
+    expect(waited.querySelector("[data-crew-clock]")).not.toBeNull();
     await act(async () => root?.unmount());
 
     const plain = await mount({ delegations: crew(2) });
     expect(plain.querySelector("[data-crew-clock]")).toBeNull();
-    expect(plain.querySelector("[data-lead-slot]")).toBeNull();
     expect(plain.querySelector("button")?.textContent).toMatch(/^SCUT-9 & SCUT-10 working/);
   });
 
   test("opens into one row per worker and counts them in the header", async () => {
-    const host = await mount({ delegations: crew(3), lead: LEAD });
+    const host = await mount({ delegations: crew(3), current: true });
     const button = host.querySelector("button");
     await act(async () => button?.click());
 
@@ -155,7 +159,7 @@ describe("CrewRow", () => {
     const workers = crew(2);
     const host = await mount({
       delegations: workers,
-      lead: LEAD,
+      current: true,
       needsYou: new Set(["d-SCUT-10"]),
     });
     await act(async () => host.querySelector("button")?.click());
@@ -169,7 +173,7 @@ describe("CrewRow", () => {
   });
 
   test("only counts and never opens while the Crew Rail owns the roster", async () => {
-    const host = await mount({ delegations: crew(3), lead: LEAD, railOpen: true });
+    const host = await mount({ delegations: crew(3), current: true, railOpen: true });
     const button = host.querySelector("button");
 
     expect(button?.disabled).toBe(true);
@@ -179,7 +183,7 @@ describe("CrewRow", () => {
     expect(button?.querySelector("svg.size-3")).toBeNull();
   });
 
-  test("hands back the Lead's slot but keeps its words while it leaves", async () => {
+  test("keeps its words and clock while it leaves", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     const leaving = { id: "leaving", isPresent: false, register: () => () => undefined };
@@ -187,19 +191,13 @@ describe("CrewRow", () => {
       root = client.createRoot(host);
       root.render(
         <motion.PresenceContext value={leaving}>
-          <crewRow.CrewRow
-            delegations={crew(2)}
-            needsYou={new Set()}
-            lead={LEAD}
-            railOpen={false}
-          />
+          <crewRow.CrewRow delegations={crew(2)} needsYou={new Set()} current railOpen={false} />
         </motion.PresenceContext>,
       );
     });
 
     expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("leaving");
     expect(host.querySelector("[data-crew-clock]")).not.toBeNull();
-    expect(host.querySelector("[data-lead-slot]")).toBeNull();
   });
 
   test("freezes into a faint receipt led by the finished workers' faces", async () => {

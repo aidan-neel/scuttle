@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, type ComponentProps } from "react";
 import type { Root } from "react-dom/client";
-import { QUIET_END, QUIET_SETTLE_MS } from "../../../src/components/thread/endRoom.ts";
+import { QUIET_END } from "../../../src/components/thread/endRoom.ts";
 import type { Presence } from "../../../src/lib/livePresence.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -89,44 +89,6 @@ describe("BotLiveTail", () => {
 
     expect(document.querySelector("[data-bot-tail] [data-crew-row='live']")).not.toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).toBeNull();
-  });
-});
-
-/** The crew row's hold, as the conversation wires it. */
-function Held({ waiting, busy }: { readonly waiting: boolean; readonly busy: boolean }) {
-  return <p data-held={tail.useCrewRowHeld(waiting, busy) ? "" : undefined} />;
-}
-
-const renderHeld = async (waiting: boolean, busy: boolean) => {
-  const next = root ?? (await mount());
-  await act(async () => next.render(<Held waiting={waiting} busy={busy} />));
-  return document.querySelector("[data-held]") !== null;
-};
-
-describe("useCrewRowHeld", () => {
-  test("keeps the face on the crew row when the Lead stops waiting with nothing else to show", async () => {
-    await renderHeld(true, false);
-
-    expect(await renderHeld(false, false)).toBe(true);
-  });
-
-  test("lets the Lead's next work row take the face at once", async () => {
-    await renderHeld(true, false);
-    await renderHeld(false, false);
-
-    expect(await renderHeld(false, true)).toBe(false);
-  });
-
-  test("lets go once the Lead stays quiet for the settle time", async () => {
-    await renderHeld(true, false);
-    await renderHeld(false, false);
-    await act(() => Bun.sleep(QUIET_SETTLE_MS + 50));
-
-    expect(document.querySelector("[data-held]")).toBeNull();
-  });
-
-  test("never holds when the Lead was not waiting", async () => {
-    expect(await renderHeld(false, false)).toBe(false);
   });
 });
 

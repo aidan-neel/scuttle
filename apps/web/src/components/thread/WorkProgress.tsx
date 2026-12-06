@@ -20,7 +20,6 @@ import { RollingText } from "@/components/ui/RollingText.tsx";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils";
-import { BOT_LEAD_INDENT } from "./botGutter.ts";
 import { LeadMark } from "./LeadMark.tsx";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], { readonly bare: string; readonly join: string }> =
@@ -70,11 +69,13 @@ const settledMs = (turn: ThreadTurn): number => {
   return Math.max(0, Date.parse(turn.completedAt) - Date.parse(turn.startedAt));
 };
 
-const toolRunning = (turn: ThreadTurn) =>
+type LiveTurn = Pick<ThreadTurn, "status" | "assistantMessage" | "activities">;
+
+const toolRunning = (turn: LiveTurn) =>
   turn.activities.some((activity) => activity.kind !== "thinking" && activity.status === "running");
 
 /** Whether the turn's work row is its live edge: before the reply's first words or while a tool runs. */
-export const workRowLive = (turn: ThreadTurn): boolean =>
+export const workRowLive = (turn: LiveTurn): boolean =>
   turn.status === "running" && (turn.assistantMessage.trim().length === 0 || toolRunning(turn));
 
 /** Ticks while the work row is the live edge, then freezes; the stored duration wins once settled. */
@@ -188,36 +189,38 @@ export function WorkProgress({
 
   return (
     <div data-work-row={phase.kind}>
-      <div className={cn("relative flex h-7 items-center", marked && BOT_LEAD_INDENT)}>
-        {marked && <LeadMark face={lead} />}
-        <button
-          type="button"
-          tabIndex={0}
-          disabled={!hasTrace}
-          aria-expanded={hasTrace ? open : undefined}
-          aria-controls={hasTrace ? panelId : undefined}
-          onClick={() => setOpen((prev) => !prev)}
-          className={cn(
-            "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
-            turn.status === "failed"
-              ? "text-danger/80"
-              : working
-                ? "text-fg-muted enabled:hover:text-fg-secondary"
-                : "text-fg-faint enabled:hover:text-fg-muted",
-            "enabled:cursor-pointer",
-          )}
-        >
-          <PhaseText turn={turn} phase={phase} />
-          {hasTrace && (
-            <Icon
-              icon={working ? ChevronDownIcon : ChevronRightIcon}
-              className={cn(
-                "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                open && (working ? "rotate-180" : "rotate-90"),
-              )}
-            />
-          )}
-        </button>
+      <div className="flex h-7 items-center justify-center">
+        <div data-work-head="" className="relative flex min-w-0 items-center">
+          {marked && <LeadMark face={lead} />}
+          <button
+            type="button"
+            tabIndex={0}
+            disabled={!hasTrace}
+            aria-expanded={hasTrace ? open : undefined}
+            aria-controls={hasTrace ? panelId : undefined}
+            onClick={() => setOpen((prev) => !prev)}
+            className={cn(
+              "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+              turn.status === "failed"
+                ? "text-danger/80"
+                : working
+                  ? "text-fg-muted enabled:hover:text-fg-secondary"
+                  : "text-fg-faint enabled:hover:text-fg-muted",
+              "enabled:cursor-pointer",
+            )}
+          >
+            <PhaseText turn={turn} phase={phase} />
+            {hasTrace && (
+              <Icon
+                icon={working ? ChevronDownIcon : ChevronRightIcon}
+                className={cn(
+                  "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                  open && (working ? "rotate-180" : "rotate-90"),
+                )}
+              />
+            )}
+          </button>
+        </div>
       </div>
 
       <AnimatePresence initial={false}>
