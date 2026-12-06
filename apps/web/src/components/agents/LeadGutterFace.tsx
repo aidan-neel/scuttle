@@ -27,7 +27,6 @@ interface Flight {
   readonly from: Point;
   readonly progress: MotionValue<number>;
   readonly run: AnimationPlaybackControls;
-  /** Where the transcript was scrolled when the flight left. */
   readonly scrollTop: number;
 }
 
@@ -177,11 +176,8 @@ export function LeadGutterFace({
     if (node !== null) node.style.opacity = "0";
   };
 
-  /**
-   * The copy takes over the face where it sits, in the same frame, and fades there, while the face
-   * itself fades in on the new slot. A copy brighter than the face, still fading from an earlier
-   * hand-off, keeps fading where it is, and only the dim face moves.
-   */
+  // A copy brighter than the face, still fading from an earlier hand-off, keeps fading where it is;
+  // only the dim face moves.
   const cross = (to: Point) => {
     const face = faceNode.current;
     const copy = copyNode.current;
