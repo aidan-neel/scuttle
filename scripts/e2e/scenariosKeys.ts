@@ -40,7 +40,8 @@ const recordStream = (ctx: ScenarioContext) =>
     new MutationObserver(() => {
       const article = ${LAST_REPLY};
       if (!article) return;
-      window.__keyFrames.push({ turn: article.dataset.turnId, text: article.innerText, links: ${replyLinks} });
+      const reply = [...article.querySelectorAll(".response-prose")].at(-1)?.innerText ?? "";
+      window.__keyFrames.push({ turn: article.dataset.turnId, text: reply, links: ${replyLinks} });
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
   })()`);
 
@@ -125,10 +126,10 @@ const bareKeys: Scenario = {
 
     const spinners = await page.eval(`(() => {
       const find = (text) => [...${LAST_REPLY}.querySelectorAll(${js(ENTITY_LINKS)})].find((a) => a.textContent.trim() === text);
-      return [${js(key)}, ${js(done.key)}].map((text) => find(text)?.querySelector('svg[role="img"]')?.getAttribute("aria-label") ?? null);
+      return [${js(key)}, ${js(done.key)}].map((text) => find(text)?.querySelector('.bot-identicon[role="img"]')?.getAttribute("aria-label") ?? null);
     })()`);
     check(
-      "Only the running worker's link shows the spinner",
+      "Only the running worker's link face says it is running",
       js(spinners) === js(["Running", null]),
       spinners,
     );

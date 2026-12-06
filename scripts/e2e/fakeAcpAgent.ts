@@ -173,7 +173,9 @@ const runAgent = () => {
     const sessionId = typeof params.sessionId === "string" ? params.sessionId : "fake";
     const text = promptText(params);
     const lastLine = text.trim().split("\n").at(-1) ?? "";
-    chunk(sessionId, `fake-acp model=${model} prompt="${lastLine.slice(0, 80)}"\n\n`);
+    if (!text.includes("[silent]")) {
+      chunk(sessionId, `fake-acp model=${model} prompt="${lastLine.slice(0, 80)}"\n\n`);
+    }
     if (text.includes("[tool]")) {
       const toolCallId = `tool-${crypto.randomUUID().slice(0, 8)}`;
       update(sessionId, {

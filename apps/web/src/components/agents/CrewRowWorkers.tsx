@@ -1,0 +1,160 @@
+import { ChevronDown as ChevronDownIcon } from "@mynaui/icons-react";
+import type { Agent, AgentDelegation, ThreadLive } from "@scuttle/contracts";
+import { AnimatePresence } from "motion/react";
+import { useId, useState } from "react";
+import { liveOutputOf, OutputPeek } from "@/components/thread/crew/CrewWorkerRow.tsx";
+import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
+import { SubagentInlineLink } from "@/components/thread/SubagentInlineLink.tsx";
+import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { ToolPhrase } from "@/components/ui/CodePill.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { isDelegationActive } from "@/lib/agentStatus.ts";
+import type { BotMood } from "@/lib/botMood.ts";
+import { activityPresence } from "@/lib/livePresence.ts";
+import { useThreadLive } from "@/lib/liveStore.ts";
+import { cn } from "@/lib/utils.ts";
+
+const SETTLED_PHRASE: Partial<Record<AgentDelegation["status"], string>> = {
+  completed: "Done",
+  failed: "Failed",
+  canceled: "Stopped",
+  needs_review: "Needs review",
+};
+
+export type WorkerPhrase = { readonly text: string; readonly tone: "faint" | "input" | "danger" };
+
+export const workerPhrase = (
+  delegation: Pick<AgentDelegation, "status">,
+  live: ThreadLive | undefined,
+  needsYou: boolean,
+): WorkerPhrase => {
+  if (needsYou) return { text: "Needs your OK", tone: "input" };
+  if (delegation.status === "waiting_parent")
+    return { text: "Waiting for an answer", tone: "faint" };
+  if (!isDelegationActive(delegation)) {
+    const text = SETTLED_PHRASE[delegation.status] ?? "Done";
+    return { text, tone: delegation.status === "failed" ? "danger" : "faint" };
+  }
+  if (live === undefined || live.activity.kind === "settled")
+    return { text: "Working", tone: "faint" };
+  return { text: activityPresence(live).phrase, tone: "faint" };
+};
+
+/** The same 1px optical drop as the Lead's face: see `LeadMark`. */
+export const FACE_ON_TEXT = "translate-y-px";
+
+const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {
+  faint: "text-fg-faint",
+  input: "text-input",
+  danger: "text-danger/90",
+};
+
+const faceMood = (delegation: AgentDelegation, needsYou: boolean): BotMood => {
+  if (needsYou || delegation.status === "waiting_parent") return "waiting";
+  if (delegation.status === "failed") return "error";
+  return isDelegationActive(delegation) ? "working" : "idle";
+};
+
+function CrewRowWorker({
+  delegation,
+  bot,
+  needsYou,
+}: {
+  readonly delegation: AgentDelegation;
+  readonly bot: Agent | undefined;
+  readonly needsYou: boolean;
+}) {
+  const [peeking, setPeeking] = useState(false);
+  const peekId = useId();
+  const live = useThreadLive(isDelegationActive(delegation) ? delegation.childThreadId : undefined);
+  const output = liveOutputOf(live);
+  const face = delegationFace(delegation, bot);
+  const name = workerName(delegation, bot);
+  const phrase = workerPhrase(delegation, live, needsYou);
+  const open = peeking && output !== undefined;
+
+  return (
+    <HeightReveal as="li" className="flex flex-col">
+      <div
+        data-crew-worker={delegation.childThreadId}
+        className="flex h-7.5 min-w-0 items-center gap-2.5 text-[0.8125rem] leading-[1.125rem]"
+      >
+        <BotIdenticon
+          avatar={face.avatar}
+          seed={face.avatarSeed}
+          size="row"
+          mood={faceMood(delegation, needsYou)}
+          still
+          className={FACE_ON_TEXT}
+        />
+        <span className="flex w-15 shrink-0 min-w-0">
+          <SubagentInlineLink
+            threadId={delegation.childThreadId}
+            glyph="none"
+            label={<span className="block truncate">{name}</span>}
+          />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
+        <span className={cn("min-w-0 max-w-[45%] truncate text-right", PHRASE_TONE[phrase.tone])}>
+          <ToolPhrase phrase={phrase.text} pillClassName="text-fg-muted" />
+        </span>
+        <span className="flex w-3 shrink-0 justify-center">
+          {output !== undefined && (
+            <button
+              type="button"
+              tabIndex={0}
+              aria-expanded={open}
+              aria-controls={peekId}
+              aria-label={open ? `Hide ${name}'s output` : `Show ${name}'s output`}
+              onClick={() => setPeeking((value) => !value)}
+              className="flex cursor-pointer rounded-chip text-fg-faint outline-none hover:text-fg-muted focus-visible:shadow-focus"
+            >
+              <Icon
+                icon={ChevronDownIcon}
+                className={cn(
+                  "size-3 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                  open && "rotate-180",
+                )}
+              />
+            </button>
+          )}
+        </span>
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <HeightReveal key="peek" id={peekId} className="overflow-hidden">
+            <OutputPeek output={output} quiet className="mb-1.5 ml-7.5" />
+          </HeightReveal>
+        )}
+      </AnimatePresence>
+    </HeightReveal>
+  );
+}
+
+export function CrewRowWorkers({
+  id,
+  delegations,
+  botFor,
+  needsYou,
+}: {
+  readonly id: string;
+  readonly delegations: ReadonlyArray<AgentDelegation>;
+  readonly botFor: (delegation: AgentDelegation) => Agent | undefined;
+  readonly needsYou: ReadonlySet<string>;
+}) {
+  return (
+    <ul id={id} aria-label="Workers" className="flex flex-col pt-0.5">
+      <AnimatePresence initial={false}>
+        {delegations.map((delegation) => (
+          <CrewRowWorker
+            key={delegation.id}
+            delegation={delegation}
+            bot={botFor(delegation)}
+            needsYou={needsYou.has(delegation.id)}
+          />
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}

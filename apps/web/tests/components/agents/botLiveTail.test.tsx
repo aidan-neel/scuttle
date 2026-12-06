@@ -49,30 +49,16 @@ const thinking: Presence = {
   watchQuiet: true,
 };
 
-const blockedOnOk: Presence = {
-  kind: "blocked",
-  phrase: "Waiting for your OK · Run bun test",
-  since: SINCE,
-  tone: "input",
-  watchQuiet: false,
-};
-
-const tailProps = (overrides: Partial<TailProps>): TailProps => ({
-  threadId: "thread-1",
+const tailProps = (): TailProps => ({
+  crewRow: null,
   crew: {
     members: [],
     otherAsks: [],
     respondOther: async () => undefined,
     respond: async () => undefined,
   },
-  presence: null,
-  waiting: null,
-  awaitingOk: false,
-  leadHeld: false,
   returnFocusId: "composer",
-  leadAvatar: <span data-face="" />,
   onOpenWorker: () => undefined,
-  ...overrides,
 });
 
 const mount = async () => {
@@ -83,107 +69,64 @@ const mount = async () => {
   return next;
 };
 
-const renderTail = async (props: TailProps) => {
-  const next = root ?? (await mount());
-  await act(async () => next.render(<tail.BotLiveTail {...props} />));
-};
+describe("BotLiveTail", () => {
+  test("holds no Lead line, Lead slot or workers line of its own", async () => {
+    const next = await mount();
+    await act(async () => next.render(<tail.BotLiveTail {...tailProps()} />));
 
-/** Every box between the slot and the tail that clips or fades it while a reveal opens. */
-const hidingAncestors = (slot: Element) => {
-  const hiding: string[] = [];
-  for (let node = slot.parentElement; node !== null; node = node.parentElement) {
-    if (!(node instanceof HTMLElement) || node.hasAttribute("data-bot-tail")) break;
-    if (/overflow(-[xy])?-(clip|hidden)/.test(node.className)) hiding.push(node.className);
-    if (node.style.opacity !== "" || node.style.height !== "") hiding.push(node.style.cssText);
-  }
-  return hiding;
-};
-
-const leadText = () => document.querySelector("[data-bot-lead]")?.textContent ?? "";
-
-describe("BotLiveTail Lead face slot", () => {
-  test("the slot arriving with the Lead row is never inside a clipped or fading reveal", async () => {
-    await renderTail(tailProps({}));
-    await renderTail(tailProps({ presence: thinking }));
-
-    const slot = document.querySelector("[data-lead-slot]");
-    expect(slot).not.toBeNull();
-    if (slot === null) return;
-    expect(hidingAncestors(slot)).toEqual([]);
-  });
-
-  test("the slot leaves the tail at once when the Lead row closes, so the reply can take it", async () => {
-    await renderTail(tailProps({ presence: thinking }));
-    expect(document.querySelector("[data-lead-slot]")).not.toBeNull();
-
-    await renderTail(tailProps({}));
-    expect(document.querySelector("[data-lead-slot]")).toBeNull();
-  });
-});
-
-describe("BotLiveTail Lead line", () => {
-  test("a working Lead shows a spinner and its own clock while no workers run", async () => {
-    await renderTail(tailProps({ presence: thinking }));
-
-    expect(document.querySelector('[data-bot-lead] svg[aria-label="Working"]')).not.toBeNull();
-    expect(leadText()).toMatch(/Thinking · \ds/);
-  });
-
-  test("a Lead paused on its own permission card only says it waits for your OK", async () => {
-    await renderTail(tailProps({ presence: blockedOnOk, awaitingOk: true }));
-
-    expect(leadText()).toContain("Waiting for your OK");
-    expect(leadText()).not.toContain("Run bun test");
-    expect(document.querySelector('[data-bot-lead] svg[aria-label="Working"]')).toBeNull();
-  });
-});
-
-const waitingOnWorker = { running: [{ threadId: "worker-1", label: "REPO-1" }], asking: [] };
-
-/** The tail as the conversation wires it, with the Lead's row held through a wake-up. */
-function HeldTail(props: TailProps) {
-  const leadSays = props.waiting !== null || tail.leadActivity(props.presence) !== null;
-  const leadHeld = tail.useLeadRowHeld(props.waiting, leadSays);
-  return <tail.BotLiveTail {...props} leadHeld={leadHeld} />;
-}
-
-const renderHeldTail = async (props: TailProps) => {
-  const next = root ?? (await mount());
-  await act(async () => next.render(<HeldTail {...props} />));
-};
-
-describe("BotLiveTail Lead row through a wake-up", () => {
-  test("keeps the row and its face slot when the Lead stops waiting on workers", async () => {
-    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
-    await renderHeldTail(tailProps({}));
-
-    expect(document.querySelector("[data-bot-lead]")).not.toBeNull();
-    expect(document.querySelector("[data-lead-slot]")).not.toBeNull();
+    expect(
+      document.querySelector("[data-bot-lead], [data-lead-slot], [data-crew-workers]"),
+    ).toBeNull();
+    expect(document.querySelector("[data-bot-tail]")).toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).not.toBeNull();
   });
 
-  test("lets the Lead's next line take over the held row", async () => {
-    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
-    await renderHeldTail(tailProps({}));
-    await renderHeldTail(tailProps({ presence: thinking }));
+  test("ends the conversation with the live crew row it is given", async () => {
+    const next = await mount();
+    await act(async () =>
+      next.render(<tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="live" />} />),
+    );
 
-    expect(document.querySelectorAll("[data-bot-lead]").length).toBe(1);
-    expect(leadText()).toContain("Thinking");
+    expect(document.querySelector("[data-bot-tail] [data-crew-row='live']")).not.toBeNull();
+    expect(document.querySelector(`[${QUIET_END}]`)).toBeNull();
+  });
+});
+
+/** The crew row's hold, as the conversation wires it. */
+function Held({ waiting, busy }: { readonly waiting: boolean; readonly busy: boolean }) {
+  return <p data-held={tail.useCrewRowHeld(waiting, busy) ? "" : undefined} />;
+}
+
+const renderHeld = async (waiting: boolean, busy: boolean) => {
+  const next = root ?? (await mount());
+  await act(async () => next.render(<Held waiting={waiting} busy={busy} />));
+  return document.querySelector("[data-held]") !== null;
+};
+
+describe("useCrewRowHeld", () => {
+  test("keeps the face on the crew row when the Lead stops waiting with nothing else to show", async () => {
+    await renderHeld(true, false);
+
+    expect(await renderHeld(false, false)).toBe(true);
   });
 
-  test("closes the held row once the Lead stays silent for the settle time", async () => {
-    await renderHeldTail(tailProps({ waiting: waitingOnWorker }));
-    await renderHeldTail(tailProps({}));
+  test("lets the Lead's next work row take the face at once", async () => {
+    await renderHeld(true, false);
+    await renderHeld(false, false);
+
+    expect(await renderHeld(false, true)).toBe(false);
+  });
+
+  test("lets go once the Lead stays quiet for the settle time", async () => {
+    await renderHeld(true, false);
+    await renderHeld(false, false);
     await act(() => Bun.sleep(QUIET_SETTLE_MS + 50));
 
-    expect(document.querySelector("[data-lead-slot]")).toBeNull();
+    expect(document.querySelector("[data-held]")).toBeNull();
   });
 
-  test("closes at once when the Lead falls silent without having waited on workers", async () => {
-    await renderHeldTail(tailProps({ presence: thinking }));
-    await renderHeldTail(tailProps({}));
-
-    expect(document.querySelector("[data-lead-slot]")).toBeNull();
+  test("never holds when the Lead was not waiting", async () => {
+    expect(await renderHeld(false, false)).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@ import type { Token, Tokens } from "marked";
 import { memo, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { openExternalLinkClick } from "@/components/git/gitApi.ts";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { CodePill } from "@/components/ui/CodePill.tsx";
 import { easeOut } from "@/lib/motion.ts";
 import { EntityLink, renderEntityText } from "./EntityHoverCards.tsx";
 import { classifyLinkTarget, hasCustomLabel } from "./entityLinks.ts";
@@ -72,12 +73,9 @@ const renderInline = (
         );
       case "codespan":
         return (
-          <code
-            key={key}
-            className="rounded-[0.3125rem] bg-fg/7 box-decoration-clone px-1.5 py-0.5 font-mono text-[0.8125rem] font-normal text-fg [-webkit-text-stroke:0]"
-          >
+          <CodePill key={key} className="text-[0.8125rem] text-fg">
             {(token as Tokens.Codespan).text}
-          </code>
+          </CodePill>
         );
       case "link": {
         const link = token as Tokens.Link;

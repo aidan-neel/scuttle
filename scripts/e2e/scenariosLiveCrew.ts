@@ -26,7 +26,9 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 
 const THEME_KEY = "scuttle.preferences.v1";
 const TAIL = "[data-bot-tail]";
-const WORKERS_LINE = `${TAIL} [data-crew-workers]`;
+const WORKERS_LINE = '[data-crew-row="live"]';
+const CREW_HEADER = `${WORKERS_LINE} > div > :is(button, p)`;
+const LEAD_WORK_ROW = '[data-work-row="working"]';
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const COMPOSER = "[data-composer-input]";
@@ -93,9 +95,6 @@ const noOverflow = async (ctx: ScenarioContext) => {
   return Array.isArray(widths) && widths[0] === widths[1];
 };
 
-const tailText = async (ctx: ScenarioContext) =>
-  String(await ctx.page.eval(`document.querySelector(${js(TAIL)})?.innerText ?? ""`));
-
 const railPeekButton = (seed: CrewSeed) =>
   `[...document.querySelectorAll(${js(`${RAIL} li`)})].find((li) => li.innerText.includes(${js(seed.key)}))?.querySelector("button[aria-pressed]")`;
 
@@ -154,7 +153,7 @@ const escapeOrder = async (ctx: ScenarioContext, lead: Lead) => {
 
 const liveCrewTail: Scenario = {
   id: 67,
-  name: "Live crew: Lead line and crew line end the transcript, optional rail, sidebar and tab cues",
+  name: "Live crew: Lead work row and crew row end the transcript, optional rail, sidebar and tab cues",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const lead = await createAgent(h, fx, "Scuttle Lead");
@@ -172,32 +171,32 @@ const liveCrewTail: Scenario = {
 
     await page.resize(1440, 940);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
-    await page.waitForSelector(TAIL, 20_000);
+    await page.waitForSelector(WORKERS_LINE, 20_000);
     check("No crew dock sits above the composer", !(await page.exists("[data-crew-dock]")));
     const crewLine = await succeeds(
       page.waitFor(
-        `document.querySelector(${js(WORKERS_LINE)})?.innerText.includes("needs you")`,
+        `document.querySelector(${js(CREW_HEADER)})?.textContent.endsWith("working")`,
         20_000,
       ),
     );
     check(
-      "One crew line ends the transcript and says who needs you",
-      crewLine,
+      "One crew row names the running workers while the Lead works on its own turn",
+      crewLine && (await page.count(WORKERS_LINE)) === 1,
       await page.text(WORKERS_LINE).catch(() => null),
     );
-    const noted = await succeeds(
-      page.waitFor(
-        `document.querySelector(${js(TAIL)})?.innerText.includes("Check the bench rerun")`,
-        15_000,
-      ),
+    const workRow = await succeeds(
+      page.waitForSelector(`${LEAD_WORK_ROW} [data-lead-slot]`, 15_000),
     );
-    const header = await tailText(ctx);
-    check("The Lead's line shows its own words for the shell call", noted, header);
-    check("The command rides along as tool truth", header.includes("running bun test"), header);
-    check("The Lead's line carries a live timer", /· \d+s/.test(header), header);
+    const header = String(await page.text(LEAD_WORK_ROW).catch(() => ""));
+    check("The Lead's face sits on its work row", workRow, header);
     check(
-      "The Lead's avatar sits on its live line",
-      await page.exists(`${TAIL} [data-bot-lead] .bot-identicon`),
+      "The work row reads Working for with a live clock",
+      /^Working for \d/.test(header),
+      header,
+    );
+    check(
+      "The work row's clock is the only clock: the crew row drops its own while the Lead works",
+      (await page.count("[data-reading-column] :is([data-work-live], [data-crew-clock])")) === 1,
     );
 
     const askShown = await succeeds(
@@ -210,8 +209,8 @@ const liveCrewTail: Scenario = {
 
     await page.eval(SAMPLE_RAIL_OPENING);
     check(
-      "The crew line is plain status, not a door to the rail",
-      (await page.eval(`document.querySelector(${js(WORKERS_LINE)})?.tagName`)) === "P",
+      "The crew row opens its own roster, not the rail",
+      (await page.eval(`document.querySelector(${js(CREW_HEADER)})?.tagName`)) === "BUTTON",
     );
     await page.click(SHOW_RAIL);
     await page.waitForSelector(RAIL, 5_000);
@@ -486,7 +485,7 @@ const liveCrewTail: Scenario = {
       .catch(() => undefined);
     const folded = await succeeds(page.waitForGone(WORKERS_LINE, 30_000));
     check(
-      "The crew line goes away once the Lead and its crew stop",
+      "The crew row stops being live once the Lead and its crew stop",
       folded,
       asRecord(
         await page.eval(`({ text: document.querySelector(${js(TAIL)})?.innerText ?? null })`),

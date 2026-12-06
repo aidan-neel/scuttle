@@ -25,8 +25,8 @@ import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { markdownToPlainText } from "@scuttle/shared/markdownPlainText";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { HoverCard, INLINE_ICON_CLASS, LINK_CLASS } from "./HoverCard.tsx";
-import { SubagentGlyph } from "./SubagentGlyph.tsx";
+import { HoverCard, LINK_CLASS } from "./HoverCard.tsx";
+import { delegationFace } from "./crew/useCrew.ts";
 
 type SubagentStatus = AgentDelegation["status"] | "thread-running" | "thread-error" | "idle";
 
@@ -43,7 +43,8 @@ const STATUS_META: Record<SubagentStatus, { readonly label: string; readonly dot
   idle: { label: "Idle", dot: "bg-fg-faint" },
 };
 
-const GLYPH_SIZE = "size-[0.8125rem]";
+/** A face as tall as the text's capitals plus a hair, centred on the capitals rather than the x-height. */
+const INLINE_FACE = "mr-[0.25em] inline-block size-[1.0625em] align-[-0.18em]";
 const MAX_NESTED_ROWS = 3;
 
 const isRunningStatus = (status: SubagentStatus) =>
@@ -75,11 +76,11 @@ function MetaItem({ icon, children }: { readonly icon: ReactNode; readonly child
 export function SubagentInlineLink({
   threadId,
   label,
-  glyph = "status",
+  glyph = "face",
 }: {
   readonly threadId: string;
   readonly label?: ReactNode;
-  readonly glyph?: "status" | "none";
+  readonly glyph?: "face" | "none";
 }) {
   const navigate = useNavigate();
   const threads = useWorkspaceSelector((s) => s.threads);
@@ -103,6 +104,10 @@ export function SubagentInlineLink({
   const source = delegation ?? link;
   const title = source?.title ?? thread?.title ?? "Thread";
   const key = source === undefined ? (thread?.title ?? "Thread") : crewKeyLabel(source);
+  const face = delegationFace(
+    { key: source?.key, childThreadId: threadId },
+    agents.find((agent) => agent.primaryThreadId === threadId),
+  );
   const parent = findParentAgent(agents, {
     agentId: delegation?.agentId,
     parentThreadId: delegation?.parentThreadId ?? link?.parentThreadId,
@@ -136,11 +141,17 @@ export function SubagentInlineLink({
       onClick={go}
       className={cn(LINK_CLASS, "font-medium")}
     >
-      {glyph === "status" && (
-        <SubagentGlyph
-          status={source?.status}
-          label={STATUS_META[status].label}
-          className={cn(INLINE_ICON_CLASS, GLYPH_SIZE)}
+      {glyph === "face" && (
+        <BotIdenticon
+          avatar={face.avatar}
+          seed={face.avatarSeed}
+          size="sm"
+          mood={isRunningStatus(status) ? "working" : "idle"}
+          still
+          label={
+            isRunningStatus(status) || status === "canceled" ? STATUS_META[status].label : undefined
+          }
+          className={INLINE_FACE}
         />
       )}
       {label ?? key}

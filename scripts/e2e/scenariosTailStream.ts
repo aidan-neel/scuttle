@@ -10,12 +10,12 @@ const SENTENCE =
 
 const SAMPLE_TAIL = `(() => {
   const scroller = document.querySelector('[class*="@container/transcript"]');
-  const MARKERS = ["[data-bot-lead]", "[data-crew-workers]", "[data-crew-ask]"];
-  const state = { frames: 0, landed: [], blinks: [], overlaps: [], steps: [], gaps: [], running: true };
-  const seen = new Map();
-  const ys = [];
+  const state = { frames: 0, doubled: 0, moves: 0, landed: [], blinks: [], overlaps: [], steps: [], gaps: [], running: true };
   let count = document.querySelectorAll("article[data-turn-id]").length;
   let lastY = null;
+  const seen = new Map();
+  let ys = [];
+  let last = null;
   const contentY = (rect) => rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop;
   const clipBottom = (node) => {
     let clip = Infinity;
@@ -34,11 +34,12 @@ const SAMPLE_TAIL = `(() => {
     const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      if (text.textContent.trim().length === 0) continue;
+      if (text.textContent.trim().length === 0 || text.parentElement.closest("[data-crew-row]")) continue;
       range.selectNodeContents(text);
       for (const rect of range.getClientRects()) if (rect.height > 0) rects.push([rect.bottom, text.parentElement]);
     }
     for (const el of article.querySelectorAll("[data-user-bubble], button, img, svg")) {
+      if (el.closest("[data-crew-row]")) continue;
       const rect = el.getBoundingClientRect();
       if (rect.height > 0) rects.push([rect.bottom, el]);
     }
@@ -51,30 +52,33 @@ const SAMPLE_TAIL = `(() => {
   };
   const tick = () => {
     if (!state.running) return;
-    const tail = document.querySelector("[data-bot-tail]");
+    const rows = document.querySelectorAll('[data-crew-row="live"]');
+    if (rows.length > 1) state.doubled += 1;
+    const tail = rows[rows.length - 1];
+    if (tail && tail !== last) {
+      if (last !== null) state.moves += 1;
+      ys = [];
+      last = tail;
+    }
     const articles = document.querySelectorAll("article[data-turn-id]");
     const article = articles[articles.length - 1];
-    if (tail && article) {
-      let top = Infinity;
-      for (const selector of MARKERS) {
-        const node = [...tail.querySelectorAll(selector)].find((el) => !el.closest("[data-leaving]"));
-        const record = seen.get(selector) ?? { shown: false, dropped: 0 };
-        const rect = node?.getBoundingClientRect();
-        const visible = rect ? Math.min(rect.bottom, clipBottom(node)) - rect.top : 0;
-        const opacity = node && visible > 0 ? opacityOf(node) : 0;
-        if (opacity >= 0.99) {
-          if (record.dropped > 0) state.blinks.push(selector + ":" + record.dropped);
-          record.shown = true;
-          record.dropped = 0;
-        } else if (record.shown) {
-          record.dropped += 1;
-        }
-        seen.set(selector, record);
-        if (node && visible > 0) top = Math.min(top, rect.top);
+    const header = tail?.firstElementChild;
+    if (header && article) {
+      const record = seen.get(header) ?? { shown: false, dropped: 0 };
+      const rect = header.getBoundingClientRect();
+      const visible = Math.min(rect.bottom, clipBottom(header)) - rect.top;
+      const opacity = visible > 0 ? opacityOf(header) : 0;
+      if (opacity >= 0.99) {
+        if (record.dropped > 0) state.blinks.push("crew row header:" + record.dropped);
+        record.shown = true;
+        record.dropped = 0;
+      } else if (record.shown) {
+        record.dropped += 1;
       }
-      if (top < Infinity) {
+      seen.set(header, record);
+      if (visible > 0) {
         state.frames += 1;
-        const gap = top - paintedBottom(article);
+        const gap = rect.top - paintedBottom(article);
         state.gaps.push(Math.round(gap));
         if (gap < -0.5) state.overlaps.push(Math.round(gap));
         const y = contentY(tail.getBoundingClientRect());
@@ -100,14 +104,7 @@ const REPLY_AT_REST = `(() => {
   return box ? box.style.height + "|" + box.style.overflowY : "missing";
 })()`;
 
-const TAIL_RHYTHM = `(() => {
-  const top = (selector) => document.querySelector(selector)?.getBoundingClientRect().top ?? null;
-  const handoff = [...document.querySelectorAll("[data-crew-handoff] > button")].at(-1);
-  const lead = top("[data-bot-tail] [data-bot-lead]");
-  const workers = top("[data-bot-tail] [data-crew-workers]");
-  if (!handoff || lead === null || workers === null) return null;
-  return [Math.round(lead - handoff.getBoundingClientRect().top), Math.round(workers - lead)];
-})()`;
+const CREW_ROW_HEIGHT = `Math.round(document.querySelector('[data-crew-row="live"] > div')?.getBoundingClientRect().height ?? 0)`;
 
 const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: string) => {
   const { h, page, check } = ctx;
@@ -126,34 +123,35 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
   const steps = list(result.steps);
   const blinks = Array.isArray(result.blinks) ? result.blinks.map(String) : [];
   ctx.note(
-    `TAIL ${label} ${JSON.stringify({ frames: result.frames, landed: result.landed, blinks, overlaps: overlaps.length, steps, minGap: Math.min(...gaps), maxGap: Math.max(...gaps) })}`,
+    `TAIL ${label} ${JSON.stringify({ frames: result.frames, landed: result.landed, moves: result.moves, doubled: result.doubled, blinks, overlaps: overlaps.length, steps, minGap: Math.min(...gaps), maxGap: Math.max(...gaps) })}`,
   );
   await ctx.shot(label);
   check(
-    `${label}: the tail was sampled under the streaming reply`,
+    `${label}: the crew row was sampled under the streaming reply`,
     Number(result.frames) > 120,
     result.frames,
   );
-  if (label === "showing-tail") {
-    const landed = list(result.landed);
-    check(
-      `${label}: the tail holds still on the frame the new turn lands`,
-      landed.length > 0 && landed.every((dy) => Math.abs(dy) <= 1),
-      landed,
-    );
-  }
+  const landed = list(result.landed);
   check(
-    `${label}: the tail never overlaps the turn above it`,
+    `${label}: one live crew row stays put as the new turn lands above it`,
+    result.doubled === 0 &&
+      result.moves === 0 &&
+      landed.length > 0 &&
+      landed.every((dy) => Math.abs(dy) <= 1),
+    { doubled: result.doubled, moves: result.moves, landed },
+  );
+  check(
+    `${label}: the crew row never overlaps the reply above it`,
     overlaps.length === 0,
     overlaps.slice(0, 10),
   );
-  check(`${label}: no tail row blinks out and back`, blinks.length === 0, blinks);
-  check(`${label}: the tail never steps down in one frame`, steps.length === 0, steps);
+  check(`${label}: the crew row never blinks out and back`, blinks.length === 0, blinks);
+  check(`${label}: the crew row never steps down in one frame`, steps.length === 0, steps);
 };
 
 const tailFollowsStream: Scenario = {
   id: 74,
-  name: "The live tail rides under a streaming reply without overlapping or stepping",
+  name: "The live crew row rides under a streaming reply without overlapping or stepping",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const lead = await createAgent(h, fx, "Tail Lead");
@@ -164,7 +162,12 @@ const tailFollowsStream: Scenario = {
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
     await page.waitForSelector(COMPOSER, 20_000);
     await Bun.sleep(1_000);
-    await streamUnderTail(ctx, lead.primaryThreadId, "fresh-tail");
+    const replyPath = NodePath.join(h.tempRoot, "tail-stream-plain.md");
+    NodeFS.writeFileSync(replyPath, SENTENCE.repeat(5));
+    await h.apiOk("POST", `/api/threads/${lead.primaryThreadId}/turns`, {
+      prompt: `Write it up [stream:${replyPath}]`,
+    });
+    await waitForRunning(h, lead.primaryThreadId);
     await waitForIdle(h, lead.primaryThreadId, 60_000);
     await Bun.sleep(600);
     check(
@@ -174,26 +177,21 @@ const tailFollowsStream: Scenario = {
     );
 
     await delegateFromCaptain(ctx, lead, "Watch the cache", "Watch it [slow:60]");
-    await page.waitForSelector("[data-bot-tail] [data-crew-workers]", 15_000);
+    await page.waitForSelector('[data-crew-row="live"]', 15_000);
     await Bun.sleep(800);
-    const rhythm = list(await page.eval(TAIL_RHYTHM));
-    check(
-      "The handoff line, the Lead line and the workers line share one row rhythm",
-      rhythm.length === 2 && rhythm[0] === rhythm[1],
-      rhythm,
-    );
+    const height = await page.eval(CREW_ROW_HEIGHT);
+    check("The crew row holds a fixed 28px row", height === 28, height);
     await streamUnderTail(ctx, lead.primaryThreadId, "showing-tail");
   },
 };
 
 const SAMPLE_INLINE = `(() => {
-  const state = { frames: 0, leaving: 0, tracks: {}, running: true };
+  const state = { frames: 0, tracks: {}, running: true };
   const targets = {
-    timer: () => document.querySelector("[data-bot-tail] [data-crew-workers] [data-crew-clock]"),
+    timer: () => document.querySelector('[data-crew-row="live"] [data-crew-clock]'),
   };
   const read = (now) => {
     state.frames += 1;
-    if (document.querySelector("[data-bot-tail] :is([data-crew-workers], [role=group]) [data-leaving]")) state.leaving += 1;
     for (const [name, find] of Object.entries(targets)) {
       const node = find();
       const track = (state.tracks[name] ??= { last: null, at: null, moves: [] });
@@ -213,11 +211,6 @@ const SAMPLE_INLINE = `(() => {
   requestAnimationFrame(tick);
   window.__inlineSample = { stop: () => { state.running = false; return state; } };
 })()`;
-
-const INLINE_SWAP_FITS = `[...document.querySelectorAll("[data-bot-tail] .inline-grid")].every((box) => {
-  const shown = box.querySelector(":scope > :not([data-leaving])");
-  return shown !== null && Math.abs(box.getBoundingClientRect().width - shown.getBoundingClientRect().width) <= 1;
-})`;
 
 const FRAME_MS = 16.7;
 const MAX_STEP_PX = 40;
@@ -243,22 +236,25 @@ const checkInlineMotion = async (ctx: ScenarioContext, label: string) => {
   });
   ctx.note(`INLINE ${label} ${JSON.stringify(result)}`);
   ctx.check(
-    `${label}: tail text slides at most ${MAX_STEP_PX}px per ${FRAME_MS}ms, never most of the way in one frame`,
+    `${label}: the crew row's clock slides at most ${MAX_STEP_PX}px per ${FRAME_MS}ms, never most of the way in one frame`,
     jumps.length === 0,
     jumps,
   );
   return result;
 };
 
-const workerLink = (threadId: string) => `[data-bot-tail] [data-waiting-worker=${js(threadId)}] a`;
+const ROW = '[data-crew-row="live"]';
+const ASK = "[data-bot-tail] [data-crew-ask]";
 
-const RINGED_FACES = `[...document.querySelectorAll("[data-bot-tail] [data-crew-workers] .bot-identicon")].map((face) => ({
+const workerLink = (threadId: string) => `${ROW} [data-crew-worker=${js(threadId)}] a`;
+
+const FACE_PAINT = `[...document.querySelectorAll('[data-crew-row] .bot-identicon')].map((face) => ({
   filter: getComputedStyle(face).filter,
   stroke: getComputedStyle(face.querySelector(".bi-body")).stroke,
 }))`;
 
-const CLIPPED_TEXT = `[...document.querySelectorAll("[data-bot-tail] :is([data-crew-workers], [data-bot-lead]) *")]
-  .filter((el) => !el.closest("[data-leaving]") && [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
+const CLIPPED_TEXT = `[...document.querySelectorAll('${ROW} [data-crew-worker] *')]
+  .filter((el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()))
   .map((el) => {
     const style = getComputedStyle(el);
     const truncates = style.textOverflow === "ellipsis" && style.overflowX !== "visible";
@@ -266,66 +262,69 @@ const CLIPPED_TEXT = `[...document.querySelectorAll("[data-bot-tail] :is([data-c
     range.selectNodeContents(el);
     const right = truncates ? el.getBoundingClientRect().right : range.getBoundingClientRect().right;
     let clip = Infinity;
-    for (let up = el.parentElement; up && !up.matches("[data-bot-tail]"); up = up.parentElement) {
+    for (let up = el.parentElement; up && !up.matches("[data-crew-row]"); up = up.parentElement) {
       if (getComputedStyle(up).overflowX !== "visible") clip = Math.min(clip, up.getBoundingClientRect().right);
     }
     return { text: el.textContent.trim(), cut: right > clip + 0.5, ellipsis: truncates && el.scrollWidth > el.clientWidth };
   })`;
 
-const KEY_WIDTHS = `[...document.querySelectorAll("[data-bot-tail] [data-waiting-worker] .truncate")].map((label) => ({
+const KEY_WIDTHS = `[...document.querySelectorAll('${ROW} [data-crew-worker] a .truncate')].map((label) => ({
   key: label.textContent,
   width: Math.round(label.getBoundingClientRect().width),
   full: label.scrollWidth <= label.clientWidth,
 }))`;
 
-const NARROW_TAIL_PX = 260;
+const NARROW_ROW_PX = 260;
 
-const narrowTail = (width: string) =>
-  `(() => { document.querySelector("[data-bot-tail]").style.width = ${js(width)}; return true; })()`;
+const narrowRow = (width: string) =>
+  `(() => { document.querySelector(${js(ROW)}).style.width = ${js(width)}; return true; })()`;
 
 const checkNarrowKeys = async (ctx: ScenarioContext) => {
   const wide = records(await ctx.page.eval(KEY_WIDTHS), "keys");
   ctx.check(
-    "At full width every worker key in the tail shows in full",
+    "At full width every worker key in the roster shows in full",
     wide.length > 0 && wide.every((key) => key.full === true && Number(key.width) > 10),
     wide,
   );
-  await ctx.page.eval(narrowTail(`${NARROW_TAIL_PX}px`));
+  await ctx.page.eval(narrowRow(`${NARROW_ROW_PX}px`));
   await Bun.sleep(400);
   const texts = records(await ctx.page.eval(CLIPPED_TEXT), "texts");
-  const narrow = records(await ctx.page.eval(KEY_WIDTHS), "keys");
   await ctx.shot("narrow-keys");
   ctx.check(
-    `In a ${NARROW_TAIL_PX}px tail worker keys truncate with an ellipsis and no text is cut mid-glyph`,
-    texts.length > 0 &&
-      texts.every((text) => text.cut === false) &&
-      texts.some((text) => text.ellipsis) &&
-      narrow.every((key) => Number(key.width) >= 10),
-    { texts, narrow },
+    `In a ${NARROW_ROW_PX}px crew row the task truncates with an ellipsis and no text is cut mid-glyph`,
+    texts.length > 0 && texts.every((text) => text.cut === false) && texts.some((t) => t.ellipsis),
+    texts,
   );
-  await ctx.page.eval(narrowTail(""));
+  await ctx.page.eval(narrowRow(""));
   await Bun.sleep(400);
 };
 
 const focusSurvivesSummary: Scenario = {
   id: 75,
-  name: "A focused worker link in the live tail keeps focus when the waiting line changes",
+  name: "A focused worker link in the open crew row keeps focus when the crew changes",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
     const lead = await createAgent(h, fx, "Focus Lead");
     const asker = await delegateFromCaptain(ctx, lead, "Drop the fixture", "Look at the fixture");
     await settleCrew(ctx, asker);
     await waitForIdle(h, lead.primaryThreadId, 60_000);
-    const watcher = await delegateFromCaptain(ctx, lead, "Watch the cache", "Watch it [slow:120]");
+    const watcher = await delegateFromCaptain(
+      ctx,
+      lead,
+      "Watch the cache hit rate across every bench run",
+      "Watch it [slow:120]",
+    );
 
     await page.resize(1440, 900);
     await page.goto(ctx.url(`/bots/${lead.agentId}`));
+    await page.waitForSelector(ROW, 20_000);
+    await page.click(`${ROW} > div > button[aria-expanded]`);
     await page.waitForSelector(workerLink(watcher.childThreadId), 20_000);
     await Bun.sleep(400);
-    const faces = records(await page.eval(RINGED_FACES), "faces");
+    const faces = records(await page.eval(FACE_PAINT), "faces");
     check(
-      "Ringed crew faces draw their outline as a stroke, with no CSS filter to repaint",
-      faces.length > 0 && faces.every((face) => face.filter === "none" && face.stroke !== "none"),
+      "Crew faces are borderless, with no stroke and no CSS filter to repaint",
+      faces.length > 0 && faces.every((face) => face.filter === "none" && face.stroke === "none"),
       faces,
     );
 
@@ -337,18 +336,16 @@ const focusSurvivesSummary: Scenario = {
       message: "Run the tests before the push [permission]",
     });
     await page.waitForSelector(workerLink(asker.childThreadId), 20_000);
-    await page.waitForSelector("[data-bot-tail] [data-crew-ask]", 20_000);
+    await page.waitForSelector(ASK, 20_000);
     await Bun.sleep(600);
     await ctx.shot("needs-you");
     await checkInlineMotion(ctx, "needs-you in");
-    const leadText = String(await page.text("[data-bot-tail] [data-bot-lead]"));
-    const workersText = String(await page.text("[data-bot-tail] [data-crew-workers]"));
+    const header = String(await page.text(`${ROW} > div > button`));
     check(
-      "The Lead line names no worker and has no clock; the workers line says who needs you",
-      leadText.trim() === "Waiting on the crew" &&
-        workersText.includes(`${watcher.key} working`) &&
-        workersText.includes(`${asker.key} needs you`),
-      { leadText, workersText },
+      "The open crew row counts both workers and the asking worker's phrase turns blue",
+      header.startsWith("Waiting on 2 workers") &&
+        (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-input`)),
+      header,
     );
     await checkNarrowKeys(ctx);
 
@@ -356,33 +353,24 @@ const focusSurvivesSummary: Scenario = {
     const focusedLink = `document.activeElement === document.querySelector(${js(workerLink(asker.childThreadId))})`;
     check("The asking worker's link takes focus", (await page.eval(focusedLink)) === true);
     await page.eval(SAMPLE_INLINE);
-    await delegateFromCaptain(ctx, lead, "Watch the logs", "Watch them [slow:120]");
-    await page.waitForGone(workerLink(watcher.childThreadId), 20_000);
+    const logs = await delegateFromCaptain(ctx, lead, "Watch the logs", "Watch them [slow:120]");
+    await page.waitForSelector(workerLink(logs.childThreadId), 20_000);
     await Bun.sleep(600);
     await ctx.shot("summary-changed");
     check(
-      "Focus stays on the same worker's link after the summary changes",
+      "Focus stays on the same worker's link after a worker joins",
       (await page.eval(focusedLink)) === true,
       await page.eval("document.activeElement?.outerHTML.slice(0, 160) ?? null"),
     );
     await checkInlineMotion(ctx, "worker joins");
-    check(
-      "Each swapped label's box fits its words at rest",
-      (await page.eval(INLINE_SWAP_FITS)) === true,
-    );
 
     await page.eval(SAMPLE_INLINE);
     await page.eval(
-      `[...document.querySelectorAll("[data-bot-tail] [data-crew-ask] button")].find((b) => b.textContent.trim() === "Allow once").click()`,
+      `[...document.querySelectorAll(${js(`${ASK} button`)})].find((b) => b.textContent.trim() === "Allow once").click()`,
     );
-    await page.waitForGone("[data-bot-tail] [data-crew-ask]", 20_000);
+    await page.waitForGone(ASK, 20_000);
     await Bun.sleep(800);
-    const out = await checkInlineMotion(ctx, "needs-you out");
-    check(
-      "A leaving tail word stays on screen for several frames",
-      Number(out.leaving) > 3,
-      out.leaving,
-    );
+    await checkInlineMotion(ctx, "needs-you out");
   },
 };
 

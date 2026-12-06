@@ -12,7 +12,8 @@ import { type CrewSeed, delegateFromCaptain, settleCrew } from "./scenariosCrew.
 
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
-const HANDOFF_TOGGLE = "[data-crew-handoff] button[aria-expanded]";
+const LIVE_CREW_ROW = '[data-crew-row="live"]';
+const HANDOFF_TOGGLE = "[data-crew-row] > div > button[aria-expanded]";
 const ASK = "[data-bot-tail] [data-crew-ask]";
 
 const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : []);
@@ -45,11 +46,11 @@ const runFlow = async (ctx: ScenarioContext) => {
   await Bun.sleep(600);
 
   const bench = await delegateFromCaptain(ctx, lead, "Rerun the bench", "Rerun it [slow:2]");
-  await page.waitForSelector("[data-bot-tail]", 15_000);
+  await page.waitForSelector(LIVE_CREW_ROW, 15_000);
   await settleCrew(ctx, bench);
   await Bun.sleep(800);
   const sort = await delegateFromCaptain(ctx, lead, "Sort bots", "Sort them [slow:14]");
-  await page.waitForSelector("[data-bot-tail]", 15_000);
+  await page.waitForSelector(LIVE_CREW_ROW, 15_000);
   await Bun.sleep(1_500);
   await askForPermission(ctx, bench);
   await page.waitForSelector(ASK, 15_000);
@@ -59,7 +60,7 @@ const runFlow = async (ctx: ScenarioContext) => {
   await page.waitForGone(ASK, 15_000);
   await waitForIdle(h, bench.childThreadId);
   await settleCrew(ctx, sort);
-  await page.waitForGone("[data-bot-tail]", 20_000).catch(() => undefined);
+  await page.waitForGone(LIVE_CREW_ROW, 20_000).catch(() => undefined);
   await Bun.sleep(800);
 
   await page.click(HANDOFF_TOGGLE);

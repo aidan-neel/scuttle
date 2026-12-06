@@ -57,7 +57,7 @@ export const findDelegationForThread = (
   return undefined;
 };
 
-const parseMs = (iso: string | undefined): number | null => {
+export const parseMs = (iso: string | undefined): number | null => {
   if (iso === undefined) return null;
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? ms : null;
@@ -98,16 +98,3 @@ export const briefNeedsCollapse = (brief: string): boolean =>
 
 export const workerSpendLabel = (costUsd: number | undefined): string | null =>
   costUsd !== undefined && Number.isFinite(costUsd) && costUsd > 0 ? formatUsd(costUsd) : null;
-
-/**
- * The turn whose reply wears the Lead's gutter face: its latest words, never a turn still landing
- * empty. While the live tail speaks for the Lead, the tail wears it and no turn does.
- */
-export const leadAvatarTurnId = (
-  turns: ReadonlyArray<Pick<ThreadTurn, "id" | "assistantMessage">>,
-  tailHasLead: boolean,
-): string | undefined => {
-  if (tailHasLead) return undefined;
-  const replied = turns.findLast((turn) => turn.assistantMessage.trim().length > 0);
-  return (replied ?? turns.at(-1))?.id;
-};

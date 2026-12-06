@@ -7,7 +7,6 @@ import type { Presence } from "@/lib/livePresence.ts";
 import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
-import { LiveElapsed } from "./PresenceLine.tsx";
 
 const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
 
@@ -80,11 +79,10 @@ export function RailRow({
       <BotIdenticon
         avatar={avatar}
         seed={seed}
-        size="md"
+        size="rail"
         mood={presence === null ? "idle" : presenceMood(presence)}
         still
-        ringed
-        className="mt-0.5"
+        className="mt-px"
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">
@@ -96,13 +94,7 @@ export function RailRow({
           >
             {name}
           </button>
-          {done ? (
-            <span className="shrink-0 text-meta text-success">Done</span>
-          ) : (
-            presence?.since != null && (
-              <LiveElapsed since={presence.since} className="shrink-0 text-meta text-fg-muted" />
-            )
-          )}
+          {done && <span className="shrink-0 text-meta text-success">Done</span>}
         </div>
         {presence !== null &&
           (onSelect === undefined ? (

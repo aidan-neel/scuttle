@@ -83,5 +83,9 @@ export const liveClock = createLiveClock();
 const noSubscription = () => () => undefined;
 
 export function useLiveNow(active: boolean): number {
-  return useSyncExternalStore(active ? liveClock.subscribe : noSubscription, liveClock.now);
+  return useSyncExternalStore(
+    active ? liveClock.subscribe : noSubscription,
+    liveClock.now,
+    liveClock.now,
+  );
 }

@@ -1,12 +1,11 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
 import { ActivityId, ApprovalId, ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { codeTarget } from "../../../src/components/ui/CodePill.tsx";
+import { rollTokens } from "../../../src/components/ui/RollingText.tsx";
 import {
-  formatElapsedTokens,
   resolveLiveStepSummary,
-  WorkProgress,
+  workRowLive,
 } from "../../../src/components/thread/WorkProgress.tsx";
 
 const makeTurn = (overrides: Partial<ThreadTurn> = {}): ThreadTurn => ({
@@ -36,40 +35,6 @@ const makeActivity = (status: ActivityItem["status"]): ActivityItem => ({
   activeLabel: "Running command",
   status,
   startedAt: "2026-11-27T00:00:01.000Z",
-});
-
-describe("formatElapsedTokens", () => {
-  it("assigns stable right-aligned keys to second digits", () => {
-    expect(formatElapsedTokens(9_000)).toEqual([
-      { key: "s-0", char: "9", isDigit: true },
-      { key: "u-s", char: "s", isDigit: false },
-    ]);
-    expect(formatElapsedTokens(10_000)).toEqual([
-      { key: "s-1", char: "1", isDigit: true },
-      { key: "s-0", char: "0", isDigit: true },
-      { key: "u-s", char: "s", isDigit: false },
-    ]);
-    expect(formatElapsedTokens(16_400)).toEqual([
-      { key: "s-1", char: "1", isDigit: true },
-      { key: "s-0", char: "6", isDigit: true },
-      { key: "u-s", char: "s", isDigit: false },
-    ]);
-  });
-
-  it("formats whole minutes and minute-second spans with stable unit keys", () => {
-    expect(formatElapsedTokens(60_000)).toEqual([
-      { key: "m-0", char: "1", isDigit: true },
-      { key: "u-m", char: "m", isDigit: false },
-    ]);
-    expect(formatElapsedTokens(75_000)).toEqual([
-      { key: "m-0", char: "1", isDigit: true },
-      { key: "u-m", char: "m", isDigit: false },
-      { key: "sp", char: " ", isDigit: false },
-      { key: "s-1", char: "1", isDigit: true },
-      { key: "s-0", char: "5", isDigit: true },
-      { key: "u-s", char: "s", isDigit: false },
-    ]);
-  });
 });
 
 describe("resolveLiveStepSummary", () => {
@@ -104,54 +69,55 @@ describe("resolveLiveStepSummary", () => {
   });
 });
 
-describe("WorkProgress ticking summary markup", () => {
-  it("keeps counting in the present tense when the reply streams after tools finish", () => {
-    const html = renderToStaticMarkup(
-      createElement(WorkProgress, {
-        turn: makeTurn({
-          startedAt: new Date(Date.now() - 12_500).toISOString(),
-          assistantMessage: "Here is the answer.",
-          activities: [makeActivity("completed")],
-        }),
-      }),
-    );
-    expect(html).toContain("Working for 12s");
-    expect(html).not.toContain("Worked");
-    expect(html).toContain("data-work-live");
+describe("rollTokens", () => {
+  test("keys digits by their distance from the end so the seconds digit keeps its key", () => {
+    expect(rollTokens("9s").map((token) => token.key)).toEqual(["d1", "c0s"]);
+    expect(rollTokens("10s").map((token) => token.key)).toEqual(["d2", "d1", "c0s"]);
+    expect(
+      rollTokens("1m 05s")
+        .filter((token) => token.digit)
+        .map((token) => token.char),
+    ).toEqual(["1", "0", "5"]);
+  });
+});
+
+describe("workRowLive", () => {
+  test("is the live edge before the reply's first words", () => {
+    expect(workRowLive(makeTurn())).toBe(true);
   });
 
-  it("shows the stored duration once the turn settles", () => {
-    const html = renderToStaticMarkup(
-      createElement(WorkProgress, {
-        turn: makeTurn({
-          status: "interrupted",
-          startedAt: "2026-11-27T00:00:00.000Z",
-          durationMs: 13_200,
-        }),
-      }),
-    );
-    expect(html).toContain("Stopped after 13s");
+  test("hands the live edge to the reply while it streams", () => {
+    expect(workRowLive(makeTurn({ assistantMessage: "Found it." }))).toBe(false);
   });
 
-  it("renders per-digit slots inside one live wrapper while running and settles cleanly", () => {
-    const startedAt = new Date(Date.now() - 12_500).toISOString();
-    const liveHtml = renderToStaticMarkup(
-      createElement(WorkProgress, { turn: makeTurn({ startedAt }) }),
-    );
-    expect(liveHtml).toContain("data-work-live");
-    expect(liveHtml).toContain("Working for");
-    expect(liveHtml).toContain("inline-grid");
+  test("takes the live edge back while a tool runs after the reply started", () => {
+    expect(
+      workRowLive(
+        makeTurn({ assistantMessage: "Found it.", activities: [makeActivity("running")] }),
+      ),
+    ).toBe(true);
+  });
 
-    const settledHtml = renderToStaticMarkup(
-      createElement(WorkProgress, {
-        turn: makeTurn({
-          status: "completed",
-          assistantMessage: "Done",
-          durationMs: 12_500,
-        }),
-      }),
-    );
-    expect(settledHtml).not.toContain("data-work-live");
-    expect(settledHtml).toContain("Worked for 12s");
+  test("is never live once the turn settles", () => {
+    expect(workRowLive(makeTurn({ status: "completed" }))).toBe(false);
+  });
+});
+
+describe("codeTarget", () => {
+  test("frames a path or a quoted query", () => {
+    expect(codeTarget("Reading src/billing/charges.ts")).toEqual({
+      verb: "Reading",
+      target: "src/billing/charges.ts",
+    });
+    expect(codeTarget('Searched "idempotency"')).toEqual({
+      verb: "Searched",
+      target: '"idempotency"',
+    });
+  });
+
+  test("leaves prose targets plain", () => {
+    expect(codeTarget("Writing the reply")).toBeNull();
+    expect(codeTarget("Read a file")).toBeNull();
+    expect(codeTarget("Running bun test")).toBeNull();
   });
 });

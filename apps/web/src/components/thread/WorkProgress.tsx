@@ -1,12 +1,26 @@
+import {
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
+  Cog as CogIcon,
+  DangerCircle as DangerCircleIcon,
+  File as FileIcon,
+  Search as SearchIcon,
+  Sparkles as SparklesIcon,
+  Terminal as TerminalIcon,
+} from "@mynaui/icons-react";
 import type { ActivityItem, ThreadTurn } from "@scuttle/contracts";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, useState } from "react";
-import { formatElapsedSeconds } from "@/lib/format.ts";
+import { AnimatePresence } from "motion/react";
+import { type ReactNode, useId, useState } from "react";
+import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
-import { digitTick, spring } from "@/lib/motion.ts";
-import { isSoftwareRenderer } from "@/lib/renderMode.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { RollingText } from "@/components/ui/RollingText.tsx";
+import { useLiveNow } from "@/lib/liveClock.ts";
+import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils";
+import { BOT_LEAD_INDENT } from "./botGutter.ts";
+import { LeadMark } from "./LeadMark.tsx";
 
 const STATUS_LEAD: Record<ThreadTurn["status"], { readonly bare: string; readonly timed: string }> =
   {
@@ -16,44 +30,14 @@ const STATUS_LEAD: Record<ThreadTurn["status"], { readonly bare: string; readonl
     failed: { bare: "Failed", timed: "Failed after" },
   };
 
-interface Timed {
-  readonly startedAt: string;
-  readonly completedAt?: string;
-  readonly durationMs?: number;
-}
-
-interface ElapsedToken {
-  readonly key: string;
-  readonly char: string;
-  readonly isDigit: boolean;
-}
-
-export const formatElapsedTokens = (ms: number): ReadonlyArray<ElapsedToken> => {
-  const secs = Math.max(0, Math.floor(ms / 1000));
-  const pushDigits = (tokens: ElapsedToken[], prefix: string, value: number) => {
-    const str = String(value);
-    for (let i = 0; i < str.length; i += 1) {
-      tokens.push({ key: `${prefix}-${str.length - 1 - i}`, char: str[i]!, isDigit: true });
-    }
-  };
-
-  const tokens: ElapsedToken[] = [];
-  if (secs < 60) {
-    pushDigits(tokens, "s", secs);
-    tokens.push({ key: "u-s", char: "s", isDigit: false });
-    return tokens;
-  }
-
-  const mins = Math.floor(secs / 60);
-  const rem = secs % 60;
-  pushDigits(tokens, "m", mins);
-  tokens.push({ key: "u-m", char: "m", isDigit: false });
-  if (rem > 0) {
-    tokens.push({ key: "sp", char: " ", isDigit: false });
-    pushDigits(tokens, "s", rem);
-    tokens.push({ key: "u-s", char: "s", isDigit: false });
-  }
-  return tokens;
+const STEP_ICON: Record<ActivityItem["kind"], typeof FileIcon> = {
+  thinking: SparklesIcon,
+  command: TerminalIcon,
+  file: FileIcon,
+  search: SearchIcon,
+  tool: CogIcon,
+  compaction: SparklesIcon,
+  error: DangerCircleIcon,
 };
 
 export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
@@ -79,116 +63,59 @@ export const resolveLiveStepSummary = (turn: ThreadTurn): string | null => {
   return null;
 };
 
-const elapsedMs = (item: Timed, live: boolean, nowMs: number): number => {
-  if (live) return Math.max(0, nowMs - Date.parse(item.startedAt));
-  if (item.durationMs !== undefined) return item.durationMs;
-  if (item.completedAt === undefined) return 0;
-  return Math.max(0, Date.parse(item.completedAt) - Date.parse(item.startedAt));
+const settledMs = (turn: ThreadTurn): number => {
+  if (turn.durationMs !== undefined) return turn.durationMs;
+  if (turn.completedAt === undefined) return 0;
+  return Math.max(0, Date.parse(turn.completedAt) - Date.parse(turn.startedAt));
 };
 
-const formatPhaseText = (bare: string, timed: string, ms: number): string =>
-  ms >= 1000 ? `${timed} ${formatElapsedSeconds(ms)}` : bare;
+const toolRunning = (turn: ThreadTurn) =>
+  turn.activities.some((activity) => activity.kind !== "thinking" && activity.status === "running");
 
-function useLiveNow(active: boolean, startedAt: string): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const origin = Date.parse(startedAt);
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const schedule = () => {
-      const current = Date.now();
-      setNow(current);
-      const elapsed = Number.isFinite(origin) ? Math.max(0, current - origin) : 0;
-      const delay = 1000 - (elapsed % 1000) + 16;
-      timer = setTimeout(schedule, delay);
-    };
-    schedule();
-    return () => {
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [active, startedAt]);
-  return now;
+/** Whether the turn's work row is its live edge: before the reply's first words or while a tool runs. */
+export const workRowLive = (turn: ThreadTurn): boolean =>
+  turn.status === "running" && (turn.assistantMessage.trim().length === 0 || toolRunning(turn));
+
+/** Ticks while the work row is the live edge, then freezes; the stored duration wins once settled. */
+export type WorkPhase =
+  | { readonly kind: "working"; readonly since: string }
+  | { readonly kind: "receipt"; readonly ms: number };
+
+export function useWorkPhase(turn: ThreadTurn): WorkPhase {
+  const running = turn.status === "running";
+  const working = workRowLive(turn);
+  const replying = running && !working;
+  const now = useLiveNow(working);
+  const [frozenMs, setFrozenMs] = useState<number | null>(null);
+  if (replying && frozenMs === null) setFrozenMs(elapsedSince(turn.startedAt, now));
+  if (!replying && frozenMs !== null) setFrozenMs(null);
+  if (!running) return { kind: "receipt", ms: settledMs(turn) };
+  if (working) return { kind: "working", since: turn.startedAt };
+  return { kind: "receipt", ms: frozenMs ?? elapsedSince(turn.startedAt, now) };
 }
 
-function TickingSummary({
-  bare,
-  timed,
-  ms,
-  live,
-}: {
-  readonly bare: string;
-  readonly timed: string;
-  readonly ms: number;
-  readonly live: boolean;
-}) {
-  const reducedMotion = useReducedMotion() === true;
-  const summaryText = formatPhaseText(bare, timed, ms);
-  const animateDigits = live && !reducedMotion && !isSoftwareRenderer();
-  const tokens = animateDigits && ms >= 1000 ? formatElapsedTokens(ms) : null;
+const settledStatus = (status: ThreadTurn["status"]) =>
+  status === "running" ? "completed" : status;
+
+function PhaseText({ turn, phase }: { readonly turn: ThreadTurn; readonly phase: WorkPhase }) {
+  const live = phase.kind === "working";
+  const now = useLiveNow(live);
+  const lead = STATUS_LEAD[live ? "running" : settledStatus(turn.status)];
+  const ms = live ? elapsedSince(phase.since, now) : phase.ms;
+  if (!live && ms < 1000) return <span>{lead.bare}</span>;
 
   return (
-    <>
-      <span className="sr-only">{summaryText}</span>
-      <span
-        aria-hidden
-        data-work-live={live ? "" : undefined}
-        className={cn(
-          "inline-flex items-baseline leading-[1.25] transition-colors duration-300",
-          live && "text-fg",
-        )}
-      >
-        {tokens === null ? (
-          <span>{summaryText}</span>
-        ) : (
-          <>
-            <span>{timed}&nbsp;</span>
-            {tokens.map((token) =>
-              token.isDigit ? (
-                <span
-                  key={token.key}
-                  className="relative inline-grid h-[1.25em] overflow-hidden align-baseline leading-[1.25] text-center"
-                >
-                  <span className="invisible col-start-1 row-start-1">{token.char}</span>
-                  <AnimatePresence initial={false}>
-                    <motion.span
-                      key={token.char}
-                      initial={{ y: "100%", opacity: 0 }}
-                      animate={{ y: "0%", opacity: 1 }}
-                      exit={{ y: "-100%", opacity: 0 }}
-                      transition={digitTick}
-                      className="col-start-1 row-start-1"
-                    >
-                      {token.char}
-                    </motion.span>
-                  </AnimatePresence>
-                </span>
-              ) : (
-                <span key={token.key}>{token.char === " " ? "\u00A0" : token.char}</span>
-              ),
-            )}
-          </>
-        )}
-      </span>
-    </>
+    <span data-work-live={live ? "" : undefined}>
+      {lead.timed} <RollingText text={formatLiveElapsed(ms)} live={live} />
+    </span>
   );
 }
 
-function TraceStep({
-  step,
-  live,
-  nowMs,
-}: {
-  readonly step: ActivityItem;
-  readonly live: boolean;
-  readonly nowMs: number;
-}) {
+function TraceStep({ step, live }: { readonly step: ActivityItem; readonly live: boolean }) {
   const [open, setOpen] = useState(false);
-  const ms = elapsedMs(step, live, nowMs);
   const detail = step.detail?.trim() ?? "";
   const canExpand = detail.length > 0;
   const failed = step.status === "failed" || step.kind === "error";
-  const text = live ? step.activeLabel : step.label;
-  const label = ms >= 1000 ? `${text} · ${formatElapsedSeconds(ms)}` : text;
 
   return (
     <li>
@@ -198,25 +125,38 @@ function TraceStep({
         disabled={!canExpand}
         aria-expanded={canExpand ? open : undefined}
         onClick={() => setOpen((prev) => !prev)}
-        className="group/step inline-flex max-w-full items-baseline rounded-[0.25rem] py-0.5 text-left text-[0.875rem] leading-[1.5] tabular-nums outline-none enabled:cursor-pointer focus-visible:shadow-focus"
+        className="group/step flex h-6.5 max-w-full items-center gap-2 rounded-[0.25rem] text-left text-[0.8125rem] leading-[1.125rem] outline-none enabled:cursor-pointer focus-visible:shadow-focus"
       >
+        <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+          {live ? (
+            <DotSpinner variant="working" label="Running" className="size-3 text-fg-secondary" />
+          ) : (
+            <Icon
+              icon={STEP_ICON[step.kind]}
+              className={cn("size-3.5", failed ? "text-danger/80" : "text-fg-faint")}
+            />
+          )}
+        </span>
         <span
           className={cn(
             "min-w-0 truncate transition-colors",
             live
-              ? "text-fg"
+              ? "text-fg-secondary"
               : failed
                 ? "text-danger/90"
-                : "text-fg-muted group-enabled/step:group-hover/step:text-fg-secondary",
+                : "text-fg-faint group-enabled/step:group-hover/step:text-fg-muted",
           )}
         >
-          {label}
+          <ToolPhrase
+            phrase={live ? step.activeLabel : step.label}
+            pillClassName={live ? "text-fg-secondary" : "text-fg-muted"}
+          />
         </span>
       </button>
       <AnimatePresence initial={false}>
         {open && canExpand && (
           <HeightReveal className="overflow-hidden">
-            <pre className="mt-1 mb-1.5 max-h-48 overflow-auto rounded-control bg-chrome/80 px-3 py-2 font-mono text-[0.78125rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
+            <pre className="mt-1 mb-1.5 ml-6 max-h-48 overflow-auto rounded-control bg-chrome/80 px-3 py-2 font-mono text-[0.75rem] leading-[1.5] whitespace-pre-wrap break-words text-fg-muted">
               {detail}
             </pre>
           </HeightReveal>
@@ -226,23 +166,26 @@ function TraceStep({
   );
 }
 
-export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
-  const running = turn.status === "running";
-  const nowMs = useLiveNow(running, turn.startedAt);
+export function WorkProgress({
+  turn,
+  lead,
+}: {
+  readonly turn: ThreadTurn;
+  readonly lead?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-
+  const phase = useWorkPhase(turn);
+  const working = phase.kind === "working";
   const thinking = turn.thinkingText.trim();
-  const toolActivities = turn.activities.filter((activity) => activity.kind !== "thinking");
-  const hasTrace = toolActivities.length > 0 || thinking.length > 0;
-  const showThinking = thinking.length > 0;
-
-  const ms = elapsedMs(turn, running, nowMs);
-  const lead = STATUS_LEAD[turn.status];
+  const steps = turn.activities.filter((activity) => activity.kind !== "thinking");
+  const hasTrace = steps.length > 0 || thinking.length > 0;
+  const marked = lead !== undefined && lead !== null;
 
   return (
-    <div>
-      <div className="flex items-center justify-center">
+    <div data-work-row={phase.kind}>
+      <div className={cn("relative flex h-7 items-center", marked && BOT_LEAD_INDENT)}>
+        {marked && <LeadMark face={lead} />}
         <button
           type="button"
           tabIndex={0}
@@ -251,51 +194,44 @@ export function WorkProgress({ turn }: { readonly turn: ThreadTurn }) {
           aria-controls={hasTrace ? panelId : undefined}
           onClick={() => setOpen((prev) => !prev)}
           className={cn(
-            "inline-flex max-w-full items-center rounded-[0.25rem] py-0.5 text-[0.8125rem] leading-[1.5] font-semibold tabular-nums outline-none transition-colors focus-visible:shadow-focus",
-            turn.status === "failed" ? "text-danger/80" : "text-fg-muted",
-            "enabled:cursor-pointer enabled:hover:text-fg-secondary",
+            "inline-flex max-w-full items-center gap-1 rounded-[0.25rem] text-[0.8125rem] leading-[1.125rem] font-normal outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
+            turn.status === "failed"
+              ? "text-danger/80"
+              : working
+                ? "text-fg-muted enabled:hover:text-fg-secondary"
+                : "text-fg-faint enabled:hover:text-fg-muted",
+            "enabled:cursor-pointer",
           )}
         >
-          <AnimatePresence initial={false}>
-            {running && (
-              <motion.span
-                key="spinner"
-                aria-hidden
-                initial={{ width: 0, opacity: 0 }}
-                animate={{ width: "auto", opacity: 1 }}
-                exit={{ width: 0, opacity: 0 }}
-                transition={spring.snappy}
-                className="flex shrink-0 overflow-x-clip"
-              >
-                <span className="flex pr-1.5">
-                  <DotSpinner variant="working" label="Working" className="size-3" />
-                </span>
-              </motion.span>
-            )}
-          </AnimatePresence>
-          <span className="shrink-0">
-            <TickingSummary bare={lead.bare} timed={lead.timed} ms={ms} live={running} />
-          </span>
+          <PhaseText turn={turn} phase={phase} />
+          {hasTrace && (
+            <Icon
+              icon={working ? ChevronDownIcon : ChevronRightIcon}
+              className={cn(
+                "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                open && (working ? "rotate-180" : "rotate-90"),
+              )}
+            />
+          )}
         </button>
       </div>
 
       <AnimatePresence initial={false}>
         {open && hasTrace && (
           <HeightReveal id={panelId} className="overflow-hidden">
-            <div className="mt-3 space-y-2">
-              {showThinking && (
-                <p className="border-l border-line/80 pl-3 text-[0.875rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
+            <div className="flex flex-col gap-1 pt-1">
+              {thinking.length > 0 && (
+                <p className="border-l border-line/80 pl-3 text-[0.8125rem] leading-[1.6] whitespace-pre-wrap break-words text-fg-muted">
                   {thinking}
                 </p>
               )}
-              {toolActivities.length > 0 && (
-                <ol className="flex flex-col gap-1">
-                  {toolActivities.map((step) => (
+              {steps.length > 0 && (
+                <ol className="flex flex-col">
+                  {steps.map((step) => (
                     <TraceStep
                       key={step.id}
                       step={step}
-                      live={running && step.status === "running"}
-                      nowMs={nowMs}
+                      live={working && step.status === "running"}
                     />
                   ))}
                 </ol>

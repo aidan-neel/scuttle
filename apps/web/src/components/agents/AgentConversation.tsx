@@ -6,6 +6,7 @@ import type {
   RuntimeMode,
   ThreadDetail,
   ThreadRuntime,
+  ThreadTurn,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { motion } from "motion/react";
@@ -36,6 +37,7 @@ import { ThreadTurnList } from "@/components/thread/ThreadTurnList.tsx";
 import { VoiceNoticeStack } from "@/components/speech/VoiceNoticeStack.tsx";
 import { ComposerDock } from "@/components/thread/ComposerDock.tsx";
 import { visibleConversationTurns } from "@/components/thread/conversationTurns.ts";
+import { workRowLive } from "@/components/thread/WorkProgress.tsx";
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
@@ -43,21 +45,30 @@ import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
-import { resolveLeadPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
+import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
-import { BotLiveTail, leadActivity, useLeadRowHeld } from "./BotLiveTail.tsx";
-import { CrewHandoffLine } from "./CrewHandoffLine.tsx";
-import { groupDelegationsByTurn, leadAvatarTurnId } from "./crewModel.ts";
+import { BotLiveTail, useCrewRowHeld } from "./BotLiveTail.tsx";
+import { CrewRow } from "./CrewRow.tsx";
+import { groupCrewRounds, type LeadSpot, leadSpotFor, liveRoundKey } from "./crewRounds.ts";
 import { LeadGutterFace } from "./LeadGutterFace.tsx";
 import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useTask } from "./useTask.ts";
 import { showsWelcomeHalo } from "./welcomeHalo.ts";
+
+/** Changes whenever the face's slot moves, including from a turn's work row to its reply. */
+const leadSlotKey = (spot: LeadSpot, turns: ReadonlyArray<ThreadTurn>): string => {
+  if (spot.kind === "none") return "none";
+  if (spot.kind === "crew") return `crew:${spot.turnId}`;
+  const turn = turns.find((candidate) => candidate.id === spot.turnId);
+  const onWorkRow = turn === undefined || turn.assistantMessage.trim() === "" || workRowLive(turn);
+  return `turn:${spot.turnId}:${onWorkRow ? "work" : "reply"}`;
+};
 
 interface AgentConversationProps {
   readonly agent: Agent;
@@ -100,7 +111,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     thread,
     lastTurn: detail.turns.at(-1),
   });
-  const crewByTurn = groupDelegationsByTurn(
+  const crewRounds = groupCrewRounds(
     turns,
     (work?.delegations ?? []).filter((d) => d.parentThreadId === thread.id),
   );
@@ -110,18 +121,18 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   );
   const live = useThreadLive(thread.id);
   const crew = useCrew(thread.id, live?.roundStartedAt);
-  const presence = resolveLeadPresence(live, crew.members);
-  const leadSays = waiting !== null || leadActivity(presence) !== null;
-  const leadHeld = useLeadRowHeld(waiting, leadSays);
-  const tailHasLead = leadSays || leadHeld;
-  const avatarTurnId = leadAvatarTurnId(turns, tailHasLead);
-  const awaitingOk =
-    live?.activity.kind === "blocked" && live.activity.approvalKind === "permission";
+  const railOpen = useCrewRailOpen();
+  const needsYou = new Set(
+    crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
+  );
+  const crewHeld = useCrewRowHeld(waiting !== null, turns.at(-1)?.status === "running");
+  const spot = leadSpotFor({
+    turns,
+    crewTurnId: waiting !== null || crewHeld ? [...crewRounds.keys()].at(-1) : undefined,
+  });
   const leadIdentity = {
     name: agent.name,
-    face: (
-      <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" ringed />
-    ),
+    face: <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" />,
   };
   const composerId = agentComposerId(agent.id);
   const queue = useQueuedTurnsTray({
@@ -218,6 +229,22 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void stopWorkers(thread.id);
   };
 
+  const liveTurnId = liveRoundKey(crewRounds);
+  const renderCrewRow = (turnId: string | undefined) => {
+    const round = turnId === undefined ? undefined : crewRounds.get(turnId);
+    if (round === undefined) return null;
+
+    const waitsHere = spot.kind === "crew" && spot.turnId === turnId;
+    return (
+      <CrewRow
+        delegations={round}
+        needsYou={needsYou}
+        railOpen={railOpen}
+        lead={waitsHere ? leadAvatar : null}
+      />
+    );
+  };
+
   const introduce: IntroduceAction =
     detail.turns.length === 0 && !isRunning
       ? {
@@ -280,25 +307,21 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}
-                  renderAfterTurn={(turnId) => {
-                    const crew = crewByTurn.get(turnId);
-                    return crew === undefined ? null : <CrewHandoffLine delegations={crew} />;
-                  }}
-                  renderAssistantAvatar={(turnId) => (turnId === avatarTurnId ? leadAvatar : null)}
+                  renderAfterTurn={(turnId) =>
+                    turnId === liveTurnId ? null : renderCrewRow(turnId)
+                  }
+                  renderAssistantAvatar={(turnId) =>
+                    spot.kind === "turn" && spot.turnId === turnId ? leadAvatar : null
+                  }
                   returnFocusId={composerId}
                   onRespondApproval={respondApproval}
                 />
               </LeadIdentityContext>
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  threadId={thread.id}
+                  crewRow={renderCrewRow(liveTurnId)}
                   crew={crew}
-                  presence={presence}
-                  waiting={waiting}
-                  awaitingOk={awaitingOk}
-                  leadHeld={leadHeld}
                   returnFocusId={composerId}
-                  leadAvatar={leadAvatar}
                   onOpenWorker={(childThreadId) =>
                     void navigate({
                       to: "/threads/$threadId",
@@ -308,9 +331,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                 />
               </HoldEndContext>
               <WaitingAnnouncement key={thread.id} waiting={waiting} />
-              <LeadGutterFace slotKey={tailHasLead ? "tail" : `turn:${avatarTurnId}`}>
-                {leadAvatar}
-              </LeadGutterFace>
+              <LeadGutterFace slotKey={leadSlotKey(spot, turns)}>{leadAvatar}</LeadGutterFace>
             </div>
           </BareKeyProjectContext>
         </motion.div>

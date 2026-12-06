@@ -4,6 +4,8 @@ import { checkHandoffMotion, SAMPLE_HANDOFF } from "./handoffMotion.ts";
 import { js, type Scenario, type ScenarioContext, succeeds, within } from "./scenarioKit.ts";
 
 export const WAITING_LINE = '[role="group"][aria-label="Waiting on workers"]';
+export const LIVE_CREW_ROW = '[data-crew-row="live"]';
+export const CREW_HEADER = `${LIVE_CREW_ROW} > div > :is(button, p)`;
 const BRIEF_CARD = 'section[aria-label="Brief"]';
 const CREW_KEY = /^[A-Z][A-Z0-9]*-\d+$/;
 
@@ -85,7 +87,7 @@ export const settleCrew = async (ctx: ScenarioContext, seed: CrewSeed) => {
 
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.page.goto(ctx.url(`/bots/${seed.agentId}`));
-  await ctx.page.waitForSelector("[data-crew-handoff]", 20_000);
+  await ctx.page.waitForSelector("[data-crew-row]", 20_000);
   await Bun.sleep(400);
 };
 
@@ -118,7 +120,6 @@ const rgbOf = (value: unknown): Rgb => {
 };
 
 const sameColor = (a: Rgb, b: Rgb) => a.every((channel, i) => within(channel, b[i] ?? 0, 3));
-const chroma = (c: Rgb) => Math.max(...c) - Math.min(...c);
 const isBlueish = ([r, g, b]: Rgb) => b > r + 40 && b > g + 20;
 
 const replyLink = (seed: CrewSeed) =>
@@ -148,12 +149,12 @@ const inlineLinkAndHoverCard: Scenario = {
       await page.eval(`(() => {
         ${COLOR_KIT}
         const link = document.querySelector(${js(link)});
-        const icon = link.querySelector("svg");
+        const face = link.querySelector(".bot-identicon");
         const line = link.closest(".response-prose");
         return {
           text: link.textContent.trim(),
           link: colorOf(link),
-          icon: icon ? colorOf(icon) : null,
+          face: face ? face.getBoundingClientRect().height : 0,
           line: colorOf(line),
           fg: tokenColor("--color-fg"),
           token: tokenColor("--color-input"),
@@ -162,12 +163,15 @@ const inlineLinkAndHoverCard: Scenario = {
       "linkProbe",
     );
     const linkColor = rgbOf(probe.link);
-    const iconColor = rgbOf(probe.icon);
     check("Inline crew link shows the delegation key", probe.text === seed.key, {
       text: probe.text,
       key: seed.key,
     });
-    check("Crew link renders a glyph icon", probe.icon !== null);
+    check(
+      "Crew link leads with the worker's 14-16px face",
+      Number(probe.face) >= 14 && Number(probe.face) <= 16,
+      probe.face,
+    );
     check(
       "Crew key uses the link accent token (--color-input)",
       sameColor(linkColor, rgbOf(probe.token)),
@@ -178,14 +182,6 @@ const inlineLinkAndHoverCard: Scenario = {
       "Crew key color differs from surrounding text",
       !sameColor(linkColor, rgbOf(probe.line)) && !sameColor(linkColor, rgbOf(probe.fg)),
       probe,
-    );
-    check(
-      "Crew glyph is neutral (not accent-colored)",
-      chroma(iconColor) <= 24 && !sameColor(iconColor, linkColor),
-      {
-        icon: iconColor,
-        link: linkColor,
-      },
     );
     await ctx.shot("inline-link");
 
@@ -281,7 +277,7 @@ const inlineLinkAndHoverCard: Scenario = {
 
 const lifecycleAndBriefCard: Scenario = {
   id: 15,
-  name: "Handoff line + brief-first crew header card",
+  name: "Crew row + brief-first crew header card",
   run: async (ctx) => {
     const { page, check } = ctx;
     const phrase = "Audit the centered crew lifecycle";
@@ -292,35 +288,30 @@ const lifecycleAndBriefCard: Scenario = {
       `${phrase} [slow:12]`,
     );
     await openCaptain(ctx, seed);
+    const row = LIVE_CREW_ROW;
+    const header = CREW_HEADER;
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector("[data-bot-tail] [data-crew-workers]")?.textContent.includes(${js(`${seed.key} working`)})`,
+        `document.querySelector(${js(row)})?.textContent.includes(${js(seed.key)})`,
         10_000,
       ),
     );
-    check("The workers line ends the transcript and names the worker", docked);
-    const tail = String(await page.text("[data-bot-tail]"));
+    check("The crew row follows the turn that delegated and names the worker", docked);
+    const headline = String(await page.text(header).catch(() => ""));
     check(
-      "The Lead waits on the crew and the tail names the worker once",
-      String(await page.text(`[data-bot-tail] ${WAITING_LINE}`)).trim() === "Waiting on the crew" &&
-        tail.split(seed.key).length === 2,
-      tail,
+      "The Lead waits on the named worker, once, with its face on the crew row",
+      headline.startsWith(`Waiting on ${seed.key} · `) &&
+        headline.split(seed.key).length === 2 &&
+        (await page.exists(`${row} [data-lead-slot]`)),
+      headline,
     );
     check(
-      "The turn that delegated says who it handed off to",
-      String(await page.text("[data-crew-handoff]").catch(() => "")).includes(
-        `Handed off to ${seed.key}`,
-      ),
-      await page.text("[data-crew-handoff]").catch(() => null),
-    );
-    const toggle = "[data-crew-handoff] button[aria-expanded]";
-    check(
-      "The handoff line starts collapsed",
-      (await page.eval(`document.querySelector(${js(toggle)})?.getAttribute("aria-expanded")`)) ===
+      "The crew row starts collapsed",
+      (await page.eval(`document.querySelector(${js(header)})?.getAttribute("aria-expanded")`)) ===
         "false",
     );
-    await page.click(toggle);
-    const workerRow = `[data-crew-handoff] [aria-label="Workers"] a[href=${js(`/threads/${seed.childThreadId}`)}]`;
+    await page.click(header);
+    const workerRow = `${row} [aria-label="Workers"] a[href=${js(`/threads/${seed.childThreadId}`)}]`;
     check(
       "Opening it lists the worker with a link to its thread",
       await succeeds(page.waitForSelector(workerRow, 5_000)),
@@ -332,22 +323,22 @@ const lifecycleAndBriefCard: Scenario = {
     await page.eval(SAMPLE_HANDOFF);
     const joined = await delegateFromCaptain(ctx, seed, "Second worker", "Second brief [slow:1]");
     await page.waitFor(
-      `document.querySelector("[data-crew-handoff] > button")?.textContent.includes("Handed off to 2 workers")`,
+      `document.querySelector(${js(header)})?.textContent.includes("2 workers")`,
       10_000,
     );
     const joinedHref = `/threads/${joined.childThreadId}`;
-    await page.waitForSelector(
-      `[data-crew-handoff] [aria-label="Workers"] a[href=${js(joinedHref)}]`,
-    );
+    await page.waitForSelector(`${row} [aria-label="Workers"] a[href=${js(joinedHref)}]`);
     await Bun.sleep(600);
     await checkHandoffMotion(ctx, joinedHref);
     await ctx.shot("handoff-joined");
     await settleCrew(ctx, seed);
-    const roundDone = await succeeds(page.waitForGone("[data-crew-workers]", 10_000));
-    check("The crew line leaves once the worker finishes", roundDone);
+    const roundDone = await succeeds(page.waitForGone(row, 10_000));
+    check("The crew row stops ticking once the workers finish", roundDone);
     check(
-      "The handoff line stays once the worker finishes",
-      String(await page.text("[data-crew-handoff]").catch(() => "")).includes(seed.key),
+      "The crew row freezes into a receipt that names the worker",
+      String(await page.text("[data-crew-row] [data-crew-receipt]").catch(() => "")).includes(
+        seed.key,
+      ),
     );
     await ctx.shot("handoff-finished");
 

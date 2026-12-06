@@ -16,10 +16,9 @@
   transform-origin: 50% 50%;
 }
 
-.bot-identicon[data-color="white"] .bi-body {
-  stroke: color-mix(in oklab, var(--color-fg) 16%, transparent);
-  stroke-width: 1.5px;
-  vector-effect: non-scaling-stroke;
+/* A pale face disappears on a light panel; it shifts its fill instead of wearing a ring. */
+html[data-appearance="light"] .bot-identicon[data-color="white"] .bi-body {
+  fill: #dedcd4;
 }
 
 .bot-identicon[data-mood="waiting"] .bi-figure {
@@ -68,10 +67,6 @@
   animation: bi-squish 280ms var(--ease-out-quint) both;
 }
 
-.bot-identicon[data-mood="thinking"] .bi-figure {
-  animation: bi-float 2.6s ease-in-out var(--bi-phase) infinite;
-}
-
 .bot-identicon[data-mood="thinking"] .bi-gaze {
   animation: bi-ponder 3.2s ease-in-out var(--bi-phase) infinite;
 }
@@ -82,32 +77,16 @@
   animation: bi-blink 4.6s ease-in-out var(--bi-phase) infinite;
 }
 
-.bot-identicon[data-mood="working"] .bi-figure {
-  animation: bi-hop 800ms cubic-bezier(0.33, 0, 0.3, 1) var(--bi-phase) infinite;
-}
-
 .bot-identicon[data-mood="working"] .bi-gaze {
   animation: bi-eager 800ms ease-in-out var(--bi-phase) infinite;
-}
-
-.bot-identicon[data-mood="streaming"] .bi-figure {
-  animation: bi-chatter 900ms ease-in-out var(--bi-phase) infinite;
 }
 
 .bot-identicon[data-mood="streaming"] .bi-gaze {
   animation: bi-bright 450ms ease-in-out var(--bi-phase) infinite alternate;
 }
 
-.bot-identicon[data-mood="waiting"] .bi-figure {
-  animation: bi-nudge 2.4s ease-in-out var(--bi-phase) infinite;
-}
-
 .bot-identicon[data-mood="waiting"] .bi-lids {
   animation: bi-blink 2.6s ease-in-out var(--bi-phase) infinite;
-}
-
-.bot-identicon[data-mood="happy"] .bi-figure {
-  animation: bi-cheer 800ms ease-in-out infinite;
 }
 
 .bot-identicon[data-mood="happy"] .bi-gaze {
@@ -190,16 +169,6 @@
   }
 }
 
-@keyframes bi-float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-7deg);
-  }
-  50% {
-    transform: translateY(-8%) rotate(7deg);
-  }
-}
-
 @keyframes bi-ponder {
   0%,
   100% {
@@ -215,22 +184,6 @@
   }
 }
 
-@keyframes bi-hop {
-  0%,
-  100% {
-    transform: translateY(0) scale(1.1, 0.88);
-  }
-  35% {
-    transform: translateY(-18%) scale(0.92, 1.1);
-  }
-  60% {
-    transform: translateY(0) scale(1.12, 0.86);
-  }
-  78% {
-    transform: translateY(0) scale(0.98, 1.03);
-  }
-}
-
 @keyframes bi-eager {
   0%,
   100% {
@@ -241,57 +194,12 @@
   }
 }
 
-@keyframes bi-chatter {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-4deg) scale(1);
-  }
-  25%,
-  75% {
-    transform: translateY(-6%) rotate(0deg) scale(1.04, 0.97);
-  }
-  50% {
-    transform: translateY(0) rotate(4deg) scale(0.98, 1.02);
-  }
-}
-
 @keyframes bi-bright {
   from {
     transform: scale(1);
   }
   to {
     transform: scale(1.16);
-  }
-}
-
-@keyframes bi-nudge {
-  0%,
-  62%,
-  100% {
-    transform: rotate(-9deg) translateY(0);
-  }
-  72% {
-    transform: rotate(-12deg) translateY(-10%);
-  }
-  82% {
-    transform: rotate(-8deg) translateY(0);
-  }
-  90% {
-    transform: rotate(-11deg) translateY(-5%);
-  }
-}
-
-@keyframes bi-cheer {
-  0%,
-  100% {
-    transform: translateY(0) scale(1.12, 0.88);
-  }
-  40%,
-  55% {
-    transform: translateY(-24%) scale(0.92, 1.1);
-  }
-  80% {
-    transform: translateY(0) scale(1.08, 0.92);
   }
 }
 
@@ -342,13 +250,13 @@
 
 @keyframes bi-settle {
   0% {
-    transform: translateY(-6%) scale(0.96, 1.04);
+    transform: scale(0.96, 1.04);
   }
   55% {
-    transform: translateY(0) scale(1.08, 0.9);
+    transform: scale(1.08, 0.9);
   }
   100% {
-    transform: translateY(0) scale(1.04, 0.95);
+    transform: scale(1.04, 0.95);
   }
 }
 
