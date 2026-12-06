@@ -87,10 +87,7 @@ html[data-appearance="light"] {
   --shadow-dialog: inset 0 0 0 1px var(--color-edge-strong);
   --shadow-menu: inset 0 0 0 1px var(--color-edge-strong);
   --scrim-bg: rgb(15 23 42 / 32%);
-  --brand-mark-top: #d6d7de;
-  --brand-mark-bottom: #9e9fa8;
-  --brand-mark-shadow: #52535c;
-  --brand-mark-highlight-opacity: 0.65;
+  --brand-mark-eye: #ffffff;
 }
 
 html[data-theme="obsidian-paper"] {

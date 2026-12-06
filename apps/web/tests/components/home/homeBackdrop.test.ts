@@ -16,13 +16,21 @@ const classesAfter = (source: string, marker: string) => {
 };
 
 describe("home glyph backdrop", () => {
-  test("is anchored to a positioned home frame instead of the shell canvas", () => {
+  test("is anchored to a positioned home frame and reaches up behind the tab bar", () => {
     const frame = classesAfter(homeRoute, "return (\n    <div");
     const backdrop = classesAfter(homeRoute, "<motion.div");
 
     expect(frame.classes).toEqual(expect.arrayContaining(["group/home", "relative", "flex-1"]));
     expect(frame.start).toBeLessThan(backdrop.start);
-    expect(backdrop.classes).toEqual(expect.arrayContaining(["absolute", "inset-0", "-z-10"]));
+    expect(backdrop.classes).toEqual(
+      expect.arrayContaining([
+        "absolute",
+        "inset-x-0",
+        "bottom-0",
+        "-top-[var(--workspace-tab-bar-height,0px)]",
+        "-z-10",
+      ]),
+    );
   });
 
   test("sits beside the scrolling section, not inside it", () => {

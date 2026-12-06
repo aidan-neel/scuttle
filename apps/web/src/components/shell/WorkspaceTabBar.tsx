@@ -16,6 +16,7 @@ import {
   shortcutTabIndex,
   showsWorkspaceTabBar,
   syncTabLabels,
+  tabBarSurface,
   tabFromPathname,
   tabKey,
   tabPath,
@@ -201,7 +202,12 @@ export function WorkspaceTabBar({
 
   return (
     <>
-      <WorkspaceTabStrip listRef={setTabList} slotRef={setSlot} onNewThread={onNewThread}>
+      <WorkspaceTabStrip
+        listRef={setTabList}
+        slotRef={setSlot}
+        onNewThread={onNewThread}
+        surface={tabBarSurface(pathname)}
+      >
         {tabs.map((tab, index) => {
           const key = tabKey(tab);
           const isActive = key === activeKey;

@@ -5,15 +5,12 @@ import {
   getBackdropVariant,
 } from "@/components/backdrop/catalog";
 import type { BackdropVariant } from "@/components/backdrop/catalog";
+import { BACKDROP_STRENGTH, COMPOSER_SCRIM } from "@/components/backdrop/blend";
 import { drawFromBag, parseBag, unitRandom } from "@/components/backdrop/shuffle";
 import type { ShuffleBag } from "@/components/backdrop/shuffle";
 import { GlyphField } from "@/lib/glyph/GlyphField";
-import type { GlyphScrim } from "@/lib/glyph/palette";
-import { cn } from "@/lib/utils";
 
 const BAG_KEY = "scuttle.backdrop.bag.v2";
-
-const COMPOSER_SCRIM: GlyphScrim = { height: 120, strength: 0.6, width: 470 };
 
 export interface BackdropPick {
   readonly variant: BackdropVariant;
@@ -56,7 +53,8 @@ export function GlyphBackdrop({ className }: { readonly className?: string }) {
 
   return (
     <GlyphField
-      className={cn(className, variant.mode.kind === "dither" && "opacity-30")}
+      className={className}
+      style={{ opacity: BACKDROP_STRENGTH[variant.mode.kind] }}
       data-backdrop={variant.id}
       data-backdrop-mode={variant.mode.kind}
       field={variant.scene.field}

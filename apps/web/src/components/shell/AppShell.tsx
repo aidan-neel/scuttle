@@ -50,6 +50,7 @@ import {
 } from "@/lib/sidebarWidth.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
 import { useServerConnection } from "@/lib/useServerConnection.ts";
+import { cn } from "@/lib/utils.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { IS_MAC, VoiceProvider } from "@/speech/VoiceContext.tsx";
@@ -332,7 +333,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                           </Link>
                         </div>
                       )}
-                      <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge md:shadow-(--shadow-canvas)">
+                      <div
+                        className={cn(
+                          "relative isolate flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas md:rounded-canvas md:border md:border-canvas-edge md:shadow-(--shadow-canvas)",
+                          tabBarVisible && "[--workspace-tab-bar-height:2.75rem]",
+                        )}
+                      >
                         <WorkspaceTabBar
                           pathname={location.pathname}
                           onNewThread={newThread}
