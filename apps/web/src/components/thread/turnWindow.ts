@@ -17,19 +17,20 @@ export function expandVisibleStart(currentStart: number, batchSize: number): num
  * The turns of one thread that are mounted run from `start` to the newest. A thread opens with
  * only its newest turns mounted and then fills back to `fillTo`, so `start > fillTo` means the
  * fill is still running. Turns from `eagerFrom` on were mounted for the first paint or arrived
- * after it.
+ * after it. Turns below `revealedTo` were mounted by a jump or "load earlier".
  */
 export interface TurnWindow {
   readonly threadId: string;
   readonly start: number;
   readonly fillTo: number;
   readonly eagerFrom: number;
+  readonly revealedTo: number;
 }
 
 export const openTurnWindow = (threadId: string, total: number): TurnWindow => {
   const fillTo = computeInitialVisibleStart(total, INITIAL_VISIBLE_TURNS);
   const start = Math.max(fillTo, computeInitialVisibleStart(total, FIRST_PAINT_TURNS));
-  return { threadId, start, fillTo, eagerFrom: start };
+  return { threadId, start, fillTo, eagerFrom: start, revealedTo: 0 };
 };
 
 export const turnWindowFor = (window: TurnWindow, threadId: string, total: number): TurnWindow => {
@@ -40,6 +41,7 @@ export const turnWindowFor = (window: TurnWindow, threadId: string, total: numbe
     start: Math.min(window.start, total),
     fillTo: Math.min(window.fillTo, total),
     eagerFrom: total,
+    revealedTo: Math.min(window.revealedTo, total),
   };
 };
 
@@ -51,10 +53,18 @@ export const isCovering = (window: TurnWindow): boolean =>
 
 /**
  * A turn the reader has seen at full height never switches to `content-visibility: auto`. WebKit
- * would lay it out at its placeholder height for a frame and move the view.
+ * would lay it out at its placeholder height for a frame and move the view. WebKit also leaves a
+ * turn out of the accessibility tree when a jump or "load earlier" mounts it with that property.
  */
 export const rendersEagerly = (window: TurnWindow, index: number): boolean =>
-  index >= window.eagerFrom;
+  index >= window.eagerFrom || index < window.revealedTo;
+
+const revealFrom = (window: TurnWindow, start: number): TurnWindow => ({
+  ...window,
+  start,
+  fillTo: start,
+  revealedTo: Math.max(window.revealedTo, window.start),
+});
 
 export const fillTurnWindow = (window: TurnWindow, count: number): TurnWindow => ({
   ...window,
@@ -70,15 +80,13 @@ export const coverTurnWindow = (window: TurnWindow, count: number): TurnWindow =
   return { ...window, start, eagerFrom: start };
 };
 
-export const loadEarlierTurns = (window: TurnWindow): TurnWindow => {
-  const start = expandVisibleStart(Math.min(window.start, window.fillTo), LOAD_EARLIER_BATCH);
-  return { ...window, start, fillTo: start };
-};
+export const loadEarlierTurns = (window: TurnWindow): TurnWindow =>
+  revealFrom(window, expandVisibleStart(Math.min(window.start, window.fillTo), LOAD_EARLIER_BATCH));
 
 /** Mounts every turn from `index` on and ends the fill, so a jump to an earlier turn can reach it. */
 export const revealTurn = (window: TurnWindow, index: number): TurnWindow => {
   if (index < 0 || index >= window.start) return window;
-  return { ...window, start: index, fillTo: index };
+  return revealFrom(window, index);
 };
 
 /** How many more turns to mount so the mounted ones are at least as tall as the viewport. */

@@ -155,10 +155,24 @@ export function ThreadTurnList({
     scrollHold,
     revealIndex: revealTurnId === null ? -1 : turns.findIndex((turn) => turn.id === revealTurnId),
   });
-  const loadEarlierRef = useRef(loadEarlier);
+  const showEarlierButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // The button goes away with the last batch, which would drop its focus to the page.
+  const showEarlier = () => {
+    const button = showEarlierButtonRef.current;
+    const focused = button !== null && button === document.activeElement;
+    loadEarlier();
+    if (!focused || button.isConnected) return;
+    const first = listRef.current?.querySelector<HTMLElement>("article[data-turn-id]");
+    if (!first) return;
+    first.tabIndex = -1;
+    first.focus({ preventScroll: true });
+  };
+
+  const showEarlierRef = useRef(showEarlier);
 
   useLayoutEffect(() => {
-    loadEarlierRef.current = loadEarlier;
+    showEarlierRef.current = showEarlier;
   });
 
   useEffect(() => {
@@ -169,7 +183,7 @@ export function ThreadTurnList({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadEarlierRef.current();
+        if (entries.some((entry) => entry.isIntersecting)) showEarlierRef.current();
       },
       { root, rootMargin: "400px 0px 0px 0px" },
     );
@@ -202,8 +216,10 @@ export function ThreadTurnList({
       {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button
+            ref={showEarlierButtonRef}
             type="button"
-            onClick={loadEarlier}
+            tabIndex={0}
+            onClick={showEarlier}
             className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
           >
             Show earlier messages ({earlierCount} more)
