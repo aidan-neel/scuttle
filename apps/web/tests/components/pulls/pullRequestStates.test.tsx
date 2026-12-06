@@ -45,4 +45,26 @@ describe("PullRequestsLoadError", () => {
     expect(html).toContain("first");
     expect(html).toContain("second");
   });
+
+  test("renders a backticked command as a code pill instead of raw backticks", () => {
+    const html = renderToStaticMarkup(
+      <PullRequestsLoadError
+        failures={[failure("sivir", "No GitHub login. Run `gh auth login` or connect GitHub.")]}
+      />,
+    );
+
+    expect(html).not.toContain("`");
+    expect(html).toMatch(/<code[^>]*>gh auth login<\/code>/);
+    expect(html).toContain("No GitHub login. Run ");
+    expect(html).toContain(" or connect GitHub.");
+  });
+
+  test("keeps an unpaired backtick as plain text", () => {
+    const html = renderToStaticMarkup(
+      <PullRequestsLoadError failures={[failure("a", "Odd ` mark")]} />,
+    );
+
+    expect(html).toContain("Odd ` mark");
+    expect(html).not.toContain("<code");
+  });
 });

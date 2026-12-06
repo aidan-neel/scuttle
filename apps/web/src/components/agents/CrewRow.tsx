@@ -1,17 +1,16 @@
-import {
-  ChevronDown as ChevronDownIcon,
-  ChevronRight as ChevronRightIcon,
-} from "@mynaui/icons-react";
+import { ChevronRight as ChevronRightIcon } from "@mynaui/icons-react";
 import type { Agent, AgentDelegation } from "@scuttle/contracts";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { useId, useState } from "react";
 import { FaceRow } from "@/components/thread/crew/FaceRow.tsx";
+import { FOLLOWED_ROW } from "@/components/thread/endRoom.ts";
 import { delegationFace, workerName } from "@/components/thread/crew/useCrew.ts";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
+import { crossfade, settleSpring } from "@/lib/motion.ts";
 import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
@@ -59,11 +58,24 @@ function Clock({ since }: { readonly since: string }) {
 const SEPARATOR = <span aria-hidden>{" · "}</span>;
 
 /**
+ * The receipt can be far wider than the live words, so the width eases at a long move's pace. The
+ * words still fade at a crossfade's, so the narrowing box never clips one that is still lit.
+ */
+const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
+
+/** Down while live and closed, up once opened; a receipt points right, and down once opened. */
+const chevronTurn = (live: boolean, open: boolean) => {
+  if (live) return open ? "-rotate-90" : "rotate-90";
+  return open ? "rotate-90" : "rotate-0";
+};
+
+/**
  * Only the row the Lead waits on says "Waiting on" and shows the clock, so the transcript never runs
  * two. The Lead's face never sits here: it stays on the Lead's own words. The header is centred and
  * its words crossfade in place as workers join, leave or open into the roster, which stays
  * left-aligned below it. With the Crew Rail open the rail owns the roster, so the row only counts
- * and does not open.
+ * and does not open. When its last worker settles, the row turns into its receipt where it sits:
+ * the words crossfade and an open roster closes, so the receipt reads the same wherever it lands.
  */
 export function CrewRow({
   delegations,
@@ -77,7 +89,7 @@ export function CrewRow({
   readonly railOpen: boolean;
 }) {
   const agents = useWorkspaceSelector((s) => s.agents);
-  const [open, setOpen] = useState(false);
+  const [openWhile, setOpenWhile] = useState<"live" | "done" | null>(null);
   const listId = useId();
   const present = useIsPresent();
   const waitedOn = useHeldValue(current, String(current), current ? 0 : LEAD_WORK_HOLD_MS);
@@ -87,6 +99,8 @@ export function CrewRow({
     agents.find((agent) => agent.primaryThreadId === delegation.childThreadId);
   const active = delegations.filter(isDelegationActive);
   const live = active.length > 0;
+  const phase = live ? "live" : "done";
+  const open = openWhile === phase;
   const since = roundSince(delegations);
   const named = namedWorkers(active.map((delegation) => ({ delegation, bot: botFor(delegation) })));
   const expanded = open && !railOpen;
@@ -143,6 +157,7 @@ export function CrewRow({
   return (
     <div
       data-crew-row={!present ? "leaving" : live ? "live" : "done"}
+      {...{ [FOLLOWED_ROW]: live ? "" : undefined }}
       className="flex flex-col items-center pt-3"
     >
       <div className="flex h-7 max-w-full items-center">
@@ -152,7 +167,7 @@ export function CrewRow({
           disabled={railOpen}
           aria-expanded={railOpen ? undefined : open}
           aria-controls={railOpen ? undefined : listId}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => setOpenWhile(open ? null : phase)}
           className={cn(
             ROW_TEXT,
             "flex min-w-0 items-center rounded-chip whitespace-pre outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus enabled:cursor-pointer",
@@ -161,14 +176,21 @@ export function CrewRow({
               : "text-fg-faint enabled:hover:text-fg-muted",
           )}
         >
-          <span className="flex min-w-0 items-center overflow-hidden">{headline ?? receipt}</span>
+          <span className="flex min-w-0 items-center overflow-hidden">
+            <InlineShow when={live} transition={PHASE_SWAP}>
+              <span className="inline-flex items-center">{headline}</span>
+            </InlineShow>
+            <InlineShow when={!live} transition={PHASE_SWAP}>
+              <span className="inline-flex items-center">{receipt}</span>
+            </InlineShow>
+          </span>
           <InlineShow when={!railOpen}>
             <span className="flex items-center pl-1">
               <Icon
-                icon={live ? ChevronDownIcon : ChevronRightIcon}
+                icon={ChevronRightIcon}
                 className={cn(
                   "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                  open && (live ? "rotate-180" : "rotate-90"),
+                  chevronTurn(live, open),
                 )}
               />
             </span>

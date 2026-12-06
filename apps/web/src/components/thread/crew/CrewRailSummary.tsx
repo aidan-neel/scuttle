@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { countCrew } from "@/lib/livePresence.ts";
-import type { CrewMember } from "./useCrew.ts";
+import type { CrewMember, CrewScope } from "./useCrew.ts";
 import { summaryOptions } from "./railSummary.ts";
 
 const fitOption = (box: HTMLElement, setFit: (index: number) => void) => {
@@ -12,8 +12,14 @@ const fitOption = (box: HTMLElement, setFit: (index: number) => void) => {
 };
 
 /** The crew summary's fullest option that fits, so parts drop before an ellipsis shows. */
-export function CrewRailSummary({ members }: { readonly members: ReadonlyArray<CrewMember> }) {
-  const options = summaryOptions(countCrew(members));
+export function CrewRailSummary({
+  members,
+  scope,
+}: {
+  readonly members: ReadonlyArray<CrewMember>;
+  readonly scope: CrewScope;
+}) {
+  const options = summaryOptions(countCrew(members), scope);
   const box = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState(0);
   const shown = options[Math.min(fit, options.length - 1)];

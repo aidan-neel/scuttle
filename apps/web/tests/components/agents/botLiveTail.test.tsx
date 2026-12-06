@@ -51,7 +51,10 @@ const thinking: Presence = {
 
 const tailProps = (): TailProps => ({
   crewRow: null,
+  crewRowLive: false,
+  handingOver: false,
   crew: {
+    scope: "live",
     members: [],
     otherAsks: [],
     respondOther: async () => undefined,
@@ -84,11 +87,24 @@ describe("BotLiveTail", () => {
   test("ends the conversation with the live crew row it is given", async () => {
     const next = await mount();
     await act(async () =>
-      next.render(<tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="live" />} />),
+      next.render(
+        <tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="live" />} crewRowLive />,
+      ),
     );
 
     expect(document.querySelector("[data-bot-tail] [data-crew-row='live']")).not.toBeNull();
     expect(document.querySelector(`[${QUIET_END}]`)).toBeNull();
+  });
+
+  test("stays quiet while it only holds a settled round's receipt", async () => {
+    const next = await mount();
+    await act(async () =>
+      next.render(<tail.BotLiveTail {...tailProps()} crewRow={<div data-crew-row="done" />} />),
+    );
+
+    expect(document.querySelector("[data-crew-row='done']")).not.toBeNull();
+    expect(document.querySelector("[data-bot-tail]")).toBeNull();
+    expect(document.querySelector(`[${QUIET_END}]`)).not.toBeNull();
   });
 });
 

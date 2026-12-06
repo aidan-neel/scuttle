@@ -40,6 +40,32 @@ export const resolveSettingsReturn = (saved: string | null, workspace: ReturnWor
   return `${url.pathname}${url.search}${url.hash}`;
 };
 
+export interface ProjectWorkspace {
+  readonly threads: ReadonlyArray<{ readonly id: string; readonly projectId: string }>;
+  readonly agents: ReadonlyArray<{
+    readonly id: string;
+    readonly primaryThreadId: string;
+    readonly projectId: string;
+  }>;
+}
+
+/** The project of the bot or thread Settings will return to, so a new item can default to it. */
+export const returnProjectId = (
+  saved: string | null,
+  workspace: ProjectWorkspace,
+): string | null => {
+  const url = parseReturnHref(saved);
+  const tab = url === null ? null : tabFromPathname(url.pathname);
+  if (tab === null) return null;
+  if (tab.kind === "agent") {
+    return workspace.agents.find((agent) => agent.id === tab.agentId)?.projectId ?? null;
+  }
+  const bot = workspace.agents.find((agent) => agent.primaryThreadId === tab.threadId);
+  const thread = workspace.threads.find((candidate) => candidate.id === tab.threadId);
+
+  return bot?.projectId ?? thread?.projectId ?? null;
+};
+
 // sessionStorage is per tab and survives a reload, but throws in restricted browser contexts.
 const tabStorage = (): ReturnStorage | null => {
   try {

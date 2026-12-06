@@ -3,6 +3,7 @@ import {
   GitPullRequest as GitPullRequestIcon,
 } from "@mynaui/icons-react";
 import { Skeleton } from "skullet/react";
+import { InlineCodeText } from "@/components/ui/CodePill.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { type ProjectFailure, PULL_REQUEST_PAGE_SIZE } from "./pullRequestLoad.ts";
@@ -100,7 +101,7 @@ function FailureLines({ failures }: { readonly failures: ReadonlyArray<ProjectFa
   return failures.map((failure) => (
     <p key={failure.projectName} className="text-pretty">
       <span className="font-medium text-fg-secondary">{failure.projectName}</span>:{" "}
-      {failure.message}
+      <InlineCodeText text={failure.message} />
     </p>
   ));
 }

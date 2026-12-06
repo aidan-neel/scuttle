@@ -8,7 +8,7 @@ import type {
   ThreadRuntime,
 } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import {
@@ -43,8 +43,9 @@ import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { useThreadLive } from "@/lib/liveStore.ts";
-import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
+import { isDelegationActive, resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
@@ -59,7 +60,7 @@ import {
   LEAD_WORK_HOLD_MS,
   type LeadSpot,
   leadSpotFor,
-  liveRoundKey,
+  tailRoundKey,
 } from "./crewRounds.ts";
 import { LeadGutterFace } from "./LeadGutterFace.tsx";
 import { LeadIdentityContext } from "./leadIdentity.ts";
@@ -231,7 +232,14 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
     void stopWorkers(thread.id);
   };
 
-  const liveTurnId = liveRoundKey(crewRounds);
+  const tailTurnId = tailRoundKey(crewRounds, turns.at(-1)?.id);
+  // The round the tail let go of this commit lands under its turn, right where the tail held it.
+  const [tail, setTail] = useState({ turnId: tailTurnId, handedOver: tailTurnId });
+  if (tail.turnId !== tailTurnId) {
+    const handedOver =
+      tail.turnId !== undefined && crewRounds.has(tail.turnId) ? tail.turnId : undefined;
+    setTail({ turnId: tailTurnId, handedOver });
+  }
   const renderCrewRow = (turnId: string | undefined) => {
     const round = turnId === undefined ? undefined : crewRounds.get(turnId);
     if (round === undefined) return null;
@@ -308,9 +316,18 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}
-                  renderAfterTurn={(turnId) =>
-                    turnId === liveTurnId ? null : renderCrewRow(turnId)
-                  }
+                  renderAfterTurn={(turnId) => (
+                    <AnimatePresence initial={false}>
+                      {turnId !== tailTurnId && crewRounds.has(turnId) && (
+                        <HeightReveal
+                          key="crew-row"
+                          arrives={turnId === tail.handedOver ? "in-place" : "reveal"}
+                        >
+                          {renderCrewRow(turnId)}
+                        </HeightReveal>
+                      )}
+                    </AnimatePresence>
+                  )}
                   renderAssistantAvatar={(turnId) =>
                     spot.kind !== "none" && spot.turnId === turnId ? leadAvatar : null
                   }
@@ -320,7 +337,9 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
               </LeadIdentityContext>
               <HoldEndContext value={scrollHold.holdEnd}>
                 <BotLiveTail
-                  crewRow={renderCrewRow(liveTurnId)}
+                  crewRow={renderCrewRow(tailTurnId)}
+                  crewRowLive={crewRounds.get(tailTurnId ?? "")?.some(isDelegationActive) === true}
+                  handingOver={tail.handedOver !== undefined}
                   crew={crew}
                   returnFocusId={composerId}
                   onOpenWorker={(childThreadId) =>

@@ -28,4 +28,10 @@ describe("summaryOptions", () => {
   test("a crew that has only finished keeps its done count", () => {
     expect(summaryOptions({ working: 0, needsYou: 0, done: 4 })).toEqual(["4 done"]);
   });
+
+  test("labels a past round's workers as the last round", () => {
+    expect(summaryOptions({ working: 0, needsYou: 0, done: 2 }, "last-round")).toEqual([
+      "Last round · 2 done",
+    ]);
+  });
 });
