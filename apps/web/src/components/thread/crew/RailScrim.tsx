@@ -21,7 +21,7 @@ export function RailScrim() {
       initial={{ opacity: 0 }}
       animate={{ opacity: DIM }}
       exit={{ opacity: 0 }}
-      transition={still ? crossfade : spring.sidebar}
+      transition={still ? crossfade : spring.rail}
       onClick={close}
       className={cn(
         "absolute inset-x-0 top-0 bottom-(--rail-bottom) z-10 bg-(--scrim-bg)",

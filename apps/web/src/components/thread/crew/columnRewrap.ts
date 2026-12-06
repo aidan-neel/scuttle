@@ -149,7 +149,7 @@ export function glideColumn(
   };
 
   const glide = animate(0, 1, {
-    ...spring.sidebar,
+    ...spring.rail,
     onUpdate: frame,
     onComplete: () => {
       release();

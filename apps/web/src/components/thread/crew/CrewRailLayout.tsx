@@ -195,7 +195,7 @@ function useReadingColumn(
       return;
     }
     if (fade.get() < 1) animate(fade, 1, crossfade);
-    if (Math.abs(from - rest) >= 1) animate(x, rest, spring.sidebar);
+    if (Math.abs(from - rest) >= 1) animate(x, rest, spring.rail);
     else settle(x, content, rest);
   }, [area, column, fade, open, still, x]);
 
@@ -235,7 +235,7 @@ function RailSlot({
       initial={away}
       animate={{ x: 0, opacity: 1 }}
       exit={away}
-      transition={still ? crossfade : spring.sidebar}
+      transition={still ? crossfade : spring.rail}
       className={cn(
         "flex min-h-0 max-w-full shrink-0 justify-end py-2 pr-2",
         !present && "absolute top-0 right-0 bottom-0",
