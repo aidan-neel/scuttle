@@ -65,14 +65,9 @@ const NO_SENT_IMAGES: ReadonlyArray<AssistantAttachment> = [];
  * The reply's inline avatar fades outside the room's height reveal, riding just above the reply's
  * first line as the room opens or closes, so text never slides under it. It stays lit while the
  * live tail's row, which carries the next avatar, opens past half its height, so the Lead's face
- * is lit somewhere on every frame of the hand-off. That row opens only as the view that follows
- * the end lands, so a leaving face waits for the landing.
+ * is lit somewhere on every frame of the hand-off. A landing turn opens only as the view that
+ * follows the end lands, so an arriving face fades in, and a leaving one fades out, once it has.
  */
-const INLINE_FACE_FADE = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  transition: crossfade,
-} as const;
 const INLINE_FACE_EXIT = { ...fadeAway, delay: 0.1 } as const;
 
 const USER_TEXT = { userPlainText: true };
@@ -162,6 +157,12 @@ function InlineFace({ avatar }: { readonly avatar: ReactNode }) {
   const [present, safeToRemove] = usePresence();
   const travelLeft = use(FollowTravelContext);
   const face = useRef<HTMLDivElement | null>(null);
+  const [landed, setLanded] = useState(() => travelLeft() <= 0);
+
+  useEffect(() => {
+    if (landed) return;
+    return afterLanding(travelLeft, () => setLanded(true));
+  }, [landed, travelLeft]);
 
   useEffect(() => {
     if (present || face.current === null) return;
@@ -180,7 +181,9 @@ function InlineFace({ avatar }: { readonly avatar: ReactNode }) {
   return (
     <motion.div
       ref={face}
-      {...INLINE_FACE_FADE}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: landed ? 1 : 0 }}
+      transition={crossfade}
       className={cn(BOT_INLINE_ROOM, "relative mb-0 h-0")}
     >
       <div className={cn(BOT_INLINE_AVATAR, "absolute bottom-2 left-0")}>{avatar}</div>
