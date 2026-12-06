@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
-import { settleSpring } from "@/lib/motion.ts";
+import { crossfade, settleSpring } from "@/lib/motion.ts";
 import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
@@ -57,8 +57,11 @@ function Clock({ since }: { readonly since: string }) {
 
 const SEPARATOR = <span aria-hidden>{" · "}</span>;
 
-/** The live words give way to the wider receipt over a row's width, not a few words'. */
-const PHASE_SWAP = settleSpring(300);
+/**
+ * The receipt can be far wider than the live words, so the width eases at a long move's pace. The
+ * words still fade at a crossfade's, so the narrowing box never clips one that is still lit.
+ */
+const PHASE_SWAP = { ...settleSpring(300), opacity: crossfade } as const;
 
 /** Down while live and closed, up once opened; a receipt points right, and down once opened. */
 const chevronTurn = (live: boolean, open: boolean) => {
