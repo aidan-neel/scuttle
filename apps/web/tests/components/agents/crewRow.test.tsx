@@ -82,10 +82,12 @@ const mount = async ({
   delegations,
   lead = null,
   railOpen = false,
+  needsYou = new Set<string>(),
 }: {
   readonly delegations: ReadonlyArray<AgentDelegation>;
   readonly lead?: ReactNode;
   readonly railOpen?: boolean;
+  readonly needsYou?: ReadonlySet<string>;
 }) => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -94,7 +96,7 @@ const mount = async ({
     root.render(
       <crewRow.CrewRow
         delegations={delegations}
-        needsYou={new Set()}
+        needsYou={needsYou}
         lead={lead}
         railOpen={railOpen}
       />,
@@ -147,6 +149,23 @@ describe("CrewRow", () => {
     expect(button?.getAttribute("tabindex")).toBe("0");
     expect(button?.textContent).toMatch(/^Waiting on 3 workers · /);
     expect(host.querySelectorAll("[data-crew-worker]").length).toBe(3);
+  });
+
+  test("turns the phrase of a worker that needs you blue in the open roster", async () => {
+    const workers = crew(2);
+    const host = await mount({
+      delegations: workers,
+      lead: LEAD,
+      needsYou: new Set(["d-SCUT-10"]),
+    });
+    await act(async () => host.querySelector("button")?.click());
+    const phrases = [...host.querySelectorAll("[data-worker-phrase]")];
+
+    expect(phrases.map((phrase) => phrase.getAttribute("data-worker-phrase"))).toEqual([
+      "faint",
+      "input",
+    ]);
+    expect(phrases[1]?.querySelector(".text-input")?.textContent).toBe("Needs your OK");
   });
 
   test("only counts and never opens while the Crew Rail owns the roster", async () => {

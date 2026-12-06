@@ -296,7 +296,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
 
         <div className="relative space-y-4 empty:hidden">
           {hasAvatar && !onWorkRow && (
-            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0.5 h-6 w-0")} />
+            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0 h-6 w-0")} />
           )}
           <InlineAvatar avatar={hasAvatar && !onWorkRow ? assistantAvatar : null} />
 

@@ -14,6 +14,7 @@ import type { BotMood } from "@/lib/botMood.ts";
 import { activityPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
+import { SwapText } from "./InlineMotion.tsx";
 
 const SETTLED_PHRASE: Partial<Record<AgentDelegation["status"], string>> = {
   completed: "Done",
@@ -96,8 +97,18 @@ function CrewRowWorker({
           />
         </span>
         <span className="min-w-0 flex-1 truncate text-fg-muted">{delegation.title}</span>
-        <span className={cn("min-w-0 max-w-[45%] truncate text-right", PHRASE_TONE[phrase.tone])}>
-          <ToolPhrase phrase={phrase.text} pillClassName="text-fg-muted" />
+        <span
+          data-worker-phrase={phrase.tone}
+          className="grid min-w-0 max-w-[45%] grid-cols-[minmax(0,1fr)] justify-items-end"
+        >
+          <AnimatePresence initial={false}>
+            <SwapText
+              key={phrase.text}
+              className={cn("max-w-full truncate", PHRASE_TONE[phrase.tone])}
+            >
+              <ToolPhrase phrase={phrase.text} pillClassName="text-fg-muted" />
+            </SwapText>
+          </AnimatePresence>
         </span>
         <span className="flex w-3 shrink-0 justify-center">
           {output !== undefined && (

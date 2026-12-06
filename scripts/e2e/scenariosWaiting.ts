@@ -78,14 +78,17 @@ const watchConversation = (ctx: ScenarioContext) =>
     const read = () => {
       const lines = document.querySelectorAll(${js(LIVE_CREW_ROW)}).length;
       const slots = column.querySelectorAll("[data-lead-slot]").length;
-      const clocks = column.querySelectorAll("[data-work-live], [data-crew-clock]").length;
+      const clocks = [...column.querySelectorAll("[data-work-live], [data-crew-clock]")]
+        .filter((clock) => !clock.closest("[data-leaving]")).length;
+      const crewClock = [...column.querySelectorAll(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})]
+        .some((clock) => !clock.closest("[data-leaving]"));
       const working = [...column.querySelectorAll("article[data-turn-id] button")]
         .some((button) => button.textContent.startsWith("Working"));
       seen.samples += 1;
       if (lines === 0) seen.missing += 1;
       if (lines > 1 || slots > 1 || clocks > 1) seen.doubled += 1;
       if (working) seen.working += 1;
-      if (working && column.querySelector(${js(`${LIVE_CREW_ROW} [data-crew-clock]`)})) seen.overlap += 1;
+      if (working && crewClock) seen.overlap += 1;
       if (said() !== seen.announced.at(-1)) seen.announced.push(said());
     };
     new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });

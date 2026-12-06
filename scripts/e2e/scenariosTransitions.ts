@@ -284,7 +284,7 @@ const crewTransitions = async (ctx: Matrix) => {
     await Bun.sleep(1_200);
   });
 
-  const asking = `${ROSTER_ROW} [data-crew-worker=${js(seed("sorter").childThreadId)}] .text-input`;
+  const asking = `${ROSTER_ROW} [data-crew-worker=${js(seed("sorter").childThreadId)}] [data-worker-phrase="input"]`;
   await transition(ctx, "A worker asks for approval and its ask card arrives", async () => {
     await askForPermission(ctx, seed("sorter"));
     await page.waitForSelector(ASK, 20_000);

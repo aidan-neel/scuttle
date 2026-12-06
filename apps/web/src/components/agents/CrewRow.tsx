@@ -112,7 +112,13 @@ export function CrewRow({
         <InlineSwap text={verb}>{verb}</InlineSwap>
       </InlineShow>
       <InlineSwap text={whoText}>
-        {counted ? workerCount(active.length) : <NamedFaces workers={named} />}
+        {counted ? (
+          workerCount(active.length)
+        ) : (
+          <span className="inline-flex items-center">
+            <NamedFaces workers={named} />
+          </span>
+        )}
       </InlineSwap>
       <InlineShow when={!marked}>{" working"}</InlineShow>
       <InlineShow when={marked && since !== undefined}>
@@ -135,12 +141,10 @@ export function CrewRow({
           delegations,
           delegations.map((delegation) => workerName(delegation, botFor(delegation))),
         )}
-        {span !== null && (
-          <>
-            {SEPARATOR}
-            <span className="tabular-nums">{span}</span>
-          </>
-        )}
+        <InlineShow when={span !== null}>
+          {SEPARATOR}
+          <span className="tabular-nums">{span}</span>
+        </InlineShow>
       </span>
     </>
   );

@@ -180,10 +180,16 @@ const crewCollapsed = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>
   await zoomOn(ctx, measured, "alignment-crop");
 };
 
-const crewExpanded = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>, shot: string) => {
+const crewExpanded = async (
+  ctx: ScenarioContext,
+  crew: ReadonlyArray<CrewSeed>,
+  shot: string,
+  withPeek: boolean,
+) => {
   const { page, check } = ctx;
   await page.click(`${CREW_ROW} button[aria-expanded="false"]`);
   await page.waitForSelector(`${CREW_ROW} [data-crew-worker]`, 5_000);
+  await page.waitFor(`document.querySelector('${CREW_HEADER} [data-leaving]') === null`, 5_000);
   const header = String(await page.text(CREW_HEADER));
   check("Open, the header counts the workers", header.startsWith("Waiting on 3 workers"), header);
   const rows = await page.eval(
@@ -196,7 +202,10 @@ const crewExpanded = async (ctx: ScenarioContext, crew: ReadonlyArray<CrewSeed>,
   );
   await checkWorkerAligns(ctx, "[data-crew-worker]", "a", "Open roster");
   const shell = crew[1];
-  if (shell === undefined) return;
+  if (!withPeek || shell === undefined) {
+    await Bun.sleep(600);
+    return ctx.shot(shot);
+  }
   const peek = `[data-crew-worker=${js(shell.childThreadId)}] button[aria-expanded]`;
   const opened = await succeeds(page.waitForSelector(peek, 15_000));
   if (opened) await page.click(peek);
@@ -258,7 +267,7 @@ const daylight = async (ctx: ScenarioContext, lead: Lead, crew: ReadonlyArray<Cr
     (await page.eval("document.documentElement.dataset.appearance")) === "light",
   );
   await checkFaces(ctx, "Daylight");
-  await crewExpanded(ctx, crew, "daylight-crew");
+  await crewExpanded(ctx, crew, "daylight-crew", false);
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`);
 };
 
@@ -333,7 +342,7 @@ const botPolish: Scenario = {
     const crew = await startCrew(ctx, lead);
     await ctx.page.goto(ctx.url(`/bots/${lead.agentId}`));
     await crewCollapsed(ctx, crew);
-    await crewExpanded(ctx, crew, "crew-expanded-peek");
+    await crewExpanded(ctx, crew, "crew-expanded-peek", true);
     await railOpen(ctx);
     await narrow(ctx);
     await daylight(ctx, lead, crew);
