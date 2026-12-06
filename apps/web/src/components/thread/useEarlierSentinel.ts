@@ -59,6 +59,9 @@ export function useEarlierSentinel({
       if (MODIFIER_KEYS.has(event.key)) return;
       if (event.key === "Tab") {
         guard.tabbed = true;
+        setTimeout(() => {
+          guard.tabbed = false;
+        });
         return;
       }
       if (SCROLL_KEYS.has(event.key)) releaseHeld();
