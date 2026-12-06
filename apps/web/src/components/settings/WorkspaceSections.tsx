@@ -139,6 +139,7 @@ function ThemeCard({
   return (
     <button
       type="button"
+      tabIndex={0}
       role="radio"
       aria-checked={active}
       onClick={onSelect}

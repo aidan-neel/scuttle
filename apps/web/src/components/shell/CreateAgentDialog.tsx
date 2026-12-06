@@ -158,6 +158,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             {project === null ? (
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => setAddFolderOpen(true)}
                 className={pillTriggerClass(undefined, "field")}
               >

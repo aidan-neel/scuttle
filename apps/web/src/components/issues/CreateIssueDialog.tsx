@@ -332,9 +332,10 @@ export function CreateIssueDialog({
                     <span>{label}</span>
                     <button
                       type="button"
+                      tabIndex={0}
                       aria-label={`Remove ${label}`}
                       onClick={() => setLabels((prev) => prev.filter((item) => item !== label))}
-                      className="grid size-3.5 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
+                      className="grid size-3.5 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
                     >
                       <Icon icon={XIcon} className="size-[0.6875rem]" />
                     </button>

@@ -70,6 +70,7 @@ export function IssueDetailsPanel({
       <Row label="Thread">
         {issue.assignedThreadId ? (
           <Link
+            tabIndex={0}
             to="/threads/$threadId"
             params={{ threadId: issue.assignedThreadId }}
             className={LINK_CLASS}
@@ -83,6 +84,7 @@ export function IssueDetailsPanel({
       {workers.map((worker) => (
         <Row key={worker.id} label="Worker">
           <Link
+            tabIndex={0}
             to="/threads/$threadId"
             params={{ threadId: worker.childThreadId }}
             className={LINK_CLASS}
@@ -99,6 +101,7 @@ export function IssueDetailsPanel({
         <Row label="Pull request">
           {prHref ? (
             <a
+              tabIndex={0}
               href={prHref}
               target="_blank"
               rel="noreferrer"
@@ -134,6 +137,7 @@ export function IssueDetailsPanel({
           <>
             <button
               type="button"
+              tabIndex={0}
               aria-label={`Open ${related.key}`}
               onClick={() => onSelectIssue(related)}
               className={ICON_BUTTON_CLASS}
@@ -142,6 +146,7 @@ export function IssueDetailsPanel({
             </button>
             <button
               type="button"
+              tabIndex={0}
               aria-label="Clear related issue"
               onClick={() => onPatch({ relatedIssueId: null, actor: "user" })}
               className={ICON_BUTTON_CLASS}
@@ -154,6 +159,7 @@ export function IssueDetailsPanel({
       {issue.externalUrl !== undefined && (
         <Row label="Link">
           <a
+            tabIndex={0}
             href={issue.externalUrl}
             target="_blank"
             rel="noreferrer"
@@ -167,6 +173,7 @@ export function IssueDetailsPanel({
       <Row label="Filed under">
         {owner ? (
           <Link
+            tabIndex={0}
             to="/bots/$agentId"
             params={{ agentId: owner.id }}
             className={cn(LINK_CLASS, "flex items-center gap-1.5")}
@@ -188,6 +195,7 @@ export function IssueDetailsPanel({
               <span className="min-w-0 truncate">{label}</span>
               <button
                 type="button"
+                tabIndex={0}
                 aria-label={`Remove ${label}`}
                 onClick={() =>
                   onPatch({ labels: issue.labels.filter((item) => item !== label), actor: "user" })

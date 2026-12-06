@@ -10,6 +10,10 @@ const NEW_BOT = 'button[aria-label="New bot"]';
 const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]';
 const BOT_NAME = 'input[aria-label="Bot name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
+const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";
+const SKILL_ROWS = '[role="listbox"][aria-label="Built-in skills"] [role="option"]';
+const DICTATION_RECORDER = "[data-shortcut-recorder] button[aria-pressed]";
+const VOICE_LINK = 'section:has([data-shortcut-recorder]) a[href="/settings/voice"]';
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
   page.waitFor(expression, timeoutMs).then(
@@ -159,15 +163,37 @@ const settingsLinks = async ({ page, check, url }: ScenarioContext) => {
   );
 };
 
+const settingsControls = async ({ page, check, url }: ScenarioContext) => {
+  await page.goto(url("/settings/providers"));
+  await bodyIncludes(page, "Installed harnesses", 20_000);
+  await page.waitFor(`document.querySelector(${js(PROVIDER_ROWS)}) !== null`, 20_000);
+  await checkTabOrder(page, check, "Every Providers row is in the Tab order", PROVIDER_ROWS);
+
+  await page.goto(url("/settings/skills"));
+  await page.waitFor(`document.querySelector(${js(SKILL_ROWS)}) !== null`, 20_000);
+  await checkTabOrder(page, check, "Every Skills row is in the Tab order", SKILL_ROWS);
+
+  await page.goto(url("/settings/shortcuts"));
+  await page.waitFor(`document.querySelector(${js(DICTATION_RECORDER)}) !== null`, 20_000);
+  await checkTabOrder(
+    page,
+    check,
+    "The Dictation recorder is in the Tab order",
+    DICTATION_RECORDER,
+  );
+  await checkTabOrder(page, check, "The Voice settings link is in the Tab order", VOICE_LINK);
+};
+
 const keyboardFocus: Scenario = {
   id: 70,
-  name: "Keyboard focus: sidebar rows and Settings links tabbable, focus kept after toggles, settle and Create bot",
+  name: "Keyboard focus: sidebar rows, Settings links and Settings controls tabbable, focus kept after toggles, settle and Create bot",
   run: async (ctx) => {
     await settleThreads(ctx);
     await toggleSidebar(ctx);
     await createBot(ctx);
     await ctx.shot("bot-composer-focused");
     await settingsLinks(ctx);
+    await settingsControls(ctx);
   },
 };
 

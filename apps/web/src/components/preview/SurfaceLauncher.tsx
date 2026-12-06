@@ -41,6 +41,7 @@ export function SurfaceLauncher({ threadId, surfaces, git, onShow }: SurfaceLaun
                 >
                   <button
                     type="button"
+                    tabIndex={0}
                     disabled={disabled}
                     aria-keyshortcuts={surface.shortcut}
                     aria-describedby={disabled ? noteId : undefined}
@@ -59,6 +60,7 @@ export function SurfaceLauncher({ threadId, surfaces, git, onShow }: SurfaceLaun
                   {isBrowser && (
                     <button
                       type="button"
+                      tabIndex={0}
                       aria-label="Quick open a port or URL"
                       aria-expanded={quickOpen}
                       aria-controls={drawerId}

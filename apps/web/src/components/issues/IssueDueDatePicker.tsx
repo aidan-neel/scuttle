@@ -31,6 +31,7 @@ function PresetRow({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-pressed={date === undefined ? undefined : selected}
       onClick={onClick}
       className={cn(ROW_CLASS, selected && "bg-selected")}

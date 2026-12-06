@@ -324,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             onToggle={() => setDrawerOpen(!drawerOpen)}
                           />
                           <Link
+                            tabIndex={0}
                             {...NEW_THREAD_LOCATION}
                             className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                           >

@@ -121,6 +121,7 @@ export function SeatGroupRow({
               />
               <button
                 type="button"
+                tabIndex={0}
                 aria-label={`Remove seat ${idx + 1} from ${title}`}
                 onClick={() => onChange(seats.filter((_, i) => i !== idx))}
                 className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"

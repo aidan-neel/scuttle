@@ -85,6 +85,7 @@ export function ModelDetailCard({
 
         <button
           type="button"
+          tabIndex={0}
           onClick={onToggleFavorite}
           className={buttonClass("secondary", "sm", "w-full cursor-pointer justify-center gap-1.5")}
         >

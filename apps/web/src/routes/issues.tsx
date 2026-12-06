@@ -221,6 +221,7 @@ function IssuesPage() {
                 <button
                   key={tab.id}
                   type="button"
+                  tabIndex={0}
                   role="tab"
                   aria-selected={active}
                   onClick={() => setPreset(tab.id)}
@@ -326,12 +327,13 @@ function IssuesPage() {
             )}
             <button
               type="button"
+              tabIndex={0}
               onClick={() => {
                 setFilterAgentId(null);
                 setFilterPriority(null);
                 setQuery("");
               }}
-              className="ml-auto cursor-pointer text-label text-fg-muted hover:text-fg"
+              className="ml-auto cursor-pointer rounded-chip text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
             >
               Clear
             </button>
@@ -424,8 +426,9 @@ function FilterChip({
       {children}
       <button
         type="button"
+        tabIndex={0}
         onClick={onClear}
-        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
+        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={XIcon} className="size-[0.6875rem]" />
       </button>

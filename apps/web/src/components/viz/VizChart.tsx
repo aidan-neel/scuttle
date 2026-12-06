@@ -60,6 +60,7 @@ function Legend({ entries, hidden, onToggle }: LegendProps) {
           <button
             key={entry.id}
             type="button"
+            tabIndex={0}
             aria-pressed={!off}
             onClick={() => onToggle(entry.id)}
             className={cn(
@@ -253,6 +254,7 @@ function RowList({ rows, hover, setHover, emphasis, onClick, pressable }: RowLis
         <button
           key={row.key}
           type="button"
+          tabIndex={0}
           aria-pressed={pressable ? !row.off : undefined}
           onPointerEnter={() => setHover(row.off ? null : i)}
           onFocus={() => setHover(row.off ? null : i)}

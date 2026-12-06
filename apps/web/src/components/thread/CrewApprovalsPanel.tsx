@@ -41,6 +41,7 @@ function CrewApprovalRow({
       <div className="flex min-w-0 items-center gap-1.5 text-meta">
         <button
           type="button"
+          tabIndex={0}
           onClick={() => onOpenWorker(childThreadId)}
           className="min-w-0 cursor-pointer truncate rounded-chip text-left font-medium text-fg-secondary outline-none hover:text-fg focus-visible:shadow-focus"
         >

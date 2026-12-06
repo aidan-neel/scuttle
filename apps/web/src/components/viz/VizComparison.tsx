@@ -36,6 +36,7 @@ function VizComparisonChips({
           <button
             key={chip.label}
             type="button"
+            tabIndex={0}
             aria-pressed={active}
             onClick={() => onSelect(chip.key)}
             className={cn(
@@ -117,6 +118,7 @@ function ItemCard({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-expanded={item.detail === undefined ? undefined : open}
       onClick={onToggle}
       className={cn(
@@ -172,6 +174,7 @@ function ItemList({
         <button
           key={item.id}
           type="button"
+          tabIndex={0}
           aria-expanded={item.detail === undefined ? undefined : open === item.id}
           onClick={() => onToggle(item.id)}
           className="flex cursor-pointer flex-col border-t border-line py-2 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash-strong)"

@@ -229,6 +229,7 @@ export function ModelPicker({
       <div key={group.key} role="group" aria-label={group.upstream.label}>
         <button
           type="button"
+          tabIndex={0}
           aria-expanded={groupOpen}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => toggleGroup(group.key)}

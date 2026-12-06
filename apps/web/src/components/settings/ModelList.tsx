@@ -34,6 +34,7 @@ function UpstreamPill({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-pressed={active}
       onClick={onSelect}
       className={cn(

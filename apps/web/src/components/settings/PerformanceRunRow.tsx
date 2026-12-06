@@ -53,6 +53,7 @@ function Segmented<T extends string>({
           <button
             key={option}
             type="button"
+            tabIndex={0}
             role="radio"
             aria-checked={active}
             onClick={() => onChange(option)}

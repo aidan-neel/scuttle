@@ -119,10 +119,11 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
                   <button
                     key={mode}
                     type="button"
+                    tabIndex={0}
                     aria-pressed={effectiveFilter === mode}
                     onClick={() => setFilterMode(mode)}
                     className={cn(
-                      "inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-meta transition-colors duration-(--dur-hover)",
+                      "inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-meta outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
                       effectiveFilter === mode
                         ? "bg-fg/10 text-fg shadow-[inset_0_0_0_1px_var(--color-edge)]"
                         : "text-fg-muted hover:bg-(--wash) hover:text-fg-secondary",

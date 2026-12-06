@@ -65,6 +65,7 @@ export function MemoriesSection({
       <DialogSettingRow label="Memories">
         <button
           type="button"
+          tabIndex={0}
           aria-expanded={open}
           disabled={memories === undefined}
           className={pillTriggerClass(undefined, "field")}

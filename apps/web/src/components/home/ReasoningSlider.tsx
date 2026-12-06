@@ -199,6 +199,7 @@ export function ReasoningSlider({ efforts, value, onChange }: ReasoningSliderPro
             <button
               key={effort}
               type="button"
+              tabIndex={-1}
               style={idx === 0 || idx === count - 1 ? undefined : { left: `${pct}%` }}
               onClick={() => onChange(effort)}
               className={`absolute top-0 cursor-pointer rounded-[0.25rem] py-0.5 text-[0.71875rem] leading-none whitespace-nowrap transition-colors duration-100 outline-none ${alignClass} ${

@@ -139,6 +139,7 @@ export function DesignToolbar(props: DesignToolbarProps) {
           <Tooltip key={mode.id} content={mode.label}>
             <button
               type="button"
+              tabIndex={0}
               role="radio"
               aria-checked={viewMode === mode.id}
               aria-label={mode.label}

@@ -87,6 +87,7 @@ function TabPill({
     >
       <button
         type="button"
+        tabIndex={0}
         role="tab"
         aria-selected={active}
         onClick={onSelect}
