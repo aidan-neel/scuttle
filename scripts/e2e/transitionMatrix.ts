@@ -118,7 +118,7 @@ export const openBot = async (ctx: Matrix, agentId: string, options = { calibrat
  */
 const BLANK_UNDER_END = `(() => {
   const scroller = document.querySelector(${js(TRANSCRIPT_SCROLLER)});
-  const column = scroller?.querySelector(":scope > .max-w-composer");
+  const column = scroller?.querySelector(":scope > [data-reading-column]");
   if (!scroller || !column) return "no transcript";
   if (document.querySelector("[data-bot-tail]")) return "the tail is still live";
   if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) return "the view is not at its end";

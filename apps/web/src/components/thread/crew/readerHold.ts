@@ -38,6 +38,8 @@ interface Transcript {
   readonly reader: Row | null;
   readonly rows: ReadonlyArray<Row>;
   readonly frames: ReadonlyArray<Row>;
+  /** Each held reply's height once the rewrap landed, so what the stream adds later is told apart. */
+  readonly landed: Map<HTMLElement, number>;
   margin: number;
   /** The offset the hold last left the box at, as the box reports it back. */
   written: number;
@@ -136,6 +138,7 @@ const readTranscript = (column: HTMLElement): Transcript | null => {
     reader: whole.at(-1) ?? rows.at(-1) ?? null,
     rows,
     frames,
+    landed: new Map(),
     margin: 0,
     written: box.scrollTop,
   };
@@ -183,6 +186,33 @@ const scrubTo = (row: Row, offset: number) => {
 };
 
 /**
+ * How far a reply sits from where it will rest in the box a height engine holds at a fixed height
+ * while it eases: the reply keeps its bottom on the box's bottom, so the reader's lines stay put
+ * however the rewrap changed its height. Text the stream adds after the rewrap landed is left
+ * below, for the engine to reveal as it would without the hold.
+ */
+export const heldShift = (box: { readonly gap: number; readonly grown: number }) =>
+  box.gap > 0 ? box.gap : Math.min(0, box.gap + box.grown);
+
+const boxShift = (transcript: Transcript, frame: Row) => {
+  const box = frame.el.parentElement;
+  if (box === null || box.style.height === "") return 0;
+  const r = frame.el.getBoundingClientRect();
+  const landed = transcript.landed.get(frame.el) ?? r.height;
+  transcript.landed.set(frame.el, landed);
+  const gap = box.getBoundingClientRect().bottom - (r.bottom - frame.offset);
+
+  return heldShift({ gap, grown: Math.max(0, r.height - landed) });
+};
+
+/**
+ * A held box whose reply just outgrew it clips that overflow in its engine's resize callback, later
+ * in this frame. Landing the end before then would read the overflow as growth.
+ */
+const awaitsEngine = (transcript: Transcript) =>
+  transcript.atEnd && transcript.frames.some((frame) => boxShift(transcript, frame) < 0);
+
+/**
  * Every position is read as layout puts it, without the offsets this hold adds, before any offset
  * changes. At the transcript's end a reply's box eases to where it rests like the rows do, so the
  * box that ends the transcript keeps its bottom on the end while a height engine eases its new
@@ -193,19 +223,32 @@ const placeRows = (transcript: Transcript, eased: number) => {
   const frameBottoms = frames.map(
     (frame) => frame.el.getBoundingClientRect().bottom - frame.offset,
   );
+  const held = new Map(frames.map((frame) => [frame, atEnd ? boxShift(transcript, frame) : 0]));
+  const heldOf = (row: Row) => held.get(row.within ?? row) ?? 0;
   const heights = rows.map((row) => row.el.getBoundingClientRect().height);
   const tops = rows.map(layoutTop);
-  const lowest = Math.max(...tops.map((top, i) => top + (heights[i] ?? 0)));
+  const lowest = Math.max(
+    ...rows.map((row, i) => (tops[i] ?? 0) + (heights[i] ?? 0) + heldOf(row)),
+  );
   const shift = atEnd ? transcript.lowest - lowest : 0;
   const framed = frames.map((frame, i) =>
-    scrubTo(frame, rowOffset({ from: frame.bottom, layout: frameBottoms[i] ?? 0, shift, eased })),
+    scrubTo(
+      frame,
+      rowOffset({
+        from: frame.bottom,
+        layout: frameBottoms[i] ?? 0,
+        shift: shift + heldOf(frame),
+        eased,
+      }),
+    ),
   );
   const moved = rows.map((row, i) => {
     const top = tops[i] ?? 0;
     const height = heights[i] ?? 0;
+    const rowShift = shift + heldOf(row);
     const offset = atEnd
-      ? rowOffset({ from: row.bottom, layout: top + height, shift, eased })
-      : rowOffset({ from: row.top, layout: top, shift, eased });
+      ? rowOffset({ from: row.bottom, layout: top + height, shift: rowShift, eased })
+      : rowOffset({ from: row.top, layout: top, shift: rowShift, eased });
     return scrubTo(row, offset - (row.within?.offset ?? 0));
   });
 
@@ -307,7 +350,7 @@ export function holdReader(content: HTMLElement) {
       return;
     }
     startedAt = performance.now();
-    for (const transcript of transcripts) land(transcript);
+    for (const transcript of transcripts) if (!awaitsEngine(transcript)) land(transcript);
     update();
     let first = true;
     observer = new ResizeObserver(() => {
