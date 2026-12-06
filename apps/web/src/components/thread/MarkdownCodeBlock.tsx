@@ -3,7 +3,7 @@ import {
   Copy as CopyIcon,
   DangerTriangle as DangerTriangleIcon,
 } from "@mynaui/icons-react";
-import { useRef, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -25,6 +25,16 @@ const COPY_LABEL: Record<CopyState, string> = {
 const COPY_ICON = { idle: CopyIcon, copied: CheckIcon, failed: DangerTriangleIcon };
 
 const EDGE = "h-[0.6875rem] self-end border-t border-edge";
+
+const ARROW_SCROLL: Partial<Record<string, number>> = { ArrowLeft: -40, ArrowRight: 40 };
+
+const scrollWithArrows = (event: KeyboardEvent<HTMLPreElement>) => {
+  const step = ARROW_SCROLL[event.key];
+  if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+
+  event.preventDefault();
+  event.currentTarget.scrollBy({ left: step });
+};
 
 const DIFF_ROW = "-mx-4 block w-max min-w-[calc(100%_+_2rem)] px-4";
 
@@ -120,6 +130,7 @@ export function CodeBlock({
         role={overflowing ? "region" : undefined}
         aria-label={overflowing ? "Code, scroll horizontally" : undefined}
         tabIndex={overflowing ? 0 : undefined}
+        onKeyDown={overflowing ? scrollWithArrows : undefined}
         className={cn(
           "overflow-x-auto rounded-b-card border-x border-b border-edge px-4 pt-2 pb-3.5 font-mono text-[0.8125rem] leading-[1.6] text-fg-secondary",
           overflowing && "focus-visible:shadow-[var(--shadow-focus)] focus-visible:outline-none",
