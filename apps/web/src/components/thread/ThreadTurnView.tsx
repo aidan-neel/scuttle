@@ -25,7 +25,7 @@ import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
-import { WorkProgress } from "./WorkProgress.tsx";
+import { WorkProgress, workRowLive } from "./WorkProgress.tsx";
 import { BOT_GUTTER_AVATAR, BOT_INLINE_AVATAR, BOT_INLINE_ROOM } from "./botGutter.ts";
 
 interface ThreadTurnViewProps {
@@ -206,6 +206,7 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   const streaming = turn.status === "running";
   const hasAvatar = assistantAvatar !== undefined && assistantAvatar !== null;
   const hasReply = turn.assistantMessage.trim().length > 0;
+  const onWorkRow = !hasReply || workRowLive(turn);
   const [repliedAtMount] = useState(hasReply);
   const [liveAtMount] = useState(!hasReply || streaming);
   const reply = useSmoothedStream(turn.assistantMessage, streaming);
@@ -288,18 +289,16 @@ export const ThreadTurnView = memo(function ThreadTurnView({
         </div>
       )}
 
-      <div className="space-y-4">
-        <div className="py-1.5">
-          <WorkProgress turn={turn} />
-        </div>
+      <div className="space-y-1.5">
+        <WorkProgress turn={turn} lead={hasAvatar && onWorkRow ? assistantAvatar : null} />
 
         {questions.map(renderApproval)}
 
         <div className="relative space-y-4 empty:hidden">
-          {hasAvatar && (
-            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0.5 h-6 w-0")} />
+          {hasAvatar && !onWorkRow && (
+            <span data-lead-slot="" className={cn(BOT_GUTTER_AVATAR, "top-0 h-6 w-0")} />
           )}
-          <InlineAvatar avatar={hasAvatar && hasReply ? assistantAvatar : null} />
+          <InlineAvatar avatar={hasAvatar && !onWorkRow ? assistantAvatar : null} />
 
           <ImageGalleryProvider markdown={turn.assistantMessage} attachments={sentImages}>
             {hasReply && liveAtMount && (

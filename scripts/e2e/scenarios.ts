@@ -33,6 +33,7 @@ import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
 import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
+import { BOT_POLISH_SCENARIOS } from "./scenariosBotPolish.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
 import { TAB_SCENARIOS } from "./scenariosTabs.ts";
 import { TRANSITION_SCENARIOS } from "./scenariosTransitions.ts";
@@ -93,6 +94,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...KEYBOARD_FOCUS_SCENARIOS,
   ...QUESTION_SUBMIT_SCENARIOS,
   ...SIDEBAR_KEYBOARD_SCENARIOS,
+  ...BOT_POLISH_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

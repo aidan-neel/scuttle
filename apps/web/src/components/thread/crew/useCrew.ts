@@ -58,7 +58,7 @@ export const sortCrew = <Member extends CrewMemberStatus>(
 ): ReadonlyArray<Member> => members.toSorted((a, b) => crewRank(a) - crewRank(b));
 
 export const delegationFace = (
-  delegation: Pick<AgentDelegation, "key" | "childThreadId">,
+  delegation: { readonly key?: string | undefined; readonly childThreadId: string },
   bot: Agent | undefined,
 ): { readonly avatar: BotAvatar; readonly avatarSeed: string } => {
   const avatarSeed = bot?.id ?? delegation.key ?? delegation.childThreadId;

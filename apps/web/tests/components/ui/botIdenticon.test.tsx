@@ -182,6 +182,25 @@ describe("BotIdenticon", () => {
     expect(html).not.toContain("<img");
   });
 
+  test("draws a borderless body for every colour, including white", () => {
+    for (const color of BOT_COLORS) {
+      const html = renderToStaticMarkup(
+        <BotIdenticon avatar={{ shape: "orb", color }} size="md" />,
+      );
+      const body = html.match(/<path class="bi-body"[^>]*>/)?.[0] ?? "";
+
+      expect(body).not.toContain("stroke");
+    }
+  });
+
+  test("sizes crew row faces at 20px and rail faces at 22px", () => {
+    const at = (size: "row" | "rail") =>
+      renderToStaticMarkup(<BotIdenticon avatar={{ shape: "orb", color: "blue" }} size={size} />);
+
+    expect(at("row")).toContain("size-5");
+    expect(at("rail")).toContain("size-[1.375rem]");
+  });
+
   test("draws a distinct static eye expression for every mood", () => {
     const expressions = BOT_MOODS.map((mood) => {
       const html = renderToStaticMarkup(
@@ -221,11 +240,16 @@ describe("BotIdenticon", () => {
 });
 
 describe("bot identicon motion", () => {
-  test("loops every busy or waiting mood with a per-bot phase", () => {
-    for (const mood of ["thinking", "working", "streaming", "waiting"]) {
+  test("keeps a streaming, waiting or happy bot still while its eyes loop", () => {
+    for (const mood of ["streaming", "waiting", "happy"]) {
+      expect(MOOD_CSS).not.toMatch(
+        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:`),
+      );
+    }
+    for (const mood of ["thinking", "working", "streaming", "waiting", "happy"]) {
       expect(MOOD_CSS).toMatch(
         new RegExp(
-          `\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: bi-[a-z-]+ [^;]*var\\(--bi-phase\\) infinite;`,
+          `\\[data-mood="${mood}"\\] \\.bi-(gaze|lids) \\{\\s*animation: bi-[a-z-]+ [^;]*infinite`,
         ),
       );
     }
@@ -233,15 +257,57 @@ describe("bot identicon motion", () => {
     expect(MOOD_CSS).toContain('.bot-identicon[data-mood="idle"][data-wiggling] .bi-figure');
   });
 
-  test("keeps happy and error bots moving with eye motion of their own", () => {
-    for (const mood of ["happy", "error"]) {
-      expect(MOOD_CSS).toMatch(
-        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation:[^;]*infinite`),
-      );
-      expect(MOOD_CSS).toMatch(
-        new RegExp(`\\[data-mood="${mood}"\\] \\.bi-gaze \\{\\s*animation:[^;]*infinite`),
+  test("lets a thinking or working bot only tilt its head while its eyes read, blink and squint", () => {
+    const keyframes = (name: string) =>
+      CSS.match(new RegExp(`@keyframes ${name} \\{[\\s\\S]*?\\n\\}`))?.[0] ?? "";
+    for (const mood of ["thinking", "working"]) {
+      const figure = MOOD_CSS.match(
+        new RegExp(
+          `\\[data-mood="${mood}"\\] \\.bi-figure \\{\\s*animation: (bi-[a-z-]+) [^;]*infinite`,
+        ),
+      )?.[1];
+      const transforms = keyframes(figure ?? "missing").match(/transform: [^;]+/g) ?? [];
+
+      expect(transforms.length).toBeGreaterThan(0);
+      expect(transforms.every((value) => /^transform: rotate\(-?[0-4]deg\)$/.test(value))).toBe(
+        true,
       );
     }
+    for (const part of ["bi-gaze", "bi-lids"]) {
+      const name = MOOD_CSS.match(
+        new RegExp(`\\[data-mood="working"\\] \\.${part} \\{\\s*animation: (bi-[a-z-]+)`),
+      )?.[1];
+      expect(keyframes(name ?? "missing")).not.toMatch(/translateY|translate\([^,]+, -?[1-9]/);
+    }
+  });
+
+  test("never moves a figure up or down in any keyframe it plays", () => {
+    const figureKeyframes = [...CSS.matchAll(/\.bi-figure \{\s*animation: (bi-[a-z-]+)/g)].map(
+      ([, name]) => name,
+    );
+    const blocks = new Map(
+      [...CSS.matchAll(/@keyframes (bi-[a-z-]+) \{[\s\S]*?\n\}/g)].map(([block, name]) => [
+        name,
+        block,
+      ]),
+    );
+
+    expect(figureKeyframes.length).toBeGreaterThan(5);
+    for (const name of figureKeyframes) {
+      expect(blocks.get(name ?? "")).not.toMatch(/translate(Y|3d)?\(/);
+    }
+  });
+
+  test("draws no ring: a white bot shifts its fill on light themes instead", () => {
+    expect(CSS).not.toMatch(/\.bi-body \{[^}]*stroke/);
+    expect(CSS).toContain(
+      'html[data-appearance="light"] .bot-identicon[data-color="white"] .bi-body {\n  fill: #dedcd4;',
+    );
+  });
+
+  test("keeps an erroring bot shuddering with eye motion of its own", () => {
+    expect(MOOD_CSS).toMatch(/\[data-mood="error"\] \.bi-figure \{\s*animation:[^;]*infinite/);
+    expect(MOOD_CSS).toMatch(/\[data-mood="error"\] \.bi-gaze \{\s*animation:[^;]*infinite/);
   });
 
   test("never loops an idle or sleeping bot so resting bots stop repainting", () => {
@@ -292,7 +358,7 @@ describe("bot identicon motion", () => {
   test("animates only transform in every keyframe", () => {
     const keyframes = CSS.match(/@keyframes [\s\S]*?\n\}/g) ?? [];
 
-    expect(keyframes.length).toBeGreaterThan(20);
+    expect(keyframes.length).toBeGreaterThan(15);
     for (const block of keyframes) {
       const properties = block.match(/^\s+([a-z-]+):/gm)?.map((line) => line.trim()) ?? [];
       expect(properties.every((property) => property === "transform:")).toBe(true);

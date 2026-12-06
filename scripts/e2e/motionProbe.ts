@@ -3,8 +3,9 @@ export const TRANSCRIPT_SCROLLER = '[class*="@container/transcript"]';
 const TRACKED = [
   "article[data-turn-id]",
   "article[data-turn-id] .response-prose > *",
-  "[data-crew-handoff]",
-  "[data-crew-handoff] li",
+  "[data-crew-row]",
+  "[data-crew-row] li",
+  "[data-work-row]",
   "[data-bot-tail]",
   "[data-bot-tail] > *",
   "[data-crew-rail]",

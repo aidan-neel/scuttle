@@ -173,34 +173,6 @@ export function WaitingLine({
   );
 }
 
-/** The Lead's line while its crew works: the workers it is answering, or that it waits on them. */
-export function CrewWaitLine({
-  waiting,
-  returnFocusId,
-  elapsed,
-  className,
-}: {
-  readonly waiting: WaitingOn;
-  readonly returnFocusId: string;
-  readonly elapsed: ReactNode;
-  readonly className?: string;
-}) {
-  const workerFocus = useWorkerFocus<HTMLDivElement>(waiting, returnFocusId);
-
-  return (
-    <div
-      {...workerFocus}
-      role="group"
-      aria-label="Waiting on workers"
-      className={cn("text-label leading-relaxed text-fg-muted", className)}
-    >
-      {waiting.asking.length > 0 ? "Answering " : "Waiting on the crew"}
-      <WorkerLinks workers={waiting.asking} />
-      {elapsed}
-    </div>
-  );
-}
-
 export function WaitingAnnouncement({ waiting }: { readonly waiting: WaitingOn | null }) {
   const [announced, setAnnounced] = useState<string | null>(null);
   if (waiting === null && announced !== null) setAnnounced(null);

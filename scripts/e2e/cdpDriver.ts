@@ -410,6 +410,26 @@ export class Page {
     return path;
   }
 
+  /** A zoomed capture of one region of the page, in CSS pixels. */
+  async screenshotClip(
+    path: string,
+    clip: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    },
+    scale: number,
+  ) {
+    NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true });
+    const { data } = await this.handle.cdp.send<{ data: string }>("Page.captureScreenshot", {
+      format: "png",
+      clip: { ...clip, scale },
+    });
+    await Bun.write(path, Buffer.from(data, "base64"));
+    return path;
+  }
+
   async close() {
     await this.handle.close();
   }

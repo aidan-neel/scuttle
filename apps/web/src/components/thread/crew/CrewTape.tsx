@@ -148,7 +148,7 @@ export function CrewTape({
                   >
                     {CLOCK.format(entry.at)}
                   </time>
-                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still ringed />
+                  <BotIdenticon avatar={actor.avatar} seed={actor.seed} size="sm" still />
                   <p className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                     <span className="font-medium text-fg">{actor.name}</span>{" "}
                     <span className={isOpenAsk(entry, byThread) ? "text-input" : undefined}>

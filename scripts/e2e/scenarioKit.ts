@@ -26,6 +26,13 @@ export interface ScenarioResult {
   readonly durationMs: number;
 }
 
+export interface Clip {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ScenarioContext {
   readonly h: Harness;
   readonly fx: Fixture;
@@ -35,6 +42,8 @@ export interface ScenarioContext {
   readonly check: (label: string, ok: boolean, detail?: unknown) => boolean;
   readonly note: (text: string) => void;
   readonly shot: (name: string) => Promise<void>;
+  /** A zoomed screenshot of one region, in CSS pixels. */
+  readonly zoom: (name: string, clip: Clip, scale: number) => Promise<void>;
   readonly url: (path: string) => string;
 }
 
@@ -119,6 +128,10 @@ export const runScenarios = async (
         try {
           screenshots.push(await page.screenshot(path));
         } catch {}
+      },
+      zoom: async (name, clip, scale) => {
+        const path = NodePath.join(options.screenshotsDir, `${slug}-${name}.png`);
+        screenshots.push(await page.screenshotClip(path, clip, scale));
       },
       url: (path) => `${options.h.webUrl ?? options.h.serverUrl}${path}`,
     };

@@ -29,25 +29,21 @@ export const TRACKS: ReadonlyArray<Track> = [
   { name: "reply", selector: "article[data-turn-id] .response-prose" },
   { name: "reply line", selector: "article[data-turn-id] .response-prose > *" },
   { name: "prompt bubble", selector: "[data-user-bubble]" },
-  { name: "Lead avatar", selector: "[data-bot-gutter], [data-bot-lead] > span:first-child > span" },
+  { name: "Lead avatar", selector: "[data-bot-gutter]" },
+  { name: "work row", selector: "[data-work-row]" },
   { name: "Lead permission card", selector: "[data-permission-card]" },
   { name: "inline avatar", selector: '[class*="54.5rem]/transcript:block"]' },
   { name: "turn error", selector: TRACK_SELECTOR.turnError, text: true },
   { name: "checkpoint pill", selector: 'article span[title^="Checkpoint #"]', text: true },
   { name: "answer receipt", selector: '[aria-label="Answered question"]' },
-  { name: "handoff line", selector: "[data-crew-handoff]" },
+  { name: "crew row", selector: "[data-crew-row]" },
   {
-    name: "handoff label",
-    selector: "[data-crew-handoff] > button > span:not([aria-hidden])",
+    name: "crew row label",
+    selector: "[data-crew-row] > div > :is(button, p) > span:first-child",
     text: true,
   },
-  { name: "handoff face", selector: "[data-crew-handoff] > button > span[aria-hidden] > span" },
-  { name: "handoff roster row", selector: "[data-crew-handoff] li", text: true },
-  { name: "Lead row", selector: "[data-bot-lead]", text: true },
-  { name: "waiting worker", selector: "[data-waiting-worker]", text: true },
-  { name: "workers line", selector: "[data-crew-workers]", text: true },
-  { name: "tail face", selector: "[data-crew-workers] > span[aria-hidden] > span" },
-  { name: "needs-you cue", selector: "[data-crew-workers] .text-warning", text: true },
+  { name: "crew row name", selector: "[data-crew-row] > div [data-crew-name]", text: true },
+  { name: "crew roster row", selector: "[data-crew-row] li", text: true },
   { name: "workers timer", selector: "[data-crew-clock]" },
   { name: "worker ask card", selector: "[data-crew-ask]" },
   { name: "question", selector: '[aria-label="Question from the agent"]' },
@@ -183,12 +179,12 @@ const FACE_TRACKS = new Set(["Lead avatar", "inline avatar"]);
 const REVEAL_TRACKS = [
   "Lead avatar",
   "inline avatar",
-  "Lead row",
+  "work row",
   "Lead permission card",
   "answer receipt",
   "checkpoint pill",
   "turn error",
-  "handoff roster row",
+  "crew roster row",
 ];
 
 /** Lead faces and revealed rows that leave by being clipped away while still at full opacity. */
@@ -363,50 +359,6 @@ export const READER_LINE_STILL: FrameWatch = {
   })()`,
 };
 
-/**
- * A roster status's verb never shows without its separator: while "Canceled · " opens beside
- * the clock, any letter that shows comes with the whole "·", so it never reads "Canc26s".
- */
-export const ROSTER_VERB_GAP: FrameWatch = {
-  label: "the settled verb never shows flush against the clock",
-  motionOnly: true,
-  source: `() => {
-    let seen = false;
-    let problem = null;
-    for (const status of document.querySelectorAll("[data-crew-handoff] li > span:last-child")) {
-      const reveal = [...status.children].find((el) => getComputedStyle(el).overflowX === "clip");
-      if (!reveal) continue;
-      const box = reveal.getBoundingClientRect();
-      const all = document.createRange();
-      all.selectNodeContents(reveal);
-      if (box.width < 0.5 || all.getBoundingClientRect().width <= box.width + 0.5) continue;
-      seen = true;
-      const margin = Number.parseFloat(getComputedStyle(reveal).overflowClipMargin) || 0;
-      const [left, right] = [box.left - margin, box.right + margin];
-      const walker = document.createTreeWalker(reveal, NodeFilter.SHOW_TEXT);
-      const glyphs = [];
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        for (let i = 0; i < node.length; i += 1) {
-          const range = document.createRange();
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          const r = range.getBoundingClientRect();
-          glyphs.push({ char: node.data[i], l: r.left, r: r.right });
-        }
-      }
-      const dot = glyphs.find((g) => g.char === "·");
-      if (!dot) continue;
-      const shows = (g) => Math.min(g.r, right) - Math.max(g.l, left) > 0.5;
-      const letters = glyphs.filter((g) => /\\p{L}/u.test(g.char) && shows(g));
-      const whole = dot.l >= left - 0.5 && dot.r <= right + 0.5;
-      if (letters.length > 0 && !whole) {
-        problem = "the status reads \\"" + letters.map((g) => g.char).join("") + status.textContent.replace(reveal.textContent, "") + "\\" with its separator clipped";
-      }
-    }
-    return { seen, problem };
-  }`,
-};
-
 const SHOWN_SHARE = `(el, stop) => {
   const r = el.getBoundingClientRect();
   let [l, t, rr, b] = [r.left, r.top, r.right, r.bottom];
@@ -421,7 +373,7 @@ const SHOWN_SHARE = `(el, stop) => {
 }`;
 
 /**
- * The handoff roster closing never leaves a blank gap where its rows were (the box still holds
+ * The crew row's roster closing never leaves a blank gap where its rows were (the box still holds
  * most of its height while every row has faded out), and never clips its rows away while they
  * still show.
  */
@@ -431,7 +383,7 @@ export const ROSTER_CLOSES_IN_PLACE: FrameWatch = {
   source: `() => {
     const opacityOf = ${OPACITY_CHAIN};
     const shownShare = ${SHOWN_SHARE};
-    const list = document.querySelector('[data-crew-handoff] ul[aria-label="Workers"]');
+    const list = document.querySelector('[data-crew-row] ul[aria-label="Workers"]');
     if (!list || !list.parentElement) return { seen: false, problem: null };
     const box = list.parentElement;
     const stop = box.closest(${JSON.stringify(TRANSCRIPT_SCROLLER)});

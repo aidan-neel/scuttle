@@ -24,13 +24,7 @@ export function CrewAskCard({
     <div data-crew-ask={approval.id} className={cn(ASK_CARD, !question && "max-w-[35rem]")}>
       <AskHeader
         face={
-          <BotIdenticon
-            avatar={member.avatar}
-            seed={member.avatarSeed}
-            size="sm"
-            mood="waiting"
-            ringed
-          />
+          <BotIdenticon avatar={member.avatar} seed={member.avatarSeed} size="row" mood="waiting" />
         }
       >
         <SubagentInlineLink

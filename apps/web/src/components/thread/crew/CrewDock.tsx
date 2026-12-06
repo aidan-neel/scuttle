@@ -24,7 +24,7 @@ import { useThreadLive } from "@/lib/liveStore.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { cn } from "@/lib/utils.ts";
 import { WaitingLine } from "../WaitingLine.tsx";
-import { AvatarStack } from "./AvatarStack.tsx";
+import { FaceRow } from "./FaceRow.tsx";
 import type { WaitingOn } from "../waitingOn.ts";
 import { CrewDockList } from "./CrewDockList.tsx";
 import { presenceMood } from "./CrewWorkerRow.tsx";
@@ -71,7 +71,7 @@ export function CrewToggle({
       onClick={onToggle}
       className="flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-chip px-1.5 text-label text-fg-muted outline-none hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
     >
-      <AvatarStack faces={members.map((member) => ({ ...member, id: member.delegationId }))} />
+      <FaceRow faces={members.map((member) => ({ ...member, id: member.delegationId }))} />
       <span className="@max-sm/dock:sr-only">{summary}</span>
       <Icon
         icon={ChevronDownIcon}

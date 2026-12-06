@@ -48,10 +48,12 @@ function OutputAge({ at }: { readonly at: string }) {
 export function OutputPeek({
   output,
   caption,
+  quiet = false,
   className,
 }: {
   readonly output: LiveOutput;
   readonly caption?: string | undefined;
+  readonly quiet?: boolean;
   readonly className?: string;
 }) {
   return (
@@ -59,7 +61,10 @@ export function OutputPeek({
       role="log"
       aria-label="Latest output"
       className={cn(
-        "rounded-[0.5rem] bg-chrome px-3 py-2 font-mono text-[0.75rem] leading-5 text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]",
+        "rounded-[0.5rem] px-3 py-2 font-mono text-[0.75rem] text-fg-secondary",
+        quiet
+          ? "bg-fg/[0.035] leading-[1.125rem]"
+          : "bg-chrome leading-5 shadow-[inset_0_0_0_1px_var(--color-edge)]",
         className,
       )}
     >
@@ -73,9 +78,11 @@ export function OutputPeek({
           {line}
         </p>
       ))}
-      <div className="flex justify-end">
-        <OutputAge at={output.lastOutputAt} />
-      </div>
+      {!quiet && (
+        <div className="flex justify-end">
+          <OutputAge at={output.lastOutputAt} />
+        </div>
+      )}
     </div>
   );
 }

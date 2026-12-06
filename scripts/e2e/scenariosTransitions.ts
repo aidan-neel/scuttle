@@ -12,7 +12,6 @@ import {
   type Matrix,
   openBot,
   restsWithoutBlank,
-  textOf,
   transition,
   until,
 } from "./transitionMatrix.ts";
@@ -21,7 +20,6 @@ import {
   QUESTION_STEP_OVERLAP,
   READER_LINE_STILL,
   ROSTER_CLOSES_IN_PLACE,
-  ROSTER_VERB_GAP,
   startFrameWatch,
   stopFrameWatch,
 } from "./transitionProbe.ts";
@@ -33,9 +31,9 @@ const QUESTION = '[aria-label="Question from the agent"]';
 const RECEIPT = '[aria-label="Answered question"]';
 const PILL = 'article span[title^="Checkpoint #"]';
 const ASK = "[data-bot-tail] [data-crew-ask]";
-const WORKERS_LINE = "[data-bot-tail] [data-crew-workers]";
-const HANDOFF_TOGGLE = "[data-crew-handoff] button[aria-expanded]";
-const ROSTER_ROW = "[data-crew-handoff] li";
+const WORKERS_LINE = '[data-crew-row="live"]';
+const HANDOFF_TOGGLE = "[data-crew-row] > div > button[aria-expanded]";
+const ROSTER_ROW = "[data-crew-row] li";
 const SHOW_RAIL = 'button[aria-label="Show live crew rail"]';
 const HIDE_RAIL = 'button[aria-label="Close live crew rail"]';
 const RAIL = "[data-crew-rail]";
@@ -219,12 +217,10 @@ const askForPermission = async (ctx: Matrix, seed: CrewSeed) => {
   });
 };
 
-const workerLink = (seed: CrewSeed) => `[data-waiting-worker=${js(seed.childThreadId)}]`;
-
 const workersSummary = `(() => {
-  const line = document.querySelector(${js(WORKERS_LINE)});
-  const clock = line?.querySelector("[data-crew-clock]")?.textContent ?? "";
-  return (line?.textContent ?? "").replace(clock, "");
+  const label = document.querySelector(${js(`${WORKERS_LINE} > div > :is(button, p) > span:first-child`)});
+  const clock = label?.querySelector("[data-crew-clock]")?.textContent ?? "";
+  return (label?.textContent ?? "").replace(clock, "");
 })()`;
 
 const summaryShows = (ctx: Matrix, words: string) =>
@@ -246,7 +242,7 @@ const crewTransitions = async (ctx: Matrix) => {
   };
   await transition(
     ctx,
-    "A worker joins: handoff, Lead waiting row and workers line arrive",
+    "A worker joins: the crew row arrives and the Lead's face glides onto it",
     async () => {
       const watcher = await delegateFromCaptain(
         ctx,
@@ -255,55 +251,50 @@ const crewTransitions = async (ctx: Matrix) => {
         "Watch it [slow:150]",
       );
       seeds.set("watcher", watcher);
-      await page.waitForSelector(workerLink(watcher), 15_000);
       await page.waitForSelector(WORKERS_LINE, 15_000);
+      await summaryShows(ctx, watcher.key);
       await Bun.sleep(1_200);
     },
   );
-  await transition(ctx, "The handoff roster opens", async () => {
+  await transition(ctx, "The crew row's roster opens", async () => {
     await page.click(HANDOFF_TOGGLE);
     await page.waitForSelector(ROSTER_ROW, 5_000);
     await Bun.sleep(700);
   });
   await transition(
     ctx,
-    "A second worker joins the open roster, the handoff label and the waiting line",
+    "A second worker joins the open roster and the crew row's count",
     async () => {
       const bench = await delegateFromCaptain(ctx, lead, "Rerun the bench", "Rerun it [slow:150]");
       seeds.set("bench", bench);
       await until(ctx, `document.querySelectorAll(${js(ROSTER_ROW)}).length >= 2`);
-      await until(ctx, `${textOf("[data-crew-handoff] > button")}.includes("2 workers")`);
-      await summaryShows(ctx, "2 workers working");
+      await summaryShows(ctx, "Waiting on 2 workers");
       await Bun.sleep(1_200);
     },
   );
-  await transition(ctx, "A third worker joins the roster and the waiting line", async () => {
+  await transition(ctx, "A third worker joins the roster and the crew row's count", async () => {
     const sorter = await delegateFromCaptain(ctx, lead, "Sort bots", "Sort them [slow:3]");
     seeds.set("sorter", sorter);
     await until(ctx, `document.querySelectorAll(${js(ROSTER_ROW)}).length >= 3`);
-    await summaryShows(ctx, "3 workers working");
+    await summaryShows(ctx, "Waiting on 3 workers");
     await Bun.sleep(1_000);
   });
-  await watchedTransition(
-    ctx,
-    "A worker finishes and the Lead's wake-up turn lands under the tail",
-    ROSTER_VERB_GAP,
-    async () => {
-      await settleCrew(ctx, seed("sorter"));
-      await Bun.sleep(1_200);
-    },
-  );
-
-  await transition(ctx, "A worker asks for approval and the needs-you cue arrives", async () => {
-    await askForPermission(ctx, seed("sorter"));
-    await page.waitForSelector(ASK, 20_000);
-    await until(ctx, `${textOf(WORKERS_LINE)}.includes("needs you")`);
+  await transition(ctx, "A worker finishes and the Lead's wake-up turn lands", async () => {
+    await settleCrew(ctx, seed("sorter"));
     await Bun.sleep(1_200);
   });
-  await transition(ctx, "The worker's approval resolves and the needs-you cue leaves", async () => {
+
+  const asking = `${ROSTER_ROW} [data-crew-worker=${js(seed("sorter").childThreadId)}] [data-worker-phrase="input"]`;
+  await transition(ctx, "A worker asks for approval and its ask card arrives", async () => {
+    await askForPermission(ctx, seed("sorter"));
+    await page.waitForSelector(ASK, 20_000);
+    await page.waitForSelector(asking, 20_000);
+    await Bun.sleep(1_200);
+  });
+  await transition(ctx, "The worker's approval resolves and its ask card leaves", async () => {
     await clickButton(ctx, ASK, "Allow once");
     await page.waitForGone(ASK, 15_000);
-    await until(ctx, `!${textOf(WORKERS_LINE)}.includes("needs you")`);
+    await page.waitForGone(asking, 15_000);
     await Bun.sleep(1_500);
   });
   await settleLead().catch(() => undefined);
@@ -332,10 +323,9 @@ const crewTransitions = async (ctx: Matrix) => {
   );
   await settleLead().catch(() => undefined);
 
-  await watchedTransition(
+  await transition(
     ctx,
-    "A canceled worker leaves the waiting line",
-    ROSTER_VERB_GAP,
+    "A canceled worker leaves the crew row's count",
     async () => {
       const bench = seed("bench");
       const before = await page.eval(workersSummary);
@@ -348,7 +338,7 @@ const crewTransitions = async (ctx: Matrix) => {
   await settleLead().catch(() => undefined);
   await Bun.sleep(600);
   await wheelIntoView(ctx, HANDOFF_TOGGLE);
-  await watchedTransition(ctx, "The handoff roster closes", ROSTER_CLOSES_IN_PLACE, async () => {
+  await watchedTransition(ctx, "The crew row's roster closes", ROSTER_CLOSES_IN_PLACE, async () => {
     await page.click(HANDOFF_TOGGLE);
     await page.waitForGone(ROSTER_ROW, 5_000);
     await Bun.sleep(700);
@@ -394,7 +384,7 @@ const crewTransitions = async (ctx: Matrix) => {
   await Bun.sleep(600);
   await transition(
     ctx,
-    "The last worker is canceled and the tail empties",
+    "The last worker is canceled and the crew row freezes into a receipt",
     async () => {
       await h.apiOk("POST", `/api/delegations/${watcher.delegationId}/cancel`);
       await page.waitForGone(WORKERS_LINE, 15_000);

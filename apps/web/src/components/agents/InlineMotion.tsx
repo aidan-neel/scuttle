@@ -59,7 +59,14 @@ export function InlineShow({
   );
 }
 
-function SwapText({ children }: { readonly children: ReactNode }) {
+/** One copy of text in a crossfade: render it keyed by its words inside `AnimatePresence`. */
+export function SwapText({
+  className,
+  children,
+}: {
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
   const present = useIsPresent();
   const reduced = useReducedMotion() === true;
 
@@ -67,7 +74,7 @@ function SwapText({ children }: { readonly children: ReactNode }) {
     <motion.span
       data-leaving={present ? undefined : ""}
       {...(reduced ? fadeSwap : textSwap)}
-      className="[grid-area:1/1]"
+      className={cn("[grid-area:1/1]", className)}
     >
       {children}
     </motion.span>

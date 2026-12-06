@@ -10,7 +10,13 @@ import {
   succeeds,
   typeInComposer,
 } from "./scenarioKit.ts";
-import { WAITING_LINE, delegateFromCaptain, settleCrew, startCaptain } from "./scenariosCrew.ts";
+import {
+  delegateFromCaptain,
+  LIVE_CREW_ROW,
+  settleCrew,
+  startCaptain,
+  WAITING_LINE,
+} from "./scenariosCrew.ts";
 
 const AT_BOTTOM_PX = 32;
 const MAX_LINE_GAP_PX = 64;
@@ -57,8 +63,6 @@ const inView = (elementExpr: string) =>
 
 const bubble = (prefix: string) =>
   `[...document.querySelectorAll("article[data-turn-id] .bg-bubble")].find((el) => el.textContent.startsWith(${js(prefix)}))`;
-
-const TAIL_WAITING_LINE = `[data-bot-tail] ${WAITING_LINE}`;
 
 const send = async (ctx: ScenarioContext, text: string) => {
   await typeInComposer(ctx.page, text);
@@ -162,11 +166,11 @@ const steerAutoScroll: Scenario = {
     const seed = await delegateFromCaptain(ctx, captain, "Scroll worker", "Scroll brief [slow:4]");
     const docked = await succeeds(
       page.waitFor(
-        `document.querySelector("[data-bot-tail] [data-crew-workers]")?.textContent.includes(${js(`${seed.key} working`)})`,
+        `document.querySelector(${js(LIVE_CREW_ROW)})?.textContent.includes(${js(seed.key)})`,
         10_000,
       ),
     );
-    check(`"${seed.key} working" ends the transcript, in view`, docked);
+    check(`The crew row naming ${seed.key} ends the transcript, in view`, docked);
     await reachesBottom(ctx, "The view stays at the bottom while the worker runs");
     await ctx.shot("crew-line-running");
     await settleCrew(ctx, seed);
@@ -186,7 +190,7 @@ const WAKE_SETTLED = `new Promise((done) => {
   const topOf = () => [...document.querySelectorAll("article[data-turn-id]")].at(-1)?.getBoundingClientRect().top;
   const isWake = () => {
     const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
-    return last !== undefined && last.querySelector("[data-crew-handoff], .bg-bubble") === null;
+    return last !== undefined && last.querySelector("[data-crew-row], .bg-bubble") === null;
   };
   let still = 0;
   let last = topOf();
@@ -201,11 +205,11 @@ const WAKE_SETTLED = `new Promise((done) => {
   requestAnimationFrame(tick);
 })`;
 
-/** The handoff line and the wake-up reply, read in one frame so no scroll lands between them. */
+/** The crew row and the wake-up reply, read in one frame so no scroll lands between them. */
 const probeWake = async (ctx: ScenarioContext) => {
   const probe = asRecord(
     await ctx.page.eval(`(() => {
-      const line = document.querySelector("article[data-turn-id] [data-crew-handoff]");
+      const line = document.querySelector("article[data-turn-id] [data-crew-row]");
       const content = line.parentElement.previousElementSibling;
       const last = [...document.querySelectorAll("article[data-turn-id]")].at(-1);
       return {
@@ -217,7 +221,7 @@ const probeWake = async (ctx: ScenarioContext) => {
         wake: {
           top: last.getBoundingClientRect().top,
           hasBubble: Boolean(last.querySelector(".bg-bubble")),
-          hasLine: Boolean(last.querySelector("[data-crew-handoff]")),
+          hasLine: Boolean(last.querySelector("[data-crew-row]")),
           text: last.innerText.slice(0, 80),
         },
       };
@@ -230,7 +234,7 @@ const probeWake = async (ctx: ScenarioContext) => {
 
 const crewLinePlacement: Scenario = {
   id: 33,
-  name: "The handoff line sits right under an anchored turn's message",
+  name: "The crew row sits right under an anchored turn's message",
   run: async (ctx) => {
     const { h, page, check } = ctx;
     const captain = await startCaptain(ctx, "Captain Placement", "Plan the crew");
@@ -244,7 +248,7 @@ const crewLinePlacement: Scenario = {
       "Placement worker",
       "Placement brief [slow:4]",
     );
-    await page.waitForSelector(TAIL_WAITING_LINE, 10_000);
+    await page.waitForSelector(LIVE_CREW_ROW, 10_000);
     await Bun.sleep(300);
     const minHeight = Number(
       await page.eval(
@@ -257,8 +261,10 @@ const crewLinePlacement: Scenario = {
       minHeight,
     );
     check(
-      "The waiting line ends the transcript instead of sitting in a turn",
-      !(await page.exists(`article[data-turn-id] ${WAITING_LINE}`)),
+      "The live crew row ends the transcript instead of sitting in a turn",
+      (await page.exists(`[data-bot-tail] ${LIVE_CREW_ROW}`)) &&
+        !(await page.exists(`article[data-turn-id] ${LIVE_CREW_ROW}`)) &&
+        !(await page.exists(WAITING_LINE)),
     );
     await ctx.shot("running");
 
@@ -267,13 +273,13 @@ const crewLinePlacement: Scenario = {
     check("The wake-up reply comes to rest before it is measured", woke === true, String(woke));
     const { finished, wake } = await probeWake(ctx);
     check(
-      "The handoff line keeps its place under the message once the worker finishes",
+      "The crew row keeps its place under the message once the worker finishes",
       Number(finished.gap) >= 0 && Number(finished.gap) < MAX_LINE_GAP_PX,
       finished,
     );
     const wakeGap = Number(wake.top) - Number(finished.lineBottom);
     check(
-      "The captain's wake-up reply follows the handoff line without a blank gap",
+      "The captain's wake-up reply follows the crew row without a blank gap",
       wake.hasBubble === false && wake.hasLine === false && wakeGap >= 0 && wakeGap < 64,
       { wakeGap, wake },
     );

@@ -2,11 +2,12 @@ import { getThreadDetail, turnsOf, waitForThread } from "./fixtures.ts";
 import { asRecord, getString, type JsonRecord } from "./json.ts";
 import { js, mcpDirective, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 import {
+  CREW_HEADER,
   type CrewSeed,
   delegateFromCaptain,
+  LIVE_CREW_ROW,
   settleCrew,
   startCaptain,
-  WAITING_LINE,
 } from "./scenariosCrew.ts";
 
 const CAPTAIN = "Captain Bounce";
@@ -40,8 +41,8 @@ const waitingLineSaysAsking = (ctx: ScenarioContext, seed: CrewSeed) =>
   appears(
     ctx,
     `(() => {
-      const text = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
-      return text.includes(${js(`Answering ${seed.key}`)});
+      const text = document.querySelector(${js(CREW_HEADER)})?.textContent ?? "";
+      return text.startsWith(${js(`Answering ${seed.key}`)});
     })()`,
   );
 
@@ -49,15 +50,14 @@ const waitingLineListsRunning = (ctx: ScenarioContext, seed: CrewSeed) =>
   appears(
     ctx,
     `(() => {
-      const lead = document.querySelector(${js(WAITING_LINE)})?.textContent ?? "";
-      const workers = document.querySelector("[data-crew-workers]")?.textContent ?? "";
-      return lead === "Waiting on the crew" && workers.includes(${js(`${seed.key} working`)});
+      const text = document.querySelector(${js(CREW_HEADER)})?.textContent ?? "";
+      return text.startsWith(${js(`Waiting on ${seed.key}`)});
     })()`,
   );
 
 const openCaptain = async (ctx: ScenarioContext, seed: CrewSeed) => {
   await ctx.page.goto(ctx.url(`/bots/${seed.agentId}`));
-  await ctx.page.waitForSelector(WAITING_LINE, 20_000);
+  await ctx.page.waitForSelector(LIVE_CREW_ROW, 20_000);
   await Bun.sleep(400);
 };
 
@@ -120,7 +120,7 @@ const bounceTurns: Scenario = {
       bounceTurnsOf(running).map((turn) => turn.origin),
     );
     check(
-      "While the Captain answers, its line says which worker it is answering",
+      "While the Captain answers, its crew row says which worker it is answering",
       await waitingLineSaysAsking(ctx, seed),
     );
     await Bun.sleep(800);
@@ -134,7 +134,7 @@ const bounceTurns: Scenario = {
       first,
     );
     check(
-      "After the answer the Lead waits on the crew and the workers line names the worker",
+      "After the answer the crew row waits on the worker by name",
       await waitingLineListsRunning(ctx, seed),
     );
     await checkHidden(ctx, "answered", before);

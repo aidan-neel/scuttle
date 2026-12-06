@@ -3,9 +3,9 @@ import { asRecord } from "./json.ts";
 import { COMPOSER, js, type Scenario } from "./scenarioKit.ts";
 import {
   delegateFromCaptain,
+  LIVE_CREW_ROW,
   settleCrew,
   startCaptainCrew,
-  WAITING_LINE,
 } from "./scenariosCrew.ts";
 
 const CREW_APPROVALS = "[data-bot-tail] [data-crew-ask]";
@@ -29,7 +29,7 @@ const crewApprovals: Scenario = {
       runtimeMode: "approval-required",
     });
     await page.goto(ctx.url(`/bots/${seed.agentId}`));
-    await page.waitForSelector("[data-crew-handoff]", 20_000);
+    await page.waitForSelector("[data-crew-row]", 20_000);
     check("No request shows before a worker asks", !(await page.exists(CREW_APPROVALS)));
     await h.apiOk("POST", `/api/delegations/${seed.delegationId}/messages`, {
       message: "Run the tests [permission]",
@@ -88,10 +88,10 @@ const crewApprovals: Scenario = {
 
     const slow = await delegateFromCaptain(ctx, seed, "Slow worker", "Grind [slow:30]");
     const stop = 'form button[aria-label="Stop running turn"]';
-    await page.waitForSelector(WAITING_LINE, 20_000);
+    await page.waitForSelector(LIVE_CREW_ROW, 20_000);
     check(
-      "The waiting line has no Stop all button",
-      !(await page.exists(`${WAITING_LINE} button`)),
+      "The crew row has no Stop all button",
+      !(await page.exists(`${LIVE_CREW_ROW} button[aria-label="Stop all workers"]`)),
     );
     const offered = await page
       .waitForSelector(stop, 20_000)
@@ -102,10 +102,10 @@ const crewApprovals: Scenario = {
     await page.click(COMPOSER);
     await page.press("Escape");
     const stopped = await page
-      .waitForGone(WAITING_LINE, 15_000)
+      .waitForGone(LIVE_CREW_ROW, 15_000)
       .then(() => true)
       .catch(() => false);
-    check("Esc in the composer stops the workers and clears the waiting line", stopped);
+    check("Esc in the composer stops the workers and freezes the crew row", stopped);
     const slowStatus = await delegationStatus(ctx, slow.delegationId);
     check("Stopping cancels the running worker", slowStatus === "canceled", slowStatus);
   },

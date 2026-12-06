@@ -1,0 +1,246 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import type { AgentDelegation } from "@scuttle/contracts";
+import { ThreadId } from "@scuttle/shared/ids";
+import { act, useLayoutEffect } from "react";
+import type { Root } from "react-dom/client";
+import type { WorkspaceState } from "../../../src/lib/workspace.tsx";
+import { createInitialWorkspaceState } from "../../../src/lib/workspaceReducer.ts";
+import { makeDelegation } from "../../support/workspaceFixtures.ts";
+
+type ClientModule = typeof import("react-dom/client");
+type CrewRowModule = typeof import("../../../src/components/agents/CrewRow.tsx");
+type InlineLinkModule = typeof import("../../../src/components/thread/SubagentInlineLink.tsx");
+
+const WORKSPACE = Bun.resolveSync("../../../src/lib/workspace.tsx", import.meta.dir);
+const ROUTER = Bun.resolveSync("@tanstack/react-router", import.meta.dir);
+const ISO_LAYOUT_EFFECT = Bun.resolveSync(
+  "@base-ui/utils/useIsoLayoutEffect",
+  Bun.resolveSync("@base-ui/react/button", import.meta.dir),
+);
+
+const state: WorkspaceState = createInitialWorkspaceState();
+let originals: { workspace: object; router: object; isoLayoutEffect: object };
+let client: ClientModule;
+let motion: typeof import("motion/react");
+let crewRow: CrewRowModule;
+let inlineLink: InlineLinkModule;
+let root: Root | null = null;
+
+beforeAll(async () => {
+  originals = {
+    workspace: { ...(await import(WORKSPACE)) },
+    router: { ...(await import(ROUTER)) },
+    isoLayoutEffect: { ...(await import(ISO_LAYOUT_EFFECT)) },
+  };
+  await mock.module(ISO_LAYOUT_EFFECT, () => ({ useIsoLayoutEffect: useLayoutEffect }));
+  await mock.module(WORKSPACE, () => ({
+    ...originals.workspace,
+    useWorkspaceSelector: <T,>(selector: (s: WorkspaceState) => T) => selector(state),
+  }));
+  await mock.module(ROUTER, () => ({
+    ...originals.router,
+    useNavigate: () => () => Promise.resolve(),
+  }));
+  GlobalRegistrator.register();
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  client = await import("react-dom/client");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
+  crewRow = await import("../../../src/components/agents/CrewRow.tsx");
+  inlineLink = await import("../../../src/components/thread/SubagentInlineLink.tsx");
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+afterAll(async () => {
+  await mock.module(WORKSPACE, () => originals.workspace);
+  await mock.module(ROUTER, () => originals.router);
+  await mock.module(ISO_LAYOUT_EFFECT, () => originals.isoLayoutEffect);
+  motion.MotionGlobalConfig.skipAnimations = false;
+  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+  await GlobalRegistrator.unregister();
+});
+
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+
+const worker = (key: string, overrides: Partial<AgentDelegation> = {}) =>
+  makeDelegation(`d-${key}`, {
+    key,
+    childThreadId: ThreadId.make(`child-${key}`),
+    createdAt: ago(75_000),
+    ...overrides,
+  });
+
+const crew = (count: number) => Array.from({ length: count }, (_, i) => worker(`SCUT-${9 + i}`));
+
+const mount = async ({
+  delegations,
+  current = false,
+  railOpen = false,
+  needsYou = new Set<string>(),
+}: {
+  readonly delegations: ReadonlyArray<AgentDelegation>;
+  readonly current?: boolean;
+  readonly railOpen?: boolean;
+  readonly needsYou?: ReadonlySet<string>;
+}) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  await act(async () => {
+    root = client.createRoot(host);
+    root.render(
+      <crewRow.CrewRow
+        delegations={delegations}
+        needsYou={needsYou}
+        current={current}
+        railOpen={railOpen}
+      />,
+    );
+  });
+
+  return host;
+};
+
+describe("CrewRow", () => {
+  test("names up to three workers as highlighted blue IDs with no faces", async () => {
+    const host = await mount({ delegations: crew(3), current: true });
+    const names = [...host.querySelectorAll("[data-crew-name]")];
+
+    expect(names.map((name) => name.textContent)).toEqual(["SCUT-9", "SCUT-10", "SCUT-11"]);
+    expect(names.every((name) => name.className.includes("text-input"))).toBe(true);
+    expect(host.querySelector("button .bot-identicon")).toBeNull();
+    expect(host.querySelector("button")?.textContent).toMatch(
+      /^Waiting on SCUT-9, SCUT-10 & SCUT-11 · /,
+    );
+    expect(host.querySelector("[data-face-row]")).toBeNull();
+  });
+
+  test("centres its header and never carries the Lead's face", async () => {
+    const host = await mount({ delegations: crew(2), current: true });
+
+    expect(host.querySelector("[data-crew-row]")?.className).toContain("items-center");
+    expect(host.querySelector("[data-lead-slot], [data-lead-inline]")).toBeNull();
+  });
+
+  test("counts four or more workers instead of naming them", async () => {
+    const host = await mount({ delegations: crew(4), current: true });
+
+    expect(host.querySelector("[data-crew-name]")).toBeNull();
+    expect(host.querySelector("button")?.textContent).toMatch(/^Waiting on 4 workers · /);
+  });
+
+  test("carries the clock only while the Lead waits on the row", async () => {
+    const waited = await mount({ delegations: crew(2), current: true });
+    expect(waited.querySelector("[data-crew-clock]")).not.toBeNull();
+    await act(async () => root?.unmount());
+
+    const plain = await mount({ delegations: crew(2) });
+    expect(plain.querySelector("[data-crew-clock]")).toBeNull();
+    expect(plain.querySelector("button")?.textContent).toMatch(/^SCUT-9 & SCUT-10 working/);
+  });
+
+  test("opens into one row per worker and counts them in the header", async () => {
+    const host = await mount({ delegations: crew(3), current: true });
+    const button = host.querySelector("button");
+    await act(async () => button?.click());
+
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+    expect(button?.getAttribute("tabindex")).toBe("0");
+    expect(button?.textContent).toMatch(/^Waiting on 3 workers · /);
+    expect(host.querySelectorAll("[data-crew-worker]").length).toBe(3);
+  });
+
+  test("turns the phrase of a worker that needs you blue in the open roster", async () => {
+    const workers = crew(2);
+    const host = await mount({
+      delegations: workers,
+      current: true,
+      needsYou: new Set(["d-SCUT-10"]),
+    });
+    await act(async () => host.querySelector("button")?.click());
+    const phrases = [...host.querySelectorAll("[data-worker-phrase]")];
+
+    expect(phrases.map((phrase) => phrase.getAttribute("data-worker-phrase"))).toEqual([
+      "faint",
+      "input",
+    ]);
+    expect(phrases[1]?.querySelector(".text-input")?.textContent).toBe("Needs your OK");
+  });
+
+  test("only counts and never opens while the Crew Rail owns the roster", async () => {
+    const host = await mount({ delegations: crew(3), current: true, railOpen: true });
+    const button = host.querySelector("button");
+
+    expect(button?.disabled).toBe(true);
+    expect(button?.getAttribute("tabindex")).toBe("-1");
+    expect(button?.hasAttribute("aria-expanded")).toBe(false);
+    expect(button?.textContent).toMatch(/^Waiting on 3 workers · /);
+    expect(button?.querySelector("svg.size-3")).toBeNull();
+  });
+
+  test("keeps its words and clock while it leaves", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const leaving = { id: "leaving", isPresent: false, register: () => () => undefined };
+    await act(async () => {
+      root = client.createRoot(host);
+      root.render(
+        <motion.PresenceContext value={leaving}>
+          <crewRow.CrewRow delegations={crew(2)} needsYou={new Set()} current railOpen={false} />
+        </motion.PresenceContext>,
+      );
+    });
+
+    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("leaving");
+    expect(host.querySelector("[data-crew-clock]")).not.toBeNull();
+  });
+
+  test("freezes into a faint receipt led by the finished workers' faces", async () => {
+    const done = (key: string) =>
+      worker(key, { status: "completed", createdAt: ago(300_000), completedAt: ago(48_000) });
+    const host = await mount({ delegations: [done("SCUT-9"), done("SCUT-10"), done("SCUT-11")] });
+    const button = host.querySelector("button");
+
+    expect(host.querySelector("[data-crew-row]")?.getAttribute("data-crew-row")).toBe("done");
+    expect(host.querySelectorAll("[data-face-row] .bot-identicon").length).toBe(3);
+    expect(host.querySelector("[data-crew-receipt]")?.textContent).toBe(
+      "SCUT-9, SCUT-10 & SCUT-11 finished · 4m 12s",
+    );
+    expect(button?.className).toContain("text-fg-faint");
+  });
+});
+
+describe("SubagentInlineLink", () => {
+  const render = async (glyph: "face" | "none" = "face") => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    await act(async () => {
+      root = client.createRoot(host);
+      root.render(
+        <p>
+          Asked{" "}
+          <inlineLink.SubagentInlineLink threadId="child-SCUT-9" label="SCUT-9" glyph={glyph} />
+        </p>,
+      );
+    });
+
+    return host;
+  };
+
+  test("leads a worker link in prose with its face, sized and centred on the text", async () => {
+    const face = (await render()).querySelector("a .bot-identicon");
+
+    expect(face?.className).toContain("size-[1.0625em]");
+    expect(face?.className).toContain("align-[-0.18em]");
+    expect(face?.querySelector(".bi-body")?.getAttribute("stroke")).toBeNull();
+  });
+
+  test("drops the face where a row already shows one", async () => {
+    expect((await render("none")).querySelector("a .bot-identicon")).toBeNull();
+  });
+});

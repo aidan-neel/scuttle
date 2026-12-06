@@ -70,10 +70,16 @@ const scrollerOf = (node: HTMLElement): HTMLElement | null => {
   return null;
 };
 
-/** The column and everything laid out above the slot: any of them resizing moves the slot. */
+/**
+ * The column, everything laid out above the slot, and the centred text a "beside" slot hangs off:
+ * any of them resizing moves the slot, and that text widens as its clock ticks.
+ */
 const watchAbove = (observer: ResizeObserver, column: HTMLElement) => {
   observer.disconnect();
   observer.observe(column);
+  const slot = slotOf(column);
+  const anchor = slot?.getAttribute(LEAD_SLOT) === "beside" ? slot.parentElement : null;
+  if (anchor !== null) observer.observe(anchor);
   for (let node = slotOf(column); node !== null && node !== column; node = node.parentElement) {
     for (
       let above = node.previousElementSibling;
