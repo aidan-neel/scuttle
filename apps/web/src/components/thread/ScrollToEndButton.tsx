@@ -15,6 +15,11 @@ import { type PendingPermission, usePendingPermission } from "./usePendingPermis
 const OPAQUE_FILL =
   "[background:linear-gradient(180deg,var(--button-top),var(--button-bottom)),var(--color-canvas)]";
 
+// Fades the transcript out under and above the pill so its text never runs beside the button.
+// The 0.5rem inset leaves the scrollbar thumb uncovered.
+const CLEARANCE_BAND =
+  "pointer-events-none absolute inset-x-2 bottom-0 h-24 bg-linear-to-t from-canvas from-45% to-transparent";
+
 interface ScrollPillProps {
   readonly visible: boolean;
   readonly onClick: () => void;
@@ -23,12 +28,25 @@ interface ScrollPillProps {
 
 export function ScrollPill({ visible, onClick, permission }: ScrollPillProps) {
   const still = useReducedMotion() === true;
+  const shown = visible || permission.outOfView;
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center pb-3">
       <AnimatePresence>
-        {(visible || permission.outOfView) && (
+        {shown && (
           <motion.div
+            key="clearance"
+            aria-hidden
+            data-scroll-pill-clearance=""
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.16, ease: easeOut } }}
+            exit={{ opacity: 0, transition: { duration: 0.14, ease: easeOut } }}
+            className={CLEARANCE_BAND}
+          />
+        )}
+        {shown && (
+          <motion.div
+            key="pill"
             initial={still ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1, transition: spring.snappy }}
             exit={
@@ -36,7 +54,7 @@ export function ScrollPill({ visible, onClick, permission }: ScrollPillProps) {
                 ? { opacity: 0, transition: { duration: 0.12 } }
                 : { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.14, ease: easeOut } }
             }
-            className="pointer-events-auto rounded-chip bg-canvas"
+            className="pointer-events-auto relative rounded-chip bg-canvas"
           >
             <Button
               type="button"
