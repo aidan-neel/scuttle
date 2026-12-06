@@ -132,9 +132,10 @@ const TITLE_CLASS =
 const HEADING_TAGS = ["h3", "h4", "h5", "h6"] as const;
 
 const listIndentClass = (list: Tokens.List) => {
-  if (!list.ordered || list.items.length < 10) return "pl-5";
+  if (!list.ordered) return "pl-5";
 
-  return list.items.length < 100 ? "pl-7" : "pl-9";
+  const lastMarker = (typeof list.start === "number" ? list.start : 1) + list.items.length - 1;
+  return lastMarker < 100 ? "pl-[1.375rem]" : "pl-9";
 };
 
 function TaskCheckbox({ checked }: { readonly checked: boolean }) {

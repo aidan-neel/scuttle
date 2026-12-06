@@ -228,7 +228,7 @@ export function McpServersSection() {
           title="scuttle"
           description="Memory, issues, preview, canvas, PR watch, schedules"
           control={
-            <span className="rounded-chip bg-primary/12 px-2 py-0.5 text-meta font-medium text-primary">
+            <span className="rounded-chip bg-primary/12 px-2 py-0.5 text-meta font-medium text-input">
               Built-in
             </span>
           }

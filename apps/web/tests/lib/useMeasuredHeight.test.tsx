@@ -6,6 +6,7 @@ import {
   beforeEach,
   describe,
   expect,
+  mock,
   spyOn,
   test,
 } from "bun:test";
@@ -49,9 +50,11 @@ class FakeResizeObserver {
 let client: ClientModule;
 let root: Root | null = null;
 let naturalPx = 120;
+let realResizeObserver: unknown;
 
 beforeAll(async () => {
   GlobalRegistrator.register();
+  realResizeObserver = Reflect.get(globalThis, "ResizeObserver");
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
 });
@@ -73,9 +76,11 @@ afterEach(async () => {
   root = null;
   observers.clear();
   document.body.innerHTML = "";
+  mock.restore();
 });
 
 afterAll(async () => {
+  Reflect.set(globalThis, "ResizeObserver", realResizeObserver);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   await GlobalRegistrator.unregister();
 });

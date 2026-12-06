@@ -99,3 +99,41 @@ describe("theme text contrast", () => {
     },
   );
 });
+
+const compositeOver = (tint: Color, surface: Color): Color => {
+  const alpha = tint.alpha;
+  const top = tint.to("srgb").coords;
+  const bottom = surface.to("srgb").coords;
+  const mix = (index: 0 | 1 | 2) => (top[index] ?? 0) * alpha + (bottom[index] ?? 0) * (1 - alpha);
+
+  return new Color("srgb", [mix(0), mix(1), mix(2)]);
+};
+
+describe("theme diff row contrast", () => {
+  describe.each(
+    THEMES.filter((theme) => theme.appearance === "light").map(
+      (theme) => [theme.id, themeTokens(theme)] as const,
+    ),
+  )("%s", (_, tokens) => {
+    test.each(SURFACES)(
+      "added and removed text meets WCAG AA on a diff tint over %s",
+      (surface) => {
+        const base = resolveColor(tokens, tokenValue(tokens, `--color-${surface}`));
+        const failing = (["add", "remove"] as const)
+          .map((kind) => {
+            const tint = compositeOver(
+              resolveColor(tokens, tokenValue(tokens, `--diff-${kind}-bg`)),
+              base,
+            );
+            const text = resolveColor(tokens, tokenValue(tokens, `--diff-${kind}-fg`));
+
+            return { kind, ratio: text.contrast(tint, "WCAG21") };
+          })
+          .filter(({ ratio }) => ratio < WCAG_AA)
+          .map(({ kind, ratio }) => `${kind} ${ratio.toFixed(2)}:1`);
+
+        expect(failing).toEqual([]);
+      },
+    );
+  });
+});
