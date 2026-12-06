@@ -1,3 +1,15 @@
+export interface ServeRequest {
+  host: string;
+  port: number;
+  stateDir: string;
+  seedCwdProject: boolean;
+}
+
+export interface RunningServer {
+  port: number;
+  stop: () => Promise<void>;
+}
+
 export interface CliDeps {
   fetch: typeof fetch;
   env: Readonly<Record<string, string | undefined>>;
@@ -14,6 +26,10 @@ export interface CliDeps {
   signal: AbortSignal;
   spawnDetached: (command: readonly string[], logFile: string) => number;
   kill: (pid: number, signal: NodeJS.Signals | 0) => void;
+  cwd: string;
+  webUiEmbedded: boolean;
+  startServer: (request: ServeRequest) => Promise<RunningServer>;
+  openUrl: (url: string) => Promise<boolean>;
 }
 
 export const say = (deps: CliDeps, line = ""): void => deps.stdout(`${line}\n`);

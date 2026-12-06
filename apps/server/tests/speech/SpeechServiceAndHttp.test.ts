@@ -35,7 +35,10 @@ afterEach(() => {
   }
 });
 
-const fakeSpeechLayer = (loadNativeModel: typeof loadNativeSpeechModel) => {
+const fakeSpeechLayer = (
+  loadNativeModel: typeof loadNativeSpeechModel,
+  overrides: { readonly standaloneBinary?: boolean; readonly onGpuDiscovery?: () => void } = {},
+) => {
   const dataDir = makeTempDir();
   const defaultModel = getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
   const modelDir = NodePath.join(dataDir, "speech", "models");
@@ -57,8 +60,14 @@ const fakeSpeechLayer = (loadNativeModel: typeof loadNativeSpeechModel) => {
     platform: "linux",
     architecture: "x64",
     libc: "gnu",
-    listGpuDevices: async () => [{ id: "gpu", name: "Test GPU" }],
+    listGpuDevices: async () => {
+      overrides.onGpuDiscovery?.();
+      return [{ id: "gpu", name: "Test GPU" }];
+    },
     loadNativeModel,
+    ...(overrides.standaloneBinary === undefined
+      ? {}
+      : { standaloneBinary: overrides.standaloneBinary }),
   }).pipe(Layer.provide(sqliteLayer), Layer.provide(storeLayer));
   return Layer.mergeAll(configLayer, sqliteLayer, storeLayer, speechLayer);
 };
@@ -140,6 +149,28 @@ describe("SpeechService and speechRoutes", () => {
     } finally {
       await server.stop();
     }
+  });
+
+  test("reports speech unsupported in a standalone binary without spawning GPU discovery", async () => {
+    let discoveries = 0;
+    const testLayer = fakeSpeechLayer(
+      async () => {
+        throw new Error("a standalone binary must not load a speech model");
+      },
+      { standaloneBinary: true, onGpuDiscovery: () => void (discoveries += 1) },
+    );
+
+    const status = await Effect.runPromise(
+      Effect.flatMap(SpeechService.SpeechService, (speech) => speech.status).pipe(
+        Effect.provide(testLayer),
+      ),
+    );
+
+    expect(status).toEqual({
+      supported: false,
+      reason: "voice transcription is not available in the scuttle CLI",
+    });
+    expect(discoveries).toBe(0);
   });
 
   test("applies customWords and fillerWords to batch transcription and streaming previews", async () => {

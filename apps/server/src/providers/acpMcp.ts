@@ -8,6 +8,8 @@ import type {
   ProviderSnapshot,
 } from "@scuttle/contracts";
 import serverPkg from "../../package.json";
+import { MCP_STDIO_BRIDGE_COMMAND } from "../mcp/stdioBridge.ts";
+import { isStandaloneBinaryDir } from "../standaloneBinary.ts";
 import { buildClientCapabilitiesMeta } from "./acpQuirks.ts";
 import { explicitAcpAuthMethod } from "./antigravityPolicy.ts";
 import { asString, errorMessage, isObject } from "./guards.ts";
@@ -30,13 +32,21 @@ export const resolveStdioBridgePath = (
   return candidates.find(exists) ?? candidates[0]!;
 };
 
-export const DEFAULT_ACP_STDIO_BRIDGE_PATH = resolveStdioBridgePath(import.meta.dir);
+export const resolveStdioBridgeArgs = (
+  moduleDir: string,
+  exists: (path: string) => boolean = NodeFS.existsSync,
+): ReadonlyArray<string> =>
+  isStandaloneBinaryDir(moduleDir)
+    ? [MCP_STDIO_BRIDGE_COMMAND]
+    : [resolveStdioBridgePath(moduleDir, exists)];
+
+export const DEFAULT_ACP_STDIO_BRIDGE_ARGS = resolveStdioBridgeArgs(import.meta.dir);
 
 export const buildAcpMcpServers = (
   agentCapabilities: unknown,
   mcpServer: HarnessTurnInput["mcpServer"],
   externalMcpServers?: ReadonlyArray<ExternalMcpServer>,
-  stdioBridgePath = DEFAULT_ACP_STDIO_BRIDGE_PATH,
+  stdioBridgeArgs = DEFAULT_ACP_STDIO_BRIDGE_ARGS,
 ): ReadonlyArray<Record<string, unknown>> => {
   const mcpCaps =
     isObject(agentCapabilities) && isObject(agentCapabilities.mcpCapabilities)
@@ -57,7 +67,7 @@ export const buildAcpMcpServers = (
       servers.push({
         name: "scuttle",
         command: process.execPath,
-        args: [stdioBridgePath],
+        args: [...stdioBridgeArgs],
         env: [
           { name: "SCUTTLE_MCP_ENDPOINT", value: mcpServer.url },
           { name: "SCUTTLE_MCP_AUTHORIZATION", value: mcpServer.authorizationHeader },
@@ -93,7 +103,7 @@ export const buildAcpMcpServers = (
         servers.push({
           name: srv.name,
           command: process.execPath,
-          args: [stdioBridgePath],
+          args: [...stdioBridgeArgs],
           env,
         });
       }

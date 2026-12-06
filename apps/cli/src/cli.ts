@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { agentCommand } from "./commands/agent.ts";
 import { connectCommand } from "./commands/connect.ts";
 import { pairCommand } from "./commands/pair.ts";
+import { serveCommand } from "./commands/serve.ts";
 import { statusCommand } from "./commands/status.ts";
 import { unpairCommand } from "./commands/unpair.ts";
 import { type CliDeps, say, warn } from "./deps.ts";
@@ -13,6 +14,10 @@ const OPTIONS = {
   name: { type: "string" },
   force: { type: "boolean" },
   "local-url": { type: "string" },
+  port: { type: "string" },
+  host: { type: "string" },
+  "state-dir": { type: "string" },
+  open: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
 } as const;
@@ -56,6 +61,13 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
   const force = values.force ?? false;
 
   switch (command) {
+    case "serve":
+      return serveCommand(deps, {
+        port: values.port,
+        host: values.host,
+        stateDir: values["state-dir"],
+        open: values.open ?? false,
+      });
     case "pair":
       return pairCommand(deps, { server, name: values.name, force });
     case "status":

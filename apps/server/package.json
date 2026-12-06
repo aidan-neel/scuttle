@@ -7,6 +7,10 @@
     "./server": {
       "types": "./src/server.ts",
       "default": "./src/server.ts"
+    },
+    "./stdioBridge": {
+      "types": "./src/mcp/stdioBridge.ts",
+      "default": "./src/mcp/stdioBridge.ts"
     }
   },
   "scripts": {

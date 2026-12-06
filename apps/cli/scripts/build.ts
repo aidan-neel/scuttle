@@ -2,42 +2,32 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import pkg from "../package.json" with { type: "json" };
+import { buildWebInto, withPrivateTempDir } from "../../../scripts/desktop-payload.ts";
+import { compileCli } from "./compile.ts";
 
-const root = join(import.meta.dirname, "..");
-const dist = join(root, "dist");
-const { version } = pkg;
+const dist = join(import.meta.dirname, "..", "dist");
 
 const TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"] as const;
-
-async function compile(target: string | null, outfile: string): Promise<void> {
-  const result = await Bun.build({
-    entrypoints: [join(root, "src/main.ts")],
-    minify: true,
-    define: { __SCUTTLE_VERSION__: JSON.stringify(version) },
-    compile:
-      target === null
-        ? { outfile }
-        : { target: `bun-${target}` as Bun.Build.CompileTarget, outfile },
-  });
-
-  if (!result.success) {
-    for (const log of result.logs) console.error(log);
-
-    throw new Error(`compiling ${outfile} failed`);
-  }
-}
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
-if (process.argv.includes("--all")) {
+await withPrivateTempDir("scuttle-cli-web-", async (webDist) => {
+  await buildWebInto(webDist);
+
+  if (!process.argv.includes("--all")) {
+    await compileCli({ outfile: join(dist, "scuttle"), webDist });
+    console.log(`built ${join(dist, "scuttle")}`);
+
+    return;
+  }
+
   const sums: string[] = [];
 
   for (const target of TARGETS) {
     const outfile = join(dist, `scuttle-${target}`);
 
-    await compile(target, outfile);
+    await compileCli({ outfile, webDist, target: `bun-${target}` });
     sums.push(
       `${createHash("sha256").update(readFileSync(outfile)).digest("hex")}  scuttle-${target}`,
     );
@@ -45,7 +35,4 @@ if (process.argv.includes("--all")) {
   }
 
   writeFileSync(join(dist, "SHA256SUMS"), `${sums.join("\n")}\n`);
-} else {
-  await compile(null, join(dist, "scuttle"));
-  console.log(`built ${join(dist, "scuttle")}`);
-}
+});

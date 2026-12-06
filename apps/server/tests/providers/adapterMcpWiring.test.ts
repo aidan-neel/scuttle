@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { createAcpAdapter } from "../../src/providers/acpAdapter.ts";
-import { DEFAULT_ACP_STDIO_BRIDGE_PATH } from "../../src/providers/acpMcp.ts";
+import { DEFAULT_ACP_STDIO_BRIDGE_ARGS } from "../../src/providers/acpMcp.ts";
 import { claudeAdapter } from "../../src/providers/claudeAdapter.ts";
 import { codexAdapter } from "../../src/providers/codexAdapter.ts";
 import { StdioJsonRpcProcess } from "../../src/providers/stdioJsonRpc.ts";
@@ -263,7 +263,7 @@ rl.on("line", (line) => {
       {
         name: "scuttle",
         command: process.execPath,
-        args: [DEFAULT_ACP_STDIO_BRIDGE_PATH],
+        args: [...DEFAULT_ACP_STDIO_BRIDGE_ARGS],
         env: [
           { name: "SCUTTLE_MCP_ENDPOINT", value: "http://127.0.0.1:4310/mcp" },
           { name: "SCUTTLE_MCP_AUTHORIZATION", value: "Bearer tok-acp-stdio" },

@@ -1,9 +1,13 @@
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { homedir, hostname } from "node:os";
-import { basename, dirname } from "node:path";
+import { basename, dirname, join } from "node:path";
 
-import type { CliDeps } from "./deps.ts";
+import { omitUndefined } from "@scuttle/shared/object";
+
+import type { CliDeps, RunningServer, ServeRequest } from "./deps.ts";
+import { embeddedSkills, embeddedSkillsId, embeddedWebAssets } from "./embedded.ts";
+import { installSkills } from "./skills.ts";
 
 declare const __SCUTTLE_VERSION__: string | undefined;
 
@@ -41,7 +45,44 @@ export function realDeps(signal: AbortSignal): CliDeps {
     signal,
     spawnDetached,
     kill: (pid, sig) => void process.kill(pid, sig),
+    cwd: process.cwd(),
+    webUiEmbedded: embeddedWebAssets.size > 0,
+    startServer,
+    openUrl,
   };
+}
+
+async function startServer(request: ServeRequest): Promise<RunningServer> {
+  const { defaultAstackModelsPath, startScuttleServer } = await import("@scuttle/server/server");
+  const skillsRoot = installSkills(request.stateDir, embeddedSkills, embeddedSkillsId);
+
+  return startScuttleServer(
+    {
+      host: request.host,
+      port: request.port,
+      dbPath: join(request.stateDir, "state.sqlite"),
+      dataDir: request.stateDir,
+      seedCwdProject: request.seedCwdProject,
+      version: VERSION,
+      astackModelsPath: defaultAstackModelsPath(),
+      ...omitUndefined({ skillsRoot }),
+    },
+    { embeddedWebAssets },
+  );
+}
+
+function openUrl(url: string): Promise<boolean> {
+  const opener = process.platform === "darwin" ? "open" : "xdg-open";
+
+  return new Promise((done) => {
+    const child = spawn(opener, [url], { detached: true, stdio: "ignore" });
+
+    child.once("error", () => done(false));
+    child.once("spawn", () => {
+      child.unref();
+      done(true);
+    });
+  });
 }
 
 function spawnDetached(command: readonly string[], logFile: string): number {

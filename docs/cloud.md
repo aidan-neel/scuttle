@@ -75,7 +75,9 @@ per hour; events past that still count toward the totals but not toward active i
 
 An environment is `online` when its last heartbeat is under 90 seconds old. `scuttle connect`
 heartbeats every 30 seconds in the foreground; `scuttle agent` runs the same loop in the
-background. Each heartbeat reports whether a local Scuttle server answers on the machine.
+background. Each heartbeat reports whether a local Scuttle server answers on the machine. By
+default both probe `http://127.0.0.1:4310`, where `scuttle serve` listens. Pass `--local-url` when
+`serve` runs on another port or address.
 
 ## Deploying
 

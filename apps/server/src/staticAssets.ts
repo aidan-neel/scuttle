@@ -61,20 +61,39 @@ export const buildStaticAssetCache = (webDistDir: string): StaticAssetCache | nu
           activeDirs.delete(realPath);
         }
       } else if (isFile) {
-        const cacheControl = rel.startsWith("/assets/")
-          ? "public, max-age=31536000, immutable"
-          : rel === "/index.html"
-            ? "no-cache"
-            : undefined;
-        manifest.set(rel, { filePath: realPath, cacheControl });
+        manifest.set(rel, { filePath: realPath, cacheControl: cacheControlFor(rel) });
       }
     }
   };
   walk(rootDir, "");
 
-  const indexEntry = manifest.get("/index.html");
+  return withIndex(rootDir, manifest);
+};
+
+export const buildEmbeddedAssetCache = (
+  files: ReadonlyMap<string, string>,
+): StaticAssetCache | null => {
+  if (files.size === 0) return null;
+  const manifest = new Map<string, StaticAssetEntry>();
+  for (const [rel, filePath] of files) {
+    manifest.set(rel, { filePath, cacheControl: cacheControlFor(rel) });
+  }
+  return withIndex(NodePath.sep, manifest);
+};
+
+const cacheControlFor = (rel: string): string | undefined =>
+  rel.startsWith("/assets/")
+    ? "public, max-age=31536000, immutable"
+    : rel === "/index.html"
+      ? "no-cache"
+      : undefined;
+
+const withIndex = (
+  rootDir: string,
+  manifest: ReadonlyMap<string, StaticAssetEntry>,
+): StaticAssetCache => {
+  const indexFilePath = manifest.get("/index.html")?.filePath ?? null;
   let indexBytes: Uint8Array<ArrayBuffer> | null = null;
-  const indexFilePath = indexEntry?.filePath ?? null;
   if (indexFilePath !== null) {
     try {
       const size = NodeFS.statSync(indexFilePath).size;
