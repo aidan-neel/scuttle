@@ -1,11 +1,18 @@
 import type { KeyboardEvent, PointerEvent } from "react";
-import { dragSidebarWidth, keyResizeSidebarWidth, PREVIEW_SIDEBAR } from "./sidebarModel.ts";
+import {
+  dragSidebarWidth,
+  keyResizeSidebarWidth,
+  PREVIEW_SIDEBAR,
+  type PaneWidthBounds,
+} from "./sidebarModel.ts";
 
 interface SidebarResizeHandleProps {
   readonly width: number;
   readonly onResize: (width: number) => void;
   readonly onResizeEnd: () => void;
   readonly onReset: () => void;
+  readonly bounds?: PaneWidthBounds;
+  readonly label?: string;
 }
 
 export function SidebarResizeHandle({
@@ -13,6 +20,8 @@ export function SidebarResizeHandle({
   onResize,
   onResizeEnd,
   onReset,
+  bounds = PREVIEW_SIDEBAR,
+  label = "Resize side panel",
 }: SidebarResizeHandleProps) {
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -23,7 +32,7 @@ export function SidebarResizeHandle({
     handle.setPointerCapture(event.pointerId);
     document.documentElement.dataset.resizing = "";
     const move = (moveEvent: globalThis.PointerEvent) =>
-      onResize(dragSidebarWidth(startWidth, startX, moveEvent.clientX));
+      onResize(dragSidebarWidth(startWidth, startX, moveEvent.clientX, bounds));
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
@@ -37,7 +46,7 @@ export function SidebarResizeHandle({
   };
 
   const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = keyResizeSidebarWidth(width, event.key);
+    const next = keyResizeSidebarWidth(width, event.key, bounds);
     if (next === null) return;
     event.preventDefault();
     onResize(next);
@@ -48,10 +57,10 @@ export function SidebarResizeHandle({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize side panel"
+      aria-label={label}
       aria-valuenow={width}
-      aria-valuemin={PREVIEW_SIDEBAR.min}
-      aria-valuemax={PREVIEW_SIDEBAR.max}
+      aria-valuemin={bounds.min}
+      aria-valuemax={bounds.max}
       tabIndex={0}
       onPointerDown={startDrag}
       onKeyDown={nudge}

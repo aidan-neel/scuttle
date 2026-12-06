@@ -70,29 +70,49 @@ export const gitAvailability = (status: GitStatus | null): GitAvailability =>
 export const isSurfaceDisabled = (surface: LaunchableSurface, git: GitAvailability): boolean =>
   surface !== "browser" && git === "not-a-repo";
 
+export interface PaneWidthBounds {
+  readonly min: number;
+  readonly max: number;
+  readonly initial: number;
+  readonly step: number;
+}
+
 export const PREVIEW_SIDEBAR = {
   min: 360,
   max: 960,
   initial: 560,
   step: 16,
-} as const;
+} as const satisfies PaneWidthBounds;
 
-export const clampSidebarWidth = (width: number): number =>
-  Math.round(Math.min(PREVIEW_SIDEBAR.max, Math.max(PREVIEW_SIDEBAR.min, width)));
+export const clampSidebarWidth = (
+  width: number,
+  bounds: PaneWidthBounds = PREVIEW_SIDEBAR,
+): number => Math.round(Math.min(bounds.max, Math.max(bounds.min, width)));
 
-export const parseStoredSidebarWidth = (raw: string | null): number => {
+export const parseStoredSidebarWidth = (
+  raw: string | null,
+  bounds: PaneWidthBounds = PREVIEW_SIDEBAR,
+): number => {
   const value = raw === null ? Number.NaN : Number(raw);
-  return Number.isFinite(value) && value > 0 ? clampSidebarWidth(value) : PREVIEW_SIDEBAR.initial;
+  return Number.isFinite(value) && value > 0 ? clampSidebarWidth(value, bounds) : bounds.initial;
 };
 
-export const dragSidebarWidth = (startWidth: number, startX: number, x: number): number =>
-  clampSidebarWidth(startWidth + startX - x);
+export const dragSidebarWidth = (
+  startWidth: number,
+  startX: number,
+  x: number,
+  bounds: PaneWidthBounds = PREVIEW_SIDEBAR,
+): number => clampSidebarWidth(startWidth + startX - x, bounds);
 
-export const keyResizeSidebarWidth = (width: number, key: string): number | null => {
-  if (key === "ArrowLeft") return clampSidebarWidth(width + PREVIEW_SIDEBAR.step);
-  if (key === "ArrowRight") return clampSidebarWidth(width - PREVIEW_SIDEBAR.step);
-  if (key === "Home") return PREVIEW_SIDEBAR.min;
-  if (key === "End") return PREVIEW_SIDEBAR.max;
+export const keyResizeSidebarWidth = (
+  width: number,
+  key: string,
+  bounds: PaneWidthBounds = PREVIEW_SIDEBAR,
+): number | null => {
+  if (key === "ArrowLeft") return clampSidebarWidth(width + bounds.step, bounds);
+  if (key === "ArrowRight") return clampSidebarWidth(width - bounds.step, bounds);
+  if (key === "Home") return bounds.min;
+  if (key === "End") return bounds.max;
   return null;
 };
 
