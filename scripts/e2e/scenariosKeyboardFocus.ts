@@ -41,7 +41,6 @@ const checkTabOrder = async (
   check(label, count > 0 && getNumber(counts, "tabbable") === count, counts);
 };
 
-/** The Skills list is one Tab stop, and the arrow keys move between its rows. */
 const skillsRoving = async (page: Page, check: ScenarioContext["check"]) => {
   const tabbable = await page.eval(
     `[...document.querySelectorAll(${js(SKILL_ROWS)})].filter((el) => el.tabIndex === 0).length`,
