@@ -103,6 +103,17 @@ describe("Show earlier messages and the keyboard", () => {
     expect(document.activeElement).toBe(view.article("turn-1"));
   });
 
+  test("leaves the first turn unfocusable once focus moves on from it", async () => {
+    const view = await openFilled(30);
+    const button = showEarlierButton();
+    if (button === null) throw new Error("No Show earlier messages button.");
+    await activate(button);
+
+    view.article("turn-1")?.blur();
+
+    expect(view.article("turn-1")?.hasAttribute("tabindex")).toBe(false);
+  });
+
   test("moves focus to the first turn when scrolling it into range reveals the last batch", async () => {
     const reachSentinel = captureSentinel();
     const view = await openFilled(30);

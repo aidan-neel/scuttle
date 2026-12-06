@@ -70,6 +70,13 @@ export const turnTimestamp = (
     : undefined;
 };
 
+/** Focuses a turn without leaving it focusable, so a later click on its text still blurs to the page. */
+const focusOnce = (article: HTMLElement) => {
+  article.tabIndex = -1;
+  article.addEventListener("blur", () => article.removeAttribute("tabindex"), { once: true });
+  article.focus({ preventScroll: true });
+};
+
 type GroupableTurn = Pick<ThreadTurn, "id" | "origin">;
 
 interface TurnGroup<T extends GroupableTurn> {
@@ -164,9 +171,7 @@ export function ThreadTurnList({
     loadEarlier();
     if (!focused || button.isConnected) return;
     const first = listRef.current?.querySelector<HTMLElement>("article[data-turn-id]");
-    if (!first) return;
-    first.tabIndex = -1;
-    first.focus({ preventScroll: true });
+    if (first) focusOnce(first);
   };
 
   const showEarlierRef = useRef(showEarlier);
