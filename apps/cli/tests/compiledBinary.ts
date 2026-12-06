@@ -34,7 +34,6 @@ const writeTree = (dir: string, files: Readonly<Record<string, string>>) => {
   }
 };
 
-/** Compiles the CLI with a small web build and skill, then copies it alone into an empty directory. */
 export async function compileIsolatedBinary(): Promise<IsolatedBinary> {
   const root = mkdtempSync(join(tmpdir(), "scuttle-binary-test-"));
   const webDist = join(root, "web");

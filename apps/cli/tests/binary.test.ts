@@ -75,3 +75,35 @@ test("the compiled binary relays MCP stdio lines to the Scuttle MCP endpoint", a
     await mcp.stop(true);
   }
 });
+
+test("the compiled binary's MCP stdio bridge delivers a large response in full", async () => {
+  const result = "x".repeat(2_000_000);
+  const mcp = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request) =>
+      request.method === "POST"
+        ? Response.json({ jsonrpc: "2.0", id: 1, result })
+        : new Response(null, { status: 204 }),
+  });
+
+  try {
+    const bridge = Bun.spawn([binary.bin, "mcp-stdio-bridge"], {
+      cwd: binary.cwd,
+      env: { ...binary.env, SCUTTLE_MCP_ENDPOINT: `http://127.0.0.1:${mcp.port}/mcp` },
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+
+    bridge.stdin.write('{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n');
+    await bridge.stdin.end();
+    await Bun.sleep(500);
+
+    const output = await new Response(bridge.stdout).text();
+
+    expect(await bridge.exited).toBe(0);
+    expect(JSON.parse(output).result).toHaveLength(result.length);
+  } finally {
+    await mcp.stop(true);
+  }
+});

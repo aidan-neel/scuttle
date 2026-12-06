@@ -125,7 +125,7 @@ describe("scuttle serve from the compiled binary, alone in an empty directory", 
       expect(await rpcPing(served.url)).toMatchObject({ kind: "pong", id: "ping-1" });
       expect(existsSync(join(stateDir, "state.sqlite"))).toBe(true);
 
-      const skills = join(stateDir, "astack", "skills");
+      const skills = join(stateDir, "embedded-astack", "skills");
 
       expect(readFileSync(join(skills, "demo/SKILL.md"), "utf8")).toBe(
         SKILL_FILES["demo/SKILL.md"],

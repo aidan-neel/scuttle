@@ -32,7 +32,6 @@ export const resolveStdioBridgePath = (
   return candidates.find(exists) ?? candidates[0]!;
 };
 
-// A `bun build --compile` binary (the scuttle CLI) runs the bridge as its own subcommand.
 export const resolveStdioBridgeArgs = (
   moduleDir: string,
   exists: (path: string) => boolean = NodeFS.existsSync,

@@ -5,7 +5,6 @@ import type { EmbeddedSkillFile } from "./embedded.ts";
 
 const ID_FILE = ".embedded-id";
 
-/** Unpacks the skills to <stateDir>/astack/skills unless that copy is current. Returns the skills root. */
 export function installSkills(
   stateDir: string,
   skills: readonly EmbeddedSkillFile[],
@@ -13,7 +12,7 @@ export function installSkills(
 ): string | undefined {
   if (skills.length === 0) return undefined;
 
-  const root = join(stateDir, "astack");
+  const root = join(stateDir, "embedded-astack");
 
   if (readInstalledId(root) === skillsId) return root;
 
@@ -30,6 +29,8 @@ export function installSkills(
     writeFileSync(join(staging, ID_FILE), skillsId);
     rmSync(root, { recursive: true, force: true });
     renameSync(staging, root);
+  } catch (error) {
+    if (readInstalledId(root) !== skillsId) throw error;
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
