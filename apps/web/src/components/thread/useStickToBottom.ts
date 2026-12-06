@@ -289,7 +289,9 @@ export function useStickToBottom(
         endRow !== null && endRow.row === nextEndRow?.row ? endRow.topPx - nextEndRow.topPx : 0;
       endRow = nextEndRow;
       const shrinkPx = Math.max(-growthPx, shrunkAbovePx);
-      if (shrinkPx > 0 && pinnedRef.current) {
+      // At rest the offset layout reads here is already clamped to this frame's resize, which the
+      // carry below adds from the last frame's offset, so only a running ease takes it.
+      if (shrinkPx > 0 && pinnedRef.current && scroller.isActive()) {
         scroller.yieldStep(shrinkPx, Number(document.timeline.currentTime));
         prevScrollTopRef.current = el.scrollTop;
       }
