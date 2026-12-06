@@ -221,6 +221,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       render={
                         <button
                           type="button"
+                          tabIndex={0}
                           data-agent-row={agent.id}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => openAgent(agent)}
