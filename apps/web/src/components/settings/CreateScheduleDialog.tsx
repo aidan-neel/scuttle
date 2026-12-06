@@ -20,6 +20,7 @@ import { Picker, type PickerOption } from "@/components/ui/Picker.tsx";
 import { Switch } from "@/components/ui/Switch.tsx";
 import type { OpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { readSettingsReturn, returnProjectId } from "@/lib/settingsReturn.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import {
@@ -180,9 +181,14 @@ function ScheduleForm({
   const projects = useWorkspaceSelector((state) => state.projects);
   const providers = useWorkspaceSelector((state) => state.providers);
   const selectedProjectId = useWorkspaceSelector((state) => state.selectedProjectId);
-  const [draft, setDraft] = useState<ScheduleDraft>(() =>
-    task === null ? emptyDraft(selectedProjectId ?? projects[0]?.id ?? null) : draftFromTask(task),
-  );
+  const threads = useWorkspaceSelector((state) => state.threads);
+  const agents = useWorkspaceSelector((state) => state.agents);
+  const [draft, setDraft] = useState<ScheduleDraft>(() => {
+    if (task !== null) return draftFromTask(task);
+    const fromPage = returnProjectId(readSettingsReturn(), { threads, agents });
+    const pageProject = projects.find((project) => project.id === fromPage)?.id;
+    return emptyDraft(pageProject ?? selectedProjectId ?? projects[0]?.id ?? null);
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editing = task !== null;

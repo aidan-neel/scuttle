@@ -14,6 +14,20 @@ export function CodePill({
   return <code className={cn(CODE_PILL, className)}>{children}</code>;
 }
 
+/**
+ * Plain text with `backticked` spans shown as code pills, for messages such as a server error that
+ * names a command. A backtick without a partner stays as written.
+ */
+export function InlineCodeText({ text }: { readonly text: string }) {
+  const parts = text.split("`");
+  if (parts.length < 3) return <>{text}</>;
+  const closed = parts.length % 2 === 1 ? parts : [...parts.slice(0, -2), parts.slice(-2).join("`")];
+
+  return closed.map((part, index) =>
+    index % 2 === 1 ? <CodePill key={index}>{part}</CodePill> : part,
+  );
+}
+
 const TARGET_VERB = /^(Read|Reading|Edited|Editing|Wrote|Writing|Searched|Searching) (.+)$/;
 /** A file path or name (`src/app.ts`, `README.md`) or a quoted query (`"idempotency"`). */
 const CODE_LIKE = /^(?:"[^"]+"|[^\s"]*[./][^\s"]*)$/;

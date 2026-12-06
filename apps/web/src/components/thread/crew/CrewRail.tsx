@@ -82,12 +82,12 @@ export function CrewRail({
     s.agents.find((agent) => agent.primaryThreadId === thread.id),
   );
   const live = useThreadLive(thread.id);
-  const crew = useCrew(thread.id, live?.roundStartedAt);
+  const crew = useCrew(thread.id, live?.roundStartedAt, "last-round");
   const { tape, byThread } = useLiveState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const leadName = lead?.name ?? "Lead";
   const leadAvatar = lead === undefined ? deriveBotAvatar(thread.id) : botAvatarFor(lead);
-  const presence = resolveLeadPresence(live, crew.members);
+  const presence = resolveLeadPresence(live, crew.scope === "live" ? crew.members : []);
   const selected =
     crew.members.find((member) => member.childThreadId === selectedId) ??
     crew.members.find(isMemberActive);
@@ -110,7 +110,7 @@ export function CrewRail({
     >
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="text-body font-semibold text-fg">Crew</h2>
-        <CrewRailSummary members={crew.members} />
+        <CrewRailSummary members={crew.members} scope={crew.scope} />
         <Button
           type="button"
           variant="ghost"

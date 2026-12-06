@@ -52,6 +52,7 @@ const thinking: Presence = {
 const tailProps = (): TailProps => ({
   crewRow: null,
   crew: {
+    scope: "live",
     members: [],
     otherAsks: [],
     respondOther: async () => undefined,

@@ -3,6 +3,7 @@ import {
   readSettingsReturn,
   rememberSettingsReturn,
   resolveSettingsReturn,
+  returnProjectId,
   type ReturnStorage,
   type ReturnWorkspace,
 } from "../../src/lib/settingsReturn.ts";
@@ -121,5 +122,30 @@ describe("settings return target", () => {
     expect(resolveSettingsReturn("/threads/worker", { ...state, threads: [], agents: [] })).toBe(
       "/threads/worker",
     );
+  });
+});
+
+describe("returnProjectId", () => {
+  const workspace = {
+    threads: [{ id: "worker", projectId: "proj-thread" }],
+    agents: [{ id: "ag-1", primaryThreadId: "captain", projectId: "proj-bot" }],
+  };
+
+  it("names the project of the bot Settings was opened from", () => {
+    expect(returnProjectId("/bots/ag-1", workspace)).toBe("proj-bot");
+  });
+
+  it("names the project of the thread Settings was opened from", () => {
+    expect(returnProjectId("/threads/worker", workspace)).toBe("proj-thread");
+  });
+
+  it("names the bot's project when its primary thread was the page", () => {
+    expect(returnProjectId("/threads/captain", workspace)).toBe("proj-bot");
+  });
+
+  it("names no project when Settings was opened from a page outside any project", () => {
+    expect(returnProjectId("/pulls", workspace)).toBeNull();
+    expect(returnProjectId(null, workspace)).toBeNull();
+    expect(returnProjectId("/bots/gone", workspace)).toBeNull();
   });
 });

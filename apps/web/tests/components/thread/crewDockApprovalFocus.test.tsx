@@ -139,6 +139,7 @@ function Thread({ setup, answer }: { readonly setup: Setup; readonly answer: Def
   const send = (approvalId: string, _input: RespondApprovalInput) =>
     answer.promise.then(() => clear(approvalId));
   const crew: Crew = {
+    scope: "live",
     members,
     otherAsks: others,
     respond: (_member, approvalId, input) => send(approvalId, input),

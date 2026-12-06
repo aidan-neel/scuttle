@@ -3,7 +3,7 @@ import type { AgentDelegationStatus } from "@scuttle/contracts";
 import { deriveBotAvatar } from "@scuttle/shared/botAvatar";
 import { ApprovalId, ThreadId } from "@scuttle/shared/ids";
 import { filterTape, type TapeActor } from "../../../../src/components/thread/crew/CrewTape.tsx";
-import { sortCrew, visibleDelegations } from "../../../../src/components/thread/crew/useCrew.ts";
+import { railDelegations, sortCrew, visibleDelegations } from "../../../../src/components/thread/crew/useCrew.ts";
 import type { LiveTapeEntry } from "../../../../src/lib/liveStore.ts";
 
 const at = (minute: number) => `2026-12-04T10:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -32,6 +32,29 @@ describe("visibleDelegations", () => {
 
   test("with nothing running and no round, shows nobody", () => {
     expect(visibleDelegations([old], undefined)).toEqual([]);
+  });
+});
+
+describe("railDelegations", () => {
+  test("keeps the live round while it has anyone to show", () => {
+    const running = delegation("running", "running", at(5));
+    const rail = railDelegations([delegation("old", "completed", at(0), at(1)), running], at(4));
+    expect(rail.scope).toBe("live");
+    expect(rail.delegations.map((d) => d.name)).toEqual(["running"]);
+  });
+
+  test("falls back to the last round once a later turn has no workers", () => {
+    const first = delegation("first", "completed", at(0), at(1));
+    const a = delegation("a", "completed", at(3), at(6));
+    const b = delegation("b", "canceled", at(4), at(5));
+    const c = delegation("c", "completed", at(5), at(7));
+    const rail = railDelegations([first, a, b, c], at(9));
+    expect(rail.scope).toBe("last-round");
+    expect(rail.delegations.map((d) => d.name)).toEqual(["a", "b", "c"]);
+  });
+
+  test("shows nobody when the thread never ran workers", () => {
+    expect(railDelegations([], at(9))).toEqual({ scope: "live", delegations: [] });
   });
 });
 
