@@ -8,7 +8,14 @@ import {
   useMotionValue,
   useReducedMotion,
 } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { crossfade, spring } from "@/lib/motion.ts";
@@ -24,6 +31,7 @@ import {
 } from "./columnRewrap.ts";
 import { fitBesideRail } from "./railFit.ts";
 import { RailFocusContext, railEscapeListener, useCloseCrewRail } from "./railFocus.ts";
+import { RailScrim } from "./RailScrim.tsx";
 import { useCoveredInert } from "./useCoveredInert.ts";
 
 const RAIL_FLOOR = "--rail-floor";
@@ -36,8 +44,10 @@ const SLOT = "[data-crew-rail-slot]";
 // scrollbar gutters. Narrower, it floats, sized by fitBesideRail. Beside the reading column it
 // runs the full height; over the conversation it ends above the composer dock so Send/Stop and
 // the composer controls stay in reach.
+const RAIL_BOTTOM =
+  "[--rail-bottom:max(0px,calc(var(--rail-clearance,var(--composer-dock-clearance,0px))-var(--rail-floor,0px)))]";
 const RAIL_OVERLAY =
-  "@max-[80rem]/panels:absolute @max-[80rem]/panels:top-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20 @max-[80rem]/panels:bottom-[max(0px,calc(var(--rail-clearance,var(--composer-dock-clearance,0px))-var(--rail-floor,0px)))]";
+  "@max-[80rem]/panels:absolute @max-[80rem]/panels:top-0 @max-[80rem]/panels:right-0 @max-[80rem]/panels:z-20 @max-[80rem]/panels:bottom-(--rail-bottom)";
 const RAIL_CARD =
   "max-w-none rounded-composer border border-edge bg-panel @max-[80rem]/panels:w-[var(--rail-fit,22rem)] @max-[80rem]/panels:shadow-(--shadow-menu)";
 
@@ -69,6 +79,8 @@ interface Placement {
   readonly column: number;
   /** The reading column's width with nothing beside it. */
   readonly full: number;
+  /** The open rail floats over the conversation instead of beside it. */
+  readonly over: boolean;
 }
 
 const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Placement => {
@@ -79,17 +91,17 @@ const placeColumn = (box: HTMLElement, content: HTMLElement, open: boolean): Pla
   const fit = floating ? fitBesideRail(content.offsetWidth, column, rem) : null;
   const beside = fit?.kind === "beside" ? fit : null;
   const capped = beside !== null && beside.column < column ? beside.column : column;
-  if (!open) return { rest: 0, column: capped, full: column };
+  if (!open) return { rest: 0, column: capped, full: column, over: false };
 
   if (beside === null) {
     box.style.removeProperty(RAIL_WIDTH);
     box.style.removeProperty(RAIL_CLEARANCE);
-    return { rest: 0, column: capped, full: column };
+    return { rest: 0, column: capped, full: column, over: fit?.kind === "over" };
   }
   box.style.setProperty(RAIL_WIDTH, `${beside.rail}px`);
   box.style.setProperty(RAIL_CLEARANCE, "0px");
 
-  return { rest: -beside.shift, column: capped, full: column };
+  return { rest: -beside.shift, column: capped, full: column, over: false };
 };
 
 const settle = (x: MotionValue<number>, content: HTMLElement, offset: number) => {
@@ -113,6 +125,7 @@ function useReadingColumn(
   const x = useMotionValue(0);
   const fade = useMotionValue(1);
   const still = useReducedMotion() === true;
+  const [over, setOver] = useState(false);
   const last = useRef<{ readonly open: boolean; width: number; rest: number } | null>(null);
   const drawn = useRef<ColumnState | null>(null);
   const stopGlide = useRef<(() => void) | null>(null);
@@ -127,6 +140,7 @@ function useReadingColumn(
       if (state === null || columnState === null) return;
       state.width = content.offsetWidth;
       const placed = placeColumn(box, content, state.open);
+      setOver(placed.over);
       const gliding = stopGlide.current !== null || columnState.dock !== null;
       if (!gliding && placed.column === columnState.column && placed.rest === state.rest) return;
       stopGlide.current?.();
@@ -154,6 +168,7 @@ function useReadingColumn(
     const before = last.current;
     const width = content.offsetWidth;
     const placed = placeColumn(box, content, open);
+    setOver(placed.over);
     const { rest } = placed;
     last.current = { open, width, rest };
     stopGlide.current?.();
@@ -184,7 +199,7 @@ function useReadingColumn(
     else settle(x, content, rest);
   }, [area, column, fade, open, still, x]);
 
-  return { x, fade };
+  return { x, fade, over };
 }
 
 function useEscapeCloses(close: () => void, enabled: boolean) {
@@ -246,12 +261,15 @@ export function CrewRailLayout({
   const conversation = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const home = useRef<HTMLButtonElement | null>(null);
-  const { x, fade } = useReadingColumn(area, conversation, open);
+  const { x, fade, over } = useReadingColumn(area, conversation, open);
   useRailFloor(area);
 
   return (
     <RailFocusContext value={{ opener, home }}>
-      <div ref={area} className="@container/panels relative flex min-h-0 flex-1 overflow-clip">
+      <div
+        ref={area}
+        className={cn("@container/panels relative flex min-h-0 flex-1 overflow-clip", RAIL_BOTTOM)}
+      >
         <WorkspaceHeaderActions>
           <RailToggle ref={home} />
           {headerMenu}
@@ -260,9 +278,13 @@ export function CrewRailLayout({
         <motion.section
           ref={conversation}
           style={{ x, opacity: fade }}
-          className="flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
+          className="relative flex min-h-0 min-w-0 flex-1 flex-col transition-none [&_.max-w-composer]:transition-none"
         >
           {children}
+          {/* Inside the section, so the composer's palette (z-40) stays above the scrim. */}
+          <AnimatePresence initial={false}>
+            {open && over && <RailScrim key="crew-rail-scrim" />}
+          </AnimatePresence>
         </motion.section>
         <AnimatePresence initial={false}>
           {open && <RailSlot key="crew-rail" thread={thread} conversation={conversation} />}
