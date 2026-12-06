@@ -87,9 +87,44 @@ function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint 
 }
 
 /**
+ * Starts hidden when `entering` and fades in once the view lands, since an opening turn uncovers
+ * its last rows only then, after its own entrance fade has ended.
+ */
+function useLandingFade(entering: boolean) {
+  const opacity = useMotionValue(entering ? 0 : 1);
+  const travelLeft = use(FollowTravelContext);
+
+  useEffect(() => {
+    if (opacity.get() === 1) return;
+    let fade: AnimationPlaybackControlsWithThen | null = null;
+    const cancel = afterLanding(travelLeft, () => {
+      fade = animate(opacity, 1, spring.snappy);
+    });
+    return () => {
+      cancel();
+      fade?.stop();
+    };
+  }, [opacity, travelLeft]);
+
+  return opacity;
+}
+
+/** The work row of a turn that lands, which its opening uncovers last. */
+function LandingWorkRow({
+  entering,
+  children,
+}: {
+  readonly entering: boolean;
+  readonly children: ReactNode;
+}) {
+  const opacity = useLandingFade(entering);
+
+  return <motion.div style={{ opacity }}>{children}</motion.div>;
+}
+
+/**
  * A reply that arrives live grows toward its content, so whatever sits below rides down with it.
- * Inside a turn that is still opening, the turn's engine already follows it, so it waits. It fades
- * in once the view lands, as the opening turn only uncovers it then.
+ * Inside a turn that is still opening, the turn's engine already follows it, so it waits.
  */
 function GrowingReply({
   entering,
@@ -104,25 +139,12 @@ function GrowingReply({
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const content = useRef<HTMLDivElement | null>(null);
-  const opacity = useMotionValue(entering ? 0 : 1);
-  const travelLeft = use(FollowTravelContext);
+  const opacity = useLandingFade(entering);
   useMeasuredHeight(box, {
     content: opening ? undefined : content,
     holding: live && !opening,
     fromZero: entering && !opening,
   });
-
-  useEffect(() => {
-    if (opacity.get() === 1) return;
-    let fade: AnimationPlaybackControlsWithThen | null = null;
-    const cancel = afterLanding(travelLeft, () => {
-      fade = animate(opacity, 1, spring.snappy);
-    });
-    return () => {
-      cancel();
-      fade?.stop();
-    };
-  }, [opacity, travelLeft]);
 
   return (
     <motion.div ref={box} style={{ opacity }}>
@@ -331,7 +353,9 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       )}
 
       <div className="space-y-1.5">
-        <WorkProgress turn={turn} lead={hasAvatar && onWorkRow ? assistantAvatar : null} />
+        <LandingWorkRow entering={entering && opening}>
+          <WorkProgress turn={turn} lead={hasAvatar && onWorkRow ? assistantAvatar : null} />
+        </LandingWorkRow>
 
         {questions.map(renderApproval)}
 
