@@ -2,9 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
-import { BAYER_8 } from "../../../src/lib/dither/matrices.ts";
 import { GlyphField } from "../../../src/lib/glyph/GlyphField.tsx";
-import type { GlyphMode } from "../../../src/lib/glyph/mode.ts";
 import { createFakeGl, type FakeGl } from "../../support/fakeWebGl.ts";
 
 type ClientModule = typeof import("react-dom/client");
@@ -25,7 +23,6 @@ let client: ClientModule;
 let root: Root | null = null;
 let fakeGl: FakeGl | null = null;
 let reduceMotion = false;
-let mode: GlyphMode = { charset: "ascii", kind: "glyph" };
 let originalGetContext: HTMLCanvasElement["getContext"] | null = null;
 
 beforeAll(async () => {
@@ -49,7 +46,6 @@ afterEach(async () => {
   root = null;
   fakeGl = null;
   reduceMotion = false;
-  mode = { charset: "ascii", kind: "glyph" };
   document.body.innerHTML = "";
 });
 
@@ -67,7 +63,7 @@ const mount = async () => {
       <GlyphField
         data-testid="field"
         field={FIELD}
-        mode={mode}
+        charset="ascii"
         palette={PALETTE}
         seed={7}
         stillTime={14}
@@ -93,30 +89,13 @@ describe("GlyphField", () => {
     expect(new Set(fakeGl.times)).toEqual(new Set([14]));
   });
 
-  test("composites ASCII glyphs from an atlas in glyph mode", async () => {
+  test("composites ASCII glyphs from an atlas", async () => {
     reduceMotion = true;
     fakeGl = createFakeGl();
     await mount();
 
     expect(fakeGl.sources.some((source) => source.includes("uniform float u_glyphs"))).toBe(true);
     expect(fakeGl.sources.some((source) => source.includes("dither_threshold"))).toBe(false);
-  });
-
-  test("dithers through the Bayer threshold matrix in dither mode", async () => {
-    reduceMotion = true;
-    mode = { kind: "dither", matrix: "bayer8" };
-    fakeGl = createFakeGl();
-    const element = await mount();
-    const matrixUpload = fakeGl.uploads.find((args) => args[3] === 8 && args[4] === 8);
-    const bytes = matrixUpload?.[8];
-
-    expect(element?.dataset.state).toBe("static");
-    expect(fakeGl.sources.some((source) => source.includes("dither_threshold"))).toBe(true);
-    expect(fakeGl.sources.some((source) => source.includes("uniform float u_glyphs"))).toBe(false);
-    expect(bytes).toBeInstanceOf(Uint8Array);
-    expect([...(bytes as Uint8Array)]).toEqual(
-      [...BAYER_8.thresholds].map((threshold) => Math.round(threshold * 255)),
-    );
   });
 
   test("keeps the fallback and adds no canvas when WebGL is unavailable", async () => {

@@ -4,16 +4,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ACCENT_STRENGTH,
   BACKDROP_EDGE_FEATHER,
-  BACKDROP_STRENGTH,
   BACKDROP_TOP_FEATHER,
   COMPOSER_SCRIM,
+  GLYPH_BACKDROP_STRENGTH,
 } from "../../../src/components/backdrop/blend.ts";
 import { HALO_ACCENT } from "../../../src/components/backdrop/accents.ts";
 import { DitherAccent } from "../../../src/components/backdrop/DitherAccent.tsx";
-import { GlyphBackdrop } from "../../../src/components/backdrop/GlyphBackdrop.tsx";
+import { HomeBackdrop } from "../../../src/components/backdrop/HomeBackdrop.tsx";
 import { resetRenderModeCache } from "../../../src/lib/renderMode.ts";
 
-const PREVIOUS = { dither: 0.3 * 0.85, glyph: 0.85, scrim: 0.6 };
+const PREVIOUS = { glyph: 0.85, scrim: 0.6 };
 
 const alphas = (gradient: string) =>
   [...gradient.matchAll(/rgb\(0 0 0 \/ ([\d.]+)\)|#000/g)].map((match) =>
@@ -21,12 +21,10 @@ const alphas = (gradient: string) =>
   );
 
 describe("backdrop blending", () => {
-  test("glyph and dither backdrops sit at least a third softer than before at rest", () => {
+  test("glyph backdrops sit at least a third softer than before at rest", () => {
     const rest = 0.9;
 
-    expect(BACKDROP_STRENGTH.glyph * rest).toBeLessThanOrEqual(PREVIOUS.glyph * 0.65);
-    expect(BACKDROP_STRENGTH.dither * rest).toBeLessThanOrEqual(PREVIOUS.dither * 0.65);
-    expect(BACKDROP_STRENGTH.dither).toBeGreaterThan(0.1);
+    expect(GLYPH_BACKDROP_STRENGTH * rest).toBeLessThanOrEqual(PREVIOUS.glyph * 0.65);
     expect(COMPOSER_SCRIM.strength).toBeGreaterThan(PREVIOUS.scrim);
   });
 
@@ -40,20 +38,31 @@ describe("backdrop blending", () => {
     expect(alphas(BACKDROP_TOP_FEATHER)[0]).toBeLessThan(0.5);
   });
 
-  test("the Home route masks its backdrop with both feathers", () => {
-    const home = readFileSync(new URL("../../../src/routes/index.tsx", import.meta.url), "utf8");
+  test("the Home backdrop masks glyph art with both feathers and leaves dithers to their field", () => {
+    const backdrop = readFileSync(
+      new URL("../../../src/components/backdrop/HomeBackdrop.tsx", import.meta.url),
+      "utf8",
+    );
 
-    expect(home).toContain("maskImage: BACKDROP_TOP_FEATHER");
-    expect(home).toContain("maskImage: BACKDROP_EDGE_FEATHER");
+    expect(backdrop).toContain("maskImage: BACKDROP_TOP_FEATHER");
+    expect(backdrop).toContain("maskImage: BACKDROP_EDGE_FEATHER");
   });
 
-  test("the glyph backdrop renders at the strength of its mode", () => {
-    const markup = renderToStaticMarkup(<GlyphBackdrop />);
-    const mode = markup.match(/data-backdrop-mode="(glyph|dither)"/)?.[1];
+  test("glyph backdrops render softened and dithered ones at full strength", () => {
+    const random = Math.random;
+    const markups = [0, 0.1].map((value) => {
+      Math.random = () => value;
+      try {
+        return renderToStaticMarkup(<HomeBackdrop />);
+      } finally {
+        Math.random = random;
+      }
+    });
+    const modes = markups.map((markup) => markup.match(/data-backdrop-mode="(glyph|dither)"/)?.[1]);
 
-    expect(mode === "glyph" || mode === "dither").toBe(true);
-    if (mode === "glyph" || mode === "dither") {
-      expect(markup).toContain(`opacity:${BACKDROP_STRENGTH[mode]}`);
+    expect(new Set(modes)).toEqual(new Set(["glyph", "dither"]));
+    for (const [index, markup] of markups.entries()) {
+      expect(markup.includes(`opacity:${GLYPH_BACKDROP_STRENGTH}`)).toBe(modes[index] === "glyph");
     }
   });
 
