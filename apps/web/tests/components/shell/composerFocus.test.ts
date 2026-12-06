@@ -54,6 +54,40 @@ describe("focus after leaving Settings", () => {
   });
 });
 
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+describe("focus after leaving Settings when the page drops it", () => {
+  test("focuses the composer again on the next frame after the new page drops focus", async () => {
+    const composer = mountComposer(COMPOSER_ID);
+
+    focusWhenMounted(COMPOSER_ID);
+    composer.blur();
+    await nextFrame();
+
+    expect(document.activeElement).toBe(composer);
+  });
+
+  test("focuses a composer that mounts after the navigation starts", async () => {
+    focusWhenMounted(COMPOSER_ID);
+    await nextFrame();
+    const composer = mountComposer(COMPOSER_ID);
+    await nextFrame();
+
+    expect(document.activeElement).toBe(composer);
+  });
+
+  test("stops once the reader presses somewhere on the page", async () => {
+    const composer = mountComposer(COMPOSER_ID);
+
+    focusWhenMounted(COMPOSER_ID);
+    window.dispatchEvent(new Event("pointerdown"));
+    composer.blur();
+    await nextFrame();
+
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe("focus after choosing a project in ⌘K", () => {
   test("focuses the Home composer once the navigation settles", async () => {
     const composer = mountComposer(COMPOSER_ID);
