@@ -1,10 +1,20 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import { DEFAULT_CLOUD_URL } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
+
+export interface CloudConfig {
+  readonly url: string;
+  /** True when `SCUTTLE_CLOUD_URL` was set but unusable, so `url` fell back to the default. */
+  readonly urlRejected: boolean;
+  readonly telemetryBlockedBy: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
+  readonly isDesktop: boolean;
+}
 
 export interface ServerConfigValues {
   readonly host: string;
@@ -20,7 +30,12 @@ export interface ServerConfigValues {
   readonly version: string;
   readonly limits: ServerLimits;
   readonly apiBaseUrlRef: { url: string };
+  readonly cloud: CloudConfig;
 }
+
+export type ServerConfigOverrides = Partial<Omit<ServerConfigValues, "cloud">> & {
+  readonly cloud?: Partial<CloudConfig>;
+};
 
 export class ServerConfig extends Context.Service<ServerConfig, ServerConfigValues>()(
   "scuttle/server/ServerConfig",
@@ -49,9 +64,40 @@ const expandHomeDir = (value: string): string => {
   return value;
 };
 
-export const defaultServerConfig = (
-  overrides?: Partial<ServerConfigValues>,
-): ServerConfigValues => {
+const readCloudUrl = (overrides?: Partial<CloudConfig>) => {
+  if (overrides?.url !== undefined) {
+    return { url: overrides.url, urlRejected: overrides.urlRejected ?? false };
+  }
+
+  const raw = process.env.SCUTTLE_CLOUD_URL?.trim();
+  if (!raw) return { url: DEFAULT_CLOUD_URL, urlRejected: false };
+
+  const url = normalizeCloudUrl(raw);
+
+  return url === null ? { url: DEFAULT_CLOUD_URL, urlRejected: true } : { url, urlRejected: false };
+};
+
+const readCloudConfig = (overrides?: Partial<CloudConfig>): CloudConfig => {
+  const doNotTrack = process.env.DO_NOT_TRACK?.trim().toLowerCase();
+  const telemetry = process.env.SCUTTLE_TELEMETRY?.trim().toLowerCase();
+  const telemetryBlockedBy =
+    doNotTrack === "1" || doNotTrack === "true"
+      ? "DO_NOT_TRACK"
+      : telemetry === "0" || telemetry === "false" || telemetry === "off"
+        ? "SCUTTLE_TELEMETRY"
+        : null;
+
+  return {
+    ...readCloudUrl(overrides),
+    telemetryBlockedBy:
+      overrides !== undefined && "telemetryBlockedBy" in overrides
+        ? (overrides.telemetryBlockedBy ?? null)
+        : telemetryBlockedBy,
+    isDesktop: overrides?.isDesktop ?? false,
+  };
+};
+
+export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerConfigValues => {
   const envPort = process.env.SCUTTLE_PORT ?? process.env.PORT;
   const parsedPort = envPort !== undefined ? Number.parseInt(envPort, 10) : 4310;
   const port = Number.isFinite(parsedPort) && parsedPort >= 0 ? parsedPort : 4310;
@@ -98,6 +144,7 @@ export const defaultServerConfig = (
     apiBaseUrlRef: overrides?.apiBaseUrlRef ?? {
       url: `http://${host}:${resolvedPort > 0 ? resolvedPort : 4310}`,
     },
+    cloud: readCloudConfig(overrides?.cloud),
   };
 };
 
@@ -106,7 +153,7 @@ const removeEphemeralDataDir = (config: ServerConfigValues) => {
   NodeFS.rmSync(config.dataDir, { recursive: true, force: true });
 };
 
-export const layer = (overrides?: Partial<ServerConfigValues>) => {
+export const layer = (overrides?: ServerConfigOverrides) => {
   const config = defaultServerConfig(overrides);
   return Layer.effect(
     ServerConfig,

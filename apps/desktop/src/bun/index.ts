@@ -93,6 +93,7 @@ const startEmbeddedServer = async (options: {
     host: "127.0.0.1",
     dbPath: options.dbPath,
     seedCwdProject: false,
+    cloud: { isDesktop: true },
     astackModelsPath: defaultAstackModelsPath(),
     ...omitUndefined({ webDistDir: options.webDistDir, skillsRoot: options.skillsRoot }),
   };

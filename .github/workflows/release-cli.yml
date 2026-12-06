@@ -1,0 +1,60 @@
+name: Release CLI
+
+# Compiles the standalone scuttle CLI for macOS and Linux (arm64 and x64) with `bun build
+# --compile` and uploads the binaries and SHA256SUMS to an existing GitHub Release. The
+# installer at scripts/install.sh downloads them from releases/latest.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, like v1.2.3
+        required: true
+        type: string
+      ref:
+        description: Commit to build. Defaults to the tag.
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload to, like v1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || inputs.tag }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Compile for every target
+        run: bun run --cwd apps/cli build --all
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "${TAG}" apps/cli/dist/scuttle-* apps/cli/dist/SHA256SUMS --clobber

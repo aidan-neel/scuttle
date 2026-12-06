@@ -300,6 +300,7 @@ export const startHarness = async (options: HarnessOptions): Promise<Harness> =>
     SCUTTLE_DB_PATH: dbPath,
     SCUTTLE_DATA_DIR: dataDir,
     SCUTTLE_SEED_CWD_PROJECT: "0",
+    SCUTTLE_TELEMETRY: "0",
     SCUTTLE_EXIT_ON_STDIN_EOF: "1",
     ...(options.startupProbes ? {} : { SCUTTLE_DISABLE_STARTUP_PROBES: "1" }),
     ...(webDistDir === null ? {} : { SCUTTLE_WEB_DIST_DIR: webDistDir }),

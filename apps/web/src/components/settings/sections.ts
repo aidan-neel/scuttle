@@ -1,6 +1,7 @@
 import {
   TrendingUp as TrendingUpIcon,
   Calendar as CalendarIcon,
+  Cloud as CloudIcon,
   Command as CommandIcon,
   Monitor as MonitorIcon,
   Microchip as MicrochipIcon,
@@ -35,6 +36,7 @@ export const SECTION_IDS = [
   "git",
   "updates",
   "environment",
+  "cloud",
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
@@ -355,6 +357,44 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         description: "Where Scuttle is running and the state of its local server.",
         icon: MonitorIcon,
         keywords: ["server", "runtime", "version", "database", "desktop", "uptime"],
+      },
+      {
+        id: "cloud",
+        label: "Cloud & Account",
+        description:
+          "Optional Scuttle Cloud account, settings sync, linked machines, and anonymous usage metrics.",
+        icon: CloudIcon,
+        keywords: [
+          "cloud",
+          "account",
+          "github",
+          "sign in",
+          "sync",
+          "pair",
+          "environment",
+          "machine",
+          "telemetry",
+          "metrics",
+          "privacy",
+        ],
+        groups: [
+          {
+            id: "account",
+            label: "Account",
+            keywords: ["sign in", "sign out", "login", "github", "delete account", "cloud server"],
+          },
+          { id: "sync", label: "Settings sync", keywords: ["sync", "devices", "backup"] },
+          {
+            id: "environments",
+            label: "Linked environments",
+            keywords: ["pair", "pairing code", "link machine", "machine", "remote", "scuttle pair"],
+          },
+          {
+            id: "metrics",
+            label: "Anonymous usage metrics",
+            keywords: ["telemetry", "analytics", "privacy", "do not track", "opt out"],
+          },
+        ],
       },
     ],
   },

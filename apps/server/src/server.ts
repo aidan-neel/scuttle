@@ -3,6 +3,10 @@ import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import type { CloudFetch } from "./cloud/cloudClient.ts";
+import * as CloudStateStore from "./cloud/cloudStateStore.ts";
+import * as CloudSyncService from "./cloud/CloudSyncService.ts";
+import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
@@ -51,7 +55,7 @@ export interface ScuttleServerHandle {
 }
 
 export const makeAppLayer = (
-  overrides?: Partial<ServerConfig.ServerConfigValues>,
+  overrides?: ServerConfig.ServerConfigOverrides,
   forgeOptions: GitForgeService.GitForgeOptions = GitForgeService.readGitForgeOptions(process.env),
   agentOptions?: Pick<
     AgentService.AgentServiceOptions,
@@ -65,6 +69,8 @@ export const makeAppLayer = (
     readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
     readonly enableTaskScheduler?: boolean;
     readonly updateOptions?: UpdateService.UpdateServiceOptions;
+    readonly enableTelemetry?: boolean;
+    readonly cloudFetch?: CloudFetch;
   },
 ) => {
   const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
@@ -200,6 +206,15 @@ export const makeAppLayer = (
     Layer.provide(providerLayer),
     Layer.provide(eventBusLayer),
   );
+  const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
+  const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(cloudStateLayer),
+  );
+  const telemetryLayer = TelemetryService.layer({
+    enabled: platformOptions?.enableTelemetry ?? false,
+    fetch: platformOptions?.cloudFetch,
+  }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer), Layer.provide(eventBusLayer));
   const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
   const speechLayer = SpeechService.layer.pipe(
     Layer.provide(sqliteLayer),
@@ -233,6 +248,8 @@ export const makeAppLayer = (
     designLayer,
     externalMcpLayer,
     updateLayer,
+    cloudSyncLayer,
+    telemetryLayer,
     speechModelStoreLayer,
     speechLayer,
   );
@@ -271,7 +288,7 @@ const apiPreflightResponse = (origin: string): Response =>
   });
 
 export const startScuttleServer = async (
-  overrides?: Partial<ServerConfig.ServerConfigValues>,
+  overrides?: ServerConfig.ServerConfigOverrides,
 ): Promise<ScuttleServerHandle> => {
   const config = ServerConfig.defaultServerConfig(overrides);
   const staticAssetsHolder: { current: StaticAssetCache | null } = {
@@ -285,6 +302,7 @@ export const startScuttleServer = async (
       enablePrWatchPolling: true,
       enableGithubIssueSync: process.env.SCUTTLE_GITHUB_ISSUE_SYNC !== "off",
       enableTaskScheduler: true,
+      enableTelemetry: true,
       updateOptions: {
         onWebDistUpdated: (nextDir) => {
           const rebuilt = buildStaticAssetCache(nextDir);

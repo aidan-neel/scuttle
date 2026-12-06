@@ -143,12 +143,22 @@ const resolveWslChannelFolder = (channel: string): string =>
 
 const shQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
+const FORWARDED_ENV_KEYS = ["DO_NOT_TRACK", "SCUTTLE_TELEMETRY"] as const;
+
+const forwardedEnvExports = (env: Readonly<Record<string, string | undefined>> = {}) =>
+  FORWARDED_ENV_KEYS.flatMap((key) => {
+    const value = env[key];
+
+    return value === undefined ? [] : [`export ${key}=${shQuote(value)}`];
+  });
+
 export const buildWslServerLaunchScript = (options: {
   readonly serverScriptWin: string;
   readonly webDistWin?: string;
   readonly skillsRootWin?: string;
   readonly channel: string;
   readonly preferredPort: number;
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }): string => {
   const channelFolder = resolveWslChannelFolder(options.channel);
   const lines = [
@@ -178,6 +188,7 @@ export const buildWslServerLaunchScript = (options: {
     ...(options.skillsRootWin !== undefined
       ? [`export SCUTTLE_ASTACK_DIR="$(wslpath -u ${shQuote(options.skillsRootWin)})"`]
       : []),
+    ...forwardedEnvExports(options.env),
     'cd "$HOME" 2>/dev/null || true',
     'exec "$BUN_BIN" "$SERVER_SCRIPT"',
   ];
@@ -235,7 +246,7 @@ export const startWslScuttleServer = async (options: {
   readonly preferredPort: number;
   readonly logDir?: string;
 }): Promise<RunningDesktopServer> => {
-  const script = buildWslServerLaunchScript(options);
+  const script = buildWslServerLaunchScript({ ...options, env: process.env });
   return spawnManagedScuttleServer({
     cmd: buildWslSpawnArgs(options.distro, script),
     label: `Scuttle server in WSL (${options.distro})`,

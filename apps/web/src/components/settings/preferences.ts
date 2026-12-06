@@ -96,16 +96,18 @@ const readCache = () => {
 
 export const readPreferences = (): Preferences => readCache().value;
 
-export const writePreference = <Key extends keyof Preferences>(
-  key: Key,
-  value: Preferences[Key],
-): void => {
-  const stored = { ...readCache().stored, [key]: value };
+const FONT_KEYS: ReadonlyArray<string> = ["sansFont", "displayFont", "monoFont"];
+
+export const writePreferences = (patch: Partial<Preferences>): void => {
+  const changed = Object.keys(patch);
+  if (changed.length === 0) return;
+
+  const stored: StoredPreferences = { ...readCache().stored, ...patch };
   const next = { ...DEFAULTS, ...stored };
-  if (key === "theme") {
+  if (changed.includes("theme")) {
     applyTheme(next.theme);
   }
-  if (key === "sansFont" || key === "displayFont" || key === "monoFont") {
+  if (changed.some((key) => FONT_KEYS.includes(key))) {
     applyFonts(next);
   }
   try {
@@ -114,6 +116,15 @@ export const writePreference = <Key extends keyof Preferences>(
     return;
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
+};
+
+export const writePreference = <Key extends keyof Preferences>(
+  key: Key,
+  value: Preferences[Key],
+): void => {
+  const patch: Partial<Preferences> = {};
+  patch[key] = value;
+  writePreferences(patch);
 };
 
 export const initTheme = (): void => {

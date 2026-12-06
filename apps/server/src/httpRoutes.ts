@@ -18,6 +18,8 @@ import { ApprovalId, ProjectId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
+import { handleCloudApiRequest } from "./cloud/cloudRoutes.ts";
+import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
@@ -69,6 +71,7 @@ const decodeUsageProvider = Schema.decodeUnknownOption(UsageProviderFilter);
 type ApiServices =
   | AgentService.AgentService
   | AttachmentService.AttachmentService
+  | CloudSyncService
   | DesignCanvasService.DesignCanvasService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
@@ -103,6 +106,7 @@ const API_ROUTE_MODULES = [
   handleDesignApiRequest,
   handleExternalMcpAndSearchRequest,
   handleUpdateApiRequest,
+  handleCloudApiRequest,
   handleSpeechApiRequest,
 ] as const;
 

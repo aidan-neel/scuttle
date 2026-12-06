@@ -2,6 +2,7 @@ import type { ScuttleSkill } from "@scuttle/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { ProjectsSection } from "@/components/settings/AgentSections.tsx";
+import { CloudSection } from "@/components/settings/CloudSection.tsx";
 import { EnvironmentSection } from "@/components/settings/EnvironmentSection.tsx";
 import { GitSection } from "@/components/settings/GitSection.tsx";
 import { McpServersSection } from "@/components/settings/McpServersSection.tsx";
@@ -100,6 +101,8 @@ function SectionBody({
       return <UpdatesSection />;
     case "environment":
       return <EnvironmentSection />;
+    case "cloud":
+      return <CloudSection />;
   }
 }
 

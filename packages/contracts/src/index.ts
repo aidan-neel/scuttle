@@ -21,3 +21,6 @@ export * from "./workspace.ts";
 export * from "./worktree.ts";
 export * from "./contextBudget.ts";
 export * from "./agentScratchpad.ts";
+export * from "./cloud.ts";
+export * from "./cloudLocal.ts";
+export * from "./cloudTelemetry.ts";

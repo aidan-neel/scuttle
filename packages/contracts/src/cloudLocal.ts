@@ -1,0 +1,67 @@
+import * as Schema from "effect/Schema";
+import { CloudUser, PairingCode, SettingsSnapshot, SyncedSettings } from "./cloud.ts";
+
+/** Shapes the local server's `/api/cloud/*` routes speak to apps/web. */
+export const CloudAccountState = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("signed-out") }),
+  Schema.Struct({ kind: Schema.Literal("signed-in"), user: CloudUser, signedInAt: Schema.String }),
+]);
+export type CloudAccountState = typeof CloudAccountState.Type;
+
+export const TelemetryBlocker = Schema.Literals(["DO_NOT_TRACK", "SCUTTLE_TELEMETRY"]);
+export type TelemetryBlocker = typeof TelemetryBlocker.Type;
+
+export const CloudTelemetryState = Schema.Struct({
+  enabled: Schema.Boolean,
+  blockedBy: Schema.NullOr(TelemetryBlocker),
+});
+export type CloudTelemetryState = typeof CloudTelemetryState.Type;
+
+export const CloudSyncState = Schema.Struct({
+  version: Schema.NullOr(Schema.Number),
+  lastSyncedAt: Schema.NullOr(Schema.String),
+});
+export type CloudSyncState = typeof CloudSyncState.Type;
+
+export const CloudStatus = Schema.Struct({
+  cloudUrl: Schema.String,
+  account: CloudAccountState,
+  sync: CloudSyncState,
+  telemetry: CloudTelemetryState,
+});
+export type CloudStatus = typeof CloudStatus.Type;
+
+export const UpdateCloudConfigInput = Schema.Struct({
+  cloudUrl: Schema.String.check(Schema.isBetweenLength(1, 500)),
+});
+export type UpdateCloudConfigInput = typeof UpdateCloudConfigInput.Type;
+
+export const UpdateTelemetryInput = Schema.Struct({ enabled: Schema.Boolean });
+export type UpdateTelemetryInput = typeof UpdateTelemetryInput.Type;
+
+export const CloudSignInStart = Schema.Struct({
+  userCode: PairingCode,
+  verificationUriComplete: Schema.String,
+  expiresAt: Schema.String,
+  intervalSeconds: Schema.Number,
+});
+export type CloudSignInStart = typeof CloudSignInStart.Type;
+
+export const CloudSignInPoll = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("pending"), intervalSeconds: Schema.Number }),
+  Schema.Struct({ status: Schema.Literal("signed-in"), cloud: CloudStatus }),
+  Schema.Struct({ status: Schema.Literal("expired") }),
+]);
+export type CloudSignInPoll = typeof CloudSignInPoll.Type;
+
+export const SyncSettingsInput = Schema.Struct({
+  local: SyncedSettings,
+  lastKnownVersion: Schema.NullOr(Schema.Number),
+});
+export type SyncSettingsInput = typeof SyncSettingsInput.Type;
+
+export const SyncSettingsResult = Schema.Struct({
+  action: Schema.Literals(["pulled", "pushed", "unchanged"]),
+  snapshot: SettingsSnapshot,
+});
+export type SyncSettingsResult = typeof SyncSettingsResult.Type;
