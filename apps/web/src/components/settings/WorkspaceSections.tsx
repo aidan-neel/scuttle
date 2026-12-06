@@ -203,7 +203,7 @@ function ThemeCard({
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="min-w-0">
           <div className="truncate text-label font-medium text-fg">{theme.name}</div>
-          <div className="truncate text-meta text-fg-muted">{theme.description}</div>
+          <div className="text-pretty text-meta text-fg-muted">{theme.description}</div>
         </div>
         <span
           aria-hidden="true"
