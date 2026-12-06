@@ -3,6 +3,7 @@ import {
   animate,
   cancelFrame,
   frame,
+  frameData,
   motionValue,
   useReducedMotion,
 } from "motion/react";
@@ -22,8 +23,39 @@ const ignoreStep = () => {};
 /** The most a box moves in one frame, so a long frame never paints a spring's step as a jump. */
 export const MAX_PAINTED_STEP_PX = 32;
 
-export const boundedStepPx = (paintedPx: number, targetPx: number): number =>
-  Math.min(paintedPx + MAX_PAINTED_STEP_PX, Math.max(paintedPx - MAX_PAINTED_STEP_PX, targetPx));
+/** Paints a box at `paintedPx` one step toward `targetPx` in the frame that began at `frameMs`. */
+export type StepBudget = (frameMs: number, paintedPx: number, targetPx: number) => number;
+
+/**
+ * One painted step a frame, shared by every box that paints in it. Boxes that grow in the same
+ * frame add up to at most one step, and so do boxes that shrink, so a row below two stacked boxes
+ * never moves further in a frame than it would below one.
+ */
+export const createStepBudget = (maxPx = MAX_PAINTED_STEP_PX): StepBudget => {
+  let budgetFrameMs = Number.NaN;
+  let grownPx = 0;
+  let shrunkPx = 0;
+
+  return (frameMs, paintedPx, targetPx) => {
+    if (frameMs !== budgetFrameMs) {
+      budgetFrameMs = frameMs;
+      grownPx = 0;
+      shrunkPx = 0;
+    }
+
+    if (targetPx >= paintedPx) {
+      const px = Math.min(targetPx - paintedPx, maxPx - grownPx);
+      grownPx += px;
+      return paintedPx + px;
+    }
+
+    const px = Math.min(paintedPx - targetPx, maxPx - shrunkPx);
+    shrunkPx += px;
+    return paintedPx - px;
+  };
+};
+
+const pageStepBudget = createStepBudget();
 
 /**
  * Told right after a height engine paints a step, inside the frame that paints it, so a scroll
@@ -91,7 +123,7 @@ const createHeightSpring = (
   const draw = () => {
     if (!pinned) return;
     const target = height.get();
-    paintAt(boundedStepPx(paintedPx, target));
+    paintAt(pageStepBudget(frameData.timestamp, paintedPx, target));
     if (paintedPx !== target) {
       frame.render(draw);
       return;

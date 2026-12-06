@@ -165,11 +165,9 @@ export function ApprovalCard({
     return (
       <AnimatePresence initial={false}>
         {approval.status === "resolved" && (
-          <HeightReveal key="receipt" className="mb-0">
-            <div className="pb-3">
-              <ResolvedQuestionCard approval={approval} />
-            </div>
-          </HeightReveal>
+          <CardReveal key="receipt" outer="mb-0" inner="pb-3">
+            <ResolvedQuestionCard approval={approval} />
+          </CardReveal>
         )}
       </AnimatePresence>
     );
