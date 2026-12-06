@@ -31,10 +31,24 @@ interface Flight {
 }
 
 const FACE_PX = 24;
+const CROSS_WAIT_MS = 600;
 const SCROLL_QUIET_MS = 100;
 const AGAINST_PX = 4;
 
 const slotOf = (column: HTMLElement) => column.querySelector(`[${LEAD_SLOT}]`);
+
+/** A box between the slot and the column, such as a turn still opening, clips the slot away. */
+const slotClipped = (column: HTMLElement) => {
+  const slot = slotOf(column);
+  if (slot === null) return false;
+  const slotBottom = slot.getBoundingClientRect().top + FACE_PX;
+  for (let box = slot.parentElement; box !== null && box !== column; box = box.parentElement) {
+    const clips = getComputedStyle(box).overflowY !== "visible";
+    if (clips && box.getBoundingClientRect().bottom < slotBottom) return true;
+  }
+
+  return false;
+};
 
 const slotIn = (column: HTMLElement): Point | null => {
   const slot = slotOf(column);
@@ -204,14 +218,19 @@ export function LeadGutterFace({
   };
 
   // The swap waits for the next frame, out of the commit that moved the slot, whose length is
-  // whatever else that commit renders. Until then the face stays lit where it sits.
-  const crossTo = () => {
+  // whatever else that commit renders, and while a turn still opening clips the slot away. Until
+  // then the face stays lit where it sits.
+  const crossTo = (since = performance.now()) => {
     endCross();
     crossing.current = requestAnimationFrame(() => {
       crossing.current = null;
       const host = columnOf(faceNode.current);
       const to = host === null ? null : slotIn(host);
-      if (to === null) lose();
+      if (host === null || to === null) {
+        lose();
+        return;
+      }
+      if (slotClipped(host) && performance.now() - since < CROSS_WAIT_MS) crossTo(since);
       else cross(to);
     });
   };
@@ -381,20 +400,21 @@ export function LeadGutterFace({
   }, [slotKey]);
 
   // `transition-none`: reduced motion's global transition rule would place the face a frame late.
-  // The layer clips at the column's end, so a face waiting beside a turn that is still opening
-  // neither shows past it nor stretches the scroll range a follow eases into.
+  // The layer clips only at the column's end, so a face waiting beside a turn that is still opening
+  // neither shows past it nor stretches the scroll range a follow eases into. Its top reaches far
+  // above the column, and the faces start back at the column's top.
   return (
     <div
       {...{ [GUTTER_LAYER]: "" }}
       aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-y-clip"
+      className="pointer-events-none absolute inset-x-0 -top-[100vh] bottom-0 overflow-y-clip"
     >
       <motion.div
         ref={faceNode}
         data-bot-gutter=""
         aria-hidden
         style={{ opacity: faceOpacity }}
-        className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
+        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-0 transition-none")}
       >
         {children}
       </motion.div>
@@ -403,7 +423,7 @@ export function LeadGutterFace({
         data-bot-gutter=""
         aria-hidden
         style={{ opacity: copyOpacity }}
-        className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
+        className={cn(BOT_GUTTER_AVATAR, "top-[100vh] left-0 transition-none")}
       >
         {children}
       </motion.div>

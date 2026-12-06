@@ -1,4 +1,10 @@
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  type Transition,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { fadeSwap, spring, textSwap } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
@@ -19,10 +25,12 @@ type InlineAnchor = "start" | "end";
 export function InlineReveal({
   className,
   anchor = "start",
+  transition = spring.snappy,
   children,
 }: {
   readonly className?: string;
   readonly anchor?: InlineAnchor | undefined;
+  readonly transition?: Transition | undefined;
   readonly children: ReactNode;
 }) {
   const present = useIsPresent();
@@ -34,7 +42,7 @@ export function InlineReveal({
       initial={{ width: 0, opacity: 0 }}
       animate={{ width: "auto", opacity: 1 }}
       exit={{ width: 0, opacity: 0 }}
-      transition={spring.snappy}
+      transition={transition}
       className={cn(INLINE_BOX, anchor === "end" && "inline-flex justify-end", className)}
     >
       {children}
@@ -46,15 +54,21 @@ export function InlineReveal({
 export function InlineShow({
   when,
   anchor,
+  transition,
   children,
 }: {
   readonly when: boolean;
   readonly anchor?: InlineAnchor | undefined;
+  readonly transition?: Transition | undefined;
   readonly children: ReactNode;
 }) {
   return (
     <AnimatePresence initial={false}>
-      {when && <InlineReveal anchor={anchor}>{children}</InlineReveal>}
+      {when && (
+        <InlineReveal anchor={anchor} transition={transition}>
+          {children}
+        </InlineReveal>
+      )}
     </AnimatePresence>
   );
 }

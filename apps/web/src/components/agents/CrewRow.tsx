@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
+import { settleSpring } from "@/lib/motion.ts";
 import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
@@ -55,6 +56,9 @@ function Clock({ since }: { readonly since: string }) {
 }
 
 const SEPARATOR = <span aria-hidden>{" · "}</span>;
+
+/** The live words give way to the wider receipt over a row's width, not a few words'. */
+const PHASE_SWAP = settleSpring(300);
 
 /** Down while live and closed, up once opened; a receipt points right, and down once opened. */
 const chevronTurn = (live: boolean, open: boolean) => {
@@ -170,10 +174,10 @@ export function CrewRow({
           )}
         >
           <span className="flex min-w-0 items-center overflow-hidden">
-            <InlineShow when={live}>
+            <InlineShow when={live} transition={PHASE_SWAP}>
               <span className="inline-flex items-center">{headline}</span>
             </InlineShow>
-            <InlineShow when={!live}>
+            <InlineShow when={!live} transition={PHASE_SWAP}>
               <span className="inline-flex items-center">{receipt}</span>
             </InlineShow>
           </span>
