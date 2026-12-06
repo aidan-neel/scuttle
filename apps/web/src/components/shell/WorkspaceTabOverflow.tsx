@@ -13,7 +13,6 @@ export interface OverflowTabItem {
   readonly active: boolean;
 }
 
-// Whether the tab list is wider than its viewport, so hidden tabs need a way to be reached.
 export function useTabListOverflowing(list: HTMLElement | null): boolean {
   const [overflowing, setOverflowing] = useState(false);
 

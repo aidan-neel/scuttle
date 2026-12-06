@@ -170,7 +170,6 @@ export function WorkspaceTabBar({
   const threadMap = getThreadMap(threads);
   const resolvesTab = (tab: WorkspaceTab) =>
     tab.kind === "agent" ? agentMap.has(tab.agentId) : threadMap.has(tab.threadId);
-  // The strip draws a tab only once its bot or thread resolves, or while the workspace loads.
   const drawnTabs = tabs.filter((tab) => loading || resolvesTab(tab));
   const drawnKeys = drawnTabs.map(tabKey);
 
