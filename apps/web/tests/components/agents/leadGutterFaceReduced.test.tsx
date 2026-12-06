@@ -93,29 +93,40 @@ const copy = () => document.querySelectorAll<HTMLElement>("[data-bot-gutter]")[1
 const lit = () => Math.max(Number(face()?.style.opacity ?? 0), Number(copy()?.style.opacity ?? 0));
 
 describe("LeadGutterFace under reduced motion", () => {
-  test("a hand-off leaves the lit face where it sits to fade, and a second layer lands on the new slot", async () => {
+  test("a hand-off leaves a lit copy where the face sat to fade, and the face lands on the new slot", async () => {
     await render(120);
     motion.MotionGlobalConfig.skipAnimations = false;
     try {
       await commit(480);
 
-      expect(face()?.style.transform).toBe("translate(-36px, 120px)");
-      expect(Number(face()?.style.opacity ?? 1)).toBe(1);
-      expect(copy()?.style.transform).toBe("translate(-36px, 480px)");
+      expect(copy()?.style.transform).toBe("translate(-36px, 120px)");
+      expect(Number(copy()?.style.opacity ?? 0)).toBe(1);
+      expect(face()?.style.transform).toBe("translate(-36px, 480px)");
       expect(lit()).toBeGreaterThanOrEqual(0.5);
     } finally {
       motion.MotionGlobalConfig.skipAnimations = true;
     }
   });
 
-  test("once a hand-off settles, the first face is the one lit on the new slot", async () => {
+  test("once a hand-off settles, only the first face is lit, on the new slot", async () => {
     await render(120);
-    await commit(480);
-    await settle();
+    motion.MotionGlobalConfig.skipAnimations = false;
+    motion.MotionGlobalConfig.useManualTiming = true;
+    try {
+      await commit(480);
+      await settle();
+      const start = performance.now();
+      await act(async () => {
+        for (let ms = 0; ms <= 600; ms += 16) motion.processFrame(start + ms);
+      });
 
-    expect(face()?.style.transform).toBe("translate(-36px, 480px)");
-    expect(Number(face()?.style.opacity)).toBe(1);
-    expect(Number(copy()?.style.opacity)).toBe(0);
+      expect(face()?.style.transform).toBe("translate(-36px, 480px)");
+      expect(Number(face()?.style.opacity)).toBe(1);
+      expect(Number(copy()?.style.opacity)).toBe(0);
+    } finally {
+      motion.MotionGlobalConfig.useManualTiming = false;
+      motion.MotionGlobalConfig.skipAnimations = true;
+    }
   });
 
   test("a change on the page outside its column never makes the face read layout", async () => {

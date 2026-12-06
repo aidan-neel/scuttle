@@ -27,9 +27,13 @@ interface Flight {
   readonly from: Point;
   readonly progress: MotionValue<number>;
   readonly run: AnimationPlaybackControls;
+  /** Where the transcript was scrolled when the flight left. */
+  readonly scrollTop: number;
 }
 
 const FACE_PX = 24;
+const SCROLL_QUIET_MS = 100;
+const AGAINST_PX = 4;
 
 const slotOf = (column: HTMLElement) => column.querySelector(`[${LEAD_SLOT}]`);
 
@@ -91,6 +95,20 @@ const watchAbove = (observer: ResizeObserver, column: HTMLElement) => {
   }
 };
 
+/**
+ * Whether a scroll carries a flying face back against its flight: scrolling on lifts the face
+ * on screen while it flies down the column, and scrolling back lowers it while it flies up.
+ */
+export const scrollsAgainst = (flightPx: number, scrolledPx: number) =>
+  Math.sign(flightPx) === Math.sign(scrolledPx) && Math.abs(scrolledPx) >= AGAINST_PX;
+
+const scrolledAgainst = (flight: Flight, to: Point, host: HTMLElement | null) => {
+  const scroller = host === null ? null : scrollerOf(host);
+  return (
+    scroller !== null && scrollsAgainst(to.y - flight.from.y, scroller.scrollTop - flight.scrollTop)
+  );
+};
+
 const between = (from: Point, to: Point, progress: number): Point => ({
   x: from.x + (to.x - from.x) * progress,
   y: from.y + (to.y - from.y) * progress,
@@ -128,8 +146,10 @@ interface Layer {
  * column rewraps, or a DOM change that can move the slot settles, before a frame can show it
  * stale, and every frame while it flies. A slot that goes missing keeps the face on its last spot
  * for two frames, so a slot that returns in a later commit is a hand-off, not a fade out and back.
- * Under reduced motion it never glides: the lit layer stays and fades where it sits while a second
- * layer fades in on the new slot, and once both settle the first layer takes the face back.
+ * Under reduced motion it never glides: a copy takes the face's place and fades where it sits while
+ * the face fades in on the new slot. A hand-off that starts or runs while the transcript scrolls
+ * crosses over the same way, since a glide there sails against the scroll and reads as the face
+ * going one way and coming back.
  */
 export function LeadGutterFace({
   slotKey,
@@ -144,21 +164,12 @@ export function LeadGutterFace({
   const copyNode = useRef<HTMLDivElement | null>(null);
   const faceOpacity = useMotionValue(1);
   const copyOpacity = useMotionValue(0);
-  const live = useRef<0 | 1>(0);
-  const handOffs = useRef(0);
-  const fades = useRef<[AnimationPlaybackControls | null, AnimationPlaybackControls | null]>([
-    null,
-    null,
-  ]);
   const placed = useRef<Point | null>(null);
   const hold = useRef<number | null>(null);
   const flight = useRef<Flight | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
-
-  const layer = (index: 0 | 1): Layer =>
-    index === 0
-      ? { node: faceNode.current, opacity: faceOpacity }
-      : { node: copyNode.current, opacity: copyOpacity };
+  const crossing = useRef<number | null>(null);
+  const lastScroll = useRef({ at: Number.NEGATIVE_INFINITY, by: 0 });
 
   const hide = ({ node, opacity }: Layer) => {
     // Motion paints a value on its next frame; a layer that must vanish now hides before that.
@@ -166,53 +177,44 @@ export function LeadGutterFace({
     if (node !== null) node.style.opacity = "0";
   };
 
-  const settleHome = (handOff: number) => {
-    const at = placed.current;
-    const face = layer(0);
-    const copy = layer(1);
-    if (handOff !== handOffs.current || live.current === 0 || at === null) return;
-    if (face.node === null || copy.node === null) return;
-    placeAt(face.node, at);
-    face.opacity.jump(1);
-    face.node.style.opacity = "1";
-    hide(copy);
-    live.current = 0;
-  };
-
-  const fade = (index: 0 | 1, to: number, transition: typeof crossfade | typeof fadeAway) => {
-    fades.current[index] = animate(layer(index).opacity, to, transition);
-  };
-
-  // The first layer takes the face back only after the other has shown fully faded for a frame,
-  // so the swap reads as one face standing still, never as a face arriving from where it faded.
-  const settleWhenFaded = (handOff: number) => {
-    void Promise.all(fades.current).then(() =>
-      requestAnimationFrame(() => requestAnimationFrame(() => settleHome(handOff))),
-    );
-  };
-
-  const crossTo = (to: Point) => {
-    const leaving = layer(live.current);
-    const next = live.current === 0 ? 1 : 0;
-    const arriving = layer(next);
+  /**
+   * The copy takes over the face where it sits, in the same frame, and fades there, while the face
+   * itself fades in on the new slot. A copy brighter than the face, still fading from an earlier
+   * hand-off, keeps fading where it is, and only the dim face moves.
+   */
+  const cross = (to: Point) => {
+    const face = faceNode.current;
+    const copy = copyNode.current;
+    const from = placed.current;
     placed.current = to;
-    handOffs.current += 1;
-    const handOff = handOffs.current;
-    if (leaving.node === null) return;
-    // A copy still fading from an earlier hand-off keeps fading where it is; the dim face moves.
-    if (arriving.node === null || arriving.opacity.get() > leaving.opacity.get()) {
-      placeAt(leaving.node, to);
-      fade(live.current, 1, crossfade);
-      settleWhenFaded(handOff);
-      return;
+    if (face === null) return;
+    if (copy !== null && from !== null && faceOpacity.get() > copyOpacity.get()) {
+      placeAt(copy, from);
+      copyOpacity.jump(faceOpacity.get());
+      copy.style.opacity = String(faceOpacity.get());
+      hide({ node: face, opacity: faceOpacity });
+      animate(copyOpacity, 0, fadeAway);
     }
+    placeAt(face, to);
+    animate(faceOpacity, 1, crossfade);
+  };
 
-    hide(arriving);
-    placeAt(arriving.node, to);
-    fade(live.current, 0, fadeAway);
-    fade(next, 1, crossfade);
-    live.current = next;
-    settleWhenFaded(handOff);
+  const endCross = () => {
+    if (crossing.current !== null) cancelAnimationFrame(crossing.current);
+    crossing.current = null;
+  };
+
+  // The swap waits for the next frame, out of the commit that moved the slot, whose length is
+  // whatever else that commit renders. Until then the face stays lit where it sits.
+  const crossTo = () => {
+    endCross();
+    crossing.current = requestAnimationFrame(() => {
+      crossing.current = null;
+      const host = columnOf(faceNode.current);
+      const to = host === null ? null : slotIn(host);
+      if (to === null) lose();
+      else cross(to);
+    });
   };
 
   const endHold = () => {
@@ -221,11 +223,21 @@ export function LeadGutterFace({
   };
 
   const follow = () => {
-    const current = layer(live.current);
-    const host = columnOf(faceNode.current);
+    if (crossing.current !== null) return;
+    const node = faceNode.current;
+    const host = columnOf(node);
     const to = host === null ? null : slotIn(host);
-    if (current.node === null || to === null) {
+    if (node === null || to === null) {
       lose();
+      return;
+    }
+
+    const flying = flight.current;
+    if (flying !== null && scrolledAgainst(flying, to, host)) {
+      flying.run.stop();
+      flight.current = null;
+      cancelFrame(follow);
+      crossTo();
       return;
     }
 
@@ -236,19 +248,18 @@ export function LeadGutterFace({
       handOff(to);
       return;
     }
-    if (from === null && current.opacity.get() < 1) animate(current.opacity, 1, crossfade);
+    if (from === null && faceOpacity.get() < 1) animate(faceOpacity, 1, crossfade);
     const shown =
       flight.current === null
         ? to
         : between(flight.current.from, to, flight.current.progress.get());
     placed.current = shown;
-    placeAt(current.node, shown);
+    placeAt(node, shown);
   };
 
   const lose = () => {
-    const current = layer(live.current);
     if (placed.current === null) {
-      if (!current.opacity.isAnimating()) hide(current);
+      if (!faceOpacity.isAnimating()) hide({ node: faceNode.current, opacity: faceOpacity });
       return;
     }
     if (hold.current !== null) return;
@@ -261,7 +272,7 @@ export function LeadGutterFace({
           return;
         }
         placed.current = null;
-        animate(layer(live.current).opacity, 0, crossfade);
+        animate(faceOpacity, 0, crossfade);
       });
     });
   };
@@ -276,13 +287,15 @@ export function LeadGutterFace({
       follow();
       return;
     }
-    if (reduced) {
+    const scroller = scrollerOf(host);
+    const scrolling = performance.now() - lastScroll.current.at < SCROLL_QUIET_MS;
+    const against = scrolling && Math.sign(to.y - placedAt.y) === Math.sign(lastScroll.current.by);
+    if (reduced || against) {
       if (Math.hypot(to.x - placedAt.x, to.y - placedAt.y) < 0.5) follow();
-      else crossTo(to);
+      else crossTo();
       return;
     }
 
-    const scroller = scrollerOf(host);
     const origin = host.getBoundingClientRect().top;
     const view = scroller?.getBoundingClientRect() ?? { top: -Infinity, bottom: Infinity };
     const from = {
@@ -297,7 +310,7 @@ export function LeadGutterFace({
 
     const progress = motionValue(0);
     const run = animate(progress, 1, flightFor(distance));
-    flight.current = { from, progress, run };
+    flight.current = { from, progress, run, scrollTop: scroller?.scrollTop ?? 0 };
     frame.postRender(follow, true);
     void run.then(() => {
       if (flight.current?.run !== run) return;
@@ -330,23 +343,27 @@ export function LeadGutterFace({
     });
     settler.observe(host, { subtree: true, childList: true, attributeFilter: ["style", "class"] });
     host.addEventListener(COLUMN_REWRAPPED, follow);
+    const scroller = scrollerOf(host);
+    let scrollTop = scroller?.scrollTop ?? 0;
+    const noteScroll = () => {
+      const top = scroller?.scrollTop ?? 0;
+      lastScroll.current = { at: performance.now(), by: top - scrollTop };
+      scrollTop = top;
+    };
+    scroller?.addEventListener("scroll", noteScroll, { passive: true });
 
     return () => {
+      scroller?.removeEventListener("scroll", noteScroll);
       watcher.disconnect();
       settler.disconnect();
       host.removeEventListener(COLUMN_REWRAPPED, follow);
       endHold();
+      endCross();
       flight.current?.run.stop();
       faceOpacity.stop();
       copyOpacity.stop();
     };
   }, []);
-
-  useLayoutEffect(() => {
-    if (reduced || live.current === 0) return;
-    live.current = 0;
-    if (placed.current !== null) faceOpacity.jump(1);
-  }, [reduced]);
 
   useLayoutEffect(() => {
     const host = columnOf(faceNode.current);
@@ -376,17 +393,15 @@ export function LeadGutterFace({
       >
         {children}
       </motion.div>
-      {reduced && (
-        <motion.div
-          ref={copyNode}
-          data-bot-gutter=""
-          aria-hidden
-          style={{ opacity: copyOpacity }}
-          className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
-        >
-          {children}
-        </motion.div>
-      )}
+      <motion.div
+        ref={copyNode}
+        data-bot-gutter=""
+        aria-hidden
+        style={{ opacity: copyOpacity }}
+        className={cn(BOT_GUTTER_AVATAR, "top-0 left-0 transition-none")}
+      >
+        {children}
+      </motion.div>
     </>
   );
 }
