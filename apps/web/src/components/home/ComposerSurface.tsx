@@ -114,12 +114,13 @@ interface ComposerSurfaceProps {
 
 const isPlan = (embed: ComposerEmbed) => embed.kind === "command" && embed.command === "plan";
 
-// macOS WebKit ignores autocorrect="off" on contenteditable and autocorrects whenever spellcheck
-// is on, rewriting code identifiers and names ("mul(" -> "multiple(", "Sivir" -> "Savior").
+// macOS WebKit autocorrect and macOS 15 inline predictions rewrite "mul(" to "multiple(". React
+// has no writingSuggestions prop, so only the lowercase spelling reaches the DOM without a warning.
 export const COMPOSER_TYPING_PROPS = {
   spellCheck: false,
   autoCorrect: "off",
   autoCapitalize: "off",
+  writingsuggestions: "false",
 } as const;
 
 export function ComposerSurface({

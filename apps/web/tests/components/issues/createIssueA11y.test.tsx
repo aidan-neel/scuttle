@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { act } from "react";
 import {
   buttonNamed,
+  descriptionElement,
   installCreateIssueDialogHarness,
   issueDialog,
   openDialog,
@@ -57,5 +58,23 @@ describe("New issue dialog accessibility", () => {
     await openDialog();
 
     expect(buttonNamed("Images", issueDialog() ?? document)?.getAttribute("tabindex")).toBe("0");
+  });
+
+  test("turns off inline predictions, spellcheck, autocorrect, and autocapitalize on the Description without React warnings", async () => {
+    const errors = spyOn(console, "error");
+    const warnings = spyOn(console, "warn");
+
+    await renderPage();
+    await openDialog();
+    const description = descriptionElement();
+
+    expect(description?.getAttribute("writingsuggestions")).toBe("false");
+    expect(description?.getAttribute("spellcheck")).toBe("false");
+    expect(description?.getAttribute("autocorrect")).toBe("off");
+    expect(description?.getAttribute("autocapitalize")).toBe("off");
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).not.toHaveBeenCalled();
+    errors.mockRestore();
+    warnings.mockRestore();
   });
 });
