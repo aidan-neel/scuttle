@@ -25,6 +25,7 @@ import {
   MenuPopup,
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
+import { useThreadFilter } from "@/components/shell/threadFilter.tsx";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentCostPopover } from "./AgentCostPopover.tsx";
 import { summarizeAgentCost } from "./agentCost.ts";
@@ -34,8 +35,6 @@ interface AgentMenuHandlers {
   readonly onOpenProfile: (opener: HTMLElement | null) => void;
   readonly onRequestRemove: () => void;
   readonly onOpenWorkers: () => void;
-  readonly isFiltered?: boolean;
-  readonly onToggleFilter?: () => void;
 }
 
 type ActionEntry =
@@ -57,6 +56,8 @@ function useAgentMenuEntries(
 ): ReadonlyArray<ActionEntry> {
   const { updateAgent } = useWorkspaceActions();
   const workerCount = useAgentWorkers(agent).length;
+  const threadFilter = useThreadFilter();
+  const isFiltered = threadFilter.projectId === agent.projectId;
   return [
     {
       kind: "item",
@@ -80,17 +81,13 @@ function useAgentMenuEntries(
       detail: String(workerCount),
       onSelect: handlers.onOpenWorkers,
     },
-    ...(handlers.onToggleFilter !== undefined
-      ? [
-          {
-            kind: "item" as const,
-            id: "filter",
-            label: handlers.isFiltered ? "Clear thread filter" : "Filter threads",
-            icon: FilterIcon,
-            onSelect: handlers.onToggleFilter,
-          },
-        ]
-      : []),
+    {
+      kind: "item",
+      id: "filter",
+      label: isFiltered ? "Clear thread filter" : "Filter threads",
+      icon: FilterIcon,
+      onSelect: () => threadFilter.setProjectId(isFiltered ? null : agent.projectId),
+    },
     {
       kind: "item",
       id: "copy-path",

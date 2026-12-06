@@ -2,15 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Search as SearchIcon } from "@mynaui/icons-react";
 import type { Agent, Project, Thread, ThreadSearchMatch } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import { DialogShell } from "@/components/ui/DialogShell.tsx";
@@ -22,11 +14,12 @@ import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/S
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { messageDestination } from "./searchDestination.ts";
 import { SearchMessagePreview } from "./SearchMessagePreview.tsx";
+import { matchSearchPages, type SearchPage } from "./searchPages.ts";
+import { ResultGroup, ResultRow } from "./SearchResultRow.tsx";
 
 const DEFAULT_AGENT_LIMIT = 8;
 const DEFAULT_PROJECT_LIMIT = 8;
@@ -67,6 +60,7 @@ interface SearchDialogProps {
 }
 
 type Result =
+  | { readonly kind: "page"; readonly page: SearchPage }
   | { readonly kind: "agent"; readonly agent: Agent }
   | { readonly kind: "thread"; readonly thread: Thread }
   | { readonly kind: "message"; readonly match: ThreadSearchMatch }
@@ -151,6 +145,7 @@ function SearchDialogContent({
     };
   }, [trimmed, q]);
 
+  const matchedPages = matchSearchPages(q);
   const matchedAgents =
     q.length === 0
       ? agents.slice(0, DEFAULT_AGENT_LIMIT)
@@ -193,13 +188,15 @@ function SearchDialogContent({
     workspaceLoading && agents.length === 0 && threads.length === 0 && projects.length === 0;
   const showMessageSkeleton = trimmed.length >= 2 && searching && filteredMessages.length === 0;
   const results: ReadonlyArray<Result> = [
+    ...matchedPages.map((page): Result => ({ kind: "page", page })),
     ...matchedAgents.map((agent): Result => ({ kind: "agent", agent })),
     ...matchedThreads.map((thread): Result => ({ kind: "thread", thread })),
     ...filteredMessages.map((match): Result => ({ kind: "message", match })),
     ...matchedProjects.map((project): Result => ({ kind: "project", project })),
   ];
   const active = Math.min(activeIndex, Math.max(0, results.length - 1));
-  const threadOffset = matchedAgents.length;
+  const agentOffset = matchedPages.length;
+  const threadOffset = agentOffset + matchedAgents.length;
   const messageOffset = threadOffset + matchedThreads.length;
   const projectOffset = messageOffset + filteredMessages.length;
 
@@ -218,7 +215,9 @@ function SearchDialogContent({
 
   const choose = (result: Result) => {
     onOpenChange(false);
-    if (result.kind === "agent") {
+    if (result.kind === "page") {
+      void navigate(result.page.destination);
+    } else if (result.kind === "agent") {
       void navigate({ to: "/bots/$agentId", params: { agentId: result.agent.id } });
     } else if (result.kind === "thread") {
       void navigate({ to: "/threads/$threadId", params: { threadId: result.thread.id } });
@@ -287,12 +286,29 @@ function SearchDialogContent({
           <SearchInitialSkeleton />
         ) : (
           <>
+            {matchedPages.length > 0 && (
+              <ResultGroup label="Go to" spaced={false}>
+                {matchedPages.map((page, index) => (
+                  <ResultRow
+                    key={page.id}
+                    {...rowProps(index)}
+                    onChoose={() => choose({ kind: "page", page })}
+                  >
+                    <Icon icon={page.icon} className="size-4 shrink-0 text-fg-muted" />
+                    <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
+                      {page.label}
+                    </span>
+                  </ResultRow>
+                ))}
+              </ResultGroup>
+            )}
+
             {matchedAgents.length > 0 && (
-              <ResultGroup label="Bots" spaced={false}>
+              <ResultGroup label="Bots" spaced={agentOffset > 0}>
                 {matchedAgents.map((agent, index) => (
                   <ResultRow
                     key={agent.id}
-                    {...rowProps(index)}
+                    {...rowProps(agentOffset + index)}
                     onChoose={() => choose({ kind: "agent", agent })}
                   >
                     <BotIdenticon avatar={botAvatarFor(agent)} size="sm" />
@@ -392,51 +408,5 @@ function SearchDialogContent({
         )}
       </div>
     </>
-  );
-}
-
-function ResultGroup({
-  label,
-  spaced,
-  children,
-}: {
-  readonly label: string;
-  readonly spaced: boolean;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div role="group" aria-label={label} className={spaced ? "mt-1.5" : undefined}>
-      <div className="flex h-7 items-center px-2 text-meta font-medium text-fg-muted">{label}</div>
-      {children}
-    </div>
-  );
-}
-
-interface ResultRowProps {
-  readonly id: string;
-  readonly active: boolean;
-  readonly tall?: boolean;
-  readonly onHover: () => void;
-  readonly onChoose: () => void;
-  readonly children: ReactNode;
-}
-
-function ResultRow({ id, active, tall, onHover, onChoose, children }: ResultRowProps) {
-  return (
-    <div
-      id={id}
-      role="option"
-      aria-selected={active}
-      onMouseDown={(event) => event.preventDefault()}
-      onMouseMove={() => !active && onHover()}
-      onClick={onChoose}
-      className={cn(
-        "flex cursor-pointer items-center gap-2.5 rounded-chip px-2 transition-colors duration-(--dur-hover)",
-        tall ? "py-1.5" : "h-8",
-        active && "bg-selected",
-      )}
-    >
-      {children}
-    </div>
   );
 }

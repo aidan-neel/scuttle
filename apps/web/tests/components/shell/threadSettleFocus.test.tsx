@@ -128,6 +128,22 @@ const settleFromKeyboard = async (title: string) => {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 };
 
+const settleFromRowMenu = async (title: string) => {
+  const trigger = document.querySelector<HTMLButtonElement>(
+    `button[aria-label="${title} options"]`,
+  );
+  if (trigger === null) throw new Error(`No ${title} options button is on screen.`);
+  trigger.focus();
+  await act(async () => trigger.click());
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (element) => element.textContent === "Settle thread",
+  );
+  if (item === undefined) throw new Error(`The ${title} options menu has no Settle thread.`);
+  item.focus();
+  await act(async () => item.click());
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+};
+
 describe("Settle a thread from the sidebar", () => {
   test("moves focus to the next thread row once the settled row is gone", async () => {
     await renderList([ALPHA, BETA, GAMMA]);
@@ -149,5 +165,20 @@ describe("Settle a thread from the sidebar", () => {
     await settleFromKeyboard("Alpha");
 
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Sidebar new thread");
+  });
+
+  test("Settle from a row's options menu moves focus to the next thread row", async () => {
+    await renderList([ALPHA, BETA, GAMMA]);
+    await settleFromRowMenu("Beta");
+
+    expect(document.querySelector('[aria-label="Beta"]')).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Gamma");
+  });
+
+  test("Settle from the last row's options menu moves focus to the previous row", async () => {
+    await renderList([ALPHA, BETA, GAMMA]);
+    await settleFromRowMenu("Gamma");
+
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Beta");
   });
 });
