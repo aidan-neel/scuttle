@@ -67,7 +67,7 @@ describe("scripts/install.sh", () => {
 
     expect(result.exitCode).toBe(0);
     expect(statSync(installed).mode & 0o755).toBe(0o755);
-    expect(result.stdout.toString()).toContain("scuttle pair");
+    expect(result.stdout.toString()).toContain(`${installed} serve`);
     expect(result.stdout.toString()).toContain(`${installed} pair`);
     expect(readdirSync(bin)).toEqual(["scuttle"]);
   });

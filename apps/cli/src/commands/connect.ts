@@ -3,8 +3,9 @@ import type { LocalServerState } from "@scuttle/contracts";
 import { backoffMs, describeFailure, heartbeat, serverMismatch } from "../cloud.ts";
 import { readCreds } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
+import { browserUrl, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT } from "./serve.ts";
 
-export const DEFAULT_LOCAL_URL = "http://127.0.0.1:4310";
+export const DEFAULT_LOCAL_URL = browserUrl(DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT);
 
 export async function connectCommand(
   deps: CliDeps,

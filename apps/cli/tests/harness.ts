@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { type Creds, credsPath } from "../src/creds.ts";
-import type { CliDeps } from "../src/deps.ts";
+import type { CliDeps, ServeRequest } from "../src/deps.ts";
 
 export interface Call {
   method: string;
@@ -23,6 +23,9 @@ export interface Harness {
   controller: AbortController;
   killed: { pid: number; signal: NodeJS.Signals | 0 }[];
   spawned: { command: readonly string[]; logFile: string }[];
+  served: ServeRequest[];
+  opened: string[];
+  stops: () => number;
 }
 
 export const json = (status: number, body?: unknown): Response =>
@@ -52,6 +55,9 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
   const err: string[] = [];
   const killed: Harness["killed"] = [];
   const spawned: Harness["spawned"] = [];
+  const served: ServeRequest[] = [];
+  const opened: string[] = [];
+  let stops = 0;
   const fakeFetch = async (
     input: string | URL | Request,
     init?: RequestInit,
@@ -93,6 +99,18 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
       return 4242;
     },
     kill: (pid, signal) => void killed.push({ pid, signal }),
+    cwd: join(home, "project"),
+    webUiEmbedded: true,
+    startServer: async (request) => {
+      served.push(request);
+
+      return { port: request.port || 50123, stop: async () => void (stops += 1) };
+    },
+    openUrl: async (url) => {
+      opened.push(url);
+
+      return true;
+    },
     ...overrides,
   };
 
@@ -105,5 +123,8 @@ export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = 
     controller,
     killed,
     spawned,
+    served,
+    opened,
+    stops: () => stops,
   };
 }

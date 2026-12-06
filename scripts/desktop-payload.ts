@@ -26,7 +26,7 @@ export const withPrivateTempDir = async <T>(
 // apps/web/dist is shared: `bun run preview` and other builds empty it at any time,
 // so a desktop compile that reads it can lose files halfway through the copy.
 export const buildWebInto = async (outDir: string, run: RunCommand = runChecked): Promise<void> => {
-  log("Building @scuttle/web for desktop...");
+  log("Building @scuttle/web...");
   await run(["bun", "run", "build", "--outDir", outDir, "--emptyOutDir"], { cwd: WEB_DIR });
   if (!NodeFS.existsSync(NodePath.join(outDir, "index.html"))) {
     throw new Error(`Vite finished without writing ${NodePath.join(outDir, "index.html")}.`);

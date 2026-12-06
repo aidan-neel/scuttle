@@ -7,13 +7,26 @@
 
 **Fast, local-first workspace for coding agents across web and desktop.**
 
-[Quick Start](#quick-start) · [Stack](#stack) · [Checks](#checks)
+[Install](#install) · [Quick Start](#quick-start) · [Stack](#stack) · [Checks](#checks)
 
 <br />
 
 <img src="docs/screenshot.png" alt="Scuttle workspace" width="100%" />
 
 </div>
+
+## Install
+
+Run Scuttle on macOS or Linux with one binary. It needs no Bun, Node, or repository checkout:
+
+```bash
+curl -fsSL https://api.usescuttle.com/install.sh | sh
+scuttle serve
+```
+
+`scuttle serve` runs the server with the web app built in and prints its URL, `http://127.0.0.1:4310` by default. It keeps its database in `~/.scuttle` and stops on Ctrl-C. Pass `--port 0` for a free port, `--state-dir <dir>` for another state folder, or `--open` to open a browser. `--host` binds another address. Scuttle has no login, so anyone who reaches a non-loopback address can use it. To show the machine in Scuttle Cloud, run `scuttle pair` once, then `scuttle agent start`. See [docs/cloud.md](docs/cloud.md).
+
+`bun run cli:build` compiles the binary for this machine into `apps/cli/dist/scuttle`, and `bun run --cwd apps/cli build --all` builds every release target.
 
 ## Quick Start
 

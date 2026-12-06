@@ -123,11 +123,12 @@ main() {
     printf '\n%s is not on your PATH. Add it with:\n  export PATH="%s:$PATH"\n' "$dir" "$dir"
   fi
 
-  next="$command_path pair"
+  pair="$command_path pair"
   if [ "$SCUTTLE_CLOUD_URL" != "$DEFAULT_CLOUD_URL" ]; then
-    next="$next --server $SCUTTLE_CLOUD_URL"
+    pair="$pair --server $SCUTTLE_CLOUD_URL"
   fi
-  printf '\nNext step:\n  %s\n' "$next"
+  printf '\nStart Scuttle in your browser:\n  %s serve\n' "$command_path"
+  printf '\nLink this machine to Scuttle Cloud (optional):\n  %s\n' "$pair"
 }
 
 main "$@"
