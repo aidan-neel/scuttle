@@ -16,7 +16,7 @@ export function CodePill({
 
 /**
  * Plain text with `backticked` spans shown as code pills, for messages such as a server error that
- * names a command. A backtick without a partner stays as written.
+ * names a command, each kept on one line. A backtick without a partner stays as written.
  */
 export function InlineCodeText({ text }: { readonly text: string }) {
   const parts = text.split("`");
@@ -25,7 +25,13 @@ export function InlineCodeText({ text }: { readonly text: string }) {
     parts.length % 2 === 1 ? parts : [...parts.slice(0, -2), parts.slice(-2).join("`")];
 
   return closed.map((part, index) =>
-    index % 2 === 1 ? <CodePill key={index}>{part}</CodePill> : part,
+    index % 2 === 1 ? (
+      <CodePill key={index} className="whitespace-nowrap">
+        {part}
+      </CodePill>
+    ) : (
+      part
+    ),
   );
 }
 
