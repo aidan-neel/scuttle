@@ -143,6 +143,7 @@ export function ModelStackSection({
               <button
                 key={kind}
                 type="button"
+                tabIndex={0}
                 aria-pressed={active}
                 onClick={() => setScopeKind(kind)}
                 className={cn(

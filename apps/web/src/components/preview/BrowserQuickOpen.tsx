@@ -101,6 +101,7 @@ export function BrowserQuickOpen({
           <button
             key={port}
             type="button"
+            tabIndex={0}
             disabled={pending !== null}
             onClick={() => void open(String(port), { port })}
             aria-label={`Open localhost:${port}`}

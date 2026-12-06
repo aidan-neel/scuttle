@@ -77,6 +77,7 @@ export function AgentWorkersDialog({
               <li key={worker.threadId}>
                 <button
                   type="button"
+                  tabIndex={0}
                   data-worker-thread-id={worker.threadId}
                   onClick={() => openWorker(worker.threadId)}
                   onMouseEnter={() => onPrefetchWorker?.(worker.threadId)}

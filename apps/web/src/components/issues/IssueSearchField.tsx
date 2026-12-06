@@ -33,9 +33,10 @@ export function IssueSearchField({
       />
       <button
         type="button"
+        tabIndex={0}
         aria-label="Clear search"
         onClick={onClose}
-        className="text-fg-muted hover:text-fg"
+        className="rounded-chip text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={XIcon} className="size-[0.8125rem]" />
       </button>

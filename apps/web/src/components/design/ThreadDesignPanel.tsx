@@ -77,6 +77,7 @@ export function ThreadDesignPanel({
               <button
                 key={file.id}
                 type="button"
+                tabIndex={0}
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectFile(file.id)}

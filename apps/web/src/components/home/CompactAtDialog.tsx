@@ -191,6 +191,7 @@ function CompactAtForm({
       <DialogFooter>
         <button
           type="button"
+          tabIndex={0}
           disabled={saved !== "reset" && (!canReset || locked)}
           onClick={handleReset}
           className={cn(

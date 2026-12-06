@@ -77,6 +77,7 @@ export function DesignToolDock({
             >
               <button
                 type="button"
+                tabIndex={0}
                 aria-label={def.label}
                 aria-keyshortcuts={def.shortcut}
                 aria-pressed={tool === def.tool}

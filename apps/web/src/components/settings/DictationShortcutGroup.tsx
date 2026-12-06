@@ -14,6 +14,7 @@ export function DictationShortcutGroup() {
       title="Dictation"
       action={
         <Link
+          tabIndex={0}
           to="/settings/$section"
           params={{ section: "voice" }}
           className="rounded-chip px-1 text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"

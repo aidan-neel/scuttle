@@ -108,6 +108,7 @@ export function VizKpiStrip({
           <button
             key={key}
             type="button"
+            tabIndex={0}
             aria-pressed={active}
             onClick={() => onFilter(active ? null : own)}
             className={cn(

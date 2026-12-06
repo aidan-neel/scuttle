@@ -136,6 +136,7 @@ function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
                 key={`${check.name}-${index}`}
                 ref={firstRevealed ? firstRevealedRef : undefined}
                 tabIndex={firstRevealed ? -1 : undefined}
+                aria-label={firstRevealed ? `${check.name}, ${check.status}` : undefined}
                 className="flex h-8 items-center gap-2.5 border-t border-line outline-none focus-visible:shadow-focus"
               >
                 <Icon icon={meta.icon} label={check.status} className={cn("size-3.5", meta.tone)} />

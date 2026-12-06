@@ -217,6 +217,7 @@ function CardBody({
                   <span className="font-medium">{state.filter.value}</span>
                   <button
                     type="button"
+                    tabIndex={0}
                     aria-label="Clear filter"
                     onClick={() => onFilter(null)}
                     className="grid size-5 cursor-pointer place-items-center rounded-chip outline-none hover:bg-primary/15 focus-visible:shadow-focus"

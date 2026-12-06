@@ -75,6 +75,7 @@ export function IssueDescription({
           viewRef.current = node;
         }}
         type="button"
+        tabIndex={0}
         onClick={() => setDraft(startDraft(issue.description))}
         className="block w-full cursor-text rounded-control px-0 py-1 text-left text-body text-fg-muted outline-none transition-colors hover:text-fg-secondary focus-visible:shadow-focus"
       >

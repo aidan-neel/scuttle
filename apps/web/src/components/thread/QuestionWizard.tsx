@@ -57,6 +57,7 @@ function StepProgress({
           <button
             key={item.id}
             type="button"
+            tabIndex={0}
             aria-label={`Question ${index + 1}${answered ? ", answered" : ""}`}
             aria-current={current ? "step" : undefined}
             onClick={() => onStep(index)}

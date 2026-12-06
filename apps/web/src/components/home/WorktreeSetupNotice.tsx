@@ -37,6 +37,7 @@ export function WorktreeSetupNotice({
         </p>
         <button
           type="button"
+          tabIndex={0}
           aria-label="Dismiss setup warning"
           onClick={onDismiss}
           className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"

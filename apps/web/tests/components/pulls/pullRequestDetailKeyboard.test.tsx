@@ -141,6 +141,7 @@ describe("PullRequestDetail keyboard access", () => {
 
     expect(document.activeElement?.tagName).toBe("LI");
     expect(document.activeElement?.textContent).toContain("check-8");
+    expect(document.activeElement?.getAttribute("aria-label")).toStartWith("check-8, ");
     expect(more.isConnected).toBe(true);
     expect(more.textContent).toBe("Show fewer");
     expect(more.getAttribute("aria-expanded")).toBe("true");

@@ -121,6 +121,7 @@ function CronField({
             <button
               key={preset.cron}
               type="button"
+              tabIndex={0}
               aria-pressed={active}
               onClick={() => onChange(preset.cron)}
               className={cn(

@@ -118,6 +118,7 @@ function WindowControlButton({
     <Tooltip content={label} side="bottom">
       <button
         type="button"
+        tabIndex={0}
         aria-label={label}
         onClick={onClick}
         className={cn(

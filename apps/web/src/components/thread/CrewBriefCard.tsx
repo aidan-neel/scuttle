@@ -100,6 +100,7 @@ export function CrewBriefCard({
         {parent !== undefined && (
           <button
             type="button"
+            tabIndex={0}
             onClick={() => void navigate({ to: "/bots/$agentId", params: { agentId: parent.id } })}
             className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-chip outline-none focus-visible:shadow-focus"
           >
@@ -150,6 +151,7 @@ export function CrewBriefCard({
         {collapsible && (
           <button
             type="button"
+            tabIndex={0}
             aria-expanded={expanded}
             onClick={() => setExpanded((value) => !value)}
             className="mt-1.5 cursor-pointer text-label font-medium text-input outline-none hover:underline focus-visible:shadow-focus"

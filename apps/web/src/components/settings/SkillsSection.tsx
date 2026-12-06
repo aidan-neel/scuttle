@@ -105,6 +105,7 @@ export function SkillsSection({
                   <button
                     key={skill.id}
                     type="button"
+                    tabIndex={0}
                     role="option"
                     aria-selected={selected}
                     onClick={() => onSelectSkill(skill)}

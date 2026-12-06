@@ -94,6 +94,7 @@ export function IssueActivityFeed({
             <button
               key={value}
               type="button"
+              tabIndex={0}
               role="radio"
               aria-checked={filter === value}
               onClick={() => onFilterChange(value)}

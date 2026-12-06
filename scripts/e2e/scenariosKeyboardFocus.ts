@@ -10,6 +10,10 @@ const NEW_BOT = 'button[aria-label="New bot"]';
 const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]';
 const BOT_NAME = 'input[aria-label="Bot name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
+const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";
+const SKILL_ROWS = '[role="listbox"][aria-label="Built-in skills"] [role="option"]';
+const DICTATION_CONTROLS =
+  'section:has([data-shortcut-recorder]) a[href="/settings/voice"], [data-shortcut-recorder] button[aria-pressed]';
 
 const focusSettlesOn = (page: Page, expression: string, timeoutMs = 3_000) =>
   page.waitFor(expression, timeoutMs).then(
@@ -159,15 +163,53 @@ const settingsLinks = async ({ page, check, url }: ScenarioContext) => {
   );
 };
 
+const presentCount = async (page: Page, selector: string) =>
+  getNumber(
+    asRecord(
+      await page.eval(`({ count: document.querySelectorAll(${js(selector)}).length })`),
+      "count",
+    ),
+    "count",
+  );
+
+const settingsControls = async ({ page, check, note, url }: ScenarioContext) => {
+  await page.goto(url("/settings/providers"));
+  await bodyIncludes(page, "Installed harnesses", 20_000);
+  await page.waitFor(`document.querySelector(${js(PROVIDER_ROWS)}) !== null`, 20_000);
+  await checkTabOrder(page, check, "Every Providers row is in the Tab order", PROVIDER_ROWS);
+
+  await page.goto(url("/settings/skills"));
+  await bodyIncludes(page, "Availability", 20_000);
+  if ((await presentCount(page, SKILL_ROWS)) > 0) {
+    await checkTabOrder(page, check, "Every Skills row is in the Tab order", SKILL_ROWS);
+  } else {
+    note("No built-in skills are listed in this run, so the Skills rows weren't checked");
+  }
+
+  await page.goto(url("/settings/shortcuts"));
+  await bodyIncludes(page, "Shortcuts", 20_000);
+  if ((await presentCount(page, DICTATION_CONTROLS)) > 0) {
+    await checkTabOrder(
+      page,
+      check,
+      "Voice settings and the Dictation recorder are in the Tab order",
+      DICTATION_CONTROLS,
+    );
+  } else {
+    note("Dictation isn't supported in this run, so its Shortcuts controls weren't checked");
+  }
+};
+
 const keyboardFocus: Scenario = {
   id: 70,
-  name: "Keyboard focus: sidebar rows and Settings links tabbable, focus kept after toggles, settle and Create bot",
+  name: "Keyboard focus: sidebar rows, Settings links and Settings controls tabbable, focus kept after toggles, settle and Create bot",
   run: async (ctx) => {
     await settleThreads(ctx);
     await toggleSidebar(ctx);
     await createBot(ctx);
     await ctx.shot("bot-composer-focused");
     await settingsLinks(ctx);
+    await settingsControls(ctx);
   },
 };
 

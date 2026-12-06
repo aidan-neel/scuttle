@@ -29,6 +29,7 @@ export function ShortcutRecorder({
       <Tooltip content={recording ? "Press Esc to cancel" : "Click to record shortcut"}>
         <button
           type="button"
+          tabIndex={0}
           aria-label={`${label}: ${recording ? "recording" : formatKeyChordParts(value, IS_MAC).join(" ")}`}
           aria-pressed={recording}
           onClick={() => setRecording((current) => !current)}

@@ -83,6 +83,7 @@ export function AgentCostPopover({ cost, anchor, open, onOpenChange }: AgentCost
                   <button
                     key={item.id}
                     type="button"
+                    tabIndex={0}
                     role="tab"
                     aria-selected={selected}
                     onClick={() => setTab(item.id)}
@@ -126,6 +127,7 @@ export function AgentCostPopover({ cost, anchor, open, onOpenChange }: AgentCost
                     {threadId !== undefined ? (
                       <button
                         type="button"
+                        tabIndex={0}
                         onClick={() => {
                           onOpenChange(false);
                           void navigate({
