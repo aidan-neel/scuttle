@@ -446,7 +446,7 @@ const faceOnSlot = `(() => {
 })()`;
 
 const transitionMatrix: Scenario = {
-  id: 71,
+  id: 76,
   name: "Transition matrix: every live change in the bot view moves on purpose",
   run: async (ctx) => {
     const failures: Array<string> = [];

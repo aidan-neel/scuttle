@@ -23,8 +23,10 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
 import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
+import { agentComposerId } from "./AppShell.tsx";
 
 type CreatePhase =
   | { readonly kind: "idle" }
@@ -46,6 +48,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const { createAgent } = useWorkspaceActions();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const [name, setName] = useState("");
   const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
   const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
@@ -59,9 +62,11 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
 
   useEffect(() => {
     if (createdAgentId === null) return;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
+      const leaving = popupRef.current;
       onOpenChange(false);
-      void navigate({ to: "/bots/$agentId", params: { agentId: createdAgentId } });
+      await navigate({ to: "/bots/$agentId", params: { agentId: createdAgentId } });
+      focusWhenMounted(agentComposerId(createdAgentId), leaving);
     }, CREATED_HOLD_MS);
     return () => clearTimeout(timer);
   }, [createdAgentId]);
@@ -86,6 +91,9 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     setPhase({ kind: "idle" });
     setError(null);
   };
+
+  // A created bot's composer takes focus once its page mounts, so the close skips New bot.
+  const finalFocus = () => createdAgentId === null && !focusLeft(popupRef.current);
 
   const requestOpenChange = (next: boolean) => {
     if (phase.kind !== "idle" && !next) return;
@@ -118,6 +126,8 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
       onOpenChange={requestOpenChange}
       onExitComplete={reset}
       initialFocus={nameRef}
+      finalFocus={finalFocus}
+      popupRef={popupRef}
       className="top-[15vh] w-[min(28.25rem,calc(100vw-2rem))]"
     >
       <form
@@ -148,6 +158,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             {project === null ? (
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => setAddFolderOpen(true)}
                 className={pillTriggerClass(undefined, "field")}
               >

@@ -6,11 +6,13 @@ import { cn } from "@/lib/utils";
 import { COMPOSER_INLINE_EDITOR } from "./ComposerBottomBar.tsx";
 import { EmbedTokenContext } from "./ComposerEmbedNode.tsx";
 
-// macOS WebView autocorrect rewrites code identifiers and names (e.g. "Sivir" -> "Savior").
+// macOS WebKit autocorrect and macOS 15 inline predictions rewrite "mul(" to "multiple(". React
+// has no writingSuggestions prop, so only the lowercase spelling reaches the DOM without a warning.
 export const COMPOSER_TYPING_PROPS = {
-  spellCheck: true,
+  spellCheck: false,
   autoCorrect: "off",
   autoCapitalize: "off",
+  writingsuggestions: "false",
 } as const;
 
 interface ComposerEditorFieldProps {

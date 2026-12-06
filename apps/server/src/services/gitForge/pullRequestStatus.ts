@@ -1,23 +1,31 @@
 import type { PullRequestReview, PullRequestStatus } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type ForgeTransport, forgeCall } from "./pullRequests.ts";
+import {
+  type ForgeTransport,
+  forgeCall,
+  listOpenPullRequests,
+  UNKNOWN_STATUS,
+} from "./pullRequests.ts";
 
-const statusQuery = (owner: string, repo: string): string =>
-  `query {
+const STATUS_FIELDS = `number additions deletions changedFiles mergeable reviewDecision
+    commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      __typename
+      ... on CheckRun { status conclusion }
+      ... on StatusContext { state }
+    } } } } } }`;
+
+const statusQuery = (owner: string, repo: string, numbers: ReadonlyArray<number>): string => {
+  const fields = numbers.map(
+    (number) => `pr${number}: pullRequest(number: ${number}) { ${STATUS_FIELDS} }`,
+  );
+
+  return `query {
   repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) {
-    pullRequests(states: OPEN, first: 30, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      nodes {
-        number additions deletions changedFiles mergeable reviewDecision
-        commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
-          __typename
-          ... on CheckRun { status conclusion }
-          ... on StatusContext { state }
-        } } } } } }
-      }
-    }
+    ${fields.join("\n    ")}
   }
 }`;
+};
 
 const CheckContext = Schema.Struct({
   __typename: Schema.String,
@@ -44,9 +52,7 @@ const PullNode = Schema.Struct({
 
 const StatusResponse = Schema.Struct({
   data: Schema.Struct({
-    repository: Schema.NullOr(
-      Schema.Struct({ pullRequests: Schema.Struct({ nodes: Schema.Array(PullNode) }) }),
-    ),
+    repository: Schema.NullOr(Schema.Record(Schema.String, Schema.NullOr(PullNode))),
   }),
 });
 
@@ -110,23 +116,35 @@ export const parsePullRequestStatuses = (
   const decoded = decodeStatusResponse(payload);
   if (decoded._tag === "None" || decoded.value.data.repository === null) return null;
 
-  return new Map(
-    decoded.value.data.repository.pullRequests.nodes.map((node) => [
-      node.number,
-      toPullRequestStatus(node),
-    ]),
-  );
+  const nodes = Object.values(decoded.value.data.repository).filter((node) => node !== null);
+
+  return new Map(nodes.map((node) => [node.number, toPullRequestStatus(node)]));
 };
 
 export const fetchPullRequestStatuses = (
   transport: ForgeTransport,
   owner: string,
   repo: string,
+  numbers: ReadonlyArray<number>,
 ): Effect.Effect<ReadonlyMap<number, PullRequestStatus>> => {
-  if (transport.forge !== "github") return Effect.succeed(new Map());
+  if (transport.forge !== "github" || numbers.length === 0) return Effect.succeed(new Map());
 
-  return forgeCall(transport, "POST", "graphql", { query: statusQuery(owner, repo) }).pipe(
+  const query = statusQuery(owner, repo, numbers);
+  return forgeCall(transport, "POST", "graphql", { query }).pipe(
     Effect.map((payload) => parsePullRequestStatuses(payload) ?? new Map()),
     Effect.catch(() => Effect.succeed(new Map())),
   );
 };
+
+export const listOpenPullRequestsWithStatus = (
+  transport: ForgeTransport,
+  owner: string,
+  repo: string,
+) =>
+  Effect.gen(function* () {
+    const pulls = yield* listOpenPullRequests(transport, owner, repo);
+    const numbers = pulls.map((pull) => pull.number);
+    const statuses = yield* fetchPullRequestStatuses(transport, owner, repo, numbers);
+
+    return pulls.map((pull) => ({ ...pull, status: statuses.get(pull.number) ?? UNKNOWN_STATUS }));
+  });

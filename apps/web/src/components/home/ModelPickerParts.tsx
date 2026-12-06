@@ -79,6 +79,7 @@ export function FilterChips({
           <button
             key={item.key}
             type="button"
+            tabIndex={0}
             aria-pressed={selected}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(item.key)}

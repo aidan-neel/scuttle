@@ -266,6 +266,7 @@ export function DesignWorkspace({
             <span className="min-w-0 flex-1">{notice}</span>
             <button
               type="button"
+              tabIndex={0}
               onClick={() => setNotice(null)}
               className="cursor-pointer rounded-chip px-1.5 text-meta text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
             >

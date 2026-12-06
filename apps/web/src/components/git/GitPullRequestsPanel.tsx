@@ -68,6 +68,7 @@ function PullRequestRow({
     <li>
       <button
         type="button"
+        tabIndex={0}
         onClick={() => openExternalUrl(item.url)}
         className="flex w-full items-start gap-2 rounded-chip px-2 py-1.5 text-left outline-none hover:bg-(--wash) focus-visible:shadow-focus"
       >
@@ -272,9 +273,10 @@ export function GitPullRequestsPanel({
         <div className="space-y-1 px-1 py-2">
           <FeedbackLine feedback={{ tone: "error", text: list.message }} />
           <Link
+            tabIndex={0}
             to="/settings/$section"
             params={{ section: "git" }}
-            className="px-1 text-label text-fg-secondary underline-offset-2 hover:text-fg hover:underline"
+            className="rounded-chip px-1 text-label text-fg-secondary underline-offset-2 outline-none hover:text-fg hover:underline focus-visible:shadow-focus"
           >
             Open Git settings
           </Link>

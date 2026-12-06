@@ -106,12 +106,12 @@ const MAC_TRACES = [
 ] as const;
 
 describe("composer typing", () => {
-  test("turn off autocorrect and autocapitalize but keep spellcheck on the editable", async () => {
+  test("turns off spellcheck, autocorrect, and autocapitalize on the editable", async () => {
     const { editable } = await mountComposer();
 
+    expect(editable.getAttribute("spellcheck")).toBe("false");
     expect(editable.getAttribute("autocorrect")).toBe("off");
     expect(editable.getAttribute("autocapitalize")).toBe("off");
-    expect(editable.getAttribute("spellcheck")).toBe("true");
   });
 
   test.each([

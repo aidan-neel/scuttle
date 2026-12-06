@@ -10,6 +10,7 @@ import {
   Users as UsersIcon,
 } from "@mynaui/icons-react";
 import type { Thread } from "@scuttle/contracts";
+import { useRef } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import {
@@ -22,6 +23,7 @@ import {
   MenuSeparator,
 } from "@/components/ui/Menu.tsx";
 import { Tooltip } from "@/components/ui/Tooltip.tsx";
+import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 
 export interface ThreadRowActions {
   readonly open: (threadId: Thread["id"]) => void;
@@ -40,6 +42,7 @@ type ThreadMenuEntry =
       readonly icon: UiIcon;
       readonly detail?: string;
       readonly danger?: boolean;
+      readonly removesRow?: boolean;
       readonly onSelect: () => void;
     }
   | { readonly kind: "separator"; readonly id: string };
@@ -102,6 +105,7 @@ export const threadMenuEntries = (
           id: "settle",
           label: "Settle thread",
           icon: CheckIcon,
+          removesRow: true,
           onSelect: () => actions.settle(thread),
         },
     { kind: "separator", id: "sep-danger" },
@@ -154,11 +158,29 @@ export function ThreadContextMenuContent({ thread, actions, workerCount }: Threa
   );
 }
 
+// An item that removes the row runs once the menu has closed, with focus back on its trigger, so the
+// row's own focus handoff applies. Run while open, the modal menu pulls focus back into itself and
+// then unmounts with the row, dropping focus to <body>.
 export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const afterCloseRef = useRef<(() => void) | null>(null);
+
+  const runAfterClose = (open: boolean) => {
+    const run = afterCloseRef.current;
+    if (open || run === null) return;
+    afterCloseRef.current = null;
+    if (focusIsLost() || popupRef.current?.contains(document.activeElement) === true) {
+      triggerRef.current?.focus();
+    }
+    run();
+  };
+
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChangeComplete={runAfterClose}>
       <Tooltip content="Thread options">
         <Menu.Trigger
+          ref={triggerRef}
           aria-label={`${thread.title} options`}
           className={buttonClass(
             "ghost",
@@ -169,14 +191,17 @@ export function ThreadRowMenu({ thread, actions, workerCount }: ThreadMenuProps)
           <Icon icon={DotsIcon} />
         </Menu.Trigger>
       </Tooltip>
-      <MenuPopup label={`${thread.title} actions`}>
+      <MenuPopup label={`${thread.title} actions`} popupRef={popupRef}>
         {threadMenuEntries(thread, actions, workerCount).map((entry) =>
           entry.kind === "separator" ? (
             <MenuSeparator key={entry.id} />
           ) : (
             <Menu.Item
               key={entry.id}
-              onClick={entry.onSelect}
+              onClick={() => {
+                if (entry.removesRow === true) afterCloseRef.current = entry.onSelect;
+                else entry.onSelect();
+              }}
               className={entry.danger ? MENU_ITEM_DANGER_CLASS : MENU_ITEM_CLASS}
             >
               <EntryContent entry={entry} />

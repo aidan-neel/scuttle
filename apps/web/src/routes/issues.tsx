@@ -33,6 +33,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { MENU_ITEM_CLASS, MenuGroup, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
+import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 
@@ -72,6 +73,7 @@ function IssuesPage() {
   const [showSecondaryColumns, setShowSecondaryColumns] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialState, setCreateInitialState] = useState<AgentIssueState>("todo");
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
   const [draggingIssue, setDraggingIssue] = useState<AgentIssue | null>(null);
   const draggingIssueRef = useRef<AgentIssue | null>(null);
   const [dragOverState, setDragOverState] = useState<AgentIssueState | null>(null);
@@ -123,7 +125,8 @@ function IssuesPage() {
   const hasActiveFilters =
     filterAgentId !== null || filterPriority !== null || query.trim().length > 0;
 
-  const openCreateInColumn = (state: AgentIssueState) => {
+  const openCreateInColumn = (state: AgentIssueState, opener: HTMLElement) => {
+    rememberOpener(opener);
     setCreateInitialState(state);
     setCreateOpen(true);
   };
@@ -197,7 +200,7 @@ function IssuesPage() {
             variant="ghost"
             size="icon"
             aria-label="New issue"
-            onClick={() => openCreateInColumn("todo")}
+            onClick={(event) => openCreateInColumn("todo", event.currentTarget)}
             className="desktop-no-drag"
           >
             <Icon icon={PlusIcon} />
@@ -221,6 +224,7 @@ function IssuesPage() {
                   <button
                     key={tab.id}
                     type="button"
+                    tabIndex={0}
                     role="tab"
                     aria-selected={active}
                     onClick={() => setPreset(tab.id)}
@@ -327,12 +331,13 @@ function IssuesPage() {
               )}
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => {
                   setFilterAgentId(null);
                   setFilterPriority(null);
                   setQuery("");
                 }}
-                className="ml-auto cursor-pointer text-label text-fg-muted hover:text-fg"
+                className="ml-auto cursor-pointer rounded-chip text-label text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
               >
                 Clear
               </button>
@@ -397,6 +402,7 @@ function IssuesPage() {
         initialState={createInitialState}
         defaultAgentId={filterAgent?.id}
         onCreated={selectIssue}
+        returnFocus={returnFocus}
       />
     </motion.section>
   );
@@ -417,8 +423,9 @@ function FilterChip({
       {children}
       <button
         type="button"
+        tabIndex={0}
         onClick={onClear}
-        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted hover:text-fg"
+        className="grid size-4 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={XIcon} className="size-[0.6875rem]" />
       </button>

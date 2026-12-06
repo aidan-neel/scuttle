@@ -116,6 +116,7 @@ export function ModelSizesGroup({
               {layer[size] !== undefined && (
                 <button
                   type="button"
+                  tabIndex={0}
                   aria-label={`Reset ${size}`}
                   title={scopeKind === "global" ? `Clear ${size}` : `Reset ${size} to inherited`}
                   onClick={() => onSizeChange(size, undefined)}

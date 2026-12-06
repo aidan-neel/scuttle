@@ -35,6 +35,7 @@ let state: WorkspaceState = createInitialWorkspaceState();
 let originals: { workspace: object; router: object; isoLayoutEffect: object };
 let client: ClientModule;
 let agentList: AgentListModule;
+let threadFilter: typeof import("../../../src/components/shell/threadFilter.tsx");
 let motion: typeof import("motion/react");
 let root: Root | null = null;
 
@@ -66,6 +67,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
+  threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   agentList = await import("../../../src/components/shell/AgentList.tsx");
 });
 
@@ -106,11 +108,13 @@ const renderList = async (
   root = client.createRoot(container);
   await act(async () => {
     root?.render(
-      <agentList.AgentList
-        filterProjectId={null}
-        onFilterChange={() => {}}
-        onCreateAgent={() => {}}
-      />,
+      <threadFilter.ThreadFilterProvider>
+        <agentList.AgentList
+          filterProjectId={null}
+          onFilterChange={() => {}}
+          onCreateAgent={() => {}}
+        />
+      </threadFilter.ThreadFilterProvider>,
     );
   });
   return container;

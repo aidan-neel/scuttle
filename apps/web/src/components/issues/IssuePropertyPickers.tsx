@@ -249,10 +249,11 @@ export function IssueLabelsPicker({
               />
               <button
                 type="button"
+                tabIndex={0}
                 aria-label="Add label"
                 disabled={draft.trim().length === 0}
                 onClick={addDraft}
-                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control border border-edge bg-panel text-fg-secondary transition-colors hover:bg-raised hover:text-fg disabled:opacity-40"
+                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-control border border-edge bg-panel text-fg-secondary outline-none transition-colors hover:bg-raised hover:text-fg focus-visible:shadow-focus disabled:opacity-40"
               >
                 <Icon icon={PlusIcon} className="size-[0.9375rem]" />
               </button>
@@ -267,6 +268,7 @@ export function IssueLabelsPicker({
                     <span className="min-w-0 truncate">{label}</span>
                     <button
                       type="button"
+                      tabIndex={0}
                       aria-label={`Remove ${label}`}
                       onClick={() => onChange(labels.filter((item) => item !== label))}
                       className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"

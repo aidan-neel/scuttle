@@ -152,7 +152,7 @@ const streamUnderTail = async (ctx: ScenarioContext, threadId: string, label: st
 };
 
 const tailFollowsStream: Scenario = {
-  id: 69,
+  id: 74,
   name: "The live tail rides under a streaming reply without overlapping or stepping",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
@@ -308,7 +308,7 @@ const checkNarrowKeys = async (ctx: ScenarioContext) => {
 };
 
 const focusSurvivesSummary: Scenario = {
-  id: 70,
+  id: 75,
   name: "A focused worker link in the live tail keeps focus when the waiting line changes",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;

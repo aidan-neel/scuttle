@@ -108,6 +108,9 @@ const digitIndexFromKey = (key: string, code?: string): number | null => {
   return null;
 };
 
+export const isBareSlash = (event: ShortcutKeyEvent): boolean =>
+  event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+
 export const resolveGlobalShortcut = (
   event: ShortcutKeyEvent,
   options: ResolveShortcutOptions,
@@ -119,15 +122,7 @@ export const resolveGlobalShortcut = (
   const altOnly = event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
   const key = event.key.toLowerCase();
 
-  if (
-    !options.isEditableTarget &&
-    !options.hasOpenDialog &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key === "/"
-  ) {
+  if (!options.isEditableTarget && !options.hasOpenDialog && isBareSlash(event)) {
     return { kind: "focus-composer" };
   }
 

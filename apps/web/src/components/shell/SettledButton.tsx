@@ -9,7 +9,7 @@ import type { Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -17,7 +17,9 @@ import { Identicon } from "@/components/ui/Identicon.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { SwapText } from "@/components/ui/SwapText.tsx";
+import { focusIsLost } from "@/lib/editorReturnFocus.ts";
 import { heightReveal } from "@/lib/motion";
+import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -27,7 +29,16 @@ import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
 const SETTLED_ROW_HEIGHT_REM = 2;
 
-export function SettledSection({ projectId }: { readonly projectId: ProjectId | null }) {
+const elementsWith = (attribute: string, root: ParentNode | null | undefined) => [
+  ...(root?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? []),
+];
+
+interface SettledSectionProps {
+  readonly projectId: ProjectId | null;
+  readonly newThreadRef: RefObject<HTMLButtonElement | null>;
+}
+
+export function SettledSection({ projectId, newThreadRef }: SettledSectionProps) {
   const threads = useWorkspaceSelector((s) => s.threads);
   const loading = useWorkspaceSelector((s) => s.loading);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
@@ -68,6 +79,26 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
     void navigate({ to: "/threads/$threadId", params: { threadId } });
   };
 
+  // Unsettling unmounts the row, so focus inside it moves on: next settled row, previous one, then
+  // the thread's restored row in the open list once it renders, then New thread.
+  const unsettle = (threadId: Thread["id"]) => {
+    const rows = elementsWith("data-settled-row", listRef.current);
+    const row = rows.find((element) => element.dataset.settledRow === threadId);
+    const hadFocus = row?.parentElement?.contains(document.activeElement) === true;
+    const neighbors = hadFocus ? removalNeighbors(rows, (element) => element === row) : [];
+    focusFirstAvailable(neighbors);
+    void settleThread(threadId, false);
+    if (!hadFocus || neighbors.length > 0) return;
+
+    requestAnimationFrame(() => {
+      if (!focusIsLost()) return;
+      const restored = elementsWith("data-thread-row", document).find(
+        (element) => element.dataset.threadRow === threadId,
+      );
+      focusFirstAvailable([restored, newThreadRef.current]);
+    });
+  };
+
   const showSettledSkeleton = loading && done.length === 0 && skeletonHints.hasSettled;
 
   return (
@@ -88,6 +119,7 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
           <button
             type="button"
             aria-expanded={expanded}
+            tabIndex={0}
             onClick={() => setExpanded((value) => !value)}
             className="flex h-7 w-full items-center gap-1.5 rounded-chip pr-2 pl-2 text-left text-label text-fg-muted outline-none transition-colors duration-100 ease-out hover:text-fg-secondary focus-visible:shadow-focus"
           >
@@ -122,6 +154,8 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
                           >
                             <button
                               type="button"
+                              tabIndex={0}
+                              data-settled-row={thread.id}
                               onClick={() => openThreadById(thread.id)}
                               className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-chip text-left outline-none focus-visible:shadow-focus"
                             >
@@ -134,7 +168,7 @@ export function SettledSection({ projectId }: { readonly projectId: ProjectId | 
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`Unsettle ${thread.title}`}
-                              onClick={() => void settleThread(thread.id, false)}
+                              onClick={() => unsettle(thread.id)}
                               className="opacity-0 transition-opacity duration-150 ease-out group-hover/settled:opacity-100 focus-visible:opacity-100"
                             >
                               <Icon icon={UndoIcon} />

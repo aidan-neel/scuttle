@@ -18,7 +18,7 @@ const median = (values: ReadonlyArray<number>) => {
 
 const runOnce = async (): Promise<MotionRun | null> => {
   const proc = Bun.spawn(
-    ["bun", NodePath.join(import.meta.dir, "run.ts"), "--scenarios", "--only", "68"],
+    ["bun", NodePath.join(import.meta.dir, "run.ts"), "--scenarios", "--only", "73"],
     {
       stdout: "pipe",
       stderr: "pipe",
@@ -33,7 +33,7 @@ const runOnce = async (): Promise<MotionRun | null> => {
     return null;
   }
   const report: unknown = await Bun.file(reportPath).json();
-  const entry = Array.isArray(report) ? report.find((r) => r?.id === 68) : undefined;
+  const entry = Array.isArray(report) ? report.find((r) => r?.id === 73) : undefined;
   const notes: ReadonlyArray<string> = Array.isArray(entry?.notes) ? entry.notes : [];
   const line = notes.find((note) => note.startsWith("MOTION "));
   if (line === undefined) {

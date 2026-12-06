@@ -8,6 +8,7 @@ import { ThreadWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { countWorkersByParent } from "@/components/agents/agentWorkers.ts";
 import { SidebarThreadListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { compareIsoAsc, compareIsoDesc } from "@/lib/collections.ts";
+import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { selectSidebarThreads } from "@/lib/sidebarThreads.ts";
 import { isThreadUnread, observeThreads, useSeenMarks } from "@/lib/threadSeen.ts";
@@ -64,6 +65,7 @@ interface ThreadListProps {
   readonly onNewThread: () => void;
   readonly onSettled: (notice: SettledNotice) => void;
   readonly scrollRef: RefObject<HTMLElement | null>;
+  readonly newThreadRef: RefObject<HTMLButtonElement | null>;
 }
 
 export function ThreadList({
@@ -72,6 +74,7 @@ export function ThreadList({
   onNewThread,
   onSettled,
   scrollRef,
+  newThreadRef,
 }: ThreadListProps) {
   const threads = useWorkspaceSelector((s) => s.threads);
   const loading = useWorkspaceSelector((s) => s.loading);
@@ -146,11 +149,22 @@ export function ThreadList({
     void loadThreadDetail(threadId).catch(() => undefined);
   };
 
+  // Settling unmounts the row, so focus inside it moves on first: next row, previous row, New thread.
+  const moveFocusPastRow = (threadId: Thread["id"]) => {
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-thread-row]") ?? [])];
+    const settled = rows.find((row) => row.dataset.threadRow === threadId);
+    if (settled?.parentElement?.contains(document.activeElement) !== true) return;
+
+    const neighbors = removalNeighbors(rows, (row) => row === settled);
+    focusFirstAvailable([...neighbors, newThreadRef.current]);
+  };
+
   const rowActions: ThreadRowActions = {
     open: (threadId) => {
       void navigate({ to: "/threads/$threadId", params: { threadId } });
     },
     settle: (thread) => {
+      moveFocusPastRow(thread.id);
       void settleThread(thread.id, true);
       onSettled({ id: thread.id, title: thread.title });
     },

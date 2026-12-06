@@ -9,15 +9,17 @@ import {
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PrCheckItem, PrCheckStatus, PrWatch, Thread } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { formatAgo } from "@/components/settings/schedulesModel.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { cn } from "@/lib/utils.ts";
-import { PullRequestStateIcon, repoNumberLabel } from "./PullRequestList.tsx";
+import { PullRequestStateIcon } from "./PullRequestList.tsx";
 import { type PullRequestEntry, statusSummary } from "./pullRequestGroups.ts";
+import { repoNumberLabel } from "./pullRequestSearch.ts";
 
 const FORGE_NAME = { github: "GitHub", gitlab: "GitLab" } as const;
 const VISIBLE_CHECKS = 8;
@@ -80,9 +82,21 @@ function useChecks(entry: PullRequestEntry) {
 function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
   const { state, retry } = useChecks(entry);
   const [expanded, setExpanded] = useState(false);
+  const firstRevealedRef = useRef<HTMLLIElement | null>(null);
   const checks = state.kind === "ready" ? state.checks : [];
   const visible = expanded ? checks : checks.slice(0, VISIBLE_CHECKS);
-  const hidden = checks.length - visible.length;
+  const overflow = checks.length - VISIBLE_CHECKS;
+
+  // The revealed checks render above the toggle, so focus starts at the first of them.
+  const toggleChecks = () => {
+    if (expanded) {
+      setExpanded(false);
+      return;
+    }
+
+    flushSync(() => setExpanded(true));
+    firstRevealedRef.current?.focus();
+  };
 
   return (
     <section aria-labelledby="pull-checks-heading" className="flex flex-col">
@@ -113,13 +127,17 @@ function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
       )}
 
       {visible.length > 0 && (
-        <ul>
+        <ul id="pull-checks-list">
           {visible.map((check, index) => {
             const meta = CHECK_ICON[check.status];
+            const firstRevealed = index === VISIBLE_CHECKS;
             return (
               <li
                 key={`${check.name}-${index}`}
-                className="flex h-8 items-center gap-2.5 border-t border-line"
+                ref={firstRevealed ? firstRevealedRef : undefined}
+                tabIndex={firstRevealed ? -1 : undefined}
+                aria-label={firstRevealed ? `${check.name}, ${check.status}` : undefined}
+                className="flex h-8 items-center gap-2.5 border-t border-line outline-none focus-visible:shadow-focus"
               >
                 <Icon icon={meta.icon} label={check.status} className={cn("size-3.5", meta.tone)} />
                 <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-secondary">
@@ -131,13 +149,16 @@ function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
         </ul>
       )}
 
-      {hidden > 0 && (
+      {overflow > 0 && (
         <button
           type="button"
-          onClick={() => setExpanded(true)}
+          tabIndex={0}
+          aria-expanded={expanded}
+          aria-controls="pull-checks-list"
+          onClick={toggleChecks}
           className="flex h-8 cursor-pointer items-center border-t border-line pl-6 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
         >
-          {hidden} more
+          {expanded ? "Show fewer" : `${overflow} more`}
         </button>
       )}
     </section>
@@ -176,6 +197,7 @@ function OriginCard({
       <Link
         to="/threads/$threadId"
         params={{ threadId: linked.id }}
+        tabIndex={0}
         className={buttonClass("outline", "md")}
       >
         Open thread
@@ -210,6 +232,8 @@ export function PullRequestDetail({
           <Link
             to="/pulls"
             replace
+            tabIndex={0}
+            data-pull-back=""
             className={buttonClass("ghost", "md", "-ml-2 self-start text-fg-secondary")}
           >
             <Icon icon={ArrowLeftIcon} />

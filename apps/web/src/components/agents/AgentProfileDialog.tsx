@@ -202,6 +202,7 @@ function ProfileForm({
           <DialogSettingRow label="Model stack">
             <button
               type="button"
+              tabIndex={0}
               className={pillTriggerClass(
                 modelStack.inactive ? "text-fg-muted" : undefined,
                 "field",

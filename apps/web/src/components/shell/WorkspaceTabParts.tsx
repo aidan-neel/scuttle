@@ -114,6 +114,7 @@ export function WorkspaceTabButton({
           <button
             ref={ref}
             type="button"
+            tabIndex={0}
             role="tab"
             aria-selected={active}
             title={label}

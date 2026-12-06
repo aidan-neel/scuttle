@@ -94,6 +94,7 @@ function RunHistory({ state, now }: { readonly state: RunsState; readonly now: n
               </span>
               {run.threadId !== undefined && (
                 <Link
+                  tabIndex={0}
                   to="/threads/$threadId"
                   params={{ threadId: run.threadId }}
                   className="shrink-0 rounded-chip px-1.5 text-fg-secondary outline-none hover:text-fg hover:underline focus-visible:shadow-focus"
@@ -162,6 +163,7 @@ export function ScheduleRow({
             </span>
             <button
               type="button"
+              tabIndex={0}
               aria-expanded={expanded}
               aria-controls={historyId}
               onClick={onToggleHistory}

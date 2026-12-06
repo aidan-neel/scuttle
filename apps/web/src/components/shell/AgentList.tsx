@@ -221,6 +221,7 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                       render={
                         <button
                           type="button"
+                          tabIndex={0}
                           data-agent-row={agent.id}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => openAgent(agent)}
@@ -284,8 +285,6 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                           setWorkersAgent(agent);
                           setWorkersOpen(true);
                         },
-                        isFiltered,
-                        onToggleFilter: () => onFilterChange(isFiltered ? null : agent.projectId),
                       }}
                     />
                   </ContextMenu.Root>

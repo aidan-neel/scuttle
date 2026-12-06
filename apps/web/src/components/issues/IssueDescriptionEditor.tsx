@@ -15,6 +15,7 @@ import {
   ComposerEditorPlugin,
   classifyComposerPaste,
 } from "@/components/home/ComposerLexicalPlugins.tsx";
+import { COMPOSER_TYPING_PROPS } from "@/components/home/ComposerEditorField.tsx";
 import type { IssueDescriptionController } from "./useIssueDescription.ts";
 
 const EDITOR_CONFIG = { ...COMPOSER_EDITOR_CONFIG, namespace: "scuttle-issue-description" };
@@ -69,6 +70,7 @@ export function IssueDescriptionField({
                 ref={contentRef}
                 aria-label="Description"
                 aria-multiline
+                {...COMPOSER_TYPING_PROPS}
                 className="block max-h-[min(40dvh,22rem)] min-h-28 w-full overflow-x-hidden overflow-y-auto text-body leading-[1.6] break-words whitespace-pre-wrap text-fg-secondary caret-fg outline-none"
               />
             }

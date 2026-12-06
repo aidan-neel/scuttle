@@ -260,12 +260,13 @@ export function AddProjectDialog({ open, onOpenChange, onAdded }: AddProjectDial
                 )}
                 <button
                   type="button"
+                  tabIndex={0}
                   title={jump?.label}
                   aria-current={last ? "location" : undefined}
                   onMouseDown={keepFocus}
                   onClick={() => jump !== undefined && !last && void browse(jump.path)}
                   className={cn(
-                    "flex h-6 min-w-0 items-center gap-1.5 rounded-chip px-1.5 text-label transition-colors duration-(--dur-hover)",
+                    "flex h-6 min-w-0 items-center gap-1.5 rounded-chip px-1.5 text-label outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
                     last ? "font-medium text-fg" : "text-fg-muted hover:bg-(--wash) hover:text-fg",
                   )}
                 >

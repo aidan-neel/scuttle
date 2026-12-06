@@ -3,26 +3,18 @@ import {
   ChevronRight as ChevronRightIcon,
 } from "@mynaui/icons-react";
 import type { PendingApproval, RespondApprovalInput, UserInputQuestion } from "@scuttle/contracts";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  PresenceContext,
-  useMotionValue,
-  usePresence,
-  useReducedMotion,
-} from "motion/react";
-import { type ReactNode, type Ref, use, useEffectEvent, useLayoutEffect, useState } from "react";
+import { motion } from "motion/react";
+import { useId, useState } from "react";
 import { ComposerStopSlot } from "@/components/home/ComposerSendControls.tsx";
 import { SendArrowIcon } from "@/components/home/SendArrowIcon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { stepSlide } from "@/lib/motion.ts";
 import { useMeasuredHeight } from "@/lib/useMeasuredHeight.ts";
 import { cn } from "@/lib/utils";
 import { draftAt, isQuestionAnswered, type QuestionFlow } from "./questionModel.ts";
 import { QuestionCustomRow, QuestionOptionRow } from "./QuestionOptionRow.tsx";
 import { useQuestionFlow } from "./useQuestionFlow.ts";
+import { useQuestionStepFade } from "./useQuestionStepFade.ts";
 
 export const questionHint = (input: {
   readonly optionCount: number;
@@ -38,55 +30,6 @@ export const questionHint = (input: {
   const keys = Math.min(input.optionCount, 9);
   return `${keys === 1 ? "1" : `1–${keys}`} to pick · ${enter}`;
 };
-
-/**
- * The leaving step stays in place while it fades, out of the tab order and the keys. Both steps
- * start their fades from layout effects on the same clock, rather than motion's mount and exit
- * paths, which can start a frame apart, so the handoff between them keeps its timing.
- */
-function StepLayer({
-  ref,
-  direction,
-  children,
-}: {
-  readonly ref?: Ref<HTMLDivElement>;
-  readonly direction: number;
-  readonly children: ReactNode;
-}) {
-  const [present, safeToRemove] = usePresence();
-  const left = useEffectEvent(() => safeToRemove?.());
-  const [enters] = useState(use(PresenceContext)?.initial !== false);
-  const still = useReducedMotion() === true;
-  const opacity = useMotionValue(enters ? 0 : 1);
-  const x = useMotionValue(enters && !still ? stepSlide.x(direction) : 0);
-
-  useLayoutEffect(() => {
-    if (present && !enters) return;
-    const runs = present
-      ? [animate(opacity, 1, stepSlide.enter), animate(x, 0, stepSlide.enter)]
-      : [
-          animate(opacity, 0, stepSlide.leave),
-          animate(x, still ? 0 : -stepSlide.x(direction), stepSlide.leave),
-        ];
-    if (!present) void Promise.all(runs).then(left);
-
-    return () => {
-      for (const run of runs) run.stop();
-    };
-  }, [direction, enters, opacity, present, still, x]);
-
-  return (
-    <motion.div
-      ref={ref}
-      data-question-step=""
-      style={{ opacity, x }}
-      inert={!present}
-      className="flex min-h-0 flex-col"
-    >
-      {children}
-    </motion.div>
-  );
-}
 
 function StepProgress({
   questions,
@@ -106,6 +49,7 @@ function StepProgress({
           <button
             key={item.id}
             type="button"
+            tabIndex={0}
             aria-label={`Question ${index + 1}${answered ? ", answered" : ""}`}
             aria-current={current ? "step" : undefined}
             onClick={() => onStep(index)}
@@ -141,6 +85,7 @@ export function QuestionWizard({
   onRespond,
   onStop,
 }: QuestionWizardProps) {
+  const labelId = useId();
   const wizard = useQuestionFlow({ approval, returnFocusId, scoped, onRespond });
   const { questions, question, draft, step, isLast, busy } = wizard;
   const [shownStep, setShownStep] = useState(step);
@@ -150,6 +95,7 @@ export function QuestionWizard({
     setDirection(step > shownStep ? 1 : -1);
   }
   useMeasuredHeight(wizard.rootRef, { morphKey: question?.id });
+  const stepFade = useQuestionStepFade(step, direction);
   if (question === undefined) return null;
 
   const total = questions.length;
@@ -170,6 +116,8 @@ export function QuestionWizard({
   return (
     <div
       ref={wizard.rootRef}
+      role="group"
+      aria-labelledby={`${labelId}-step ${labelId}-prompt`}
       tabIndex={-1}
       data-question-panel=""
       onFocus={wizard.claimKeys}
@@ -183,14 +131,17 @@ export function QuestionWizard({
         <span className="shrink-0 text-label font-medium text-fg-secondary tabular-nums">
           {total > 1 ? (
             <>
-              <span className="@max-md/question:hidden">{`Question ${step + 1} of ${total}`}</span>
+              <span
+                id={`${labelId}-step`}
+                className="@max-md/question:hidden"
+              >{`Question ${step + 1} of ${total}`}</span>
               <span className="hidden @max-md/question:inline">
                 <span className="sr-only">Question </span>
                 {`${step + 1} of ${total}`}
               </span>
             </>
           ) : (
-            "Question"
+            <span id={`${labelId}-step`}>Question</span>
           )}
         </span>
         {topic !== null && (
@@ -222,34 +173,38 @@ export function QuestionWizard({
       </header>
 
       <div className="scrollbar-none relative flex min-h-20 flex-col overflow-y-auto">
-        <AnimatePresence mode="popLayout" initial={false}>
-          <StepLayer key={question.id} direction={direction}>
-            <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
-              {question.question}
-              {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
-            </p>
-            {question.options.length > 0 && (
-              <div
-                role={multi ? "group" : "radiogroup"}
-                aria-label={question.question}
-                className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
-              >
-                {question.options.map((option, index) => (
-                  <QuestionOptionRow
-                    key={option.id}
-                    option={option}
-                    index={index}
-                    multi={multi}
-                    selected={draft.selected.includes(option.id)}
-                    flashing={wizard.flash === option.id}
-                    disabled={busy}
-                    onPick={() => wizard.pick(index)}
-                  />
-                ))}
-              </div>
-            )}
-          </StepLayer>
-        </AnimatePresence>
+        <motion.div
+          ref={stepFade.liveRef}
+          data-question-step=""
+          style={stepFade.style}
+          className="flex min-h-0 flex-col"
+        >
+          <p className="shrink-0 px-3.5 text-title font-medium break-words text-fg">
+            <span id={`${labelId}-prompt`}>{question.question}</span>
+            {multi && <span className="ml-2 text-label font-normal text-fg-muted">Pick any</span>}
+          </p>
+          {question.options.length > 0 && (
+            <div
+              role={multi ? "group" : "radiogroup"}
+              aria-label={question.question}
+              className="scrollbar-none mx-0.5 mt-2 flex max-h-[min(16rem,40dvh)] min-h-14 flex-col gap-0.5 overflow-y-auto p-0.5"
+            >
+              {question.options.map((option, index) => (
+                <QuestionOptionRow
+                  key={index}
+                  option={option}
+                  index={index}
+                  multi={multi}
+                  selected={draft.selected.includes(option.id)}
+                  flashing={wizard.flash === option.id}
+                  disabled={busy}
+                  onPick={() => wizard.pick(index)}
+                />
+              ))}
+            </div>
+          )}
+        </motion.div>
+        <div ref={stepFade.ghostHostRef} />
         {question.allowCustom !== false && (
           <div className={cn("shrink-0 px-1", question.options.length === 0 && "mt-2")}>
             <QuestionCustomRow
@@ -292,6 +247,7 @@ export function QuestionWizard({
             type="button"
             variant={(isLast ? wizard.ready : answered) ? "primary" : "secondary"}
             size="dialog"
+            morphWidth={false}
             disabled={busy || (isLast && !wizard.ready)}
             onClick={wizard.advance}
             className="gap-1 pr-2 font-medium"

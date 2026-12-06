@@ -28,6 +28,7 @@ let state: WorkspaceState = createInitialWorkspaceState();
 let originals: { workspace: object; router: object; isoLayoutEffect: object };
 let client: ClientModule;
 let agentList: AgentListModule;
+let threadFilter: typeof import("../../../src/components/shell/threadFilter.tsx");
 let motion: typeof import("motion/react");
 let root: Root | null = null;
 
@@ -70,6 +71,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
+  threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   agentList = await import("../../../src/components/shell/AgentList.tsx");
 });
 
@@ -99,11 +101,13 @@ const renderList = async (agents: ReadonlyArray<Agent>) => {
   root = client.createRoot(container);
   await act(async () => {
     root?.render(
-      <agentList.AgentList
-        filterProjectId={null}
-        onFilterChange={() => {}}
-        onCreateAgent={() => {}}
-      />,
+      <threadFilter.ThreadFilterProvider>
+        <agentList.AgentList
+          filterProjectId={null}
+          onFilterChange={() => {}}
+          onCreateAgent={() => {}}
+        />
+      </threadFilter.ThreadFilterProvider>,
     );
   });
 
@@ -162,5 +166,15 @@ describe("Remove bot from the sidebar", () => {
     await removeFromMenu(botRow(container, "Ada"));
 
     expect(document.activeElement?.getAttribute("aria-label")).toBe("New bot");
+  });
+});
+
+describe("Bot rows in the sidebar", () => {
+  test("every bot row is in the WebKit Tab order", async () => {
+    const container = await renderList([ADA, BEA, CY]);
+    const rows = [...container.querySelectorAll<HTMLButtonElement>("[data-agent-row]")];
+
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row.getAttribute("tabindex")).toBe("0");
   });
 });

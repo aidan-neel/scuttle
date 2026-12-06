@@ -53,3 +53,31 @@ export function focusEditorElement(element: HTMLElement) {
 
   editor.focus();
 }
+
+const MOUNT_WAIT_MS = 3_000;
+
+// After a navigation, the target page can still be loading. Focus its control once it mounts,
+// unless the reader has put focus somewhere else by then. Focus still inside `leaving`, such as a
+// dialog that is animating out, counts as lost.
+export function focusWhenMounted(id: string, leaving: Element | null = null) {
+  const tryFocus = () => {
+    const element = document.getElementById(id);
+    if (element === null) return false;
+    if (focusIsLost() || leaving?.contains(document.activeElement) === true) {
+      focusEditorElement(element);
+    }
+
+    return true;
+  };
+  if (tryFocus()) return;
+
+  const observer = new MutationObserver(() => {
+    if (tryFocus()) stop();
+  });
+  const timer = setTimeout(stop, MOUNT_WAIT_MS);
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timer);
+  }
+  observer.observe(document.body, { childList: true, subtree: true });
+}

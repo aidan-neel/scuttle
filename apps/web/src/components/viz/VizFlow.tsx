@@ -253,6 +253,7 @@ export function VizFlow({ block }: { readonly block: VizFlowBlock }) {
             <button
               key={node.id}
               type="button"
+              tabIndex={0}
               aria-pressed={selected === node.id}
               onClick={() => setSelected(toggleNode(selected, node.id))}
               style={{ left: x, top: y, width: FLOW_NODE.w, height: FLOW_NODE.h }}

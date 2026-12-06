@@ -12,12 +12,13 @@ import {
   FIRST_PAINT_TURNS,
   fillTurnWindow,
   INITIAL_VISIBLE_TURNS,
-  inFirstPaint,
   isCovering,
   isFilling,
   LOAD_EARLIER_BATCH,
   loadEarlierTurns,
   openTurnWindow,
+  rendersEagerly,
+  revealTurn,
   type TurnWindow,
   turnsToCover,
   turnWindowFor,
@@ -60,15 +61,22 @@ describe("TurnWindow", () => {
     expect(openTurnWindow("t", FIRST_PAINT_TURNS)).toMatchObject({ start: 0, fillTo: 0 });
   });
 
-  test("counts the turns it opens with and the ones a cover adds as the first paint", () => {
+  test("renders the turns it opens with, the ones a cover adds, and every later turn eagerly", () => {
     const covered = coverTurnWindow(openTurnWindow("t", 30), 3);
     expect(covered.start).toBe(25);
-    expect([24, 25, 29, 30].map((index) => inFirstPaint(covered, index))).toEqual([
+    expect([24, 25, 29, 30].map((index) => rendersEagerly(covered, index))).toEqual([
       false,
       true,
       true,
-      false,
+      true,
     ]);
+  });
+
+  test("keeps a turn that arrives after the first paint eager once it stops streaming", () => {
+    const grown = turnWindowFor(filled(openTurnWindow("t", 30)), "t", 32);
+    expect(rendersEagerly(grown, 30)).toBe(true);
+    expect(rendersEagerly(grown, 31)).toBe(true);
+    expect(rendersEagerly(grown, 27)).toBe(false);
   });
 
   test("covers no further than the first window", () => {
@@ -82,8 +90,8 @@ describe("TurnWindow", () => {
     const stepped = fillTurnWindow(opened, FILL_STEP_TURNS);
     expect(isCovering(opened)).toBe(true);
     expect(isCovering(stepped)).toBe(false);
-    expect(inFirstPaint(stepped, 27)).toBe(false);
-    expect(inFirstPaint(filled(stepped), 28)).toBe(true);
+    expect(rendersEagerly(stepped, 27)).toBe(false);
+    expect(rendersEagerly(filled(stepped), 28)).toBe(true);
   });
 
   test("fills in steps and stops at the window the thread used to open with", () => {
@@ -122,6 +130,64 @@ describe("TurnWindow", () => {
     expect(loadEarlierTurns(ended).start).toBe(0);
   });
 
+  test("mounts a revealed turn above the window and ends the fill", () => {
+    const revealed = revealTurn(openTurnWindow("t", 200), 4);
+    expect(revealed).toMatchObject({ start: 4, fillTo: 4 });
+    expect(isFilling(revealed)).toBe(false);
+    expect(loadEarlierTurns(revealed).start).toBe(0);
+  });
+
+  test("renders the turns a jump mounts above a filled window eagerly and leaves the window lazy", () => {
+    const revealed = revealTurn(filled(openTurnWindow("t", 30)), 2);
+    expect([2, 5, 6, 27, 28].map((index) => rendersEagerly(revealed, index))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  test("renders every turn a jump mounts while the window is still filling eagerly", () => {
+    const revealed = revealTurn(openTurnWindow("t", 200), 4);
+    expect([4, 100, 197, 198].every((index) => rendersEagerly(revealed, index))).toBe(true);
+  });
+
+  test("renders each batch of earlier turns eagerly and leaves the window lazy", () => {
+    const window = filled(openTurnWindow("t", 200));
+    const once = loadEarlierTurns(window);
+    const twice = loadEarlierTurns(once);
+    expect([152, 175, 176].map((index) => rendersEagerly(once, index))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect([128, 151, 175, 176].map((index) => rendersEagerly(twice, index))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  test("keeps earlier turns eager after a later jump mounts more above them", () => {
+    const earlier = loadEarlierTurns(filled(openTurnWindow("t", 200)));
+    const jumped = revealTurn(earlier, 10);
+    expect([10, 151, 152, 175, 176].map((index) => rendersEagerly(jumped, index))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  test("leaves the window alone for a turn it already mounts or no turn", () => {
+    const opened = openTurnWindow("t", 200);
+    expect(revealTurn(opened, 199)).toBe(opened);
+    expect(revealTurn(opened, -1)).toBe(opened);
+  });
+
   test("keeps its start when turns are added to the same thread", () => {
     const done = filled(openTurnWindow("t", 30));
     expect(turnWindowFor(done, "t", 31)).toBe(done);
@@ -130,6 +196,13 @@ describe("TurnWindow", () => {
   test("opens a new window when the thread changes", () => {
     const done = filled(openTurnWindow("a", 30));
     expect(turnWindowFor(done, "b", 40)).toEqual(openTurnWindow("b", 40));
+  });
+
+  test("renders a turn that arrives after a rewind eagerly", () => {
+    const rewound = turnWindowFor(filled(openTurnWindow("t", 10)), "t", 3);
+    const grown = turnWindowFor(rewound, "t", 5);
+    expect(rendersEagerly(grown, 3)).toBe(true);
+    expect(rendersEagerly(grown, 4)).toBe(true);
   });
 
   test("clamps to the turns that remain when the thread gets shorter", () => {

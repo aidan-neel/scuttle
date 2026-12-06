@@ -5,7 +5,7 @@ import {
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { WorktreeInfo } from "@scuttle/contracts";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { GitInput } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
@@ -92,8 +92,10 @@ function SubViewHeader({ title, onBack }: { readonly title: string; readonly onB
     <div className="flex items-center gap-1 px-1 pt-0.5 pb-1">
       <button
         type="button"
+        tabIndex={0}
         aria-label="Back"
         onClick={onBack}
+        data-roving-item
         className="flex size-6 cursor-pointer items-center justify-center rounded-chip text-fg-muted outline-none hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
       >
         <Icon icon={ChevronLeftIcon} className="size-3.5" />
@@ -171,7 +173,14 @@ export function NewWorktreeView({
         Carries your branch and uncommitted changes. Ignored files and running processes stay
         behind.
       </p>
-      <Button type="submit" variant="primary" size="md" disabled={busy} className="mx-1">
+      <Button
+        type="submit"
+        tabIndex={0}
+        variant="primary"
+        size="md"
+        disabled={busy}
+        className="mx-1"
+      >
         {busy && <DotSpinner variant="working" label="Moving" className="size-3" />}
         Create and move
       </Button>
@@ -207,8 +216,10 @@ export function AttachWorktreeView({
             <button
               key={entry.path}
               type="button"
+              tabIndex={0}
               disabled={busy}
               onClick={() => onAttach(entry)}
+              data-roving-item
               className={`${ACTION_CLASS} h-auto py-1.5`}
             >
               <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
@@ -244,6 +255,13 @@ export function ManageWorktreesView({
     readonly open: boolean;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const viewRef = useRef<HTMLDivElement | null>(null);
+
+  // A removed row takes focus with it; without a new target the popover's arrow keys stop working.
+  useLayoutEffect(() => {
+    if (document.activeElement !== document.body) return;
+    viewRef.current?.querySelector<HTMLElement>("[data-roving-item]:not(:disabled)")?.focus();
+  }, [worktrees]);
 
   const remove = (path: string) => {
     if (confirming !== path) {
@@ -277,7 +295,7 @@ export function ManageWorktreesView({
   const entries = worktrees.kind === "ready" ? worktrees.value.filter((e) => !e.isBare) : null;
   const discardRef = discard === null ? "" : worktreeRef(discard.entry);
   return (
-    <div className="flex flex-col">
+    <div ref={viewRef} className="flex flex-col">
       <SubViewHeader title="Manage worktrees" onBack={onBack} />
       {error !== null && <p className="px-2 pb-1 text-label text-danger">{error}</p>}
       {entries === null ? (
@@ -299,9 +317,11 @@ export function ManageWorktreesView({
                 {state.kind === "needs-force" && (
                   <Button
                     type="button"
+                    tabIndex={0}
                     variant="ghost"
                     size="sm"
                     disabled={removing !== null}
+                    data-roving-item
                     aria-label={`Discard changes and remove worktree ${label}`}
                     onClick={() => {
                       setConfirming(null);
@@ -314,9 +334,11 @@ export function ManageWorktreesView({
                 {state.kind === "removable" && (
                   <Button
                     type="button"
+                    tabIndex={0}
                     variant={confirming === entry.path ? "destructive" : "ghost"}
                     size="sm"
                     disabled={removing !== null}
+                    data-roving-item
                     aria-label={`Remove worktree ${label}`}
                     onClick={() => remove(entry.path)}
                   >

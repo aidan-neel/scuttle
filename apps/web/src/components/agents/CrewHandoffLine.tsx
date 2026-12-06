@@ -99,6 +99,7 @@ export function CrewHandoffLine({
     <div data-crew-handoff="" className="flex flex-col items-start pt-4">
       <button
         type="button"
+        tabIndex={0}
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}

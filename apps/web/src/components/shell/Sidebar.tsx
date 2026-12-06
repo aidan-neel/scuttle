@@ -8,7 +8,6 @@ import {
   PanelLeftSolid as PanelLeftSolidIcon,
 } from "@mynaui/icons-react";
 import type { ConnectionState } from "@scuttle/client-runtime";
-import type { ProjectId } from "@scuttle/shared/ids";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { motion, type MotionValue, useTransform } from "motion/react";
 import { lazy, useEffect, useRef, useState } from "react";
@@ -31,6 +30,7 @@ import { CreateAgentDialog } from "./CreateAgentDialog.tsx";
 import { SettledSection } from "./SettledButton.tsx";
 import { useLeaveSettings } from "./settingsNavigation.ts";
 import { type SettledNotice, SettleToast } from "./SettleToast.tsx";
+import { useThreadFilter } from "./threadFilter.tsx";
 import { ThreadList } from "./ThreadList.tsx";
 import { handleDesktopDragDoubleClick } from "./WindowControls.tsx";
 
@@ -65,21 +65,18 @@ export function Sidebar({
 }: SidebarProps) {
   const contentOpacity = useTransform(collapseProgress, sidebarContentOpacity);
   const contentX = useTransform(collapseProgress, [SIDEBAR_CONTENT_FADE_START, 1], [0, -8]);
-  const projects = useWorkspaceSelector((s) => s.projects);
   const needsYouCount = useWorkspaceSelector((s) => s.needsYouIssueCount);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isIssues = pathname === "/issues";
   const isPulls = pathname === "/pulls";
   const { settleThread } = useWorkspaceActions();
   const leaveSettings = useLeaveSettings();
-  const [projectFilter, setProjectFilter] = useState<ProjectId | null>(null);
-  const filterProjectId = projects.some((project) => project.id === projectFilter)
-    ? projectFilter
-    : null;
+  const { projectId: filterProjectId, setProjectId: setProjectFilter } = useThreadFilter();
   const [notice, setNotice] = useState<SettledNotice | null>(null);
   const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [createAgentMounted, setCreateAgentMounted] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
+  const newThreadRef = useRef<HTMLButtonElement | null>(null);
   useWheelScrollGuard(navRef);
 
   useEffect(() => {
@@ -117,13 +114,20 @@ export function Sidebar({
           >
             <button
               type="button"
+              tabIndex={0}
               onClick={leaveSettings}
               className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-row px-2 text-left text-[0.9375rem] font-medium tracking-tight text-fg-secondary outline-none transition-colors duration-(--dur-hover) ease-hover hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
             >
               <Icon icon={ArrowLeftIcon} className="size-[1.0625rem] shrink-0" />
               <span className="truncate">Settings</span>
             </button>
-            <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
+            >
               <Icon icon={PanelLeftSolidIcon} />
             </Button>
           </div>
@@ -134,6 +138,7 @@ export function Sidebar({
           >
             <Link
               {...NEW_THREAD_LOCATION}
+              tabIndex={0}
               className="flex items-center rounded-control outline-none focus-visible:shadow-focus"
             >
               <ScuttleLogo className="text-fg" />
@@ -147,10 +152,22 @@ export function Sidebar({
             >
               <Icon icon={SearchIcon} />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="New thread" onClick={onNewThread}>
+            <Button
+              ref={newThreadRef}
+              variant="ghost"
+              size="icon"
+              aria-label="New thread"
+              onClick={onNewThread}
+            >
               <Icon icon={EditOneIcon} />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Collapse sidebar" onClick={onCollapse}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              data-sidebar-toggle="collapse"
+              onClick={onCollapse}
+            >
               <Icon icon={PanelLeftSolidIcon} />
             </Button>
           </div>
@@ -185,12 +202,13 @@ export function Sidebar({
                 onNewThread={onNewThread}
                 onSettled={setNotice}
                 scrollRef={navRef}
+                newThreadRef={newThreadRef}
               />
             </nav>
           </div>
         )}
 
-        {!isSettings && <SettledSection projectId={filterProjectId} />}
+        {!isSettings && <SettledSection projectId={filterProjectId} newThreadRef={newThreadRef} />}
 
         <div className="relative">
           <SettleToast
@@ -212,6 +230,7 @@ export function Sidebar({
             <Link
               to="/issues"
               aria-label="Issues"
+              tabIndex={0}
               className={buttonClass(
                 "ghost",
                 "icon",
@@ -230,6 +249,7 @@ export function Sidebar({
             <Link
               to="/pulls"
               aria-label="Pull requests"
+              tabIndex={0}
               className={buttonClass("ghost", "icon", isPulls ? "bg-fg/7 text-fg" : undefined)}
             >
               <Icon icon={GitPullRequestIcon} />
@@ -251,6 +271,7 @@ export function Sidebar({
                 to="/settings/$section"
                 params={{ section: "general" }}
                 aria-label="Settings"
+                tabIndex={0}
                 onMouseEnter={prefetchSettingsNav}
                 onFocus={prefetchSettingsNav}
                 className={buttonClass("ghost", "icon", "group/settings")}

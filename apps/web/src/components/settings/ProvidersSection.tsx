@@ -64,6 +64,7 @@ function ProviderRow({
     >
       <button
         type="button"
+        tabIndex={0}
         aria-pressed={selected}
         onClick={onSelect}
         className="absolute inset-0 cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-edge-strong)]"

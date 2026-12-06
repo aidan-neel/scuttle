@@ -27,6 +27,7 @@ import { estimateContextUsage } from "@/components/home/contextUsage.ts";
 import { QueuedTurnsTray, useQueuedTurnsTray } from "@/components/home/QueuedTurnsTray.tsx";
 import { useThreadLocationControls } from "@/components/home/useThreadLocationControls.ts";
 import { WorktreeSetupNotice } from "@/components/home/WorktreeSetupNotice.tsx";
+import { agentComposerId } from "@/components/shell/AppShell.tsx";
 import { RewindDialog, useRewindFlow } from "@/components/thread/RewindDialog.tsx";
 import { ScrollToEndButton } from "@/components/thread/ScrollToEndButton.tsx";
 import { ThreadNotices } from "@/components/thread/ThreadNotices.tsx";
@@ -38,6 +39,7 @@ import { visibleConversationTurns } from "@/components/thread/conversationTurns.
 import { findPendingQuestion } from "@/components/thread/questionModel.ts";
 import { BareKeyProjectContext } from "@/components/thread/entityScope.ts";
 import { useStickToBottom } from "@/components/thread/useStickToBottom.ts";
+import { useTurnJump } from "@/components/thread/useTurnJump.ts";
 import { useWaitingOn, WaitingAnnouncement } from "@/components/thread/WaitingLine.tsx";
 import { useCrew } from "@/components/thread/crew/useCrew.ts";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
@@ -61,9 +63,15 @@ interface AgentConversationProps {
   readonly agent: Agent;
   readonly detail: ThreadDetail;
   readonly onViewAgent: (opener: HTMLElement) => void;
+  /** A search hit's turn to jump to, cleared by `onHandled`. */
+  readonly jump: {
+    readonly turnId: string | undefined;
+    readonly settled: boolean;
+    readonly onHandled: () => void;
+  };
 }
 
-export function AgentConversation({ agent, detail, onViewAgent }: AgentConversationProps) {
+export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentConversationProps) {
   const providers = useWorkspaceSelector((s) => s.providers);
   const work = useWorkspaceSelector((s) => s.agentWork[agent.id]);
   const {
@@ -115,7 +123,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
       <BotIdenticon avatar={botAvatarFor(agent)} seed={agent.id} size="sm" mood="waiting" ringed />
     ),
   };
-  const composerId = `composer-agent-${agent.id}`;
+  const composerId = agentComposerId(agent.id);
   const queue = useQueuedTurnsTray({
     detail,
     running: isRunning,
@@ -133,6 +141,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
     scrollHold,
     layoutStepped,
   } = useStickToBottom(scrollRef, contentRef, turns, thread.id);
+  const revealTurnId = useTurnJump({ ...jump, turns, scrollRef, unpin });
   const contextUsage = estimateContextUsage({
     turns: detail.turns,
     model: thread.modelSelection.model,
@@ -267,6 +276,7 @@ export function AgentConversation({ agent, detail, onViewAgent }: AgentConversat
                   anchoredTurnId={anchoredTurnId}
                   anchoredTurnMinHeightPx={anchoredTurnMinHeightPx}
                   anchorReserve="overflow"
+                  revealTurnId={revealTurnId}
                   checkpoints={detail.checkpoints}
                   visualizations={detail.visualizations}
                   onRewind={isRunning ? undefined : rewind.requestRewind}

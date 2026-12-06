@@ -7,6 +7,7 @@ import {
   click,
   createIssue,
   deleteImage,
+  descriptionElement,
   descriptionText,
   imageChips,
   installCreateIssueDialogHarness,
@@ -236,5 +237,15 @@ describe("New issue draft", () => {
     expect(issueDialog()?.textContent).toContain("Orla");
     expect(issueDialog()?.textContent).toContain("Done");
     expect(buttonNamed("Discard")).toBeNull();
+  });
+
+  test("turns off spellcheck, autocorrect, and autocapitalize on the description", async () => {
+    await renderPage();
+    await openDialog();
+
+    const description = descriptionElement();
+    expect(description?.getAttribute("spellcheck")).toBe("false");
+    expect(description?.getAttribute("autocorrect")).toBe("off");
+    expect(description?.getAttribute("autocapitalize")).toBe("off");
   });
 });

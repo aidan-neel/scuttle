@@ -20,19 +20,29 @@ function DraftLink({ draftId }: { readonly draftId: string }) {
   switch (place.kind) {
     case "home":
       return (
-        <Link {...NEW_THREAD_LOCATION} className={className}>
+        <Link {...NEW_THREAD_LOCATION} tabIndex={0} className={className}>
           Open draft
         </Link>
       );
     case "thread":
       return (
-        <Link to="/threads/$threadId" params={{ threadId: place.threadId }} className={className}>
+        <Link
+          to="/threads/$threadId"
+          params={{ threadId: place.threadId }}
+          tabIndex={0}
+          className={className}
+        >
           Open draft
         </Link>
       );
     case "agent":
       return (
-        <Link to="/bots/$agentId" params={{ agentId: place.agentId }} className={className}>
+        <Link
+          to="/bots/$agentId"
+          params={{ agentId: place.agentId }}
+          tabIndex={0}
+          className={className}
+        >
           Open draft
         </Link>
       );

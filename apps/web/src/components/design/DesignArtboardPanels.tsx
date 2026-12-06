@@ -63,6 +63,7 @@ export function JsxPanel({ artboard }: { readonly artboard: DesignArtboard }) {
             <button
               key={option}
               type="button"
+              tabIndex={0}
               role="radio"
               aria-checked={format === option}
               onClick={() => setFormat(option)}

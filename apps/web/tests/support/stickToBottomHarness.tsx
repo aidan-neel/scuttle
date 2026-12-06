@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, afterEach, beforeAll, beforeEach, type Mock, spyOn } from "bun:test";
 import type { ThreadTurn } from "@scuttle/contracts";
 import { ProviderId, ThreadId, TurnId } from "@scuttle/shared/ids";
-import { act, useLayoutEffect, useRef } from "react";
+import { act, type ReactNode, useLayoutEffect, useRef } from "react";
 import type { Root } from "react-dom/client";
 import {
   OPEN_SETTLE_MS,
@@ -17,7 +17,7 @@ const FRAME_MS = 16;
 const MAX_SETTLE_FRAMES = 120;
 const AT = "2026-12-04T00:00:00.000Z";
 
-const turn = (id: string): ThreadTurn => ({
+export const makeTurn = (id: string, status: ThreadTurn["status"] = "completed"): ThreadTurn => ({
   id: TurnId.make(id),
   threadId: ThreadId.make("thread-1"),
   userMessage: `Prompt ${id}`,
@@ -30,11 +30,11 @@ const turn = (id: string): ThreadTurn => ({
   },
   activities: [],
   approvals: [],
-  status: "completed",
+  status,
   startedAt: AT,
 });
 
-const TURNS = [turn("turn-1"), turn("turn-2"), turn("turn-3")];
+const TURNS = [makeTurn("turn-1"), makeTurn("turn-2"), makeTurn("turn-3")];
 
 /**
  * A scroll box whose layout the test owns. Like a browser, it reports a scroll one frame late and
@@ -46,6 +46,8 @@ export class FakeScrollBox {
   /** Where an anchored turn's reserve, which sits outside the content's flow, ends. */
   reserveEnd = 0;
   scrollPending = false;
+  /** Like a browser, clamps the offset whenever script reads the layout. */
+  clampOnRead = false;
   el: HTMLDivElement | null = null;
   #top = 0;
 
@@ -87,7 +89,10 @@ export class FakeScrollBox {
       clientHeight: { configurable: true, get: () => this.viewport },
       scrollHeight: {
         configurable: true,
-        get: () => this.extent,
+        get: () => {
+          if (this.clampOnRead) this.layout();
+          return this.extent;
+        },
       },
       scrollTop: {
         configurable: true,
@@ -119,14 +124,30 @@ let nextFrameId = 1;
 let clockMs = 0;
 let clockSpy: Mock<() => number> | null = null;
 
+/** Reports each observed element's current box, the way a browser's resize observer does. */
 class FakeResizeObserver {
+  readonly #targets = new Set<Element>();
   readonly #notify: () => void;
 
-  constructor(callback: () => void) {
-    this.#notify = callback;
+  constructor(callback: ResizeObserverCallback) {
+    this.#notify = () => {
+      const entries = [...this.#targets].map((target) => {
+        const rect = target.getBoundingClientRect();
+        const size = { blockSize: rect.height, inlineSize: rect.width };
+        return {
+          target,
+          contentRect: rect,
+          borderBoxSize: [size],
+          contentBoxSize: [size],
+          devicePixelContentBoxSize: [size],
+        };
+      });
+      callback(entries, this);
+    };
   }
 
-  observe() {
+  observe(target: Element) {
+    this.#targets.add(target);
     observers.add(this.#notify);
   }
 
@@ -139,6 +160,12 @@ class FakeResizeObserver {
 
 let client: ClientModule;
 let root: Root | null = null;
+const teardowns: Array<() => void> = [];
+
+/** Runs `undo` after the current test, for a harness that patches a shared DOM prototype. */
+export const afterThisTest = (undo: () => void) => {
+  teardowns.push(undo);
+};
 
 /** Registers a DOM whose resize observers and animation frames the test drives by hand. */
 export const installStickToBottomDom = () => {
@@ -179,6 +206,7 @@ export const installStickToBottomDom = () => {
     frameCallbacks.clear();
     clockSpy?.mockRestore();
     clockSpy = null;
+    for (const undo of teardowns.splice(0)) undo();
     globalThis.ResizeObserver = realGlobals.ResizeObserver;
     globalThis.requestAnimationFrame = realGlobals.requestAnimationFrame;
     globalThis.cancelAnimationFrame = realGlobals.cancelAnimationFrame;
@@ -189,6 +217,33 @@ export const installStickToBottomDom = () => {
     await GlobalRegistrator.unregister();
   });
 };
+
+/** Renders `node` into a fresh root that the next test teardown unmounts. */
+export const mountRoot = async (node: ReactNode) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  root = client.createRoot(container);
+  await act(async () => root?.render(node));
+  return (next: ReactNode) => act(async () => root?.render(next));
+};
+
+/** Delivers the frame's late scroll event, then its animation frame callbacks. */
+export const deliverFrame = (box: FakeScrollBox) =>
+  act(async () => {
+    if (box.scrollPending) {
+      box.scrollPending = false;
+      box.el?.dispatchEvent(new Event("scroll"));
+    }
+    clockMs += FRAME_MS;
+    const callbacks = [...frameCallbacks.values()];
+    frameCallbacks.clear();
+    for (const callback of callbacks) callback(clockMs);
+  });
+
+export const notifyResize = () =>
+  act(async () => {
+    for (const notify of Array.from(observers)) notify();
+  });
 
 interface ConversationControls {
   readonly scrollHold: ScrollHold;
@@ -239,18 +294,13 @@ function Conversation({
 export const openConversation = async (contentHeight: number, { fresh = false } = {}) => {
   const box = new FakeScrollBox(contentHeight);
   let controls: ConversationControls | null = null;
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = client.createRoot(container);
-  await act(async () =>
-    root?.render(
-      <Conversation
-        box={box}
-        onControls={(next) => {
-          controls = next;
-        }}
-      />,
-    ),
+  await mountRoot(
+    <Conversation
+      box={box}
+      onControls={(next) => {
+        controls = next;
+      }}
+    />,
   );
 
   const control = () => {
@@ -258,18 +308,7 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     return controls;
   };
 
-  /** Delivers the frame's late scroll event, then its animation frame callbacks. */
-  const frame = () =>
-    act(async () => {
-      if (box.scrollPending) {
-        box.scrollPending = false;
-        box.el?.dispatchEvent(new Event("scroll"));
-      }
-      clockMs += FRAME_MS;
-      const callbacks = [...frameCallbacks.values()];
-      frameCallbacks.clear();
-      for (const callback of callbacks) callback(clockMs);
-    });
+  const frame = () => deliverFrame(box);
 
   /** Plays frames until nothing is scrolling and no frame is queued. */
   const settle = async () => {
@@ -278,11 +317,6 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
       await frame();
     }
   };
-
-  const resize = () =>
-    act(async () => {
-      for (const notify of Array.from(observers)) notify();
-    });
 
   await frame();
   if (!fresh) clockMs += OPEN_SETTLE_MS;
@@ -306,7 +340,7 @@ export const openConversation = async (contentHeight: number, { fresh = false } 
     dragScrollbarTo,
     releasePointer: () => window.dispatchEvent(new PointerEvent("pointerup")),
     settle,
-    resize,
+    resize: notifyResize,
     holdScroll: (prepend: () => void) => act(async () => control().scrollHold.keepPlace(prepend)),
     clickScrollToEnd: () => act(async () => control().scrollToBottom()),
     /** A height engine reports the step it just painted, before any resize observer runs. */

@@ -93,6 +93,7 @@ function ThreadDelegationCards({
               </span>
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() =>
                   void navigate({
                     to: "/threads/$threadId",
@@ -167,6 +168,7 @@ export function ThreadDelegationsBar({
     <div className="mb-3 rounded-card border border-line bg-panel/80">
       <button
         type="button"
+        tabIndex={0}
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
         className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left outline-none transition-colors hover:bg-fg/3 focus-visible:shadow-focus"

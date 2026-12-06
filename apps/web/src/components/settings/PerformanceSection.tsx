@@ -100,6 +100,7 @@ function Pills<T extends string>({
           <button
             key={option.value}
             type="button"
+            tabIndex={0}
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(

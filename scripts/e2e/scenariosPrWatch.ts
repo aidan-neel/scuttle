@@ -5,7 +5,7 @@ const REMOTE = "https://github.com/scuttle-e2e/fixture.git";
 const REQUEST_DOOR = 'header button[aria-label^="Pull request #42"]';
 const WATCH_ROW = 'section[aria-label="Watched pull requests"] li';
 // The isolated HOME has no forge login, so the real listing would answer 401.
-const STUB_PR_LIST = `(() => {
+export const STUB_PR_LIST = `(() => {
   const real = window.fetch.bind(window);
   window.fetch = (input, init) =>
     String(input).includes("/git/pull-requests")

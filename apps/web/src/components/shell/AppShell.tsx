@@ -16,12 +16,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { SkulletProvider } from "skullet/react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
+import { forgetResolvedQuestionDraft } from "@/components/thread/questionDrafts.ts";
 import { TooltipProvider } from "@/components/ui/Tooltip.tsx";
 import {
   isEditableElement,
@@ -29,6 +31,7 @@ import {
   resolveGlobalShortcut,
 } from "@/lib/globalShortcuts.ts";
 import { spring } from "@/lib/motion";
+import { usePlatformEvents } from "@/lib/platformEvents.ts";
 import { isSoftwareRenderer } from "@/lib/renderMode.ts";
 import { isSettingsPath } from "@/lib/settingsReturn.ts";
 import {
@@ -38,6 +41,7 @@ import {
   useMediaQuery,
 } from "@/lib/sidebarDrawer.ts";
 import { sidebarFrameWidth } from "@/lib/sidebarMotion.ts";
+import { focusGoesInert, focusShownSidebarToggle } from "@/lib/sidebarToggleFocus.ts";
 import {
   clampSidebarWidth,
   readSidebarWidth,
@@ -67,6 +71,7 @@ import { WorkspaceHeaderProvider } from "./WorkspaceHeaderContext.tsx";
 import { type WorkspaceTabActions, WorkspaceTabBar } from "./WorkspaceTabBar.tsx";
 
 export const COMPOSER_ID = "composer-prompt";
+export const agentComposerId = (agentId: string) => `composer-agent-${agentId}`;
 
 type SkulletTheme = NonNullable<ComponentProps<typeof SkulletProvider>["theme"]>;
 
@@ -86,6 +91,7 @@ const skulletTheme = (): SkulletTheme => {
 export function AppShell({ children }: { children: ReactNode }) {
   const connection = useServerConnection();
   const theme = useTheme();
+  usePlatformEvents(forgetResolvedQuestionDraft);
   const desktopChrome = useDesktopChrome();
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
@@ -130,7 +136,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const collapseAnimation = useRef<AnimationPlaybackControls | null>(null);
 
   const toggle = (next: boolean) => {
-    setOpen(next);
+    const shown = next ? "collapse" : "expand";
+    const handOffFocus = focusGoesInert(shown);
+    flushSync(() => setOpen(next));
+    // Motion shows the Expand sidebar button on its next frame, and a hidden button can't take focus.
+    if (handOffFocus) requestAnimationFrame(() => focusShownSidebarToggle(shown));
     const target = next ? 0 : 1;
     collapseAnimation.current?.stop();
     collapseAnimation.current = null;
@@ -279,6 +289,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       )
                     ) : (
                       <motion.aside
+                        data-sidebar-rail=""
                         style={{ width: frameWidth }}
                         className="relative z-10 hidden shrink-0 overflow-x-clip md:block"
                       >
@@ -313,6 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                             onToggle={() => setDrawerOpen(!drawerOpen)}
                           />
                           <Link
+                            tabIndex={0}
                             {...NEW_THREAD_LOCATION}
                             className="flex h-9 items-center rounded-control px-2 outline-none focus-visible:shadow-focus"
                           >

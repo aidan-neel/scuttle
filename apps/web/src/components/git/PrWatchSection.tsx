@@ -173,6 +173,7 @@ function WatchCard({ threadId, watch }: { readonly threadId: ThreadId; readonly 
         />
         <button
           type="button"
+          tabIndex={0}
           onClick={() => openExternalUrl(watch.url)}
           className="min-w-0 flex-1 cursor-pointer truncate rounded-chip text-left text-label text-fg outline-none hover:underline focus-visible:shadow-focus"
         >

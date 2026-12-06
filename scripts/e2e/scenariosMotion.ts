@@ -74,7 +74,7 @@ const runFlow = async (ctx: ScenarioContext) => {
 };
 
 const motionAudit: Scenario = {
-  id: 68,
+  id: 73,
   name: "Motion audit: the bot view never jumps, snaps, or pops",
   run: async (ctx) => {
     const { page, check } = ctx;

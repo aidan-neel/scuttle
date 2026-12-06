@@ -31,6 +31,7 @@ let originals: { workspace: object; router: object; isoLayoutEffect: object };
 let client: ClientModule;
 let motion: typeof import("motion/react");
 let agentList: AgentListModule;
+let threadFilter: typeof import("../../../src/components/shell/threadFilter.tsx");
 let menu: MenuModule;
 let profile: ProfileModule;
 let seed: SeedModule["seedStaleDialogFocus"];
@@ -65,6 +66,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
+  threadFilter = await import("../../../src/components/shell/threadFilter.tsx");
   agentList = await import("../../../src/components/shell/AgentList.tsx");
   menu = await import("../../../src/components/agents/AgentActionsMenu.tsx");
   profile = await import("../../../src/components/agents/AgentProfileDialog.tsx");
@@ -96,7 +98,9 @@ const mount = async (node: ReactNode) => {
   document.body.append(container);
   const root = client.createRoot(container);
   roots.push(root);
-  await act(async () => root.render(node));
+  await act(async () =>
+    root.render(<threadFilter.ThreadFilterProvider>{node}</threadFilter.ThreadFilterProvider>),
+  );
   await settle();
   return root;
 };

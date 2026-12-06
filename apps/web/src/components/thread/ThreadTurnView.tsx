@@ -241,8 +241,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       transition={spring.smooth}
       className={
         inFull
-          ? "scroll-mt-6"
-          : "scroll-mt-6 [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
+          ? "scroll-mt-6 outline-none focus-visible:shadow-focus"
+          : "scroll-mt-6 outline-none focus-visible:shadow-focus [content-visibility:auto] [contain-intrinsic-size:auto_320px]"
       }
     >
       {timestamp !== undefined && timestamp.length > 0 && (

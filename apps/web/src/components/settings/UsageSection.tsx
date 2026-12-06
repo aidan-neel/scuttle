@@ -149,6 +149,7 @@ export function UsageSection() {
             <button
               key={option.value}
               type="button"
+              tabIndex={0}
               aria-pressed={range === option.value}
               onClick={() => setRange(option.value)}
               className="relative h-7 cursor-pointer rounded-[5px] px-2.5 text-label font-medium text-fg-muted outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg active:scale-[0.98] focus-visible:shadow-focus aria-pressed:text-fg"
@@ -326,6 +327,7 @@ function UsageReportContent({
                   <button
                     key={kind}
                     type="button"
+                    tabIndex={0}
                     disabled={!canToggle}
                     onClick={() => onSelectProvider(provider === kind ? "all" : kind)}
                     className={cn(

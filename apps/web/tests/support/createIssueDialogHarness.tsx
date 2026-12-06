@@ -11,6 +11,7 @@ import { type AgentId, AgentIssueId } from "@scuttle/shared/ids";
 import { $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from "lexical";
 import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
+import { useOpenerReturnFocus } from "../../src/lib/openerReturnFocus.ts";
 import { resetRenderModeCache } from "../../src/lib/renderMode.ts";
 import { makeAgent, TEST_TIME } from "./workspaceFixtures.ts";
 
@@ -127,11 +128,18 @@ export interface PageProps {
 // Mirrors the issues page: the dialog stays mounted and the page only flips `open`.
 function IssuesPage({ defaultAgentId, initialState = "todo" }: PageProps) {
   const [open, setOpen] = useState(false);
+  const { rememberOpener, returnFocus } = useOpenerReturnFocus();
   const { CreateIssueDialog } = dialogModule;
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        onClick={(event) => {
+          rememberOpener(event.currentTarget);
+          setOpen(true);
+        }}
+      >
         New issue
       </button>
       <CreateIssueDialog
@@ -140,6 +148,7 @@ function IssuesPage({ defaultAgentId, initialState = "todo" }: PageProps) {
         agents={[SIVI, ORLA] satisfies ReadonlyArray<Agent>}
         initialState={initialState}
         defaultAgentId={defaultAgentId}
+        returnFocus={returnFocus}
       />
     </>
   );

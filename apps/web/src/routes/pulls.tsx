@@ -1,31 +1,32 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  ChevronDown as ChevronDownIcon,
-  Refresh as RefreshIcon,
-  Search as SearchIcon,
-} from "@mynaui/icons-react";
+import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { IssueSearchField } from "@/components/issues/IssueSearchField.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
 import { PullRequestList } from "@/components/pulls/PullRequestList.tsx";
 import {
   PullRequestListSkeleton,
   PullRequestsEmpty,
+  PullRequestsLoadError,
+  PullRequestsNotice,
 } from "@/components/pulls/PullRequestStates.tsx";
+import { PullRequestSearchField } from "@/components/pulls/PullRequestSearchField.tsx";
+import { type PullTab, PullTabs } from "@/components/pulls/PullTabs.tsx";
 import {
   findOriginThread,
   findWatch,
   groupPullRequests,
   type PullRequestEntry,
 } from "@/components/pulls/pullRequestGroups.ts";
+import { allProjectsFailed } from "@/components/pulls/pullRequestLoad.ts";
+import { matchesPullQuery } from "@/components/pulls/pullRequestSearch.ts";
+import { useNarrowPaneFocus } from "@/components/pulls/useNarrowPaneFocus.ts";
 import { usePrWatches, usePullRequestList } from "@/components/pulls/usePullRequests.ts";
 import { ExpandSidebarButton } from "@/components/shell/SidebarContext.tsx";
 import { handleDesktopDragDoubleClick } from "@/components/shell/WindowControls.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MenuPopup, MenuRadioItem } from "@/components/ui/Menu.tsx";
-import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
 import { useMediaQuery } from "@/lib/sidebarDrawer.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -42,8 +43,6 @@ export const Route = createFileRoute("/pulls")({
   component: PullRequestsPage,
 });
 
-type PullTab = "open" | "watching";
-
 const ALL_PROJECTS = "all";
 const SPLIT_QUERY = "(width >= 72rem)";
 
@@ -56,17 +55,17 @@ function PullRequestsPage() {
   const watches = usePrWatches();
   const [tab, setTab] = useState<PullTab>("open");
   const [projectFilter, setProjectFilter] = useState(ALL_PROJECTS);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const entries = state.kind === "ready" ? state.entries : [];
   const watchedEntries = entries.filter((entry) => findWatch(watches, entry) !== undefined);
-  const needle = query.trim().toLowerCase();
-  const visible = (tab === "watching" ? watchedEntries : entries).filter(
-    (entry) =>
-      (projectFilter === ALL_PROJECTS || entry.projectId === projectFilter) &&
-      (needle.length === 0 || entry.pull.title.toLowerCase().includes(needle)),
-  );
+  const filtered = query.trim().length > 0 || projectFilter !== ALL_PROJECTS;
+  const matches = (entry: PullRequestEntry) =>
+    (projectFilter === ALL_PROJECTS || entry.projectId === projectFilter) &&
+    matchesPullQuery(entry, query);
+  const openMatches = entries.filter(matches);
+  const watchedMatches = watchedEntries.filter(matches);
+  const visible = tab === "watching" ? watchedMatches : openMatches;
   const groups = groupPullRequests(visible);
   const firstKey = groups[0]?.entries[0]?.key ?? null;
   const selected: PullRequestEntry | undefined =
@@ -77,11 +76,10 @@ function PullRequestsPage() {
   const projectsWithPulls = projects.filter((project) =>
     entries.some((entry) => entry.projectId === project.id),
   );
+  const failures = state.kind === "ready" ? state.failures : [];
+  const hasRepositories = state.kind === "ready" && (state.loaded > 0 || failures.length > 0);
 
-  const closeSearch = () => {
-    setQuery("");
-    setSearchOpen(false);
-  };
+  useNarrowPaneFocus(split || !showDetail ? null : (selected?.key ?? null));
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -94,28 +92,11 @@ function PullRequestsPage() {
           contentClassName="pr-2"
           buttonClassName="-mr-0.5 ml-[calc(var(--desktop-mac-left-inset)-0.375rem)]"
         />
-        <h1 className="font-display text-title font-medium tracking-tight text-fg">
+        <h1 className="shrink-0 whitespace-nowrap font-display text-title font-medium tracking-tight text-fg">
           Pull requests
         </h1>
         <div className="flex-1" />
-        {searchOpen ? (
-          <IssueSearchField
-            value={query}
-            onChange={setQuery}
-            onClose={closeSearch}
-            label="Search pull requests"
-          />
-        ) : (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Search pull requests"
-            onClick={() => setSearchOpen(true)}
-            className="desktop-no-drag"
-          >
-            <Icon icon={SearchIcon} />
-          </Button>
-        )}
+        <PullRequestSearchField value={query} onChange={setQuery} className="w-60" />
         <Button
           variant="ghost"
           size="icon"
@@ -137,23 +118,15 @@ function PullRequestsPage() {
             )}
           >
             <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
-              <div
-                role="tablist"
-                aria-label="Pull request filters"
-                className="relative flex items-center gap-5 self-stretch"
-              >
-                <HorizontalSlidingIndicator
-                  activeKey={tab}
-                  matchCross={false}
-                  className="bottom-[-1px] h-0.5 rounded-full bg-fg"
-                />
-                <TabButton active={tab === "open"} onClick={() => setTab("open")}>
-                  Open <Count value={entries.length} />
-                </TabButton>
-                <TabButton active={tab === "watching"} onClick={() => setTab("watching")}>
-                  Watching <Count value={watchedEntries.length} />
-                </TabButton>
-              </div>
+              <PullTabs
+                tab={tab}
+                onTabChange={setTab}
+                filtered={filtered}
+                counts={{
+                  open: { shown: openMatches.length, total: entries.length },
+                  watching: { shown: watchedMatches.length, total: watchedEntries.length },
+                }}
+              />
               <div className="flex-1" />
               <Menu.Root>
                 <Menu.Trigger className="inline-flex h-7 max-w-48 cursor-pointer items-center gap-1.5 rounded-control border border-edge bg-panel px-2.5 text-label text-fg-secondary outline-none hover:border-edge-strong hover:text-fg focus-visible:shadow-focus">
@@ -179,25 +152,23 @@ function PullRequestsPage() {
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
               {state.kind === "loading" ? (
                 <PullRequestListSkeleton />
-              ) : groups.length === 0 ? (
-                <PullRequestsEmpty
-                  tab={tab}
-                  filtered={needle.length > 0 || projectFilter !== ALL_PROJECTS}
-                  failures={state.failures}
-                  hasProjects={projects.some((project) => project.isGitRepo)}
-                />
+              ) : allProjectsFailed(state) ? (
+                <PullRequestsLoadError failures={failures} />
               ) : (
                 <>
-                  <PullRequestList
-                    groups={groups}
-                    selectedKey={selected?.key ?? null}
-                    watches={watches}
-                  />
-                  {state.failures.length > 0 && (
-                    <p className="px-4 pb-4 text-meta text-fg-muted">
-                      Skipped {state.failures.map((failure) => failure.projectName).join(", ")}:{" "}
-                      {state.failures[0]?.message}
-                    </p>
+                  <PullRequestsNotice failures={failures} capped={state.capped} />
+                  {groups.length === 0 ? (
+                    <PullRequestsEmpty
+                      tab={tab}
+                      filtered={filtered}
+                      hasProjects={hasRepositories}
+                    />
+                  ) : (
+                    <PullRequestList
+                      groups={groups}
+                      selectedKey={selected?.key ?? null}
+                      watches={watches}
+                    />
                   )}
                 </>
               )}
@@ -220,34 +191,5 @@ function PullRequestsPage() {
         )}
       </div>
     </section>
-  );
-}
-
-function Count({ value }: { readonly value: number }) {
-  return <span className="font-mono text-meta text-fg-muted">{value}</span>;
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  readonly active: boolean;
-  readonly onClick: () => void;
-  readonly children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn(
-        "relative flex h-full cursor-pointer items-center gap-1.5 text-body outline-none transition-colors duration-(--dur-hover) ease-hover focus-visible:shadow-focus",
-        active ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
-      )}
-    >
-      {children}
-    </button>
   );
 }

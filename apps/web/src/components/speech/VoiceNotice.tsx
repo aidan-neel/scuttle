@@ -107,6 +107,7 @@ export function VoiceProblemNotice({
       )}
       {problem.settings && (
         <Link
+          tabIndex={0}
           to="/settings/$section"
           params={{ section: "voice" }}
           className={buttonClass("ghost", "sm")}

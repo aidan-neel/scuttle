@@ -160,6 +160,7 @@ export function ComposerContextPopover({
               <div className="mt-2.5 rounded-control shadow-[inset_0_0_0_1px_var(--color-edge)]">
                 <button
                   type="button"
+                  tabIndex={0}
                   onClick={() => {
                     setPopoverOpen(false);
                     setDialogOpen(true);

@@ -48,6 +48,7 @@ export const IssueCard = memo(function IssueCard({
   return (
     <button
       type="button"
+      tabIndex={0}
       data-issue-card={issue.id}
       aria-current={selected ? "true" : undefined}
       draggable

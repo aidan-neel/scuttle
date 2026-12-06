@@ -6,6 +6,7 @@ import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
+import { QUESTION_SUBMIT_SCENARIOS } from "./scenariosQuestionSubmit.ts";
 import { CREW_SCENARIOS } from "./scenariosCrew.ts";
 import { CREW_APPROVAL_SCENARIOS } from "./scenariosCrewApprovals.ts";
 import { CREW_IDENTITY_SCENARIOS } from "./scenariosCrewIdentity.ts";
@@ -16,6 +17,7 @@ import { ISSUE_IMAGE_PASTE_SCENARIOS } from "./scenariosIssueImagePaste.ts";
 import { ISSUE_SHEET_SCENARIOS } from "./scenariosIssueSheet.ts";
 import { ISSUE_SCENARIOS } from "./scenariosIssues.ts";
 import { KEY_SCENARIOS } from "./scenariosKeys.ts";
+import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
 import { MOTION_SCENARIOS } from "./scenariosMotion.ts";
 import { MARKDOWN_SCENARIOS } from "./scenariosMarkdown.ts";
@@ -26,7 +28,9 @@ import { PANEL_SCENARIOS } from "./scenariosPanels.ts";
 import { PR_WATCH_SCENARIOS } from "./scenariosPrWatch.ts";
 import { RENAME_SCENARIOS } from "./scenariosRename.ts";
 import { RUN_STATE_SCENARIOS } from "./scenariosRunState.ts";
+import { SEARCH_JUMP_SCENARIOS } from "./scenariosSearchJump.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
+import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
 import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
@@ -81,10 +85,14 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...MARKDOWN_SCENARIOS,
   ...SKILLS_TOAST_SCENARIOS,
   ...NARROW_SIDEBAR_SCENARIOS,
+  ...SEARCH_JUMP_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,
   ...MOTION_SCENARIOS,
   ...TAIL_STREAM_SCENARIOS,
   ...TRANSITION_SCENARIOS,
+  ...KEYBOARD_FOCUS_SCENARIOS,
+  ...QUESTION_SUBMIT_SCENARIOS,
+  ...SIDEBAR_KEYBOARD_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

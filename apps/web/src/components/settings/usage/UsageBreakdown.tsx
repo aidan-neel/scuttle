@@ -40,6 +40,7 @@ export function UsageProvidersCard({
           <button
             key={entry.providerKind}
             type="button"
+            tabIndex={0}
             onClick={() => onSelectProvider(entry.providerKind)}
             className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors duration-(--dur-hover) hover:bg-white/[0.03] active:bg-white/[0.05] focus-visible:shadow-[inset_0_0_0_2px_rgb(235_235_236/42%)]"
           >
@@ -124,6 +125,7 @@ function SortHeaderButton({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}
       onClick={() => onToggle(column)}
       className={cn(
@@ -303,6 +305,7 @@ export function UsageBreakdownCard({
               <button
                 key={item.id}
                 type="button"
+                tabIndex={0}
                 role="tab"
                 aria-selected={selected}
                 onClick={() => handleTabChange(item.id)}

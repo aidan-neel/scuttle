@@ -144,6 +144,7 @@ function SkillSidebarBody({
                 <button
                   key={file}
                   type="button"
+                  tabIndex={0}
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveFile(file)}

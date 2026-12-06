@@ -23,7 +23,7 @@ import { ApprovalCard } from "./ApprovalCard.tsx";
 import { hiddenPermissionRequests } from "./conversationTurns.ts";
 import { ThreadTurnView } from "./ThreadTurnView.tsx";
 import type { ScrollHold } from "./useStickToBottom.ts";
-import { inFirstPaint } from "./turnWindow.ts";
+import { rendersEagerly } from "./turnWindow.ts";
 import { useTurnWindow } from "./useTurnWindow.ts";
 
 const NO_VISUALIZATIONS: ReadonlyArray<ThreadVisualization> = [];
@@ -79,6 +79,13 @@ export const turnTimestamp = (
   return shouldShowTurnTimestamp(previous, turn.startedAt)
     ? formatTurnTimestamp(turn.startedAt)
     : undefined;
+};
+
+/** Focuses a turn without leaving it focusable, so a later click on its text still blurs to the page. */
+const focusOnce = (article: HTMLElement) => {
+  article.tabIndex = -1;
+  article.addEventListener("blur", () => article.removeAttribute("tabindex"), { once: true });
+  article.focus({ preventScroll: true });
 };
 
 type GroupableTurn = Pick<ThreadTurn, "id" | "origin">;
@@ -272,6 +279,8 @@ interface ThreadTurnListProps {
    * so a live tail can follow the reply directly with the blank space below it.
    */
   readonly anchorReserve?: "group" | "overflow";
+  /** A turn to mount even when it is older than the turns the window holds. */
+  readonly revealTurnId?: string | null;
   readonly checkpoints?: ReadonlyArray<ThreadCheckpoint> | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization> | undefined;
   readonly onRewind?: ((turnId: string) => void) | undefined;
@@ -297,6 +306,7 @@ export function ThreadTurnList({
   anchoredTurnId = null,
   anchoredTurnMinHeightPx = 0,
   anchorReserve = "group",
+  revealTurnId = null,
   checkpoints = NO_CHECKPOINTS,
   visualizations = NO_VISUALIZATIONS,
   onRewind,
@@ -323,11 +333,24 @@ export function ThreadTurnList({
     scrollRef,
     listRef,
     scrollHold,
+    revealIndex: revealTurnId === null ? -1 : turns.findIndex((turn) => turn.id === revealTurnId),
   });
-  const loadEarlierRef = useRef(loadEarlier);
+  const showEarlierButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // The button goes away with the last batch, which would drop its focus to the page.
+  const showEarlier = () => {
+    const button = showEarlierButtonRef.current;
+    const focused = button !== null && button === document.activeElement;
+    loadEarlier();
+    if (!focused || button.isConnected) return;
+    const first = listRef.current?.querySelector<HTMLElement>("article[data-turn-id]");
+    if (first) focusOnce(first);
+  };
+
+  const showEarlierRef = useRef(showEarlier);
 
   useLayoutEffect(() => {
-    loadEarlierRef.current = loadEarlier;
+    showEarlierRef.current = showEarlier;
   });
 
   useEffect(() => {
@@ -338,7 +361,7 @@ export function ThreadTurnList({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadEarlierRef.current();
+        if (entries.some((entry) => entry.isIntersecting)) showEarlierRef.current();
       },
       { root, rootMargin: "400px 0px 0px 0px" },
     );
@@ -371,8 +394,10 @@ export function ThreadTurnList({
       {earlierCount > 0 && (
         <div ref={sentinelRef} className="flex justify-center pb-1">
           <button
+            ref={showEarlierButtonRef}
             type="button"
-            onClick={loadEarlier}
+            tabIndex={0}
+            onClick={showEarlier}
             className="cursor-pointer rounded-chip border border-line bg-surface px-3 py-1 text-label text-fg-muted outline-none transition-colors hover:border-line-strong hover:text-fg focus-visible:shadow-focus"
           >
             Show earlier messages ({earlierCount} more)
@@ -409,7 +434,7 @@ export function ThreadTurnList({
                     }
                     anchored={anchored}
                     entering={keyed.entering.has(turn.id)}
-                    eager={inFirstPaint(turnWindow, index)}
+                    eager={rendersEagerly(turnWindow, index)}
                     checkpoint={checkpointByTurn.get(turn.id)}
                     visualizations={vizByTurn.get(turn.id) ?? NO_VISUALIZATIONS}
                     onRewind={rewindable.has(turn.id) ? onRewind : undefined}

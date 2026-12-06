@@ -36,7 +36,7 @@ interface IssueColumnProps {
   readonly onDragLeave: (state: AgentIssueState) => void;
   readonly onDragEnd: () => void;
   readonly onDrop: (state: AgentIssueState) => void;
-  readonly onCreateInColumn: (state: AgentIssueState) => void;
+  readonly onCreateInColumn: (state: AgentIssueState, opener: HTMLElement) => void;
   readonly onSelectIssue: (issue: AgentIssue) => void;
   readonly onDragStart: (issue: AgentIssue) => void;
 }
@@ -158,9 +158,10 @@ export const IssueColumn = memo(function IssueColumn({
         <div className="flex-1" />
         <button
           type="button"
+          tabIndex={0}
           aria-label={`New issue in ${meta.label}`}
-          onClick={() => onCreateInColumn(state)}
-          className="grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted transition-colors hover:bg-(--wash) hover:text-fg"
+          onClick={(event) => onCreateInColumn(state, event.currentTarget)}
+          className="grid size-6 cursor-pointer place-items-center rounded-chip text-fg-muted outline-none transition-colors hover:bg-(--wash) hover:text-fg focus-visible:shadow-focus"
         >
           <Icon icon={PlusIcon} className="size-[0.9375rem]" />
         </button>
@@ -217,8 +218,9 @@ export const IssueColumn = memo(function IssueColumn({
 
         <button
           type="button"
-          onClick={() => onCreateInColumn(state)}
-          className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-2.5 text-label text-fg-faint transition-colors hover:bg-(--wash) hover:text-fg-secondary"
+          tabIndex={0}
+          onClick={(event) => onCreateInColumn(state, event.currentTarget)}
+          className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-row px-2.5 text-label text-fg-faint outline-none transition-colors hover:bg-(--wash) hover:text-fg-secondary focus-visible:shadow-focus"
         >
           <Icon icon={PlusIcon} className="size-[0.9375rem]" />
           <span>New issue</span>

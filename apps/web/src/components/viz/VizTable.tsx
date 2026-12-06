@@ -60,6 +60,7 @@ function VizTablePills({
           <button
             key={p.label}
             type="button"
+            tabIndex={0}
             aria-pressed={active}
             onClick={() => onSelect(p.value)}
             className={cn(
@@ -267,6 +268,7 @@ export function VizTable({
                   >
                     <button
                       type="button"
+                      tabIndex={0}
                       onClick={() => setSort(nextSort(sort, c.key))}
                       className={cn(
                         "inline-flex cursor-pointer items-center gap-1 rounded-chip text-meta font-medium outline-none hover:text-fg focus-visible:shadow-focus",
