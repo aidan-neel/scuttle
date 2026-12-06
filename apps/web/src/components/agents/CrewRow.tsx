@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { RollingText } from "@/components/ui/RollingText.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
+import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { elapsedSince, formatLiveElapsed } from "@/lib/livePresence.ts";
 import { cn } from "@/lib/utils.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
@@ -19,6 +20,7 @@ import { CrewRowWorkers, FACE_ON_TEXT } from "./CrewRowWorkers.tsx";
 import { InlineShow, InlineSwap } from "./InlineMotion.tsx";
 import {
   crewVerb,
+  LEAD_WORK_HOLD_MS,
   nameSeparator,
   namedWorkers,
   receiptText,
@@ -78,6 +80,7 @@ export function CrewRow({
   const [open, setOpen] = useState(false);
   const listId = useId();
   const present = useIsPresent();
+  const waitedOn = useHeldValue(current, String(current), current ? 0 : LEAD_WORK_HOLD_MS);
   if (delegations.length === 0) return null;
 
   const botFor = (delegation: AgentDelegation) =>
@@ -96,7 +99,7 @@ export function CrewRow({
   const verb = `${crewVerb(active)} `;
   const headline = !live ? null : (
     <>
-      <InlineShow when={current}>
+      <InlineShow when={waitedOn}>
         <InlineSwap text={verb}>{verb}</InlineSwap>
       </InlineShow>
       <InlineSwap text={whoText}>
@@ -108,8 +111,8 @@ export function CrewRow({
           </span>
         )}
       </InlineSwap>
-      <InlineShow when={!current}>{" working"}</InlineShow>
-      <InlineShow when={current && since !== undefined}>
+      <InlineShow when={!waitedOn}>{" working"}</InlineShow>
+      <InlineShow when={waitedOn && since !== undefined}>
         {SEPARATOR}
         {since !== undefined && <Clock since={since} />}
       </InlineShow>
@@ -152,22 +155,24 @@ export function CrewRow({
           onClick={() => setOpen((value) => !value)}
           className={cn(
             ROW_TEXT,
-            "flex min-w-0 items-center gap-1 rounded-chip whitespace-pre outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus enabled:cursor-pointer",
+            "flex min-w-0 items-center rounded-chip whitespace-pre outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus enabled:cursor-pointer",
             live
               ? "text-fg-muted enabled:hover:text-fg-secondary"
               : "text-fg-faint enabled:hover:text-fg-muted",
           )}
         >
           <span className="flex min-w-0 items-center overflow-hidden">{headline ?? receipt}</span>
-          {!railOpen && (
-            <Icon
-              icon={live ? ChevronDownIcon : ChevronRightIcon}
-              className={cn(
-                "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
-                open && (live ? "rotate-180" : "rotate-90"),
-              )}
-            />
-          )}
+          <InlineShow when={!railOpen}>
+            <span className="flex items-center pl-1">
+              <Icon
+                icon={live ? ChevronDownIcon : ChevronRightIcon}
+                className={cn(
+                  "size-3 shrink-0 transition-transform duration-(--dur-hover) motion-reduce:transition-none",
+                  open && (live ? "rotate-180" : "rotate-90"),
+                )}
+              />
+            </span>
+          </InlineShow>
         </button>
       </div>
       <AnimatePresence initial={false}>

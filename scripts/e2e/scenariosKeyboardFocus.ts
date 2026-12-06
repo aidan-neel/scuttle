@@ -11,7 +11,7 @@ const SIDEBAR_NEW_THREAD = 'aside .desktop-drag button[aria-label="New thread"]'
 const BOT_NAME = 'input[aria-label="Bot name"]';
 const SETTINGS_LINKS = 'nav[aria-label="Settings"] a';
 const PROVIDER_ROWS = "button[aria-pressed]:has(> .sr-only)";
-const SKILL_ROWS = '[role="listbox"][aria-label="Built-in skills"] [role="option"]';
+const SKILL_ROWS = '[role="group"][aria-label="Built-in skills"] button[data-roving-item]';
 const DICTATION_RECORDER = "[data-shortcut-recorder] button[aria-pressed]";
 const VOICE_LINK = 'section:has([data-shortcut-recorder]) a[href="/settings/voice"]';
 
@@ -39,6 +39,22 @@ const checkTabOrder = async (
   );
   const count = getNumber(counts, "count");
   check(label, count > 0 && getNumber(counts, "tabbable") === count, counts);
+};
+
+/** The Skills list is one Tab stop, and the arrow keys move between its rows. */
+const skillsRoving = async (page: Page, check: ScenarioContext["check"]) => {
+  const tabbable = await page.eval(
+    `[...document.querySelectorAll(${js(SKILL_ROWS)})].filter((el) => el.tabIndex === 0).length`,
+  );
+  check("The Skills list is one Tab stop", tabbable === 1, tabbable);
+
+  await page.focus(`${SKILL_ROWS}[tabindex="0"]`);
+  await page.press("ArrowDown");
+  const moved = await focusSettlesOn(
+    page,
+    `document.activeElement === document.querySelectorAll(${js(SKILL_ROWS)})[1] && document.activeElement.tabIndex === 0`,
+  );
+  check("ArrowDown moves focus and the Tab stop to the next Skills row", moved, ACTIVE);
 };
 
 const threadRows = async (page: Page) =>
@@ -171,7 +187,7 @@ const settingsControls = async ({ page, check, url }: ScenarioContext) => {
 
   await page.goto(url("/settings/skills"));
   await page.waitFor(`document.querySelector(${js(SKILL_ROWS)}) !== null`, 20_000);
-  await checkTabOrder(page, check, "Every Skills row is in the Tab order", SKILL_ROWS);
+  await skillsRoving(page, check);
 
   await page.goto(url("/settings/shortcuts"));
   await page.waitFor(`document.querySelector(${js(DICTATION_RECORDER)}) !== null`, 20_000);

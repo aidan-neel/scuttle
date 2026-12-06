@@ -14,6 +14,7 @@
     "dev:desktop": "bun run scripts/dev-desktop.ts",
     "preview": "bun run scripts/preview.ts",
     "desktop:prepare": "bun --filter @scuttle/desktop prepare",
+    "desktop:icons": "bun run scripts/desktop-icons.ts",
     "desktop:compile": "bun run scripts/compile-desktop.ts",
     "desktop:install": "bun run scripts/compile-desktop.ts --launch",
     "desktop:verify": "bun run scripts/e2e/verifyDesktop.ts",
