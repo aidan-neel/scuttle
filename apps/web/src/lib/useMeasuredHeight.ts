@@ -5,6 +5,7 @@ import {
   frame,
   frameData,
   motionValue,
+  type Transition,
   useReducedMotion,
 } from "motion/react";
 import {
@@ -57,6 +58,39 @@ export const createStepBudget = (maxPx = MAX_PAINTED_STEP_PX): StepBudget => {
 };
 
 const pageStepBudget = createStepBudget();
+
+/**
+ * Closes a box from `fromPx` to nothing on `transition`, painting at most the page's one shared
+ * step a frame, so a loaded browser that paints two of the spring's frames together still never
+ * moves the rows below in one jump. `closed` settles once the box is fully shut.
+ */
+export const closeHeight = (box: HTMLElement, fromPx: number, transition: Transition) => {
+  const height = motionValue(fromPx);
+  let paintedPx = fromPx;
+  let shut = ignoreStep;
+  const closed = new Promise<void>((resolve) => {
+    shut = resolve;
+  });
+  const draw = () => {
+    paintedPx = pageStepBudget(frameData.timestamp, paintedPx, height.get());
+    box.style.height = `${paintedPx}px`;
+    if (paintedPx > 0) return;
+    cancelFrame(draw);
+    shut();
+  };
+
+  box.style.height = `${fromPx}px`;
+  const run = animate(height, 0, transition);
+  frame.render(draw, true);
+
+  return {
+    closed,
+    stop: () => {
+      run.stop();
+      cancelFrame(draw);
+    },
+  };
+};
 
 /**
  * Told right after a height engine paints a step, inside the frame that paints it, so a scroll
