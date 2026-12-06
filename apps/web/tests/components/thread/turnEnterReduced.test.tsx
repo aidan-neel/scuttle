@@ -52,7 +52,6 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-/** The landing turn's transform on the first frame it paints. */
 const firstPaint = async (reduced: boolean) => {
   // Motion reads the media query once per process, so each case sets the answer itself.
   motion.hasReducedMotionListener.current = true;

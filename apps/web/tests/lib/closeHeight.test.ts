@@ -14,7 +14,6 @@ afterAll(async () => {
   await GlobalRegistrator.unregister();
 });
 
-/** Paints `close` frame by frame, `gapMs` apart, and returns each painted height. */
 const paint = (box: HTMLElement, gapMs: number, frames: number) => {
   const start = performance.now();
   const heights: Array<number> = [];
