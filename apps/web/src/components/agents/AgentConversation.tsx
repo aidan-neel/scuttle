@@ -48,12 +48,19 @@ import { resolveAgentActivityStatus } from "@/lib/agentStatus.ts";
 import { botMoodFor } from "@/lib/botMood.ts";
 import { useCrewRailOpen } from "@/lib/crewRail.ts";
 import { HeightStepContext, HoldEndContext } from "@/lib/useMeasuredHeight.ts";
+import { useHeldValue } from "@/lib/useHeldValue.ts";
 import { useWheelScrollGuard } from "@/lib/useWheelScrollGuard.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AgentIntroActions, type IntroduceAction } from "./AgentIntroActions.tsx";
 import { BotLiveTail } from "./BotLiveTail.tsx";
 import { CrewRow } from "./CrewRow.tsx";
-import { groupCrewRounds, type LeadSpot, leadSpotFor, liveRoundKey } from "./crewRounds.ts";
+import {
+  groupCrewRounds,
+  LEAD_WORK_HOLD_MS,
+  type LeadSpot,
+  leadSpotFor,
+  liveRoundKey,
+} from "./crewRounds.ts";
 import { LeadGutterFace } from "./LeadGutterFace.tsx";
 import { LeadIdentityContext } from "./leadIdentity.ts";
 import { useTask } from "./useTask.ts";
@@ -118,7 +125,12 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
   const needsYou = new Set(
     crew.members.filter((member) => member.approval !== undefined).map((m) => m.delegationId),
   );
-  const spot = leadSpotFor(turns);
+  const liveSpot = leadSpotFor(turns);
+  const spot = useHeldValue(
+    liveSpot,
+    leadSlotKey(liveSpot),
+    liveSpot.kind === "work" ? LEAD_WORK_HOLD_MS : 0,
+  );
   const waitedTurnId = waiting === null ? undefined : [...crewRounds.keys()].at(-1);
   const leadIdentity = {
     name: agent.name,

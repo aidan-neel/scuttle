@@ -77,6 +77,12 @@ type SpotTurn = Pick<ThreadTurn, "id" | "assistantMessage" | "status" | "activit
  * the live edge, else beside the first line of the Lead's latest words. A crew row or a turn that
  * settled without words never carries it, so before the Lead has said anything there is no face.
  */
+/**
+ * How long a turn's "Working for" row must stay the live edge before the face leaves the Lead's
+ * last words for it, so a reply that starts within a second never sends the face over and back.
+ */
+export const LEAD_WORK_HOLD_MS = 1_200;
+
 export const leadSpotFor = (turns: ReadonlyArray<SpotTurn>): LeadSpot => {
   const last = turns.at(-1);
   if (last?.status === "running" && workRowLive(last)) return { kind: "work", turnId: last.id };

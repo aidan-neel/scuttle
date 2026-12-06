@@ -139,7 +139,7 @@ export function SubagentInlineLink({
       href={`/threads/${threadId}`}
       tabIndex={0}
       onClick={go}
-      className={cn(LINK_CLASS, "font-medium")}
+      className={cn(LINK_CLASS, "font-medium whitespace-nowrap")}
     >
       {glyph === "face" && (
         <BotIdenticon

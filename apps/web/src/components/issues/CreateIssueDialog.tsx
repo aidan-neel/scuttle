@@ -21,6 +21,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 import { botAvatarFor } from "@scuttle/shared/botAvatar";
 import { ComposerDropOverlay, ComposerUploadStatus } from "@/components/home/ComposerEmbedNode.tsx";
+import { COMPOSER_TYPING_PROPS } from "@/components/home/ComposerEditorField.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert, DialogShell } from "@/components/ui/DialogShell.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
@@ -312,6 +313,7 @@ export function CreateIssueDialog({
               ref={titleInputRef}
               type="text"
               aria-label="Issue title"
+              {...COMPOSER_TYPING_PROPS}
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);

@@ -3,6 +3,7 @@ import type { ScuttleSkill, SkillSettings } from "@scuttle/contracts";
 import { useState } from "react";
 import { Skeleton } from "skullet/react";
 import { FeedbackLine } from "@/components/git/fields.tsx";
+import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SearchField, SettingsGroup, SwitchRow } from "./primitives.tsx";
@@ -49,6 +50,7 @@ export function SkillsSection({
   const [toggleError, setToggleError] = useState<string | null>(null);
   const isInitialLoading = loading && skills.length === 0;
   const [query, setQuery] = useState("");
+  const [lastFocusedId, setLastFocusedId] = useState<string | null>(null);
   const normalized = query
     .trim()
     .toLowerCase()
@@ -63,6 +65,11 @@ export function SkillsSection({
             skill.command.toLowerCase().includes(normalized) ||
             skill.description.toLowerCase().includes(normalized),
         );
+
+  const visibleIds = visible.map((skill) => skill.id);
+  const focusId =
+    [lastFocusedId, selectedSkillId].find((id) => id !== null && visibleIds.includes(id)) ??
+    visibleIds[0];
 
   const setEnabled = (enabled: boolean) => {
     setToggleError(null);
@@ -98,16 +105,25 @@ export function SkillsSection({
           {isInitialLoading ? (
             <SkillsListSkeleton />
           ) : (
-            <div role="listbox" aria-label="Built-in skills" className="divide-y divide-line">
+            <div
+              role="group"
+              aria-label="Built-in skills"
+              onKeyDown={moveRovingFocus}
+              className="divide-y divide-line"
+            >
               {visible.map((skill) => {
                 const selected = selectedSkillId === skill.id;
+                const descriptionId = `skill-description-${skill.id}`;
                 return (
                   <button
                     key={skill.id}
                     type="button"
-                    tabIndex={0}
-                    role="option"
-                    aria-selected={selected}
+                    data-roving-item=""
+                    tabIndex={skill.id === focusId ? 0 : -1}
+                    aria-current={selected ? "true" : undefined}
+                    aria-label={skill.hidden ? `${skill.command}, slash only` : skill.command}
+                    aria-describedby={skill.description.length > 0 ? descriptionId : undefined}
+                    onFocus={() => setLastFocusedId(skill.id)}
                     onClick={() => onSelectSkill(skill)}
                     className={cn(
                       "flex w-full cursor-pointer flex-col gap-1 px-4 py-3 text-left outline-none transition-colors duration-(--dur-hover) focus-visible:shadow-focus",
@@ -125,7 +141,10 @@ export function SkillsSection({
                       )}
                     </div>
                     {skill.description.length > 0 && (
-                      <p className="line-clamp-2 text-label leading-[1.45] text-fg-muted">
+                      <p
+                        id={descriptionId}
+                        className="line-clamp-2 text-label leading-[1.45] text-fg-muted"
+                      >
                         {skill.description}
                       </p>
                     )}
