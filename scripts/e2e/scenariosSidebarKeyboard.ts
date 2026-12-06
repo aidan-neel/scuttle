@@ -2,6 +2,7 @@ import type { Page } from "./cdpDriver.ts";
 import { createAgent, createThread, waitForIdle } from "./fixtures.ts";
 import { asArray, asRecord, asString, getArray, getNumber, optString, records } from "./json.ts";
 import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
+import { STUB_PR_LIST } from "./scenariosPrWatch.ts";
 
 const ACTIVE = "document.activeElement?.outerHTML.slice(0, 160)";
 const SEARCH_INPUT = 'input[aria-label="Search bots, threads, messages, and projects"]';
@@ -121,6 +122,31 @@ const unsettleFromKeyboard = async ({ page, check }: ScenarioContext) => {
   );
 };
 
+const settledThreadIds = async ({ h }: ScenarioContext) => {
+  const workspace = asRecord(await h.apiOk("GET", "/api/workspace"), "workspace");
+
+  return records(getArray(workspace, "threads", "workspace"), "threads")
+    .filter((thread) => optString(thread, "settledAt") !== undefined)
+    .map((thread) => asString(thread["id"], "thread id"));
+};
+
+// The Settled list is windowed, so the other settled threads come from the API, not the page.
+const unsettleLastFromKeyboard = async (ctx: ScenarioContext) => {
+  const { h, page, check } = ctx;
+  const [last = ""] = await idsOf(page, "data-settled-row");
+  for (const id of await settledThreadIds(ctx)) {
+    if (id !== last) await h.apiOk("POST", `/api/threads/${id}/settle`, { settled: false });
+  }
+  await page.waitFor(`document.querySelectorAll("[data-settled-row]").length === 1`, 10_000);
+  await page.focus(`li[data-thread-id=${js(last)}] button[aria-label^="Unsettle "]`);
+  await page.press("Enter");
+  check(
+    "Unsettling the only settled thread moves focus to its restored thread row",
+    await focusSettlesOn(page, activeMatches(`[data-thread-row=${js(last)}]`)),
+    await page.eval(ACTIVE),
+  );
+};
+
 const searchPage = async ({ page, check }: ScenarioContext, query: string, path: string) => {
   await page.press("k", ["Control"]);
   await page.waitFor(`document.activeElement?.matches(${js(SEARCH_INPUT)}) === true`, 5_000);
@@ -173,6 +199,7 @@ const sidebarKeyboard: Scenario = {
     await keepOnlyThreads(ctx, ids.slice(2));
     await h.apiOk("POST", `/api/threads/${two}/settle`, { settled: true });
     await h.apiOk("POST", `/api/threads/${one}/settle`, { settled: true });
+    await page.addInitScript(STUB_PR_LIST);
     await page.goto(url("/"));
     await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 2`, 20_000);
 
@@ -181,6 +208,7 @@ const sidebarKeyboard: Scenario = {
     await page.waitFor(`document.querySelectorAll("[data-thread-row]").length === 3`, 5_000);
     await settleFromMenu(ctx);
     await ctx.shot("menu-settle-focus");
+    await unsettleLastFromKeyboard(ctx);
     await searchPage(ctx, "issues", "/issues");
     await searchPage(ctx, "prs", "/pulls");
     await searchPage(ctx, "settings", "/settings");

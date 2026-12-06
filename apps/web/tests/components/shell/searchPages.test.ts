@@ -20,10 +20,11 @@ describe("matchSearchPages", () => {
     expect(ids("prefer")).toEqual(["settings"]);
   });
 
-  test("offers no page for an empty, one-letter or unrelated query", () => {
+  test("offers no page for an empty, short or unrelated query", () => {
     expect(ids("")).toEqual([]);
     expect(ids("  ")).toEqual([]);
-    expect(ids("s")).toEqual([]);
+    expect(ids("se")).toEqual([]);
+    expect(ids("pr")).toEqual([]);
     expect(ids("login bug")).toEqual([]);
   });
 

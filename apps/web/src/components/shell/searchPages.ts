@@ -23,7 +23,7 @@ const SEARCH_PAGES: ReadonlyArray<SearchPage> = [
     id: "issues",
     label: "Issues",
     icon: ListCheckIcon,
-    terms: ["issues", "board"],
+    terms: ["issues"],
     destination: { to: "/issues" },
   },
   {
@@ -42,7 +42,7 @@ const SEARCH_PAGES: ReadonlyArray<SearchPage> = [
   },
 ];
 
-const MIN_QUERY_LENGTH = 2;
+const MIN_QUERY_LENGTH = 3;
 
 /** The screens a ⌘K query names, so a keyboard user can jump to them. */
 export const matchSearchPages = (query: string): ReadonlyArray<SearchPage> => {
