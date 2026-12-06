@@ -13,6 +13,27 @@
         "typescript": "^7.0.2",
       },
     },
+    "apps/cli": {
+      "name": "@scuttle/cli",
+      "version": "0.2.0",
+      "bin": {
+        "scuttle": "./src/main.ts",
+      },
+      "dependencies": {
+        "@scuttle/contracts": "workspace:*",
+        "@scuttle/shared": "workspace:*",
+        "effect": "^4.1.5",
+      },
+    },
+    "apps/cloud": {
+      "name": "@scuttle/cloud",
+      "version": "0.2.0",
+      "dependencies": {
+        "@scuttle/contracts": "workspace:*",
+        "@scuttle/shared": "workspace:*",
+        "effect": "^4.1.5",
+      },
+    },
     "apps/desktop": {
       "name": "@scuttle/desktop",
       "version": "0.2.0",
@@ -499,7 +520,11 @@
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.1.1", "", {}, "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA=="],
 
+    "@scuttle/cli": ["@scuttle/cli@workspace:apps/cli"],
+
     "@scuttle/client-runtime": ["@scuttle/client-runtime@workspace:packages/client-runtime"],
+
+    "@scuttle/cloud": ["@scuttle/cloud@workspace:apps/cloud"],
 
     "@scuttle/contracts": ["@scuttle/contracts@workspace:packages/contracts"],
 

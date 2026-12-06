@@ -1,0 +1,18 @@
+{
+  "name": "@scuttle/cli",
+  "version": "0.2.0",
+  "private": true,
+  "bin": {
+    "scuttle": "./src/main.ts"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "bun src/main.ts",
+    "build": "bun run scripts/build.ts"
+  },
+  "dependencies": {
+    "@scuttle/contracts": "workspace:*",
+    "@scuttle/shared": "workspace:*",
+    "effect": "^4.1.5"
+  }
+}
