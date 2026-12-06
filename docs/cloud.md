@@ -10,11 +10,11 @@ is `{ "error": "<message>" }`.
 
 ## Authentication
 
-| Credential      | Who holds it                                             | How it is sent                                                                                              | Stored as    |
-| --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------ |
-| Session token   | Scuttle desktop or web server after sign-in              | `Authorization: Bearer <token>`                                                                             | SHA-256 hash |
-| Browser session | The `/pair` and `/device` pages after GitHub sign-in     | `scuttle_session` cookie (HttpOnly, Secure, SameSite=Lax), accepted only with a same-origin `Origin` header | SHA-256 hash |
-| Machine token   | A paired machine, in `~/.scuttle/cloud.json` (mode 0600) | `Authorization: Bearer <token>`                                                                             | SHA-256 hash |
+| Credential      | Who holds it                                             | How it is sent                                                                                                       | Stored as    |
+| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Session token   | Scuttle desktop or web server after sign-in              | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
+| Browser session | The `/pair` and `/device` pages after GitHub sign-in     | `scuttle_session` cookie (HttpOnly, SameSite=Lax, Secure on https), accepted only with a same-origin `Origin` header | SHA-256 hash |
+| Machine token   | A paired machine, in `~/.scuttle/cloud.json` (mode 0600) | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
 
 A machine token can only heartbeat and revoke its own environment.
 
@@ -75,14 +75,14 @@ docker build -f apps/cloud/Dockerfile -t scuttle-cloud .
 docker run -d -p 127.0.0.1:8787:8787 -v scuttle-cloud:/data --env-file cloud.env scuttle-cloud
 ```
 
-| Variable                                   | Required | Meaning                                                           |
-| ------------------------------------------ | -------- | ----------------------------------------------------------------- |
-| `SCUTTLE_CLOUD_PUBLIC_URL`                 | yes      | Public origin, such as `https://api.usescuttle.com`               |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | yes      | GitHub OAuth app; callback `<public URL>/v1/auth/github/callback` |
-| `SCUTTLE_CLOUD_DB_PATH`                    | no       | SQLite path, default `/data/cloud.sqlite` in the image            |
-| `SCUTTLE_CLOUD_HOST`, `SCUTTLE_CLOUD_PORT` | no       | Listen address, default `0.0.0.0:8787` in the image               |
-| `SCUTTLE_CLOUD_METRICS_TOKEN`              | no       | Bearer token for `/metrics`; when unset, only loopback may scrape |
-| `SCUTTLE_CLOUD_TRUST_PROXY`                | no       | `1` to read the client IP from `X-Forwarded-For` for rate limits  |
+| Variable                                   | Required    | Meaning                                                                                                                     |
+| ------------------------------------------ | ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `SCUTTLE_CLOUD_PUBLIC_URL`                 | yes         | Public origin, such as `https://api.usescuttle.com`                                                                         |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | for sign-in | GitHub OAuth app; callback `<public URL>/v1/auth/github/callback`. Without them, GitHub sign-in answers 503                 |
+| `SCUTTLE_CLOUD_DB_PATH`                    | no          | SQLite path, default `/data/cloud.sqlite` in the image                                                                      |
+| `SCUTTLE_CLOUD_HOST`, `SCUTTLE_CLOUD_PORT` | no          | Listen address, default `0.0.0.0:8787` in the image                                                                         |
+| `SCUTTLE_CLOUD_METRICS_TOKEN`              | in Docker   | Bearer token for `/metrics`. When unset, only an unproxied loopback peer may scrape, which a published Docker port never is |
+| `SCUTTLE_CLOUD_TRUST_PROXY`                | no          | `1` to read the client IP from `X-Forwarded-For` for rate limits                                                            |
 
 Import `apps/cloud/deploy/grafana-scuttle-cloud.json` into Grafana and pick your Prometheus data
 source.

@@ -1,0 +1,78 @@
+import { normalizePairingCode } from "@scuttle/contracts";
+import * as Effect from "effect/Effect";
+import { marked } from "marked";
+import privacyMarkdown from "../../../../PRIVACY.md" with { type: "text" };
+import installScript from "../../../../scripts/install.sh" with { type: "text" };
+import { CloudConfig } from "../config.ts";
+import { pageUser } from "./auth.ts";
+import {
+  type ApprovePageInput,
+  type Page,
+  approvePage,
+  contentSecurityPolicy,
+  privacyPage,
+} from "./pages.ts";
+import { handleError } from "./respond.ts";
+import type { Route } from "./router.ts";
+
+/** The installer's default cloud URL, which each server rewrites to its own public URL. */
+const INSTALL_DEFAULT_URL = "${SCUTTLE_CLOUD_URL:-https://api.usescuttle.com}";
+
+const installScriptFor = (publicUrl: string): string =>
+  installScript.replaceAll(INSTALL_DEFAULT_URL, `\${SCUTTLE_CLOUD_URL:-${publicUrl}}`);
+
+const privacyHtml = marked.parse(privacyMarkdown, { async: false });
+
+const htmlResponse = ({ html, nonce }: Page): Response =>
+  new Response(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": contentSecurityPolicy(nonce),
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Frame-Options": "DENY",
+    },
+  });
+
+const approveRoute = (kind: ApprovePageInput["kind"]): Route => ({
+  method: "GET",
+  path: `/${kind}`,
+  handle: (ctx) =>
+    pageUser(ctx).pipe(
+      Effect.map((user) => {
+        const code = normalizePairingCode(ctx.url.searchParams.get("code") ?? "");
+        const returnPath = code === null ? `/${kind}` : `/${kind}?code=${code}`;
+        const signInUrl = `/v1/auth/github/start?return=${encodeURIComponent(returnPath)}`;
+
+        return htmlResponse(approvePage({ kind, code, user, signInUrl }));
+      }),
+      Effect.catch(handleError),
+    ),
+});
+
+export const pageRoutes: ReadonlyArray<Route> = [
+  {
+    method: "GET",
+    path: "/healthz",
+    handle: () => Effect.succeed(Response.json({ ok: true })),
+  },
+  approveRoute("pair"),
+  approveRoute("device"),
+  {
+    method: "GET",
+    path: "/privacy",
+    handle: () => Effect.succeed(htmlResponse(privacyPage(privacyHtml))),
+  },
+  {
+    method: "GET",
+    path: "/install.sh",
+    handle: () =>
+      Effect.gen(function* () {
+        const { publicUrl } = yield* CloudConfig;
+
+        return new Response(installScriptFor(publicUrl), {
+          headers: { "Content-Type": "text/x-shellscript; charset=utf-8" },
+        });
+      }),
+  },
+];

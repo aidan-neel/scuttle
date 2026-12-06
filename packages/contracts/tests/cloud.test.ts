@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
-import { normalizePairingCode, strictParseOptions, SyncedSettings } from "../src/cloud.ts";
+import {
+  normalizePairingCode,
+  PairingCode,
+  strictParseOptions,
+  SyncedSettings,
+} from "../src/cloud.ts";
 import { TelemetryBatch } from "../src/cloudTelemetry.ts";
 
 const decodeBatch = (input: unknown) =>
@@ -26,8 +31,8 @@ const turn = {
 
 describe("normalizePairingCode", () => {
   test("accepts lower case, spaces and a missing dash", () => {
-    expect(normalizePairingCode("abcd efgh")).toBe("ABCD-EFGH");
-    expect(normalizePairingCode("ABCDEFGH")).toBe("ABCD-EFGH");
+    expect(normalizePairingCode("abcd efgh")).toBe(PairingCode.make("ABCD-EFGH"));
+    expect(normalizePairingCode("ABCDEFGH")).toBe(PairingCode.make("ABCD-EFGH"));
   });
 
   test("rejects ambiguous characters and wrong lengths", () => {

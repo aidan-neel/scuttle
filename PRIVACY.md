@@ -9,16 +9,16 @@ off.
 Scuttle sends anonymous usage counts to Scuttle Cloud so we can see which providers and models
 people use and how the app performs. Each event holds only these fields:
 
-| Field | Example | Why |
-| --- | --- | --- |
-| `eventType` | `turn_completed` or `app_started` | What happened |
-| `installId` | a random UUID | Counts active installs. It is made on your machine, replaced every 30 days, and never linked to an account |
-| `provider`, `model` | `claude`, `claude-opus-5-5` | Which models people use |
-| `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | `1200` | Token volume |
-| `durationMs` | `5400` | How long a turn took |
-| `costUsd` | `0.04` | Estimated cost of a turn |
-| `appVersion`, `osPlatform`, `isDesktop` | `0.2.0`, `darwin`, `true` | Which builds are in use |
-| `timestamp` | `2026-12-06T10:00:00Z` | When it happened |
+| Field                                                                | Example                           | Why                                                                                                        |
+| -------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `eventType`                                                          | `turn_completed` or `app_started` | What happened                                                                                              |
+| `installId`                                                          | a random UUID                     | Counts active installs. It is made on your machine, replaced every 30 days, and never linked to an account |
+| `provider`, `model`                                                  | `claude`, `claude-opus-5-5`       | Which models people use                                                                                    |
+| `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` | `1200`                            | Token volume                                                                                               |
+| `durationMs`                                                         | `5400`                            | How long a turn took                                                                                       |
+| `costUsd`                                                            | `0.04`                            | Estimated cost of a turn                                                                                   |
+| `appVersion`, `osPlatform`, `isDesktop`                              | `0.2.0`, `darwin`, `true`         | Which builds are in use                                                                                    |
+| `timestamp`                                                          | `2026-12-06T10:00:00Z`            | When it happened                                                                                           |
 
 Scuttle **never** sends:
 
