@@ -1,0 +1,58 @@
+import { deleteEnvironment, describeFailure, resolveServer } from "../cloud.ts";
+import { credsPath, readCreds, removeFile } from "../creds.ts";
+import { type CliDeps, say, warn } from "../deps.ts";
+
+export async function unpairCommand(
+  deps: CliDeps,
+  options: { server?: string | undefined; force: boolean },
+): Promise<number> {
+  const state = readCreds(deps);
+
+  if (state.kind === "missing") {
+    say(deps, "Not paired. Nothing to remove.");
+
+    return 0;
+  }
+
+  if (state.kind === "invalid") {
+    if (!options.force) {
+      warn(
+        deps,
+        "The saved credentials are unreadable. Run `scuttle unpair --force` to delete them.",
+      );
+
+      return 1;
+    }
+
+    removeFile(credsPath(deps));
+    say(deps, "Deleted the unreadable credentials.");
+
+    return 0;
+  }
+
+  const { creds } = state;
+  const server = resolveServer(deps, options.server, creds);
+  const removed = await deleteEnvironment(deps, { ...creds, server });
+  const gone =
+    removed.kind === "ok" || (removed.kind === "status" && [401, 404].includes(removed.status));
+
+  if (!gone && !options.force) {
+    warn(
+      deps,
+      `Could not unlink from the cloud: ${describeFailure(server, removed)}. Credentials kept. Retry, or pass --force to delete them anyway.`,
+    );
+
+    return 1;
+  }
+
+  removeFile(credsPath(deps));
+  say(deps, `✓ Unpaired "${creds.environmentName}".`);
+
+  if (!gone)
+    say(
+      deps,
+      "The cloud was not told; remove the machine in Scuttle → Settings → Cloud & Account.",
+    );
+
+  return 0;
+}

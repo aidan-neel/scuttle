@@ -1,0 +1,92 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { CliDeps } from "../src/deps.ts";
+
+export interface Call {
+  method: string;
+  url: string;
+  authorization: string | null;
+  body: unknown;
+}
+
+export type Responder = (call: Call) => Response | Error;
+
+export interface Harness {
+  deps: CliDeps;
+  home: string;
+  calls: Call[];
+  out: () => string;
+  err: () => string;
+  controller: AbortController;
+  killed: { pid: number; signal: NodeJS.Signals | 0 }[];
+  spawned: { command: readonly string[]; logFile: string }[];
+}
+
+export const json = (status: number, body?: unknown): Response =>
+  new Response(body === undefined ? null : JSON.stringify(body), { status });
+
+export function makeHarness(responder: Responder, overrides: Partial<CliDeps> = {}): Harness {
+  const home = mkdtempSync(join(tmpdir(), "scuttle-cli-test-"));
+  const calls: Call[] = [];
+  const controller = new AbortController();
+  const out: string[] = [];
+  const err: string[] = [];
+  const killed: Harness["killed"] = [];
+  const spawned: Harness["spawned"] = [];
+  const fakeFetch = async (
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const headers = new Headers(init?.headers);
+    const call: Call = {
+      method: init?.method ?? "GET",
+      url: String(input),
+      authorization: headers.get("authorization"),
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    };
+
+    calls.push(call);
+
+    const result = responder(call);
+
+    if (result instanceof Error) throw result;
+
+    return result;
+  };
+
+  const deps: CliDeps = {
+    fetch: fakeFetch as typeof fetch,
+    env: {},
+    homeDir: home,
+    stdout: (text) => void out.push(text),
+    stderr: (text) => void err.push(text),
+    sleep: async () => {},
+    now: () => Date.parse("2026-12-06T12:00:00.000Z"),
+    hostname: "box-1",
+    platform: "linux",
+    arch: "x64",
+    version: "9.9.9",
+    selfCommand: ["/bin/scuttle"],
+    signal: controller.signal,
+    spawnDetached: (command, logFile) => {
+      spawned.push({ command, logFile });
+
+      return 4242;
+    },
+    kill: (pid, signal) => void killed.push({ pid, signal }),
+    ...overrides,
+  };
+
+  return {
+    deps,
+    home,
+    calls,
+    out: () => out.join(""),
+    err: () => err.join(""),
+    controller,
+    killed,
+    spawned,
+  };
+}

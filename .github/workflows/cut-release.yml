@@ -84,9 +84,19 @@ jobs:
       ref: ${{ github.sha }}
     secrets: inherit
 
+  build-cli:
+    name: Build CLI
+    needs: draft
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-cli.yml
+    with:
+      tag: ${{ needs.draft.outputs.tag }}
+      ref: ${{ github.sha }}
+
   publish:
     name: Publish release
-    needs: [draft, build]
+    needs: [draft, build, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
