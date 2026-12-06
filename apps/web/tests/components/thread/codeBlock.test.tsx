@@ -182,6 +182,27 @@ describe("CodeBlock keyboard scrolling", () => {
     expect(press("ArrowDown")).toBe(false);
     expect(scrollBy.mock.calls.map(([options]) => options?.left)).toEqual([40, -40]);
   });
+
+  test("jumps an overflowing block to its start and end on Home and End instead of the page", async () => {
+    withResizeObserver();
+    stubWidths({ scroll: 900, client: 300 });
+    const { container } = await renderBlock("ts");
+    const pre = container.querySelector("pre");
+    if (pre === null) throw new Error("expected a pre");
+    const scrollTo = mock((_options?: ScrollToOptions) => {});
+    pre.scrollTo = scrollTo as typeof pre.scrollTo;
+
+    const press = (key: string, ctrlKey = false) => {
+      const event = new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true, cancelable: true });
+      pre.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(press("End")).toBe(true);
+    expect(press("Home")).toBe(true);
+    expect(press("End", true)).toBe(false);
+    expect(scrollTo.mock.calls.map(([options]) => options?.left)).toEqual([900, 0]);
+  });
 });
 
 describe("CodeBlock diff rows", () => {
