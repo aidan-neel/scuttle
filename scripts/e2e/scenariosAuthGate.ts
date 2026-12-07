@@ -10,6 +10,8 @@ const GUEST_CTA = 'button[aria-label="Sync your environments: sign in"]';
 const SIGN_IN_DIALOG = '[role="dialog"]';
 const ACCOUNT_TRIGGER = 'button[aria-label="Account: guest"]';
 const APP_READY = "[data-sidebar-rail], [data-composer-input]";
+const PREFERENCES = "scuttle.preferences.v1";
+const ACCOUNT_GROUP = "#settings-cloud-account";
 
 const gateShown = (page: Page) =>
   page.eval(
@@ -292,10 +294,82 @@ const checkCloudSettings = async (ctx: ScenarioContext) => {
   await ctx.shot("settings-cloud");
 };
 
+const signInTriggerFocused = (page: Page) =>
+  page.eval(
+    `document.activeElement?.tagName === "BUTTON" && document.activeElement.textContent?.trim() === "Sign in" && document.activeElement.closest(${js(SIGN_IN_DIALOG)}) === null`,
+  );
+
+const openSettingsSignIn = async (page: Page) => {
+  await page.click(`${ACCOUNT_GROUP} button`);
+  await page.waitForSelector(SIGN_IN_DIALOG, 5_000);
+  await page.waitFor(`document.activeElement?.closest(${js(SIGN_IN_DIALOG)}) != null`, 3_000);
+};
+
+const checkSettingsSignInRow = async (ctx: ScenarioContext) => {
+  const { page, check, url } = ctx;
+  const row = await page.eval(`(() => {
+    const group = document.querySelector(${js(ACCOUNT_GROUP)});
+    const buttons = [...(group?.querySelectorAll("button") ?? [])].map((b) => b.textContent?.trim());
+    return {
+      text: group?.textContent ?? "",
+      buttons,
+      inputs: group?.querySelectorAll("input").length ?? -1,
+    };
+  })()`);
+  const account = asRecord(row, "account group");
+  check(
+    "Signed-out Account group is one compact row with a Sign in button and no inline form",
+    getString(account, "text").startsWith("AccountNot signed in") &&
+      getString(account, "text").includes("Sign in to Scuttle Connect to sync settings") &&
+      JSON.stringify(account.buttons) === JSON.stringify(["Sign in"]) &&
+      account.inputs === 0,
+    account,
+  );
+
+  await openSettingsSignIn(page);
+  check(
+    "Sign in opens the sign-in dialog with email focused",
+    (await page.eval(`document.activeElement?.type === "email"`)) === true,
+  );
+  check(
+    "The dialog offers Sign in, Create account and GitHub",
+    (await page.eval(
+      `${radioText("Sign in")} !== undefined && ${radioText("Create account")} !== undefined && [...document.querySelectorAll(${js(`${SIGN_IN_DIALOG} button`)})].some((b) => b.textContent?.includes("Continue with GitHub"))`,
+    )) === true,
+  );
+  await Bun.sleep(300);
+  await ctx.shot("settings-cloud-sign-in-dialog");
+  await page.press("Escape");
+  await page.waitForGone(SIGN_IN_DIALOG, 5_000);
+  check("Escape returns focus to the Sign in button", (await signInTriggerFocused(page)) === true);
+
+  await openSettingsSignIn(page);
+  await page.click(`${SIGN_IN_DIALOG} button[aria-label="Close"]`);
+  await page.waitForGone(SIGN_IN_DIALOG, 5_000);
+  check("Close returns focus to the Sign in button", (await signInTriggerFocused(page)) === true);
+
+  const saved = await page.eval(`localStorage.getItem(${js(PREFERENCES)})`);
+  await page.eval(
+    `localStorage.setItem(${js(PREFERENCES)}, JSON.stringify({ theme: "daylight" }))`,
+  );
+  await page.goto(url("/settings/cloud"));
+  await page.waitFor(
+    `document.querySelector(${js(ACCOUNT_GROUP)})?.textContent?.includes("Not signed in") === true`,
+    20_000,
+  );
+  await Bun.sleep(600);
+  await ctx.shot("settings-cloud-daylight");
+  await page.eval(
+    typeof saved === "string"
+      ? `localStorage.setItem(${js(PREFERENCES)}, ${js(saved)})`
+      : `localStorage.removeItem(${js(PREFERENCES)})`,
+  );
+};
+
 export const AUTH_GATE_SCENARIOS: ReadonlyArray<Scenario> = [
   {
     id: 79,
-    name: "Auth gate: email, GitHub and guest entry, no re-gate on reload, guest sync prompt",
+    name: "Auth gate: email, GitHub and guest entry, no re-gate on reload, guest sync prompt, settings sign-in modal",
     authGate: "unset",
     run: async (ctx) => {
       await openFreshGate(ctx);
@@ -306,6 +380,7 @@ export const AUTH_GATE_SCENARIOS: ReadonlyArray<Scenario> = [
       await checkGuestEntry(ctx);
       await checkGuestCta(ctx);
       await checkCloudSettings(ctx);
+      await checkSettingsSignInRow(ctx);
     },
   },
 ];
