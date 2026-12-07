@@ -66,6 +66,7 @@ interface ComposerProps {
   readonly threadCompactAtTokens?: number | undefined;
   readonly onCompactAtChange?: ((tokens: number | null) => Promise<void> | void) | undefined;
   readonly question?: ComposerQuestion | null;
+  readonly compact?: boolean;
 }
 
 export function Composer({

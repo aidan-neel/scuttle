@@ -374,6 +374,7 @@ export function AgentConversation({ agent, detail, onViewAgent, jump }: AgentCon
             ref={composerRef}
             id={composerId}
             draftKey={agentDraftKey(agent.id)}
+            compact
             question={
               pendingQuestion && {
                 approval: pendingQuestion,

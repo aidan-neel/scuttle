@@ -20,6 +20,7 @@ const composerSurface = await source("components/home/ComposerSurface.tsx");
 const composerEditorField = await source("components/home/ComposerEditorField.tsx");
 const threadRoute = await source("routes/threads.$threadId.tsx");
 const agentConversation = await source("components/agents/AgentConversation.tsx");
+const homeRoute = await source("routes/index.tsx");
 const noop = () => undefined;
 
 let client: ClientModule;
@@ -89,7 +90,7 @@ describe("composer voice control", () => {
   });
 });
 
-describe("two-row composer", () => {
+describe("composer layouts", () => {
   test("a full composer keeps the draft on its own row above the actions", () => {
     expect(composerEditorField).toContain("min-h-[4.3125rem] pt-[0.9375rem] pb-1.5");
     expect(composerEditorField).toMatch(
@@ -97,12 +98,20 @@ describe("two-row composer", () => {
     );
   });
 
-  test("thread and bot composers are never the compact one-row variant", () => {
+  const composerOf = (mountSite: string) => mountSite.match(/<Composer\n[\s\S]*?\/>/)?.[0] ?? "";
+
+  test("thread and bot composers use the compact one-row variant", () => {
     for (const mountSite of [threadRoute, agentConversation]) {
-      const composer = mountSite.match(/<Composer\n[\s\S]*?\/>/)?.[0] ?? "";
+      const composer = composerOf(mountSite);
       expect(composer).toContain("question={");
-      expect(composer).not.toMatch(/^\s*compact$/m);
+      expect(composer).toMatch(/^\s*compact$/m);
     }
+  });
+
+  test("the new-thread composer keeps the spacious two-row hero", () => {
+    const composer = composerOf(homeRoute);
+    expect(composer).not.toBe("");
+    expect(composer).not.toMatch(/\bcompact\b/);
   });
 
   test("a pending question replaces the draft editor without unmounting it", () => {

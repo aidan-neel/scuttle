@@ -82,13 +82,13 @@ export function ConversationPageSkeleton({
         </div>
       </div>
 
-      <div className="shrink-0 px-4 pt-0 pb-6">
-        <div className="mx-auto w-full max-w-composer">
+      <div className="shrink-0 px-4 pt-0 pb-4">
+        <div className="@container/composer mx-auto w-full max-w-composer">
           <div
             skullet-block=""
-            className="h-[5.625rem] w-full rounded-composer bg-panel shadow-composer"
+            className="h-[5.5rem] w-full rounded-composer bg-panel shadow-composer @lg/composer:h-12"
           />
-          <div className="flex min-h-7 items-center justify-between px-1 pt-1.5">
+          <div className="flex min-h-[2.375rem] items-center justify-between px-1 pt-1">
             <div className="flex items-center gap-3">
               <span className="text-label text-fg-muted">{runtimeLabel}</span>
               <span className="text-label text-fg-muted">{branchLabel}</span>
