@@ -1,5 +1,6 @@
 import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
@@ -97,6 +98,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...SIDEBAR_KEYBOARD_SCENARIOS,
   ...BOT_POLISH_SCENARIOS,
   ...LEAD_FACE_SCENARIOS,
+  ...AUTH_GATE_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

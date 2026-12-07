@@ -56,6 +56,9 @@ export const buildSyncedSettings = (
   favoriteModels: clampFavorites(favoriteModels),
 });
 
+export const readLocalSyncedSettings = (): SyncedSettings =>
+  buildSyncedSettings(readPreferences(), readFavoriteModels());
+
 export interface PulledSettings {
   readonly preferences: PulledPreferences;
   readonly favoriteModels: ReadonlyArray<string> | null;
@@ -141,7 +144,7 @@ export const syncSettingsNow = async (
   api: Pick<ScuttleCloudApi, "syncSettings">,
   scope: SyncScope,
 ): Promise<SyncSettingsResult> => {
-  const local = buildSyncedSettings(readPreferences(), readFavoriteModels());
+  const local = readLocalSyncedSettings();
   const result = await api.syncSettings({ local, lastKnownVersion: readLastKnownVersion(scope) });
   if (result.action === "pulled") applyPulledSettings(result.snapshot.settings);
   writeLastKnownVersion(scope, result.snapshot.version);

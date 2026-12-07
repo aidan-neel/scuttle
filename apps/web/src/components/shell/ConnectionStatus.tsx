@@ -1,5 +1,6 @@
 import type { ConnectionState } from "@scuttle/client-runtime";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
+import { cn } from "@/lib/utils.ts";
 
 const LABELS: Record<ConnectionState["kind"], string> = {
   idle: "Local server",
@@ -14,11 +15,17 @@ const DOTS: Record<Exclude<ConnectionState["kind"], "connecting">, string> = {
   disconnected: "bg-danger",
 };
 
-export function ConnectionStatus({ connection }: { connection: ConnectionState }) {
+export function ConnectionStatus({
+  connection,
+  className,
+}: {
+  readonly connection: ConnectionState;
+  readonly className?: string;
+}) {
   return (
     <span
       role="status"
-      className="flex min-w-0 flex-1 items-center gap-1.5 text-label text-fg-muted"
+      className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-label text-fg-muted", className)}
     >
       {connection.kind === "connecting" ? (
         <DotSpinner

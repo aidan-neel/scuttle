@@ -8,18 +8,12 @@ import {
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import {
-  type ComponentProps,
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { SkulletProvider } from "skullet/react";
 import { useTheme } from "@/components/settings/preferences.ts";
 import { DEFAULT_SECTION, parseSectionId } from "@/components/settings/sections.ts";
+import { useCloudAutoSync } from "@/components/settings/useCloudAutoSync.ts";
 import { GlobalVoiceIndicator } from "@/components/speech/GlobalVoiceIndicator.tsx";
 import { VoiceQuickSetupDialog } from "@/components/speech/VoiceQuickSetupDialog.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
@@ -58,7 +52,7 @@ import { ResizeHandle } from "./ResizeHandle.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
-import { desktopChromeVars } from "./desktopChromeVars.ts";
+import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
@@ -93,6 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const connection = useServerConnection();
   const theme = useTheme();
   usePlatformEvents(forgetResolvedQuestionDraft);
+  useCloudAutoSync();
   const desktopChrome = useDesktopChrome();
   const navigate = useNavigate();
   const location = useRouterState({ select: (state) => state.location });
@@ -115,14 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!isNarrow && drawerOpen) setDrawerOpen(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shellElement, setShellElement] = useState<HTMLDivElement | null>(null);
-  const { insets } = desktopChrome.windowState;
-  const chromeStyle = {
-    ...desktopChromeVars(desktopChrome),
-    paddingTop: insets.top > 0 ? `${insets.top}px` : undefined,
-    paddingRight: insets.right > 0 ? `${insets.right}px` : undefined,
-    paddingBottom: insets.bottom > 0 ? `${insets.bottom}px` : undefined,
-    paddingLeft: insets.left > 0 ? `${insets.left}px` : undefined,
-  } as CSSProperties;
+  const chromeStyle = desktopChromeStyle(desktopChrome, desktopChrome.windowState.insets);
 
   const [width, setWidth] = useState(readSidebarWidth);
   const contentWidth = useMotionValue(width);

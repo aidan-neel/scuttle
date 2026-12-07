@@ -7,6 +7,7 @@ import {
 import { findChromiumExecutable } from "../../apps/server/src/services/browser/findChromium.ts";
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
+import { type AuthGateSeed, seedAuthGate } from "./authGateSeed.ts";
 
 type MouseButton = "left" | "right" | "middle";
 
@@ -475,9 +476,11 @@ export class Driver {
     return new Driver(new CdpBrowserEngine(), cdpProfiles());
   }
 
-  async newPage(width = 1440, height = 900): Promise<Page> {
+  async newPage(width = 1440, height = 900, authGate: AuthGateSeed = "guest"): Promise<Page> {
     const handle = await this.engine.newPage({ width, height, colorScheme: "dark" });
-    return Page.attach(handle);
+    const page = await Page.attach(handle);
+    await seedAuthGate(page, authGate);
+    return page;
   }
 
   async close() {
