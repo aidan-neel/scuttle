@@ -11,6 +11,13 @@ export type LocalMachine = {
   readonly detail: string | null;
   readonly viewerIsHere: boolean;
   readonly linked: EnvironmentBinding | null;
+  /** Null unless the viewer sits at the server, so a remote server never claims a same-named link. */
+  readonly viewerHost: HostIdentity | null;
+};
+
+type HostIdentity = {
+  readonly hostname: string;
+  readonly platform: string;
 };
 
 export type LocalMachineInput = {
@@ -57,14 +64,13 @@ const platformName = (health: HealthStatus): string | null => {
   return health.platform ?? null;
 };
 
-const detailOf = (health: HealthStatus | null, label: string): string | null => {
-  if (health === null) return null;
-  const host = health.hostname === label ? undefined : health.hostname;
-  const parts = [host, platformName(health)].filter(
-    (part): part is string => part !== undefined && part !== null && part !== "",
-  );
+const normalizeHostname = (hostname: string): string =>
+  hostname.toLowerCase().replace(/\.local$/, "");
 
-  return parts.length === 0 ? null : parts.join(" · ");
+const hostIdentity = (health: HealthStatus | null): HostIdentity | null => {
+  if (health?.hostname === undefined || health.platform === undefined) return null;
+
+  return { hostname: normalizeHostname(health.hostname), platform: health.platform };
 };
 
 export const deriveLocalMachine = ({
@@ -82,18 +88,36 @@ export const deriveLocalMachine = ({
     ? LOCAL_ENVIRONMENT_LABEL
     : (linked?.name ?? health?.hostname ?? SERVER_FALLBACK_LABEL);
 
-  return { label, detail: detailOf(health, label), viewerIsHere, linked };
+  return {
+    label,
+    detail: health === null ? null : platformName(health),
+    viewerIsHere,
+    linked,
+    viewerHost: viewerIsHere ? hostIdentity(health) : null,
+  };
 };
 
 export const isSelfEnvironment = (machine: LocalMachine, id: EnvironmentId | null): boolean =>
   id !== null && machine.linked?.id === id;
+
+/** Also matches by host, for a link the server has not reported yet or one left by an old pairing. */
+export const isOwnLink = (machine: LocalMachine, environment: LinkedEnvironment): boolean => {
+  if (isSelfEnvironment(machine, environment.id)) return true;
+  const host = machine.viewerHost;
+
+  return (
+    host !== null &&
+    environment.os === host.platform &&
+    normalizeHostname(environment.hostname) === host.hostname
+  );
+};
 
 /** Linked machines other than the server's own, which the local option already covers. */
 export const remoteEnvironments = (
   machine: LocalMachine,
   environments: ReadonlyArray<LinkedEnvironment>,
 ): ReadonlyArray<LinkedEnvironment> =>
-  environments.filter((environment) => !isSelfEnvironment(machine, environment.id));
+  environments.filter((environment) => !isOwnLink(machine, environment));
 
 export const bindingLabel = (
   machine: LocalMachine,
