@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils.ts";
 
 const TONE: Record<PresenceTone, string> = {
   default: "text-fg",
-  input: "text-input",
+  input: "text-attention",
   danger: "text-danger",
 };
 

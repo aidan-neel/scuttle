@@ -5,7 +5,7 @@ import { useState } from "react";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import type { BotMood } from "@/lib/botMood.ts";
+import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
 import { useLiveNow } from "@/lib/liveClock.ts";
 import {
   elapsedSince,
@@ -32,6 +32,17 @@ const MOOD: Record<Presence["kind"], BotMood> = {
 
 export const presenceMood = (presence: Presence): BotMood =>
   presence.tone === "danger" ? "error" : MOOD[presence.kind];
+
+const memberMood = (
+  presence: Presence,
+  live: ThreadLive | undefined,
+  finished: boolean,
+): BotMood => {
+  if (finished) return "happy";
+  if (presence.kind === "tool" && liveMoodFor(live) === "compacting") return "compacting";
+
+  return presenceMood(presence);
+};
 
 export const liveOutputOf = (live: ThreadLive | undefined): LiveOutput | undefined =>
   live?.activity.kind === "tool" ? live.activity.output : undefined;
@@ -110,7 +121,7 @@ export function CrewWorkerRow({ member, returnFocusId, onRespond }: CrewWorkerRo
           avatar={member.avatar}
           seed={member.avatarSeed}
           size="sm"
-          mood={presenceMood(presence)}
+          mood={memberMood(presence, live, finished)}
           still
         />
         <button

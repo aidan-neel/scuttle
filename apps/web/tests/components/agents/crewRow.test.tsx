@@ -169,7 +169,7 @@ describe("CrewRow", () => {
       "faint",
       "input",
     ]);
-    expect(phrases[1]?.querySelector(".text-input")?.textContent).toBe("Needs your OK");
+    expect(phrases[1]?.querySelector(".text-attention")?.textContent).toBe("Needs your OK");
   });
 
   test("only counts and never opens while the Crew Rail owns the roster", async () => {

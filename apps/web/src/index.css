@@ -54,6 +54,7 @@
   --color-on-primary: #ffffff;
   --color-success: oklch(68% 0.14 148);
   --color-warning: oklch(78% 0.14 82);
+  --color-attention: var(--color-warning);
   --color-danger: oklch(66% 0.18 25);
   --color-input: oklch(70% 0.15 267.8);
   --color-merged: oklch(74% 0.13 300);

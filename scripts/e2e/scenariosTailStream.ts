@@ -342,9 +342,9 @@ const focusSurvivesSummary: Scenario = {
     await checkInlineMotion(ctx, "needs-you in");
     const header = String(await page.text(`${ROW} > div > button`));
     check(
-      "The open crew row counts both workers and the asking worker's phrase turns blue",
+      "The open crew row counts both workers and the asking worker's phrase turns amber",
       header.startsWith("Waiting on 2 workers") &&
-        (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-input`)),
+        (await page.exists(`${ROW} [data-crew-worker=${js(asker.childThreadId)}] .text-attention`)),
       header,
     );
     await checkNarrowKeys(ctx);

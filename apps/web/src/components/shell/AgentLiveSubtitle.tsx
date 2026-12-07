@@ -11,15 +11,20 @@ export const agentSubtitle = (agent: Agent) =>
 interface AgentLiveSubtitleProps {
   readonly agent: Agent;
   readonly workersNeedingYou: ReadonlyArray<string>;
+  readonly offline?: boolean | undefined;
 }
 
-export function AgentLiveSubtitle({ agent, workersNeedingYou }: AgentLiveSubtitleProps) {
+export function AgentLiveSubtitle({ agent, workersNeedingYou, offline }: AgentLiveSubtitleProps) {
   const live = useThreadLive(agent.primaryThreadId);
+  if (offline === true) {
+    return <span className="min-w-0 flex-1 truncate text-fg-faint">{agentSubtitle(agent)}</span>;
+  }
+
   const presence = isLiveActive(live) ? activityPresence(live) : null;
 
   if (presence?.tone !== "input" && workersNeedingYou.length > 0) {
     return (
-      <span data-live-subtitle="" className="min-w-0 flex-1 truncate text-input">
+      <span data-live-subtitle="" className="min-w-0 flex-1 truncate text-attention">
         {workersNeedYouPhrase(workersNeedingYou)}
       </span>
     );
@@ -32,7 +37,7 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou }: AgentLiveSubtitl
           data-live-subtitle=""
           className={cn(
             "min-w-0 flex-1 truncate",
-            presence.tone === "input" ? "text-input" : "text-fg-secondary",
+            presence.tone === "input" ? "text-attention" : "text-fg-secondary",
           )}
         >
           {presence.phrase}
@@ -48,7 +53,7 @@ export function AgentLiveSubtitle({ agent, workersNeedingYou }: AgentLiveSubtitl
     <span
       className={cn(
         "min-w-0 flex-1 truncate",
-        agent.needsAttention ? "text-input" : "text-fg-muted",
+        agent.needsAttention ? "text-attention" : "text-fg-muted",
       )}
     >
       {agentSubtitle(agent)}

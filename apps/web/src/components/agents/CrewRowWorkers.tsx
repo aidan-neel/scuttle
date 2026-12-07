@@ -10,7 +10,7 @@ import { ToolPhrase } from "@/components/ui/CodePill.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { isDelegationActive } from "@/lib/agentStatus.ts";
-import type { BotMood } from "@/lib/botMood.ts";
+import { type BotMood, liveMoodFor } from "@/lib/botMood.ts";
 import { activityPresence } from "@/lib/livePresence.ts";
 import { useThreadLive } from "@/lib/liveStore.ts";
 import { cn } from "@/lib/utils.ts";
@@ -47,14 +47,22 @@ export const FACE_ON_TEXT = "translate-y-px";
 
 const PHRASE_TONE: Record<WorkerPhrase["tone"], string> = {
   faint: "text-fg-faint",
-  input: "text-input",
+  input: "text-attention",
   danger: "text-danger/90",
 };
 
-const faceMood = (delegation: AgentDelegation, needsYou: boolean): BotMood => {
+const faceMood = (
+  delegation: AgentDelegation,
+  needsYou: boolean,
+  live: ThreadLive | undefined,
+): BotMood => {
   if (needsYou || delegation.status === "waiting_parent") return "waiting";
   if (delegation.status === "failed") return "error";
-  return isDelegationActive(delegation) ? "working" : "idle";
+  if (delegation.status === "completed") return "happy";
+  if (delegation.status === "canceled") return "sleeping";
+  if (!isDelegationActive(delegation)) return "idle";
+
+  return liveMoodFor(live) ?? "working";
 };
 
 function CrewRowWorker({
@@ -85,7 +93,7 @@ function CrewRowWorker({
           avatar={face.avatar}
           seed={face.avatarSeed}
           size="row"
-          mood={faceMood(delegation, needsYou)}
+          mood={faceMood(delegation, needsYou, live)}
           still
           className={FACE_ON_TEXT}
         />

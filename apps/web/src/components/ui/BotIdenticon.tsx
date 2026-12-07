@@ -6,8 +6,9 @@ import {
   BOT_SHAPE_GEOMETRY,
   type BotShapeGeometry,
 } from "@/components/ui/botIdenticonShapes.ts";
-import { type BotMood, botIdlePersonality, CELEBRATE_MS, celebratesAfter } from "@/lib/botMood.ts";
+import { type BotMood, botIdlePersonality } from "@/lib/botMood.ts";
 import { useBotIdleBeats } from "@/lib/botMotion.ts";
+import { useCelebratedMood } from "@/lib/useBotMood.ts";
 import { cn } from "@/lib/utils";
 
 const SIZES = {
@@ -22,22 +23,13 @@ const SIZES = {
 
 export type BotIdenticonSize = keyof typeof SIZES;
 
-function useCelebratedMood(mood: BotMood): BotMood {
-  const [previous, setPrevious] = useState(mood);
-  const [celebrating, setCelebrating] = useState(false);
+/** Whether the face has changed mood since it mounted, so a swap blinks the new eyes open. */
+function useMoodSwapped(mood: BotMood): boolean {
+  const [first] = useState(mood);
+  const [swapped, setSwapped] = useState(false);
+  if (!swapped && mood !== first) setSwapped(true);
 
-  if (previous !== mood) {
-    setPrevious(mood);
-    setCelebrating(celebratesAfter(previous, mood));
-  }
-
-  useEffect(() => {
-    if (!celebrating) return;
-    const timer = setTimeout(() => setCelebrating(false), CELEBRATE_MS);
-    return () => clearTimeout(timer);
-  }, [celebrating]);
-
-  return celebrating ? "happy" : mood;
+  return swapped;
 }
 
 const EYE_REACH = 20;
@@ -91,6 +83,7 @@ export function BotIdenticon({
   className,
 }: BotIdenticonProps) {
   const shown = useCelebratedMood(mood);
+  const swapped = useMoodSwapped(shown);
   const [wiggling, setWiggling] = useState(false);
   const shape = BOT_SHAPE_GEOMETRY[avatar.shape];
   const swatch = BOT_COLOR_SWATCHES[avatar.color];
@@ -125,6 +118,7 @@ export function BotIdenticon({
       data-shape={avatar.shape}
       data-color={avatar.color}
       data-mood={shown}
+      data-swapped={swapped ? "" : undefined}
       data-idle={personality.routine}
       data-wiggling={wiggling && shown === "idle" ? "" : undefined}
       style={motionStyle(personality.phase)}
@@ -143,17 +137,19 @@ export function BotIdenticon({
           <path className="bi-body" d={shape.path} fill={swatch.body} />
         </svg>
         <span className="bi-gaze absolute" style={gazeStyle(shape)}>
-          <span className="bi-lids absolute inset-0">
-            <svg
-              viewBox="0 0 100 100"
-              shapeRendering="geometricPrecision"
-              className={CANVAS}
-              style={at(EYE_REACH - shape.eyes[0], EYE_REACH - shape.eyes[1])}
-            >
-              <g transform={`translate(${shape.eyes[0]} ${shape.eyes[1]})`}>
-                <BotEyes mood={shown} ink={swatch.eye} />
-              </g>
-            </svg>
+          <span key={shown} className="bi-eyes absolute inset-0">
+            <span className="bi-lids absolute inset-0">
+              <svg
+                viewBox="0 0 100 100"
+                shapeRendering="geometricPrecision"
+                className={CANVAS}
+                style={at(EYE_REACH - shape.eyes[0], EYE_REACH - shape.eyes[1])}
+              >
+                <g transform={`translate(${shape.eyes[0]} ${shape.eyes[1]})`}>
+                  <BotEyes mood={shown} ink={swatch.eye} />
+                </g>
+              </svg>
+            </span>
           </span>
         </span>
       </span>

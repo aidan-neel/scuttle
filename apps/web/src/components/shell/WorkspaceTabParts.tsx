@@ -42,9 +42,9 @@ export const threadTabCue = (thread: Thread): TabStatusCue => {
 };
 
 const CUE_DOT = {
-  "needs-input": { label: "Input needed", className: "bg-input" },
+  "needs-input": { label: "Input needed", className: "bg-attention" },
   error: { label: "Error", className: "bg-danger" },
-  attention: { label: "Needs attention", className: "bg-input" },
+  attention: { label: "Needs attention", className: "bg-attention" },
 } as const;
 
 export function TabLiveElapsed({

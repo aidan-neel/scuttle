@@ -8,7 +8,11 @@ import { spring } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils.ts";
 import { presenceMood } from "./CrewWorkerRow.tsx";
 
-const TONE = { default: "text-fg-secondary", input: "text-input", danger: "text-danger" } as const;
+const TONE = {
+  default: "text-fg-secondary",
+  input: "text-attention",
+  danger: "text-danger",
+} as const;
 
 function Phrase({ presence }: { readonly presence: Presence }) {
   if (presence.tone !== "input") return <span className="block truncate">{presence.phrase}</span>;

@@ -1,9 +1,4 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import {
-  DangerCircle as DangerCircleIcon,
-  Pin as PinIcon,
-  QuestionCircle as QuestionCircleIcon,
-} from "@mynaui/icons-react";
 import type { Agent } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -15,25 +10,19 @@ import { AgentWorkersModal } from "@/components/agents/AgentWorkersModal.tsx";
 import { crewKeyLabel } from "@/components/agents/crewModel.ts";
 import { REMOVE_AGENT_DESCRIPTION } from "@/components/agents/removeAgentCopy.ts";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
-import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
-import { Icon } from "@/components/ui/Icon.tsx";
 import { SidebarAgentListSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import {
   type AgentActivityStatus,
   findWorkersNeedingYou,
-  formatAgentNeedsYouLabel,
-  formatAgentWorkingLabel,
   resolveAgentActivityStatus,
 } from "@/lib/agentStatus.ts";
 import { compareIsoDesc } from "@/lib/collections.ts";
-import { formatRelativeAge } from "@/lib/format.ts";
 import { useOpenerReturnFocus } from "@/lib/openerReturnFocus.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { cn } from "@/lib/utils";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
-import { AgentLiveSubtitle } from "./AgentLiveSubtitle.tsx";
-import { LiveBotIdenticon } from "./BotIdenticonLive.tsx";
+import { AgentRowContent } from "./AgentRowContent.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import { sidebarRowSurface } from "./sidebarRow.ts";
 
@@ -51,46 +40,6 @@ export const orderAgents = (agents: ReadonlyArray<Agent>, sort: AgentSort): Read
       ? a.name.localeCompare(b.name)
       : compareIsoDesc(a.updatedAt, b.updatedAt);
   });
-
-function AgentRowStatus({
-  status,
-  updatedAt,
-}: {
-  readonly status: AgentActivityStatus;
-  readonly updatedAt: string;
-}) {
-  switch (status.kind) {
-    case "working": {
-      const label = formatAgentWorkingLabel(status.activeDelegations);
-      return (
-        <span className="flex h-5 shrink-0 items-center gap-1.5 text-label font-medium text-input">
-          <DotSpinner variant="working" label={label} className="size-[0.9375rem] text-input" />
-          {label}
-        </span>
-      );
-    }
-    case "needs-input":
-      return (
-        <span className="flex h-5 shrink-0 items-center gap-1 text-label font-medium text-input">
-          <Icon icon={QuestionCircleIcon} className="size-[0.9375rem]" />
-          {formatAgentNeedsYouLabel(status.needsYou)}
-        </span>
-      );
-    case "error":
-      return (
-        <span className="flex h-5 shrink-0 items-center gap-1 text-label font-medium text-danger">
-          <Icon icon={DangerCircleIcon} className="size-[0.9375rem]" />
-          Error
-        </span>
-      );
-    case "idle":
-      return (
-        <span className="flex h-5 shrink-0 items-center text-meta text-fg-muted tabular-nums">
-          {formatRelativeAge(updatedAt)}
-        </span>
-      );
-  }
-}
 
 interface AgentListProps {
   readonly filterProjectId: ProjectId | null;
@@ -239,41 +188,12 @@ export function AgentList({ filterProjectId, onFilterChange, onCreateAgent }: Ag
                         />
                       }
                     >
-                      <span className="relative inline-flex shrink-0">
-                        <LiveBotIdenticon
-                          agent={agent}
-                          status={status}
-                          thread={threadsById.get(agent.primaryThreadId)}
-                          size="lg"
-                        />
-                        {status.kind !== "idle" && (
-                          <span
-                            aria-hidden
-                            className={cn(
-                              "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-chrome",
-                              status.kind === "error" ? "bg-danger" : "bg-input",
-                            )}
-                          />
-                        )}
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate text-body font-semibold text-fg">
-                            {agent.name}
-                          </span>
-                          <AgentRowStatus status={status} updatedAt={agent.updatedAt} />
-                        </span>
-                        <span className="flex items-center gap-1.5 text-label">
-                          <AgentLiveSubtitle agent={agent} workersNeedingYou={waitingWorkers} />
-                          {agent.pinned && (
-                            <Icon
-                              icon={PinIcon}
-                              label="Pinned"
-                              className="size-[0.8125rem] shrink-0 text-fg-muted"
-                            />
-                          )}
-                        </span>
-                      </span>
+                      <AgentRowContent
+                        agent={agent}
+                        status={status}
+                        thread={threadsById.get(agent.primaryThreadId)}
+                        workersNeedingYou={waitingWorkers}
+                      />
                     </ContextMenu.Trigger>
                     <AgentContextMenuContent
                       agent={agent}
