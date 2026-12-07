@@ -5,15 +5,17 @@
   <img src="docs/brand/hero-light.svg" alt="Scuttle" width="640" />
 </picture>
 
-**Fast, local-first workspace for coding agents across web and desktop.**
+**Local-first workspace for coding agents, in the browser and on the desktop.**
 
 [Install](#install) · [Quick Start](#quick-start) · [Stack](#stack) · [Checks](#checks)
 
 <br />
 
-<img src="docs/screenshot.png" alt="Scuttle workspace" width="100%" />
+<img src="docs/screenshot.png" alt="A Scuttle bot splits a task across a crew of three workers and shows one worker's live test output" width="100%" />
 
 </div>
+
+Scuttle runs Claude, Codex, Copilot and ACP agents on your own machine. Give a bot a task in plain words. It plans the work, hands parts to a crew of workers, and wakes up when they finish. Each worker gets a key such as `RELA-1`, and you can open its thread or peek at its live output from the bot's reply. The server, its SQLite database and every checkout stay on your machine, and the same app runs in a browser or as the desktop app.
 
 ## Install
 

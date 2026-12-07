@@ -102,10 +102,7 @@
   --fill-primary-bottom: var(--color-primary);
   --fill-primary-hover-top: #2f68e6;
   --fill-primary-hover-bottom: #2a61dc;
-  --brand-mark-top: #f4f4f6;
-  --brand-mark-bottom: #c8c9d0;
-  --brand-mark-shadow: #6e707a;
-  --brand-mark-highlight-opacity: 0.72;
+  --brand-mark-eye: var(--color-chrome);
 }
 
 @keyframes work-shimmer-sweep {
