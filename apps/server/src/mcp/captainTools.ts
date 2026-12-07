@@ -1,6 +1,18 @@
 import type { McpToolDefinition } from "./mcpToolDefs.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 
+export const BROWSER_CORE_TOOL_NAMES = [
+  "scuttle_preview_open",
+  "scuttle_preview_status",
+  "scuttle_preview_navigate",
+  "scuttle_preview_snapshot",
+  "scuttle_preview_click",
+  "scuttle_preview_fill",
+  "scuttle_preview_scroll",
+  "scuttle_preview_press_key",
+  "scuttle_preview_close",
+] as const;
+
 export const CAPTAIN_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_delegate_task",
   "scuttle_task_status",
@@ -16,6 +28,7 @@ export const CAPTAIN_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_send_image",
   "scuttle_team_list",
   "scuttle_peer_message",
+  ...BROWSER_CORE_TOOL_NAMES,
 ]);
 
 export const WORKER_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -23,6 +36,7 @@ export const WORKER_CORE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "scuttle_task_status",
   "scuttle_team_list",
   "scuttle_peer_message",
+  ...BROWSER_CORE_TOOL_NAMES,
 ]);
 
 const coreToolNames = (session: Pick<McpSessionContext, "agentId" | "delegationId">) => {

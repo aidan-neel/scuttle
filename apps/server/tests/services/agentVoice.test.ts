@@ -145,7 +145,7 @@ describe("agent voice", () => {
     expect(AGENT_VOICE_GUIDELINES).toContain(
       "\n\nWaiting on you:\n\n1. **What should we start on?** ",
     );
-    expect(AGENT_VOICE_GUIDELINES).toContain("Delegate fast, then stop and yield.");
+    expect(AGENT_VOICE_GUIDELINES).toContain("Be hands-on, then fan out.");
     expect(AGENT_VOICE_GUIDELINES).toContain("scuttle-issue://<issueId>");
     expect(AGENT_VOICE_GUIDELINES).not.toMatch(
       /claude|anthropic|codex|openai|gpt|gemini|antigravity|opencode|copilot/i,

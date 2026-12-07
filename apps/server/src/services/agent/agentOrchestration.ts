@@ -3,7 +3,7 @@ const ORCHESTRATION_RULES = [
   "`nano`: read-only exploration, lookups, and tooling checks. Scout with it first. Never spend `design` or a large model on scouting or a codebase inventory.",
   "`small`: routine edits, verification, targeted fixes, and slices of a swarm.",
   "`medium`: the default for a bug fix, feature, refactor, or perf change.",
-  "`design`: UI/UX, styling, layout, and Paper variants only, never backend, storage, MCP, or state plumbing.",
+  "`design`: UI/UX, styling, layout, and design variants (Bard first, then Paper, then code) only, never backend, storage, MCP, or state plumbing.",
   "`large`, `xlarge`, `max`: complex architecture, deep debugging, and escalations.",
   "`panel`, `council`: independent review or design opinions from several models. One call starts a worker per seat. Link every seat, end your turn, and you wake once when they have all settled.",
   "Work a non-trivial issue in stages, ending your turn after each one. First explore with `nano` or `small`, which keeps your own context clear. Then build with one or more right-sized `medium`, `design`, or `large` workers. Then verify with a fresh `small`, `medium`, `panel`, or `council` worker that never wrote the code.",

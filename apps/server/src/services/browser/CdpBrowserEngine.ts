@@ -1,5 +1,6 @@
-import type { PreviewColorScheme } from "@scuttle/contracts";
+import type { PreviewColorScheme, PreviewHistoryAction } from "@scuttle/contracts";
 import { CdpClient } from "./cdpClient.ts";
+import { navigateAndSettle, traverseHistory } from "./cdpNavigation.ts";
 import { launchChromium, type RunningBrowser, stopBrowser } from "./chromiumLaunch.ts";
 
 export interface CdpPageHandle {
@@ -13,6 +14,7 @@ export interface CdpPageHandle {
   ) => Promise<void>;
   readonly setAppearance: (scheme: PreviewColorScheme) => Promise<void>;
   readonly navigate: (url: string, timeoutMs?: number) => Promise<void>;
+  readonly history: (action: PreviewHistoryAction, timeoutMs?: number) => Promise<boolean>;
   readonly setContent: (html: string) => Promise<void>;
   readonly evaluate: <T = unknown>(expression: string) => Promise<T>;
   readonly screenshot: (opts?: {
@@ -48,6 +50,7 @@ interface ComputedNodeStyleResult {
 }
 
 const MAX_FIT_HEIGHT = 8000;
+const NAVIGATION_TIMEOUT_MS = 15_000;
 
 const fitPageToContent = async (
   page: CdpPageHandle,
@@ -258,20 +261,10 @@ export class CdpBrowserEngine {
       await setAppearance(options.colorScheme);
     }
 
-    const navigate = async (url: string, timeoutMs = 15_000) => {
-      const loaded = new Promise<void>((resolve) => {
-        const off = cdp.on("Page.loadEventFired", () => {
-          off();
-          resolve();
-        });
-        setTimeout(() => {
-          off();
-          resolve();
-        }, timeoutMs);
-      });
-      await cdp.send("Page.navigate", { url });
-      await loaded;
-    };
+    const navigate = (url: string, timeoutMs = NAVIGATION_TIMEOUT_MS) =>
+      navigateAndSettle(cdp, url, timeoutMs);
+    const history = (action: PreviewHistoryAction, timeoutMs = NAVIGATION_TIMEOUT_MS) =>
+      traverseHistory(cdp, action, timeoutMs);
 
     const setContent = async (html: string) => {
       const tree = await cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
@@ -334,6 +327,7 @@ export class CdpBrowserEngine {
       resize,
       setAppearance,
       navigate,
+      history,
       setContent,
       evaluate,
       screenshot,

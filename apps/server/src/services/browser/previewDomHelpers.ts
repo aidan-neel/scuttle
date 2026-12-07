@@ -11,6 +11,7 @@ import {
 import { isRecord } from "../rowDecoders.ts";
 import type { CdpPageHandle } from "./CdpBrowserEngine.ts";
 import type { CdpClient } from "./cdpClient.ts";
+import { buildDomActionKeySpec } from "./previewKeys.ts";
 
 interface DomTargetSpec {
   readonly locator?: string | undefined;
@@ -66,9 +67,11 @@ export const normalizePreviewUrlResult = (
   }
   if (rawUrl === "about:blank") return { ok: true, url: rawUrl };
   const isLoopback = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:|\/|$)/i.test(rawUrl);
-  const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawUrl)
-    ? rawUrl
-    : `${isLoopback ? "http" : "https"}://${rawUrl}`;
+  const isHostWithPort = /^[^/:]+:\d+(\/|\?|#|$)/.test(rawUrl);
+  const withScheme =
+    /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(rawUrl) && !isHostWithPort
+      ? rawUrl
+      : `${isLoopback ? "http" : "https"}://${rawUrl}`;
   let parsed: URL;
   try {
     parsed = new URL(withScheme);
@@ -132,57 +135,6 @@ const resolveCssSelector = (target: DomTargetSpec): string | null => {
     return t.startsWith("css=") ? t.slice(4).trim() : t;
   }
   return target.selector?.trim() || null;
-};
-
-const NAV_KEYS = [
-  "PageUp",
-  "PageDown",
-  "End",
-  "Home",
-  "ArrowLeft",
-  "ArrowUp",
-  "ArrowRight",
-  "ArrowDown",
-];
-const EXTRA_VK: Record<string, number> = {
-  Enter: 13,
-  Tab: 9,
-  Escape: 27,
-  Backspace: 8,
-  Delete: 46,
-  " ": 32,
-  Space: 32,
-};
-
-const buildDomActionKeySpec = (rawKey: string) => {
-  const navIdx = NAV_KEYS.indexOf(rawKey);
-  const vk = navIdx >= 0 ? 33 + navIdx : EXTRA_VK[rawKey];
-  if (vk !== undefined) {
-    const key = rawKey === "Space" ? " " : rawKey;
-    const text = rawKey === "Enter" ? "\r" : key === " " ? " " : undefined;
-    return {
-      key,
-      code: key === " " ? "Space" : key,
-      windowsVirtualKeyCode: vk,
-      ...(text ? { text } : {}),
-    };
-  }
-  const u = rawKey.toUpperCase();
-  const c = u.charCodeAt(0);
-  const single = rawKey.length === 1;
-  const code = single
-    ? c >= 65 && c <= 90
-      ? `Key${u}`
-      : c >= 48 && c <= 57
-        ? `Digit${u}`
-        : rawKey
-    : rawKey;
-  return {
-    key: rawKey,
-    code,
-    windowsVirtualKeyCode: single ? c : 0,
-    ...(single ? { text: rawKey } : {}),
-  };
 };
 
 export const buildSnapshotScript = (maxTextBytes = 20_480): string => `(() => {
@@ -282,13 +234,34 @@ const buildFillScript = (target: DomTargetSpec, value: string): string => {
   })()`;
 };
 
-const buildScrollScript = (target: DomTargetSpec, deltaY: number): string => {
+interface ScrollSpec {
+  readonly deltaX?: number | undefined;
+  readonly deltaY?: number | undefined;
+  readonly to?: "top" | "bottom" | undefined;
+}
+
+const DEFAULT_SCROLL_DELTA_Y = 400;
+
+const buildScrollScript = (target: DomTargetSpec, scroll: ScrollSpec): string => {
   const sel = resolveCssSelector(target);
-  if (!sel)
-    return `(() => { window.scrollBy({ top: ${JSON.stringify(deltaY)}, behavior: "instant" }); return { ok: true }; })()`;
+  const findCode = sel
+    ? queryElCode(JSON.stringify(sel), '"Target element not found for scroll."')
+    : "const el = null;";
+  const hasDelta = scroll.deltaX !== undefined || scroll.deltaY !== undefined;
+  const left = scroll.deltaX ?? 0;
+  const top = scroll.deltaY ?? (hasDelta ? 0 : DEFAULT_SCROLL_DELTA_Y);
   return `(() => {
-    ${queryElCode(JSON.stringify(sel), '"Target element not found for scroll."')}
-    el.scrollBy({ top: ${JSON.stringify(deltaY)}, behavior: "instant" });
+    ${findCode}
+    const to = ${JSON.stringify(scroll.to ?? null)};
+    if (el && to === null && ${!hasDelta}) {
+      el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      return { ok: true };
+    }
+    const box = el ?? window;
+    const height = el ? el.scrollHeight : document.documentElement.scrollHeight;
+    if (to === "top") box.scrollTo({ top: 0, behavior: "instant" });
+    else if (to === "bottom") box.scrollTo({ top: height, behavior: "instant" });
+    else box.scrollBy({ left: ${JSON.stringify(left)}, top: ${JSON.stringify(top)}, behavior: "instant" });
     return { ok: true };
   })()`;
 };
@@ -477,7 +450,7 @@ export const executePageAction = async (
       const res = await page.evaluate<{ ok: boolean; error?: string }>(
         buildScrollScript(
           { locator: input.locator, selector: input.selector },
-          input.deltaY ?? 400,
+          { deltaX: input.deltaX, deltaY: input.deltaY, to: input.to },
         ),
       );
       return res.ok ? { ok: true } : fail("not-found", res.error ?? "Scroll target not found.");
