@@ -5,11 +5,11 @@ import { act, useLayoutEffect, useState } from "react";
 import type { Root } from "react-dom/client";
 import { applySkillSettingsInput, shouldShowSkillsOptIn } from "@/lib/skillSettings.ts";
 type ClientModule = typeof import("react-dom/client");
-type ToastModule = typeof import("../../../src/components/shell/SkillsOptInToast.tsx");
+type CardModule = typeof import("../../../src/components/shell/SkillsOptInCard.tsx");
 type SectionModule = typeof import("../../../src/components/settings/SkillsSection.tsx");
 
 let client: ClientModule;
-let toast: ToastModule;
+let card: CardModule;
 let section: SectionModule;
 let motion: typeof import("motion/react");
 let root: Root | null = null;
@@ -29,7 +29,7 @@ beforeAll(async () => {
   client = await import("react-dom/client");
   motion = await import("motion/react");
   motion.MotionGlobalConfig.skipAnimations = true;
-  toast = await import("../../../src/components/shell/SkillsOptInToast.tsx");
+  card = await import("../../../src/components/shell/SkillsOptInCard.tsx");
   section = await import("../../../src/components/settings/SkillsSection.tsx");
 });
 
@@ -58,11 +58,8 @@ const makeServer = () => {
   };
 };
 
-const mount = async (
-  server: ReturnType<typeof makeServer>,
-  placement: "corner" | "above-composer" = "corner",
-) => {
-  const { SkillsOptInToast } = toast;
+const mount = async (server: ReturnType<typeof makeServer>) => {
+  const { SkillsOptInCard } = card;
   const { SkillsToggleGroup } = section;
   function App() {
     const [settings, setSettings] = useState(server.read);
@@ -74,9 +71,8 @@ const mount = async (
           error={null}
           onEnabledChange={(enabled) => update({ enabled })}
         />
-        <SkillsOptInToast
+        <SkillsOptInCard
           visible={shouldShowSkillsOptIn(settings)}
-          placement={placement}
           onEnable={() => update({ enabled: true, optInPromptResolved: true })}
           onDismiss={() => update({ optInPromptResolved: true })}
         />
@@ -90,9 +86,9 @@ const mount = async (
   await act(async () => root?.render(<App />));
 };
 
-const toastSection = () => document.querySelector<HTMLElement>('section[aria-label="Skills"]');
+const cardSection = () => document.querySelector<HTMLElement>('section[aria-label="Skills"]');
 const skillsSwitch = () => document.querySelector<HTMLElement>('[role="switch"]');
-const toastShown = () => toastSection() !== null;
+const cardShown = () => cardSection() !== null;
 
 const click = async (label: string) => {
   const button = [...document.querySelectorAll("button")].find((b) => b.textContent === label);
@@ -115,65 +111,45 @@ describe("skills opt-in", () => {
     expect(server.read().enabled).toBe(false);
   });
 
-  test("Enable turns skills on and the toast never returns, even after skills go off", async () => {
+  test("Enable turns skills on and the card never returns, even after skills go off", async () => {
     const server = makeServer();
     await mount(server);
-    expect(toastShown()).toBe(true);
+    expect(cardShown()).toBe(true);
     expect(document.body.textContent).toContain("Enable Scuttle skills?");
     expect(document.body.textContent).toContain(
-      "Turn on built-in workflows like /scuttle:go. Change anytime in Settings.",
+      "Built-in workflows like /scuttle:go. Change anytime in Settings.",
     );
 
     await click("Enable");
-    expect(toastShown()).toBe(false);
+    expect(cardShown()).toBe(false);
     expect(skillsSwitch()?.getAttribute("aria-checked")).toBe("true");
 
     await act(async () => skillsSwitch()?.click());
     await mount(server);
     expect(server.read()).toEqual({ enabled: false, optInPromptResolved: true });
-    expect(toastShown()).toBe(false);
+    expect(cardShown()).toBe(false);
   });
 
-  test("the toast anchors absolute bottom-right in its pane with an equal inset on both edges", async () => {
+  test("the card flows in the sidebar footer instead of floating over the canvas", async () => {
     await mount(makeServer());
-    const classes = toastSection()?.classList;
-    expect(classes?.contains("absolute")).toBe(true);
-    expect(classes?.contains("fixed")).toBe(false);
-    expect(classes?.contains("right-4")).toBe(true);
-    expect(classes?.contains("bottom-4")).toBe(true);
-    expect([...(classes ?? [])].some((name) => name.includes("top-"))).toBe(false);
+    const classes = [...(cardSection()?.classList ?? [])];
+    expect(classes.some((name) => name === "absolute" || name === "fixed")).toBe(false);
+    expect(classes.some((name) => /^(top|right|bottom|left)-/.test(name))).toBe(false);
+    const buttons = [...(cardSection()?.querySelectorAll("button") ?? [])].map(
+      (b) => b.textContent,
+    );
+    expect(buttons).toEqual(["Enable", "Not now"]);
   });
 
-  test("above a docked composer the toast keeps its right inset and sits over the dock clearance", async () => {
-    await mount(makeServer(), "above-composer");
-    const section = toastSection();
-    expect(section?.classList.contains("absolute")).toBe(true);
-    expect(section?.classList.contains("right-4")).toBe(true);
-    expect(section?.classList.contains("bottom-4")).toBe(false);
-    expect(section?.style.bottom).toBe("calc(var(--composer-dock-clearance, 0.25rem) + 0.75rem)");
-    expect(document.body.textContent).toContain("Enable Scuttle skills?");
-  });
-
-  test("placement is the corner on home, above the composer on thread and bot pages, and hidden in Settings", () => {
-    const { skillsToastPlacement } = toast;
-    expect(skillsToastPlacement("/")).toBe("corner");
-    expect(skillsToastPlacement("/issues")).toBe("corner");
-    expect(skillsToastPlacement("/threads/thread-1")).toBe("above-composer");
-    expect(skillsToastPlacement("/bots/bot-1")).toBe("above-composer");
-    expect(skillsToastPlacement("/agents/bot-1")).toBe("above-composer");
-    expect(skillsToastPlacement("/settings")).toBeNull();
-    expect(skillsToastPlacement("/settings/skills")).toBeNull();
-  });
-
-  test("Not now keeps skills off and the toast stays gone after a reload", async () => {
+  test("Not now keeps skills off and the card stays gone after a reload", async () => {
     const server = makeServer();
     await mount(server);
     await click("Not now");
-    expect(toastShown()).toBe(false);
+    expect(cardShown()).toBe(false);
     expect(skillsSwitch()?.getAttribute("aria-checked")).toBe("false");
 
     await mount(server);
     expect(server.read()).toEqual({ enabled: false, optInPromptResolved: true });
-    expect(toastShown()).toBe(false);
+    expect(cardShown()).toBe(false);
   });
 });

@@ -126,7 +126,7 @@ function SearchListRow({
   return (
     <Combobox.Item
       value={item}
-      className="group/row flex h-7 cursor-pointer items-center gap-2 rounded-chip px-2 text-fg-secondary outline-none select-none transition-colors duration-(--dur-hover) data-highlighted:bg-(--wash) data-highlighted:text-fg data-selected:text-fg"
+      className="group/row flex h-7 cursor-pointer items-center gap-2 rounded-sm px-2 text-fg-secondary outline-none select-none transition-colors duration-(--dur-hover) data-highlighted:bg-(--wash) data-highlighted:text-fg data-selected:text-fg"
     >
       <Icon
         icon={icon}

@@ -33,6 +33,7 @@ import { unembeddedAttachments } from "./markdownImages.ts";
 import { AttachmentGallery, ImageGalleryProvider } from "./MarkdownImageGallery.tsx";
 import { MarkdownView, PacedMarkdownView } from "./MarkdownView.tsx";
 import { isQuestionApproval } from "./questionModel.ts";
+import { TurnDiffStat } from "./TurnDiffStat.tsx";
 import { useSmoothedStream } from "./useSmoothedStream.ts";
 import { WorkProgress } from "./WorkProgress.tsx";
 
@@ -69,20 +70,6 @@ const USER_TEXT = { userPlainText: true };
  */
 const enteringFrom = (reduced: boolean) =>
   reduced ? ({ opacity: 0 } as const) : ({ opacity: 0, y: 8 } as const);
-
-function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
-  const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
-  return (
-    <span
-      title={`Checkpoint #${checkpoint.ordinal} · ${files} changed in this turn`}
-      className="inline-flex h-5 items-center gap-1.5 rounded-chip bg-fg/5 px-1.5 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
-    >
-      <span className="text-success/85">+{checkpoint.insertions}</span>
-      <span className="text-danger/85">−{checkpoint.deletions}</span>
-      <span className="font-sans text-fg-faint">{files}</span>
-    </span>
-  );
-}
 
 /**
  * Fades a hidden box in once the reveal reaches it, since an opening turn and the scroll that
@@ -342,8 +329,8 @@ export const ThreadTurnView = memo(function ThreadTurnView({
       </div>
       <LiveReveal shown={!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0}>
         {checkpoint !== undefined && (
-          <div className="flex pt-5">
-            <CheckpointPill checkpoint={checkpoint} />
+          <div className="flex justify-center pt-5">
+            <TurnDiffStat checkpoint={checkpoint} />
           </div>
         )}
       </LiveReveal>
