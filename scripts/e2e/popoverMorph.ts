@@ -32,13 +32,15 @@ export const checkAnchoredModeSwitch = async (ctx: ScenarioContext, segment: str
   ]);
   check(
     `${segment}: the mode switcher and popover bottom keep their exact position on every frame`,
-    modes.samples > 10 && modes.maxY - modes.minY <= 0.5 && popup.bottomDrift <= 0.5,
+    modes.samples > 10 &&
+      popup.samples > 10 &&
+      modes.maxY - modes.minY <= 0.5 &&
+      popup.bottomDrift <= 0.5,
     { modes, popup },
   );
-  const resized = popup.maxHeight - popup.minHeight > 1;
   check(
     `${segment}: the popover height morphs through in-between frames`,
-    !resized || popup.distinctHeights >= 3,
+    popup.maxHeight - popup.minHeight > 1 && popup.distinctHeights >= 3,
     popup,
   );
 };

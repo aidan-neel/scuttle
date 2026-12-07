@@ -31,6 +31,7 @@ import {
   type Scenario,
   succeeds,
   typeInComposer,
+  waitForStill,
 } from "./scenarioKit.ts";
 import { WORKTREE_SETTINGS_SCENARIOS } from "./scenariosWorktreeSettings.ts";
 
@@ -98,6 +99,7 @@ const newThreadCheckout: Scenario = {
         Array.isArray(options) && options.includes("e2e-existing-16") && !options.includes("main"),
         options,
       );
+      await waitForStill(page, CHECKOUT_POPUP);
       const entry = await page.pick(worktrees, { text: "e2e-existing-16", exact: true });
       if (entry !== null) await page.click(entry);
       await page.waitForGone(CHECKOUT_POPUP, 5_000);

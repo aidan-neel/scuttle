@@ -18,8 +18,9 @@ import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { CheckoutMode, NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
 import {
   ACTION_CLASS,
+  LOCATION_LIST_CLASS,
   LOCATION_POPUP_CLASS,
-  LOCATION_POSITIONER_CLASS,
+  LOCATION_POSITIONER,
 } from "./WorktreeLocationViews.tsx";
 
 const MODES: Record<
@@ -72,7 +73,12 @@ function WorktreeChoices({
   }
 
   return (
-    <div role="group" aria-label="Worktrees" onKeyDown={moveRovingFocus}>
+    <div
+      role="group"
+      aria-label="Worktrees"
+      onKeyDown={moveRovingFocus}
+      className={LOCATION_LIST_CLASS}
+    >
       {checkout.worktrees.map((entry) => {
         const selected = entry.path === checkout.worktree?.path;
         return (
@@ -164,12 +170,7 @@ export function NewThreadCheckoutPicker({
         <PillChevron />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner
-          side="top"
-          align="start"
-          sideOffset={6}
-          className={LOCATION_POSITIONER_CLASS}
-        >
+        <Popover.Positioner {...LOCATION_POSITIONER}>
           <Popover.Popup
             ref={popupRef}
             aria-label="Checkout and branch"

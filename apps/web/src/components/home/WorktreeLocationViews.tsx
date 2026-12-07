@@ -21,7 +21,18 @@ export const ACTION_CLASS =
 
 // The positioner keeps zero height and the popup hangs from its bottom edge, so a popup that opens
 // upward grows and shrinks from the top without waiting for the positioner to recompute `top`.
-export const LOCATION_POSITIONER_CLASS = "z-50 w-[min(21rem,calc(100vw-1.5rem))] outline-none";
+// A popup hanging upward can't flip below its trigger, and its `origin-bottom-left` assumes the
+// start-aligned top side, so collision avoidance only shifts it sideways.
+export const LOCATION_POSITIONER = {
+  side: "top",
+  align: "start",
+  sideOffset: 6,
+  collisionAvoidance: { side: "none", align: "shift", fallbackAxisSide: "none" },
+  className: "z-50 w-[min(21rem,calc(100vw-1.5rem))] outline-none",
+} as const;
+
+export const LOCATION_LIST_CLASS =
+  "max-h-[min(16rem,calc(var(--available-height,100dvh)-6rem))] overflow-y-auto overscroll-contain";
 
 export const LOCATION_POPUP_CLASS =
   "absolute inset-x-0 bottom-0 origin-bottom-left rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
@@ -224,7 +235,7 @@ export function AttachWorktreeView({
       ) : entries.length === 0 ? (
         <p className="px-2 py-2 text-label text-fg-muted">No other worktrees for this project.</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto">
+        <div className={LOCATION_LIST_CLASS}>
           {entries.map((entry) => (
             <button
               key={entry.path}
@@ -314,7 +325,7 @@ export function ManageWorktreesView({
       {entries === null ? (
         <ListState state={worktrees} />
       ) : (
-        <div className="max-h-64 overflow-y-auto">
+        <div className={LOCATION_LIST_CLASS}>
           {entries.map((entry) => {
             const state = worktreeRemovability(entry, currentPath);
             const label = worktreeLabel(entry.path);

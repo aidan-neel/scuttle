@@ -12,9 +12,11 @@ const GPU_PROBE = {
 };
 
 let reduced = false;
+let realGetContext: unknown;
 
 beforeAll(() => {
   GlobalRegistrator.register();
+  realGetContext = Reflect.get(HTMLCanvasElement.prototype, "getContext");
   Reflect.set(HTMLCanvasElement.prototype, "getContext", () => GPU_PROBE);
   Reflect.set(window, "matchMedia", (query: string) => ({
     matches: reduced && query.includes("reduce"),
@@ -22,6 +24,7 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
+  Reflect.set(HTMLCanvasElement.prototype, "getContext", realGetContext);
   resetRenderModeCache();
   await GlobalRegistrator.unregister();
 });

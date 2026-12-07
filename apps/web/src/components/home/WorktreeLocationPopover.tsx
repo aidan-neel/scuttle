@@ -16,7 +16,7 @@ import { LocationMainView, type LocationView, worktreeMissing } from "./Worktree
 import {
   AttachWorktreeView,
   LOCATION_POPUP_CLASS,
-  LOCATION_POSITIONER_CLASS,
+  LOCATION_POSITIONER,
   type Loadable,
   ManageWorktreesView,
   NewWorktreeView,
@@ -208,12 +208,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner
-          side="top"
-          align="start"
-          sideOffset={6}
-          className={LOCATION_POSITIONER_CLASS}
-        >
+        <Popover.Positioner {...LOCATION_POSITIONER}>
           <Popover.Popup
             ref={popupRef}
             aria-label="Thread location"
