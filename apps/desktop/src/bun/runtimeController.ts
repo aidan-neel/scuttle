@@ -17,6 +17,8 @@ export interface DesktopRuntimeController {
     readonly mode: DesktopBackendMode;
     readonly wslDistro?: string | null;
   }) => Promise<DesktopRuntimeState>;
+  readonly suspend: () => Promise<void>;
+  readonly resume: () => Promise<void>;
   readonly stop: () => Promise<void>;
 }
 
@@ -79,10 +81,11 @@ export const createDesktopRuntimeController = (options: {
   const now = options.now ?? Date.now;
   const listeners = new Set<(state: DesktopRuntimeState) => void>();
   const operations = new Set<Promise<unknown>>();
-  const lifetime = new AbortController();
+  const sleepers = new Set<() => void>();
   let activeServer: RunningDesktopServer | null = null;
   let detachActive: (() => void) | null = null;
   let stopped = false;
+  let suspended = false;
   let recovering = false;
   let switchRequested = false;
   let restartAttempt = 0;
@@ -115,16 +118,15 @@ export const createDesktopRuntimeController = (options: {
     return operation;
   };
 
-  const pause = (ms: number) =>
+  const backoff = (ms: number) =>
     new Promise<void>((resolve) => {
-      if (lifetime.signal.aborted) return resolve();
-      const done = () => {
+      const wake = () => {
         clearTimeout(timer);
-        lifetime.signal.removeEventListener("abort", done);
+        sleepers.delete(wake);
         resolve();
       };
-      const timer = setTimeout(done, ms);
-      lifetime.signal.addEventListener("abort", done);
+      const timer = setTimeout(wake, ms);
+      sleepers.add(wake);
     });
 
   const detachWatch = () => {
@@ -132,8 +134,10 @@ export const createDesktopRuntimeController = (options: {
     detachActive = null;
   };
 
+  const isRunning = () => !stopped && !suspended;
+
   const isCurrent = (server: RunningDesktopServer) =>
-    !stopped && !state.switching && activeServer === server;
+    isRunning() && !state.switching && activeServer === server;
 
   const startServer = (mode: DesktopBackendMode, distro: string | null) =>
     mode === "wsl" && distro !== null ? options.startWslServer(distro) : options.startLocalServer();
@@ -147,7 +151,7 @@ export const createDesktopRuntimeController = (options: {
     while (input.wanted()) {
       const attempt = restartAttempt;
       restartAttempt += 1;
-      await pause(restartDelayMs(attempt));
+      await backoff(restartDelayMs(attempt));
       if (!input.wanted()) return;
 
       try {
@@ -276,10 +280,10 @@ export const createDesktopRuntimeController = (options: {
     availableDistros: ReadonlyArray<DesktopWslDistro>,
     navigate: boolean,
   ): Promise<DesktopRuntimeState> => {
-    if (stopped) return state;
+    if (!isRunning()) return state;
 
     const token = ++generation;
-    const isLatest = () => !stopped && token === generation;
+    const isLatest = () => isRunning() && token === generation;
     const base = {
       mode,
       preferredWslDistro: distro,
@@ -336,7 +340,7 @@ export const createDesktopRuntimeController = (options: {
     throw failure;
   };
 
-  const startInitial = async (): Promise<void> => {
+  const launchPreferred = async (navigate: boolean): Promise<void> => {
     const availableDistros = options.platform === "win32" ? await listDistrosFn() : [];
     const desired = resolveDesiredRuntimeMode({
       platform: options.platform,
@@ -345,8 +349,10 @@ export const createDesktopRuntimeController = (options: {
       buildDefaultWslDistro: options.buildDefaultWslDistro,
       availableDistros,
     });
-    await track(launchWithFallback(desired.mode, desired.wslDistro, availableDistros, false));
+    await track(launchWithFallback(desired.mode, desired.wslDistro, availableDistros, navigate));
   };
+
+  const startInitial = () => launchPreferred(false);
 
   const switchTo = async (input: {
     readonly mode: DesktopBackendMode;
@@ -361,7 +367,7 @@ export const createDesktopRuntimeController = (options: {
           state.preferredWslDistro ??
           pickDefaultAvailableDistro(availableDistros))
         : (requestedDistro ?? state.preferredWslDistro);
-    if (stopped) return state;
+    if (!isRunning()) return state;
 
     if (input.mode === "wsl" && (options.platform !== "win32" || targetDistro === null)) {
       const error =
@@ -407,6 +413,27 @@ export const createDesktopRuntimeController = (options: {
     }
   };
 
+  const halt = async () => {
+    generation += 1;
+    detachWatch();
+    for (const wake of sleepers) wake();
+    const serverToStop = activeServer;
+    activeServer = null;
+    await Promise.allSettled([serverToStop?.stop(), ...operations]);
+  };
+
+  const suspend = async () => {
+    suspended = true;
+    await halt();
+  };
+
+  const resume = async () => {
+    if (stopped || !suspended) return;
+
+    suspended = false;
+    await launchPreferred(true);
+  };
+
   const setPreference = async (input: {
     readonly mode: DesktopBackendMode;
     readonly wslDistro?: string | null;
@@ -434,15 +461,12 @@ export const createDesktopRuntimeController = (options: {
     },
     startInitial,
     setPreference,
+    suspend,
+    resume,
     stop: async () => {
       stopped = true;
-      generation += 1;
-      lifetime.abort();
-      detachWatch();
       listeners.clear();
-      const serverToStop = activeServer;
-      activeServer = null;
-      await Promise.allSettled([serverToStop?.stop(), ...operations]);
+      await halt();
     },
   };
 };

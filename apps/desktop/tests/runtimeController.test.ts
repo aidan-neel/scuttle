@@ -309,6 +309,42 @@ describe("runtime watchdog", () => {
     await controller.stop();
   });
 
+  it("suspends the backend for an update and brings it back when asked", async () => {
+    const servers = fakeServers();
+    let crash: ((detail: string) => void) | null = null;
+    const navigated: string[] = [];
+    const controller = createDesktopRuntimeController({
+      platform: "linux",
+      userDataDir: userDataDir(),
+      startLocalServer: async () => ({
+        ...(await servers.start()),
+        onUnexpectedExit: (listener) => {
+          crash = listener;
+          return () => {};
+        },
+      }),
+      startWslServer: () => Promise.reject(new Error("unused")),
+      healthCheck: async () => true,
+      onNavigate: (url) => navigated.push(url),
+    });
+
+    await controller.startInitial();
+    const firstCrash = crash!;
+    await controller.suspend();
+    firstCrash("backend exited (1)");
+    await Bun.sleep(50);
+
+    expect(servers.stopped).toEqual(["http://127.0.0.1:5001"]);
+    expect(controller.getServerUrl()).toBe("");
+    expect(servers.starts()).toBe(1);
+
+    await controller.resume();
+
+    expect(controller.getServerUrl()).toBe("http://127.0.0.1:5002");
+    expect(navigated).toEqual(["http://127.0.0.1:5002"]);
+    await controller.stop();
+  });
+
   it("caps the restart backoff", () => {
     expect([0, 1, 2, 3].map(restartDelayMs)).toEqual([250, 500, 1_000, 2_000]);
     expect(restartDelayMs(30)).toBe(15_000);

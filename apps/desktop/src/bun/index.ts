@@ -291,7 +291,16 @@ const desktopUpdater = createDesktopUpdater({
   appVersion,
   channel: scuttleChannel,
   nativeUpdater: Updater,
-  beforeApply: () => quitGate.drain(),
+  runApply: (apply) =>
+    quitGate.runUpdate({
+      prepare: async () => {
+        await runtimeController?.suspend();
+      },
+      apply,
+      restore: async () => {
+        await runtimeController?.resume();
+      },
+    }),
 });
 
 const mainWindow = new BrowserWindow({
@@ -366,5 +375,5 @@ Electrobun.events.on("before-quit", (event) => {
 });
 
 mainWindow.on("close", () => {
-  void quitGate.drain().then(() => Utils.quit());
+  quitGate.requestQuit();
 });

@@ -44,7 +44,7 @@ interface DesktopUpdaterOptions {
   readonly repo?: string;
   readonly nativeUpdater?: NativeElectrobunUpdater;
   readonly fetchFn?: typeof fetch;
-  readonly beforeApply?: () => Promise<void>;
+  readonly runApply?: (apply: () => Promise<void>) => Promise<void>;
 }
 
 const compareVersion = (left: string, right: string): number | null => {
@@ -343,11 +343,19 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     if (!useNative || !options.nativeUpdater) {
       throw new Error("Desktop auto-apply is only available when an update package is prepared.");
     }
+    const nativeUpdater = options.nativeUpdater;
+    const apply = () => nativeUpdater.applyUpdate();
     setState({ ...state, status: "applying", message: "Restarting to apply update…" });
-    if (options.beforeApply) {
-      await options.beforeApply();
+    try {
+      await (options.runApply === undefined ? apply() : options.runApply(apply));
+    } catch (err) {
+      setState({
+        ...state,
+        status: "error",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
     }
-    await options.nativeUpdater.applyUpdate();
   };
 
   return {

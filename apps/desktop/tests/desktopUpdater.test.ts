@@ -8,7 +8,7 @@ describe("createDesktopUpdater", () => {
   it("uses native Electrobun Updater when baseUrl is configured", async () => {
     let listener: ((entry: UpdateStatusEntry) => void) | null = null;
     let applied = false;
-    let beforeApplyCalled = false;
+    let ranApply = false;
 
     const nativeUpdater: NativeElectrobunUpdater = {
       getLocalInfo: async () => ({
@@ -47,8 +47,9 @@ describe("createDesktopUpdater", () => {
       appVersion: "0.1.0",
       channel: "stable",
       nativeUpdater,
-      beforeApply: async () => {
-        beforeApplyCalled = true;
+      runApply: async (apply) => {
+        ranApply = true;
+        await apply();
       },
     });
     const unsub = updater.subscribe((s) => states.push(s));
@@ -64,7 +65,7 @@ describe("createDesktopUpdater", () => {
     expect(states.some((s) => s.status === "downloading" && s.progress === 64)).toBe(true);
 
     await updater.applyUpdate();
-    expect(beforeApplyCalled).toBe(true);
+    expect(ranApply).toBe(true);
     expect(applied).toBe(true);
 
     unsub();
