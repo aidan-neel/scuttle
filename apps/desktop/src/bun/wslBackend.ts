@@ -1,3 +1,4 @@
+import { omitUndefined } from "@scuttle/shared/object";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
@@ -5,6 +6,11 @@ import {
   type RunningDesktopServer,
   spawnManagedScuttleServer,
 } from "./serverProcess.ts";
+import {
+  buildRuntimeCacheLines,
+  computeRuntimeCacheKey,
+  runtimeCacheKeyInputs,
+} from "./wslRuntimeCache.ts";
 
 export const parseWslServerReadyLine = parseServerReadyLine;
 
@@ -28,9 +34,13 @@ export const buildWslServerLaunchScript = (options: {
   readonly skillsRootWin?: string;
   readonly channel: string;
   readonly preferredPort: number;
+  readonly runtimeCacheKey?: string;
   readonly env?: Readonly<Record<string, string | undefined>>;
 }): string => {
   const channelFolder = resolveWslChannelFolder(options.channel);
+  const { webDistWin, skillsRootWin } = options;
+  const hasWebDist = webDistWin !== undefined;
+  const hasSkillsRoot = skillsRootWin !== undefined;
   const lines = [
     "set -eu",
     'for dir in "$HOME/.bun/bin" "$HOME/.local/bin" "$HOME/.opencode/bin" "$HOME/.cargo/bin" "$HOME/.npm-global/bin"; do',
@@ -46,18 +56,26 @@ export const buildWslServerLaunchScript = (options: {
     "  exit 127",
     "fi",
     `SERVER_SCRIPT="$(wslpath -u ${shQuote(options.serverScriptWin)})"`,
+    ...(webDistWin === undefined ? [] : [`WEB_DIST="$(wslpath -u ${shQuote(webDistWin)})"`]),
+    ...(skillsRootWin === undefined
+      ? []
+      : [`ASTACK_DIR="$(wslpath -u ${shQuote(skillsRootWin)})"`]),
+    ...(options.runtimeCacheKey === undefined
+      ? []
+      : buildRuntimeCacheLines({
+          channelFolder,
+          key: options.runtimeCacheKey,
+          hasWebDist,
+          hasSkillsRoot,
+        })),
     'export SCUTTLE_HOST="127.0.0.1"',
     `export SCUTTLE_PORT="${options.preferredPort}"`,
     'export SCUTTLE_PORT_FALLBACK="1"',
     `export SCUTTLE_DB_PATH="$HOME/.local/share/${channelFolder}/state.sqlite"`,
     'export SCUTTLE_SEED_CWD_PROJECT="0"',
     'export SCUTTLE_EXIT_ON_STDIN_EOF="1"',
-    ...(options.webDistWin !== undefined
-      ? [`export SCUTTLE_WEB_DIST_DIR="$(wslpath -u ${shQuote(options.webDistWin)})"`]
-      : []),
-    ...(options.skillsRootWin !== undefined
-      ? [`export SCUTTLE_ASTACK_DIR="$(wslpath -u ${shQuote(options.skillsRootWin)})"`]
-      : []),
+    ...(hasWebDist ? ['export SCUTTLE_WEB_DIST_DIR="$WEB_DIST"'] : []),
+    ...(hasSkillsRoot ? ['export SCUTTLE_ASTACK_DIR="$ASTACK_DIR"'] : []),
     ...forwardedEnvExports(options.env),
     'cd "$HOME" 2>/dev/null || true',
     'exec "$BUN_BIN" "$SERVER_SCRIPT"',
@@ -97,7 +115,12 @@ export const startWslScuttleServer = async (options: {
   readonly preferredPort: number;
   readonly logDir?: string;
 }): Promise<RunningDesktopServer> => {
-  const script = buildWslServerLaunchScript({ ...options, env: process.env });
+  const runtimeCacheKey = computeRuntimeCacheKey(runtimeCacheKeyInputs(options));
+  const script = buildWslServerLaunchScript({
+    ...options,
+    ...omitUndefined({ runtimeCacheKey }),
+    env: process.env,
+  });
   return spawnManagedScuttleServer({
     cmd: buildWslSpawnArgs(options.distro, script),
     label: `Scuttle server in WSL (${options.distro})`,
