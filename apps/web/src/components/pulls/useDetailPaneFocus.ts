@@ -1,7 +1,10 @@
 import { useLayoutEffect, useRef } from "react";
 
-const focusDropped = () =>
-  document.activeElement === null || document.activeElement === document.body;
+const focusDropped = (detailKey: string | null) => {
+  const active = document.activeElement;
+  if (active === null || active === document.body) return true;
+  return detailKey === null && active.closest("[data-pull-detail]") !== null;
+};
 
 const rowToReturnTo = (key: string | null) =>
   key === null
@@ -9,17 +12,18 @@ const rowToReturnTo = (key: string | null) =>
     : (document.querySelector<HTMLElement>(`[data-pull-key="${CSS.escape(key)}"]`) ??
       document.querySelector<HTMLElement>('[data-pull-row][tabindex="0"]'));
 
-export function useDetailPaneFocus(detailKey: string | null) {
+const focusTarget = (detailKey: string | null, lastDetailKey: string | null, split: boolean) => {
+  if (detailKey === null) return rowToReturnTo(lastDetailKey);
+  return split ? rowToReturnTo(detailKey) : document.querySelector<HTMLElement>("[data-pull-back]");
+};
+
+export function useDetailPaneFocus(detailKey: string | null, split: boolean) {
   const lastDetailKey = useRef<string | null>(null);
 
   useLayoutEffect(() => {
     if (detailKey !== null) lastDetailKey.current = detailKey;
-    if (!focusDropped()) return;
+    if (!focusDropped(detailKey)) return;
 
-    const target =
-      detailKey !== null
-        ? document.querySelector<HTMLElement>("[data-pull-back]")
-        : rowToReturnTo(lastDetailKey.current);
-    target?.focus();
-  }, [detailKey]);
+    focusTarget(detailKey, lastDetailKey.current, split)?.focus();
+  }, [detailKey, split]);
 }

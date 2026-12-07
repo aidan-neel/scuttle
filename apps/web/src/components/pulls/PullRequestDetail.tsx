@@ -1,167 +1,79 @@
 import {
   ArrowLeft as ArrowLeftIcon,
-  Check as CheckIcon,
-  ClockCircle as ClockIcon,
   ExternalLink as ExternalLinkIcon,
-  Minus as MinusIcon,
+  GitBranch as GitBranchIcon,
   X as XIcon,
 } from "@mynaui/icons-react";
-import { describeApiError } from "@scuttle/client-runtime";
-import type { PrCheckItem, PrCheckStatus, PrWatch, Thread } from "@scuttle/contracts";
+import type { PrWatch, PullRequest, PullRequestReview, Thread } from "@scuttle/contracts";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import type { ReactNode } from "react";
 import { openExternalUrl } from "@/components/git/gitApi.ts";
 import { formatAgo } from "@/components/settings/schedulesModel.ts";
 import { Button, buttonClass } from "@/components/ui/Button.tsx";
-import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
-import { getPlatformApi } from "@/lib/platformEvents.ts";
-import { cn } from "@/lib/utils.ts";
+import { Icon } from "@/components/ui/Icon.tsx";
+import { PullChecksSection } from "./PullChecksSection.tsx";
+import { PullCommentsSection } from "./PullCommentsSection.tsx";
 import { PullRequestStateIcon } from "./PullRequestList.tsx";
-import { type PullRequestEntry, statusSummary } from "./pullRequestGroups.ts";
+import {
+  PULL_REQUEST_GROUP_LABEL,
+  type PullRequestEntry,
+  pullRequestGroupId,
+} from "./pullRequestGroups.ts";
 import { repoNumberLabel } from "./pullRequestSearch.ts";
+import { usePrActivity } from "./usePrActivity.ts";
 
 const FORGE_NAME = { github: "GitHub", gitlab: "GitLab" } as const;
-const VISIBLE_CHECKS = 8;
 
-type ChecksState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly checks: ReadonlyArray<PrCheckItem> }
-  | { readonly kind: "error"; readonly message: string };
+type Mergeable = Extract<PullRequest["status"], { kind: "known" }>["mergeable"];
 
-const checksCache = new Map<string, ReadonlyArray<PrCheckItem>>();
-
-const CHECK_ICON: Record<PrCheckStatus, { readonly icon: UiIcon; readonly tone: string }> = {
-  passed: { icon: CheckIcon, tone: "text-success" },
-  failed: { icon: XIcon, tone: "text-danger" },
-  pending: { icon: ClockIcon, tone: "text-warning" },
-  skipped: { icon: MinusIcon, tone: "text-fg-muted" },
-  neutral: { icon: MinusIcon, tone: "text-fg-muted" },
+const REVIEW_FACT: Record<PullRequestReview, { readonly label: string; readonly tone: string }> = {
+  approved: { label: "Approved", tone: "text-success" },
+  "changes-requested": { label: "Changes requested", tone: "text-danger" },
+  "review-required": { label: "Review required", tone: "text-warning" },
+  none: { label: "No reviews yet", tone: "text-fg-secondary" },
 };
 
-const CHECK_ORDER: Record<PrCheckStatus, number> = {
-  failed: 0,
-  pending: 1,
-  passed: 2,
-  neutral: 3,
-  skipped: 4,
+const MERGE_FACT: Record<Mergeable, { readonly label: string; readonly tone: string }> = {
+  mergeable: { label: "No conflicts", tone: "text-fg" },
+  conflicting: { label: "Has conflicts", tone: "text-danger" },
+  unknown: { label: "Not checked yet", tone: "text-fg-secondary" },
 };
 
-function useChecks(entry: PullRequestEntry) {
-  const [state, setState] = useState<ChecksState>(() => {
-    const cached = checksCache.get(entry.key);
-    return cached === undefined ? { kind: "loading" } : { kind: "ready", checks: cached };
-  });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    const cached = checksCache.get(entry.key);
-    setState(cached === undefined ? { kind: "loading" } : { kind: "ready", checks: cached });
-    void getPlatformApi()
-      .then((api) => api.readPr({ projectId: entry.projectId, number: entry.pull.number }))
-      .then((snapshot) => {
-        const checks = snapshot.checks.toSorted(
-          (a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status],
-        );
-        checksCache.set(entry.key, checks);
-        if (active) setState({ kind: "ready", checks });
-      })
-      .catch((error: unknown) => {
-        if (!active || checksCache.has(entry.key)) return;
-        setState({ kind: "error", message: describeApiError(error, "Could not load checks.") });
-      });
-    return () => {
-      active = false;
-    };
-  }, [entry.key, attempt]);
-
-  return { state, retry: () => setAttempt((value) => value + 1) };
+function Fact({ term, children }: { readonly term: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 px-4 py-3">
+      <dt className="text-meta text-fg-muted">{term}</dt>
+      <dd className="truncate text-label font-medium">{children}</dd>
+    </div>
+  );
 }
 
-function ChecksSection({ entry }: { readonly entry: PullRequestEntry }) {
-  const { state, retry } = useChecks(entry);
-  const [expanded, setExpanded] = useState(false);
-  const firstRevealedRef = useRef<HTMLLIElement | null>(null);
-  const checks = state.kind === "ready" ? state.checks : [];
-  const visible = expanded ? checks : checks.slice(0, VISIBLE_CHECKS);
-  const overflow = checks.length - VISIBLE_CHECKS;
+function PullFacts({ pull }: { readonly pull: PullRequest }) {
+  const status = pull.status;
+  if (status.kind === "unknown") return null;
 
-  // The revealed checks render above the toggle, so focus starts at the first of them.
-  const toggleChecks = () => {
-    if (expanded) {
-      setExpanded(false);
-      return;
-    }
-
-    flushSync(() => setExpanded(true));
-    firstRevealedRef.current?.focus();
-  };
+  const review = REVIEW_FACT[status.review];
+  const merge = MERGE_FACT[status.mergeable];
 
   return (
-    <section aria-labelledby="pull-checks-heading" className="flex flex-col">
-      <div className="flex h-7 items-center gap-2">
-        <h3 id="pull-checks-heading" className="text-label font-medium text-fg">
-          Checks
-        </h3>
-        <span className="text-meta text-fg-muted">{statusSummary(entry.pull)}</span>
-      </div>
-
-      {state.kind === "loading" && (
-        <p className="border-t border-line py-2 text-meta text-fg-muted">Loading checks…</p>
-      )}
-
-      {state.kind === "error" && (
-        <div className="flex items-center gap-2 border-t border-line py-2">
-          <p className="min-w-0 flex-1 text-meta text-danger">{state.message}</p>
-          <Button variant="ghost" size="sm" onClick={retry}>
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {state.kind === "ready" && checks.length === 0 && (
-        <p className="border-t border-line py-2 text-meta text-fg-muted">
-          No checks reported for this {entry.forge === "gitlab" ? "merge" : "pull"} request.
-        </p>
-      )}
-
-      {visible.length > 0 && (
-        <ul id="pull-checks-list">
-          {visible.map((check, index) => {
-            const meta = CHECK_ICON[check.status];
-            const firstRevealed = index === VISIBLE_CHECKS;
-            return (
-              <li
-                key={`${check.name}-${index}`}
-                ref={firstRevealed ? firstRevealedRef : undefined}
-                tabIndex={firstRevealed ? -1 : undefined}
-                aria-label={firstRevealed ? `${check.name}, ${check.status}` : undefined}
-                className="flex h-8 items-center gap-2.5 border-t border-line outline-none focus-visible:shadow-focus"
-              >
-                <Icon icon={meta.icon} label={check.status} className={cn("size-3.5", meta.tone)} />
-                <span className="min-w-0 flex-1 truncate font-mono text-meta text-fg-secondary">
-                  {check.name}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {overflow > 0 && (
-        <button
-          type="button"
-          tabIndex={0}
-          aria-expanded={expanded}
-          aria-controls="pull-checks-list"
-          onClick={toggleChecks}
-          className="flex h-8 cursor-pointer items-center border-t border-line pl-6 text-left text-meta text-fg-muted outline-none hover:text-fg focus-visible:shadow-focus"
-        >
-          {expanded ? "Show fewer" : `${overflow} more`}
-        </button>
-      )}
-    </section>
+    <dl className="grid grid-cols-1 divide-y divide-line rounded-card border border-edge bg-panel @md/pull:grid-cols-3 @md/pull:divide-x @md/pull:divide-y-0">
+      <Fact term="Review">
+        <span className={review.tone}>{review.label}</span>
+      </Fact>
+      <Fact term="Merge">
+        <span className={merge.tone}>{merge.label}</span>
+      </Fact>
+      <Fact term="Changes">
+        <span className="font-mono">
+          <span className="text-success">+{status.additions.toLocaleString()}</span>{" "}
+          <span className="text-danger">−{status.deletions.toLocaleString()}</span>
+        </span>
+        <span className="font-normal text-fg-muted">
+          {" "}
+          · {status.changedFiles} {status.changedFiles === 1 ? "file" : "files"}
+        </span>
+      </Fact>
+    </dl>
   );
 }
 
@@ -180,7 +92,7 @@ function OriginCard({
   const relation = thread !== undefined ? "Opened from" : "Watched from";
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-canvas border border-edge bg-panel px-4 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-card border border-edge bg-panel px-4 py-3">
       <div className="flex min-w-48 flex-1 flex-col gap-0.5">
         <p className="truncate text-body text-fg-secondary">
           {relation} <span className="font-medium text-fg">{linked.title}</span>
@@ -206,6 +118,69 @@ function OriginCard({
   );
 }
 
+function StatePill({ entry }: { readonly entry: PullRequestEntry }) {
+  const group = pullRequestGroupId(entry.pull);
+
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-edge bg-panel pr-2.5 pl-2 text-meta font-medium text-fg-secondary">
+      <PullRequestStateIcon entry={entry} className="size-3.5" />
+      {group === "drafts" ? "Draft" : PULL_REQUEST_GROUP_LABEL[group]}
+    </span>
+  );
+}
+
+function BranchPill({ pull }: { readonly pull: PullRequest }) {
+  return (
+    <span
+      title={`${pull.headBranch} → ${pull.baseBranch}`}
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip border border-edge bg-panel px-2 font-mono text-meta text-fg-secondary"
+    >
+      <Icon icon={GitBranchIcon} className="size-3.5 shrink-0 text-fg-muted" />
+      <span className="min-w-0 truncate">{pull.headBranch}</span>
+      <span className="shrink-0 text-fg-muted">→</span>
+      <span className="min-w-0 truncate">{pull.baseBranch}</span>
+    </span>
+  );
+}
+
+function PullTopBar({
+  entry,
+  closable,
+}: {
+  readonly entry: PullRequestEntry;
+  readonly closable: boolean;
+}) {
+  return (
+    <div className="flex h-8 min-w-0 items-center gap-2.5">
+      <StatePill entry={entry} />
+      <span className="min-w-0 truncate font-mono text-meta text-fg-muted">
+        {repoNumberLabel(entry)}
+      </span>
+      <div className="flex-1" />
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => openExternalUrl(entry.pull.url)}
+        className="shrink-0"
+      >
+        Open on {FORGE_NAME[entry.forge]}
+        <Icon icon={ExternalLinkIcon} className="size-3.5" />
+      </Button>
+      {closable && (
+        <Link
+          to="/pulls"
+          replace
+          tabIndex={0}
+          aria-label="Close pull request details"
+          className={buttonClass("ghost", "icon", "-mr-1.5 shrink-0 text-fg-muted")}
+        >
+          <Icon icon={XIcon} />
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export function PullRequestDetail({
   entry,
   thread,
@@ -220,77 +195,55 @@ export function PullRequestDetail({
   readonly showBack: boolean;
 }) {
   const { pull } = entry;
-  const status = pull.status;
+  const activity = usePrActivity(entry);
+  const byline = [
+    pull.author,
+    entry.projectName,
+    `updated ${formatAgo(pull.updatedAt, Date.now())}`,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
 
   return (
     <article
       aria-labelledby="pull-detail-title"
-      className="flex min-w-0 flex-col gap-7 px-5 py-6 @2xl/pull:px-8 @2xl/pull:py-7"
+      className="flex w-full max-w-4xl min-w-0 flex-col gap-8 px-6 pt-4 pb-10 @2xl/pull:px-9 @2xl/pull:pt-5"
     >
-      <header className="flex flex-col gap-2.5">
+      <header className="flex flex-col">
         {showBack && (
           <Link
             to="/pulls"
             replace
             tabIndex={0}
             data-pull-back=""
-            className={buttonClass("ghost", "md", "-ml-2 self-start text-fg-secondary")}
+            className={buttonClass("ghost", "md", "-ml-2 mb-2 self-start text-fg-secondary")}
           >
             <Icon icon={ArrowLeftIcon} />
             Pull requests
           </Link>
         )}
-        <div className="flex min-w-0 items-start gap-2">
-          <p className="flex min-w-0 flex-1 items-start gap-2 py-1 font-mono text-meta text-fg-muted">
-            <PullRequestStateIcon entry={entry} />
-            <span className="min-w-0 wrap-anywhere">
-              {repoNumberLabel(entry)} · {pull.headBranch} → {pull.baseBranch}
-            </span>
-          </p>
-          {!showBack && (
-            <Link
-              to="/pulls"
-              replace
-              tabIndex={0}
-              aria-label="Close pull request details"
-              className={buttonClass("ghost", "icon", "-mt-0.5 -mr-1.5 shrink-0 text-fg-muted")}
-            >
-              <Icon icon={XIcon} />
-            </Link>
-          )}
-        </div>
+        <PullTopBar entry={entry} closable={!showBack} />
         <h2
           id="pull-detail-title"
-          className="text-[1.375rem] leading-7 font-semibold tracking-[-0.015em] text-pretty wrap-anywhere text-fg"
+          className="mt-4 text-[1.5rem] leading-8 font-semibold tracking-[-0.02em] text-pretty wrap-anywhere text-fg @2xl/pull:text-[1.75rem] @2xl/pull:leading-9"
         >
           {pull.title}
         </h2>
-        <div className="flex flex-wrap items-center gap-2 pt-1.5">
-          <Button variant="primary" size="lg" onClick={() => openExternalUrl(pull.url)}>
-            Open on {FORGE_NAME[entry.forge]}
-            <Icon icon={ExternalLinkIcon} className="size-3.5" />
-          </Button>
-          <div className="flex-1" />
-          {status.kind === "known" && (
-            <p className="flex gap-1.5 font-mono text-label">
-              <span className="text-success">+{status.additions.toLocaleString()}</span>
-              <span className="text-danger">−{status.deletions.toLocaleString()}</span>
-              <span className="text-fg-muted">
-                · {status.changedFiles} {status.changedFiles === 1 ? "file" : "files"}
-              </span>
-            </p>
-          )}
+        <div className="mt-3.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <BranchPill pull={pull} />
+          <p className="min-w-0 truncate text-meta text-fg-muted">{byline}</p>
         </div>
-        {pull.author !== null && (
-          <p className="text-meta text-fg-muted">
-            {pull.author} · {entry.projectName}
-          </p>
-        )}
       </header>
+
+      <PullFacts pull={pull} />
 
       <OriginCard thread={thread} watch={watch} watchThread={watchThread} />
 
-      <ChecksSection key={entry.key} entry={entry} />
+      <PullChecksSection entry={entry} state={activity.state} onRetry={activity.retry} />
+
+      {activity.state.kind === "ready" && (
+        <PullCommentsSection comments={activity.state.activity.comments} />
+      )}
     </article>
   );
 }

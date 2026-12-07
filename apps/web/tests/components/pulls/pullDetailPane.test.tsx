@@ -7,6 +7,7 @@ import type { PullRequestGroup } from "../../../src/components/pulls/pullRequest
 import { makeEntry } from "../../support/pullRequestFixtures.ts";
 
 type ClientModule = typeof import("react-dom/client");
+type MotionModule = typeof import("motion/react");
 type RouterModule = typeof import("@tanstack/react-router");
 type PaneModule = typeof import("../../../src/components/pulls/PullDetailPane.tsx");
 type DetailModule = typeof import("../../../src/components/pulls/PullRequestDetail.tsx");
@@ -19,7 +20,7 @@ const ISO_LAYOUT_EFFECT = Bun.resolveSync(
   "@base-ui/utils/useIsoLayoutEffect",
   Bun.resolveSync("@base-ui/react/button", import.meta.dir),
 );
-const STORAGE_KEY = "scuttle.pulls-detail-width.v1";
+const STORAGE_KEY = "scuttle.pulls-detail-width.v2";
 
 const SNAPSHOT: PrSnapshot = {
   forge: "github",
@@ -49,6 +50,7 @@ const ENTRIES = GROUPS.flatMap((group) => group.entries);
 let original: Record<string, unknown>;
 let isoLayoutEffect: Record<string, unknown>;
 let client: ClientModule;
+let motion: MotionModule;
 let router: RouterModule;
 let pane: PaneModule;
 let detail: DetailModule;
@@ -68,6 +70,8 @@ beforeAll(async () => {
   GlobalRegistrator.register();
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   client = await import("react-dom/client");
+  motion = await import("motion/react");
+  motion.MotionGlobalConfig.skipAnimations = true;
   router = await import("@tanstack/react-router");
   pane = await import("../../../src/components/pulls/PullDetailPane.tsx");
   detail = await import("../../../src/components/pulls/PullRequestDetail.tsx");
@@ -84,6 +88,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
+  motion.MotionGlobalConfig.skipAnimations = false;
   await mock.module(PLATFORM, () => original);
   await mock.module(ISO_LAYOUT_EFFECT, () => isoLayoutEffect);
   Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
@@ -104,6 +109,7 @@ const render = async () => {
   const { PullRequestList } = list;
   const { PULL_DETAIL, usePullDetailWidth } = width;
   const { useDetailPaneFocus } = focus;
+  const { AnimatePresence } = motion;
   const rootRoute = createRootRoute();
   const pullsRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -115,32 +121,35 @@ const render = async () => {
       const navigate = pullsRoute.useNavigate();
       const detailWidth = usePullDetailWidth();
       const selected = ENTRIES.find((entry) => entry.key === pr);
-      useDetailPaneFocus(selected?.key ?? null);
+      useDetailPaneFocus(selected?.key ?? null, true);
 
       return (
         <div>
           <PullRequestList groups={GROUPS} selectedKey={selected?.key ?? null} watches={[]} />
-          {selected !== undefined && (
-            <PullDetailPane
-              split
-              width={detailWidth.width}
-              bounds={PULL_DETAIL}
-              onResize={detailWidth.resize}
-              onResizeEnd={detailWidth.commit}
-              onReset={detailWidth.reset}
-              onClose={() => {
-                void navigate({ to: "/pulls", search: {}, replace: true });
-              }}
-            >
-              <PullRequestDetail
-                entry={selected}
-                thread={undefined}
-                watch={undefined}
-                watchThread={undefined}
-                showBack={false}
-              />
-            </PullDetailPane>
-          )}
+          <AnimatePresence initial={false}>
+            {selected !== undefined && (
+              <PullDetailPane
+                key="detail"
+                width={detailWidth.width}
+                bounds={PULL_DETAIL}
+                contentKey={selected.key}
+                onResize={detailWidth.resize}
+                onResizeEnd={detailWidth.commit}
+                onReset={detailWidth.reset}
+                onClose={() => {
+                  void navigate({ to: "/pulls", search: {}, replace: true });
+                }}
+              >
+                <PullRequestDetail
+                  entry={selected}
+                  thread={undefined}
+                  watch={undefined}
+                  watchThread={undefined}
+                  showBack={false}
+                />
+              </PullDetailPane>
+            )}
+          </AnimatePresence>
         </div>
       );
     },
@@ -163,11 +172,25 @@ const render = async () => {
 
 const detailPane = () => document.querySelector<HTMLElement>("[data-pull-detail]");
 
+const waitUntil = async (ready: () => boolean, label: string) => {
+  const deadline = Date.now() + 2_000;
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    });
+  }
+};
+
+const paneGone = () => waitUntil(() => detailPane() === null, "the pane to close");
+
 const separator = () => {
   const handle = document.querySelector<HTMLElement>('[role="separator"]');
   if (handle === null) throw new Error("The detail resize handle is not on screen.");
   return handle;
 };
+
+const paneWidth = () => separator().getAttribute("aria-valuenow");
 
 const openRow = async (key: string) => {
   const row = document.querySelector<HTMLElement>(`[data-pull-key="${key}"]`);
@@ -192,15 +215,27 @@ describe("Pull request detail pane", () => {
     expect(document.querySelector("[data-pull-row][aria-current]")).toBeNull();
   });
 
-  test("opens the detail pane at the 400px default width when a row is clicked", async () => {
+  test("opens the detail pane and settles at the 600px default width when a row is clicked", async () => {
     await render();
     const row = await openRow("p1:641");
 
-    expect(detailPane()?.style.width).toBe("400px");
+    expect(paneWidth()).toBe("600");
     expect(row.hasAttribute("aria-current")).toBe(true);
     expect(document.querySelector("#pull-detail-title")?.textContent).toBe(
       "Cache node modules between runs",
     );
+  });
+
+  test("keeps the same pane when another row is selected", async () => {
+    await render();
+    await openRow("p1:640");
+    expect(paneWidth()).toBe("600");
+    const pane = detailPane();
+
+    await openRow("p1:641");
+
+    expect(detailPane()).toBe(pane);
+    expect(paneWidth()).toBe("600");
   });
 
   test("closes the pane from the close button and returns focus to the selected row", async () => {
@@ -214,8 +249,8 @@ describe("Pull request detail pane", () => {
     await act(async () => close.click());
     await settle();
 
-    expect(detailPane()).toBeNull();
     expect(document.activeElement).toBe(row);
+    await paneGone();
   });
 
   test("closes the pane on Escape from inside it and returns focus to the selected row", async () => {
@@ -227,8 +262,8 @@ describe("Pull request detail pane", () => {
 
     await press(close, "Escape");
 
-    expect(detailPane()).toBeNull();
     expect(document.activeElement).toBe(row);
+    await paneGone();
   });
 
   test("keeps the pane open on Escape from a text field inside it", async () => {
@@ -239,30 +274,32 @@ describe("Pull request detail pane", () => {
 
     await press(field, "Escape");
 
-    expect(detailPane()).not.toBeNull();
+    expect(detailPane()?.hasAttribute("inert")).toBe(false);
   });
 
   test("resizes with the keyboard within the min and max and persists the width", async () => {
     await render();
     await openRow("p1:640");
+    expect(paneWidth()).toBe("600");
 
     await press(separator(), "ArrowLeft");
-    expect(detailPane()?.style.width).toBe("416px");
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("416");
+    expect(paneWidth()).toBe("616");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("616");
 
     await press(separator(), "End");
-    expect(detailPane()?.style.width).toBe("720px");
-    expect(separator().getAttribute("aria-valuemax")).toBe("720");
+    expect(paneWidth()).toBe("1040");
+    expect(separator().getAttribute("aria-valuemax")).toBe("1040");
 
     await press(separator(), "Home");
     await press(separator(), "ArrowRight");
-    expect(detailPane()?.style.width).toBe("320px");
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("320");
+    expect(paneWidth()).toBe("420");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("420");
   });
 
-  test("widens on a leftward drag, clamps at the max, and persists on release", async () => {
+  test("widens 1:1 on a leftward drag, clamps at the max, and persists on release", async () => {
     await render();
     await openRow("p1:640");
+    expect(paneWidth()).toBe("600");
     const handle = separator();
     handle.setPointerCapture = () => undefined;
     const pointer = (type: string, clientX: number) =>
@@ -270,20 +307,28 @@ describe("Pull request detail pane", () => {
 
     await act(async () => handle.dispatchEvent(pointer("pointerdown", 1000)));
     await act(async () => handle.dispatchEvent(pointer("pointermove", 880)));
-    expect(detailPane()?.style.width).toBe("520px");
+    expect(paneWidth()).toBe("720");
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
 
     await act(async () => handle.dispatchEvent(pointer("pointermove", 100)));
     await act(async () => handle.dispatchEvent(pointer("pointerup", 100)));
-    expect(detailPane()?.style.width).toBe("720px");
-    expect(localStorage.getItem(STORAGE_KEY)).toBe("720");
+    expect(paneWidth()).toBe("1040");
+    expect(localStorage.getItem(STORAGE_KEY)).toBe("1040");
   });
 
   test("reopens at the persisted width", async () => {
-    localStorage.setItem(STORAGE_KEY, "512");
+    localStorage.setItem(STORAGE_KEY, "712");
     await render();
     await openRow("p1:640");
 
-    expect(detailPane()?.style.width).toBe("512px");
+    expect(paneWidth()).toBe("712");
+  });
+
+  test("opens at the new default for a user who kept the old 400px width", async () => {
+    localStorage.setItem("scuttle.pulls-detail-width.v1", "400");
+    await render();
+    await openRow("p1:640");
+
+    expect(paneWidth()).toBe("600");
   });
 });

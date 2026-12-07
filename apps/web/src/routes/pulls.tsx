@@ -1,8 +1,9 @@
 import { Menu } from "@base-ui/react/menu";
 import { ChevronDown as ChevronDownIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { createFileRoute } from "@tanstack/react-router";
+import { AnimatePresence } from "motion/react";
 import { useRef, useState } from "react";
-import { PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
+import { PullDetailPage, PullDetailPane } from "@/components/pulls/PullDetailPane.tsx";
 import { PullRequestDetail } from "@/components/pulls/PullRequestDetail.tsx";
 import { PullRequestList } from "@/components/pulls/PullRequestList.tsx";
 import {
@@ -20,6 +21,7 @@ import {
   type PullRequestEntry,
 } from "@/components/pulls/pullRequestGroups.ts";
 import {
+  fitsSplit,
   pullDetailBounds,
   useElementWidth,
   usePullDetailWidth,
@@ -57,7 +59,7 @@ function PullRequestsPage() {
   const threads = useWorkspaceSelector((s) => s.threads);
   const { pr: selectedParam } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const split = useMediaQuery(SPLIT_QUERY);
+  const wide = useMediaQuery(SPLIT_QUERY);
   const { state, refreshing, refresh } = usePullRequestList(projects);
   const watches = usePrWatches();
   const [tab, setTab] = useState<PullTab>("open");
@@ -65,6 +67,7 @@ function PullRequestsPage() {
   const [query, setQuery] = useState("");
   const panesRef = useRef<HTMLDivElement>(null);
   const panesWidth = useElementWidth(panesRef);
+  const split = wide && fitsSplit(panesWidth);
   const detailWidth = usePullDetailWidth();
 
   const entries = state.kind === "ready" ? state.entries : [];
@@ -85,12 +88,21 @@ function PullRequestsPage() {
   const failures = state.kind === "ready" ? state.failures : [];
   const hasRepositories = state.kind === "ready" && (state.loaded > 0 || failures.length > 0);
 
-  useDetailPaneFocus(selected?.key ?? null);
+  useDetailPaneFocus(selected?.key ?? null, split);
 
   const closeDetail = () => {
     void navigate({ to: "/pulls", search: {}, replace: true });
   };
 
+  const body = selected !== undefined && (
+    <PullRequestDetail
+      entry={selected}
+      thread={findOriginThread(threads, selected)}
+      watch={findWatch(watches, selected)}
+      watchThread={threads.find((thread) => thread.id === findWatch(watches, selected)?.threadId)}
+      showBack={!split}
+    />
+  );
   return (
     <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <header
@@ -181,26 +193,29 @@ function PullRequestsPage() {
           </div>
         )}
 
-        {selected !== undefined && (
-          <PullDetailPane
-            split={split}
-            width={detailWidth.width}
-            bounds={pullDetailBounds(panesWidth)}
-            onResize={detailWidth.resize}
-            onResizeEnd={detailWidth.commit}
-            onReset={detailWidth.reset}
-            onClose={closeDetail}
-          >
-            <PullRequestDetail
-              entry={selected}
-              thread={findOriginThread(threads, selected)}
-              watch={findWatch(watches, selected)}
-              watchThread={threads.find(
-                (thread) => thread.id === findWatch(watches, selected)?.threadId,
-              )}
-              showBack={!split}
-            />
-          </PullDetailPane>
+        {selected !== undefined && !split && (
+          <PullDetailPage contentKey={selected.key} onClose={closeDetail}>
+            {body}
+          </PullDetailPage>
+        )}
+
+        {split && (
+          <AnimatePresence initial={false}>
+            {selected !== undefined && (
+              <PullDetailPane
+                key="detail"
+                width={detailWidth.width}
+                bounds={pullDetailBounds(panesWidth)}
+                contentKey={selected.key}
+                onResize={detailWidth.resize}
+                onResizeEnd={detailWidth.commit}
+                onReset={detailWidth.reset}
+                onClose={closeDetail}
+              >
+                {body}
+              </PullDetailPane>
+            )}
+          </AnimatePresence>
         )}
       </div>
     </section>
