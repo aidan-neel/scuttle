@@ -4,7 +4,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Clock } from "../clock.ts";
 import { CloudDatabase, tryDb } from "../db/CloudDatabase.ts";
-import { SESSION_IDLE_MS, type UserRow, insertSession, toCloudUser } from "../db/accounts.ts";
+import {
+  SESSION_IDLE_MS,
+  USER_COLUMNS,
+  type UserRow,
+  insertSession,
+  toCloudUser,
+} from "../db/accounts.ts";
 import { type DatabaseError, Unauthorized } from "../errors.ts";
 import type { GithubProfile } from "../GithubOAuth.ts";
 import { isTokenOf, newId, sha256Hex } from "../tokens.ts";
@@ -64,8 +70,7 @@ export const layer = Layer.effect(
       const user = yield* tryDb("authenticate", () => {
         const row = db
           .query<UserRow & { readonly last_used_at: number }, [string]>(
-            `SELECT users.id, users.login, users.name, users.avatar_url, users.created_at,
-               sessions.last_used_at
+            `SELECT ${USER_COLUMNS}, sessions.last_used_at
              FROM sessions JOIN users ON users.id = sessions.user_id
              WHERE sessions.token_hash = ?`,
           )

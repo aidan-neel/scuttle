@@ -140,7 +140,7 @@ const settingsRoutes: ReadonlyArray<Route> = [
   },
 ];
 
-/** Telemetry is anonymous: any Authorization header is ignored, and nothing about the sender is kept. */
+/** Telemetry ignores any Authorization header. It keeps only the optional peppered account hash an event carries, never a user id or the sender's address. */
 const telemetryRoutes: ReadonlyArray<Route> = [
   {
     method: "POST",

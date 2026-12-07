@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-const MIGRATIONS: ReadonlyArray<string> = [
+export const CLOUD_MIGRATIONS: ReadonlyArray<string> = [
   `
   CREATE TABLE users (
     id TEXT PRIMARY KEY,
@@ -104,16 +104,64 @@ const MIGRATIONS: ReadonlyArray<string> = [
     PRIMARY KEY (os_platform, is_desktop, app_version)
   );
   `,
+  `
+  CREATE TABLE users_next (
+    id TEXT PRIMARY KEY,
+    github_id INTEGER UNIQUE,
+    email TEXT UNIQUE,
+    password_hash TEXT,
+    login TEXT NOT NULL,
+    name TEXT,
+    avatar_url TEXT,
+    created_at INTEGER NOT NULL,
+    CHECK (github_id IS NOT NULL OR (email IS NOT NULL AND password_hash IS NOT NULL))
+  );
+  INSERT INTO users_next (id, github_id, login, name, avatar_url, created_at)
+    SELECT id, github_id, login, name, avatar_url, created_at FROM users;
+  DROP TABLE users;
+  ALTER TABLE users_next RENAME TO users;
+
+  CREATE TABLE metadata (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE telemetry_accounts (
+    account_hash TEXT PRIMARY KEY,
+    last_seen_at INTEGER NOT NULL
+  );
+  CREATE INDEX telemetry_accounts_seen ON telemetry_accounts(last_seen_at);
+  `,
 ];
 
-export const applyCloudMigrations = (db: Database): void => {
-  const row = db.query<{ user_version: number }, []>("PRAGMA user_version").get();
-  const current = row?.user_version ?? 0;
+const pragmaValue = (db: Database, name: string): number =>
+  db.query<Record<string, number>, []>(`PRAGMA ${name}`).get()?.[name] ?? 0;
 
-  MIGRATIONS.slice(current).forEach((sql, index) => {
+/**
+ * Table rebuilds drop `users`, which would cascade-delete every child row with foreign keys on.
+ * `foreign_keys` cannot change inside a transaction, so it is off around each one, and
+ * `foreign_key_check` aborts the migration before commit if the rebuild orphaned a row.
+ */
+const applyOne = (db: Database, sql: string, version: number): void => {
+  db.run("PRAGMA foreign_keys = OFF");
+  try {
     db.transaction(() => {
       db.run(sql);
-      db.run(`PRAGMA user_version = ${current + index + 1}`);
+      const violations = db.query("PRAGMA foreign_key_check").all();
+      if (violations.length > 0) {
+        throw new Error(`Migration ${version} left ${violations.length} foreign key violations.`);
+      }
+      db.run(`PRAGMA user_version = ${version}`);
     })();
+  } finally {
+    db.run("PRAGMA foreign_keys = ON");
+  }
+};
+
+export const applyCloudMigrations = (db: Database): void => {
+  const current = pragmaValue(db, "user_version");
+
+  CLOUD_MIGRATIONS.slice(current).forEach((sql, index) => {
+    applyOne(db, sql, current + index + 1);
   });
 };

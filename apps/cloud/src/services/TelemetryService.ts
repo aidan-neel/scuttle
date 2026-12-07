@@ -27,7 +27,7 @@ const OTHER = "other";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-/** Install ids rotate every 30 days, so older hashes can no longer count as active. */
+/** Older install and account hashes can no longer count as active in any window. */
 const INSTALL_RETENTION_MS = 31 * DAY_MS;
 
 export const bucketIndex = (durationMs: number): number => {
@@ -122,6 +122,17 @@ const knownInstalls = (db: Database, hashes: ReadonlyArray<string>): ReadonlySet
   return new Set(rows.map((row) => row.install_hash));
 };
 
+const knownAccounts = (db: Database, hashes: ReadonlyArray<string>): ReadonlySet<string> => {
+  const placeholders = hashes.map(() => "?").join(", ");
+  const rows = db
+    .query<{ account_hash: string }, Array<string>>(
+      `SELECT account_hash FROM telemetry_accounts WHERE account_hash IN (${placeholders})`,
+    )
+    .all(...hashes);
+
+  return new Set(rows.map((row) => row.account_hash));
+};
+
 export const layer = Layer.effect(
   TelemetryService,
   Effect.gen(function* () {
@@ -144,6 +155,22 @@ export const layer = Layer.effect(
       return admitted;
     });
 
+    /** New account hashes from one address are capped the same way, so one sender can't inflate active accounts. */
+    const admittedAccounts = Effect.fn("TelemetryService.admittedAccounts")(function* (
+      hashes: ReadonlyArray<string>,
+      clientIp: string,
+    ) {
+      if (hashes.length === 0) return new Set<string>();
+      const known = yield* tryDb("findAccounts", () => knownAccounts(db, hashes));
+      const admitted = new Set(known);
+      for (const hash of hashes) {
+        if (known.has(hash)) continue;
+        if (yield* limiter.take("newAccounts", `ip:${clientIp}`)) admitted.add(hash);
+      }
+
+      return admitted;
+    });
+
     const ingest = Effect.fn("TelemetryService.ingest")(function* (
       batch: TelemetryBatch,
       clientIp: string,
@@ -151,6 +178,8 @@ export const layer = Layer.effect(
       const now = clock.now();
       const hashes = [...new Set(batch.events.map((event) => sha256Hex(event.installId)))];
       const admitted = yield* admittedInstalls(hashes, clientIp);
+      const accountHashes = [...new Set(batch.events.flatMap((event) => event.accountHash ?? []))];
+      const admittedAccountHashes = yield* admittedAccounts(accountHashes, clientIp);
       yield* tryDb("ingestTelemetry", () =>
         db
           .transaction(() => {
@@ -159,11 +188,19 @@ export const layer = Layer.effect(
                ON CONFLICT (install_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
             );
             for (const hash of admitted) touchInstall.run(hash, now);
+            const touchAccount = db.query(
+              `INSERT INTO telemetry_accounts (account_hash, last_seen_at) VALUES (?, ?)
+               ON CONFLICT (account_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
+            );
+            for (const hash of admittedAccountHashes) touchAccount.run(hash, now);
             for (const event of batch.events) {
               if (event.eventType === "turn_completed") recordTurn(db, event);
               else recordAppStart(db, event);
             }
             db.query("DELETE FROM telemetry_installs WHERE last_seen_at < ?").run(
+              now - INSTALL_RETENTION_MS,
+            );
+            db.query("DELETE FROM telemetry_accounts WHERE last_seen_at < ?").run(
               now - INSTALL_RETENTION_MS,
             );
           })
