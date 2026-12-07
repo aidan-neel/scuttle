@@ -59,6 +59,7 @@ import type * as PrWatchService from "./services/PrWatchService.ts";
 import type * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import * as ThreadTriage from "./services/threadTriage.ts";
 import type * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import type * as UpdateService from "./services/UpdateService.ts";
 import type * as UsageLimitService from "./services/UsageLimitService.ts";
@@ -95,6 +96,7 @@ type ApiServices =
   | SpeechService.SpeechService
   | Sqlite.SqliteDatabase
   | ThreadService.ThreadService
+  | ThreadTriage.ThreadTriage
   | ThreadWorktreeService.ThreadWorktreeService
   | UpdateService.UpdateService
   | UsageService.UsageService

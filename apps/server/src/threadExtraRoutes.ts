@@ -1,6 +1,7 @@
 import {
   EditQueuedTurnInput,
   ModelPerfQueryInput,
+  OrganizeThreadInput,
   PerformanceSettings,
   RateModelRunInput,
   RewindThreadInput,
@@ -18,6 +19,7 @@ import {
 } from "./httpHelpers.ts";
 import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import * as ThreadTriage from "./services/threadTriage.ts";
 
 const decodePerfQuery = Schema.decodeUnknownOption(ModelPerfQueryInput);
 const decodeCheckpointOrdinal = Schema.decodeUnknownOption(
@@ -30,11 +32,24 @@ export const handleThreadExtraApiRequest = (
 ): Effect.Effect<
   Response | null,
   never,
-  ThreadService.ThreadService | ModelPerformanceService.ModelPerformanceService
+  | ThreadService.ThreadService
+  | ThreadTriage.ThreadTriage
+  | ModelPerformanceService.ModelPerformanceService
 > =>
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
+
+    const threadOrganize = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/organize$/);
+    if (method === "POST" && threadOrganize !== null) {
+      const triage = yield* ThreadTriage.ThreadTriage;
+      const id = ThreadId.make(threadOrganize[0]!);
+      return yield* notFoundByMessage.respond(
+        readAndDecode(request, OrganizeThreadInput).pipe(
+          Effect.flatMap((input) => triage.organize(id, input)),
+        ),
+      );
+    }
 
     const threadRewind = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/rewind$/);
     if (method === "POST" && threadRewind !== null) {

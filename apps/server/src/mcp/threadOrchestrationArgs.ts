@@ -1,0 +1,76 @@
+import {
+  InteractionMode,
+  ModelSelection,
+  RuntimeMode,
+  THREAD_TITLE_MAX_LENGTH,
+} from "@scuttle/contracts";
+import * as Schema from "effect/Schema";
+
+const NonBlank = Schema.String.check(Schema.isPattern(/\S/));
+const ClientRequestId = Schema.String.check(Schema.isBetweenLength(1, 200));
+export const OutputSchema = Schema.Record(Schema.String, Schema.Unknown);
+const Message = NonBlank.check(Schema.isMaxLength(120_000));
+
+export const WorkspaceStrategy = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("root") }),
+  Schema.Struct({
+    kind: Schema.Literal("worktree"),
+    baseRef: Schema.optionalKey(NonBlank),
+    startFromOrigin: Schema.optionalKey(Schema.Boolean),
+  }),
+  Schema.Struct({ kind: Schema.Literal("existing_worktree"), worktreePath: NonBlank }),
+]);
+export type WorkspaceStrategy = typeof WorkspaceStrategy.Type;
+
+export const LaunchArgs = Schema.Struct({
+  projectId: Schema.optionalKey(NonBlank),
+  scratch: Schema.optionalKey(Schema.Boolean),
+  title: Schema.optionalKey(NonBlank.check(Schema.isMaxLength(THREAD_TITLE_MAX_LENGTH))),
+  message: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120_000))),
+  modelSelection: Schema.optionalKey(ModelSelection),
+  runtimeMode: Schema.optionalKey(RuntimeMode),
+  interactionMode: Schema.optionalKey(InteractionMode),
+  workspaceStrategy: Schema.optionalKey(WorkspaceStrategy),
+  outputSchema: Schema.optionalKey(OutputSchema),
+  clientRequestId: Schema.optionalKey(ClientRequestId),
+});
+export type LaunchArgs = typeof LaunchArgs.Type;
+
+export const SendArgs = Schema.Struct({
+  threadId: NonBlank,
+  message: Message,
+  mode: Schema.optionalKey(Schema.Literals(["auto", "queue", "steer", "restart"])),
+  freshContext: Schema.optionalKey(Schema.Boolean),
+  outputSchema: Schema.optionalKey(OutputSchema),
+  clientRequestId: Schema.optionalKey(ClientRequestId),
+});
+export type SendArgs = typeof SendArgs.Type;
+
+export const WaitArgs = Schema.Struct({
+  threadId: NonBlank,
+  turnId: Schema.optionalKey(NonBlank),
+  timeoutMs: Schema.optionalKey(
+    Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 300_000 })),
+  ),
+});
+export type WaitArgs = typeof WaitArgs.Type;
+
+export const InterruptArgs = Schema.Struct({
+  threadId: NonBlank,
+  turnId: Schema.optionalKey(NonBlank),
+});
+export type InterruptArgs = typeof InterruptArgs.Type;
+
+export const SubmitOutputArgs = Schema.Struct({
+  json: Schema.String.check(Schema.isMaxLength(200_000)),
+});
+
+export const SearchArgs = Schema.Struct({
+  query: NonBlank.check(Schema.isMaxLength(500)),
+  projectId: Schema.optionalKey(NonBlank),
+  allProjects: Schema.optionalKey(Schema.Boolean),
+  limit: Schema.optionalKey(
+    Schema.Finite.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 50 })),
+  ),
+});
+export type SearchArgs = typeof SearchArgs.Type;

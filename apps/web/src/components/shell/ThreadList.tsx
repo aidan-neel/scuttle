@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import type { Thread } from "@scuttle/contracts";
+import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
 import type { ProjectId } from "@scuttle/shared/ids";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
@@ -22,8 +22,17 @@ import { DeleteThreadDialog, type DeleteThreadOptions } from "./DeleteThreadDial
 import { RenameThreadDialog, type RenameThreadTarget } from "./RenameThreadDialog.tsx";
 import { SectionHeader, type SectionMenuEntry } from "./SectionHeader.tsx";
 import type { SettledNotice } from "./SettleToast.tsx";
+import { SnoozeDialog, type SnoozeTarget } from "./SnoozeDialog.tsx";
 import { ThreadRow } from "./ThreadRow.tsx";
 import { type ThreadRowActions, ThreadContextMenuContent } from "./ThreadRowMenu.tsx";
+import {
+  arrangeTriageView,
+  EMPTY_VIEW_COPY,
+  TRIAGE_VIEW_OPTIONS,
+  type TriageView,
+  toTriageView,
+  viewAfter,
+} from "./threadTriageView.ts";
 import { useListWindow } from "./useListWindow.ts";
 import { useThreadRowMenu } from "./useThreadRowMenu.ts";
 
@@ -92,6 +101,7 @@ export function ThreadList({
   const seenMarks = useSeenMarks();
   const {
     settleThread,
+    organizeThread,
     renameThread,
     deleteThread,
     interruptTurn,
@@ -101,6 +111,9 @@ export function ThreadList({
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [sort, setSort] = useState<ThreadSort>("recent");
+  const [view, setView] = useState<TriageView>("active");
+  const [snoozing, setSnoozing] = useState<SnoozeTarget | null>(null);
+  const markedReadRef = useRef<string | null>(null);
   const [deleting, setDeleting] = useState<Thread | null>(null);
   const [renaming, setRenaming] = useState<RenameThreadTarget | null>(null);
   const [workersThreadId, setWorkersThreadId] = useState<Thread["id"] | null>(null);
@@ -122,13 +135,22 @@ export function ThreadList({
     observeThreads(threads, activeThreadId);
   }, [threads, activeThreadId]);
 
+  // Opening a thread clears its "Mark as unread" once per visit, so marking the open thread sticks.
+  useEffect(() => {
+    if (activeThreadId === null || markedReadRef.current === activeThreadId) return;
+    const active = threads.find((thread) => thread.id === activeThreadId);
+    if (active === undefined) return;
+    markedReadRef.current = activeThreadId;
+    if (active.unreadAt !== undefined) void organizeThread(active.id, { action: "mark_read" });
+  }, [activeThreadId, threads, organizeThread]);
+
   const delegatedThreadIds = collectDelegatedThreadIds(links, agentWork, threadDelegations);
   const { hasOpenThreads, visible } = selectSidebarThreads(
     threads,
     { agentThreadIds, delegatedThreadIds },
     filterProjectId,
   );
-  const open = sortThreads(visible, sort);
+  const open = arrangeTriageView(sortThreads(visible, sort), view);
   const workerCounts = countWorkersByParent(links, threadDelegations);
   const workersThread = threads.find((thread) => thread.id === workersThreadId);
   const movingThread = threads.find((thread) => thread.id === movingThreadId);
@@ -136,9 +158,9 @@ export function ThreadList({
   const showSkeleton = loading && open.length === 0 && skeletonHints.openThreads > 0;
 
   useEffect(() => {
-    if (loading || filterProjectId !== null) return;
+    if (loading || filterProjectId !== null || view !== "active") return;
     patchSidebarSkeletonHints({ openThreads: open.length });
-  }, [loading, filterProjectId, open.length]);
+  }, [loading, filterProjectId, view, open.length]);
 
   const rowStride = remToPx(ROW_HEIGHT_REM) + 1;
   const idle = open.filter((thread) => thread.status.kind === "idle");
@@ -194,6 +216,21 @@ export function ThreadList({
       setMovingThreadId(thread.id);
       setMoveOpen(true);
     },
+    organize: (thread, input) => {
+      if (leavesView(thread, input)) moveFocusPastRow(thread.id);
+      void organizeThread(thread.id, input);
+    },
+    snooze: (thread) => setSnoozing({ id: thread.id, title: thread.title }),
+  };
+
+  const leavesView = (thread: Thread, input: OrganizeThreadInput) =>
+    viewAfter(thread, input) !== view;
+
+  const snoozeThread = async (threadId: Thread["id"], snoozedUntil: string) => {
+    const thread = threads.find((candidate) => candidate.id === threadId);
+    const input = { action: "snooze", snoozedUntil } as const;
+    if (thread !== undefined && leavesView(thread, input)) moveFocusPastRow(threadId);
+    await organizeThread(threadId, input);
   };
 
   const menu: ReadonlyArray<SectionMenuEntry> = [
@@ -205,6 +242,13 @@ export function ThreadList({
       checked: filterProjectId !== null,
       disabled: filterProjectId === null && selectedProjectId === null,
       onCheckedChange: (checked) => onFilterChange(checked ? selectedProjectId : null),
+    },
+    {
+      kind: "choice",
+      label: "Show",
+      value: view,
+      options: TRIAGE_VIEW_OPTIONS,
+      onValueChange: (value) => setView(toTriageView(value)),
     },
     {
       kind: "choice",
@@ -273,7 +317,11 @@ export function ThreadList({
                     <ThreadRow
                       thread={thread}
                       selected={selected}
-                      unread={!selected && isThreadUnread(thread, seenMarks, activeThreadId)}
+                      unread={
+                        !selected &&
+                        (thread.unreadAt !== undefined ||
+                          isThreadUnread(thread, seenMarks, activeThreadId))
+                      }
                       workerCount={workerCounts.get(thread.id) ?? 0}
                       actions={rowActions}
                       onPrefetch={prefetchThreadById}
@@ -281,10 +329,8 @@ export function ThreadList({
                   </li>
                 );
               })}
-              {open.length === 0 && !loading && filterProjectId !== null && (
-                <li className="px-2 py-2 text-label text-fg-muted">
-                  No active threads in this project.
-                </li>
+              {open.length === 0 && !loading && (filterProjectId !== null || view !== "active") && (
+                <li className="px-2 py-2 text-label text-fg-muted">{EMPTY_VIEW_COPY[view]}</li>
               )}
             </ul>
           </ContextMenu.Trigger>
@@ -317,6 +363,11 @@ export function ThreadList({
         onOpenChange={(next) => !next && setDeleting(null)}
         onDelete={confirmDelete}
         returnFocus={deleteReturnFocus}
+      />
+      <SnoozeDialog
+        thread={snoozing}
+        onOpenChange={(next) => !next && setSnoozing(null)}
+        onSnooze={snoozeThread}
       />
       <RenameThreadDialog
         thread={renaming}

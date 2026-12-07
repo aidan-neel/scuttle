@@ -1,8 +1,16 @@
 import { Menu } from "@base-ui/react/menu";
 import {
+  AlarmClockSnooze as AlarmClockSnoozeIcon,
+  AlarmClockX as AlarmClockXIcon,
+  Archive as ArchiveIcon,
   ArrowLeftRight as ArrowLeftRightIcon,
+  Bookmark as BookmarkIcon,
+  BookmarkMinus as BookmarkMinusIcon,
   Chat as ChatIcon,
+  ChatCheck as ChatCheckIcon,
+  ChatDots as ChatDotsIcon,
   Check as CheckIcon,
+  InboxUp as InboxUpIcon,
   Copy as CopyIcon,
   Dots as DotsIcon,
   Pencil as PencilIcon,
@@ -10,7 +18,7 @@ import {
   TrashTwo as TrashTwoIcon,
   Users as UsersIcon,
 } from "@mynaui/icons-react";
-import type { Thread } from "@scuttle/contracts";
+import type { OrganizeThreadInput, Thread } from "@scuttle/contracts";
 import { useRef } from "react";
 import { buttonClass } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
@@ -34,6 +42,8 @@ export interface ThreadRowActions {
   readonly rename: (thread: Thread) => void;
   readonly openWorkers: (thread: Thread) => void;
   readonly moveEnvironment: (thread: Thread) => void;
+  readonly organize: (thread: Thread, input: OrganizeThreadInput) => void;
+  readonly snooze: (thread: Thread) => void;
 }
 
 type ThreadMenuEntry =
@@ -70,6 +80,66 @@ export const threadMenuEntries = (
         ]
       : [];
 
+  const snoozed = thread.snoozedUntil !== undefined;
+  const archived = thread.archivedAt !== undefined;
+  const triage: ReadonlyArray<ThreadMenuEntry> = [
+    thread.pinnedAt === undefined
+      ? {
+          kind: "item",
+          id: "pin",
+          label: "Pin thread",
+          icon: BookmarkIcon,
+          onSelect: () => actions.organize(thread, { action: "pin" }),
+        }
+      : {
+          kind: "item",
+          id: "unpin",
+          label: "Unpin thread",
+          icon: BookmarkMinusIcon,
+          onSelect: () => actions.organize(thread, { action: "unpin" }),
+        },
+    snoozed
+      ? {
+          kind: "item",
+          id: "unsnooze",
+          label: "Unsnooze",
+          icon: AlarmClockXIcon,
+          removesRow: true,
+          onSelect: () => actions.organize(thread, { action: "unsnooze" }),
+        }
+      : {
+          kind: "item",
+          id: "snooze",
+          label: "Snooze…",
+          icon: AlarmClockSnoozeIcon,
+          disabled: thread.status.kind === "needs-input",
+          onSelect: () => actions.snooze(thread),
+        },
+    thread.unreadAt === undefined
+      ? {
+          kind: "item",
+          id: "mark-unread",
+          label: "Mark as unread",
+          icon: ChatDotsIcon,
+          onSelect: () => actions.organize(thread, { action: "mark_unread" }),
+        }
+      : {
+          kind: "item",
+          id: "mark-read",
+          label: "Mark as read",
+          icon: ChatCheckIcon,
+          onSelect: () => actions.organize(thread, { action: "mark_read" }),
+        },
+    {
+      kind: "item",
+      id: archived ? "unarchive" : "archive",
+      label: archived ? "Unarchive" : "Archive",
+      icon: archived ? InboxUpIcon : ArchiveIcon,
+      removesRow: true,
+      onSelect: () => actions.organize(thread, { action: archived ? "unarchive" : "archive" }),
+    },
+  ];
+
   return [
     {
       kind: "item",
@@ -79,6 +149,9 @@ export const threadMenuEntries = (
       onSelect: () => actions.open(thread.id),
     },
     ...workers,
+    { kind: "separator", id: "sep-triage" },
+    ...triage,
+    { kind: "separator", id: "sep-edit" },
     {
       kind: "item",
       id: "rename",

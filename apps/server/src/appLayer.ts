@@ -30,6 +30,7 @@ import * as PrWatchService from "./services/PrWatchService.ts";
 import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
 import * as SkillService from "./services/SkillService.ts";
 import * as ThreadService from "./services/ThreadService.ts";
+import * as ThreadTriage from "./services/threadTriage.ts";
 import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
 import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
 import * as UpdateService from "./services/UpdateService.ts";
@@ -145,6 +146,9 @@ export const makeAppLayer = (
     Layer.provide(checkpointLayer),
     Layer.provide(attachmentLayer),
   );
+  const threadTriageLayer = ThreadTriage.layer({
+    enableWakeScheduler: platformOptions?.enableTaskScheduler ?? false,
+  }).pipe(Layer.provide(sqliteLayer), Layer.provide(eventBusLayer), Layer.provide(threadLayer));
   const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(
     Layer.provide(sqliteLayer),
     Layer.provide(projectLayer),
@@ -244,6 +248,7 @@ export const makeAppLayer = (
     providerAuthLayer,
     projectLayer,
     threadLayer,
+    threadTriageLayer,
     worktreeLayer,
     threadWorktreeLayer,
     gitForgeLayer,
