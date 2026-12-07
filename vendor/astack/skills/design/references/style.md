@@ -23,7 +23,7 @@ Depth: soft layered shadows on raised layers, hairlines elsewhere
 Density: grid 4px; row height 32–40; spacing airy, groups farther apart than items
 Texture and imagery: none in product UI; art-directed grain or isometric line art on marketing heroes
 Icons: one outline set, 1.5px stroke, 16–18px, grey at rest
-Motion: calm and snappy; 150–300ms; ease-out cubic-bezier(0.23, 1, 0.32, 1); springs bounce ≤ 0.15; press 0.97
+Motion: calm and snappy; 150–300ms; ease-out cubic-bezier(0.23, 1, 0.32, 1); springs bounce 0, up to 0.2 only after a drag or flick; celebration bounce none; press 0.97
 Voice: plain, specific, the user's work first
 Signature: the two-shadow secondary button, a quiet active pill, tabular numbers, tinted tags with dark text
 Chosen tells: none

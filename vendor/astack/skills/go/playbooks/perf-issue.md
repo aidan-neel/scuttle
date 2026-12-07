@@ -15,7 +15,7 @@
    7. Do it cheaper.
 
    When an earlier mantra meets the target, stop.
-4. Plan the fix from the trace. If it crosses a function boundary, run the **architect** skill first. Delegate implementation to a `go-worker` subagent on `medium`. Review the diff. Capture a post-fix trace. Verify each attempt before trying the next, per the **principle-sequence-verifiable-units** skill.
+4. Plan the fix from the trace. If it crosses a function boundary, run the **architect** skill first. Delegate implementation to a `go-worker` subagent on `medium`, or one per disjoint area in the same turn, each owning its own files or worktree. Measure one at a time so runs don't disturb each other. Review each diff. Capture a post-fix trace. Verify each attempt before trying the next, per the **principle-sequence-verifiable-units** skill.
 5. Parse and compare the artifacts (JSON to sqlite, diff). "Inconclusive" or wrong-surface is not a pass. Flag it.
 6. Cite the measurement in the PR.
 7. Run **Opening a PR**.

@@ -53,7 +53,7 @@ This works for a bare input. Once the input sits inside a visible box (search ba
 
 ## Segmented control and tabs
 
-A `--bg-muted` track with 4px padding and a 10px radius. The thumb is a `--bg-raised` 8px-radius pill with `--shadow-btn`, shared by `layoutId` so it slides between options (spring `visualDuration .25, bounce .15`). Labels are 13px medium, inactive `--fg-secondary`. Without Motion, move one absolutely positioned thumb with `transform`.
+A `--bg-muted` track with 4px padding and a 12px radius. The thumb is a `--bg-raised` 8px-radius pill with `--shadow-btn`, shared by `layoutId` so it slides between options (spring `visualDuration .25, bounce 0`, crisp, since no gesture threw it). Labels are 13px medium, inactive `--fg-secondary`. Without Motion, move one absolutely positioned thumb with `transform`.
 
 ## Card and KPI tile
 
@@ -103,12 +103,12 @@ Command palette: 24px radius, an `ESC` keycap (`h-6 px-1.5 rounded-md bg-[var(--
 
 ## Modal and sheet
 
-- **Desktop modal.** Overlay `rgb(0 0 0 / .4)` fades in over 200ms. The panel goes from `opacity 0, scale .96, y 8` to rest on a spring (`visualDuration .3, bounce .1`), from the center. Radius 20–24px. Focus moves in and returns to the trigger on close.
-- **Mobile sheet.** `y: 100% → 0` with `--ease-drawer` over 400–500ms, or spring `{ stiffness: 400, damping: 40 }`. Drag down to dismiss on distance or velocity. Top radius 24–32px with a 36×5px `--border-strong` grab handle.
+- **Desktop modal.** Overlay `rgb(0 0 0 / .4)` fades in over 200ms. The panel goes from `opacity 0, scale .96, y 8` to rest on a spring (`visualDuration .3, bounce 0`), from the center. Radius 20–24px. Focus moves in and returns to the trigger on close.
+- **Mobile sheet.** `y: 100% → 0` with `--ease-drawer` over 500ms, or spring `{ stiffness: 400, damping: 40 }`. A small drawer that floats free of the screen edge takes 200ms `cubic-bezier(0.165, 0.84, 0.44, 1)` instead. Drag down to dismiss on distance or velocity, with the transition off while dragging ([motion.md](motion.md#track-then-release)). Top radius 24–32px with a 36×5px `--border-strong` grab handle.
 
 ## Toast [seen]
 
-An inverted pill, dark on light UI and light on dark UI: `bg-[var(--fg)] text-[var(--fg-inverse)] rounded-[10px] h-9 px-3 text-[13px] shadow-[var(--shadow-pop)]`, with an `Undo` button on `bg-[color-mix(in_oklab,var(--fg-inverse),transparent_90%)]`. Enter from `y 16, opacity 0, scale .96` on spring `visualDuration .35, bounce .15`. Exit to `opacity 0, y 8` in 150ms. Stacked toasts scale down 0.05 per level and peek 8px [expert]. Errors and toasts with actions stay until dismissed.
+An inverted pill, dark on light UI and light on dark UI: `bg-[var(--fg)] text-[var(--fg-inverse)] rounded-[10px] h-9 px-3 text-[13px] shadow-[var(--shadow-pop)]`, with an `Undo` button on `bg-[color-mix(in_oklab,var(--fg-inverse),transparent_90%)]`. Sonner-style motion: enter from `opacity 0, translateY(100%)` with a 400ms `ease` transition and `@starting-style`, and leave back out the same edge with the same transition. A transition, never a keyframe, so a second toast arriving mid-enter retargets instead of jumping. Swipe to dismiss along the entry axis. In React, use Sonner rather than hand-rolling the stack. Stacked toasts scale down 0.05 per level and peek 8px [expert]. Errors and toasts with actions stay until dismissed.
 
 ## Skeleton and loading [seen: "subtle loading animation. not overdone"]
 
@@ -124,3 +124,26 @@ Skeletons copy the final layout exactly: same heights, radii, and gaps. Crossfad
 ## Mobile primary CTA
 
 `h-[52px] w-full rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-[16px] font-medium` with a faint top highlight and `active:scale-[0.98]`. Pin it to the bottom with 16px side insets, safe-area padding, and a fade-to-background gradient behind it [seen]. A hold-to-confirm action fills an overlay with `scaleX 0→1` over about 1.2s linear while held and snaps back in 200ms ease-out on release [inferred].
+
+## Libraries
+
+Check `package.json` (or the project's manifest) first. When the project already has a library for the job, use it, and flag a competitor without churning it. Otherwise recommend one pick from this list, adapted from Emil Kowalski's [skills](https://github.com/emilkowalski/skills) (MIT), the `pick-ui-library` skill.
+
+| Task | React | Svelte |
+|---|---|---|
+| Accessible primitives (dialog, popover, menu, select) | Base UI | Bits UI |
+| Command menu | cmdk | Bits UI Command |
+| Toasts | Sonner | svelte-sonner |
+| Drawer or bottom sheet | Base UI Drawer (keep Vaul if present) | Bits UI Dialog styled as a sheet, or `vaul-svelte@next` when it must drag to dismiss (`latest` depends on the old `bits-ui ^0.21.7`) |
+| One-time code input | input-otp | Bits UI PIN Input |
+| Animation (springs, layout, exit) | Motion (`motion/react`) | `svelte/motion` and `svelte/transition`, or Motion's `animate()` |
+| Animated numbers | NumberFlow | `@number-flow/svelte` |
+| Charts | recharts, or Liveline for streaming data | LayerChart |
+| Virtualized lists and tables | Virtuoso | `@tanstack/svelte-virtual` |
+| Drag and drop | dnd kit | svelte-dnd-action |
+| Shared state | zustand | runes in a `.svelte.ts` module |
+| Conditional classes and variants | clsx, class-variance-authority | `class` objects and arrays, tailwind-variants |
+| Theme switching without a flash | next-themes | mode-watcher |
+| Syntax highlighting | shiki | shiki |
+
+Common mismatches: a hand-rolled toast, a `<div>` dropdown with manual focus handling, a number animated by re-rendering text, a 1,000-row list rendered in full, prop-drilled shared state, and className ternaries three conditions deep. A plain hover or fade needs no library at all.
