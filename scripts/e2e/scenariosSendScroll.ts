@@ -3,6 +3,7 @@ import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
 import { asRecord } from "./json.ts";
 import {
   COMPOSER,
+  js,
   openThread,
   type Scenario,
   type ScenarioContext,
@@ -14,6 +15,7 @@ const SAMPLE_MS = 2_500;
 const MIN_FRAMES = 60;
 const AT_BOTTOM_PX = 32;
 const ROUNDING_PX = 1;
+const THEME_KEY = "scuttle.preferences.v1";
 const FIVE_LINES = "First line\nSecond line\nThird line\nFourth line\nFifth line [slow:2]";
 
 /**
@@ -154,7 +156,17 @@ const threadSends = async (ctx: ScenarioContext) => {
   await sendRound(ctx, threadId, "Thread, 30 lines", `${tallPrompt("tall send", 30)}\n[slow:2]`);
   await turn(ctx, threadId, tallPrompt("thread tall reply", 40));
   await sendRound(ctx, threadId, "Thread, five lines after a tall reply", FIVE_LINES);
-  await ctx.shot("thread-after-send");
+  await ctx.shot("thread-after-send-obsidian");
+
+  await ctx.page.eval(
+    `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "daylight" }))`,
+  );
+  await openThread(ctx, threadId);
+  await sendRound(ctx, threadId, "Thread, five lines in Daylight", FIVE_LINES);
+  await ctx.shot("thread-after-send-daylight");
+  await ctx.page.eval(
+    `localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`,
+  );
 };
 
 const botSends = async (ctx: ScenarioContext) => {
@@ -168,7 +180,7 @@ const botSends = async (ctx: ScenarioContext) => {
   await sendRound(ctx, threadId, "Bot, five lines", FIVE_LINES);
   await turn(ctx, threadId, tallPrompt("bot tall reply", 40));
   await sendRound(ctx, threadId, "Bot, five lines after a tall reply", FIVE_LINES);
-  await ctx.shot("bot-after-send");
+  await ctx.shot("bot-after-send-obsidian");
 
   await restAtBottom(ctx);
   await typeInComposer(page, `${tallPrompt("reading", 4)} [slow:4]`);
