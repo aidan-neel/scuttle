@@ -40,6 +40,7 @@ const makeHarness = () => {
   const delegations = new Map<string, DelEntry>();
   let vizSeq = 0;
   let delSeq = 0;
+  const extensionCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
   const deps: ScuttleMcpDeps = {
     renderViz: (ctx, spec) => {
@@ -168,7 +169,10 @@ const makeHarness = () => {
         ]),
       ),
     }),
-    dispatchExtension: async () => ({ handled: true, result: [{ id: "a" }] }),
+    dispatchExtension: async (name, args) => {
+      extensionCalls.push({ name, args });
+      return { handled: true, result: [{ id: "a" }] };
+    },
   };
 
   const handler = createScuttleMcpHandler({ registry, deps });
@@ -209,7 +213,7 @@ const makeHarness = () => {
     return decodeToolResult(envelope?.result);
   };
 
-  return { db, registry, vizStore, handler, issued, rpc, callTool };
+  return { db, registry, vizStore, extensionCalls, handler, issued, rpc, callTool };
 };
 
 export const withHarness = async (fn: (h: ReturnType<typeof makeHarness>) => Promise<void>) => {

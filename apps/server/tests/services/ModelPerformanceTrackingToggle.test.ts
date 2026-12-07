@@ -200,11 +200,17 @@ describe("Performance tracking toggle", () => {
               expect(summary.trackingEnabled).toBe(false);
               expect(summary.recentRuns).toHaveLength(0);
 
-              const RpcToolsListSchema = Schema.Struct({
+              const RpcToolSearchSchema = Schema.Struct({
                 result: Schema.Struct({
-                  tools: Schema.Array(Schema.Struct({ name: Schema.String })),
+                  structuredContent: Schema.Struct({
+                    tools: Schema.Array(Schema.Struct({ name: Schema.String })),
+                  }),
                 }),
               });
+              const searchPerfTools = {
+                name: "scuttle_tool_search",
+                arguments: { query: "select:scuttle_perf_record,scuttle_perf_query" },
+              };
               const RpcToolCallSchema = Schema.Struct({
                 result: Schema.Struct({
                   isError: Schema.Boolean,
@@ -237,10 +243,10 @@ describe("Performance tracking toggle", () => {
                   return await res.json();
                 });
 
-              const listWhileOff = Schema.decodeUnknownSync(RpcToolsListSchema)(
-                yield* rpc(1, "tools/list"),
+              const listWhileOff = Schema.decodeUnknownSync(RpcToolSearchSchema)(
+                yield* rpc(1, "tools/call", searchPerfTools),
               );
-              const offTools = listWhileOff.result.tools.map((t) => t.name);
+              const offTools = listWhileOff.result.structuredContent.tools.map((t) => t.name);
               expect(offTools).not.toContain("scuttle_perf_record");
               expect(offTools).not.toContain("scuttle_perf_query");
 
@@ -265,10 +271,10 @@ describe("Performance tracking toggle", () => {
               });
               expect(putOnRes?.status).toBe(200);
 
-              const listWhileOn = Schema.decodeUnknownSync(RpcToolsListSchema)(
-                yield* rpc(4, "tools/list"),
+              const listWhileOn = Schema.decodeUnknownSync(RpcToolSearchSchema)(
+                yield* rpc(4, "tools/call", searchPerfTools),
               );
-              const onTools = listWhileOn.result.tools.map((t) => t.name);
+              const onTools = listWhileOn.result.structuredContent.tools.map((t) => t.name);
               expect(onTools).toContain("scuttle_perf_record");
               expect(onTools).toContain("scuttle_perf_query");
 

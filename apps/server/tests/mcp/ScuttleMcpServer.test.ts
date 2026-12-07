@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { ScuttleVizSpec } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-import { SCUTTLE_MCP_TOOL_NAMES } from "../../src/mcp/mcpToolDefs.ts";
+import { SCUTTLE_MCP_TOOLS } from "../../src/mcp/mcpToolDefs.ts";
+import { listSessionTools } from "../../src/mcp/sessionTools.ts";
 import { runStdioBridge } from "../../src/mcp/stdioBridge.ts";
 import { decodeRpc, withHarness } from "../support/scuttleMcpHarness.ts";
 
@@ -20,7 +21,7 @@ describe("ScuttleMcpServer", () => {
       expect(delUnauth.status).toBe(401);
     }));
 
-  it("handles initialize, notifications/initialized, ping, DELETE, and lists all 11 tools", () =>
+  it("handles initialize, notifications/initialized, ping, DELETE, and lists the session's tools", () =>
     withHarness(async ({ handler, issued, rpc, registry }) => {
       const init = await rpc({
         jsonrpc: "2.0",
@@ -49,8 +50,10 @@ describe("ScuttleMcpServer", () => {
       const tools = Schema.decodeUnknownSync(
         Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
       )(list.envelope?.result).tools;
-      expect(tools.map((t) => t.name)).toEqual([...SCUTTLE_MCP_TOOL_NAMES]);
-      expect(tools.length).toBeGreaterThanOrEqual(54);
+      expect(tools.map((t) => t.name)).toEqual(
+        listSessionTools(SCUTTLE_MCP_TOOLS, { agentId: "agent-1" }).map((t) => t.name),
+      );
+      expect(tools.map((t) => t.name)).toContain("scuttle_tool_search");
 
       const del = await handler(
         new Request("http://scuttle.local/mcp", {

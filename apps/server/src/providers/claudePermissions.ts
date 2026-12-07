@@ -134,7 +134,7 @@ export const handleClaudeControlRequest = async (deps: {
 
   const allowedByMode =
     input.interactionMode !== "plan" &&
-    (isAskModeAllowedScuttleTool(toolName) ||
+    (isAskModeAllowedScuttleTool(toolName, toolInput) ||
       approvalDisposition(input.runtimeMode, claudeRequestKind(toolName), "provider") === "allow");
   const autoApprove =
     !isAskUserQuestion &&

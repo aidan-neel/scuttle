@@ -1,4 +1,5 @@
 import { SCUTTLE_MCP_TOOLS } from "../mcp/mcpToolDefs.ts";
+import { TOOL_CALL_NAME, TOOL_SEARCH_NAME } from "../mcp/sessionTools.ts";
 import { asString, isObject } from "./guards.ts";
 
 const SCUTTLE_TOOL_PREFIX = "mcp__scuttle__";
@@ -55,14 +56,31 @@ const ASK_MODE_ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "scuttle_design_get_screenshot",
   "scuttle_design_list_files",
   "scuttle_design_list_comments",
+  TOOL_SEARCH_NAME,
 ]);
 
 const scuttleToolName = (toolName: string): string | undefined =>
   toolName.startsWith(SCUTTLE_TOOL_PREFIX) ? toolName.slice(SCUTTLE_TOOL_PREFIX.length) : undefined;
 
-export const isAskModeAllowedScuttleTool = (toolName: string): boolean => {
+/** The Scuttle tool a call runs: the one scuttle_tool_call names, or the tool itself. */
+const effectiveScuttleCall = (
+  toolName: string,
+  input: Record<string, unknown>,
+): { readonly name: string; readonly input: Record<string, unknown> } | undefined => {
   const name = scuttleToolName(toolName);
-  return name !== undefined && ASK_MODE_ALLOWED_TOOLS.has(name);
+  if (name !== TOOL_CALL_NAME) return name === undefined ? undefined : { name, input };
+  const inner = asString(input.name);
+  return inner === undefined
+    ? undefined
+    : { name: inner, input: isObject(input.arguments) ? input.arguments : {} };
+};
+
+export const isAskModeAllowedScuttleTool = (
+  toolName: string,
+  input: Record<string, unknown>,
+): boolean => {
+  const call = effectiveScuttleCall(toolName, input);
+  return call !== undefined && ASK_MODE_ALLOWED_TOOLS.has(call.name);
 };
 
 const truncate = (value: string, max: number): string =>
@@ -123,10 +141,11 @@ const argumentValue = (value: unknown): string => {
 
 export const describeScuttleToolApproval = (
   toolName: string,
-  input: Record<string, unknown>,
+  toolInput: Record<string, unknown>,
 ): { readonly title: string; readonly description?: string } | undefined => {
-  const name = scuttleToolName(toolName);
-  if (name === undefined) return undefined;
+  const call = effectiveScuttleCall(toolName, toolInput);
+  if (call === undefined) return undefined;
+  const { name, input } = call;
   if (name === "scuttle_delegate_task") return describeDelegation(input);
 
   const label =

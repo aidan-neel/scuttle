@@ -66,6 +66,7 @@ export interface TurnRunnerDeps {
   readonly checkpointService?: CheckpointService.CheckpointService["Service"];
   readonly ingestImages?: IngestAssistantImages;
   readonly onTurnSettled?: (threadId: ThreadId, status: TurnStatus) => void;
+  readonly onTurnFailed?: (threadId: ThreadId, turn: ThreadTurn) => void;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
   readonly maxTurnMs: number | null;
@@ -275,6 +276,7 @@ export const launchTurnExecution = (
       }
       deps.onTurnSettled?.(thread.id, outcome.status);
     }
+    if (ownsThread && outcome.status === "failed") deps.onTurnFailed?.(thread.id, settledTurn);
   };
 
   const adapter = getHarnessAdapter(thread.modelSelection.providerKind);

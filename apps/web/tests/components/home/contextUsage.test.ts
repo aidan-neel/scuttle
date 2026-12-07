@@ -349,9 +349,9 @@ describe("parseCompactAtInput", () => {
     expect(parseCompactAtInput("0.5M", 1_000_000)).toBe(500_000);
     expect(parseCompactAtInput("150,000", 200_000)).toBe(150_000);
     expect(parseCompactAtInput("60%", 200_000)).toBe(120_000);
-    expect(parseCompactAtInput("999M", 200_000)).toBe(200_000);
+    expect(parseCompactAtInput("999M", 200_000)).toBe(160_000);
     expect(parseCompactAtInput("1k", 200_000)).toBe(compactAtBounds(200_000).min);
-    expect(clampCompactAt(500_000, 200_000)).toBe(200_000);
+    expect(clampCompactAt(500_000, 200_000)).toBe(160_000);
     expect(parseCompactAtInput("nope", 200_000)).toBeNull();
     expect(parseCompactAtInput("", 200_000)).toBeNull();
   });

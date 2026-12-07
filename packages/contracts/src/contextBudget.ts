@@ -60,6 +60,19 @@ export const contextOccupancyTokens = (usage: TurnUsage): number =>
   (usage.cacheCreationTokens ?? 0) +
   usage.outputTokens;
 
-/** Capped at 80% of the window, since a budget at or above the window turns compaction off. */
+/** The most a session may fill before compacting: a turn's own growth needs the rest. */
+export const maxCompactAtTokens = (windowTokens: number): number =>
+  Math.floor(windowTokens * COMPACT_BUDGET_RATIO);
+
 export const defaultCompactAtTokens = (windowTokens: number): number =>
-  Math.min(DEFAULT_COMPACT_AT_TOKENS, Math.round(windowTokens * COMPACT_BUDGET_RATIO));
+  Math.min(DEFAULT_COMPACT_AT_TOKENS, maxCompactAtTokens(windowTokens));
+
+/** The budget a session compacts at: the configured one, never past 80% of the window. */
+export const effectiveCompactAtTokens = (
+  configuredTokens: number | undefined,
+  windowTokens: number,
+): number =>
+  Math.min(
+    configuredTokens ?? defaultCompactAtTokens(windowTokens),
+    maxCompactAtTokens(windowTokens),
+  );

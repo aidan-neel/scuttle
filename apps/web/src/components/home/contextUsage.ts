@@ -1,9 +1,14 @@
 import {
   type ActivityKind,
   type ContextWindowEvidence,
+  charsToTokens,
   contextOccupancyTokens,
+  DEFAULT_SYSTEM_CHARS,
   defaultCompactAtTokens,
+  maxCompactAtTokens,
   sessionWindowTokens,
+  turnConversationChars,
+  turnToolChars,
   type TurnUsage,
 } from "@scuttle/contracts";
 
@@ -49,31 +54,6 @@ interface EstimateContextUsageInput {
   readonly activeSummary?: string | undefined;
 }
 
-const CHARS_PER_TOKEN = 4;
-const DEFAULT_SYSTEM_CHARS = 48_000;
-
-const toTokens = (chars: number) => Math.ceil(chars / CHARS_PER_TOKEN);
-
-function toolChars(turn: ContextTurn): number {
-  const activities = turn.activities.reduce(
-    (sum, activity) => sum + activity.label.length + (activity.detail?.length ?? 0),
-    0,
-  );
-  const approvals = turn.approvals.reduce(
-    (sum, approval) =>
-      sum +
-      approval.title.length +
-      (approval.description?.length ?? 0) +
-      (approval.command?.length ?? 0),
-    0,
-  );
-  return activities + approvals;
-}
-
-function conversationChars(turn: ContextTurn): number {
-  return turn.userMessage.length + turn.assistantMessage.length + turn.thinkingText.length;
-}
-
 interface TurnCharCounts {
   readonly tools: number;
   readonly convo: number;
@@ -85,8 +65,8 @@ function getTurnChars(turn: ContextTurn): TurnCharCounts {
   const cached = turnCharCache.get(turn);
   if (cached !== undefined) return cached;
   const counts: TurnCharCounts = {
-    tools: toolChars(turn),
-    convo: conversationChars(turn),
+    tools: turnToolChars(turn),
+    convo: turnConversationChars(turn),
   };
   turnCharCache.set(turn, counts);
   return counts;
@@ -119,12 +99,12 @@ const ranTools = (turn: ContextTurn) =>
 // tool turn without the first-request figure cannot measure the overhead.
 function fixedContextTokens(turn: ContextTurn, usage: TurnUsage): number | undefined {
   if (usage.startContextTokens !== undefined) {
-    return usage.startContextTokens - toTokens(turn.userMessage.length);
+    return usage.startContextTokens - charsToTokens(turn.userMessage.length);
   }
   if (ranTools(turn)) return undefined;
   const chars = getTurnChars(turn);
 
-  return contextOccupancyTokens(usage) - toTokens(chars.tools + chars.convo);
+  return contextOccupancyTokens(usage) - charsToTokens(chars.tools + chars.convo);
 }
 
 // The provider's smallest measured context for this model, minus that turn's own content, is
@@ -167,7 +147,7 @@ export function estimateContextUsage({
   sessionEpoch,
   activeSummary,
 }: EstimateContextUsageInput): ComposerContextUsage {
-  const estSystem = toTokens(systemChars);
+  const estSystem = charsToTokens(systemChars);
 
   if (lastUsage) {
     const lastTurn = turns[turns.length - 1];
@@ -198,8 +178,8 @@ export function estimateContextUsage({
       const scanCount = hasRunningTail && completedCount > 0 ? completedCount : turns.length;
       const totals = sumTurns(turns, scanCount, sessionEpoch);
       const summaryChars = activeSummary?.trim().length ?? 0;
-      const estTools = toTokens(totals.tools);
-      const estConversation = toTokens(summaryChars + totals.convo);
+      const estTools = charsToTokens(totals.tools);
+      const estConversation = charsToTokens(summaryChars + totals.convo);
       const totalEstimated = estTools + estConversation;
       if (totalEstimated > 0) {
         toolsTokens = Math.min(remaining, Math.round((remaining * estTools) / totalEstimated));
@@ -234,8 +214,8 @@ export function estimateContextUsage({
   const totals = sumTurns(turns, turns.length, sessionEpoch);
   const summaryChars = activeSummary?.trim().length ?? 0;
 
-  const estTools = toTokens(totals.tools);
-  const estConversation = toTokens(summaryChars + totals.convo);
+  const estTools = charsToTokens(totals.tools);
+  const estConversation = charsToTokens(summaryChars + totals.convo);
 
   const segments: ReadonlyArray<ContextSegment> = [
     { key: "system", label: "System prompt", tokens: systemTokens },
@@ -263,8 +243,9 @@ export function compactAtBounds(windowTokens: number): {
 } {
   const step = windowTokens >= 1_000_000 ? 25_000 : windowTokens >= 400_000 ? 20_000 : 10_000;
   const tenth = Math.max(step, Math.round((windowTokens * 0.1) / step) * step);
-  const min = Math.min(windowTokens, defaultCompactAtTokens(windowTokens), tenth);
-  return { min, max: windowTokens, step };
+  const max = maxCompactAtTokens(windowTokens);
+  const min = Math.min(max, defaultCompactAtTokens(windowTokens), tenth);
+  return { min, max, step };
 }
 
 export function clampCompactAt(tokens: number, windowTokens: number): number {

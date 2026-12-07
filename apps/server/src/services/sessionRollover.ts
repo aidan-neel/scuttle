@@ -6,9 +6,10 @@ import type {
   ModelSelection,
   ProviderConfig,
   Thread,
+  ThreadTurn,
   TurnStatus,
 } from "@scuttle/contracts";
-import type { ProviderId } from "@scuttle/shared/ids";
+import { ActivityId, type ProviderId } from "@scuttle/shared/ids";
 import { omitUndefined } from "@scuttle/shared/object";
 import * as Effect from "effect/Effect";
 import { antigravityAutomationBlockReason } from "../providers/antigravityPolicy.ts";
@@ -28,15 +29,20 @@ import { buildMemoryFlushPrompt } from "./agent/memoryFlush.ts";
 import { buildLiveStateSections, formatHandoffHeader, singleLine } from "./compactionSections.ts";
 import { buildCompactionSummary, MAX_SUMMARY_CHARS } from "./compactionSummary.ts";
 import type * as EventBus from "./EventBus.ts";
-import { decideAutoRollover } from "./sessionRolloverPolicy.ts";
+import { decideAutoRollover, decideOverflowRecovery } from "./sessionRolloverPolicy.ts";
 import { activeSkillsRoot } from "./skillSettings.ts";
 import { rolloverThreadSession } from "./threadCompaction.ts";
 import { hasCompletedTurnInEpoch, readThreadById, readTurnsForThread } from "./threadStore.ts";
+import { readTurnById } from "./turnQueries.ts";
+import { insertActivityRow } from "./turnRunnerHelpers.ts";
 
 export const FLUSH_TIMEOUT_MS = 90_000;
 export const SUMMARY_TIMEOUT_MS = 45_000;
 
-type RolloverReason = "manual" | "budget";
+type RolloverReason = "manual" | "budget" | "overflow";
+
+const OVERFLOW_NOTICE =
+  "The context window overflowed, so Scuttle compacted the session and retried this message.";
 
 export interface SessionRolloverDeps {
   readonly db: Database;
@@ -58,8 +64,9 @@ export interface SessionRolloverDeps {
 export type SessionRollovers = ReturnType<typeof makeSessionRollovers>;
 
 /**
- * Resets a Bot's session in three steps: a silent turn that lets the Bot save what it knows, a
- * handoff written by its fast model, then the epoch rollover. Each step falls back on failure.
+ * Resets a thread's session. A Bot first gets a silent turn to save what it knows and a handoff
+ * written by its fast model; every thread then rolls to a new epoch. Each step falls back on
+ * failure.
  */
 export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
   const { db, eventBus } = deps;
@@ -79,7 +86,7 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
   const flushMemories = async (
     thread: Thread,
     agent: Agent,
-    reason: RolloverReason,
+    reason: "manual" | "budget",
     signal: AbortSignal,
   ) => {
     const sessionId = thread.providerSessionId;
@@ -182,8 +189,10 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     const agent = initial ? readAgentByPrimaryThreadId(db, threadId) : null;
     if (!initial) return undefined;
     if (agent) {
-      await flushMemories(initial, agent, options.reason, signal);
-      if (stopped()) return undefined;
+      if (options.reason !== "overflow") {
+        await flushMemories(initial, agent, options.reason, signal);
+        if (stopped()) return undefined;
+      }
       for (const memory of consolidateDuplicateMemories(db, agent.id, new Date().toISOString())) {
         eventBus.publishSync({
           kind: "agent.memory.deleted",
@@ -258,20 +267,67 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     return fallback;
   };
 
-  /** Starts a rollover when a Bot's completed turn filled its context past the budget. */
+  /** Starts a rollover when a completed turn filled the thread's context past the budget. */
   const afterTurnSettled = (threadId: string, status: TurnStatus): Promise<void> | undefined => {
     if (status !== "completed" || running.has(threadId) || deps.isDisposed()) return undefined;
     const thread = readThreadById(db, threadId);
-    if (!thread || !readAgentByPrimaryThreadId(db, threadId)) return undefined;
+    if (!thread) return undefined;
     const decision = decideAutoRollover(thread, readTurnsForThread(db, thread));
     if (decision.kind !== "rollover") return undefined;
     log(
-      `Resetting the Bot session on ${threadId}: ${decision.usedTokens} of ${decision.budgetTokens} budget tokens used.`,
+      `Resetting the session on ${threadId}: ${decision.usedTokens} of ${decision.budgetTokens} budget tokens used.`,
     );
     return hold(threadId, (signal) => runPipeline(threadId, { reason: "budget" }, signal)).then(
       () => undefined,
       (error: unknown) => {
         log(`The automatic session reset on ${threadId} failed: ${String(error)}`);
+      },
+    );
+  };
+
+  const noteOverflowRecovery = (thread: Thread, failed: ThreadTurn) => {
+    const now = new Date().toISOString();
+    const seq =
+      db
+        .query<{ readonly next: number }, [string]>(
+          "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM activities WHERE turn_id = ?",
+        )
+        .get(failed.id)?.next ?? 1;
+    insertActivityRow(db, seq, {
+      id: ActivityId.make(crypto.randomUUID()),
+      turnId: failed.id,
+      threadId: thread.id,
+      kind: "compaction",
+      label: "Compacted context",
+      activeLabel: "Compacting context",
+      detail: OVERFLOW_NOTICE,
+      status: "completed",
+      startedAt: now,
+    });
+    const turn = readTurnById(db, failed.id, thread.modelSelection);
+    if (turn) eventBus.publishSync({ kind: "turn.upserted", turn });
+  };
+
+  /**
+   * Compacts the session when a turn failed because it overflowed the context window. Resolves
+   * true once the thread is in a fresh session and the turn should run again.
+   */
+  const afterTurnFailed = (threadId: string, failed: ThreadTurn): Promise<boolean> | undefined => {
+    if (running.has(threadId) || deps.isDisposed()) return undefined;
+    const thread = readThreadById(db, threadId);
+    if (!thread || !decideOverflowRecovery(thread, readTurnsForThread(db, thread), failed)) {
+      return undefined;
+    }
+    log(`Compacting ${threadId} after its context overflowed: ${failed.error ?? ""}`);
+    return hold(threadId, (signal) => runPipeline(threadId, { reason: "overflow" }, signal)).then(
+      (result) => {
+        if (!result || result.sessionEpoch === (failed.sessionEpoch ?? 0)) return false;
+        noteOverflowRecovery(result.thread, failed);
+        return true;
+      },
+      (error: unknown) => {
+        log(`The overflow recovery on ${threadId} failed: ${String(error)}`);
+        return false;
       },
     );
   };
@@ -282,5 +338,5 @@ export const makeSessionRollovers = (deps: SessionRolloverDeps) => {
     for (const active of running.values()) active.stop();
   };
 
-  return { compact, afterTurnSettled, inProgress, stop, dispose };
+  return { compact, afterTurnSettled, afterTurnFailed, inProgress, stop, dispose };
 };
