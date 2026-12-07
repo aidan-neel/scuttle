@@ -91,7 +91,7 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       const message = error && typeof error === "object" && "message" in error ? error.message : (error ?? fallbackMessage);
       const stack = error && typeof error === "object" && typeof error.stack === "string" ? clip(error.stack) : null;
       try {
-        postToHost({ kind: "renderer.error", report: { source, message: clip(message ?? "Unknown error"), stack, url: clip(window.location?.href ?? "").slice(0, 2048) } });
+        postToHost({ kind: "renderer.error", report: { source, message: clip(message ?? "Unknown error"), stack, url: clip((window.location?.origin ?? "") + (window.location?.pathname ?? "")).slice(0, 2048) } });
       } catch {}
     };
     if (typeof window.addEventListener === "function") {

@@ -3,11 +3,14 @@ import { createRotatingLogWriter } from "./serverLog.ts";
 const MAX_DESKTOP_LOG_BYTES = 2 * 1024 * 1024;
 const MAX_FIELD_CHARS = 4_000;
 const SECRET_KEY_RE = /token|secret|password|passwd|authorization|cookie|api[-_]?key|credential/i;
+const SECRET_ASSIGNMENT_RE =
+  /\b([\w.-]*(?:token|secret|passw(?:or)?d|api[-_]?key|private[-_]?key|credential|cookie)[\w.-]*)("?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,;&"'}]+)/gi;
 const SECRET_VALUE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/gi, "$1?[redacted]"],
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [redacted]"],
   [/\b(sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, "$1-[redacted]"],
   [/\b(gh[pousr]|github_pat)_[A-Za-z0-9_]{8,}/g, "$1_[redacted]"],
-  [/([?&](?:token|key|secret|code|auth|password)=)[^&\s"']+/gi, "$1[redacted]"],
+  [SECRET_ASSIGNMENT_RE, "$1$2[redacted]"],
 ];
 
 export type DesktopLogLevel = "info" | "warn" | "error";

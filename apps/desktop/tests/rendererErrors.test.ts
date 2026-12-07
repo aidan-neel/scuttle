@@ -24,7 +24,7 @@ const report = {
   source: "error",
   message: "Cannot read properties of undefined",
   stack: "TypeError: Cannot read properties of undefined\n    at App",
-  url: "http://127.0.0.1:4312/",
+  url: "http://127.0.0.1:4312/projects",
 } as const;
 
 describe("renderer error reports", () => {
@@ -52,7 +52,11 @@ describe("renderer error reports", () => {
       addEventListener: (name: string, handler: (event: unknown) => void) => {
         handlers[name] = handler;
       },
-      location: { href: "http://127.0.0.1:4312/" },
+      location: {
+        href: "http://127.0.0.1:4312/projects?token=abc#x",
+        origin: "http://127.0.0.1:4312",
+        pathname: "/projects",
+      },
     };
     new Function(
       "window",
@@ -71,14 +75,14 @@ describe("renderer error reports", () => {
     expect(reports[0]!.report).toMatchObject({
       source: "error",
       message: "boom",
-      url: "http://127.0.0.1:4312/",
+      url: "http://127.0.0.1:4312/projects",
     });
     expect(String(reports[0]!.report.stack)).toContain("TypeError: boom");
     expect(reports[1]!.report).toEqual({
       source: "unhandledrejection",
       message: "plain reason",
       stack: null,
-      url: "http://127.0.0.1:4312/",
+      url: "http://127.0.0.1:4312/projects",
     });
     expect(parseHostCommand(reports[0])).not.toBeNull();
   });

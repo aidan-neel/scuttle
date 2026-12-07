@@ -80,11 +80,26 @@ describe("log redaction", () => {
       }),
     ).toEqual({
       authorization: "[redacted]",
-      nested: { apiKey: "[redacted]", note: "url https://x.dev/cb?code=[redacted]&state=1" },
+      nested: { apiKey: "[redacted]", note: "url https://x.dev/cb?[redacted]" },
       message: "used sk-[redacted] and ghp_[redacted]",
     });
     expect(redactText("Authorization: Bearer eyJhbGciOi.x.y")).toBe(
       "Authorization: Bearer [redacted]",
+    );
+  });
+
+  it("redacts URL queries and fragments and secret assignments in free text", () => {
+    expect(redactText("GET https://app.dev/auth#access_token=abc&x=1 failed")).toBe(
+      "GET https://app.dev/auth?[redacted] failed",
+    );
+    expect(redactText("env OPENAI_API_KEY=sk_live_123 GITHUB_TOKEN='abc def' ok")).toBe(
+      "env OPENAI_API_KEY=[redacted] GITHUB_TOKEN=[redacted] ok",
+    );
+    expect(redactText('{"refresh_token": "abc", "client_secret":"xyz", "name": "a"}')).toBe(
+      '{"refresh_token": [redacted], "client_secret":[redacted], "name": "a"}',
+    );
+    expect(redactText("token expired at tokenize (file.js:10:5)")).toBe(
+      "token expired at tokenize (file.js:10:5)",
     );
   });
 
