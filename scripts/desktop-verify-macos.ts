@@ -13,7 +13,10 @@ import {
   checkMicrophoneUsage,
   checkPayloadChecksum,
   checkSignature,
+  checkUpdateFeed,
   checkVolumeEntries,
+  expectedInstalledBundleName,
+  type InstallerMetadata,
   isArm64,
   type MacCheck,
   missingEntitlements,
@@ -160,15 +163,31 @@ const checkGatekeeper = async (appPath: string, requireNotarized: boolean): Prom
   };
 };
 
+interface UpdateFeed {
+  readonly archivePath: string;
+  readonly checksumPath: string;
+  readonly updatePath: string;
+}
+
 const checkInstalledApp = async (
-  archiveBytes: Uint8Array,
-  checksumPath: string,
-  identifier: string,
+  installer: Installer,
+  feed: UpdateFeed,
   options: { readonly workDir: string; readonly requireNotarized: boolean },
 ): Promise<ReadonlyArray<MacCheck>> => {
-  const expected = parsePayloadChecksum(readJson(checksumPath));
+  const { archive: archiveBytes, metadata } = installer;
+  const checksumJson = readJson(feed.checksumPath);
+  const feedCheck = checkUpdateFeed(
+    readJson(feed.updatePath),
+    checksumJson,
+    metadata,
+    NodePath.basename(feed.archivePath),
+  );
+  const expected = parsePayloadChecksum(checksumJson);
   if (expected === null) {
-    return [{ label: "update feed checksum.json", ok: false, detail: `invalid ${checksumPath}` }];
+    return [
+      feedCheck,
+      { label: "update feed checksum.json", ok: false, detail: `invalid ${feed.checksumPath}` },
+    ];
   }
   const tar = Bun.zstdDecompressSync(archiveBytes);
   const checksum = checkPayloadChecksum(expected, {
@@ -181,13 +200,18 @@ const checkInstalledApp = async (
   NodeFS.writeFileSync(tarPath, tar);
   await captureChecked(["tar", "-xf", tarPath, "-C", extractDir]);
 
-  const appName = NodeFS.readdirSync(extractDir).find((name) => name.endsWith(".app"));
-  if (appName === undefined) {
-    return [checksum, { label: "app archive holds an app", ok: false, detail: extractDir }];
-  }
+  const appName = expectedInstalledBundleName(metadata);
   const appPath = NodePath.join(extractDir, appName);
+  if (!NodeFS.existsSync(NodePath.join(appPath, "Contents/Info.plist"))) {
+    const found = NodeFS.readdirSync(extractDir).join(", ") || "nothing";
+    return [
+      feedCheck,
+      checksum,
+      { label: `app archive holds ${appName}`, ok: false, detail: `found ${found}` },
+    ];
+  }
   const macosDir = NodePath.join(appPath, "Contents/MacOS");
-  const app = await checkApp("app", appPath, identifier, options.requireNotarized);
+  const app = await checkApp("app", appPath, metadata.identifier, options.requireNotarized);
   const binaries = await Promise.all(
     NodeFS.readdirSync(macosDir).map((name) =>
       checkExecutable("app", NodePath.join(macosDir, name)),
@@ -201,7 +225,9 @@ const checkInstalledApp = async (
   const layout = resolveBundleLayout(appPath);
 
   return [
+    feedCheck,
     checksum,
+    { label: `app archive holds ${appName}`, ok: true, detail: appPath },
     ...app.checks,
     checkMicrophoneUsage(app.infoPlist),
     ...binaries,
@@ -248,7 +274,7 @@ const smokeBootServer = (layout: ReturnType<typeof resolveBundleLayout>) =>
   });
 
 interface Installer {
-  readonly identifier: string;
+  readonly metadata: InstallerMetadata;
   readonly archive: Uint8Array;
 }
 
@@ -283,7 +309,7 @@ const checkInstaller = async (
     detail: NodePath.basename(feedArchive),
   });
 
-  return { checks, installer: { identifier: metadata.identifier, archive } };
+  return { checks, installer: { metadata, archive } };
 };
 
 const DETACH_ATTEMPTS = 3;
@@ -351,6 +377,7 @@ const verifyDiskImage = (artifactsDir: string, requireNotarized: boolean) =>
     const dmg = findOne(artifactsDir, ".dmg");
     const feedArchive = findOne(artifactsDir, ".app.tar.zst");
     const checksumPath = findOne(artifactsDir, "-checksum.json");
+    const updatePath = findOne(artifactsDir, "-update.json");
     log(`=== Disk image: ${dmg} ===`);
 
     const imageCheck = await capture(["hdiutil", "verify", dmg]);
@@ -363,9 +390,8 @@ const verifyDiskImage = (artifactsDir: string, requireNotarized: boolean) =>
     if (mounted.installer === null) return [imageChecksum, ...mounted.checks];
 
     const installed = await checkInstalledApp(
-      mounted.installer.archive,
-      checksumPath,
-      mounted.installer.identifier,
+      mounted.installer,
+      { archivePath: feedArchive, checksumPath, updatePath },
       { workDir, requireNotarized },
     );
     return [imageChecksum, ...mounted.checks, ...installed];

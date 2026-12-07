@@ -4,7 +4,9 @@ import {
   checkMicrophoneUsage,
   checkPayloadChecksum,
   checkSignature,
+  checkUpdateFeed,
   checkVolumeEntries,
+  expectedInstalledBundleName,
   isArm64,
   macSigningEnv,
   missingEntitlements,
@@ -173,6 +175,53 @@ describe("Info.plist checks", () => {
   });
 });
 
+const METADATA = {
+  identifier: "dev.scuttle.app",
+  name: "Scuttle",
+  channel: "stable",
+  hash: "3nbaj17hylwl1",
+};
+
+const UPDATE = {
+  schemaVersion: 1,
+  identifier: "dev.scuttle.app",
+  channel: "stable",
+  version: "0.2.0",
+  hash: "3nbaj17hylwl1",
+  platform: "macos",
+  arch: "arm64",
+  artifact: { file: "stable-macos-arm64-Scuttle.app.tar.zst" },
+};
+
+describe("update feed and installed bundle", () => {
+  const archive = "stable-macos-arm64-Scuttle.app.tar.zst";
+
+  it("names the bundle the Electrobun extractor installs for each channel", () => {
+    expect(expectedInstalledBundleName(METADATA)).toBe("Scuttle.app");
+    expect(expectedInstalledBundleName({ ...METADATA, channel: "canary" })).toBe(
+      "Scuttle-canary.app",
+    );
+  });
+
+  it("accepts a feed whose manifest and checksum match the installer build", () => {
+    const check = checkUpdateFeed(UPDATE, { hash: METADATA.hash }, METADATA, archive);
+    expect(check.ok).toBe(true);
+  });
+
+  it("names every field where a stale feed disagrees with the installer", () => {
+    const check = checkUpdateFeed(
+      { ...UPDATE, hash: "old", artifact: { file: "other.tar.zst" } },
+      {},
+      METADATA,
+      archive,
+    );
+    expect(check.ok).toBe(false);
+    expect(check.detail).toBe(
+      "hash is old, expected 3nbaj17hylwl1; checksum hash is missing, expected 3nbaj17hylwl1; artifact.file is other.tar.zst, expected stable-macos-arm64-Scuttle.app.tar.zst",
+    );
+  });
+});
+
 describe("payload checks", () => {
   const checksum = { tarSha256: "a".repeat(64), tarSize: 121_839_104 };
 
@@ -187,10 +236,8 @@ describe("payload checks", () => {
   it("parses checksum.json and the installer metadata, rejecting incomplete files", () => {
     expect(parsePayloadChecksum({ hash: "x", ...checksum })).toEqual(checksum);
     expect(parsePayloadChecksum({ tarSha256: "a" })).toBeNull();
-    expect(
-      parseInstallerMetadata({ identifier: "dev.scuttle.app", hash: "3nbaj17hylwl1" }),
-    ).toEqual({ identifier: "dev.scuttle.app", hash: "3nbaj17hylwl1" });
-    expect(parseInstallerMetadata({ identifier: "dev.scuttle.app" })).toBeNull();
+    expect(parseInstallerMetadata(METADATA)).toEqual(METADATA);
+    expect(parseInstallerMetadata({ ...METADATA, channel: undefined })).toBeNull();
   });
 
   it("recognizes arm64 in lipo output", () => {
@@ -222,6 +269,5 @@ describe("electrobun.config.ts", () => {
     expect(config.build.mac.codesign).toBe(true);
     expect(config.build.mac.notarize).toBe(false);
     expect(missingEntitlements(config.build.mac.entitlements)).toEqual([]);
-    expect(config.build.mac.entitlements["com.apple.security.device.microphone"]).toBeString();
   });
 });

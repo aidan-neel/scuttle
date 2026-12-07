@@ -182,13 +182,48 @@ export const parsePayloadChecksum = (raw: unknown): PayloadChecksum | null => {
 
 export interface InstallerMetadata {
   readonly identifier: string;
+  readonly name: string;
+  readonly channel: string;
   readonly hash: string;
 }
 
 export const parseInstallerMetadata = (raw: unknown): InstallerMetadata | null => {
   const identifier = readString(raw, "identifier");
+  const name = readString(raw, "name");
+  const channel = readString(raw, "channel");
   const hash = readString(raw, "hash");
-  return identifier === null || hash === null ? null : { identifier, hash };
+  if (identifier === null || name === null || channel === null || hash === null) return null;
+  return { identifier, name, channel, hash };
+};
+
+// The Electrobun extractor looks for exactly this bundle at the root of the archive.
+export const expectedInstalledBundleName = (metadata: InstallerMetadata): string =>
+  metadata.channel === "stable"
+    ? `${metadata.name}.app`
+    : `${metadata.name}-${metadata.channel}.app`;
+
+export const checkUpdateFeed = (
+  update: unknown,
+  checksum: unknown,
+  metadata: InstallerMetadata,
+  archiveFileName: string,
+): MacCheck => {
+  const artifact = isRecord(update) ? update.artifact : null;
+  const fields: ReadonlyArray<readonly [string, string | null, string]> = [
+    ["identifier", readString(update, "identifier"), metadata.identifier],
+    ["channel", readString(update, "channel"), metadata.channel],
+    ["hash", readString(update, "hash"), metadata.hash],
+    ["checksum hash", readString(checksum, "hash"), metadata.hash],
+    ["artifact.file", readString(artifact, "file"), archiveFileName],
+  ];
+  const mismatches = fields
+    .filter(([, actual, expected]) => actual !== expected)
+    .map(([key, actual, expected]) => `${key} is ${actual ?? "missing"}, expected ${expected}`);
+  return {
+    label: "update feed points at this build's archive",
+    ok: mismatches.length === 0,
+    detail: mismatches.join("; ") || `${metadata.channel} ${metadata.hash} -> ${archiveFileName}`,
+  };
 };
 
 export const isArm64 = (lipoArchs: string): boolean =>
