@@ -20,6 +20,7 @@ import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
+import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
@@ -320,6 +321,7 @@ export const startScuttleServer = async (
     current: initialStaticAssets(config.webDistDir, startOptions.embeddedWebAssets),
   };
   const mcpRegistry = makeMcpSessionRegistry();
+  const reapedChromium = reapOrphanedChromium();
   const browserEngine = new CdpBrowserEngine();
   const runtime = ManagedRuntime.make(
     makeAppLayer(config, undefined, undefined, mcpRegistry, {
@@ -339,6 +341,11 @@ export const startScuttleServer = async (
 
   const { eventBus, mcpDeps } = await runtime.runPromise(
     Effect.gen(function* () {
+      if (reapedChromium.killed > 0) {
+        yield* Effect.logWarning(
+          `Stopped ${reapedChromium.killed} orphaned Chromium processes left by an earlier server.`,
+        );
+      }
       const health = yield* HealthService.HealthService;
       yield* health.check();
       const eventBus = yield* EventBus.EventBus;
