@@ -4,16 +4,20 @@ import * as NodePath from "node:path";
 import { createServerLogWriter } from "./serverLog.ts";
 
 export const SERVER_READY_PREFIX = "SCUTTLE_SERVER_READY ";
+const SERVER_PID_RE = /^SCUTTLE_SERVER_PID (\d+)$/;
 const DEFAULT_START_TIMEOUT_MS = 20_000;
-const DEFAULT_STOP_TIMEOUT_MS = 2_000;
+const DEFAULT_STOP_TIMEOUT_MS = 5_000;
+const STOP_SIGNAL_GRACE_MS = 2_000;
 const MAX_STDERR_BYTES = 8_192;
 const MAX_STDOUT_LINE_BYTES = 16_384;
+
+export type StopSignal = "SIGTERM" | "SIGKILL";
 
 export interface RunningDesktopServer {
   readonly url: string;
   readonly host: string;
   readonly port: number;
-  readonly stop: () => Promise<void>;
+  readonly stop: (options?: { readonly hung?: boolean }) => Promise<void>;
   readonly onUnexpectedExit?: (listener: (detail: string) => void) => () => void;
 }
 
@@ -117,8 +121,10 @@ export const spawnManagedScuttleServer = async (options: {
   readonly cwd?: string;
   readonly startupTimeoutMs?: number;
   readonly stopTimeoutMs?: number;
+  readonly stopSignalGraceMs?: number;
   readonly verifyHttpReady?: boolean;
   readonly logDir?: string;
+  readonly signalServerPid?: (pid: number, signal: StopSignal) => Promise<void>;
 }): Promise<RunningDesktopServer> => {
   const proc = Bun.spawn([...options.cmd], {
     ...omitUndefined({ cwd: options.cwd, env: options.env }),
@@ -143,23 +149,44 @@ export const spawnManagedScuttleServer = async (options: {
   let settled = false;
   const exitListeners = new Set<(detail: string) => void>();
 
-  const stop = async (): Promise<void> => {
-    if (stopped) return;
+  let stopping: Promise<void> | null = null;
+  let serverPid: number | null = null;
+  const exitedWithin = (ms: number): Promise<boolean> =>
+    Promise.race([proc.exited.then(() => true), Bun.sleep(ms).then(() => false)]);
+  const signal = (name: StopSignal) => {
+    try {
+      proc.kill(name);
+    } catch {}
+  };
+
+  // When a launcher such as wsl.exe sits between us and the server, killing the launcher can
+  // leave the server running, so the server's own pid is signalled first when it is known.
+  const terminate = async (name: StopSignal) => {
+    if (serverPid === null || options.signalServerPid === undefined) return signal(name);
+
+    await options.signalServerPid(serverPid, name).catch(() => {});
+  };
+
+  const stop = (stopOptions?: { readonly hung?: boolean }): Promise<void> => {
     stopped = true;
     exitListeners.clear();
-    try {
-      void proc.stdin.end();
-    } catch {}
-    const exited = await Promise.race([
-      proc.exited.then(() => true),
-      Bun.sleep(options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS).then(() => false),
-    ]);
-    if (!exited) {
+    stopping ??= (async () => {
       try {
-        proc.kill();
+        void proc.stdin.end();
       } catch {}
-      await proc.exited.catch(() => undefined);
-    }
+      const gracefulMs =
+        stopOptions?.hung === true ? 0 : (options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS);
+      if (await exitedWithin(gracefulMs)) return;
+      const graceMs = options.stopSignalGraceMs ?? STOP_SIGNAL_GRACE_MS;
+      await terminate("SIGTERM");
+      if (await exitedWithin(graceMs)) return;
+      await terminate("SIGKILL");
+      if (await exitedWithin(graceMs)) return;
+      signal("SIGKILL");
+      await exitedWithin(graceMs);
+    })();
+
+    return stopping;
   };
 
   void proc.exited.then(async (code) => {
@@ -215,6 +242,8 @@ export const spawnManagedScuttleServer = async (options: {
           for (let idx = lineBuf.indexOf("\n"); idx !== -1; idx = lineBuf.indexOf("\n")) {
             const line = lineBuf.slice(0, idx).replace(/\r$/, "").trim();
             lineBuf = lineBuf.slice(idx + 1);
+            const pidLine = SERVER_PID_RE.exec(line);
+            if (pidLine?.[1] !== undefined) serverPid = Number.parseInt(pidLine[1], 10);
             const ready = parseServerReadyLine(line);
             if (ready !== null) {
               readyAnnounced = true;

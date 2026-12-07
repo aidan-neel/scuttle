@@ -38,6 +38,18 @@ const configurePragmas = (db: Database, isMemory: boolean) => {
   applyScuttleMigrations(db);
 };
 
+// Any statement left unfinalized turns close() into a deferred close that skips the
+// WAL checkpoint, so checkpoint explicitly first.
+export const closeDatabase = (db: Database, isMemory: boolean): void => {
+  if (!isMemory) {
+    try {
+      db.run("PRAGMA busy_timeout = 0;");
+      db.run("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {}
+  }
+  db.close();
+};
+
 const make = Effect.gen(function* () {
   const { dbPath } = yield* ServerConfig.ServerConfig;
   const isMemory = dbPath === ":memory:";
@@ -56,7 +68,7 @@ const make = Effect.gen(function* () {
     }),
     (instance) =>
       Effect.sync(() => {
-        instance.close();
+        closeDatabase(instance, isMemory);
       }),
   );
 

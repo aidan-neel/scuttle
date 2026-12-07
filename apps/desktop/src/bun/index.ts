@@ -13,8 +13,10 @@ import Electrobun, {
 } from "electrobun/bun";
 import { installApplicationMenu } from "./applicationMenu.ts";
 import { buildDesktopBridgePreload, resolveDesktopPlatform } from "./bridgePreload.ts";
+import { createDesktopLogger } from "./desktopLog.ts";
 import { createDesktopUpdater } from "./desktopUpdater.ts";
 import { createDesktopFileSaver } from "./fileSave.ts";
+import { createQuitGate } from "./quitGate.ts";
 import { createGlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
 import { resolveBundledBunExecutable, startLocalServerSubprocess } from "./serverProcess.ts";
 import { createVoiceHudController } from "./voiceHud.ts";
@@ -25,14 +27,20 @@ import { persistWindowFrame, readWindowFrame } from "./windowFrame.ts";
 import { initDesktopAppIdentity } from "./windowIcon.ts";
 import {
   createDesktopRuntimeController,
-  resolveBundledWslServerScript,
-  startWslScuttleServer,
-} from "./wslBackend.ts";
+  type DesktopRuntimeController,
+} from "./runtimeController.ts";
+import { resolveBundledWslServerScript, startWslScuttleServer } from "./wslBackend.ts";
+
+const userDataDir = Utils.paths.userData;
+const serverLogDir = NodePath.join(userDataDir, "logs");
+const desktopLog = createDesktopLogger({ logDir: serverLogDir });
 
 process.on("uncaughtException", (err) => {
+  desktopLog.log("error", "uncaught-exception", err);
   console.error("[scuttle-desktop] uncaughtException:", err);
 });
 process.on("unhandledRejection", (reason) => {
+  desktopLog.log("error", "unhandled-rejection", reason);
   console.error("[scuttle-desktop] unhandledRejection:", reason);
 });
 
@@ -153,8 +161,6 @@ const appVersion =
 let activeMainWindow: BrowserWindow | null = null;
 let activeAppUrl = "";
 
-const userDataDir = Utils.paths.userData;
-const serverLogDir = NodePath.join(userDataDir, "logs");
 const runtimeController =
   isDevServer || hasExternalServer
     ? undefined
@@ -195,6 +201,9 @@ const runtimeController =
             logDir: serverLogDir,
           });
         },
+        onEvent: (event) => {
+          desktopLog.log(event.kind === "backend-restarted" ? "info" : "warn", event.kind, event);
+        },
         onNavigate: (nextUrl) => {
           activeAppUrl = nextUrl;
           try {
@@ -207,9 +216,30 @@ const runtimeController =
         },
       });
 
-if (runtimeController !== undefined) {
-  await runtimeController.startInitial();
-}
+desktopLog.log("info", "app-start", {
+  version: appVersion,
+  channel: scuttleChannel,
+  platform: process.platform,
+  pid: process.pid,
+});
+const startBackend = async (controller: DesktopRuntimeController) => {
+  try {
+    await controller.startInitial();
+  } catch (error) {
+    desktopLog.log("error", "backend-start-failed", error);
+    return;
+  }
+
+  const runtimeState = controller.getState();
+  desktopLog.log(runtimeState.error === null ? "info" : "warn", "backend-started", {
+    mode: runtimeState.activeMode,
+    distro: runtimeState.activeWslDistro,
+    url: controller.getServerUrl(),
+    error: runtimeState.error,
+  });
+};
+
+if (runtimeController !== undefined) await startBackend(runtimeController);
 
 const resolvedServerUrl = hasExternalServer
   ? externalServerUrl
@@ -229,15 +259,48 @@ const preload = buildDesktopBridgePreload({
   initialRuntimeState: runtimeController?.getState(),
 });
 
-const desktopUpdater = createDesktopUpdater({
-  appVersion,
-  channel: scuttleChannel,
-  nativeUpdater: Updater,
-  beforeApply: async () => {
+const quitGate = createQuitGate({
+  cleanUp: async () => {
+    voiceHotkey.dispose();
+    voiceHud.dispose();
+    desktopUpdater.dispose();
     if (runtimeController !== undefined) {
       await runtimeController.stop();
     }
   },
+  quit: () => {
+    Utils.quit();
+  },
+  onFirstQuitRequest: () => {
+    desktopLog.log("info", "quit-requested");
+    windowFrame.flush();
+    try {
+      mainWindow.webview?.executeJavascript(
+        `window.__scuttleDesktopEmit?.({ kind: "before-quit" });`,
+      );
+    } catch {
+      // The webview may already be gone; quitting must not wait on it.
+    }
+  },
+  onCleanUpError: (error) => {
+    desktopLog.log("error", "cleanup-failed", error);
+  },
+});
+
+const desktopUpdater = createDesktopUpdater({
+  appVersion,
+  channel: scuttleChannel,
+  nativeUpdater: Updater,
+  runApply: (apply) =>
+    quitGate.runUpdate({
+      prepare: async () => {
+        await runtimeController?.suspend();
+      },
+      apply,
+      restore: async () => {
+        await runtimeController?.resume();
+      },
+    }),
 });
 
 const mainWindow = new BrowserWindow({
@@ -299,33 +362,18 @@ attachWindowControls(mainWindow, {
   voiceHud,
   runtime: runtimeController,
   fileSaver: createDesktopFileSaver({ directory: Utils.paths.downloads }),
+  onHostCommandError: (kind, error) => {
+    desktopLog.log("error", "ipc-error", { command: kind, error });
+  },
+  onRendererError: (report) => {
+    desktopLog.log("error", "renderer-error", report);
+  },
 });
 
-let cleanupPromise: Promise<void> | null = null;
-const cleanUp = (): Promise<void> => {
-  cleanupPromise ??= (async () => {
-    voiceHotkey.dispose();
-    voiceHud.dispose();
-    desktopUpdater.dispose();
-    if (runtimeController !== undefined) {
-      await runtimeController.stop();
-    }
-  })();
-  return cleanupPromise;
-};
-
-Electrobun.events.on("before-quit", () => {
-  windowFrame.flush();
-  try {
-    mainWindow.webview?.executeJavascript(
-      `window.__scuttleDesktopEmit?.({ kind: "before-quit" });`,
-    );
-  } catch {
-    // The webview may already be gone; quitting must not wait on it.
-  }
-  void cleanUp();
+Electrobun.events.on("before-quit", (event) => {
+  quitGate.onBeforeQuit(event);
 });
 
 mainWindow.on("close", () => {
-  void cleanUp().then(() => process.exit(0));
+  quitGate.requestQuit();
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildChromiumLaunchArgs } from "../../src/services/browser/CdpBrowserEngine.ts";
+import { buildChromiumLaunchArgs } from "../../src/services/browser/chromiumLaunch.ts";
 
 describe("buildChromiumLaunchArgs", () => {
   test("launches headless Chromium with audio muted in the given profile", () => {

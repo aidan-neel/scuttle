@@ -7,7 +7,11 @@ interface StdioBridgeOptions {
   readonly input: AsyncIterable<string | Uint8Array>;
   readonly output: { write(chunk: string): unknown };
   readonly fetchImpl?: (input: string, init?: RequestInit) => Promise<Response>;
+  readonly drainTimeoutMs?: number;
 }
+
+const EOF_DRAIN_TIMEOUT_MS = 30_000;
+const SESSION_CLOSE_TIMEOUT_MS = 2_000;
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -53,6 +57,7 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
   let protocolVersion: string | null = null;
   let sessionBarrier: Promise<void> = Promise.resolve();
   const pending = new Set<Promise<void>>();
+  const abandon = new AbortController();
 
   const writeMessage = (payload: unknown): void => {
     options.output.write(`${JSON.stringify(payload)}\n`);
@@ -75,6 +80,7 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
         method: "POST",
         headers: buildHeaders(true),
         body: line,
+        signal: abandon.signal,
       });
       sessionId = response.headers.get("mcp-session-id") ?? sessionId;
       if (!response.ok) {
@@ -137,16 +143,31 @@ export const runStdioBridge = async (options: StdioBridgeOptions): Promise<void>
   let buffer = "";
   for await (const chunk of options.input) {
     buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-    for (let idx = buffer.indexOf("\n"); idx !== -1; idx = buffer.indexOf("\n")) {
-      dispatchLine(buffer.slice(0, idx));
-      buffer = buffer.slice(idx + 1);
+    let start = 0;
+    for (let idx = buffer.indexOf("\n"); idx !== -1; idx = buffer.indexOf("\n", start)) {
+      dispatchLine(buffer.slice(start, idx));
+      start = idx + 1;
     }
+    buffer = buffer.slice(start);
   }
   buffer += decoder.decode();
   if (buffer.trim().length > 0) dispatchLine(buffer);
 
-  await Promise.allSettled(pending);
-  await fetchImpl(options.endpoint, { method: "DELETE", headers: buildHeaders(false) })
+  // The client is gone once stdin ends, so a wedged server must not keep this process alive.
+  let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled(pending),
+    new Promise<void>((resolve) => {
+      drainTimer = setTimeout(resolve, options.drainTimeoutMs ?? EOF_DRAIN_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(drainTimer);
+  abandon.abort();
+  await fetchImpl(options.endpoint, {
+    method: "DELETE",
+    headers: buildHeaders(false),
+    signal: AbortSignal.timeout(SESSION_CLOSE_TIMEOUT_MS),
+  })
     .then((res) => res.text().catch(() => ""))
     .catch(() => {});
 };

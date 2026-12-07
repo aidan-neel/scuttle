@@ -11,16 +11,18 @@ import {
   resolveBundledBunExecutable,
   startLocalServerSubprocess,
 } from "../src/bun/serverProcess.ts";
+import { createDesktopRuntimeController } from "../src/bun/runtimeController.ts";
 import {
-  buildWslServerLaunchScript,
-  buildWslSpawnArgs,
-  createDesktopRuntimeController,
-  parseWslListVerbose,
-  parseWslServerReadyLine,
   readRuntimePreference,
   resolveDesiredRuntimeMode,
   writeRuntimePreference,
+} from "../src/bun/runtimePreference.ts";
+import {
+  buildWslServerLaunchScript,
+  buildWslSpawnArgs,
+  parseWslServerReadyLine,
 } from "../src/bun/wslBackend.ts";
+import { parseWslListVerbose } from "../src/bun/wslDistros.ts";
 
 const tempDirs: string[] = [];
 

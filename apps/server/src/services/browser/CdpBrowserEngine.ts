@@ -1,8 +1,6 @@
-import * as NodeFS from "node:fs";
-import * as NodePath from "node:path";
 import type { PreviewColorScheme } from "@scuttle/contracts";
 import { CdpClient } from "./cdpClient.ts";
-import { findChromiumExecutable } from "./findChromium.ts";
+import { launchChromium, type RunningBrowser, stopBrowser } from "./chromiumLaunch.ts";
 
 export interface CdpPageHandle {
   readonly targetId: string;
@@ -67,51 +65,6 @@ const pngSize = (bytes: Uint8Array): { readonly width: number; readonly height: 
   return { width: header.getUint32(16), height: header.getUint32(20) };
 };
 
-// A first launch on a cold machine, such as a fresh CI runner, can take longer than 15s.
-export const CHROMIUM_LAUNCH_TIMEOUT_MS = 45_000;
-
-interface RunningBrowser {
-  readonly proc: ReturnType<typeof Bun.spawn>;
-  readonly httpBase: string;
-  readonly userDataDir: string;
-}
-
-const waitForDevToolsPort = async (
-  stderr: ReadableStream<Uint8Array>,
-  timeoutMs = CHROMIUM_LAUNCH_TIMEOUT_MS,
-): Promise<string> => {
-  const reader = stderr.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const remaining = Math.max(50, deadline - Date.now());
-    const result = await Promise.race([
-      reader.read(),
-      new Promise<{ readonly done: true; readonly value: undefined }>((resolve) =>
-        setTimeout(() => resolve({ done: true, value: undefined }), remaining),
-      ),
-    ]);
-    if (result.value) {
-      buf += decoder.decode(result.value, { stream: true });
-      const match = /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//.exec(buf);
-      if (match?.[1]) {
-        void (async () => {
-          try {
-            while (!(await reader.read()).done) {
-              // Drain remaining stderr so Chromium never blocks on a full pipe.
-            }
-          } catch {}
-        })();
-        return `http://127.0.0.1:${match[1]}`;
-      }
-    }
-    if (result.done) break;
-  }
-  throw new Error(`Chromium did not expose a DevTools endpoint within ${timeoutMs}ms.`);
-};
-
 const extractEvalValue = (res: Record<string, unknown>): unknown => {
   const details = res.exceptionDetails as Record<string, unknown> | undefined;
   if (details) {
@@ -156,77 +109,89 @@ const COMPUTED_STYLE_KEYS = [
   "opacity",
 ];
 
-export const buildChromiumLaunchArgs = (
-  executable: string,
-  userDataDir: string,
-  extraArgs: ReadonlyArray<string> = [],
-): string[] => [
-  executable,
-  "--headless=new",
-  "--mute-audio",
-  "--no-sandbox",
-  "--disable-gpu",
-  "--disable-dev-shm-usage",
-  "--disable-background-networking",
-  "--no-first-run",
-  "--no-default-browser-check",
-  "--remote-debugging-address=127.0.0.1",
-  "--remote-debugging-port=0",
-  `--user-data-dir=${userDataDir}`,
-  ...extraArgs,
-];
+export const CHROMIUM_IDLE_TIMEOUT_MS = 3 * 60_000;
+const PAGE_CLOSE_TIMEOUT_MS = 2_000;
 
 export class CdpBrowserEngine {
   private running: RunningBrowser | null = null;
   private starting: Promise<RunningBrowser> | null = null;
-
-  constructor(private readonly extraArgs: ReadonlyArray<string> = []) {}
-
-  private async ensureBrowser(): Promise<RunningBrowser> {
-    if (this.running) return this.running;
-    if (this.starting) return this.starting;
-    this.starting = this.launchBrowser();
+  private launching: RunningBrowser["proc"] | null = null;
+  private disposed = false;
+  private openPages = 0;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly idleTimeoutMs: number;
+  private readonly killOnExit = () => {
     try {
-      this.running = await this.starting;
-      return this.running;
-    } finally {
-      this.starting = null;
-    }
+      this.running?.proc.kill("SIGKILL");
+    } catch {}
+  };
+
+  constructor(
+    private readonly extraArgs: ReadonlyArray<string> = [],
+    options?: { readonly idleTimeoutMs?: number },
+  ) {
+    this.idleTimeoutMs = options?.idleTimeoutMs ?? CHROMIUM_IDLE_TIMEOUT_MS;
   }
 
-  private async launchBrowser(): Promise<RunningBrowser> {
-    const executable = findChromiumExecutable();
-    if (!executable) {
-      throw new Error(
-        "No Chromium/Chrome executable found. Install Chromium or set SCUTTLE_CHROMIUM_PATH.",
-      );
-    }
-    const userDataDir = NodePath.join("/tmp", `scuttle-cdp-${crypto.randomUUID().slice(0, 8)}`);
-    NodeFS.mkdirSync(userDataDir, { recursive: true });
+  get browserPid(): number | null {
+    return this.running?.proc.pid ?? null;
+  }
 
-    const proc = Bun.spawn(buildChromiumLaunchArgs(executable, userDataDir, this.extraArgs), {
-      // Keep TMPDIR short so Chromium's Unix domain socket never hits SUN_LEN limits.
-      env: { ...process.env, TMPDIR: "/tmp" },
-      stdout: "ignore",
-      stderr: "pipe",
-      windowsHide: true,
+  private ensureBrowser(): Promise<RunningBrowser> {
+    if (this.disposed) return Promise.reject(new Error("The browser engine has shut down."));
+    if (this.running) return Promise.resolve(this.running);
+
+    this.starting ??= this.startBrowser().finally(() => {
+      this.starting = null;
     });
 
-    try {
-      const httpBase = await waitForDevToolsPort(proc.stderr);
-      void proc.exited.then(() => {
-        if (this.running?.proc === proc) this.running = null;
-      });
-      return { proc, httpBase, userDataDir };
-    } catch (error) {
-      try {
-        proc.kill("SIGKILL");
-      } catch {}
-      try {
-        NodeFS.rmSync(userDataDir, { recursive: true, force: true });
-      } catch {}
-      throw error;
+    return this.starting;
+  }
+
+  private pageOpened(): void {
+    this.openPages += 1;
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private pageClosed(): void {
+    this.openPages = Math.max(0, this.openPages - 1);
+    if (this.disposed || this.openPages > 0 || this.idleTimer !== null) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.openPages === 0) void this.closeBrowser();
+    }, this.idleTimeoutMs);
+    this.idleTimer.unref?.();
+  }
+
+  private async closeBrowser(): Promise<void> {
+    const running = this.running;
+    this.running = null;
+    if (!running) return;
+    process.off("exit", this.killOnExit);
+    await stopBrowser(running);
+  }
+
+  private async startBrowser(): Promise<RunningBrowser> {
+    const browser = await launchChromium(this.extraArgs, (proc) => {
+      this.launching = proc;
+    }).finally(() => {
+      this.launching = null;
+    });
+    if (this.disposed) {
+      await stopBrowser(browser);
+      throw new Error("The browser engine shut down while Chromium was starting.");
     }
+
+    void browser.proc.exited.then(() => {
+      if (this.running?.proc !== browser.proc) return;
+      this.running = null;
+      process.off("exit", this.killOnExit);
+    });
+    this.running = browser;
+    process.once("exit", this.killOnExit);
+
+    return browser;
   }
 
   async newPage(options?: {
@@ -237,6 +202,25 @@ export class CdpBrowserEngine {
     readonly colorScheme?: PreviewColorScheme;
   }): Promise<CdpPageHandle> {
     const browser = await this.ensureBrowser();
+    this.pageOpened();
+    try {
+      return await this.openPage(browser, options);
+    } catch (error) {
+      this.pageClosed();
+      throw error;
+    }
+  }
+
+  private async openPage(
+    browser: RunningBrowser,
+    options?: {
+      readonly width?: number;
+      readonly height?: number;
+      readonly mobile?: boolean;
+      readonly scale?: number;
+      readonly colorScheme?: PreviewColorScheme;
+    },
+  ): Promise<CdpPageHandle> {
     const res = await fetch(`${browser.httpBase}/json/new?about:blank`, { method: "PUT" });
     if (!res.ok) {
       throw new Error(`Failed to open CDP tab (${res.status}).`);
@@ -329,11 +313,19 @@ export class CdpBrowserEngine {
       return new Uint8Array(Buffer.from(result.data, "base64"));
     };
 
+    let closed = false;
     const close = async () => {
+      if (closed) return;
+      closed = true;
       cdp.close();
       try {
-        await fetch(`${browser.httpBase}/json/close/${target.id}`);
-      } catch {}
+        await fetch(`${browser.httpBase}/json/close/${target.id}`, {
+          signal: AbortSignal.timeout(PAGE_CLOSE_TIMEOUT_MS),
+        });
+      } catch {
+      } finally {
+        this.pageClosed();
+      }
     };
 
     return {
@@ -437,14 +429,11 @@ export class CdpBrowserEngine {
   }
 
   async dispose(): Promise<void> {
-    const running = this.running;
-    this.running = null;
-    if (!running) return;
-    try {
-      running.proc.kill("SIGTERM");
-    } catch {}
-    try {
-      NodeFS.rmSync(running.userDataDir, { recursive: true, force: true });
-    } catch {}
+    this.disposed = true;
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    this.launching?.kill("SIGKILL");
+    await this.starting?.catch(() => {});
+    await this.closeBrowser();
   }
 }

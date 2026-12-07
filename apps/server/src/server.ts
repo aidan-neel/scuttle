@@ -20,6 +20,7 @@ import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
+import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
@@ -454,6 +455,16 @@ export const startScuttleServer = async (
     Effect.flatMap(AgentService.AgentService, (agents) => agents.resumeAfterRestart()),
   );
 
+  setTimeout(() => {
+    const reaped = reapOrphanedChromium();
+    if (reaped.killed === 0) return;
+    runtime.runFork(
+      Effect.logWarning(
+        `Stopped ${reaped.killed} orphaned Chromium processes left by an earlier server.`,
+      ),
+    );
+  }, 0);
+
   return {
     host: config.host,
     port: boundPort,
@@ -462,8 +473,9 @@ export const startScuttleServer = async (
       unsubscribeBus();
       clients.clear();
       await server.stop(true);
-      await browserEngine.dispose();
-      await runtime.dispose();
+      const results = await Promise.allSettled([browserEngine.dispose(), runtime.dispose()]);
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure !== undefined) throw failure.reason;
     },
   };
 };
