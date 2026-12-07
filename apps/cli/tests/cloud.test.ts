@@ -46,7 +46,7 @@ describe("scuttle pair", () => {
     expect(code).toBe(0);
     expect(h.out()).toContain("K7QD-3MXH");
     expect(h.out()).toContain("https://cloud.test/pair?code=K7QD-3MXH");
-    expect(h.out()).toContain("Settings → Cloud & Account");
+    expect(h.out()).toContain("Settings → Connect & Account");
     expect(h.out()).toContain('✓ Paired "box-1" as env_abc (account ada)');
     expect(h.out() + h.err()).not.toContain(TOKEN);
     expect(h.out() + h.err()).not.toContain(POLL_SECRET);
@@ -117,15 +117,28 @@ describe("scuttle pair", () => {
     expect(sleeps).toEqual([2000, 2000, 4000]);
   });
 
-  test("reports an unreachable cloud without a stack trace", async () => {
+  test("reports an unreachable server without a stack trace", async () => {
     const h = makeHarness(() => new Error("Unable to connect"));
 
     expect(await runCli(["pair", "--server", "http://127.0.0.1:1"], h.deps)).toBe(1);
-    expect(h.err()).toContain("cloud unreachable");
+    expect(h.err()).toContain("Scuttle Connect is unreachable");
     expect(h.err()).not.toContain("    at ");
   });
 
-  test("uses SCUTTLE_CLOUD_URL when --server is absent", async () => {
+  test("uses SCUTTLE_CONNECT_URL ahead of SCUTTLE_CLOUD_URL when --server is absent", async () => {
+    const h = makeHarness(pairApi([approved]), {
+      env: {
+        SCUTTLE_CONNECT_URL: "https://connect.test",
+        SCUTTLE_CLOUD_URL: "https://legacy.test",
+      },
+    });
+
+    await runCli(["pair"], h.deps);
+
+    expect(h.calls[0]?.url).toBe("https://connect.test/v1/environments/pair/start");
+  });
+
+  test("falls back to SCUTTLE_CLOUD_URL when SCUTTLE_CONNECT_URL and --server are absent", async () => {
     const h = makeHarness(pairApi([approved]), { env: { SCUTTLE_CLOUD_URL: "https://self.test" } });
 
     await runCli(["pair"], h.deps);
@@ -156,13 +169,13 @@ describe("scuttle status", () => {
     expect(h.err()).toContain("token revoked");
   });
 
-  test("says the cloud is unreachable on a network error", async () => {
+  test("says Scuttle Connect is unreachable on a network error", async () => {
     const h = makeHarness(() => new Error("offline"));
 
     saveCreds(h);
 
     expect(await runCli(["status"], h.deps)).toBe(1);
-    expect(h.err()).toContain("cloud unreachable");
+    expect(h.err()).toContain("Scuttle Connect is unreachable");
   });
 
   test("exits 1 when not paired", async () => {

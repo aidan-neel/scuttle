@@ -19,7 +19,7 @@ const errorText = (body: unknown, status: number): string => {
     const { error } = body;
     if (typeof error === "string" && error.length > 0) return error;
   }
-  return `Scuttle Cloud answered with status ${status}.`;
+  return `Scuttle Connect answered with status ${status}.`;
 };
 
 const parseJson = (text: string): unknown => {
@@ -70,7 +70,7 @@ export const makeCloudClient = (fetchFn: CloudFetch) => {
           () =>
             new CloudRequestError({
               status: 502,
-              detail: "Scuttle Cloud sent a reply this version of Scuttle cannot read.",
+              detail: "Scuttle Connect sent a reply this version of Scuttle cannot read.",
             }),
         ),
       );

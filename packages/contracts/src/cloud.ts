@@ -68,7 +68,7 @@ export const CloudUser = Schema.Struct({
 });
 export type CloudUser = typeof CloudUser.Type;
 
-/** HMAC-SHA256 of the account id under a key only Scuttle Cloud holds; the only account id telemetry carries. */
+/** HMAC-SHA256 of the account id under a key only Scuttle Connect holds; the only account id telemetry carries. */
 export const AccountHash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 export type AccountHash = typeof AccountHash.Type;
 

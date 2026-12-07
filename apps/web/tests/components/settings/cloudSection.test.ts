@@ -69,9 +69,10 @@ describe("linked environment labels", () => {
   });
 });
 
-describe("Cloud & Account settings section", () => {
-  test("registers the cloud section", () => {
-    expect(sectionById("cloud").label).toBe("Cloud & Account");
+describe("Connect & Account settings section", () => {
+  test("registers the Connect & Account section", () => {
+    expect(sectionById("cloud").label).toBe("Connect & Account");
+    expect(visibleSectionIds("connect")).toContain("cloud");
   });
 
   test.each([

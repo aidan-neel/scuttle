@@ -34,7 +34,7 @@ const loadCloudAccount = async (): Promise<CloudAccountLoad> => {
   } catch (error) {
     return {
       kind: "failed",
-      message: describeApiError(error, "Could not load Scuttle Cloud settings."),
+      message: describeApiError(error, "Could not load Scuttle Connect settings."),
     };
   }
 };

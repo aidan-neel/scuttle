@@ -8,10 +8,11 @@ import * as Layer from "effect/Layer";
 import { normalizeCloudUrl } from "./cloud/cloudUrl.ts";
 import { readServerLimits, type ServerLimits } from "./serverLimits.ts";
 
+export type CloudUrlEnvVar = "SCUTTLE_CONNECT_URL" | "SCUTTLE_CLOUD_URL";
+
 export interface CloudConfig {
   readonly url: string;
-  /** True when `SCUTTLE_CLOUD_URL` was set but unusable, so `url` fell back to the default. */
-  readonly urlRejected: boolean;
+  readonly urlRejectedBy: CloudUrlEnvVar | null;
   readonly telemetryBlockedBy: "DO_NOT_TRACK" | "SCUTTLE_TELEMETRY" | null;
   readonly isDesktop: boolean;
 }
@@ -66,15 +67,23 @@ const expandHomeDir = (value: string): string => {
 
 const readCloudUrl = (overrides?: Partial<CloudConfig>) => {
   if (overrides?.url !== undefined) {
-    return { url: overrides.url, urlRejected: overrides.urlRejected ?? false };
+    return {
+      url: overrides.url,
+      urlRejectedBy: overrides.urlRejectedBy ?? null,
+    };
   }
 
-  const raw = process.env.SCUTTLE_CLOUD_URL?.trim();
-  if (!raw) return { url: DEFAULT_CLOUD_URL, urlRejected: false };
+  const rawConnect = process.env.SCUTTLE_CONNECT_URL?.trim();
+  const rawCloud = process.env.SCUTTLE_CLOUD_URL?.trim();
+  const raw = rawConnect || rawCloud;
+  if (!raw) return { url: DEFAULT_CLOUD_URL, urlRejectedBy: null };
 
+  const source: CloudUrlEnvVar = rawConnect ? "SCUTTLE_CONNECT_URL" : "SCUTTLE_CLOUD_URL";
   const url = normalizeCloudUrl(raw);
 
-  return url === null ? { url: DEFAULT_CLOUD_URL, urlRejected: true } : { url, urlRejected: false };
+  return url === null
+    ? { url: DEFAULT_CLOUD_URL, urlRejectedBy: source }
+    : { url, urlRejectedBy: null };
 };
 
 const readCloudConfig = (overrides?: Partial<CloudConfig>): CloudConfig => {

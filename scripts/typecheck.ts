@@ -6,7 +6,6 @@ const targets = [
   "apps/web",
   "apps/desktop",
   "apps/site",
-  "apps/cloud",
   "apps/cli",
 ];
 

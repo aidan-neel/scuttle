@@ -152,13 +152,13 @@ const waitForText = async (host: HTMLElement, text: string) => {
 
 describe("CloudSection", () => {
   test.each([
-    { status: 503, body: { error: "Scuttle Cloud is unreachable." }, shown: "unreachable" },
+    { status: 503, body: { error: "Scuttle Connect is unreachable." }, shown: "unreachable" },
     { status: 404, body: undefined, shown: "HTTP 404" },
   ])("shows the error inline when status returns $status", async ({ status, body, shown }) => {
     routes = { "/api/cloud/status": { status, body } };
     const errors = spyOn(console, "error");
 
-    const host = await renderSection("Scuttle Cloud is unavailable");
+    const host = await renderSection("Scuttle Connect is unavailable");
 
     expect(host.textContent).toContain(shown);
     expect(buttonByText(host, "Retry")).toBeDefined();
@@ -279,10 +279,13 @@ describe("CloudSection", () => {
   test("shows the environments error without sample rows when the list fails to load", async () => {
     routes = {
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
-      "/api/cloud/environments": { status: 503, body: { error: "Scuttle Cloud is unreachable." } },
+      "/api/cloud/environments": {
+        status: 503,
+        body: { error: "Scuttle Connect is unreachable." },
+      },
     };
 
-    const host = await renderSection("Scuttle Cloud is unreachable.");
+    const host = await renderSection("Scuttle Connect is unreachable.");
 
     expect(host.textContent).toContain("@octocat on GitHub");
     expect(host.textContent).not.toContain("workstation");

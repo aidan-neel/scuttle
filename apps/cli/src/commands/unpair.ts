@@ -47,7 +47,7 @@ export async function unpairCommand(
   if (!gone && !options.force) {
     warn(
       deps,
-      `Could not unlink from the cloud: ${describeFailure(server, removed)}. Credentials kept. Retry, or pass --force to delete them anyway.`,
+      `Could not unlink from Scuttle Connect: ${describeFailure(server, removed)}. Credentials kept. Retry, or pass --force to delete them anyway.`,
     );
 
     return 1;
@@ -59,7 +59,7 @@ export async function unpairCommand(
   if (!gone)
     say(
       deps,
-      "The cloud was not told; remove the machine in Scuttle → Settings → Cloud & Account.",
+      "Scuttle Connect was not told; remove the machine in Scuttle → Settings → Connect & Account.",
     );
 
   return 0;

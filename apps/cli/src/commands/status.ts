@@ -53,7 +53,7 @@ export async function statusCommand(
 
   warn(
     deps,
-    `Status:       ${beat.kind === "network" ? `cloud unreachable (${beat.message})` : describeFailure(server, beat)}`,
+    `Status:       ${beat.kind === "network" ? `Scuttle Connect is unreachable (${beat.message})` : describeFailure(server, beat)}`,
   );
 
   return 1;

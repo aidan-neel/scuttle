@@ -182,7 +182,7 @@ function LinkedEnvironmentsGroup({ refreshToken }: { readonly refreshToken: numb
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={`Remove ${target?.name ?? "this machine"}?`}
-        description="Scuttle Cloud forgets this machine and revokes its machine token. Run scuttle pair on it again to link it back."
+        description="Scuttle Connect forgets this machine and revokes its machine token. Run scuttle pair on it again to link it back."
         confirmLabel="Remove"
         onConfirm={remove}
       />

@@ -5,7 +5,7 @@ export class CloudUnavailableError extends Schema.TaggedError<CloudUnavailableEr
   { cloudUrl: Schema.String },
 ) {
   override get message(): string {
-    return `Scuttle Cloud is unreachable at ${this.cloudUrl}.`;
+    return `Scuttle Connect is unreachable at ${this.cloudUrl}.`;
   }
 }
 
@@ -14,7 +14,7 @@ export class CloudSignedOutError extends Schema.TaggedError<CloudSignedOutError>
   {},
 ) {
   override get message(): string {
-    return "Sign in to Scuttle Cloud first.";
+    return "Sign in to Scuttle Connect first.";
   }
 }
 

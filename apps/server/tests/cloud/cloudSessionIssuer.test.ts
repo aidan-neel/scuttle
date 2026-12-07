@@ -44,58 +44,83 @@ describe("session issuer", () => {
   });
 });
 
-describe("SCUTTLE_CLOUD_URL", () => {
-  const original = process.env.SCUTTLE_CLOUD_URL;
+describe("SCUTTLE_CONNECT_URL and SCUTTLE_CLOUD_URL", () => {
+  const originalConnect = process.env.SCUTTLE_CONNECT_URL;
+  const originalCloud = process.env.SCUTTLE_CLOUD_URL;
 
   afterEach(() => {
-    if (original === undefined) delete process.env.SCUTTLE_CLOUD_URL;
-    else process.env.SCUTTLE_CLOUD_URL = original;
+    if (originalConnect === undefined) delete process.env.SCUTTLE_CONNECT_URL;
+    else process.env.SCUTTLE_CONNECT_URL = originalConnect;
+    if (originalCloud === undefined) delete process.env.SCUTTLE_CLOUD_URL;
+    else process.env.SCUTTLE_CLOUD_URL = originalCloud;
+  });
+
+  it("prefers SCUTTLE_CONNECT_URL over SCUTTLE_CLOUD_URL and falls back cleanly", () => {
+    process.env.SCUTTLE_CONNECT_URL = "https://connect.example/";
+    process.env.SCUTTLE_CLOUD_URL = "https://legacy.example/";
+    expect(defaultServerConfig({ dbPath: ":memory:" }).cloud).toMatchObject({
+      url: "https://connect.example",
+      urlRejectedBy: null,
+    });
+
+    delete process.env.SCUTTLE_CONNECT_URL;
+    expect(defaultServerConfig({ dbPath: ":memory:" }).cloud).toMatchObject({
+      url: "https://legacy.example",
+      urlRejectedBy: null,
+    });
   });
 
   it("falls back to the default for a remote http URL, and keeps that through re-resolution", () => {
-    process.env.SCUTTLE_CLOUD_URL = "http://user:secret@cloud.example";
-    const config = defaultServerConfig({ dbPath: ":memory:" });
-    expect(config.cloud).toMatchObject({ url: DEFAULT_CLOUD_URL, urlRejected: true });
-
     delete process.env.SCUTTLE_CLOUD_URL;
+    process.env.SCUTTLE_CONNECT_URL = "http://user:secret@connect.example";
+    const config = defaultServerConfig({ dbPath: ":memory:" });
+    expect(config.cloud).toMatchObject({
+      url: DEFAULT_CLOUD_URL,
+      urlRejectedBy: "SCUTTLE_CONNECT_URL",
+    });
+
+    delete process.env.SCUTTLE_CONNECT_URL;
     expect(defaultServerConfig(config).cloud).toMatchObject({
       url: DEFAULT_CLOUD_URL,
-      urlRejected: true,
+      urlRejectedBy: "SCUTTLE_CONNECT_URL",
     });
   });
 
   it("normalizes an https URL and a loopback http URL", () => {
-    process.env.SCUTTLE_CLOUD_URL = "https://self.example/";
+    delete process.env.SCUTTLE_CLOUD_URL;
+    process.env.SCUTTLE_CONNECT_URL = "https://self.example/";
     expect(defaultServerConfig({ dbPath: ":memory:" }).cloud).toMatchObject({
       url: "https://self.example",
-      urlRejected: false,
+      urlRejectedBy: null,
     });
 
-    process.env.SCUTTLE_CLOUD_URL = "http://127.0.0.1:8787";
+    process.env.SCUTTLE_CONNECT_URL = "http://127.0.0.1:8787";
     expect(defaultServerConfig({ dbPath: ":memory:" }).cloud.url).toBe("http://127.0.0.1:8787");
   });
 
-  it("logs one warning line naming the fallback URL when it falls back", async () => {
-    const lines: string[] = [];
-    const log = console.log;
-    console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+  for (const envVar of ["SCUTTLE_CONNECT_URL", "SCUTTLE_CLOUD_URL"] as const) {
+    it(`logs one warning line naming ${envVar} and the fallback URL when rejected`, async () => {
+      const lines: string[] = [];
+      const log = console.log;
+      console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
 
-    try {
-      await runCloudApp(
-        {
-          dataDir: dirs.make("scuttle-cloud-"),
-          fake: makeFakeCloud(),
-          cloudUrl: DEFAULT_CLOUD_URL,
-          cloudUrlRejected: true,
-        },
-        () => Effect.void,
-      );
-    } finally {
-      console.log = log;
-    }
+      try {
+        await runCloudApp(
+          {
+            dataDir: dirs.make("scuttle-cloud-"),
+            fake: makeFakeCloud(),
+            cloudUrl: DEFAULT_CLOUD_URL,
+            cloudUrlRejectedBy: envVar,
+          },
+          () => Effect.void,
+        );
+      } finally {
+        console.log = log;
+      }
 
-    const warnings = lines.filter((line) => line.includes("SCUTTLE_CLOUD_URL"));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain(DEFAULT_CLOUD_URL);
-  });
+      const warnings = lines.filter((line) => line.includes(envVar));
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain(DEFAULT_CLOUD_URL);
+    });
+  }
 });

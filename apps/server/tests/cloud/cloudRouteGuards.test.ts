@@ -33,7 +33,7 @@ describe("cloud route origin guard", () => {
           });
           expect(response.status).toBe(403);
           expect(response.body).toEqual({
-            error: "Scuttle Cloud settings only accept requests from Scuttle itself.",
+            error: "Scuttle Connect settings only accept requests from Scuttle itself.",
           });
           expect(fake.calls).toHaveLength(before);
         }),

@@ -83,6 +83,12 @@ const checkGate = async (ctx: ScenarioContext) => {
       (await page.eval(`${buttonText(label)} !== undefined`)) === true,
     );
   }
+  check(
+    "Gate mentions Scuttle Connect and never Scuttle Cloud",
+    (await page.eval(
+      `document.body.textContent.includes("Scuttle Connect") && !document.body.textContent.includes("Scuttle Cloud")`,
+    )) === true,
+  );
   await ctx.shot("gate");
 
   await page.press("Tab");
@@ -257,9 +263,19 @@ const checkGuestCta = async (ctx: ScenarioContext) => {
 
 const checkCloudSettings = async (ctx: ScenarioContext) => {
   const { page, check, url } = ctx;
-  await page.goto(url("/settings/cloud"));
+  await page.goto(url("/settings/connect"));
   await page.waitFor(`document.body.textContent.includes("Send usage metrics")`, 20_000);
   await Bun.sleep(600);
+  check(
+    "/settings/connect redirects cleanly to /settings/cloud",
+    (await page.eval("window.location.pathname")) === "/settings/cloud",
+  );
+  check(
+    "Settings shows Connect & Account and Scuttle Connect branding without Scuttle Cloud",
+    (await page.eval(
+      `document.body.textContent.includes("Connect & Account") && document.body.textContent.includes("Scuttle Connect") && !document.body.textContent.includes("Scuttle Cloud")`,
+    )) === true,
+  );
   check(
     "Settings has no cloud server field",
     !(await page.exists('input[aria-label="Cloud server URL"]')),

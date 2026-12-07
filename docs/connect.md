@@ -1,0 +1,109 @@
+# Scuttle Connect
+
+Scuttle Connect is the optional hosted service behind `https://api.usescuttle.com`. It signs users
+in with an email and password or with GitHub, syncs non-secret settings across devices, links
+remote machines through `scuttle pair`, and collects usage metrics.
+
+The Scuttle Connect server implementation lives in the private `aidan-neel/scuttle-connect`
+repository rather than this repository. The desktop app, web app, local server, and CLI here talk
+to `https://api.usescuttle.com` using the wire contracts in `packages/contracts/src/cloud.ts` and
+`packages/contracts/src/cloudTelemetry.ts`. The app has no UI setting to change the server URL; for
+development, E2E runs, and tests, the local server and CLI read `SCUTTLE_CONNECT_URL` (falling back
+to `SCUTTLE_CLOUD_URL` if set).
+
+Every error body is `{ "error": "<message>" }`.
+
+## Authentication
+
+| Credential      | Who holds it                                             | How it is sent                                                                                                       | Stored as    |
+| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
+| Session token   | Scuttle desktop or web server after sign-in              | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
+| Browser session | The `/pair` and `/device` pages after GitHub sign-in     | `scuttle_session` cookie (HttpOnly, SameSite=Lax, Secure on https), accepted only with a same-origin `Origin` header | SHA-256 hash |
+| Machine token   | A paired machine, in `~/.scuttle/cloud.json` (mode 0600) | `Authorization: Bearer <token>`                                                                                      | SHA-256 hash |
+
+A machine token can only heartbeat and revoke its own environment. Session tokens and browser
+sessions expire after 90 days without use; each use renews them.
+
+### Email and password
+
+`POST /v1/auth/password/signup` creates an account and `POST /v1/auth/password/login` signs in.
+Both return a session token. Emails are trimmed and lowercased before they are stored or compared,
+and each email has at most one account. Passwords must be 8 to 128 characters and are stored as
+salted Argon2id hashes. On sign-in, a wrong password and an unknown email get the same 401 body so
+neither the reply nor its timing reveals whether an account exists. On sign-up, a taken email
+answers 409.
+
+The desktop and web app reach these routes only through the local server's `/api/cloud/*` routes,
+which hold the session token. GitHub sign-in uses the device-code flow. An email account approves a
+`scuttle pair` code by entering it in **Settings → Connect & Account**; the `/pair` web page signs
+in with GitHub only.
+
+### Hashed account id
+
+`GET /v1/auth/me` also returns `accountHash`: lowercase hex HMAC-SHA256 of the account id, keyed
+with a server-side secret that only Scuttle Connect holds. The local server stores the hash with
+its session and adds it to telemetry events while the user is signed in. Scuttle Connect keeps each
+hash with a last-seen time for about 31 days and only reports counts of distinct hashes. Hashes
+never become metric labels.
+
+### Settings sync
+
+Settings sync is on by default for a new sign-in and can be turned off in **Settings → Connect &
+Account**. A state file from before auto-sync starts with it off. While it is on, the app syncs at
+startup, after sign-in, and about 1.5 seconds after a synced preference changes. A newer remote
+snapshot replaces local settings unless they changed since this machine last synced; then the local
+edit is pushed on top. Each request names the account the app expects, and the local server refuses
+it when a different account is signed in.
+
+## Endpoints
+
+| Method and path                          | Auth                                       | Body → response                                                                            |
+| ---------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `GET /healthz`                           | none                                       | `{ ok: true }`                                                                             |
+| `GET /privacy`                           | none                                       | `PRIVACY.md` as HTML                                                                       |
+| `GET /install.sh`                        | none                                       | `scripts/install.sh` for this server                                                       |
+| `GET /pair?code=`                        | browser session                            | Page to approve a `scuttle pair` code                                                      |
+| `GET /device?code=`                      | browser session                            | Page to approve a desktop sign-in code                                                     |
+| `GET /v1/auth/github/start?return=/path` | none                                       | 302 to GitHub; `return` must be a relative path                                            |
+| `GET /v1/auth/github/callback`           | OAuth `state` cookie                       | Sets the browser session, 302 to `return`                                                  |
+| `POST /v1/auth/device/start`             | none                                       | → `DeviceStartResponse`                                                                    |
+| `POST /v1/auth/device/poll`              | none                                       | `DevicePollRequest` → `DevicePollResponse`                                                 |
+| `POST /v1/auth/device/approve`           | user                                       | `DeviceApproveRequest` → 204                                                               |
+| `POST /v1/auth/password/signup`          | none, rate-limited                         | `PasswordSignUpRequest` → `PasswordAuthResponse`; 409 when the email is taken              |
+| `POST /v1/auth/password/login`           | none, rate-limited                         | `PasswordSignInRequest` → `PasswordAuthResponse`; 401 on wrong email or password           |
+| `GET /v1/auth/me`                        | user                                       | → `AuthMeResponse` (user and `accountHash`)                                                |
+| `POST /v1/auth/logout`                   | user                                       | → 204, revokes this session                                                                |
+| `DELETE /v1/account`                     | user                                       | → 204, deletes the user, sessions, settings, and environments                              |
+| `GET /v1/settings`                       | user                                       | → `SettingsSnapshot`                                                                       |
+| `PUT /v1/settings`                       | user                                       | `PutSettingsRequest` → `SettingsSnapshot`, or 409 `SettingsConflict`                       |
+| `GET /v1/environments`                   | user                                       | → `EnvironmentList`                                                                        |
+| `POST /v1/environments/pair/start`       | none, rate-limited                         | `MachineInfo` → `PairStartResponse`                                                        |
+| `POST /v1/environments/pair/poll`        | poll secret                                | `PairPollRequest` → `PairPollResponse`                                                     |
+| `POST /v1/environments/pair/approve`     | user, rate-limited                         | `PairApproveRequest` → `PairApproveResponse`                                               |
+| `POST /v1/environments/:id/heartbeat`    | that environment's machine token           | `HeartbeatRequest` → `HeartbeatResponse`                                                   |
+| `DELETE /v1/environments/:id`            | owner, or that environment's machine token | → 204                                                                                      |
+| `POST /v1/telemetry/events`              | none, rate-limited                         | `TelemetryBatch` → 202 `TelemetryBatchResponse`; 400 on any unknown field, 413 over 64 KiB |
+
+## Pairing a machine
+
+1. The machine runs `scuttle pair`. It posts its `MachineInfo` to `pair/start` and gets an
+   8-character code such as `K7QD-3MXH`, a private poll secret, and an approve URL. The code
+   lasts 10 minutes and works once.
+2. The user enters the code in **Settings → Connect & Account** (or opens the approve URL). The
+   approve page shows the requesting machine's name, hostname, OS, and architecture. The
+   signed-in user's `pair/approve` binds the pairing to their account.
+3. The machine's next `pair/poll` mints its machine token, returns it once, and marks the
+   pairing consumed. The CLI writes it to `~/.scuttle/cloud.json` with mode 0600 and sends a
+   first heartbeat.
+
+A pairing moves `pending → approved → consumed`. A pending code expires 10 minutes after it was
+issued. An approved code stays redeemable for at least 5 minutes after approval, so a code
+approved in its last second still pairs. Device sign-in codes follow the same rules.
+
+## Environments
+
+An environment is `online` when its last heartbeat is under 90 seconds old. `scuttle connect`
+heartbeats every 30 seconds in the foreground; `scuttle agent` runs the same loop in the
+background. Each heartbeat reports whether a local Scuttle server answers on the machine. By
+default both probe `http://127.0.0.1:4310`, where `scuttle serve` listens. Pass `--local-url` when
+`serve` runs on another port or address.

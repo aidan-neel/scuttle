@@ -17,7 +17,9 @@ function CloudSkeleton() {
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="text-body text-fg">Account</div>
-          <div className="mt-0.5 text-label text-fg-muted">Checking your Scuttle Cloud account</div>
+          <div className="mt-0.5 text-label text-fg-muted">
+            Checking your Scuttle Connect account
+          </div>
         </div>
         <span skullet-block="" className="h-7 w-32 shrink-0 rounded-control" />
       </div>
@@ -36,7 +38,7 @@ function CloudUnavailable({
     <>
       <SettingsGroup title="Account" anchor={settingsGroupAnchor("cloud", "account")}>
         <SettingsRow
-          title="Scuttle Cloud is unavailable"
+          title="Scuttle Connect is unavailable"
           description={message}
           control={
             <Button variant="ghost" size="sm" onClick={onRetry}>
@@ -63,7 +65,7 @@ export function CloudSection() {
   if (load.kind === "loading") {
     return (
       <SettingsGroup title="Account">
-        <Skeleton loading id="settings-cloud-status" label="Loading Scuttle Cloud settings">
+        <Skeleton loading id="settings-cloud-status" label="Loading Scuttle Connect settings">
           <CloudSkeleton />
         </Skeleton>
       </SettingsGroup>

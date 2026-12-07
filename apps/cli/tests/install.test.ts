@@ -53,10 +53,10 @@ function runInstaller(assets: string, bin: string, extraEnv: Record<string, stri
 }
 
 describe("scripts/install.sh", () => {
-  test("is valid POSIX sh and keeps the cloud URL literal the server rewrites", async () => {
+  test("is valid POSIX sh and keeps the default URL literal the Connect server rewrites", async () => {
     expect(Bun.spawnSync(["sh", "-n", script]).exitCode).toBe(0);
     expect(await Bun.file(script).text()).toContain(
-      'SCUTTLE_CLOUD_URL="${SCUTTLE_CLOUD_URL:-https://api.usescuttle.com}"',
+      'SCUTTLE_CONNECT_URL="${SCUTTLE_CONNECT_URL:-${SCUTTLE_CLOUD_URL:-https://api.usescuttle.com}}"',
     );
   });
 
@@ -69,14 +69,17 @@ describe("scripts/install.sh", () => {
     expect(statSync(installed).mode & 0o755).toBe(0o755);
     expect(result.stdout.toString()).toContain(`${installed} serve`);
     expect(result.stdout.toString()).toContain(`${installed} pair`);
+    expect(result.stdout.toString()).toContain("Scuttle Connect");
     expect(readdirSync(bin)).toEqual(["scuttle"]);
   });
 
-  test("adds --server to the next step for a non-default cloud URL", () => {
+  test("adds --server to the next step for SCUTTLE_CONNECT_URL or legacy SCUTTLE_CLOUD_URL", () => {
     const { assets, bin } = release("#!/bin/sh\n");
-    const result = runInstaller(assets, bin, { SCUTTLE_CLOUD_URL: "https://self.test" });
+    const connect = runInstaller(assets, bin, { SCUTTLE_CONNECT_URL: "https://connect.test" });
+    expect(connect.stdout.toString()).toContain("pair --server https://connect.test");
 
-    expect(result.stdout.toString()).toContain("pair --server https://self.test");
+    const legacy = runInstaller(assets, bin, { SCUTTLE_CLOUD_URL: "https://self.test" });
+    expect(legacy.stdout.toString()).toContain("pair --server https://self.test");
   });
 
   test("pins curl to https and TLS 1.2 for an https download URL", () => {

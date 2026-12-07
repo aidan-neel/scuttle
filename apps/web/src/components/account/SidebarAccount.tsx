@@ -138,7 +138,7 @@ export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
             )}
             <Menu.Item className={MENU_ITEM_CLASS} onClick={openSettings}>
               <Icon icon={CogIcon} />
-              Cloud & Account settings
+              Connect & Account settings
             </Menu.Item>
             {user !== null && (
               <Menu.Item className={MENU_ITEM_CLASS} onClick={() => void signOut()}>

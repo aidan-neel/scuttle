@@ -1,10 +1,10 @@
 #!/bin/sh
 # Installs the standalone scuttle CLI. Usage: curl -fsSL https://api.usescuttle.com/install.sh | sh
-# Overrides: SCUTTLE_INSTALL_DIR, SCUTTLE_INSTALL_BASE_URL, SCUTTLE_CLOUD_URL.
+# Overrides: SCUTTLE_INSTALL_DIR, SCUTTLE_INSTALL_BASE_URL, SCUTTLE_CONNECT_URL (or SCUTTLE_CLOUD_URL).
 set -eu
 
-SCUTTLE_CLOUD_URL="${SCUTTLE_CLOUD_URL:-https://api.usescuttle.com}"
-DEFAULT_CLOUD_URL="https://api.usescuttle.com"
+SCUTTLE_CONNECT_URL="${SCUTTLE_CONNECT_URL:-${SCUTTLE_CLOUD_URL:-https://api.usescuttle.com}}"
+DEFAULT_CONNECT_URL="https://api.usescuttle.com"
 BASE_URL="${SCUTTLE_INSTALL_BASE_URL:-https://github.com/aidan-neel/scuttle/releases/latest/download}"
 
 TMP_DIR=""
@@ -124,11 +124,11 @@ main() {
   fi
 
   pair="$command_path pair"
-  if [ "$SCUTTLE_CLOUD_URL" != "$DEFAULT_CLOUD_URL" ]; then
-    pair="$pair --server $SCUTTLE_CLOUD_URL"
+  if [ "$SCUTTLE_CONNECT_URL" != "$DEFAULT_CONNECT_URL" ]; then
+    pair="$pair --server $SCUTTLE_CONNECT_URL"
   fi
   printf '\nStart Scuttle in your browser:\n  %s serve\n' "$command_path"
-  printf '\nLink this machine to Scuttle Cloud (optional):\n  %s\n' "$pair"
+  printf '\nLink this machine to Scuttle Connect (optional):\n  %s\n' "$pair"
 }
 
 main "$@"

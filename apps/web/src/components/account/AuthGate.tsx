@@ -45,7 +45,7 @@ function GateColumn({ onGuest }: { readonly onGuest: () => void }) {
             <SwapText swapKey={mode}>{HEADING[mode]}</SwapText>
           </h1>
           <p className="mt-1.5 text-body text-pretty text-fg-muted">
-            Sync your environments and settings across machines with a Scuttle Cloud account.
+            Sync your environments and settings across machines with a Scuttle Connect account.
           </p>
         </motion.div>
       </div>
