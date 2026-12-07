@@ -33,6 +33,8 @@ beforeAll(async () => {
   await mock.module(WORKSPACE, () => ({
     ...originals[WORKSPACE],
     useWorkspace: () => ({ providers: [] }),
+    useWorkspaceSelector: (selector: (state: { readonly providers: ReadonlyArray<never> }) => unknown) =>
+      selector({ providers: [] }),
   }));
   await mock.module(CONNECTION, () => ({ useServerConnection: () => CONNECTED }));
   section = await import("../../../src/components/settings/BackendSection.tsx");
@@ -53,17 +55,20 @@ describe("BackendSection", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = client.createRoot(container);
-    await act(async () => root.render(<section.BackendSection />));
-    const html = container.innerHTML;
+    try {
+      await act(async () => root.render(<section.BackendSection />));
+      const html = container.innerHTML;
 
-    expect(html).toContain("Local server");
-    expect(html).toContain("0.1.0-test");
-    for (const gone of ["Limits", "budget", "SCUTTLE_", "Review rounds", "of $"])
-      expect(html).not.toContain(gone);
-    expect(errors).not.toHaveBeenCalled();
-    errors.mockRestore();
-    await act(async () => root.unmount());
-    container.remove();
+      expect(html).toContain("Local server");
+      expect(html).toContain("0.1.0-test");
+      for (const gone of ["Limits", "budget", "SCUTTLE_", "Review rounds", "of $"])
+        expect(html).not.toContain(gone);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      errors.mockRestore();
+      await act(async () => root.unmount());
+      container.remove();
+    }
   });
 
   test.each(["budget", "cap", "review rounds", "spend"])(

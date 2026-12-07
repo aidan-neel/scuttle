@@ -1,14 +1,18 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   AcpDistributionKind,
-  type AntigravityAuthMethod,
   type ProviderConfig,
   type ProviderSnapshot,
 } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { getBuiltInProviderSpec } from "../providers/catalog.ts";
-import { EFFORT_LEVELS, lookupEnum, PROVIDER_KINDS } from "./rowDecoders.ts";
+import {
+  ANTIGRAVITY_AUTH_METHODS,
+  EFFORT_LEVELS,
+  lookupEnum,
+  PROVIDER_KINDS,
+} from "./rowDecoders.ts";
 
 export interface ProviderConfigRow {
   readonly id: string;
@@ -28,13 +32,6 @@ export interface ProviderConfigRow {
 
 export const SELECT_PROVIDER_COLUMNS =
   "id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method, acp_registry_json";
-
-const ANTIGRAVITY_AUTH_METHODS = {
-  "oauth-personal": "oauth-personal",
-  "gemini-api-key": "gemini-api-key",
-  "agent-platform": "agent-platform",
-  "oauth-business": "oauth-business",
-} as const satisfies Record<AntigravityAuthMethod, AntigravityAuthMethod>;
 
 const decodeEnvJson = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),

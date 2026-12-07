@@ -1,5 +1,6 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
+  type AntigravityAuthMethod,
   type EffortLevel,
   type InteractionMode,
   type ModelSelection,
@@ -52,6 +53,13 @@ export const EFFORT_LEVELS = {
   xhigh: "xhigh",
   max: "max",
 } as const satisfies Record<EffortLevel, EffortLevel>;
+
+export const ANTIGRAVITY_AUTH_METHODS = {
+  "oauth-personal": "oauth-personal",
+  "gemini-api-key": "gemini-api-key",
+  "agent-platform": "agent-platform",
+  "oauth-business": "oauth-business",
+} as const satisfies Record<AntigravityAuthMethod, AntigravityAuthMethod>;
 
 export const RUNTIME_MODES = {
   auto: "auto",
