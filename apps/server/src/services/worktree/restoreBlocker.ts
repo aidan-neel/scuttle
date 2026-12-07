@@ -4,6 +4,17 @@ import * as Effect from "effect/Effect";
 import { canonicalPath, isInsideDir, refExists, runGit } from "./gitWorktree.ts";
 import { isOwnedWorktree } from "./worktreeSettings.ts";
 
+const isWorktreeLine = (line: string, path: string) =>
+  line.startsWith("worktree ") && canonicalPath(line.slice(9)) === canonicalPath(path);
+
+const isLocked = (porcelain: string, path: string) => {
+  const entry = porcelain
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.split(/\r?\n/))
+    .find((lines) => lines.some((line) => isWorktreeLine(line, path)));
+  return entry?.some((line) => line === "locked" || line.startsWith("locked ")) ?? false;
+};
+
 export const findRestoreBlocker = Effect.fn("worktree.findRestoreBlocker")(function* (input: {
   readonly db: Database;
   readonly repoRoot: string;
@@ -18,6 +29,10 @@ export const findRestoreBlocker = Effect.fn("worktree.findRestoreBlocker")(funct
   }
   if (branch.length === 0 || !(yield* refExists(repoRoot, `refs/heads/${branch}`))) {
     return `Branch "${branch}" no longer exists. Move the thread to a new worktree instead.`;
+  }
+  const registered = yield* runGit(repoRoot, ["worktree", "list", "--porcelain"]);
+  if (isLocked(registered.stdout, worktreePath)) {
+    return `${worktreePath} is locked in Git. Run \`git worktree unlock ${worktreePath}\` first, or move to a new worktree.`;
   }
   const holders = yield* runGit(repoRoot, [
     "for-each-ref",

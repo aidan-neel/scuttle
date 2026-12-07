@@ -265,6 +265,20 @@ describe("worktree provisioning", () => {
     expect(NodeFS.existsSync(outside)).toBe(false);
   });
 
+  it("refuses to restore a missing worktree that Git has locked", async () => {
+    const repo = makeTempGitRepo(root, "locked");
+    const { restorable, error } = await run(
+      Effect.gen(function* () {
+        const thread = yield* missingWorktreeThread(repo);
+        gitSync(repo, "worktree", "lock", thread.worktreePath!);
+        return yield* restoreFailure(thread);
+      }),
+    );
+
+    expect(restorable).toBe(false);
+    expect(error.message).toContain("is locked in Git");
+  });
+
   it("rejects restore combined with a branch or a clean start", async () => {
     const repo = makeTempGitRepo(root, "restore-args");
     const error = await run(

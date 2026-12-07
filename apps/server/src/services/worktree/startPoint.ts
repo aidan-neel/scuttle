@@ -104,6 +104,7 @@ const remoteStart = Effect.fn("startPoint.remoteStart")(function* (
 const remoteDefaultStart = Effect.fn("startPoint.remoteDefaultStart")(function* (
   repoRoot: string,
   startFromOrigin: boolean,
+  knownMissing: RemoteBranch | null,
 ) {
   const remotes = yield* listRemotes(repoRoot);
   const remote = remotes.includes("origin") ? "origin" : remotes[0];
@@ -116,6 +117,7 @@ const remoteDefaultStart = Effect.fn("startPoint.remoteDefaultStart")(function* 
   const prefix = `refs/remotes/${remote}/`;
   if (!target.startsWith(prefix)) return null;
   const branch = target.slice(prefix.length);
+  if (knownMissing?.remote === remote && knownMissing.branch === branch) return null;
   const fresh = startFromOrigin ? yield* remoteStart(repoRoot, { remote, branch }) : UNAVAILABLE;
   if (fresh.kind === "found") return fresh.start;
   if (fresh.kind === "missing") return null;
@@ -140,5 +142,6 @@ export const resolveStartPoint = Effect.fn("startPoint.resolveStartPoint")(funct
   const local = fromRemote.kind === "missing" ? `${HEADS}${baseBranch}` : baseBranch;
   if (yield* refExists(repoRoot, local)) return { ref: baseBranch, fromOrigin: false };
 
-  return (yield* remoteDefaultStart(repoRoot, startFromOrigin)) ?? HEAD;
+  const knownMissing = fromRemote.kind === "missing" ? target : null;
+  return (yield* remoteDefaultStart(repoRoot, startFromOrigin, knownMissing)) ?? HEAD;
 });

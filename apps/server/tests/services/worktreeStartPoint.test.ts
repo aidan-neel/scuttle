@@ -110,6 +110,16 @@ describe("resolveStartPoint", () => {
     expect(await resolve(repo, "nowhere", true)).toEqual({ ref: "HEAD", fromOrigin: false });
   });
 
+  it("skips the cached default when it is the base branch the remote just reported gone", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "stale-same-default");
+    gitSync(repo, "push", "-q", "origin", "main:trunk");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    gitSync(origin, "branch", "-D", "trunk");
+
+    expect(await resolve(repo, "trunk", true)).toEqual({ ref: "HEAD", fromOrigin: false });
+  });
+
   it("does not fetch a base name that isn't one literal branch", async () => {
     const { repo, origin } = makeRepoWithLocalOrigin(root, "wildcard");
     gitSync(repo, "push", "-q", "origin", "main:feat-a", "main:feat-b");
