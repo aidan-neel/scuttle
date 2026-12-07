@@ -123,7 +123,7 @@ const checkFullAndEffort = async (ctx: ScenarioContext, theme: string, width: nu
 };
 
 const modelPickerModes: Scenario = {
-  id: 90,
+  id: 86,
   name: "Model picker: Full approvals mode and hover effort matching the clicked effort",
   run: async (ctx) => {
     await ctx.page.addInitScript(GPU_PROBE_STUB);

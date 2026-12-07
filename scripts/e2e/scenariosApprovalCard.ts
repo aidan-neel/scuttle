@@ -233,7 +233,7 @@ const threadCard = async (ctx: ScenarioContext) => {
 };
 
 const approvalCard: Scenario = {
-  id: 83,
+  id: 84,
   name: "Approval card spans the column and leaves without clipping or shifting",
   run: async (ctx) => {
     await leadCard(ctx);

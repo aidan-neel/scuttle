@@ -135,7 +135,7 @@ const checkCaretIn = async (ctx: ScenarioContext, theme: string, width: number, 
 };
 
 const composerCaret: Scenario = {
-  id: 89,
+  id: 85,
   name: "Composer caret is painted with high contrast in Obsidian and Daylight",
   run: async (ctx) => {
     const { h, fx } = ctx;
