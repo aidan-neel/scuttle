@@ -68,6 +68,7 @@ describe("shadowHomes Claude isolation", () => {
     expect(runtime.env.CLAUDECODE).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-cli");
     expect(runtime.env.MCP_CONNECTION_NONBLOCKING).toBe("false");
+    expect(runtime.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("false");
     expect(runtime.env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_HOST_SESSION_ID).toBeUndefined();
     expect(runtime.env.CLAUDE_CODE_CHILD_SESSION).toBeUndefined();
@@ -95,6 +96,26 @@ describe("shadowHomes Claude isolation", () => {
     );
     expect(runtime.env.CLAUDE_CODE_ENTRYPOINT).toBe("sdk-ts");
     expect(runtime.env.MCP_CONNECTION_NONBLOCKING).toBe("true");
+  });
+
+  it("keeps claude.ai connectors on when the user opts in from the process env or provider config", () => {
+    const root = makeTempDir("scuttle-claude-connectors-");
+    const fromProcess = materializeProviderRuntime(
+      { instanceId: "claude", kind: "claude", dataDir: NodePath.join(root, "data") },
+      { userHome: root, platform: "linux", baseEnv: { ENABLE_CLAUDEAI_MCP_SERVERS: "true" } },
+    );
+    const fromConfig = materializeProviderRuntime(
+      {
+        instanceId: "claude",
+        kind: "claude",
+        dataDir: NodePath.join(root, "data"),
+        env: { ENABLE_CLAUDEAI_MCP_SERVERS: "1" },
+      },
+      { userHome: root, platform: "linux", baseEnv: { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } },
+    );
+
+    expect(fromProcess.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("true");
+    expect(fromConfig.env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe("1");
   });
 
   it("sets CLAUDE_CONFIG_DIR without touching HOME for explicit homePath > env.CLAUDE_CONFIG_DIR", () => {
