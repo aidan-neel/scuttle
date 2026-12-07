@@ -1,13 +1,12 @@
 import { Check as CheckIcon, Copy as CopyIcon, X as XIcon } from "@mynaui/icons-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 
 type CopyStatus = "idle" | "copied" | "failed";
 
-/** Each copy is its own object, so a repeat copy restarts the feedback timer. */
 type CopyState = { readonly status: CopyStatus; readonly attempt: number };
 
 const FEEDBACK_MS = 1600;
@@ -20,6 +19,7 @@ const LOOK = {
 
 export function CopyCodeButton({ code }: { readonly code: string }) {
   const [state, setState] = useState<CopyState>({ status: "idle", attempt: 0 });
+  const attempts = useRef(0);
   const look = LOOK[state.status];
 
   useEffect(() => {
@@ -32,7 +32,8 @@ export function CopyCodeButton({ code }: { readonly code: string }) {
   }, [state]);
 
   const copy = async () => {
-    const attempt = state.attempt + 1;
+    attempts.current += 1;
+    const attempt = attempts.current;
     const settle = (status: CopyStatus) =>
       setState((current) => (current.attempt < attempt ? { status, attempt } : current));
     try {

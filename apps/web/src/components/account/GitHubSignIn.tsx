@@ -25,12 +25,13 @@ const STEP = {
 
 function CodeGlyphs({ code }: { readonly code: string }) {
   return (
-    <span className="flex">
+    <span>
       {[...code]
         .map((char, position) => ({ char, position }))
         .map((glyph) => (
           <motion.span
             key={glyph.position}
+            className="inline-block"
             initial={{ opacity: 0, y: 3 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.22, ease: easeOut, delay: 0.08 + glyph.position * 0.024 }}
@@ -92,7 +93,6 @@ export function GitHubSignIn({
   onSignedIn,
   onFlowChange,
 }: {
-  /** Another sign-in is in flight, so this one waits rather than racing it. */
   readonly locked: boolean;
   readonly onSignedIn: (status: CloudStatus) => void;
   readonly onFlowChange?: (active: boolean) => void;
@@ -102,11 +102,16 @@ export function GitHubSignIn({
   const [error, setError] = useState<string | null>(null);
   const [handoff, setHandoff] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const claimed = useRef(false);
+  const polling = useRef(false);
+
+  const publish = () => onFlowChange?.(claimed.current || polling.current);
 
   const setFlow = (next: CloudSignInStart | null) => {
     setHandoff(box.current?.contains(document.activeElement) === true);
     setFlowState(next);
-    onFlowChange?.(next !== null);
+    claimed.current = next !== null;
+    publish();
   };
 
   useEffect(() => {
@@ -117,6 +122,7 @@ export function GitHubSignIn({
       timer = setTimeout(() => void poll(), Math.max(MIN_POLL_SECONDS, seconds) * 1000);
     };
     const poll = async () => {
+      polling.current = true;
       try {
         const api = await getCloudApi();
         const result = await api.pollSignIn();
@@ -133,6 +139,9 @@ export function GitHubSignIn({
         if (!active) return;
         setFlow(null);
         setError(describeApiError(cause, "GitHub sign-in failed."));
+      } finally {
+        polling.current = false;
+        publish();
       }
     };
     schedule(flow.intervalSeconds);
@@ -144,13 +153,17 @@ export function GitHubSignIn({
   }, [flow]);
 
   const start = async () => {
-    if (starting || locked) return;
+    if (starting || locked || polling.current) return;
+    claimed.current = true;
+    publish();
     setStarting(true);
     setError(null);
     try {
       const api = await getCloudApi();
       setFlow(await api.startSignIn());
     } catch (cause) {
+      claimed.current = false;
+      publish();
       setError(describeApiError(cause, "Could not start GitHub sign-in."));
     }
     setStarting(false);

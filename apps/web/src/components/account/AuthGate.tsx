@@ -32,9 +32,44 @@ const HEADING: Record<AuthMode, string> = {
 const CARD =
   "rounded-card bg-panel p-5 shadow-raised in-data-[appearance=light]:[box-shadow:inset_0_0_0_1px_var(--color-edge),0_1px_2px_rgb(0_0_0/4%),0_10px_28px_-14px_rgb(0_0_0/16%)]";
 
+function GateColumn({ onGuest }: { readonly onGuest: () => void }) {
+  const [mode, setMode] = useState<AuthMode>("sign-in");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <main className="mx-auto w-full max-w-[23rem] px-4 pt-[max(3.5rem,calc(var(--desktop-mac-top-inset)+2.5rem),16vh)] pb-10">
+      <div className="flex flex-col items-center text-center">
+        <ScuttleLogo animated className="text-[1.375rem] text-fg" />
+        <motion.div {...gateEntrance(1)} className="mt-5 flex flex-col items-center">
+          <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
+            <SwapText swapKey={mode}>{HEADING[mode]}</SwapText>
+          </h1>
+          <p className="mt-1.5 text-body text-pretty text-fg-muted">
+            Sync your environments and settings across machines with a Scuttle Cloud account.
+          </p>
+        </motion.div>
+      </div>
+      <motion.div {...gateEntrance(2)} className={`mt-6 ${CARD}`}>
+        <AuthPanel autoFocus holdSuccess onModeChange={setMode} onBusyChange={setBusy} />
+      </motion.div>
+      <motion.div {...gateEntrance(3)} className="mt-3 space-y-1 text-center">
+        <Button
+          variant="ghost"
+          size="lg"
+          disabled={busy}
+          className="h-9 w-full active:scale-[0.99]"
+          onClick={onGuest}
+        >
+          Continue as guest
+        </Button>
+        <p className="text-label text-fg-muted">Everything stays local. You can sign in later.</p>
+      </motion.div>
+    </main>
+  );
+}
+
 function GateScreen({ onGuest }: { readonly onGuest: () => void }) {
   const chrome = useDesktopChrome();
-  const [mode, setMode] = useState<AuthMode>("sign-in");
 
   return (
     <MotionConfig reducedMotion="user">
@@ -51,35 +86,7 @@ function GateScreen({ onGuest }: { readonly onGuest: () => void }) {
             />
           )}
           {chrome.showWindowControls && <WindowControls maximized={chrome.windowState.maximized} />}
-          <main className="mx-auto w-full max-w-[23rem] px-4 pt-[max(3.5rem,calc(var(--desktop-mac-top-inset)+2.5rem),16vh)] pb-10">
-            <div className="flex flex-col items-center text-center">
-              <ScuttleLogo animated className="text-[1.375rem] text-fg" />
-              <motion.div {...gateEntrance(1)} className="mt-5 flex flex-col items-center">
-                <h1 className="font-display text-[1.375rem] leading-7 font-medium tracking-tight text-fg">
-                  <SwapText swapKey={mode}>{HEADING[mode]}</SwapText>
-                </h1>
-                <p className="mt-1.5 text-body text-pretty text-fg-muted">
-                  Sync your environments and settings across machines with a Scuttle Cloud account.
-                </p>
-              </motion.div>
-            </div>
-            <motion.div {...gateEntrance(2)} className={`mt-6 ${CARD}`}>
-              <AuthPanel autoFocus holdSuccess onModeChange={setMode} />
-            </motion.div>
-            <motion.div {...gateEntrance(3)} className="mt-3 space-y-1 text-center">
-              <Button
-                variant="ghost"
-                size="lg"
-                className="h-9 w-full active:scale-[0.99]"
-                onClick={onGuest}
-              >
-                Continue as guest
-              </Button>
-              <p className="text-label text-fg-muted">
-                Everything stays local. You can sign in later.
-              </p>
-            </motion.div>
-          </main>
+          <GateColumn onGuest={onGuest} />
         </div>
       </TooltipProvider>
     </MotionConfig>

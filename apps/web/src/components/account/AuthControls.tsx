@@ -73,7 +73,6 @@ export function AuthSubmit({
 }: {
   readonly mode: AuthMode;
   readonly phase: SubmitPhase;
-  /** GitHub sign-in is underway, so the password path steps back until it finishes or is cancelled. */
   readonly waiting: boolean;
 }) {
   const copy = AUTH_COPY[mode];
@@ -86,7 +85,7 @@ export function AuthSubmit({
       size="lg"
       disabled={waiting}
       aria-busy={phase === "busy" || undefined}
-      className="h-9 w-full active:scale-[0.99]"
+      className="h-9 w-full active:scale-[0.99] disabled:opacity-60"
     >
       <SwapText swapKey={`${phase}:${label}`} className="gap-2">
         {SUBMIT_GLYPH[phase]}

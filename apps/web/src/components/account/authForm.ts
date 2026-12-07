@@ -41,7 +41,6 @@ const invalid = (field: AuthField, message: string): ParsedAuthDraft => ({
   message,
 });
 
-/** Mirrors the cloud's rules so most mistakes surface before a round trip. */
 export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): ParsedAuthDraft => {
   const trimmedEmail = email.trim();
   if (!isEmail(trimmedEmail)) return invalid("email", "Enter a valid email address.");
@@ -69,7 +68,6 @@ export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): Pars
   return { ok: true, input };
 };
 
-/** A field error clears once its field is edited; a server error clears on any edit. */
 export const errorAfterEdit = (error: AuthError, edited: AuthField): AuthError =>
   error === null || error.kind === "server" || error.field === edited ? null : error;
 
@@ -78,23 +76,12 @@ const REJECTED_FIELD: Partial<Record<number, "email" | "password">> = {
   409: "email",
 };
 
-/**
- * The field a cloud refusal is about: wrong credentials point at the password, an address that
- * already has an account at the email. Anything else, such as a lockout or a request that never
- * landed, belongs to the form.
- */
 export const rejectedField = (cause: unknown): "email" | "password" | null =>
   cause instanceof ServerFetchError && cause.status !== undefined
     ? (REJECTED_FIELD[cause.status] ?? null)
     : null;
 
-export interface PasswordProgress {
-  readonly met: boolean;
-  readonly remaining: number;
-  readonly fraction: number;
-}
-
-export const passwordProgress = (password: string): PasswordProgress => {
+export const passwordProgress = (password: string) => {
   const remaining = Math.max(0, PASSWORD_MIN_LENGTH - password.length);
 
   return {

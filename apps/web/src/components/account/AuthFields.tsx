@@ -20,7 +20,7 @@ import { useShake } from "./authMotion.ts";
 const BOX = [
   "flex h-9 w-full items-center rounded-control bg-canvas [box-shadow:var(--shadow-raised)]",
   "transition-shadow duration-(--dur-hover) ease-hover",
-  "has-[input:focus]:[box-shadow:inset_0_0_0_1px_var(--color-primary),var(--shadow-focus)]",
+  "has-[input:focus:not(:read-only)]:[box-shadow:inset_0_0_0_1px_var(--color-primary),var(--shadow-focus)]",
   "data-invalid:[box-shadow:inset_0_0_0_1px_var(--color-danger)]",
   "data-invalid:has-[input:focus]:[box-shadow:inset_0_0_0_1px_var(--color-danger),0_0_0_2px_color-mix(in_oklab,var(--color-danger)_30%,transparent)]",
 ].join(" ");
@@ -28,10 +28,9 @@ const BOX = [
 const INPUT =
   "h-full min-w-0 flex-1 bg-transparent px-2.5 text-body text-fg outline-none placeholder:text-fg-faint read-only:text-fg-secondary selection:bg-primary/30 selection:text-fg";
 
-export type AuthInputProps = Omit<ComponentProps<"input">, "ref"> & {
+type AuthInputProps = Omit<ComponentProps<"input">, "ref"> & {
   readonly label: string;
   readonly error: string | null;
-  /** Bumped on each submit that fails here, so the row nudges once per attempt. */
   readonly attempt: number;
   readonly inputRef?: Ref<HTMLInputElement>;
   readonly describedBy?: string;
@@ -94,7 +93,7 @@ export function AuthInput({
   );
 }
 
-export function RevealToggle({
+function RevealToggle({
   shown,
   onToggle,
 }: {
@@ -127,7 +126,28 @@ export function RevealToggle({
   );
 }
 
-const RING_RADIUS = 5;
+const RING = { cx: 7, cy: 7, r: 5, fill: "none", strokeWidth: 1.75 } as const;
+
+function ProgressCircle({ fraction }: { readonly fraction: number }) {
+  const arc = cn(
+    "stroke-fg-muted transition-[stroke-dashoffset] duration-150 ease-out",
+    fraction === 0 && "opacity-0",
+  );
+
+  return (
+    <svg viewBox="0 0 14 14" className="size-3.5 -rotate-90">
+      <circle {...RING} className="stroke-fg/14" />
+      <circle
+        {...RING}
+        strokeLinecap="round"
+        pathLength={1}
+        strokeDasharray="1"
+        strokeDashoffset={1 - fraction}
+        className={arc}
+      />
+    </svg>
+  );
+}
 
 function LengthRing({ fraction, met }: { readonly fraction: number; readonly met: boolean }) {
   return (
@@ -145,46 +165,23 @@ function LengthRing({ fraction, met }: { readonly fraction: number; readonly met
             <Icon icon={CheckIcon} strokeWidth={2.6} className="size-2.5" />
           </motion.span>
         ) : (
-          <motion.svg
+          <motion.span
             key="ring"
-            viewBox="0 0 14 14"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={crossfade}
-            className="size-3.5 -rotate-90"
+            className="grid place-items-center"
           >
-            <circle
-              cx="7"
-              cy="7"
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth="1.75"
-              className="stroke-fg/14"
-            />
-            <circle
-              cx="7"
-              cy="7"
-              r={RING_RADIUS}
-              fill="none"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              pathLength={1}
-              strokeDasharray="1"
-              strokeDashoffset={1 - fraction}
-              className={cn(
-                "stroke-fg-muted transition-[stroke-dashoffset] duration-150 ease-out",
-                fraction === 0 && "opacity-0",
-              )}
-            />
-          </motion.svg>
+            <ProgressCircle fraction={fraction} />
+          </motion.span>
         )}
       </AnimatePresence>
     </span>
   );
 }
 
-export function PasswordRule({ id, password }: { readonly id: string; readonly password: string }) {
+function PasswordRule({ id, password }: { readonly id: string; readonly password: string }) {
   const progress = passwordProgress(password);
 
   return (
@@ -202,5 +199,45 @@ export function PasswordRule({ id, password }: { readonly id: string; readonly p
         {progress.met ? "Password is long enough." : ""}
       </span>
     </p>
+  );
+}
+
+export function PasswordField({
+  signUp,
+  ruleId,
+  revealed,
+  onRevealedChange,
+  ...input
+}: Omit<
+  AuthInputProps,
+  "label" | "type" | "autoComplete" | "describedBy" | "trailing" | "below"
+> & {
+  readonly value: string;
+  readonly signUp: boolean;
+  readonly ruleId: string;
+  readonly revealed: boolean;
+  readonly onRevealedChange: (revealed: boolean) => void;
+}) {
+  const rule = (
+    <AnimatePresence initial={false}>
+      {signUp && (
+        <HeightReveal key="rule">
+          <PasswordRule id={ruleId} password={input.value} />
+        </HeightReveal>
+      )}
+    </AnimatePresence>
+  );
+
+  return (
+    <AuthInput
+      label="Password"
+      type={revealed ? "text" : "password"}
+      name="password"
+      autoComplete={signUp ? "new-password" : "current-password"}
+      {...(signUp ? { describedBy: ruleId } : {})}
+      trailing={<RevealToggle shown={revealed} onToggle={() => onRevealedChange(!revealed)} />}
+      below={rule}
+      {...input}
+    />
   );
 }

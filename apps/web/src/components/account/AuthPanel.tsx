@@ -6,7 +6,7 @@ import { getCloudApi } from "@/components/settings/cloudClient.ts";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
 import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { setCloudStatus } from "@/lib/cloudAccount.ts";
-import { AuthInput, PasswordRule, RevealToggle } from "./AuthFields.tsx";
+import { AuthInput, PasswordField } from "./AuthFields.tsx";
 import { AuthModeSwitch, AuthSubmit, type SubmitPhase } from "./AuthControls.tsx";
 import {
   AUTH_COPY,
@@ -37,13 +37,14 @@ export function AuthPanel({
   holdSuccess = false,
   emailRef,
   onModeChange,
+  onBusyChange,
   onSignedIn,
 }: {
   readonly autoFocus?: boolean;
-  /** Holds the submit button's check for a beat before the screen that follows takes over. */
   readonly holdSuccess?: boolean;
   readonly emailRef?: RefObject<HTMLInputElement | null>;
   readonly onModeChange?: (mode: AuthMode) => void;
+  readonly onBusyChange?: (busy: boolean) => void;
   readonly onSignedIn?: (status: CloudStatus) => void;
 }) {
   const [mode, setMode] = useState<AuthMode>("sign-in");
@@ -64,6 +65,7 @@ export function AuthPanel({
   const ruleId = useId();
   const signUp = mode === "sign-up";
   const busy = phase !== "idle";
+  const frozen = busy || deviceFlow;
 
   useEffect(() => {
     mounted.current = true;
@@ -75,6 +77,11 @@ export function AuthPanel({
   const signedIn = (status: CloudStatus) => {
     setCloudStatus(status);
     if (mounted.current) onSignedIn?.(status);
+  };
+
+  const changePhase = (next: SubmitPhase) => {
+    setPhase(next);
+    onBusyChange?.(next !== "idle");
   };
 
   const fail = (next: AuthError) => {
@@ -99,19 +106,19 @@ export function AuthPanel({
     }
 
     inFlight.current = true;
-    setPhase("busy");
+    changePhase("busy");
     setError(null);
     setRevealed(false);
     try {
       const api = await getCloudApi();
       const status = await api.signInWithPassword(parsed.input);
-      if (mounted.current) setPhase("done");
+      if (mounted.current) changePhase("done");
       if (holdSuccess) await wait(SUCCESS_HOLD_MS);
       signedIn(status);
     } catch (cause) {
       if (!mounted.current) return;
       const field = rejectedField(cause);
-      setPhase("idle");
+      changePhase("idle");
       fail({ kind: "server", field, message: describeApiError(cause, AUTH_COPY[mode].failure) });
       if (field !== null) inputs[field].current?.select();
     }
@@ -147,35 +154,24 @@ export function AuthPanel({
           inputMode="email"
           autoFocus={autoFocus}
           inputRef={emailInput}
-          readOnly={busy}
+          readOnly={frozen}
           value={email}
           error={fieldError("email")}
           attempt={attempt}
           onChange={(event) => edit("email", setEmail, event.target.value)}
         />
         <div className="pt-3">
-          <AuthInput
-            label="Password"
-            type={revealed ? "text" : "password"}
-            name="password"
-            autoComplete={signUp ? "new-password" : "current-password"}
+          <PasswordField
+            signUp={signUp}
+            ruleId={ruleId}
+            revealed={revealed}
+            onRevealedChange={setRevealed}
             inputRef={passwordInput}
-            readOnly={busy}
+            readOnly={frozen}
             value={password}
             error={fieldError("password")}
             attempt={attempt}
-            {...(signUp ? { describedBy: ruleId } : {})}
             onChange={(event) => edit("password", setPassword, event.target.value)}
-            trailing={<RevealToggle shown={revealed} onToggle={() => setRevealed(!revealed)} />}
-            below={
-              <AnimatePresence initial={false}>
-                {signUp && (
-                  <HeightReveal key="rule">
-                    <PasswordRule id={ruleId} password={password} />
-                  </HeightReveal>
-                )}
-              </AnimatePresence>
-            }
           />
         </div>
         <AnimatePresence initial={false}>
@@ -192,7 +188,7 @@ export function AuthPanel({
                   name="name"
                   autoComplete="name"
                   inputRef={nameInput}
-                  readOnly={busy}
+                  readOnly={frozen}
                   value={name}
                   error={fieldError("name")}
                   attempt={attempt}
