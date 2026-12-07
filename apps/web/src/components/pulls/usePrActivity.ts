@@ -2,11 +2,13 @@ import { describeApiError } from "@scuttle/client-runtime";
 import type { PrCheckItem, PrCheckStatus, PrCommentItem } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import type { MergeFacts } from "./pullMergeState.ts";
 import type { PullRequestEntry } from "./pullRequestGroups.ts";
 
 export interface PrActivity {
   readonly checks: ReadonlyArray<PrCheckItem>;
   readonly comments: ReadonlyArray<PrCommentItem>;
+  readonly merge: MergeFacts;
 }
 
 export type PrActivityState =
@@ -42,6 +44,15 @@ export function usePrActivity(entry: PullRequestEntry) {
         const activity = {
           checks: snapshot.checks.toSorted((a, b) => CHECK_ORDER[a.status] - CHECK_ORDER[b.status]),
           comments: snapshot.comments.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)),
+          merge: {
+            state: snapshot.state,
+            isDraft: snapshot.isDraft,
+            mergeable: snapshot.mergeable,
+            failedChecks: snapshot.failedChecks,
+            pendingChecks: snapshot.pendingChecks,
+            headSha: snapshot.headSha,
+            baseBranch: snapshot.baseBranch,
+          },
         };
         activityCache.set(entry.key, activity);
         if (active) setState({ kind: "ready", activity });

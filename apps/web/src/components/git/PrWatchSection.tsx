@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { formatAgo } from "@/components/settings/schedulesModel.ts";
 import { type Feedback, FeedbackLine, GitInput } from "./fields.tsx";
 import { openExternalUrl } from "./gitApi.ts";
+import { PrLinkedList, unwatchedLinks, useThreadPrLinks } from "./PrLinkedList.tsx";
 import { CiLogsDialog } from "./PrCiLogsDialog.tsx";
 import { type WatchTone, watchTone } from "./prWatchTone.ts";
 
@@ -348,8 +349,11 @@ export function PrWatchSection({
   readonly forge?: ForgeKind;
 }) {
   const { watches, error, refresh } = useThreadPrWatches(threadId);
+  const { links, refresh: refreshLinks } = useThreadPrLinks(threadId);
   const [adding, setAdding] = useState(false);
   if (threadId === null || !isThreadId(threadId)) return null;
+
+  const linkedOnly = unwatchedLinks(links, watches);
 
   const watchedUrls = new Set(watches.map((watch) => watch.url));
   const candidates = openPullRequests.filter((item) => !watchedUrls.has(item.url));
@@ -385,12 +389,21 @@ export function PrWatchSection({
           ))}
         </ul>
       ) : (
-        !adding && (
+        !adding &&
+        linkedOnly.length === 0 && (
           <p className="px-1 pb-1 text-label text-fg-muted">
             Watch a PR to wake this thread when checks fail, comments arrive, or it merges.
           </p>
         )
       )}
+      <PrLinkedList
+        threadId={threadId}
+        links={linkedOnly}
+        onChanged={() => {
+          refresh();
+          refreshLinks();
+        }}
+      />
     </section>
   );
 }

@@ -99,6 +99,19 @@ export const ensurePlatformSchemas = (db: Database): void => {
     CREATE INDEX IF NOT EXISTS idx_pr_watches_status ON pr_watches(status, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_pr_watches_thread ON pr_watches(thread_id);
 
+    CREATE TABLE IF NOT EXISTS pr_thread_links (
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      forge TEXT NOT NULL DEFAULT 'github',
+      repo TEXT NOT NULL,
+      pr_number INTEGER NOT NULL,
+      url TEXT NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (thread_id, repo, pr_number)
+    );
+
     CREATE TABLE IF NOT EXISTS scheduled_tasks (
       id TEXT PRIMARY KEY NOT NULL,
       project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

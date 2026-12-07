@@ -5,6 +5,7 @@ import { MEDIA_MCP_TOOLS } from "./mediaMcpTools.ts";
 import { PEER_MCP_TOOLS } from "./peerMcpTools.ts";
 import { PREVIEW_MCP_TOOLS } from "./previewMcpTools.ts";
 import { DELEGATION_MCP_TOOLS } from "./delegationMcpTools.ts";
+import { PULL_REQUEST_MCP_TOOLS } from "./pullRequestMcpTools.ts";
 import { PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
 import { SCHEDULE_MCP_TOOLS } from "./scheduleMcpTools.ts";
 import { WORKTREE_MCP_TOOLS } from "./worktreeMcpTools.ts";
@@ -454,6 +455,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   ...PEER_MCP_TOOLS,
   ...PREVIEW_MCP_TOOLS,
   ...PR_WATCH_MCP_TOOLS,
+  ...PULL_REQUEST_MCP_TOOLS,
   ...SCHEDULE_MCP_TOOLS,
   ...WORKTREE_MCP_TOOLS,
   ...DELEGATION_MCP_TOOLS,

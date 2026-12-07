@@ -34,6 +34,14 @@ const setup = () => {
     readPr: unused,
     getCiLogs: unused,
     rerunCi: unused,
+    listLinks: unused,
+    linkPr: unused,
+    unlinkPr: unused,
+    readPrSections: unused,
+    mergePr: unused,
+    updatePr: unused,
+    respondPr: unused,
+    reviewPr: unused,
   };
   const call = (threadId: string, args: Record<string, unknown>) =>
     dispatchPrWatchMcpTool(

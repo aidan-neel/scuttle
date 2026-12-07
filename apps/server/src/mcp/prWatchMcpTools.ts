@@ -1,4 +1,10 @@
-import { PrCiLogsInput, PrReadInput, PrWatchUntil, WatchPrInput } from "@scuttle/contracts";
+import {
+  PrCiLogsInput,
+  PrReadSection,
+  PrSectionsInput,
+  PrWatchUntil,
+  WatchPrInput,
+} from "@scuttle/contracts";
 import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -36,7 +42,11 @@ const ReadPrArgsSchema = Schema.Struct({
   url: Schema.optionalKey(NonEmpty),
   repo: Schema.optionalKey(NonEmpty),
   number: Schema.optionalKey(PosInt),
+  include: Schema.optionalKey(Schema.Array(PrReadSection)),
+  includeResolved: Schema.optionalKey(Schema.Boolean),
 });
+
+const DEFAULT_READ_SECTIONS: ReadonlyArray<PrReadSection> = ["checks", "comments"];
 
 const CiArgsSchema = Schema.Struct({
   threadId: Schema.optionalKey(NonEmpty),
@@ -117,13 +127,24 @@ export const PR_WATCH_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
   {
     name: "scuttle_pr_read",
     title: "Read Pull Request Snapshot",
-    description: "Fetch live PR/MR status, mergeability, CI check summary, and review comments.",
+    description:
+      "Read a PR/MR: state, headSha, mergeability, check counts, and unresolved review thread count. `include` adds sections; threads lists unresolved review threads with IDs for scuttle_pr_respond, diff returns a bounded patch.",
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", description: "Full GitHub PR or GitLab MR URL." },
         repo: { type: "string", description: "Repository slug (owner/repo)." },
         number: { type: "integer", minimum: 1, description: "PR or MR number." },
+        include: {
+          type: "array",
+          items: { type: "string", enum: ["body", "checks", "threads", "comments", "diff"] },
+          description: "Sections to add. Default: checks and comments.",
+        },
+        includeResolved: {
+          type: "boolean",
+          default: false,
+          description: "With threads, also list resolved review threads.",
+        },
         threadId: { type: "string" },
         projectId: { type: "string" },
       },
@@ -234,8 +255,11 @@ export const dispatchPrWatchMcpTool = async (
     }
     case "scuttle_pr_read": {
       const parsed = Schema.decodeUnknownSync(ReadPrArgsSchema)(args);
-      const input = Schema.decodeUnknownSync(PrReadInput)(withSessionTarget(parsed, session));
-      return await Effect.runPromise(service.readPr(input));
+      const input = Schema.decodeUnknownSync(PrSectionsInput)({
+        ...withSessionTarget(parsed, session),
+        include: parsed.include ?? DEFAULT_READ_SECTIONS,
+      });
+      return await Effect.runPromise(service.readPrSections(input));
     }
     case "scuttle_pr_ci_logs": {
       const parsed = Schema.decodeUnknownSync(CiArgsSchema)(args);

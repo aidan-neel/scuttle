@@ -116,3 +116,158 @@ export const PrCiLogsResult = Schema.Struct({
   ),
 });
 export type PrCiLogsResult = typeof PrCiLogsResult.Type;
+
+const PrTargetFields = PrReadInput.fields;
+const NonBlank = Schema.String.check(Schema.isTrimmed(), Schema.isNonEmpty());
+
+export const PrLink = Schema.Struct({
+  threadId: ThreadId,
+  projectId: ProjectId,
+  forge: ForgeKind,
+  repo: Schema.String,
+  number: Schema.Number,
+  url: Schema.String,
+  title: Schema.String,
+  createdAt: Schema.String,
+});
+export type PrLink = typeof PrLink.Type;
+
+export const LinkPrInput = Schema.Struct({
+  threadId: ThreadId,
+  url: Schema.optionalKey(Schema.String),
+  repo: Schema.optionalKey(Schema.String),
+  number: Schema.optionalKey(Schema.Number),
+});
+export type LinkPrInput = typeof LinkPrInput.Type;
+
+export const UnlinkPrInput = Schema.Struct({
+  threadId: ThreadId,
+  repo: Schema.optionalKey(Schema.String),
+  number: Schema.optionalKey(Schema.Number),
+});
+export type UnlinkPrInput = typeof UnlinkPrInput.Type;
+
+export const PrReadSection = Schema.Literals(["body", "checks", "threads", "comments", "diff"]);
+export type PrReadSection = typeof PrReadSection.Type;
+
+export const PrReviewThread = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  line: Schema.NullOr(Schema.Number),
+  isResolved: Schema.Boolean,
+  isOutdated: Schema.Boolean,
+  comments: Schema.Array(
+    Schema.Struct({ author: Schema.String, body: Schema.String, createdAt: Schema.String }),
+  ),
+});
+export type PrReviewThread = typeof PrReviewThread.Type;
+
+export const PrSectionsInput = Schema.Struct({
+  ...PrTargetFields,
+  include: Schema.optionalKey(Schema.Array(PrReadSection)),
+  includeResolved: Schema.optionalKey(Schema.Boolean),
+});
+export type PrSectionsInput = typeof PrSectionsInput.Type;
+
+export const PrSectionsResult = Schema.Struct({
+  forge: ForgeKind,
+  repo: Schema.String,
+  number: Schema.Number,
+  url: Schema.String,
+  title: Schema.String,
+  state: PrSnapshot.fields.state,
+  isDraft: Schema.Boolean,
+  headSha: Schema.String,
+  headBranch: Schema.String,
+  baseBranch: Schema.String,
+  mergeability: PrSnapshot.fields.mergeable,
+  reviewDecision: Schema.optionalKey(Schema.String),
+  checks: Schema.Struct({
+    passed: Schema.Number,
+    pending: Schema.Number,
+    failed: Schema.Array(Schema.String),
+  }),
+  unresolvedThreads: Schema.NullOr(Schema.Number),
+  body: Schema.optionalKey(Schema.String),
+  checkRuns: Schema.optionalKey(Schema.Array(PrCheckItem)),
+  reviewThreads: Schema.optionalKey(Schema.Array(PrReviewThread)),
+  comments: Schema.optionalKey(Schema.Array(PrCommentItem)),
+  diff: Schema.optionalKey(Schema.Struct({ patch: Schema.String, truncated: Schema.Boolean })),
+});
+export type PrSectionsResult = typeof PrSectionsResult.Type;
+
+export const PrMergeMethod = Schema.Literals(["squash", "merge", "rebase"]);
+export type PrMergeMethod = typeof PrMergeMethod.Type;
+
+export const PrMergeInput = Schema.Struct({
+  ...PrTargetFields,
+  expectedHeadSha: NonBlank,
+  method: Schema.optionalKey(PrMergeMethod),
+  auto: Schema.optionalKey(Schema.Boolean),
+});
+export type PrMergeInput = typeof PrMergeInput.Type;
+
+export const PrMergeResult = Schema.Struct({
+  repo: Schema.String,
+  number: Schema.Number,
+  url: Schema.String,
+  method: PrMergeMethod,
+  headSha: Schema.String,
+  state: Schema.Literals(["merged", "auto-merge"]),
+  message: Schema.String,
+});
+export type PrMergeResult = typeof PrMergeResult.Type;
+
+export const PrUpdateInput = Schema.Struct({
+  ...PrTargetFields,
+  title: Schema.optionalKey(NonBlank),
+  body: Schema.optionalKey(Schema.String),
+  ready: Schema.optionalKey(Schema.Boolean),
+});
+export type PrUpdateInput = typeof PrUpdateInput.Type;
+
+export const PrRespondInput = Schema.Struct({
+  ...PrTargetFields,
+  reviewThreadId: Schema.optionalKey(NonBlank),
+  body: Schema.optionalKey(NonBlank),
+  resolved: Schema.optionalKey(Schema.Boolean),
+});
+export type PrRespondInput = typeof PrRespondInput.Type;
+
+export const PrReviewEvent = Schema.Literals(["COMMENT", "APPROVE", "REQUEST_CHANGES"]);
+export type PrReviewEvent = typeof PrReviewEvent.Type;
+
+export const PrReviewLineComment = Schema.Struct({
+  path: NonBlank,
+  line: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  startLine: Schema.optionalKey(
+    Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  ),
+  side: Schema.optionalKey(Schema.Literals(["new", "old"])),
+  body: NonBlank,
+});
+export type PrReviewLineComment = typeof PrReviewLineComment.Type;
+
+export const PrReviewInput = Schema.Struct({
+  ...PrTargetFields,
+  event: PrReviewEvent,
+  body: Schema.optionalKey(Schema.String),
+  expectedHeadSha: Schema.optionalKey(NonBlank),
+  comments: Schema.optionalKey(Schema.Array(PrReviewLineComment).check(Schema.isMaxLength(50))),
+});
+export type PrReviewInput = typeof PrReviewInput.Type;
+
+export const PrActionResult = Schema.Struct({
+  repo: Schema.String,
+  number: Schema.Number,
+  url: Schema.String,
+  message: Schema.String,
+});
+export type PrActionResult = typeof PrActionResult.Type;
+
+export const PrRespondResult = Schema.Struct({
+  ...PrActionResult.fields,
+  replied: Schema.Boolean,
+  resolved: Schema.NullOr(Schema.Boolean),
+});
+export type PrRespondResult = typeof PrRespondResult.Type;

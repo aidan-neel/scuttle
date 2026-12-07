@@ -13,10 +13,10 @@ import * as Schema from "effect/Schema";
 import { commandFailure, type CommandRunner } from "../gitForge/processRunner.ts";
 import { cleanCommentBody } from "./prCommentBody.ts";
 
-type PrPollingErrorReason = "invalid" | "not-found" | "command-failed";
+type PrPollingErrorReason = "invalid" | "not-found" | "conflict" | "command-failed";
 
 export class PrPollingError extends Schema.TaggedError<PrPollingError>()("PrPollingError", {
-  reason: Schema.Literals(["invalid", "not-found", "command-failed"]),
+  reason: Schema.Literals(["invalid", "not-found", "conflict", "command-failed"]),
   detail: Schema.String,
 }) {
   override get message(): string {
@@ -32,7 +32,7 @@ interface ParsedPrTarget {
   readonly url: string;
 }
 
-interface PrTarget {
+export interface PrTarget {
   readonly forge: ForgeKind;
   readonly repo: string;
   readonly number: number;
@@ -140,9 +140,9 @@ const FAIL_TOKENS = new Set(
   "CANCELLED,FAILURE,FAILED,TIMED_OUT,STARTUP_FAILURE,ACTION_REQUIRED,ERROR,STALE".split(","),
 );
 const NOT_FOUND_OUTPUT = /not found|no pull requests found|no merge requests found|HTTP 404/i;
-const fail = (reason: PrPollingErrorReason, detail: string) =>
+export const fail = (reason: PrPollingErrorReason, detail: string) =>
   Effect.fail(new PrPollingError({ reason, detail }));
-const runCli = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<string>) =>
+export const runCli = (runner: CommandRunner, target: PrTarget, argv: ReadonlyArray<string>) =>
   runner(argv, { ...(target.cwd ? { cwd: target.cwd } : {}), timeoutMs: 30_000 });
 
 export const parsePrUrl = (rawUrl: string): ParsedPrTarget | null => {
@@ -228,7 +228,7 @@ const countBy = (checks: ReadonlyArray<PrCheckItem>) => ({
   pendingChecks: checks.filter((c) => c.status === "pending").length,
 });
 
-const runCliJson = <A>(
+export const runCliJson = <A>(
   runner: CommandRunner,
   target: PrTarget,
   argv: ReadonlyArray<string>,

@@ -26,9 +26,15 @@ import {
   PreviewSnapshot,
   PreviewTab,
   type PreviewWaitForInput,
+  type LinkPrInput,
   type PrCiLogsInput,
   PrCiLogsResult,
+  PrLink,
+  type PrMergeInput,
+  PrMergeResult,
   type PrReadInput,
+  type PrSectionsInput,
+  PrSectionsResult,
   PrSnapshot,
   PrWatch,
   Project,
@@ -46,6 +52,7 @@ import {
   type UpdateExternalMcpServerInput,
   type UpdateProjectInput,
   type UpdateScheduledTaskInput,
+  type UnlinkPrInput,
   type UpdateWorktreeSettingsInput,
   type UpsertDesignTokensInput,
   type WatchPrInput,
@@ -66,6 +73,10 @@ const decPrWatches = Schema.decodeUnknownEffect(Schema.Array(PrWatch));
 const decPrWatch = Schema.decodeUnknownEffect(PrWatch);
 const decPrSnapshot = Schema.decodeUnknownEffect(PrSnapshot);
 const decPrCiLogs = Schema.decodeUnknownEffect(PrCiLogsResult);
+const decPrLinks = Schema.decodeUnknownEffect(Schema.Array(PrLink));
+const decPrLink = Schema.decodeUnknownEffect(PrLink);
+const decPrSections = Schema.decodeUnknownEffect(PrSectionsResult);
+const decPrMerge = Schema.decodeUnknownEffect(PrMergeResult);
 const decTasks = Schema.decodeUnknownEffect(Schema.Array(ScheduledTask));
 const decTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decRun = Schema.decodeUnknownEffect(ScheduledTaskRun);
@@ -119,6 +130,11 @@ export interface ScuttlePlatformApi {
   readonly readPr: (input: PrReadInput) => Promise<PrSnapshot>;
   readonly getPrCiLogs: (input: PrCiLogsInput) => Promise<PrCiLogsResult>;
   readonly rerunPrCi: (input: PrCiLogsInput) => Promise<unknown>;
+  readonly listPrLinks: (threadId?: string) => Promise<ReadonlyArray<PrLink>>;
+  readonly linkPr: (input: LinkPrInput) => Promise<PrLink>;
+  readonly unlinkPr: (input: UnlinkPrInput) => Promise<unknown>;
+  readonly readPrSections: (input: PrSectionsInput) => Promise<PrSectionsResult>;
+  readonly mergePr: (input: PrMergeInput) => Promise<PrMergeResult>;
 
   readonly listScheduledTasks: (projectId?: string) => Promise<ReadonlyArray<ScheduledTask>>;
   readonly createScheduledTask: (input: CreateScheduledTaskInput) => Promise<ScheduledTask>;
@@ -266,6 +282,16 @@ export const createScuttlePlatformApi = (baseUrl = ""): ScuttlePlatformApi => {
     readPr: (input) => json("/api/pull-requests/read", postJson(input), decPrSnapshot),
     getPrCiLogs: (input) => json("/api/pull-requests/ci-logs", postJson(input), decPrCiLogs),
     rerunPrCi: (input) => json("/api/pull-requests/ci-rerun", postJson(input), decUnknown),
+    listPrLinks: (threadId) =>
+      json(
+        threadId ? `/api/pr-links?threadId=${enc(threadId)}` : "/api/pr-links",
+        undefined,
+        decPrLinks,
+      ),
+    linkPr: (input) => json("/api/pr-links", postJson(input), decPrLink),
+    unlinkPr: (input) => json("/api/pr-links/remove", postJson(input), decUnknown),
+    readPrSections: (input) => json("/api/pull-requests/sections", postJson(input), decPrSections),
+    mergePr: (input) => json("/api/pull-requests/merge", postJson(input), decPrMerge),
 
     listScheduledTasks: (projectId) =>
       json(

@@ -17,6 +17,7 @@ import { readCallerProviderKind } from "../services/antigravityOrchestration.ts"
 import * as AttachmentService from "../services/AttachmentService.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
 import * as EventBus from "../services/EventBus.ts";
+import * as GitForgeService from "../services/GitForgeService.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
 import * as ProviderService from "../services/ProviderService.ts";
@@ -52,6 +53,7 @@ import { dispatchMediaMcpTool, MEDIA_MCP_TOOL_NAMES } from "./mediaMcpTools.ts";
 import { dispatchPeerMcpTool, PEER_MCP_TOOL_NAMES } from "./peerMcpTools.ts";
 import { dispatchPreviewMcpTool, PREVIEW_MCP_TOOL_NAMES } from "./previewMcpTools.ts";
 import { dispatchPrWatchMcpTool, PR_WATCH_MCP_TOOLS } from "./prWatchMcpTools.ts";
+import { dispatchPullRequestMcpTool, PULL_REQUEST_MCP_TOOL_NAMES } from "./pullRequestMcpTools.ts";
 import { dispatchScheduleMcpTool, SCHEDULE_MCP_TOOL_NAMES } from "./scheduleMcpTools.ts";
 import { dispatchScratchpadMcpTool, SCRATCHPAD_MCP_TOOL_NAMES } from "./scratchpadMcpTools.ts";
 import type { ScuttleMcpDeps } from "./ScuttleMcpServer.ts";
@@ -107,6 +109,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     worktrees,
     threadWorktrees,
     attachments,
+    gitForge,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -121,6 +124,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     WorktreeService.WorktreeService,
     ThreadWorktreeService.ThreadWorktreeService,
     AttachmentService.AttachmentService,
+    GitForgeService.GitForgeService,
   ]);
 
   const runningTurn = (threadId: string) =>
@@ -203,6 +207,11 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
       PR_WATCH_MCP_TOOLS.map((tool) => tool.name),
       (name, args, session) =>
         dispatchPrWatchMcpTool(name, args, session, prWatchSvc, makeAntigravityGuard(db, session)),
+    ],
+    [
+      PULL_REQUEST_MCP_TOOL_NAMES,
+      (name, args, session) =>
+        dispatchPullRequestMcpTool(name, args, session, { prs: prWatchSvc, forge: gitForge }),
     ],
     [
       SCHEDULE_MCP_TOOL_NAMES,
