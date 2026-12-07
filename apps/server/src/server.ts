@@ -1,54 +1,22 @@
 import { SPEECH_STREAM_PATH } from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import type { CloudFetch } from "./cloud/cloudClient.ts";
-import * as CloudStateStore from "./cloud/cloudStateStore.ts";
-import * as CloudSyncService from "./cloud/CloudSyncService.ts";
-import * as EnvironmentDirectory from "./services/environment/EnvironmentDirectory.ts";
 import { machineCredsPath } from "./cloud/machineCreds.ts";
 import { bindOrRelease } from "./bindOrRelease.ts";
-import * as MachineHeartbeat from "./cloud/MachineHeartbeat.ts";
-import * as TelemetryService from "./cloud/TelemetryService.ts";
 import * as ServerConfig from "./config.ts";
+import { makeAppLayer } from "./appLayer.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
-import { type McpSessionRegistry, makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
+import { makeMcpSessionRegistry } from "./mcp/McpSessionRegistry.ts";
 import { createScuttleMcpHandler } from "./mcp/ScuttleMcpServer.ts";
 import { buildScuttleMcpDeps } from "./mcp/wireMcpDeps.ts";
-import * as Sqlite from "./persistence/Sqlite.ts";
 import { handleRpcMessage } from "./rpc.ts";
 import * as AgentService from "./services/AgentService.ts";
-import * as AttachmentService from "./services/AttachmentService.ts";
-import * as AttachmentSweep from "./services/attachmentSweep.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
-import * as CheckpointService from "./services/CheckpointService.ts";
-import * as DesignCanvasService from "./services/DesignCanvasService.ts";
 import * as EventBus from "./services/EventBus.ts";
-import * as ExternalMcpService from "./services/ExternalMcpService.ts";
-import * as GitForgeService from "./services/GitForgeService.ts";
-import * as GithubIssueSyncService from "./services/GithubIssueSyncService.ts";
-import * as GitService from "./services/GitService.ts";
 import * as HealthService from "./services/HealthService.ts";
-import * as ModelPerformanceService from "./services/ModelPerformanceService.ts";
-export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
-import * as ModelTierService from "./services/ModelTierService.ts";
-import * as PreviewService from "./services/PreviewService.ts";
-import * as ProjectService from "./services/ProjectService.ts";
-import * as ProviderService from "./services/ProviderService.ts";
-import * as PrWatchService from "./services/PrWatchService.ts";
-import * as ScheduledTaskService from "./services/ScheduledTaskService.ts";
-import * as SkillService from "./services/SkillService.ts";
-import * as ThreadService from "./services/ThreadService.ts";
-import * as ThreadWorktreeService from "./services/ThreadWorktreeService.ts";
-import { registerMcpSessionRegistry } from "./services/threadTurnDispatch.ts";
-import * as UpdateService from "./services/UpdateService.ts";
-import * as UsageService from "./services/UsageService.ts";
-import * as WorktreeService from "./services/WorktreeService.ts";
-import * as SpeechModelStore from "./speech/SpeechModelStore.ts";
-import * as SpeechService from "./speech/SpeechService.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
 import {
   buildEmbeddedAssetCache,
@@ -57,224 +25,15 @@ import {
   type StaticAssetCache,
 } from "./staticAssets.ts";
 
+export { makeAppLayer };
+export { defaultAstackModelsPath } from "./services/astackModelsFallback.ts";
+
 export interface ScuttleServerHandle {
   readonly host: string;
   readonly port: number;
   readonly url: string;
   readonly stop: () => Promise<void>;
 }
-
-export const makeAppLayer = (
-  overrides?: ServerConfig.ServerConfigOverrides,
-  forgeOptions: GitForgeService.GitForgeOptions = GitForgeService.readGitForgeOptions(process.env),
-  agentOptions?: Pick<
-    AgentService.AgentServiceOptions,
-    "askParentTimeoutMs" | "enableCheckInScheduler" | "wakeupDebounceMs" | "completionProbe"
-  >,
-  mcpRegistry?: McpSessionRegistry,
-  platformOptions?: {
-    readonly browserEngine?: CdpBrowserEngine;
-    readonly enablePrWatchPolling?: boolean;
-    readonly enableGithubIssueSync?: boolean;
-    readonly githubIssueSyncOptions?: GithubIssueSyncService.GithubIssueSyncOptions;
-    readonly enableTaskScheduler?: boolean;
-    readonly updateOptions?: UpdateService.UpdateServiceOptions;
-    readonly enableTelemetry?: boolean;
-    readonly cloudFetch?: CloudFetch;
-    readonly machineHeartbeatCredsPath?: string | null;
-  },
-) => {
-  const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
-  if (mcpRegistry) {
-    registerMcpSessionRegistry(resolvedConfig.apiBaseUrlRef, mcpRegistry);
-  }
-  const sharedBrowser = platformOptions?.browserEngine ?? new CdpBrowserEngine();
-  const configLayer = ServerConfig.layer(resolvedConfig);
-  const sqliteLayer = Sqlite.layer.pipe(Layer.provide(configLayer));
-  const eventBusLayer = EventBus.layer;
-  const gitLayer = GitService.layer;
-  const checkpointLayer = CheckpointService.layer;
-  const modelPerformanceLayer = ModelPerformanceService.layer().pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const machineHeartbeatLayer = MachineHeartbeat.layer({
-    credsPath: platformOptions?.machineHeartbeatCredsPath ?? null,
-    fetch: platformOptions?.cloudFetch,
-  }).pipe(Layer.provide(configLayer));
-  const healthLayer = HealthService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(configLayer),
-    Layer.provide(machineHeartbeatLayer),
-  );
-  const attachmentLayer = AttachmentService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-  );
-  const attachmentSweepLayer = AttachmentSweep.layer.pipe(
-    Layer.provide(attachmentLayer),
-    Layer.provide(sqliteLayer),
-  );
-  const skillLayer = SkillService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const usageLayer = UsageService.layer().pipe(Layer.provide(sqliteLayer));
-  const modelTierLayer = ModelTierService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const providerLayer = ProviderService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const cloudStateLayer = CloudStateStore.layer.pipe(Layer.provide(configLayer));
-  const cloudSyncLayer = CloudSyncService.layer({ fetch: platformOptions?.cloudFetch }).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(cloudStateLayer),
-  );
-  const environmentDirectoryLayer = EnvironmentDirectory.layer.pipe(Layer.provide(cloudSyncLayer));
-  const projectLayer = ProjectService.layer.pipe(
-    Layer.provide(environmentDirectoryLayer),
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(gitLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const worktreeLayer = WorktreeService.layer.pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(projectLayer),
-  );
-  const threadLayer = ThreadService.layer.pipe(
-    Layer.provide(environmentDirectoryLayer),
-    Layer.provide(worktreeLayer),
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(gitLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(checkpointLayer),
-    Layer.provide(attachmentLayer),
-  );
-  const threadWorktreeLayer = ThreadWorktreeService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(threadLayer),
-    Layer.provide(worktreeLayer),
-  );
-  const gitForgeLayer = GitForgeService.layer(forgeOptions).pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(gitLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(threadLayer),
-  );
-  const agentLayer = AgentService.layer({
-    runner: forgeOptions.runner,
-    fetch: forgeOptions.fetch,
-    ...agentOptions,
-  }).pipe(
-    Layer.provide(environmentDirectoryLayer),
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(threadLayer),
-    Layer.provide(gitLayer),
-    Layer.provide(gitForgeLayer),
-  );
-  const previewLayer = PreviewService.layer(sharedBrowser).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const prWatchLayer = PrWatchService.layer({
-    runner: forgeOptions.runner,
-    enablePolling: platformOptions?.enablePrWatchPolling ?? false,
-  }).pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(threadLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(gitLayer),
-  );
-  const githubIssueSyncLayer = GithubIssueSyncService.layer({
-    runner: forgeOptions.runner,
-    fetch: forgeOptions.fetch,
-    enablePolling: platformOptions?.enableGithubIssueSync ?? false,
-    ...platformOptions?.githubIssueSyncOptions,
-  }).pipe(Layer.provide(sqliteLayer), Layer.provide(eventBusLayer));
-  const scheduleLayer = ScheduledTaskService.layer({
-    enableScheduler: platformOptions?.enableTaskScheduler ?? false,
-  }).pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-    Layer.provide(threadLayer),
-    Layer.provide(projectLayer),
-    Layer.provide(providerLayer),
-  );
-  const designLayer = DesignCanvasService.layer(sharedBrowser).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const externalMcpLayer = ExternalMcpService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const updateLayer = UpdateService.makeLayer(platformOptions?.updateOptions).pipe(
-    Layer.provide(configLayer),
-    Layer.provide(providerLayer),
-    Layer.provide(eventBusLayer),
-  );
-  const telemetryLayer = TelemetryService.layer({
-    enabled: platformOptions?.enableTelemetry ?? false,
-    fetch: platformOptions?.cloudFetch,
-  }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer), Layer.provide(eventBusLayer));
-  const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
-  const speechLayer = SpeechService.layer.pipe(
-    Layer.provide(sqliteLayer),
-    Layer.provide(speechModelStoreLayer),
-  );
-
-  return Layer.mergeAll(
-    configLayer,
-    sqliteLayer,
-    eventBusLayer,
-    gitLayer,
-    checkpointLayer,
-    modelPerformanceLayer,
-    machineHeartbeatLayer,
-    healthLayer,
-    attachmentLayer,
-    attachmentSweepLayer,
-    skillLayer,
-    usageLayer,
-    modelTierLayer,
-    providerLayer,
-    projectLayer,
-    threadLayer,
-    worktreeLayer,
-    threadWorktreeLayer,
-    gitForgeLayer,
-    agentLayer,
-    previewLayer,
-    prWatchLayer,
-    githubIssueSyncLayer,
-    scheduleLayer,
-    designLayer,
-    externalMcpLayer,
-    updateLayer,
-    cloudSyncLayer,
-    telemetryLayer,
-    speechModelStoreLayer,
-    speechLayer,
-  );
-};
 
 /** These requests can outlast Bun's idle timeout, so their timeout is lifted. */
 const isLongRunningApiRequest = (method: string, pathname: string): boolean =>

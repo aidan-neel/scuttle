@@ -189,7 +189,7 @@ const runCodexTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult>
   const spec = getBuiltInProviderSpec("codex");
   const executable = resolveExecutable(input.config.binaryPath, spec.defaultBinary);
   if (!executable) throw new Error("Codex CLI binary not found. Configure it in Settings.");
-  const runtime = buildProviderRuntime("codex", input.config);
+  const runtime = buildProviderRuntime("codex", input.config, input.dataDir);
 
   const firstToken = startFirstTokenClock();
   let providerThreadId = input.providerSessionId;

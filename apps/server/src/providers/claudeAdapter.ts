@@ -113,7 +113,7 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
   const mcpConfigFile = writeClaudeMcpConfigFile(input.mcpServer, input.externalMcpServers);
   try {
     if (mcpConfigFile !== null) args.push("--mcp-config", mcpConfigFile.filePath);
-    const runtime = buildProviderRuntime("claude", input.config);
+    const runtime = buildProviderRuntime("claude", input.config, input.dataDir);
     args.push(...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs));
     const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env);
 

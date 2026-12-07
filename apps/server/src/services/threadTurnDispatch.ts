@@ -337,6 +337,7 @@ export const buildTurnRunnerDeps = (deps: {
   readonly deletingThreads: ReadonlySet<string>;
   readonly apiBaseUrlRef: { readonly url: string };
   readonly skillsRoot?: string | undefined;
+  readonly dataDir?: string | undefined;
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
@@ -407,6 +408,7 @@ export const buildTurnRunnerDeps = (deps: {
       }
     },
     maxTurnMs: deps.maxTurnMs,
+    dataDir: deps.dataDir,
     isDisposed: deps.isDisposed,
   };
 

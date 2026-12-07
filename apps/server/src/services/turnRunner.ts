@@ -69,6 +69,7 @@ export interface TurnRunnerDeps {
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly onProjectActivity: (thread: Thread, summary: string) => void;
   readonly maxTurnMs: number | null;
+  readonly dataDir?: string | undefined;
   readonly isDisposed?: () => boolean;
 }
 
@@ -296,6 +297,7 @@ export const launchTurnExecution = (
         prompt: fullPrompt,
         providerSessionId: (latest ?? thread).providerSessionId,
         extraEnv,
+        dataDir: deps.dataDir,
         launchOptions,
       }),
       signal: controller.signal,

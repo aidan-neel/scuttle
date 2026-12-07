@@ -140,6 +140,7 @@ const make = Effect.gen(function* () {
     mcpServerFor: (claims) => scuttleMcpServerFor(config.apiBaseUrlRef, claims),
     apiBaseUrl: () => config.apiBaseUrlRef.url,
     skillsRoot: config.skillsRoot,
+    dataDir: config.dataDir,
     isDisposed: () => disposed,
   });
   yield* Effect.addFinalizer(() => Effect.sync(rollovers.dispose));
@@ -160,6 +161,7 @@ const make = Effect.gen(function* () {
     deletingThreads,
     apiBaseUrlRef: config.apiBaseUrlRef,
     skillsRoot: config.skillsRoot,
+    dataDir: config.dataDir,
     maxTurnMs: config.limits.maxTurnMs,
     updateThreadStatus,
     isDisposed: () => disposed,

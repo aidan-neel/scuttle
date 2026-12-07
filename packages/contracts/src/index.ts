@@ -11,6 +11,7 @@ export * from "./mcpServer.ts";
 export * from "./performance.ts";
 export * from "./preview.ts";
 export * from "./provider.ts";
+export * from "./providerAuth.ts";
 export * from "./prWatch.ts";
 export * from "./rpc.ts";
 export * from "./schedule.ts";

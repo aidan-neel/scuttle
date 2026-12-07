@@ -1,0 +1,303 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import { ProviderId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
+import * as ProviderService from "../../src/services/ProviderService.ts";
+import { type AuthHarness, makeAuthHarness, pidIsAlive } from "../support/providerAuthHarness.ts";
+import { useTempDirs } from "../support/tempDirs.ts";
+import { waitUntil } from "../support/wait.ts";
+
+const temp = useTempDirs();
+const claude = ProviderId.make("claude");
+let harness: AuthHarness | undefined;
+
+afterEach(async () => {
+  await harness?.dispose();
+  harness = undefined;
+});
+
+const setup = async (
+  options: Parameters<typeof makeAuthHarness>[1] = {},
+  env: Record<string, string> = {},
+) => {
+  harness = makeAuthHarness(temp.make("scuttle-auth-"), options);
+  await harness.useFake("claude", env);
+  return harness;
+};
+
+describe("ProviderAuthService login", () => {
+  it("surfaces the claude URL and paste-code prompt, then connects once the code is submitted", async () => {
+    const h = await setup({}, { FAKE_MODE: "code" });
+
+    const started = await h.auth((s) => s.startLogin(claude));
+    expect(started.state.kind).toBe("starting");
+    expect(started.expiresAt > started.startedAt).toBe(true);
+
+    await h.waitForState("claude", "awaiting_user");
+    await waitUntil(async () => {
+      const { state } = await h.session(claude);
+      return state.kind === "awaiting_user" && state.acceptsCode;
+    });
+    const waiting = await h.session(claude);
+    expect(waiting.state).toEqual({
+      kind: "awaiting_user",
+      url: "https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz",
+      code: null,
+      acceptsCode: true,
+      message: "Finish signing in in your browser, then paste the code it shows.",
+    });
+
+    await h.auth((s) => s.submitLoginCode(claude, started.id, "AUTH-CODE-1\n"));
+    const done = await h.waitForState("claude", "connected");
+
+    expect(h.readFake("code")).toBe("AUTH-CODE-1\n");
+    expect(done.id).toBe(started.id);
+    const info = await h.auth((s) => s.getInfo(claude));
+    expect(info.status).toEqual({
+      kind: "connected",
+      method: "account",
+      account: "dev@example.com",
+    });
+    expect(info.login?.state.kind).toBe("connected");
+    expect(JSON.stringify(info)).not.toContain("SECRET");
+  });
+
+  it("connects when the CLI exits cleanly and the refreshed snapshot is ready", async () => {
+    const h = await setup({}, { FAKE_MODE: "ok" });
+
+    await h.auth((s) => s.startLogin(claude));
+
+    expect((await h.waitForState("claude", "connected")).state).toEqual({ kind: "connected" });
+    expect(pidIsAlive(h.fakePid())).toBe(false);
+  });
+
+  it("fails with not_authenticated when the CLI exits 0 but the provider is still signed out", async () => {
+    const h = await setup({}, { FAKE_MODE: "noauth" });
+
+    await h.auth((s) => s.startLogin(claude));
+    const failed = await h.waitForState("claude", "failed");
+
+    expect(failed.state).toEqual({
+      kind: "failed",
+      reason: "not_authenticated",
+      message: "Claude Code finished login but still reports signed out. Try again.",
+    });
+  });
+
+  it("fails with a redacted last line when the CLI exits non-zero", async () => {
+    const h = await setup({}, { FAKE_MODE: "fail" });
+
+    await h.auth((s) => s.startLogin(claude));
+    const failed = await h.waitForState("claude", "failed");
+
+    expect(failed.state.kind === "failed" && failed.state.reason).toBe("exited");
+    const message = failed.state.kind === "failed" ? failed.state.message : "";
+    expect(message).toContain("Claude Code sign-in didn't finish");
+    expect(message).not.toContain("sk-ant");
+    expect(message.length).toBeLessThan(300);
+  });
+
+  it("kills the process and reports a timeout when the login takes too long", async () => {
+    const h = await setup({ loginTimeoutMs: 600 });
+
+    await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "awaiting_user");
+    const pid = h.fakePid();
+    expect(pidIsAlive(pid)).toBe(true);
+
+    const failed = await h.waitForState("claude", "failed");
+
+    expect(failed.state.kind === "failed" && failed.state.reason).toBe("timeout");
+    expect(failed.state.kind === "failed" && failed.state.message).toStartWith(
+      "Sign-in timed out after",
+    );
+    await waitUntil(() => !pidIsAlive(pid), 4_000);
+  });
+
+  it("describes the default timeout as 10 minutes", async () => {
+    const h = await setup();
+
+    const started = await h.auth((s) => s.startLogin(claude));
+
+    expect(Date.parse(started.expiresAt) - Date.parse(started.startedAt)).toBe(10 * 60_000);
+    await h.cancel(claude);
+  });
+
+  it("cancels a live login and leaves no process behind", async () => {
+    const h = await setup();
+
+    await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "awaiting_user");
+    const pid = h.fakePid();
+
+    const cancelled = await h.cancel(claude);
+
+    expect(cancelled.state).toEqual({ kind: "cancelled" });
+    expect(pidIsAlive(pid)).toBe(false);
+    expect((await h.session(claude)).state.kind).toBe("cancelled");
+  });
+
+  it("cancels the previous login when a new one starts", async () => {
+    const h = await setup();
+
+    const first = await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "awaiting_user");
+    const firstPid = h.fakePid();
+    const second = await h.auth((s) => s.startLogin(claude));
+
+    expect(second.id).not.toBe(first.id);
+    expect(pidIsAlive(firstPid)).toBe(false);
+    await h.cancel(claude);
+  });
+
+  it("kills every live login process when the layer shuts down", async () => {
+    const h = await setup();
+    await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "awaiting_user");
+    const pid = h.fakePid();
+
+    await h.dispose();
+    harness = undefined;
+
+    expect(pidIsAlive(pid)).toBe(false);
+  });
+
+  it("rejects a code when the session is not awaiting the user", async () => {
+    const h = await setup({}, { FAKE_MODE: "ok" });
+    const missing = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, "none", "x")));
+    expect(missing.httpStatus).toBe(404);
+
+    const started = await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "connected");
+    const finished = await h.auth((s) => Effect.flip(s.submitLoginCode(claude, started.id, "x")));
+
+    expect(finished.httpStatus).toBe(409);
+  });
+
+  it("reports 404 when no login was started and drops finished sessions after retention", async () => {
+    let clock = 1_000_000;
+    const h = await setup({ now: () => clock, retentionMs: 5 * 60_000 }, { FAKE_MODE: "ok" });
+    expect((await h.auth((s) => Effect.flip(s.getLogin(claude, "none")))).httpStatus).toBe(404);
+
+    const started = await h.auth((s) => s.startLogin(claude));
+    await h.waitForState("claude", "connected");
+    clock += 4 * 60_000;
+    expect((await h.session(claude)).state.kind).toBe("connected");
+
+    clock += 2 * 60_000;
+    expect((await h.auth((s) => Effect.flip(s.getLogin(claude, started.id)))).httpStatus).toBe(404);
+    expect((await h.auth((s) => s.getInfo(claude))).login).toBeNull();
+  });
+
+  it("fails immediately with an install hint when the CLI is not installed", async () => {
+    const h = await setup();
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(claude, { binaryPath: NodePath.join(h.dataDir, "missing") });
+      }),
+    );
+
+    const session = await h.auth((s) => s.startLogin(claude));
+
+    expect(session.state).toEqual({
+      kind: "failed",
+      reason: "spawn",
+      message:
+        "Claude Code isn't installed. Install it with `npm i -g @anthropic-ai/claude-code` and try again.",
+    });
+    expect((await h.auth((s) => s.getInfo(claude))).status.kind).toBe("not_installed");
+  });
+
+  it("tells terminal-only and login-less providers what to do instead of starting a login", async () => {
+    const h = await setup();
+
+    const agy = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("antigravity"))));
+    const opencode = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("opencode"))));
+
+    expect(agy.httpStatus).toBe(400);
+    expect(agy.message).toBe("Run `agy` in a terminal to sign in to Antigravity.");
+    expect(opencode.message).toContain("`opencode auth login`");
+    const unknown = await h.auth((s) => Effect.flip(s.startLogin(ProviderId.make("nope"))));
+    expect(unknown.httpStatus).toBe(404);
+  });
+
+  it("shows a terminal command that targets the instance's own home", async () => {
+    if (process.platform === "win32") return;
+    const h = await setup();
+    const agy = ProviderId.make("antigravity");
+    await h.run(
+      Effect.gen(function* () {
+        const providers = yield* ProviderService.ProviderService;
+        yield* providers.updateConfig(agy, {
+          shadowHomePath: NodePath.join(h.dataDir, "providers", "antigravity", "work"),
+        });
+      }),
+    );
+
+    const info = await h.auth((s) => s.getInfo(agy));
+    const refused = await h.auth((s) => Effect.flip(s.startLogin(agy)));
+
+    const home = NodePath.join(h.dataDir, "providers", "antigravity", "work");
+    expect(
+      info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
+    ).toStartWith(`GEMINI_HOME='${home}`);
+    expect(
+      info.capabilities.login.kind === "terminal" && info.capabilities.login.command,
+    ).toEndWith(" agy");
+    expect(refused.message).toContain("GEMINI_HOME=");
+    expect(JSON.stringify(info.capabilities)).not.toContain("API_KEY");
+  });
+
+  it("extracts the codex auth URL and ignores the localhost callback server", async () => {
+    const h = makeAuthHarness(temp.make("scuttle-auth-"));
+    harness = h;
+    await h.useFake("codex");
+    const codex = ProviderId.make("codex");
+
+    await h.auth((s) => s.startLogin(codex));
+    const waiting = await h.waitForState("codex", "awaiting_user");
+
+    expect(waiting.state).toMatchObject({
+      kind: "awaiting_user",
+      url: "https://auth.openai.com/oauth/authorize?response_type=code&client_id=app_1",
+      acceptsCode: false,
+    });
+    const pid = h.fakePid();
+    await h.cancel(codex);
+    expect(pidIsAlive(pid)).toBe(false);
+  });
+
+  it("extracts the copilot device code and URL", async () => {
+    const h = makeAuthHarness(temp.make("scuttle-auth-"));
+    harness = h;
+    await h.useFake("copilot");
+    const copilot = ProviderId.make("copilot");
+
+    await h.auth((s) => s.startLogin(copilot));
+    const waiting = await h.waitForState("copilot", "awaiting_user");
+
+    expect(waiting.state).toMatchObject({
+      url: "https://github.com/login/device",
+      code: "ABCD-1234",
+      acceptsCode: false,
+    });
+    await h.cancel(copilot);
+  });
+
+  it("lists info for every provider in the same order as the provider list", async () => {
+    const h = await setup();
+
+    const infos = await h.auth((s) => s.listInfo());
+
+    expect(infos.map((info) => String(info.providerId))).toEqual([
+      "claude",
+      "codex",
+      "antigravity",
+      "opencode",
+      "copilot",
+    ]);
+    expect(NodeFS.existsSync(NodePath.join(h.dataDir, "credentials"))).toBe(false);
+  });
+});

@@ -125,6 +125,7 @@ export interface HarnessTurnInput {
   readonly providerSessionId?: string | undefined;
   readonly resolvedAttachments?: ReadonlyArray<ResolvedAttachment> | undefined;
   readonly extraEnv?: Readonly<Record<string, string>> | undefined;
+  readonly dataDir?: string | undefined;
   readonly mcpServer?:
     | {
         readonly url: string;

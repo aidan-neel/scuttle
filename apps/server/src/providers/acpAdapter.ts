@@ -319,7 +319,7 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
     const executable = resolveAcpBinary(kind, input.config, spec.defaultBinary);
     if (!executable)
       throw new Error(`${spec.name} CLI binary not found. Configure it in Settings.`);
-    const runtime = buildProviderRuntime(kind, input.config);
+    const runtime = buildProviderRuntime(kind, input.config, input.dataDir);
     const agentId = input.config.acpAgentId ?? kind;
 
     const firstToken = startFirstTokenClock();

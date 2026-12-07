@@ -10,6 +10,7 @@ export const buildHarnessTurnInput = (input: {
   readonly prompt: string;
   readonly providerSessionId: string | undefined;
   readonly extraEnv: Readonly<Record<string, string>> | undefined;
+  readonly dataDir: string | undefined;
   readonly launchOptions: TurnLaunchOptions | undefined;
 }): Omit<HarnessTurnInput, "signal" | "emit"> => {
   const { thread, launchOptions } = input;
@@ -29,6 +30,7 @@ export const buildHarnessTurnInput = (input: {
     mcpServer: launchOptions?.mcpServer,
     externalMcpServers: launchOptions?.externalMcpServers,
     extraEnv: input.extraEnv,
+    dataDir: input.dataDir,
   };
 };
 
