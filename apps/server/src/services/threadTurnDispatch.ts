@@ -19,6 +19,7 @@ import { ingestAssistantImages } from "./assistantImageIngest.ts";
 import type { AttachmentService } from "./AttachmentService.ts";
 import { wrapPromptForThread } from "./agent/agentContext.ts";
 import { readDelegationByChildThreadId } from "./agent/agentWorkStore.ts";
+import { agentDeviceEnv } from "./device/agentDeviceEnv.ts";
 import type * as CheckpointService from "./CheckpointService.ts";
 import { listEnabledExternalMcpServers } from "./ExternalMcpService.ts";
 import { remoteTurnBlockReason } from "./environment/remoteTurnGuard.ts";
@@ -170,6 +171,7 @@ const stageThreadTurn = (input: {
     }),
     // Read from the delegation so every later turn of the worker keeps the setting.
     ...helperModelEnv(readDelegationByChildThreadId(db, thread.id)?.modelSelection),
+    ...agentDeviceEnv(db),
   };
   const externalMcpServers = listEnabledExternalMcpServers(db, thread.projectId);
 

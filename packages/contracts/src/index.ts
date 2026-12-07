@@ -2,6 +2,7 @@ export * from "./agent.ts";
 export * from "./agentIssue.ts";
 export * from "./astack.ts";
 export * from "./design.ts";
+export * from "./device.ts";
 export * from "./environment.ts";
 export * from "./desktop.ts";
 export * from "./git.ts";

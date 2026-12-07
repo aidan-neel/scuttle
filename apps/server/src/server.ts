@@ -1,10 +1,11 @@
-import { SPEECH_STREAM_PATH } from "@scuttle/contracts";
+import { DEVICE_HUB_ROUTE_PREFIX, SPEECH_STREAM_PATH } from "@scuttle/contracts";
 import type { ServerWebSocket } from "bun";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { machineCredsPath } from "./cloud/machineCreds.ts";
 import { bindOrRelease } from "./bindOrRelease.ts";
 import * as ServerConfig from "./config.ts";
+import { prepareHubSocket } from "./deviceRoutes.ts";
 import { makeAppLayer } from "./appLayer.ts";
 import { isAllowedLocalOrigin, maybeCompressJsonResponse, withCors } from "./httpResponse.ts";
 import { handleApiRequest } from "./httpRoutes.ts";
@@ -15,6 +16,7 @@ import { handleRpcMessage } from "./rpc.ts";
 import * as AgentService from "./services/AgentService.ts";
 import { CdpBrowserEngine } from "./services/browser/CdpBrowserEngine.ts";
 import { reapOrphanedChromium } from "./services/browser/chromiumProcess.ts";
+import type { HubSocketRelay } from "./services/device/DeviceHubProxy.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as HealthService from "./services/HealthService.ts";
 import { createVoiceSocketSession, type VoiceSocketSession } from "./speech/speechStream.ts";
@@ -37,11 +39,14 @@ export interface ScuttleServerHandle {
 
 /** These requests can outlast Bun's idle timeout, so their timeout is lifted. */
 const isLongRunningApiRequest = (method: string, pathname: string): boolean =>
-  method.toUpperCase() === "POST" &&
-  (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
-    /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(pathname) ||
-    pathname === "/api/speech/models/download" ||
-    pathname === "/api/speech/transcribe");
+  pathname.startsWith(`${DEVICE_HUB_ROUTE_PREFIX}/`) ||
+  pathname === "/api/devices/list" ||
+  (method.toUpperCase() === "POST" &&
+    (/^\/api\/(?:agents\/[^/]+\/)?delegations\/[^/]+\/ask$/.test(pathname) ||
+      /^\/api\/projects\/[^/]+\/github-issues\/sync$/.test(pathname) ||
+      /^\/api\/devices\/(?:open|shutdown|hosts\/ssh\/test)$/.test(pathname) ||
+      pathname === "/api/speech/models/download" ||
+      pathname === "/api/speech/transcribe"));
 
 const mcpPreflightResponse = (origin: string | null): Response =>
   new Response(null, {
@@ -121,7 +126,8 @@ export const startScuttleServer = async (
 
   type WsClientData =
     | { readonly kind: "rpc" }
-    | { readonly kind: "voice"; readonly session: VoiceSocketSession };
+    | { readonly kind: "voice"; readonly session: VoiceSocketSession }
+    | { readonly kind: "deviceHub"; readonly relay: HubSocketRelay };
 
   const clients = new Set<ServerWebSocket<WsClientData>>();
   const unsubscribeBus = eventBus.subscribe((event) => {
@@ -172,6 +178,21 @@ export const startScuttleServer = async (
             return undefined;
           }
 
+          if (
+            url.pathname.startsWith(`${DEVICE_HUB_ROUTE_PREFIX}/`) &&
+            request.headers.get("upgrade")?.toLowerCase() === "websocket"
+          ) {
+            const plan = await runtime.runPromise(prepareHubSocket(request, url));
+            if (plan.kind === "reject") return withCors(plan.response, origin);
+            const upgraded = bunServer.upgrade(request, {
+              data: { kind: "deviceHub", relay: plan.relay },
+              ...(plan.protocol === null
+                ? {}
+                : { headers: { "Sec-WebSocket-Protocol": plan.protocol } }),
+            });
+            return upgraded ? undefined : new Response("WebSocket upgrade failed", { status: 400 });
+          }
+
           if (url.pathname.startsWith("/api/")) {
             if (isLongRunningApiRequest(request.method, url.pathname))
               bunServer.timeout(request, 0);
@@ -194,6 +215,10 @@ export const startScuttleServer = async (
         },
         websocket: {
           open(ws) {
+            if (ws.data.kind === "deviceHub") {
+              ws.data.relay.open(ws);
+              return;
+            }
             if (ws.data.kind === "voice") {
               ws.data.session.open(ws);
               return;
@@ -201,6 +226,10 @@ export const startScuttleServer = async (
             clients.add(ws);
           },
           close(ws) {
+            if (ws.data.kind === "deviceHub") {
+              ws.data.relay.close();
+              return;
+            }
             if (ws.data.kind === "voice") {
               ws.data.session.close();
               return;
@@ -208,6 +237,10 @@ export const startScuttleServer = async (
             clients.delete(ws);
           },
           async message(ws, raw) {
+            if (ws.data.kind === "deviceHub") {
+              ws.data.relay.message(raw);
+              return;
+            }
             if (ws.data.kind === "voice") {
               ws.data.session.message(raw);
               return;

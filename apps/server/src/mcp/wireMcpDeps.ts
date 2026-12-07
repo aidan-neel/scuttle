@@ -12,6 +12,7 @@ import { readAgentIdForThread } from "../services/agent/agentWorkStore.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
 import * as AttachmentService from "../services/AttachmentService.ts";
 import * as DesignCanvasService from "../services/DesignCanvasService.ts";
+import { DeviceService } from "../services/device/DeviceService.ts";
 import * as EventBus from "../services/EventBus.ts";
 import * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
 import * as PreviewService from "../services/PreviewService.ts";
@@ -38,6 +39,7 @@ import {
 } from "./delegationRows.ts";
 import { mapProviderKindLabel } from "./designCommentTools.ts";
 import { DESIGN_MCP_TOOL_NAMES, dispatchDesignMcpTool } from "./designMcpTools.ts";
+import { DEVICE_MCP_TOOL_NAMES, dispatchDeviceMcpTool } from "./deviceMcpTools.ts";
 import { describeRoleModels } from "./delegationModels.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
 import { type McpExtension, readRunningTurn } from "./mcpExtensions.ts";
@@ -91,6 +93,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     worktrees,
     threadWorktrees,
     attachments,
+    devices,
   ] = yield* Effect.all([
     Sqlite.SqliteDatabase,
     EventBus.EventBus,
@@ -103,6 +106,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
     WorktreeService.WorktreeService,
     ThreadWorktreeService.ThreadWorktreeService,
     AttachmentService.AttachmentService,
+    DeviceService,
   ]);
   const threadWiring = yield* buildThreadMcpWiring;
   const automationExtensions = yield* buildAutomationMcpExtensions;
@@ -246,6 +250,7 @@ export const buildScuttleMcpDeps = Effect.gen(function* () {
           agentSvc,
         ),
     ],
+    [DEVICE_MCP_TOOL_NAMES, (name, args) => dispatchDeviceMcpTool(name, args, devices)],
     [
       DESIGN_MCP_TOOL_NAMES,
       (name, args, session) =>

@@ -16,6 +16,7 @@ import { handleCloudApiRequest } from "./cloud/cloudRoutes.ts";
 import type { CloudSyncService } from "./cloud/CloudSyncService.ts";
 import { handleGithubIssueApiRequest } from "./githubIssueRoutes.ts";
 import { handleDesignApiRequest } from "./designRoutes.ts";
+import { handleDeviceApiRequest } from "./deviceRoutes.ts";
 import { handleEnvironmentApiRequest } from "./environmentRoutes.ts";
 import { handleExternalMcpAndSearchRequest } from "./externalMcpRoutes.ts";
 import { handleGitApiRequest } from "./gitRoutes.ts";
@@ -37,6 +38,7 @@ import { handleSecretApiRequest } from "./secretRoutes.ts";
 import * as AgentService from "./services/AgentService.ts";
 import * as AttachmentService from "./services/AttachmentService.ts";
 import type * as DesignCanvasService from "./services/DesignCanvasService.ts";
+import type { DeviceService } from "./services/device/DeviceService.ts";
 import type * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import type * as GitForgeService from "./services/GitForgeService.ts";
 import type * as Sqlite from "./persistence/Sqlite.ts";
@@ -76,6 +78,7 @@ type ApiServices =
   | AttachmentService.AttachmentService
   | CloudSyncService
   | DesignCanvasService.DesignCanvasService
+  | DeviceService
   | ExternalMcpService.ExternalMcpService
   | GitForgeService.GitForgeService
   | GithubIssueSyncService.GithubIssueSyncService
@@ -120,6 +123,7 @@ const API_ROUTE_MODULES = [
   handleCloudApiRequest,
   handleSpeechApiRequest,
   handleThreadApiRequest,
+  handleDeviceApiRequest,
 ] as const;
 
 const attachmentResponders = makeResponders((err) =>

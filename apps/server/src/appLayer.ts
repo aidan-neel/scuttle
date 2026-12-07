@@ -16,6 +16,7 @@ import * as HtmlPreviewService from "./services/browser/htmlPreview.ts";
 import * as SecretRequestService from "./services/secrets/SecretRequestService.ts";
 import * as CheckpointService from "./services/CheckpointService.ts";
 import * as DesignCanvasService from "./services/DesignCanvasService.ts";
+import * as DeviceService from "./services/device/DeviceService.ts";
 import * as EventBus from "./services/EventBus.ts";
 import * as ExternalMcpService from "./services/ExternalMcpService.ts";
 import * as GitForgeService from "./services/GitForgeService.ts";
@@ -60,6 +61,7 @@ export const makeAppLayer = (
     readonly enableTelemetry?: boolean;
     readonly cloudFetch?: CloudFetch;
     readonly machineHeartbeatCredsPath?: string | null;
+    readonly deviceOptions?: DeviceService.DeviceServiceOptions;
   },
 ) => {
   const resolvedConfig = ServerConfig.defaultServerConfig(overrides);
@@ -230,6 +232,11 @@ export const makeAppLayer = (
     enabled: platformOptions?.enableTelemetry ?? false,
     fetch: platformOptions?.cloudFetch,
   }).pipe(Layer.provide(configLayer), Layer.provide(cloudStateLayer), Layer.provide(eventBusLayer));
+  const deviceLayer = DeviceService.layer(platformOptions?.deviceOptions).pipe(
+    Layer.provide(configLayer),
+    Layer.provide(sqliteLayer),
+    Layer.provide(eventBusLayer),
+  );
   const speechModelStoreLayer = SpeechModelStore.layer.pipe(Layer.provide(configLayer));
   const speechLayer = SpeechService.layer.pipe(
     Layer.provide(sqliteLayer),
@@ -273,5 +280,6 @@ export const makeAppLayer = (
     telemetryLayer,
     speechModelStoreLayer,
     speechLayer,
+    deviceLayer,
   );
 };
