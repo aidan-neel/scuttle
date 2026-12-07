@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
-import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { BranchList } from "./SearchList.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
 import {
@@ -126,11 +127,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         <BranchList
           branches={control.branches}
           value={thread.branch}
+          placeholder="Search branch…"
           disabled={busy}
-          onValueChange={(next) => {
-            control.onBranchChange(next);
-            finish(true);
-          }}
+          onValueChange={control.onBranchChange}
+          onPicked={() => finish(true)}
         />
       </>
     );
@@ -216,7 +216,9 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
             className={LOCATION_POPUP_CLASS}
           >
             <MorphHeight>
-              <div ref={bodyRef}>{body}</div>
+              <div ref={bodyRef} className="p-1">
+                {body}
+              </div>
             </MorphHeight>
           </Popover.Popup>
         </Popover.Positioner>

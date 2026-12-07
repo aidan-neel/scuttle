@@ -21,3 +21,8 @@ export const GPU_PROBE_STUB = `(() => {
     };
   };
 })()`;
+
+// Headless Chromium reports no hover-capable pointer, so `@media (hover: hover)` styles would never apply.
+export const MOUSE_POINTER_ARGS = [
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+];

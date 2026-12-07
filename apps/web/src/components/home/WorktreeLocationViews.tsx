@@ -17,7 +17,7 @@ import { worktreeLabel } from "@/lib/worktreeLabel.ts";
 import type { MoveToWorktreeInput } from "./useThreadLocationControls.ts";
 
 export const ACTION_CLASS =
-  "flex h-8 w-full cursor-pointer items-center gap-2 rounded-row px-2 text-left text-label text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash) disabled:pointer-events-none disabled:opacity-40";
+  "flex h-8 w-full cursor-pointer items-center gap-2 rounded-chip px-2 text-left text-label text-fg outline-none transition-colors duration-(--dur-hover) hover:bg-(--wash) focus-visible:bg-(--wash) disabled:pointer-events-none disabled:opacity-40";
 
 // The positioner keeps zero height and the popup hangs from its bottom edge, so a popup that opens
 // upward grows and shrinks from the top without waiting for the positioner to recompute `top`.
@@ -35,7 +35,7 @@ export const LOCATION_LIST_CLASS =
   "max-h-[min(16rem,calc(var(--available-height,100dvh)-6rem))] overflow-y-auto overscroll-contain";
 
 export const LOCATION_POPUP_CLASS =
-  "absolute inset-x-0 bottom-0 origin-bottom-left rounded-card bg-menu p-1 shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
+  "absolute inset-x-0 bottom-0 origin-bottom-left rounded-card bg-menu shadow-menu outline-none transition-[opacity,scale,translate] duration-130 ease-out-quint data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-75 data-starting-style:translate-y-1 data-starting-style:scale-97 data-starting-style:opacity-0";
 
 export type Loadable<T> =
   | { readonly kind: "idle" }

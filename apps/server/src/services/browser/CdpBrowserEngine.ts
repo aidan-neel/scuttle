@@ -156,7 +156,11 @@ const COMPUTED_STYLE_KEYS = [
   "opacity",
 ];
 
-export const buildChromiumLaunchArgs = (executable: string, userDataDir: string): string[] => [
+export const buildChromiumLaunchArgs = (
+  executable: string,
+  userDataDir: string,
+  extraArgs: ReadonlyArray<string> = [],
+): string[] => [
   executable,
   "--headless=new",
   "--mute-audio",
@@ -169,11 +173,14 @@ export const buildChromiumLaunchArgs = (executable: string, userDataDir: string)
   "--remote-debugging-address=127.0.0.1",
   "--remote-debugging-port=0",
   `--user-data-dir=${userDataDir}`,
+  ...extraArgs,
 ];
 
 export class CdpBrowserEngine {
   private running: RunningBrowser | null = null;
   private starting: Promise<RunningBrowser> | null = null;
+
+  constructor(private readonly extraArgs: ReadonlyArray<string> = []) {}
 
   private async ensureBrowser(): Promise<RunningBrowser> {
     if (this.running) return this.running;
@@ -197,7 +204,7 @@ export class CdpBrowserEngine {
     const userDataDir = NodePath.join("/tmp", `scuttle-cdp-${crypto.randomUUID().slice(0, 8)}`);
     NodeFS.mkdirSync(userDataDir, { recursive: true });
 
-    const proc = Bun.spawn(buildChromiumLaunchArgs(executable, userDataDir), {
+    const proc = Bun.spawn(buildChromiumLaunchArgs(executable, userDataDir, this.extraArgs), {
       // Keep TMPDIR short so Chromium's Unix domain socket never hits SUN_LEN limits.
       env: { ...process.env, TMPDIR: "/tmp" },
       stdout: "ignore",

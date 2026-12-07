@@ -8,6 +8,7 @@ import { findChromiumExecutable } from "../../apps/server/src/services/browser/f
 import { type Diagnostics, recordDiagnostics } from "./cdpDiagnostics.ts";
 import { asArray, asBoolean, asNumber, asRecord, asRect, type Rect } from "./json.ts";
 import { type AuthGateSeed, seedAuthGate } from "./authGateSeed.ts";
+import { MOUSE_POINTER_ARGS } from "./gpuProbeStub.ts";
 
 type MouseButton = "left" | "right" | "middle";
 
@@ -476,7 +477,7 @@ export class Driver {
     if (findChromiumExecutable() === null) {
       throw new Error("No Chromium found. Install Chromium or set SCUTTLE_CHROMIUM_PATH.");
     }
-    return new Driver(new CdpBrowserEngine(), cdpProfiles());
+    return new Driver(new CdpBrowserEngine(MOUSE_POINTER_ARGS), cdpProfiles());
   }
 
   async newPage(width = 1440, height = 900, authGate: AuthGateSeed = "guest"): Promise<Page> {

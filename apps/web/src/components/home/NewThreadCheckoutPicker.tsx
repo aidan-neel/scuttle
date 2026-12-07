@@ -1,6 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
 import {
-  Check as CheckIcon,
   Folder as FolderIcon,
   GitBranch as GitBranchIcon,
   Monitor as MonitorIcon,
@@ -11,17 +10,12 @@ import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { PillChevron, PillLabel, pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
-import { moveRovingFocus } from "@/lib/rovingFocus.ts";
 import { cn } from "@/lib/utils";
 import { worktreeLabel } from "@/lib/worktreeLabel.ts";
-import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
 import type { CheckoutMode, NewThreadCheckoutState } from "./NewThreadCheckout.tsx";
-import {
-  ACTION_CLASS,
-  LOCATION_LIST_CLASS,
-  LOCATION_POPUP_CLASS,
-  LOCATION_POSITIONER,
-} from "./WorktreeLocationViews.tsx";
+import { BranchList, SearchList } from "./SearchList.tsx";
+import { LOCATION_POPUP_CLASS, LOCATION_POSITIONER } from "./WorktreeLocationViews.tsx";
 
 const MODES: Record<
   CheckoutMode,
@@ -40,10 +34,9 @@ const SEGMENTS = MODE_ORDER.map((value) => ({
   hint: MODES[value].label,
 }));
 
-const CAPTION: Record<CheckoutMode, string> = {
-  "new-worktree": "Base branch",
-  "existing-worktree": "Worktree",
-  local: "Branch",
+const PLACEHOLDER: Record<Exclude<CheckoutMode, "existing-worktree">, string> = {
+  "new-worktree": "Search base branch…",
+  local: "Search branch…",
 };
 
 const worktreeName = (entry: WorktreeInfo) => entry.branch ?? worktreeLabel(entry.path);
@@ -64,44 +57,34 @@ function WorktreeChoices({
   readonly checkout: NewThreadCheckoutState;
   readonly onPicked: () => void;
 }) {
-  if (checkout.worktrees.length === 0) {
+  const { worktrees } = checkout;
+  if (worktrees.length === 0) {
     return (
-      <p className="px-2 py-2 text-label text-fg-muted">
+      <p className="px-2 py-5 text-center text-label text-fg-muted">
         {checkout.loadingWorktrees ? "Loading worktrees…" : "No other worktrees"}
       </p>
     );
   }
 
+  const byPath = new Map(worktrees.map((entry) => [entry.path, entry]));
+  const nameOf = (path: string) => {
+    const entry = byPath.get(path);
+    return entry === undefined ? worktreeLabel(path) : worktreeName(entry);
+  };
+
   return (
-    <div
-      role="group"
-      aria-label="Worktrees"
-      onKeyDown={moveRovingFocus}
-      className={LOCATION_LIST_CLASS}
-    >
-      {checkout.worktrees.map((entry) => {
-        const selected = entry.path === checkout.worktree?.path;
-        return (
-          <button
-            key={entry.path}
-            type="button"
-            tabIndex={0}
-            aria-pressed={selected}
-            title={entry.path}
-            data-roving-item
-            onClick={() => {
-              checkout.setWorktreePath(entry.path);
-              onPicked();
-            }}
-            className={cn(ACTION_CLASS, "h-7 text-fg-secondary aria-pressed:text-fg")}
-          >
-            <Icon icon={GitBranchIcon} className="size-[0.9375rem] shrink-0 text-fg-muted" />
-            <span className="min-w-0 flex-1 truncate">{worktreeName(entry)}</span>
-            {selected && <Icon icon={CheckIcon} className="size-[0.9375rem] shrink-0" />}
-          </button>
-        );
-      })}
-    </div>
+    <SearchList
+      items={worktrees.map((entry) => entry.path)}
+      value={checkout.worktree?.path ?? null}
+      onValueChange={checkout.setWorktreePath}
+      onPicked={onPicked}
+      label="Worktrees"
+      noun="worktrees"
+      placeholder="Search worktrees…"
+      icon={FolderIcon}
+      itemLabel={nameOf}
+      itemTitle={(path) => path}
+    />
   );
 }
 
@@ -119,25 +102,21 @@ function CheckoutChoices({
   readonly onPicked: () => void;
 }) {
   const { mode } = checkout;
+  if (mode === "existing-worktree") {
+    return <WorktreeChoices checkout={checkout} onPicked={onPicked} />;
+  }
 
   return (
-    <>
-      <div className="px-2 pt-1.5 pb-0.5 text-meta font-medium text-fg-muted">{CAPTION[mode]}</div>
-      {mode === "existing-worktree" ? (
-        <WorktreeChoices checkout={checkout} onPicked={onPicked} />
-      ) : (
-        branch !== undefined && (
-          <BranchList
-            branches={branches}
-            value={branch}
-            onValueChange={(next) => {
-              onBranchChange(next);
-              onPicked();
-            }}
-          />
-        )
-      )}
-    </>
+    branch !== undefined && (
+      <BranchList
+        key={mode}
+        branches={branches}
+        value={branch}
+        placeholder={PLACEHOLDER[mode]}
+        onValueChange={onBranchChange}
+        onPicked={onPicked}
+      />
+    )
   );
 }
 
@@ -178,7 +157,7 @@ export function NewThreadCheckoutPicker({
             className={LOCATION_POPUP_CLASS}
           >
             <MorphHeight>
-              <div ref={bodyRef}>
+              <div ref={bodyRef} className="p-1">
                 <CheckoutChoices
                   checkout={checkout}
                   branches={branches}
@@ -188,7 +167,7 @@ export function NewThreadCheckoutPicker({
                 />
               </div>
             </MorphHeight>
-            <div className="-mx-1 mt-1 border-t border-edge px-1 pt-1">
+            <div className="border-t border-edge p-1">
               <SegmentedControl
                 label="Checkout"
                 value={mode}

@@ -87,7 +87,7 @@ const newThreadCheckout: Scenario = {
 
     await checkAnchoredModeSwitch(ctx, "Existing");
     await checkModesAtBottom(ctx);
-    const worktrees = `${CHECKOUT_POPUP} [aria-label="Worktrees"] button`;
+    const worktrees = `${CHECKOUT_POPUP} [aria-label="Worktrees"] [role="option"]`;
     const listed = await succeeds(page.waitForSelector(worktrees, 8_000));
     check("Existing worktree mode lists worktrees in the popover", listed);
     if (listed) {
