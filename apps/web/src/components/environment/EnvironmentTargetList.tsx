@@ -68,6 +68,7 @@ export function EnvironmentTargetList({
 }) {
   const machine = useLocalMachine();
   const remote = remoteEnvironments(machine, environments);
+  const localFallback = machine.viewerIsHere ? "Runs on this machine" : "Runs with this Scuttle";
 
   return (
     <RadioGroup
@@ -84,7 +85,7 @@ export function EnvironmentTargetList({
         value={LOCAL_TARGET}
         current={currentId === null}
         name={machine.label}
-        detail={machine.detail ?? "Runs with this Scuttle"}
+        detail={machine.detail ?? localFallback}
         status=""
         marker={<Icon icon={machine.viewerIsHere ? MonitorIcon : ServersIcon} className="size-4" />}
       />
