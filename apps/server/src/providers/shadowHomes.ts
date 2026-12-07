@@ -281,6 +281,9 @@ const resolveClaudeRuntime = (
   // An sdk-* entrypoint connects MCP servers in the background, so each resumed turn retracts and
   // re-announces late tools as new messages that the prompt cache must write again. Wait like the CLI.
   env.MCP_CONNECTION_NONBLOCKING ??= "false";
+  // That wait would also pull in every claude.ai cloud connector (hundreds of tool names a local
+  // thread never uses) on each request. Users opt back in by setting this to true.
+  env.ENABLE_CLAUDEAI_MCP_SERVERS ??= "false";
   // Never overwrite HOME so OS keychains keep working for login credentials.
   if (effectiveHomePath !== defaultHome || explicit.length > 0)
     env.CLAUDE_CONFIG_DIR = effectiveHomePath;

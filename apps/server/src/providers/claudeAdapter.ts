@@ -28,6 +28,7 @@ import {
 } from "./claudeMcpAndSteer.ts";
 import { handleClaudeControlRequest } from "./claudePermissions.ts";
 import { countLiveBackgroundTasks, makeClaudeStdin } from "./claudeStdin.ts";
+import { claudeDuplicateBuiltIns, mergeDisallowedTools } from "./claudeToolGate.ts";
 import { asString, isObject } from "./guards.ts";
 import { terminateProcess } from "./processTermination.ts";
 import { readLines } from "./stdioJsonRpc.ts";
@@ -111,7 +112,8 @@ const runClaudeTurn = async (input: HarnessTurnInput): Promise<HarnessTurnResult
   try {
     if (mcpConfigFile !== null) args.push("--mcp-config", mcpConfigFile.filePath);
     const runtime = buildProviderRuntime("claude", input.config, input.dataDir);
-    args.push(...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs));
+    const launchArgs = [...runtime.extraLaunchArgs, ...tokenizeLaunchArgs(input.config.launchArgs)];
+    args.push(...mergeDisallowedTools(launchArgs, claudeDuplicateBuiltIns(input)));
     const env = buildClaudeTurnEnv(runtime.env, input.extraEnv, input.config.env);
 
     const firstToken = startFirstTokenClock();

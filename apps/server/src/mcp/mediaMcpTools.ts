@@ -22,7 +22,7 @@ export const MEDIA_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_send_image",
     title: "Send Image",
     description:
-      "Show the user an image file (PNG, JPEG, GIF, or WebP up to 20 MB), such as a screenshot. Scuttle stores its own copy, so the file can be deleted afterwards, and shows it under this reply. To place it inside the reply instead, paste the returned `markdown`; it then shows only there. Put two or more next to each other to show them as a grid.",
+      "Show the user an image file (PNG, JPEG, GIF, or WebP, up to 20 MB), such as a screenshot, under this reply. Scuttle keeps its own copy. To place it inside the reply instead, paste the returned `markdown`; adjacent images form a grid.",
     inputSchema: {
       type: "object",
       properties: {

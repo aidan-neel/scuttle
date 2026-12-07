@@ -66,12 +66,14 @@ const result = (
     grade?: Record<string, unknown>;
     telemetry?: Partial<Telemetry>;
     scenario?: string;
+    repeat?: number;
   } = {},
 ): TaskResult => ({
   scenario: overrides.scenario ?? "aead_box",
   arm,
   scenarioIndex: 0,
   position: arm === "raw-claude" ? 1 : 2,
+  repeat: overrides.repeat ?? 1,
   model: "claude-sonnet-5-5",
   startedAt: "2026-12-07T00:00:00.000Z",
   sandboxFiles: ["src/sealbox/envelope.py"],
@@ -91,6 +93,21 @@ describe("interleavedSchedule", () => {
       "b:raw-claude:2",
       "c:raw-claude:1",
       "c:scuttle-claude:2",
+    ]);
+  });
+
+  it("flips each scenario's arm order on every repeat and runs each arm once per repeat", () => {
+    const schedule = interleavedSchedule(["a", "b"], 2);
+
+    expect(schedule.map((run) => `${run.scenario}:${run.arm}:r${run.repeat}`)).toEqual([
+      "a:raw-claude:r1",
+      "a:scuttle-claude:r1",
+      "b:scuttle-claude:r1",
+      "b:raw-claude:r1",
+      "a:scuttle-claude:r2",
+      "a:raw-claude:r2",
+      "b:raw-claude:r2",
+      "b:scuttle-claude:r2",
     ]);
   });
 
@@ -174,6 +191,22 @@ describe("cache hit rate and aggregation", () => {
     expect(summary.costKnown).toBe(2);
     expect(summary.strictPass).toBe(3);
   });
+
+  it("divides prompt tokens by every metered call and billed cost by calls of billed tasks", () => {
+    const summary = summarizeArm([
+      result("raw-claude", {
+        telemetry: { costUsd: 0.3, assistantTurns: 2, sideRequests: 1, wallClockMs: 10_000 },
+      }),
+      result("raw-claude", {
+        telemetry: { costUsd: null, assistantTurns: 3, sideRequests: 0, wallClockMs: 20_000 },
+      }),
+    ]);
+
+    expect(summary.apiCalls).toBe(6);
+    expect(summary.promptTokensPerCall).toBeCloseTo((2 * 10_000) / 6, 6);
+    expect(summary.costPerCallUsd).toBeCloseTo(0.1, 9);
+    expect(summary.wallPerLoopCallMs).toBe(6_000);
+  });
 });
 
 describe("scuttleLosses", () => {
@@ -234,6 +267,30 @@ describe("checkpoints", () => {
     );
 
     expect(pairs.map((pair) => pair.scenario)).toEqual(["aead_box"]);
+  });
+
+  it("pairs each repeat separately and labels repeat losses", () => {
+    const results = [
+      result("raw-claude"),
+      result("scuttle-claude"),
+      result("raw-claude", { repeat: 2 }),
+      result("scuttle-claude", { repeat: 2, telemetry: { wallClockMs: 90_000 } }),
+    ];
+    const pairs = pairResults(["aead_box"], results, 2);
+
+    expect(pairs.map((pair) => `${pair.scenario}:${pair.repeat}`)).toEqual([
+      "aead_box:1",
+      "aead_box:2",
+    ]);
+    expect(buildSummary(pairs).losses).toEqual([
+      { scenario: "aead_box (r2)", kind: "wall-clock", raw: "60.0s", scuttle: "90.0s" },
+    ]);
+  });
+
+  it("reads a round-1 checkpoint without a repeat as repeat 1", () => {
+    const { repeat: _repeat, ...legacy } = result("raw-claude");
+
+    expect(parseTaskResult(JSON.parse(JSON.stringify(legacy))).repeat).toBe(1);
   });
 });
 

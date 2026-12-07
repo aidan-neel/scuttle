@@ -232,6 +232,7 @@ describe("ExternalMcpService and cross-provider injection", () => {
         url: "http://127.0.0.1:4100/mcp",
         authorizationHeader: "Bearer tok",
         threadId: "th-1",
+        offersAskUser: true,
       };
 
       const claudeCfg = JSON.parse(buildClaudeMcpConfigArg(builtIn, effectiveAlpha)!);
