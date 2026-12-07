@@ -9,10 +9,12 @@ import {
   type ModelPerfRun,
   type RateModelRunInput,
 } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { ScrollFadeArea } from "@/components/ui/ScrollFadeArea.tsx";
 import { HorizontalSlidingIndicator } from "@/components/ui/SlidingTabIndicator.tsx";
@@ -64,6 +66,12 @@ export const leaderboardFor = (
     : summary.byCategory.filter((stat) => stat.category === category)
   ).toSorted(compareModelCategoryStats);
 
+const cacheTrackingSetting = (trackingEnabled: boolean) => {
+  for (const [days, cached] of performanceCache) {
+    performanceCache.set(days, { ...cached, trackingEnabled });
+  }
+};
+
 function useCopy() {
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
@@ -113,6 +121,24 @@ function Pills<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+function TrackedDetails({
+  visible,
+  children,
+}: {
+  readonly visible: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <AnimatePresence initial={false}>
+      {visible && (
+        <HeightReveal key="details">
+          <div className="space-y-6 pt-6 pb-1">{children}</div>
+        </HeightReveal>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -275,6 +301,7 @@ export function PerformanceSection() {
     setTrackingOverride(nextEnabled);
     try {
       const updated = await updatePerformanceSettings({ trackingEnabled: nextEnabled });
+      cacheTrackingSetting(updated.trackingEnabled);
       setSummary((prev) =>
         prev === null ? prev : { ...prev, trackingEnabled: updated.trackingEnabled },
       );
@@ -301,7 +328,7 @@ export function PerformanceSection() {
     : "";
 
   return (
-    <div className="space-y-6">
+    <div>
       <SettingsGroup>
         <SwitchRow
           title="Track model performance"
@@ -311,20 +338,8 @@ export function PerformanceSection() {
         />
       </SettingsGroup>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Pills
-          label="Timeframe"
-          value={timeframe}
-          options={PERF_TIMEFRAMES.map((t) => ({ value: t.label, label: t.label }))}
-          onChange={setTimeframe}
-        />
-        <Button variant="ghost" size="icon" aria-label="Refresh performance" onClick={reload}>
-          <Icon icon={RefreshIcon} />
-        </Button>
-      </div>
-
       {error !== null && (
-        <div className="flex items-center justify-between gap-3 rounded-card bg-danger/10 px-4 py-3 text-label text-danger">
+        <div className="mt-6 flex items-center justify-between gap-3 rounded-card bg-danger/10 px-4 py-3 text-label text-danger">
           <span>{error}</span>
           <Button variant="ghost" size="sm" onClick={reload}>
             Retry
@@ -332,85 +347,99 @@ export function PerformanceSection() {
         </div>
       )}
 
-      <Skeleton
-        loading={isInitialLoading}
-        id="settings-performance"
-        label="Loading model performance"
-        error={error !== null && summary === null ? <div /> : undefined}
-      >
-        <div className="space-y-6">
-          <SettingsGroup className="grid grid-cols-2 divide-y-0 sm:grid-cols-4">
-            <Kpi label="Measured runs" value={String(kpis.measuredRuns)} />
-            <Kpi label="Rated runs" value={String(kpis.ratedRuns)} />
-            <Kpi
-              label="Top rated"
-              value={kpis.topRated ? `${kpis.topRated.avgScore.toFixed(1)}/10` : "—"}
-              note={kpis.topRated?.model}
-            />
-            <Kpi
-              label="Fastest median"
-              value={kpis.fastest ? `${kpis.fastest.medianTokensPerSecond.toFixed(1)} tok/s` : "—"}
-              note={kpis.fastest?.model}
-            />
-          </SettingsGroup>
-
-          {categories.length > 0 && (
-            <Pills
-              label="Category"
-              value={activeCategory}
-              options={[ALL_CATEGORIES, ...categories].map((c) => ({ value: c, label: c }))}
-              onChange={setCategory}
-            />
-          )}
-
-          <SettingsGroup
-            title="Leaderboard"
-            action={
-              summaryText.length > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => copy("summary", summaryText)}>
-                  <Icon icon={copied === "summary" ? CheckIcon : CopyIcon} className="size-4" />
-                  {copied === "summary" ? "Copied" : "Copy summary"}
-                </Button>
-              )
-            }
-          >
-            {leaderboard.length === 0 ? (
-              <p className="px-4 py-6 text-label text-fg-muted">
-                {trackingEnabled ? "No measured runs." : "Performance tracking is off."}
-              </p>
-            ) : (
-              leaderboard.map((stat, index) => {
-                const key = `${stat.providerId}:${stat.model}:${stat.category}`;
-                return (
-                  <LeaderboardRow
-                    key={key}
-                    stat={stat}
-                    rank={index + 1}
-                    copied={copied === key}
-                    onCopy={() => copy(key, formatModelCategoryLine(stat))}
-                  />
-                );
-              })
-            )}
-          </SettingsGroup>
-
-          {runs.length > 0 && (
-            <SettingsGroup title="Recent runs">
-              <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
-                {runs.map((run) => (
-                  <PerformanceRunRow
-                    key={run.id}
-                    run={run}
-                    defaultCategory={activeCategory === ALL_CATEGORIES ? "" : activeCategory}
-                    onRate={rate}
-                    onDelete={() => setPendingDelete(run)}
-                  />
-                ))}
-              </ScrollFadeArea>
-            </SettingsGroup>
-          )}
+      <TrackedDetails visible={trackingEnabled}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Pills
+            label="Timeframe"
+            value={timeframe}
+            options={PERF_TIMEFRAMES.map((t) => ({ value: t.label, label: t.label }))}
+            onChange={setTimeframe}
+          />
+          <Button variant="ghost" size="icon" aria-label="Refresh performance" onClick={reload}>
+            <Icon icon={RefreshIcon} />
+          </Button>
         </div>
-      </Skeleton>
+
+        <Skeleton
+          loading={isInitialLoading}
+          id="settings-performance"
+          label="Loading model performance"
+          error={error !== null && summary === null ? <div /> : undefined}
+        >
+          <div className="space-y-6">
+            <SettingsGroup className="grid grid-cols-2 divide-y-0 sm:grid-cols-4">
+              <Kpi label="Measured runs" value={String(kpis.measuredRuns)} />
+              <Kpi label="Rated runs" value={String(kpis.ratedRuns)} />
+              <Kpi
+                label="Top rated"
+                value={kpis.topRated ? `${kpis.topRated.avgScore.toFixed(1)}/10` : "—"}
+                note={kpis.topRated?.model}
+              />
+              <Kpi
+                label="Fastest median"
+                value={
+                  kpis.fastest ? `${kpis.fastest.medianTokensPerSecond.toFixed(1)} tok/s` : "—"
+                }
+                note={kpis.fastest?.model}
+              />
+            </SettingsGroup>
+
+            {categories.length > 0 && (
+              <Pills
+                label="Category"
+                value={activeCategory}
+                options={[ALL_CATEGORIES, ...categories].map((c) => ({ value: c, label: c }))}
+                onChange={setCategory}
+              />
+            )}
+
+            <SettingsGroup
+              title="Leaderboard"
+              action={
+                summaryText.length > 0 && (
+                  <Button variant="ghost" size="sm" onClick={() => copy("summary", summaryText)}>
+                    <Icon icon={copied === "summary" ? CheckIcon : CopyIcon} className="size-4" />
+                    {copied === "summary" ? "Copied" : "Copy summary"}
+                  </Button>
+                )
+              }
+            >
+              {leaderboard.length === 0 ? (
+                <p className="px-4 py-6 text-label text-fg-muted">No measured runs.</p>
+              ) : (
+                leaderboard.map((stat, index) => {
+                  const key = `${stat.providerId}:${stat.model}:${stat.category}`;
+                  return (
+                    <LeaderboardRow
+                      key={key}
+                      stat={stat}
+                      rank={index + 1}
+                      copied={copied === key}
+                      onCopy={() => copy(key, formatModelCategoryLine(stat))}
+                    />
+                  );
+                })
+              )}
+            </SettingsGroup>
+
+            {runs.length > 0 && (
+              <SettingsGroup title="Recent runs">
+                <ScrollFadeArea maxHeightClassName="max-h-[22rem]" className="divide-y divide-line">
+                  {runs.map((run) => (
+                    <PerformanceRunRow
+                      key={run.id}
+                      run={run}
+                      defaultCategory={activeCategory === ALL_CATEGORIES ? "" : activeCategory}
+                      onRate={rate}
+                      onDelete={() => setPendingDelete(run)}
+                    />
+                  ))}
+                </ScrollFadeArea>
+              </SettingsGroup>
+            )}
+          </div>
+        </Skeleton>
+      </TrackedDetails>
 
       <ConfirmDialog
         open={pendingDelete !== null}
