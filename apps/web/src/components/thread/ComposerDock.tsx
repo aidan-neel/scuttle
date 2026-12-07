@@ -7,12 +7,14 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
 
   useLayoutEffect(() => {
     const dock = ref.current;
-    if (dock === null) return;
+    const canvas = dock?.closest<HTMLElement>("[data-workspace-canvas]");
+    if (dock == null || canvas == null) return;
 
-    const root = document.documentElement;
     const publish = () => {
-      const clearance = root.clientHeight - dock.getBoundingClientRect().top;
-      root.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
+      const paddingBottom =
+        canvas.getBoundingClientRect().top + canvas.clientTop + canvas.clientHeight;
+      const clearance = paddingBottom - dock.getBoundingClientRect().top;
+      canvas.style.setProperty(COMPOSER_DOCK_CLEARANCE, `${clearance}px`);
     };
     const observer = new ResizeObserver(publish);
     observer.observe(dock);
@@ -21,7 +23,7 @@ export function ComposerDock({ children }: { readonly children: ReactNode }) {
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", publish);
-      root.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
+      canvas.style.removeProperty(COMPOSER_DOCK_CLEARANCE);
     };
   }, []);
 

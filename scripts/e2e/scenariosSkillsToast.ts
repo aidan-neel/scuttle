@@ -12,7 +12,10 @@ const TOAST = 'section[aria-label="Skills"]';
 const VIEWPORTS = [
   { width: 1440, height: 940 },
   { width: 1280, height: 800 },
+  { width: 800, height: 900 },
+  { width: 390, height: 844 },
 ] as const;
+const PANE_INSET = 16;
 const DRAFT_LINES = 14;
 
 interface Box {
@@ -43,7 +46,23 @@ const measure = (ctx: ScenarioContext) =>
     const form = document.querySelector(${js(`form:has(${COMPOSER})`)});
     const tray = document.querySelector("[data-composer-tray]");
     const buttons = [...(form?.querySelectorAll("button") ?? []), ...(tray?.querySelectorAll("button") ?? [])];
+    const canvas = document.querySelector("[data-workspace-canvas]");
+    const canvasRect = canvas?.getBoundingClientRect();
+    const scroller = [...document.querySelectorAll("[data-workspace-canvas] *")].find(
+      (el) => el.scrollHeight > el.clientHeight + 1 && el.offsetWidth - el.clientWidth > 0,
+    );
+    const scrollRect = scroller?.getBoundingClientRect();
+    const gutter = scroller && scrollRect
+      ? { left: scrollRect.left + scroller.clientLeft + scroller.clientWidth, top: scrollRect.top, right: scrollRect.right, bottom: scrollRect.bottom }
+      : null;
     return {
+      pane: canvas && canvasRect ? {
+        left: canvasRect.left + canvas.clientLeft,
+        top: canvasRect.top + canvas.clientTop,
+        right: canvasRect.left + canvas.clientLeft + canvas.clientWidth,
+        bottom: canvasRect.top + canvas.clientTop + canvas.clientHeight,
+      } : null,
+      scrollbar: gutter,
       toast: box(document.querySelector(${js(TOAST)})),
       composer: box(form),
       drawer: box(tray),
@@ -70,8 +89,19 @@ const settledLayout = async (ctx: ScenarioContext): Promise<Layout> => {
 };
 
 const checkClear = (ctx: ScenarioContext, label: string, layout: Layout) => {
-  const { toast, ...controls } = layout;
+  const { toast, pane, scrollbar, ...controls } = layout;
   ctx.check(`${label}: toast is on screen`, toast !== null, layout);
+  ctx.check(
+    `${label}: toast sits ${PANE_INSET}px inside the pane's right edge`,
+    toast != null && pane != null && pane.right - toast.right === PANE_INSET,
+    { toast, pane },
+  );
+  if (toast != null && scrollbar != null) {
+    ctx.check(`${label}: toast clears the scrollbar`, !overlaps(toast, scrollbar), {
+      toast,
+      scrollbar,
+    });
+  }
   for (const [name, rect] of Object.entries(controls)) {
     ctx.check(`${label}: ${name} is on screen`, rect !== null, layout);
     if (toast == null || rect == null) continue;
@@ -115,13 +145,12 @@ const checkHome = async (ctx: ScenarioContext, viewport: Viewport) => {
   await navigateClient(ctx.page, "/");
   const layout = await settledLayout(ctx);
   checkClear(ctx, label, layout);
-  const inset = layout.toast && {
-    right: viewport.width - layout.toast.right,
-    bottom: viewport.height - layout.toast.bottom,
-  };
+  const { toast, pane } = layout;
+  const inset = toast &&
+    pane && { right: pane.right - toast.right, bottom: pane.bottom - toast.bottom };
   ctx.check(
-    `${label}: toast keeps the 20px corner inset`,
-    inset?.right === 20 && inset.bottom === 20,
+    `${label}: toast keeps the ${PANE_INSET}px corner inset inside the pane`,
+    inset?.right === PANE_INSET && inset.bottom === PANE_INSET,
     inset,
   );
   await ctx.shot(`home-${viewport.width}x${viewport.height}`);
@@ -145,7 +174,7 @@ const checkDocked = async (
 
 const skillsToastClearOfComposer: Scenario = {
   id: 63,
-  name: "Skills toast sits bottom-right without covering the composer",
+  name: "Skills toast sits absolute bottom-right in the pane without covering the composer",
   run: async (ctx) => {
     const { h, fx } = ctx;
     const threadId = await createThread(h, fx, "Toast clearance check");
