@@ -214,6 +214,50 @@ describe("runtime watchdog", () => {
     await controller.stop();
   });
 
+  it("recovers a backend that crashes after a switch while an older recovery is backing off", async () => {
+    const crashes = new Map<string, (detail: string) => void>();
+    const events: RuntimeEvent[] = [];
+    let localStarts = 0;
+    let wslStarts = 0;
+    const server = (url: string): RunningDesktopServer => ({
+      url,
+      host: "127.0.0.1",
+      port: 0,
+      stop: async () => {},
+      onUnexpectedExit: (listener) => {
+        crashes.set(url, listener);
+        return () => {};
+      },
+    });
+    const controller = createDesktopRuntimeController({
+      platform: "win32",
+      userDataDir: userDataDir(),
+      listDistros: async () => [{ name: "Ubuntu", isDefault: true, state: "Running", version: 2 }],
+      startLocalServer: async () => {
+        localStarts += 1;
+        if (localStarts > 1) throw new Error("port in use");
+        return server("http://127.0.0.1:9001");
+      },
+      startWslServer: async () => {
+        wslStarts += 1;
+        return server(`http://127.0.0.1:${9100 + wslStarts}`);
+      },
+      healthCheck: async () => true,
+      onEvent: (event) => events.push(event),
+      onNavigate: () => {},
+    });
+
+    await controller.startInitial();
+    crashes.get("http://127.0.0.1:9001")!("local backend exited (1)");
+    expect(await waitFor(() => localStarts >= 2)).toBe(true);
+    await controller.setPreference({ mode: "wsl", wslDistro: "Ubuntu" });
+    crashes.get("http://127.0.0.1:9101")!("wsl backend exited (1)");
+
+    expect(await waitFor(() => controller.getServerUrl() === "http://127.0.0.1:9102")).toBe(true);
+    expect(events.filter((event) => event.kind === "backend-unhealthy")).toHaveLength(2);
+    await controller.stop();
+  });
+
   it("keeps retrying when no backend could be started and clears a failed switch", async () => {
     const servers = fakeServers();
     let failuresLeft = 3;

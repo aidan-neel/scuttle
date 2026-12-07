@@ -56,6 +56,7 @@ export const buildWslServerLaunchScript = (options: {
     '  echo "Bun runtime not found in this WSL distro. Install Bun (curl -fsSL https://bun.sh/install | bash) and try again." >&2',
     "  exit 127",
     "fi",
+    'echo "SCUTTLE_SERVER_PID $$"',
     `SERVER_SCRIPT="$(wslpath -u ${shQuote(options.serverScriptWin)})"`,
     ...(webDistWin === undefined ? [] : [`WEB_DIST="$(wslpath -u ${shQuote(webDistWin)})"`]),
     ...(skillsRootWin === undefined
@@ -79,7 +80,6 @@ export const buildWslServerLaunchScript = (options: {
     ...(hasSkillsRoot ? ['export SCUTTLE_ASTACK_DIR="$ASTACK_DIR"'] : []),
     ...forwardedEnvExports(options.env),
     'cd "$HOME" 2>/dev/null || true',
-    'echo "SCUTTLE_SERVER_PID $$"',
     'exec "$BUN_BIN" "$SERVER_SCRIPT"',
   ];
   return lines.join("\n");
@@ -100,23 +100,37 @@ export const buildWslSpawnArgs = (distro: string, script: string): ReadonlyArray
   ];
 };
 
-const WSL_SIGNAL_TIMEOUT_MS = 5_000;
+const WSL_SIGNAL_TIMEOUT_MS = 1_500;
+
+export const buildWslSignalArgs = (
+  distro: string,
+  pid: number,
+  signal: StopSignal,
+): ReadonlyArray<string> => [
+  "wsl.exe",
+  "-d",
+  distro,
+  "--exec",
+  "sh",
+  "-c",
+  'kill -s "$1" "$2"',
+  "sh",
+  signal.slice(3),
+  `${pid}`,
+];
 
 export const signalWslProcess = async (
   distro: string,
   pid: number,
   signal: StopSignal,
 ): Promise<void> => {
-  const proc = Bun.spawn(
-    ["wsl.exe", "-d", distro, "--exec", "kill", `-${signal.slice(3)}`, `${pid}`],
-    {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "ignore",
-      windowsHide: true,
-      timeout: WSL_SIGNAL_TIMEOUT_MS,
-    },
-  );
+  const proc = Bun.spawn([...buildWslSignalArgs(distro, pid, signal)], {
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
+    windowsHide: true,
+    timeout: WSL_SIGNAL_TIMEOUT_MS,
+  });
   await proc.exited;
 };
 

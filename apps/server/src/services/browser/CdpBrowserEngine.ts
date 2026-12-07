@@ -115,6 +115,7 @@ const PAGE_CLOSE_TIMEOUT_MS = 2_000;
 export class CdpBrowserEngine {
   private running: RunningBrowser | null = null;
   private starting: Promise<RunningBrowser> | null = null;
+  private launching: RunningBrowser["proc"] | null = null;
   private disposed = false;
   private openPages = 0;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -155,7 +156,7 @@ export class CdpBrowserEngine {
 
   private pageClosed(): void {
     this.openPages = Math.max(0, this.openPages - 1);
-    if (this.openPages > 0 || this.idleTimer !== null) return;
+    if (this.disposed || this.openPages > 0 || this.idleTimer !== null) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (this.openPages === 0) void this.closeBrowser();
@@ -172,7 +173,11 @@ export class CdpBrowserEngine {
   }
 
   private async startBrowser(): Promise<RunningBrowser> {
-    const browser = await launchChromium(this.extraArgs);
+    const browser = await launchChromium(this.extraArgs, (proc) => {
+      this.launching = proc;
+    }).finally(() => {
+      this.launching = null;
+    });
     if (this.disposed) {
       await stopBrowser(browser);
       throw new Error("The browser engine shut down while Chromium was starting.");
@@ -427,6 +432,7 @@ export class CdpBrowserEngine {
     this.disposed = true;
     if (this.idleTimer !== null) clearTimeout(this.idleTimer);
     this.idleTimer = null;
+    this.launching?.kill("SIGKILL");
     await this.starting?.catch(() => {});
     await this.closeBrowser();
   }

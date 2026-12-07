@@ -86,7 +86,7 @@ export const createDesktopRuntimeController = (options: {
   let detachActive: (() => void) | null = null;
   let stopped = false;
   let suspended = false;
-  let recovering = false;
+  let recoveringServer: RunningDesktopServer | null = null;
   let switchRequested = false;
   let restartAttempt = 0;
   let generation = 0;
@@ -181,9 +181,9 @@ export const createDesktopRuntimeController = (options: {
     detail: string,
     hung: boolean,
   ) => {
-    if (recovering || !isCurrent(failed)) return;
+    if (recoveringServer === failed || !isCurrent(failed)) return;
 
-    recovering = true;
+    recoveringServer = failed;
     detachWatch();
     options.onEvent?.({ kind: "backend-unhealthy", detail });
     emitState({ error: `${detail} Restarting the backend…` });
@@ -193,7 +193,7 @@ export const createDesktopRuntimeController = (options: {
         .stop({ hung })
         .then(() => relaunch({ mode, distro, previousUrl: failed.url, wanted }))
         .finally(() => {
-          recovering = false;
+          if (recoveringServer === failed) recoveringServer = null;
         }),
     );
   };
@@ -403,6 +403,7 @@ export const createDesktopRuntimeController = (options: {
       error: null,
     });
     detachWatch();
+    for (const wake of sleepers) wake();
     const previousServer = activeServer;
     activeServer = null;
     restartAttempt = 0;

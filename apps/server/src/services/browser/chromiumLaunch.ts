@@ -97,6 +97,7 @@ export const stopBrowser = async (browser: RunningBrowser): Promise<void> => {
 
 export const launchChromium = async (
   extraArgs: ReadonlyArray<string> = [],
+  onSpawn?: (proc: RunningBrowser["proc"]) => void,
 ): Promise<RunningBrowser> => {
   const executable = findChromiumExecutable();
   if (!executable) {
@@ -114,6 +115,7 @@ export const launchChromium = async (
     stderr: "pipe",
     windowsHide: true,
   });
+  onSpawn?.(proc);
 
   try {
     return { proc, httpBase: await waitForDevToolsPort(proc.stderr), userDataDir };

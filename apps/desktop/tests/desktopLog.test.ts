@@ -86,9 +86,8 @@ describe("log redaction", () => {
       nested: { apiKey: "[redacted]", note: "url https://x.dev/cb?[redacted]" },
       message: "used sk-[redacted] and ghp_[redacted]",
     });
-    expect(redactText("Authorization: Bearer eyJhbGciOi.x.y")).toBe(
-      "Authorization: Bearer [redacted]",
-    );
+    expect(redactText("Authorization: Bearer eyJhbGciOi.x.y")).toBe("Authorization: [redacted]");
+    expect(redactText("Authorization: Token abcdef123456")).toBe("Authorization: [redacted]");
   });
 
   it("redacts URL queries and fragments and secret assignments in free text", () => {
@@ -100,6 +99,15 @@ describe("log redaction", () => {
     );
     expect(redactText('{"refresh_token": "abc", "client_secret":"xyz", "name": "a"}')).toBe(
       '{"refresh_token": [redacted], "client_secret":[redacted], "name": "a"}',
+    );
+    expect(redactText("clone https://user:hunter2@example.com/repo.git")).toBe(
+      "clone https://[redacted]@example.com/repo.git",
+    );
+    expect(redactText("DATABASE_URL=postgres://admin:s3cret@db/x?sslkey=k")).toBe(
+      "DATABASE_URL=postgres://[redacted]@db/x?[redacted]",
+    );
+    expect(redactText('{"access_token":"abc\\"def","ok":1}')).toBe(
+      '{"access_token":[redacted],"ok":1}',
     );
     expect(redactText("token expired at tokenize (file.js:10:5)")).toBe(
       "token expired at tokenize (file.js:10:5)",

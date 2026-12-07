@@ -351,8 +351,8 @@ export const createDesktopUpdater = (options: DesktopUpdaterOptions): DesktopUpd
     } catch (err) {
       setState({
         ...state,
-        status: "error",
-        message: err instanceof Error ? err.message : String(err),
+        status: "ready",
+        message: `Could not apply the update: ${err instanceof Error ? err.message : String(err)}`,
       });
       throw err;
     }

@@ -1,4 +1,4 @@
-export const DEFAULT_QUIT_DRAIN_TIMEOUT_MS = 10_000;
+export const DEFAULT_QUIT_DRAIN_TIMEOUT_MS = 15_000;
 
 interface BeforeQuitEvent {
   response: { readonly allow: boolean } | undefined;

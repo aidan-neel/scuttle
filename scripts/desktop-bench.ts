@@ -94,7 +94,7 @@ const launchWsl = () =>
 
 const fetchAllAssets = async (server: RunningDesktopServer) => {
   const root = NodePath.join(stageDir, "views/mainview");
-  const files = (NodeFS.readdirSync(root, { recursive: true }) as string[]).filter((entry) =>
+  const files = NodeFS.readdirSync(root, { recursive: true, encoding: "utf8" }).filter((entry) =>
     NodeFS.statSync(NodePath.join(root, entry)).isFile(),
   );
   const { value: failures, ms } = await timed(async () => {
@@ -345,9 +345,10 @@ const benchBridge = async () => {
         const line = buffer.slice(0, idx);
         buffer = buffer.slice(idx + 1);
         received += 1;
-        const parsed = JSON.parse(line) as { readonly id: number; readonly error?: unknown };
-        if (parsed.error !== undefined) bad += 1;
-        waiting.get(parsed.id)?.(line);
+        const reply: unknown = JSON.parse(line);
+        if (typeof reply !== "object" || reply === null || !("id" in reply)) continue;
+        if ("error" in reply) bad += 1;
+        if (typeof reply.id === "number") waiting.get(reply.id)?.(line);
       }
     }
   })();
