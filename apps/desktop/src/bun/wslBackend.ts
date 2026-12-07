@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import {
   parseServerReadyLine,
   type RunningDesktopServer,
+  type StopSignal,
   spawnManagedScuttleServer,
 } from "./serverProcess.ts";
 import {
@@ -78,6 +79,7 @@ export const buildWslServerLaunchScript = (options: {
     ...(hasSkillsRoot ? ['export SCUTTLE_ASTACK_DIR="$ASTACK_DIR"'] : []),
     ...forwardedEnvExports(options.env),
     'cd "$HOME" 2>/dev/null || true',
+    'echo "SCUTTLE_SERVER_PID $$"',
     'exec "$BUN_BIN" "$SERVER_SCRIPT"',
   ];
   return lines.join("\n");
@@ -96,6 +98,26 @@ export const buildWslSpawnArgs = (distro: string, script: string): ReadonlyArray
     "-lc",
     `eval "$(printf '%s' '${encoded}' | base64 -d)"`,
   ];
+};
+
+const WSL_SIGNAL_TIMEOUT_MS = 5_000;
+
+export const signalWslProcess = async (
+  distro: string,
+  pid: number,
+  signal: StopSignal,
+): Promise<void> => {
+  const proc = Bun.spawn(
+    ["wsl.exe", "-d", distro, "--exec", "kill", `-${signal.slice(3)}`, `${pid}`],
+    {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      windowsHide: true,
+      timeout: WSL_SIGNAL_TIMEOUT_MS,
+    },
+  );
+  await proc.exited;
 };
 
 export const resolveBundledWslServerScript = (): string | undefined => {
@@ -125,5 +147,6 @@ export const startWslScuttleServer = async (options: {
     cmd: buildWslSpawnArgs(options.distro, script),
     label: `Scuttle server in WSL (${options.distro})`,
     logDir: options.logDir,
+    signalServerPid: (pid, signal) => signalWslProcess(options.distro, pid, signal),
   });
 };

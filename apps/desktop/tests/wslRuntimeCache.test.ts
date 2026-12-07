@@ -62,9 +62,10 @@ const launch = (fixture: ReturnType<typeof makeFixture>, runtimeCacheKey?: strin
   const result = Bun.spawnSync(["bash", "-c", script], {
     env: { PATH: `${fixture.shims}:/usr/bin:/bin`, HOME: fixture.home },
   });
-  const [paths = "", served = ""] = result.stdout.toString().trim().split("\n");
+  const [pidLine = "", paths = "", served = ""] = result.stdout.toString().trim().split("\n");
   const [serverScript, webDist, astack] = paths.split("|");
 
+  expect(pidLine).toMatch(/^SCUTTLE_SERVER_PID \d+$/);
   return { exitCode: result.exitCode, serverScript, webDist, astack, served };
 };
 
@@ -101,6 +102,34 @@ describe("WSL runtime cache", () => {
 
     expect(next.served).toBe("server-v2");
     expect(NodeFS.readdirSync(fixture.cacheRoot)).toEqual(["build2"]);
+  });
+
+  it("keeps an older build that a running backend still uses", () => {
+    const fixture = makeFixture();
+
+    launch(fixture, "build1");
+    NodeFS.writeFileSync(NodePath.join(fixture.cacheRoot, `build1/.owners/${process.pid}`), "");
+    const next = launch(fixture, "build2");
+
+    expect(next.exitCode).toBe(0);
+    expect(NodeFS.readdirSync(fixture.cacheRoot).sort()).toEqual(["build1", "build2"]);
+  });
+
+  it("still launches when an old cache entry cannot be removed", () => {
+    const fixture = makeFixture();
+    const locked = NodePath.join(fixture.cacheRoot, "old/locked");
+    NodeFS.mkdirSync(locked, { recursive: true });
+    NodeFS.writeFileSync(NodePath.join(locked, "file"), "");
+    NodeFS.chmodSync(locked, 0o500);
+
+    try {
+      const next = launch(fixture, "build1");
+
+      expect(next.exitCode).toBe(0);
+      expect(next.served).toBe("server-v1");
+    } finally {
+      NodeFS.chmodSync(locked, 0o700);
+    }
   });
 
   it("falls back to the Windows paths when the copy fails or caching is off", () => {

@@ -12,13 +12,14 @@ afterEach(() => {
   }
 });
 
-const writeServerScript = (body: string): string => {
+const writeServerScript = (body: string, prelude = ""): string => {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-server-process-"));
   tempDirs.push(dir);
   const script = NodePath.join(dir, "server.ts");
   NodeFS.writeFileSync(
     script,
-    `const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ pid: process.pid }) });
+    `${prelude}
+const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ pid: process.pid }) });
 process.stdout.write(${JSON.stringify(SERVER_READY_PREFIX)} + JSON.stringify({ host: "127.0.0.1", port: server.port, url: "http://127.0.0.1:" + server.port }) + "\\n");
 ${body}`,
   );
@@ -52,6 +53,30 @@ describe("spawnManagedScuttleServer stop", () => {
     await server.stop();
 
     expect(performance.now() - started).toBeLessThan(2_000);
+    expect(isAlive(pid)).toBe(false);
+  });
+
+  it("signals the server itself when its launcher does not pass signals on", async () => {
+    const script = writeServerScript(
+      `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`,
+      `process.stdout.write("SCUTTLE_SERVER_PID " + process.pid + "\\n");`,
+    );
+    const signals: string[] = [];
+    const server = await spawnManagedScuttleServer({
+      cmd: ["bash", "-c", '"$0" "$1"; :', process.execPath, script],
+      label: "server behind a launcher",
+      stopTimeoutMs: 100,
+      stopSignalGraceMs: 200,
+      signalServerPid: async (pid, signal) => {
+        signals.push(signal);
+        process.kill(pid, signal);
+      },
+    });
+    const { pid } = (await (await fetch(`${server.url}/api/health`)).json()) as { pid: number };
+
+    await server.stop();
+
+    expect(signals).toEqual(["SIGTERM", "SIGKILL"]);
     expect(isAlive(pid)).toBe(false);
   });
 
