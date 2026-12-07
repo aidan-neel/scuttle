@@ -1,11 +1,13 @@
 import type { Scenario } from "./scenarioKit.ts";
 import { AGENT_REMOVAL_SCENARIOS } from "./scenariosAgentRemoval.ts";
+import { APPROVAL_CARD_SCENARIOS } from "./scenariosApprovalCard.ts";
 import { AUTH_GATE_SCENARIOS } from "./scenariosAuthGate.ts";
 import { CONNECT_ACCOUNT_SCENARIOS } from "./scenariosConnectAccount.ts";
 import { AUTO_SCROLL_SCENARIOS } from "./scenariosAutoScroll.ts";
 import { BOT_IDENTICON_SCENARIOS } from "./scenariosBotIdenticons.ts";
 import { BOUNCE_SCENARIOS } from "./scenariosBounce.ts";
 import { COMPOSER_SCENARIOS } from "./scenariosComposer.ts";
+import { COMPOSER_CARET_SCENARIOS } from "./scenariosComposerCaret.ts";
 import { COMPOSER_IMAGE_SCENARIOS } from "./scenariosComposerImages.ts";
 import { COMPOSER_PICKER_SCENARIOS } from "./scenariosComposerPickers.ts";
 import { COMPOSER_UNIFIED_SCENARIOS } from "./scenariosComposerUnified.ts";
@@ -23,6 +25,7 @@ import { KEY_SCENARIOS } from "./scenariosKeys.ts";
 import { LEAD_FACE_SCENARIOS } from "./scenariosLeadFace.ts";
 import { KEYBOARD_FOCUS_SCENARIOS } from "./scenariosKeyboardFocus.ts";
 import { LIVE_CREW_SCENARIOS } from "./scenariosLiveCrew.ts";
+import { MODEL_PICKER_MODE_SCENARIOS } from "./scenariosModelPickerModes.ts";
 import { MOTION_SCENARIOS } from "./scenariosMotion.ts";
 import { MARKDOWN_SCENARIOS } from "./scenariosMarkdown.ts";
 import { MEDIA_SCENARIOS } from "./scenariosMedia.ts";
@@ -107,6 +110,9 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...CONNECT_ACCOUNT_SCENARIOS,
   ...PULLS_SIDEBAR_SCENARIOS,
   ...SEND_SCROLL_SCENARIOS,
+  ...COMPOSER_CARET_SCENARIOS,
+  ...MODEL_PICKER_MODE_SCENARIOS,
+  ...APPROVAL_CARD_SCENARIOS,
 ].toSorted((a, b) => a.id - b.id);
 
 if (import.meta.main) {

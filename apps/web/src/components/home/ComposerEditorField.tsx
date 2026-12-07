@@ -57,8 +57,8 @@ export function ComposerEditorField({
               {...COMPOSER_TYPING_PROPS}
               onFocus={() => onFocusChange(true)}
               onBlur={() => onFocusChange(false)}
-              // No layer promotion here (will-change, transform): WebKit stops painting the caret
-              // of an editable that sits on its own compositing layer.
+              // Never promote this editable to its own compositing layer: WebKit stops painting
+              // the caret of an editable that sits on one.
               className={cn(
                 "block w-full overflow-x-hidden overflow-y-auto px-3.5 text-prompt break-words whitespace-pre-wrap text-fg caret-fg outline-none",
                 compact

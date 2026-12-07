@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { MotionGlobalConfig, processFrame } from "motion/react";
 import { closeHeight, MAX_PAINTED_STEP_PX } from "../../src/lib/useMeasuredHeight.ts";
-import { leaveSpring } from "../../src/lib/motion.ts";
+import { cardTravel } from "../../src/lib/motion.ts";
 
 beforeAll(() => {
   GlobalRegistrator.register();
@@ -32,7 +32,7 @@ describe("closeHeight", () => {
   test("a tall card in a loaded browser never paints a step past the page's cap", async () => {
     const box = document.createElement("div");
     const fromPx = 640;
-    const closing = closeHeight(box, fromPx, leaveSpring(fromPx));
+    const closing = closeHeight(box, fromPx, cardTravel(fromPx));
     let shut = false;
     void closing.closed.then(() => {
       shut = true;
@@ -48,7 +48,7 @@ describe("closeHeight", () => {
 
   test("stop leaves the box where it was painted", () => {
     const box = document.createElement("div");
-    const closing = closeHeight(box, 200, leaveSpring(200));
+    const closing = closeHeight(box, 200, cardTravel(200));
     paint(box, 16, 3);
     const stoppedAt = box.style.height;
 
