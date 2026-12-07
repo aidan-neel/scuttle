@@ -7,11 +7,10 @@ import {
   Logout as LogoutIcon,
   User as UserIcon,
 } from "@mynaui/icons-react";
-import { type ConnectionState, describeApiError } from "@scuttle/client-runtime";
+import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudUser } from "@scuttle/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { ConnectionStatus } from "@/components/shell/ConnectionStatus.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { MENU_ITEM_CLASS, MenuPopup, MenuSeparator } from "@/components/ui/Menu.tsx";
 import {
@@ -85,13 +84,7 @@ function GuestSyncPrompt({ onOpen }: { readonly onOpen: () => void }) {
   );
 }
 
-export function SidebarAccount({
-  connection,
-  actions,
-}: {
-  readonly connection: ConnectionState;
-  readonly actions: ReactNode;
-}) {
+export function SidebarAccount({ actions }: { readonly actions: ReactNode }) {
   const load = useCloudAccount();
   const user = signedInUser(load);
   const navigate = useNavigate();
@@ -125,10 +118,7 @@ export function SidebarAccount({
         <Menu.Root>
           <Menu.Trigger tabIndex={0} aria-label={identity.label} className={TRIGGER_CLASS}>
             {identity.avatar}
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-label leading-4 text-fg">{identity.title}</span>
-              <ConnectionStatus connection={connection} className="flex-none text-meta leading-4" />
-            </span>
+            <span className="min-w-0 flex-1 truncate text-label text-fg">{identity.title}</span>
           </Menu.Trigger>
           <MenuPopup label="Account" side="top" className="w-60">
             {user !== null && (

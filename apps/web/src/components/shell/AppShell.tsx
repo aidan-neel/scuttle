@@ -43,7 +43,6 @@ import {
   writeSidebarWidth,
 } from "@/lib/sidebarWidth.ts";
 import { SKULLET_REVEAL } from "@/lib/skeletonLayout.ts";
-import { useServerConnection } from "@/lib/useServerConnection.ts";
 import { cn } from "@/lib/utils.ts";
 import { WorkspaceProvider } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
@@ -84,7 +83,6 @@ const skulletTheme = (): SkulletTheme => {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const connection = useServerConnection();
   const theme = useTheme();
   usePlatformEvents(forgetResolvedQuestionDraft);
   useCloudAutoSync();
@@ -172,7 +170,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const sidebarProps = {
-    connection,
     isSettings,
     settingsSection,
     onNewThread: newThread,

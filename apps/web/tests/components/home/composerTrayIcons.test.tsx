@@ -9,11 +9,8 @@ import {
   TRAY_ICON_LABEL,
 } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerTrayLocation } from "../../../src/components/home/ComposerTrayLocation.tsx";
-import {
-  NewThreadCheckoutControls,
-  type useNewThreadCheckout,
-} from "../../../src/components/home/NewThreadCheckout.tsx";
-import { RuntimeModeChip } from "../../../src/components/home/RuntimeModeChip.tsx";
+import type { NewThreadCheckoutState } from "../../../src/components/home/NewThreadCheckout.tsx";
+import { NewThreadCheckoutPicker } from "../../../src/components/home/NewThreadCheckoutPicker.tsx";
 import { TEST_TIME } from "../../support/workspaceFixtures.ts";
 
 const markup = (node: ReactNode) => renderToStaticMarkup(node);
@@ -35,7 +32,7 @@ const project: Project = {
   updatedAt: TEST_TIME,
 };
 
-const checkout: ReturnType<typeof useNewThreadCheckout> = {
+const checkout: NewThreadCheckoutState = {
   mode: "new-worktree",
   setMode: () => undefined,
   worktrees: [],
@@ -63,9 +60,9 @@ describe("composer tray chips in a narrow tray", () => {
     expect(html).toContain('title="scuttle-web"');
   });
 
-  test("the checkout chip drops to its icon while the branch keeps its name", () => {
+  test("the checkout picker shows the branch and announces the mode with it", () => {
     const html = markup(
-      <NewThreadCheckoutControls
+      <NewThreadCheckoutPicker
         checkout={checkout}
         branches={[{ name: "main", isCurrent: true, isDefault: true, isWorktree: false }]}
         branch="main"
@@ -73,25 +70,39 @@ describe("composer tray chips in a narrow tray", () => {
       />,
     );
 
-    expect(labelSpan(html, "New worktree")).toContain(TRAY_ICON_LABEL);
-    expect(html).toContain('aria-label="Checkout: New worktree"');
-    expect(html).toContain('title="New worktree"');
-    expect(html).toContain(TRAY_ICON_CHIP);
+    expect(html).toContain('aria-label="Checkout: New worktree · main"');
     expect(labelSpan(html, "main")).not.toContain(TRAY_ICON_LABEL);
+    expect(html).not.toContain(TRAY_ICON_CHIP);
   });
 
-  test("the approvals chip drops to its icon and keeps its accessible name", () => {
-    const html = markup(<RuntimeModeChip mode="auto" onChange={() => undefined} />);
+  test("an existing-worktree checkout shows the worktree's branch", () => {
+    const html = markup(
+      <NewThreadCheckoutPicker
+        checkout={{
+          ...checkout,
+          mode: "existing-worktree",
+          worktree: {
+            path: "/repo/worktrees/e2e-existing",
+            branch: "feat/existing",
+            head: "abc1234",
+            isMain: false,
+            isBare: false,
+          },
+        }}
+        branches={[]}
+        branch="main"
+        onBranchChange={() => undefined}
+      />,
+    );
 
-    expect(labelSpan(html, "Auto")).toContain(TRAY_ICON_LABEL);
-    expect(html).toContain('aria-label="Approvals: Auto"');
+    expect(html).toContain('aria-label="Checkout: Existing worktree · feat/existing"');
   });
 
-  test("a read-only runtime label keeps its text for screen readers and hover", () => {
-    const html = markup(<ComposerTrayLocation status={{ runtime: "local" }} />);
+  test("a read-only location shows the branch and names the runtime on hover", () => {
+    const html = markup(<ComposerTrayLocation status={{ runtime: "local", branch: "main" }} />);
 
-    expect(labelSpan(html, "Local")).toContain(TRAY_ICON_LABEL);
-    expect(html).toContain('title="Local"');
+    expect(labelSpan(html, "main")).not.toContain(TRAY_ICON_LABEL);
+    expect(html).toContain('title="Local · main"');
   });
 
   test("the icon-only rule is a tray container query, so wide trays keep every label", () => {

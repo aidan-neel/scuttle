@@ -24,6 +24,8 @@ export interface ThreadLocationControl {
   readonly thread: Thread;
   readonly running: boolean;
   readonly busy: boolean;
+  readonly branches: ReadonlyArray<GitBranchInfo>;
+  readonly onBranchChange: (branch: string) => void;
   readonly onMoveToWorktree: (input: MoveToWorktreeInput) => Promise<boolean>;
   readonly onAttachWorktree: (worktree: WorktreeInfo) => Promise<boolean>;
   readonly onSwitchToLocal: () => Promise<boolean>;
@@ -95,11 +97,6 @@ export function useThreadLocationControls({
     }
   };
 
-  const handleRuntimeChange = (nextRuntime: ThreadRuntime) => {
-    if (nextRuntime === thread.runtime) return;
-    void runTask(() => onRuntimeUpdate(nextRuntime), "Failed to switch runtime.");
-  };
-
   const handleBranchChange = (nextBranch: string) => {
     const plan = planBranchChange(thread, nextBranch, busy || disabled);
     if (plan === "skip") return;
@@ -121,6 +118,8 @@ export function useThreadLocationControls({
     thread,
     running,
     busy,
+    branches,
+    onBranchChange: handleBranchChange,
     onMoveToWorktree: (input) =>
       runTask(async () => {
         setSetupFailure(null);
@@ -153,12 +152,7 @@ export function useThreadLocationControls({
   return {
     runtime: thread.runtime,
     branch: thread.branch,
-    branches,
-    busy,
-    disabled,
     gitRepo,
-    onRuntimeChange: handleRuntimeChange,
-    onBranchChange: handleBranchChange,
     location,
   };
 }

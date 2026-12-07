@@ -8,6 +8,7 @@ const EMAIL = 'input[type="email"]';
 const PASSWORD = 'input[type="password"]';
 const GUEST_CTA = 'button[aria-label="Sync your environments: sign in"]';
 const SIGN_IN_DIALOG = '[role="dialog"]';
+const ACCOUNT_TRIGGER = 'button[aria-label="Account: guest"]';
 const APP_READY = "[data-sidebar-rail], [data-composer-input]";
 
 const gateShown = (page: Page) =>
@@ -125,6 +126,25 @@ const checkGuestCta = async (ctx: ScenarioContext) => {
     "Guest sync prompt sits at the bottom left",
     cta !== null && cta.x < 120 && cta.y + cta.height > viewportHeight - 120,
     cta,
+  );
+  const account = await page.eval(`(() => {
+    const trigger = document.querySelector(${js(ACCOUNT_TRIGGER)});
+    const avatar = trigger?.querySelector("span[aria-hidden]")?.getBoundingClientRect();
+    const name = trigger?.querySelector("span.truncate")?.getBoundingClientRect();
+    return {
+      text: trigger?.textContent?.trim() ?? null,
+      status: trigger?.querySelector('[role="status"]') !== null,
+      offset: avatar && name ? Math.abs(avatar.top + avatar.height / 2 - (name.top + name.height / 2)) : null,
+    };
+  })()`);
+  const footer = asRecord(account, "account");
+  check(
+    "The account footer shows only the avatar and Guest, centered, with no server status",
+    footer.text === "Guest" &&
+      footer.status === false &&
+      typeof footer.offset === "number" &&
+      footer.offset <= 1,
+    footer,
   );
   await ctx.shot("guest-cta");
 

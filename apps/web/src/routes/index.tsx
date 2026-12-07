@@ -5,10 +5,8 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Composer, type ComposerSubmitPayload } from "@/components/home/Composer.tsx";
 import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.tsx";
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
-import {
-  NewThreadCheckoutControls,
-  useNewThreadCheckout,
-} from "@/components/home/NewThreadCheckout.tsx";
+import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
+import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
 import { useDitherBackground } from "@/components/settings/preferences.ts";
 import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { easeOut } from "@/lib/motion.ts";
@@ -173,7 +171,7 @@ function HomePage() {
               runtime: checkout.fields(effectiveBranch).runtime,
               ...(activeProject?.isGitRepo === false ? { gitRepo: false } : {}),
               locationSlot: activeProject ? (
-                <NewThreadCheckoutControls
+                <NewThreadCheckoutPicker
                   checkout={checkout}
                   branches={branches}
                   branch={effectiveBranch}

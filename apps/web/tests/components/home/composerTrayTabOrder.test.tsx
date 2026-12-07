@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PlanModePill } from "../../../src/components/home/ComposerBottomBar.tsx";
 import { ProjectPicker } from "../../../src/components/home/ComposerContextBar.tsx";
 import { ComposerUploadStatus } from "../../../src/components/home/ComposerEmbedNode.tsx";
-import { RuntimeModeChip } from "../../../src/components/home/RuntimeModeChip.tsx";
 
 const onlyButton = (node: ReactNode) => {
   const buttons = renderToStaticMarkup(node).match(/<button[^>]*>/g) ?? [];
@@ -14,14 +13,6 @@ const onlyButton = (node: ReactNode) => {
 };
 
 describe("Composer tray Tab order", () => {
-  test("the Approvals toggle is in the Tab order in both modes", () => {
-    for (const mode of ["approval-required", "auto"] as const) {
-      const button = onlyButton(<RuntimeModeChip mode={mode} onChange={() => undefined} />);
-      expect(button).toContain('tabindex="0"');
-      expect(button).toContain("Approvals:");
-    }
-  });
-
   test("the Plan mode pill is in the Tab order with a focus ring", () => {
     const button = onlyButton(<PlanModePill onPlanOff={() => undefined} />);
     expect(button).toContain('tabindex="0"');
