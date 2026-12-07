@@ -272,14 +272,6 @@ const applyAcpModelAndEffort = async (
   }
 };
 
-/** The prompt result's usage wins, but only session updates carry the context window. */
-const finalAcpUsage = (promptUsage: TurnUsage | undefined, streamedUsage: TurnUsage | undefined) =>
-  promptUsage?.contextWindowTokens === undefined &&
-  promptUsage &&
-  streamedUsage?.contextWindowTokens !== undefined
-    ? { ...promptUsage, contextWindowTokens: streamedUsage.contextWindowTokens }
-    : (promptUsage ?? streamedUsage);
-
 export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
   kind,
 
@@ -399,13 +391,12 @@ export const createAcpAdapter = (kind: AcpProviderKind): ProbeableAdapter => ({
       );
 
       const costUsd = parseAcpCostUsd(promptResult);
-      const promptUsage = isObject(promptResult) ? parseAcpUsage(promptResult) : undefined;
-      const usage = finalAcpUsage(promptUsage, latestUsage);
-      if (promptUsage && usage) input.emit({ kind: "usage", usage });
+      // The prompt result sums every model call in the turn, so only usage_update shows occupancy.
+      const turnTotals = isObject(promptResult) ? parseAcpUsage(promptResult) : undefined;
       return {
         ...(sessionId ? { providerSessionId: sessionId } : {}),
         ...(input.signal.aborted ? { interrupted: true } : {}),
-        ...omitUndefined({ costUsd, usage }),
+        ...omitUndefined({ costUsd, usage: latestUsage, turnTotals }),
         ...firstToken.result(),
       };
     } finally {
