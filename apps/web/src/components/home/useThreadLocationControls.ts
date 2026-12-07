@@ -9,6 +9,7 @@ import type {
 } from "@scuttle/contracts";
 import { useEffect, useState } from "react";
 import { getGitApi } from "@/components/git/gitApi.ts";
+import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import type { ComposerStatus } from "./ComposerBottomBar.tsx";
@@ -65,6 +66,7 @@ export function useThreadLocationControls({
   const gitRepo = useWorkspaceSelector(
     (s) => s.projects.find((p) => p.id === thread.projectId)?.isGitRepo !== false,
   );
+  const scratch = useWorkspaceSelector((s) => isScratchProjectId(s.projects, thread.projectId));
   const { loadBranches, loadThreadDetail, updateThread } = useWorkspaceActions();
   const [busy, setBusy] = useState(false);
   const [setupFailure, setSetupFailure] = useState<{
@@ -161,6 +163,7 @@ export function useThreadLocationControls({
     runtime: thread.runtime,
     branch: thread.branch,
     gitRepo,
+    scratch,
     location,
   };
 }

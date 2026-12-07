@@ -28,6 +28,14 @@ const insertProject = (db: Database, id: string, path: string, environmentId: st
     )
     .run(id, id, path, environmentId, NOW, NOW);
 
+const insertScratch = (db: Database, id: string, environmentId: string | null) =>
+  db
+    .prepare(
+      `INSERT INTO projects (id, name, path, is_scratch, environment_id, created_at, updated_at)
+       VALUES (?, 'No project', ?, 1, ?, ?, ?)`,
+    )
+    .run(id, `/scratch/${id}`, environmentId, NOW, NOW);
+
 const insertThread = (db: Database, id: string, projectId: string) =>
   db
     .prepare(
@@ -150,6 +158,34 @@ describe("environment migration", () => {
         1,
       );
       expect(indexes.some((index) => index.origin === "u")).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("adds the scratch flag to a legacy database and leaves existing projects as folders", () => {
+    const db = migratedLegacyDb();
+    try {
+      expect(columnsOf(db, "projects")).toContain("is_scratch");
+      const project = db
+        .query<{ readonly is_scratch: number }, []>(
+          "SELECT is_scratch FROM projects WHERE id = 'p1'",
+        )
+        .get();
+      expect(project).toEqual({ is_scratch: 0 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("keeps one scratch project per machine across repeated migrations", () => {
+    const db = migratedLegacyDb();
+    try {
+      applyScuttleMigrations(db);
+      insertScratch(db, "scratch-local", null);
+      insertScratch(db, "scratch-remote", "env-1");
+      expect(() => insertScratch(db, "scratch-local-2", null)).toThrow();
+      expect(() => insertScratch(db, "scratch-remote-2", "env-1")).toThrow();
     } finally {
       db.close();
     }

@@ -152,6 +152,7 @@ export interface ComposerStatus {
   readonly runtime: ThreadRuntime;
   readonly branch?: string;
   readonly gitRepo?: boolean;
+  readonly scratch?: boolean;
   readonly location?: ThreadLocationControl;
   readonly locationSlot?: ReactNode;
 }

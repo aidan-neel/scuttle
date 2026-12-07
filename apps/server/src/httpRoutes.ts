@@ -2,6 +2,7 @@ import {
   CompactThreadInput,
   CreateProjectInput,
   CreateThreadInput,
+  EnsureScratchProjectInput,
   RenameThreadInput,
   RespondApprovalInput,
   SendTurnInput,
@@ -352,6 +353,15 @@ export const handleApiRequest = (
           Effect.flatMap((body) => projectService.create(body)),
         ),
         201,
+      );
+    }
+
+    if (method === "POST" && pathname === "/api/projects/scratch") {
+      const projectService = yield* ProjectService.ProjectService;
+      return yield* badRequest.respond(
+        readAndDecode(request, EnsureScratchProjectInput).pipe(
+          Effect.flatMap((body) => projectService.ensureScratch(body)),
+        ),
       );
     }
 

@@ -13,6 +13,8 @@ import { useSidebarShortcuts } from "@/components/preview/useThreadSidebar.ts";
 import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { cn } from "@/lib/utils.ts";
+import { isScratchProjectId } from "@/lib/scratchProjects.ts";
+import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
 import { PanelDoors } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
@@ -69,8 +71,9 @@ function ActiveThreadPanels({
     return layout !== "cover" || !typing;
   };
   const sidePane = useThreadSidePane(thread.id, mayOpen);
+  const scratch = useWorkspaceSelector((s) => isScratchProjectId(s.projects, thread.projectId));
   const gitTarget = { projectId: thread.projectId, threadId: thread.id };
-  const git = useGitStatus(
+  const tracked = useGitStatus(
     gitTarget,
     turns === undefined
       ? ""
@@ -80,8 +83,12 @@ function ActiveThreadPanels({
         turns === undefined ||
         thread.status.kind === "running" ||
         thread.status.kind === "needs-input",
+      skip: scratch,
     },
   );
+  const git = scratch
+    ? { ...tracked, status: { kind: "not-a-repo" as const, path: thread.cwd } }
+    : tracked;
   const { watches } = useThreadPrWatches(thread.id);
   const { sidebar, design, pane } = sidePane;
   const paneOpen = pane.kind !== "closed";
@@ -93,6 +100,7 @@ function ActiveThreadPanels({
     git: git.status,
     watches,
     hasDesign: design.files.length > 0,
+    scratch,
     pane: pane.kind === "preview" ? { kind: "preview", surface: sidebar.surface } : pane,
   });
 

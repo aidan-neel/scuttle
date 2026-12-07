@@ -69,7 +69,14 @@ const watch = (
 });
 
 const doorsFor = (input: Partial<Parameters<typeof buildDoors>[0]>) =>
-  buildDoors({ git: repo(), watches: [], hasDesign: false, pane: CLOSED, ...input });
+  buildDoors({
+    git: repo(),
+    watches: [],
+    hasDesign: false,
+    pane: CLOSED,
+    scratch: false,
+    ...input,
+  });
 
 const doorOf = (doors: ReadonlyArray<Door>, id: DoorId): Door => {
   const door = doors.find((candidate) => candidate.id === id);
@@ -88,6 +95,11 @@ describe("buildDoors", () => {
       "browser",
       "design",
     ]);
+  });
+
+  it("drops the Changes and Pull request doors for a thread without a project", () => {
+    expect(ids(doorsFor({ scratch: true, git: null }))).toEqual(["browser"]);
+    expect(ids(doorsFor({ scratch: true, hasDesign: true }))).toEqual(["browser", "design"]);
   });
 
   it("counts changed files and puts the count in the accessible name", () => {

@@ -24,6 +24,7 @@ import {
 import { createAgentActions } from "./agentActions.ts";
 import { getDesktopBridge } from "./desktopBridge.ts";
 import { liveStore } from "./liveStore.ts";
+import { createProjectActions } from "./projectActions.ts";
 import { emitPlatformEvents } from "./platformEvents.ts";
 import { createThreadActions } from "./threadActions.ts";
 import { applyRewindResult } from "./threadDetailReducer.ts";
@@ -197,6 +198,7 @@ const createWorkspaceController = (): WorkspaceController => {
   const actions: WorkspaceActions = {
     ...agentActions,
     ...createThreadActions(() => api, { store, pushThread }),
+    ...createProjectActions(() => api, store),
     selectProject: (projectId) => store.dispatch({ kind: "selectProject", projectId }),
     setActiveThread: (threadId) => store.dispatch({ kind: "setActiveThread", threadId }),
     setDefaultModelSelection: (selection) =>
@@ -257,15 +259,6 @@ const createWorkspaceController = (): WorkspaceController => {
       );
       if (delegation !== null) dispatchPush({ kind: "agent.delegation.upserted", delegation });
       return delegation;
-    },
-    addProject: async (path, environmentId) => {
-      const project = await api.createProject({
-        path,
-        ...(environmentId === undefined || environmentId === null ? {} : { environmentId }),
-      });
-      dispatchPush({ kind: "project.upserted", project });
-      store.dispatch({ kind: "selectProject", projectId: project.id });
-      return project;
     },
     deleteProject: async (projectId) => {
       const drafts = projectDraftKeys(projectId, store.getState());

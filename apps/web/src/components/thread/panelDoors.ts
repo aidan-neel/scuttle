@@ -132,8 +132,9 @@ export const buildDoors = (input: {
   readonly watches: ReadonlyArray<PrWatch>;
   readonly hasDesign: boolean;
   readonly pane: PaneView;
+  readonly scratch: boolean;
 }): ReadonlyArray<Door> => {
-  const { git, watches, hasDesign, pane } = input;
+  const { git, watches, hasDesign, pane, scratch } = input;
   const pressedId = openDoor(pane);
   const availability = gitAvailability(git);
   const forge: ForgeKind = git?.kind === "repo" && git.forge === "gitlab" ? "gitlab" : "github";
@@ -155,14 +156,20 @@ export const buildDoors = (input: {
     };
   };
 
+  const gitDoors = scratch
+    ? []
+    : [
+        surfaceDoor("changes", {
+          label: "Changes",
+          name:
+            changed === 0 ? "Changes" : `Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
+          count: changed === 0 ? null : changed,
+          checks: null,
+        }),
+        surfaceDoor("requests", { ...requests, count: null }),
+      ];
   const doors: ReadonlyArray<Door> = [
-    surfaceDoor("changes", {
-      label: "Changes",
-      name: changed === 0 ? "Changes" : `Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
-      count: changed === 0 ? null : changed,
-      checks: null,
-    }),
-    surfaceDoor("requests", { ...requests, count: null }),
+    ...gitDoors,
     surfaceDoor("browser", { label: "Browser", name: "Browser", count: null, checks: null }),
   ];
   if (!hasDesign) return doors;

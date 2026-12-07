@@ -34,6 +34,7 @@ export const makeProject = (id: string, name: string): Project => ({
   name,
   path: `/work/${name}`,
   isGitRepo: true,
+  isScratch: false,
   defaultBranch: "main",
   createdAt: "2026-12-04T10:00:00.000Z",
   updatedAt: "2026-12-04T10:00:00.000Z",

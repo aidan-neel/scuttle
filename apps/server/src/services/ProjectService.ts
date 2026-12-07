@@ -6,9 +6,11 @@ import {
   type CreateProjectInput,
   type DirectoryEntry,
   type DirectoryListing,
+  type EnsureScratchProjectInput,
   type EnvironmentBinding,
   type GitBranchInfo,
   type Project,
+  SCRATCH_PROJECT_NAME,
   type UpdateProjectInput,
   WorkspacePath,
 } from "@scuttle/contracts";
@@ -27,6 +29,7 @@ import { isLocalDirectory } from "./environment/localFolder.ts";
 import { readEnvironmentBinding } from "./environment/environmentRows.ts";
 import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
+import { makeScratchFolder } from "./scratchFolder.ts";
 
 export class ProjectServiceError extends Schema.TaggedError<ProjectServiceError>()(
   "ProjectServiceError",
@@ -44,6 +47,7 @@ interface ProjectRow {
   readonly name: string;
   readonly path: string;
   readonly is_git_repo: number;
+  readonly is_scratch: number;
   readonly default_branch: string;
   readonly last_message: string | null;
   readonly last_activity_at: string | null;
@@ -56,13 +60,14 @@ interface ProjectRow {
 }
 
 const PROJECT_COLUMNS =
-  "id, name, path, is_git_repo, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, environment_id, environment_name, created_at, updated_at";
+  "id, name, path, is_git_repo, is_scratch, default_branch, last_message, last_activity_at, worktree_setup_script, thread_code, environment_id, environment_name, created_at, updated_at";
 
 const rowToProject = (row: ProjectRow): Project => ({
   id: ProjectId.make(row.id),
   name: row.name,
   path: row.path,
   isGitRepo: row.is_git_repo === 1,
+  isScratch: row.is_scratch === 1,
   defaultBranch: row.default_branch,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -73,12 +78,14 @@ const rowToProject = (row: ProjectRow): Project => ({
     threadCode: row.thread_code || undefined,
     environment: readEnvironmentBinding(row) ?? undefined,
   }),
-  ...(row.environment_id === null && !isLocalDirectory(row.path)
+  ...(row.environment_id === null && row.is_scratch === 0 && !isLocalDirectory(row.path)
     ? { folderMissing: true as const }
     : {}),
 });
 
 const decodeWorkspacePath = Schema.decodeUnknownEffect(WorkspacePath);
+
+const REMOTE_SCRATCH_ROOT = "~/.scuttle/scratch";
 
 export class ProjectService extends Context.Service<
   ProjectService,
@@ -86,6 +93,9 @@ export class ProjectService extends Context.Service<
     readonly list: () => Effect.Effect<ReadonlyArray<Project>>;
     readonly get: (id: ProjectId) => Effect.Effect<Project, ProjectServiceError>;
     readonly create: (input: CreateProjectInput) => Effect.Effect<Project, ProjectServiceError>;
+    readonly ensureScratch: (
+      input: EnsureScratchProjectInput,
+    ) => Effect.Effect<Project, ProjectServiceError>;
     readonly update: (
       id: ProjectId,
       input: UpdateProjectInput,
@@ -108,6 +118,10 @@ const make = Effect.gen(function* () {
   const git = yield* GitService.GitService;
   const eventBus = yield* EventBus.EventBus;
   const resolveEnvironment = yield* environmentResolver;
+  const localScratchRoot =
+    serverConfig._tag === "Some"
+      ? serverConfig.value.scratchRoot
+      : NodePath.join(NodeOS.homedir(), ".scuttle", "scratch");
 
   const list = () =>
     Effect.sync(() => {
@@ -144,6 +158,7 @@ const make = Effect.gen(function* () {
     readonly isGitRepo: boolean;
     readonly defaultBranch: string;
     readonly environment: EnvironmentBinding | null;
+    readonly isScratch: boolean;
   }) {
     const existing = findByPath(row.path, row.environment);
     if (existing) return rowToProject(existing);
@@ -156,14 +171,15 @@ const make = Effect.gen(function* () {
         db
           .prepare(
             `INSERT INTO projects
-               (id, name, path, is_git_repo, default_branch, last_message, last_activity_at, environment_id, environment_name, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
+               (id, name, path, is_git_repo, is_scratch, default_branch, last_message, last_activity_at, environment_id, environment_name, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)`,
           )
           .run(
             id,
             name,
             row.path,
             row.isGitRepo ? 1 : 0,
+            row.isScratch ? 1 : 0,
             row.defaultBranch,
             row.environment?.id ?? null,
             row.environment?.name ?? null,
@@ -202,6 +218,7 @@ const make = Effect.gen(function* () {
       isGitRepo: false,
       defaultBranch: "main",
       environment,
+      isScratch: false,
     });
   });
 
@@ -228,6 +245,39 @@ const make = Effect.gen(function* () {
       isGitRepo: inspection.isGitRepo,
       defaultBranch: inspection.defaultBranch,
       environment: null,
+      isScratch: false,
+    });
+  });
+
+  const findScratch = (environment: EnvironmentBinding | null) =>
+    db
+      .query<ProjectRow, [string | null]>(
+        `SELECT ${PROJECT_COLUMNS} FROM projects WHERE is_scratch = 1 AND environment_id IS ?`,
+      )
+      .get(environment?.id ?? null);
+
+  const ensureScratch = Effect.fn("ProjectService.ensureScratch")(function* (
+    input: EnsureScratchProjectInput,
+  ) {
+    const environment = yield* resolveEnvironment(input.environmentId).pipe(
+      Effect.mapError((error) => new ProjectServiceError({ detail: error.message })),
+    );
+    const existing = findScratch(environment);
+    const path = existing?.path ?? (environment === null ? localScratchRoot : REMOTE_SCRATCH_ROOT);
+    if (environment === null) {
+      yield* makeScratchFolder(path).pipe(
+        Effect.mapError((detail) => new ProjectServiceError({ detail })),
+      );
+    }
+    if (existing) return rowToProject(existing);
+
+    return yield* insertProject({
+      path,
+      name: SCRATCH_PROJECT_NAME,
+      isGitRepo: false,
+      defaultBranch: "main",
+      environment,
+      isScratch: true,
     });
   });
 
@@ -236,6 +286,11 @@ const make = Effect.gen(function* () {
     input: UpdateProjectInput,
   ) {
     const existing = yield* get(id);
+    if (existing.isScratch && input.name !== undefined && input.name.trim() !== existing.name) {
+      return yield* new ProjectServiceError({
+        detail: `"${SCRATCH_PROJECT_NAME}" holds threads without a folder and keeps its name.`,
+      });
+    }
     const name = input.name?.trim() ?? existing.name;
     const script =
       input.worktreeSetupScript === undefined
@@ -378,6 +433,7 @@ const make = Effect.gen(function* () {
     list,
     get,
     create,
+    ensureScratch,
     update,
     remove,
     listBranches,

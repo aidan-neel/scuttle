@@ -61,6 +61,7 @@ export interface WorkspaceActions extends AgentActions, Pick<ScuttleApiClient, A
   ) => Promise<ReadonlyArray<AgentDelegation>>;
   readonly cancelThreadDelegation: (delegationId: string) => Promise<AgentDelegation | null>;
   readonly addProject: (path: string, environmentId?: EnvironmentId | null) => Promise<Project>;
+  readonly ensureScratchProject: (environmentId: EnvironmentId | null) => Promise<Project>;
   readonly deleteProject: (projectId: ProjectId) => Promise<void>;
   readonly loadThreadDetail: (threadId: string, options?: LoadOptions) => Promise<ThreadDetail>;
   readonly loadAgentDetail: (agentId: AgentId, options?: LoadOptions) => Promise<AgentDetail>;

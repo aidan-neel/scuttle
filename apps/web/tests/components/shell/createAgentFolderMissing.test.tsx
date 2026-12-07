@@ -38,6 +38,7 @@ const project = (extra: Partial<Project> = {}): Project => ({
   path: "/home/aidan/scuttle",
   defaultBranch: "main",
   isGitRepo: true,
+  isScratch: false,
   createdAt: TEST_TIME,
   updatedAt: TEST_TIME,
   ...extra,

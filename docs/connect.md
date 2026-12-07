@@ -158,6 +158,12 @@ optional `environmentId`. A project on a linked machine takes an absolute path f
 (`/home/you/repo`, `~/repo`, or `C:\repo`); Scuttle checks only its format, not this disk. A bot
 runs where its primary thread runs and defaults to its project's environment.
 
+Threads and bots that need no code folder use the **No project** folder. `POST /api/projects/scratch`
+with an optional `environmentId` returns that machine's one scratch project (`isScratch: true`) and
+creates it the first time. Its folder is `~/.scuttle/scratch`, or `scratch` inside
+`SCUTTLE_DATA_DIR` on this machine when that is set. Scratch threads always run locally in that
+folder and never need Git.
+
 Move a conversation to another machine with:
 
 | Route                                       | Body                                  |

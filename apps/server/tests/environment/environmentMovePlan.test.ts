@@ -14,6 +14,7 @@ const project: Project = {
   name: "repo",
   path: "/local/repo",
   isGitRepo: true,
+  isScratch: false,
   defaultBranch: "main",
   createdAt: "2026-12-07T00:00:00.000Z",
   updatedAt: "2026-12-07T00:00:00.000Z",

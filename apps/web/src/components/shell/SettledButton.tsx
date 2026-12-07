@@ -13,7 +13,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { ContextMenuItem, ContextMenuPopup, ContextMenuSeparator } from "@/components/ui/Menu.tsx";
 import { SkulletSampleMarker } from "@/components/ui/SkeletonSamples.tsx";
 import { SwapText } from "@/components/ui/SwapText.tsx";
@@ -22,6 +22,7 @@ import { heightReveal } from "@/lib/motion";
 import { focusFirstAvailable, removalNeighbors } from "@/lib/removalFocus.ts";
 import { patchSidebarSkeletonHints, readSidebarSkeletonHints } from "@/lib/skeletonLayout.ts";
 import { remToPx } from "@/lib/uiScale.ts";
+import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { DeleteThreadDialog } from "./DeleteThreadDialog.tsx";
 import { useListWindow } from "./useListWindow.ts";
@@ -40,6 +41,7 @@ interface SettledSectionProps {
 
 export function SettledSection({ projectId, newThreadRef }: SettledSectionProps) {
   const threads = useWorkspaceSelector((s) => s.threads);
+  const projects = useWorkspaceSelector((s) => s.projects);
   const loading = useWorkspaceSelector((s) => s.loading);
   const agentThreadIds = useWorkspaceSelector((s) => s.agentThreadIds);
   const { settleThread, deleteThread } = useWorkspaceActions();
@@ -159,7 +161,7 @@ export function SettledSection({ projectId, newThreadRef }: SettledSectionProps)
                               onClick={() => openThreadById(thread.id)}
                               className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-chip text-left outline-none focus-visible:shadow-focus"
                             >
-                              <Identicon name={thread.projectName} size="sm" />
+                              <ProjectMark project={threadProjectMark(projects, thread)} />
                               <span className="min-w-0 flex-1 truncate text-label text-fg-secondary">
                                 {thread.title}
                               </span>

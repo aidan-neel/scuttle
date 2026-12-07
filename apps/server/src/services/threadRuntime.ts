@@ -13,6 +13,7 @@ import { ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import type * as EventBus from "./EventBus.ts";
 import type * as GitService from "./GitService.ts";
+import { makeScratchFolder } from "./scratchFolder.ts";
 import { insertThreadRow } from "./threadStore.ts";
 import { canonicalPath } from "./worktree/gitWorktree.ts";
 import type * as WorktreeService from "./WorktreeService.ts";
@@ -164,7 +165,11 @@ export const createThreadWithLocation = (input: {
 }): Effect.Effect<Thread, string> =>
   Effect.gen(function* () {
     const threadId = ThreadId.make(crypto.randomUUID());
-    const isWorktree = input.runtime === "worktree";
+    const runtime = input.project.isScratch ? "local" : input.runtime;
+    const isWorktree = runtime === "worktree";
+    if (input.project.isScratch && input.environment === null) {
+      yield* makeScratchFolder(input.project.path);
+    }
     if (isWorktree && input.environment !== null) {
       return yield* Effect.fail(
         `Worktrees need this machine. Pick Local to start a thread on ${input.environment.name}.`,
@@ -188,7 +193,7 @@ export const createThreadWithLocation = (input: {
       projectId: input.project.id,
       projectName: input.project.name,
       title: input.title.trim().slice(0, THREAD_TITLE_MAX_LENGTH) || input.project.name,
-      runtime: input.runtime,
+      runtime,
       branch: location.branch,
       ...(location.worktreePath ? { worktreePath: location.worktreePath } : {}),
       cwd: location.cwd,

@@ -196,6 +196,7 @@ export const listProjectsMissingAgents = (
       `SELECT p.id, p.name, p.path, p.default_branch
        FROM projects p
        WHERE p.agent_removed = 0
+         AND p.is_scratch = 0
          AND NOT EXISTS (SELECT 1 FROM agents a WHERE a.project_id = p.id)`,
     )
     .all();

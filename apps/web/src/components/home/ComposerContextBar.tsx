@@ -3,10 +3,10 @@ import {
   Monitor as MonitorIcon,
   GitBranch as GitBranchIcon,
 } from "@mynaui/icons-react";
-import type { Project, ThreadRuntime } from "@scuttle/contracts";
+import { type Project, SCRATCH_PROJECT_NAME, type ThreadRuntime } from "@scuttle/contracts";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
-import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { Picker } from "@/components/ui/Picker.tsx";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 
 export const RUNTIMES = [
   { value: "local", label: "Local", icon: <Icon icon={MonitorIcon} /> },
@@ -22,10 +22,13 @@ export const TRAY_YIELDS_NEXT = "min-w-16 shrink-[1e6]";
 export const TRAY_ICON_CHIP = "@max-2xl/tray:min-w-0 @max-2xl/tray:shrink-0";
 export const TRAY_ICON_LABEL = "@max-2xl/tray:sr-only";
 
+export const NO_PROJECT_VALUE = "no-project" as const;
+
 export interface ComposerProjectControl {
   readonly projects: ReadonlyArray<Project>;
   readonly activeProject: Project | null;
   readonly onSelectProject: (project: Project) => void;
+  readonly onSelectScratch: () => void;
   readonly onAddProject: () => void;
 }
 
@@ -35,33 +38,43 @@ interface ProjectPickerProps {
   readonly className?: string;
 }
 
+export const projectPickerOptions = (projects: ReadonlyArray<Project>, iconClassName: string) => [
+  {
+    value: NO_PROJECT_VALUE,
+    label: SCRATCH_PROJECT_NAME,
+    icon: (
+      <ProjectMark
+        project={{ name: SCRATCH_PROJECT_NAME, isScratch: true }}
+        className={iconClassName}
+      />
+    ),
+  },
+  ...projects
+    .filter((item) => !item.isScratch)
+    .map((item) => ({
+      value: item.id,
+      label: item.name,
+      icon: <ProjectMark project={item} className={iconClassName} />,
+    })),
+];
+
 export function ProjectPicker({ project, side = "top", className }: ProjectPickerProps) {
-  const { projects, activeProject, onSelectProject, onAddProject } = project;
-  if (!activeProject) {
-    return (
-      <button
-        type="button"
-        tabIndex={0}
-        onClick={onAddProject}
-        className={pillTriggerClass(className, "bare")}
-      >
-        <Icon icon={PlusIcon} />
-        <PillLabel>Add project</PillLabel>
-      </button>
-    );
-  }
+  const { projects, activeProject, onSelectProject, onSelectScratch, onAddProject } = project;
+  const value =
+    activeProject === null || activeProject.isScratch ? NO_PROJECT_VALUE : activeProject.id;
+
   return (
     <Picker
       label="Project"
       variant="bare"
       side={side}
-      value={activeProject.id}
-      options={projects.map((item) => ({
-        value: item.id,
-        label: item.name,
-        icon: <Identicon name={item.name} size="sm" className="size-3" />,
-      }))}
+      value={value}
+      options={projectPickerOptions(projects, "size-3")}
       onValueChange={(id) => {
+        if (id === NO_PROJECT_VALUE) {
+          onSelectScratch();
+          return;
+        }
         const picked = projects.find((item) => item.id === id);
         if (picked) onSelectProject(picked);
       }}

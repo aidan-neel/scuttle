@@ -17,7 +17,12 @@ import { EnvironmentPicker } from "@/components/environment/EnvironmentPicker.ts
 import { useLinkedEnvironments } from "@/components/environment/linkedEnvironments.ts";
 import { isSelfEnvironment } from "@/lib/localMachine.ts";
 import { useLocalMachine } from "@/lib/useLocalMachine.ts";
-import { RUNTIMES } from "@/components/home/ComposerContextBar.tsx";
+import {
+  NO_PROJECT_VALUE,
+  projectPickerOptions,
+  RUNTIMES,
+} from "@/components/home/ComposerContextBar.tsx";
+import { resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
 import { ModelPicker } from "@/components/home/ModelPicker.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import {
@@ -31,8 +36,7 @@ import {
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticonPicker, BotIdenticonPreview } from "@/components/ui/BotIdenticonPicker.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
-import { PillLabel, Picker, pillTriggerClass } from "@/components/ui/Picker.tsx";
+import { Picker } from "@/components/ui/Picker.tsx";
 import { focusLeft, focusWhenMounted } from "@/lib/editorReturnFocus.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { AddProjectDialog } from "./AddProjectDialog.tsx";
@@ -55,14 +59,16 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   const providers = useWorkspaceSelector((s) => s.providers);
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
-  const { createAgent } = useWorkspaceActions();
+  const { createAgent, ensureScratchProject } = useWorkspaceActions();
   const navigate = useNavigate();
   const nameRef = useRef<HTMLInputElement>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
   const [name, setName] = useState("");
   const [avatarSeed, setAvatarSeed] = useState(() => crypto.randomUUID());
   const [avatarChoice, setAvatarChoice] = useState<BotAvatar | null>(null);
-  const [projectChoice, setProjectChoice] = useState<ProjectId | null>(null);
+  const [projectChoice, setProjectChoice] = useState<ProjectId | typeof NO_PROJECT_VALUE | null>(
+    null,
+  );
   const [runtimeChoice, setRuntime] = useState<ThreadRuntime>("local");
   const [environmentChoice, setEnvironmentChoice] = useState<EnvironmentBinding | null>();
   const [linked] = useLinkedEnvironments(open);
@@ -83,18 +89,22 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
     return () => clearTimeout(timer);
   }, [createdAgentId]);
 
-  const project =
-    projects.find((p) => p.id === projectChoice) ??
-    projects.find((p) => p.id === selectedProjectId) ??
-    projects[0] ??
-    null;
+  const target = resolveNewThreadTarget({
+    projects,
+    selectedProjectId:
+      projectChoice === NO_PROJECT_VALUE ? null : (projectChoice ?? selectedProjectId),
+    scratchChosen: projectChoice === NO_PROJECT_VALUE,
+  });
+  const scratch = target.kind === "scratch";
+  const project = target.project;
   const environment =
     environmentChoice === undefined ? (project?.environment ?? null) : environmentChoice;
   const machine = useLocalMachine();
   const onLocalMachine = environment === null || isSelfEnvironment(machine, environment.id);
-  const runtime = environment === null ? runtimeChoice : "local";
+  const runtime = environment === null && !scratch ? runtimeChoice : "local";
   const modelSelection = modelChoice ?? defaultModelSelection;
-  const fallbackName = project === null ? "Bot" : formatAgentName(project.name, "Bot");
+  const fallbackName =
+    target.kind === "project" ? formatAgentName(target.project.name, "Bot") : "Bot";
   const finalName = name.trim().length > 0 ? name.trim() : fallbackName;
   const avatar = avatarChoice ?? deriveBotAvatar(avatarSeed);
 
@@ -119,12 +129,16 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
   };
 
   const create = async () => {
-    if (project === null || phase.kind !== "idle") return;
+    if (phase.kind !== "idle") return;
     setPhase({ kind: "creating" });
     setError(null);
     try {
+      const owner =
+        target.kind === "project"
+          ? target.project
+          : await ensureScratchProject(environment?.id ?? null);
       const agent = await createAgent({
-        projectId: project.id,
+        projectId: owner.id,
         name: finalName,
         avatar,
         runtime,
@@ -174,38 +188,22 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
 
         <DialogSettings className="pb-1.5">
           <DialogSettingRow label="Project">
-            {project === null ? (
-              <button
-                type="button"
-                tabIndex={0}
-                onClick={() => setAddFolderOpen(true)}
-                className={pillTriggerClass(undefined, "field")}
-              >
-                <Icon icon={PlusIcon} />
-                <PillLabel>Add folder…</PillLabel>
-              </button>
-            ) : (
-              <Picker
-                label="Project"
-                value={project.id}
-                options={projects.map((p) => ({
-                  value: p.id,
-                  label: p.name,
-                  icon: <Identicon name={p.name} size="sm" className="size-3.5" />,
-                }))}
-                onValueChange={(id) => {
-                  setProjectChoice(id);
-                  setEnvironmentChoice(undefined);
-                }}
-                action={{
-                  label: "Add folder…",
-                  icon: PlusIcon,
-                  onSelect: () => setAddFolderOpen(true),
-                }}
-                variant="field"
-                className="max-w-60"
-              />
-            )}
+            <Picker
+              label="Project"
+              value={target.kind === "project" ? target.project.id : NO_PROJECT_VALUE}
+              options={projectPickerOptions(projects, "size-3.5")}
+              onValueChange={(id) => {
+                setProjectChoice(id);
+                setEnvironmentChoice(undefined);
+              }}
+              action={{
+                label: "Add folder…",
+                icon: PlusIcon,
+                onSelect: () => setAddFolderOpen(true),
+              }}
+              variant="field"
+              className="max-w-60"
+            />
           </DialogSettingRow>
           <DialogSettingRow label="Environment">
             <EnvironmentPicker
@@ -217,9 +215,9 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
               className="max-w-60"
             />
           </DialogSettingRow>
-          {project?.folderMissing === true && onLocalMachine && (
+          {target.kind === "project" && target.project.folderMissing === true && onLocalMachine && (
             <p role="alert" className="px-1 text-meta text-pretty text-danger">
-              {project.path} isn’t on {machine.label}. Pick the machine that has it.
+              {target.project.path} isn’t on {machine.label}. Pick the machine that has it.
             </p>
           )}
           <DialogSettingRow label="Runtime">
@@ -228,7 +226,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
               value={runtime}
               options={RUNTIMES}
               onValueChange={setRuntime}
-              disabled={environment !== null}
+              disabled={environment !== null || scratch}
               variant="field"
             />
           </DialogSettingRow>
@@ -258,7 +256,7 @@ export function CreateAgentDialog({ open, onOpenChange }: CreateAgentDialogProps
             type="submit"
             variant="primary"
             size="dialog"
-            disabled={project === null || phase.kind === "creating"}
+            disabled={phase.kind === "creating"}
             className="px-3.5"
           >
             {phase.kind === "created" ? (

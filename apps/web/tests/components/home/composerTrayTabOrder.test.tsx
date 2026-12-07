@@ -19,18 +19,19 @@ describe("Composer tray Tab order", () => {
     expect(button).toContain("focus-visible:shadow-focus");
   });
 
-  test("Add project is in the Tab order when no project is chosen", () => {
+  test("the project picker opens on No project when no project is chosen", () => {
     const button = onlyButton(
       <ProjectPicker
         project={{
           projects: [],
           activeProject: null,
           onSelectProject: () => undefined,
+          onSelectScratch: () => undefined,
           onAddProject: () => undefined,
         }}
       />,
     );
-    expect(button).toContain('tabindex="0"');
+    expect(button).toContain('aria-label="Project: No project"');
   });
 
   test("Dismiss upload error is in the Tab order", () => {
