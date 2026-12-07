@@ -87,6 +87,40 @@ describe("resolveStartPoint", () => {
     expect(start).toEqual({ ref: "origin/main", fromOrigin: true });
   });
 
+  it("never resolves a remote-qualified base to its stale tracking ref", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "stale-qualified");
+    gitSync(repo, "push", "-q", "origin", "main:gone");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "remote", "set-head", "origin", "main");
+    gitSync(origin, "branch", "-D", "gone");
+
+    expect(await resolve(repo, "origin/gone", true)).toEqual({
+      ref: "origin/main",
+      fromOrigin: true,
+    });
+  });
+
+  it("skips a cached remote default branch that the remote no longer has", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "stale-default");
+    gitSync(repo, "push", "-q", "origin", "main:trunk");
+    gitSync(repo, "fetch", "-q", "origin");
+    gitSync(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    gitSync(origin, "branch", "-D", "trunk");
+
+    expect(await resolve(repo, "nowhere", true)).toEqual({ ref: "HEAD", fromOrigin: false });
+  });
+
+  it("does not fetch a base name that isn't one literal branch", async () => {
+    const { repo, origin } = makeRepoWithLocalOrigin(root, "wildcard");
+    gitSync(repo, "push", "-q", "origin", "main:feat-a", "main:feat-b");
+    gitSync(repo, "update-ref", "-d", "refs/remotes/origin/feat-a");
+    gitSync(repo, "update-ref", "-d", "refs/remotes/origin/feat-b");
+
+    expect(await resolve(repo, "feat-*", true)).toEqual({ ref: "HEAD", fromOrigin: false });
+    expect(gitSync(repo, "branch", "-r", "--list", "origin/feat-*")).toBe("");
+    expect(gitSync(origin, "branch", "--list", "feat-*")).not.toBe("");
+  });
+
   it("uses the existing tracking ref when the remote can't be reached", async () => {
     const { repo } = makeRepoWithLocalOrigin(root, "offline");
     gitSync(repo, "fetch", "-q", "origin");

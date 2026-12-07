@@ -25,6 +25,7 @@ export const ThreadWorktreeStatus = Schema.Struct({
   changedFiles: Schema.Array(Schema.String),
   cwd: Schema.String,
   movesAtNextTurn: Schema.Boolean,
+  restorable: Schema.Boolean,
 });
 export type ThreadWorktreeStatus = typeof ThreadWorktreeStatus.Type;
 
@@ -35,6 +36,7 @@ export const WorktreeHandoffInput = Schema.Struct({
   baseRef: Schema.optionalKey(RefName),
   startFromOrigin: Schema.optionalKey(Schema.Boolean),
   runSetupScript: Schema.optionalKey(Schema.Boolean),
+  restore: Schema.optionalKey(Schema.Boolean),
 });
 export type WorktreeHandoffInput = typeof WorktreeHandoffInput.Type;
 

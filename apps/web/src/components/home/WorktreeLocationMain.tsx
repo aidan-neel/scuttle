@@ -120,6 +120,7 @@ export function LocationMainView({
   const worktree = thread.runtime === "worktree";
   const lockedHint = running ? "After this turn" : undefined;
   const missing = worktree && worktreeMissing(status);
+  const restorable = missing && status.kind === "ready" && status.value.restorable;
   return (
     <>
       <StatusHeader control={control} status={status} />
@@ -129,10 +130,14 @@ export function LocationMainView({
           className="mb-1 flex items-start gap-2 rounded-row bg-warning/12 px-2.5 py-2 text-label text-warning"
         >
           <Icon icon={DangerIcon} className="mt-0.5 size-[0.9375rem] shrink-0" />
-          <span>Worktree missing — recreate it on its branch, or switch to local.</span>
+          <span>
+            {restorable
+              ? "Worktree missing — recreate it on its branch, or switch to local."
+              : "Worktree missing — move to a new worktree or switch to local."}
+          </span>
         </div>
       )}
-      {missing && (
+      {restorable && (
         <ActionRow
           icon={RefreshIcon}
           label="Recreate worktree"

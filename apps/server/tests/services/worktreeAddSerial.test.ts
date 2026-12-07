@@ -27,6 +27,7 @@ it("adds worktrees one at a time when several are requested at once", async () =
             repoRoot: repo,
             path: NodePath.join(root, "worktrees", name),
             checkout: { kind: "new-branch", branch: name, startPoint: "main" },
+            onCancel: Effect.void,
           }),
         { concurrency: "unbounded" },
       ),

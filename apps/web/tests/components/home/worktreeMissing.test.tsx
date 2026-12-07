@@ -33,7 +33,7 @@ const THREAD: Thread = {
   updatedAt: "2026-12-04T00:00:00.000Z",
 };
 
-const statusFor = (exists: boolean): ThreadWorktreeStatus => ({
+const statusFor = (exists: boolean, restorable = false): ThreadWorktreeStatus => ({
   attached: true,
   path: PATH,
   exists,
@@ -46,6 +46,7 @@ const statusFor = (exists: boolean): ThreadWorktreeStatus => ({
   changedFiles: [],
   cwd: PATH,
   movesAtNextTurn: false,
+  restorable,
 });
 
 let served: ThreadWorktreeStatus = statusFor(true);
@@ -89,6 +90,7 @@ const makeControl = () => {
     branches: [],
     onBranchChange: () => {},
     onMoveToWorktree: async () => true,
+    onRestoreWorktree: async () => true,
     onAttachWorktree: async () => true,
     onSwitchToLocal: async () => {
       switched.push("local");
@@ -118,13 +120,13 @@ const renderChip = async (exists: boolean) => {
   return trigger;
 };
 
-const renderMain = async (exists: boolean) => {
+const renderMain = async (exists: boolean, restorable = false) => {
   const { control, switched } = makeControl();
   const opened: string[] = [];
   const container = await mount(
     <main.LocationMainView
       control={control}
-      status={{ kind: "ready", value: statusFor(exists) }}
+      status={{ kind: "ready", value: statusFor(exists, restorable) }}
       onOpenView={(view) => opened.push(view)}
       onSwitchToLocal={() => void control.onSwitchToLocal()}
       onRecreateWorktree={() => opened.push("recreate")}
@@ -161,9 +163,9 @@ describe("WorktreeLocationPopover chip", () => {
 });
 
 describe("LocationMainView", () => {
-  test("explains a missing worktree and offers working recovery actions", async () => {
+  test("offers to recreate a missing worktree when the server says it can", async () => {
     const errors = spyOn(console, "error");
-    const { container, buttonNamed, opened, switched } = await renderMain(false);
+    const { container, buttonNamed, opened, switched } = await renderMain(false, true);
 
     expect(container.querySelector("[role='alert']")?.textContent).toBe(
       "Worktree missing — recreate it on its branch, or switch to local.",
@@ -178,6 +180,16 @@ describe("LocationMainView", () => {
     expect(switched).toEqual(["local"]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
+  });
+
+  test("points a missing worktree that can't be recreated to a new worktree or local", async () => {
+    const { container } = await renderMain(false, false);
+
+    expect(container.querySelector("[role='alert']")?.textContent).toBe(
+      "Worktree missing — move to a new worktree or switch to local.",
+    );
+    expect(container.textContent).not.toContain("Recreate worktree");
+    expect(container.textContent).toContain("Move to new worktree");
   });
 
   test("shows no missing notice when the worktree exists", async () => {

@@ -148,6 +148,7 @@ export const addWorktree = Effect.fn("gitWorktree.addWorktree")(function* (input
   readonly repoRoot: string;
   readonly path: string;
   readonly checkout: WorktreeCheckout;
+  readonly onCancel: Effect.Effect<void>;
 }) {
   const { checkout } = input;
   NodeFS.mkdirSync(NodePath.dirname(input.path), { recursive: true });
@@ -156,7 +157,9 @@ export const addWorktree = Effect.fn("gitWorktree.addWorktree")(function* (input
       ? ["--no-track", "-b", checkout.branch, "--", input.path, checkout.startPoint]
       : ["--", input.path, checkout.branch];
   const res = yield* addLock.withPermit(
-    runGit(input.repoRoot, ["worktree", "add", ...args], LONG_TIMEOUT_MS),
+    runGit(input.repoRoot, ["worktree", "add", ...args], LONG_TIMEOUT_MS).pipe(
+      Effect.onInterrupt(() => input.onCancel),
+    ),
   );
   if (res.exitCode !== 0) return yield* Effect.fail(commandFailure(res, "git worktree add failed"));
 });

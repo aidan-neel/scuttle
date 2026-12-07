@@ -53,6 +53,7 @@ const statusWith = (changedFiles: ReadonlyArray<string>): ThreadWorktreeStatus =
   changedFiles: [...changedFiles],
   cwd: PATH,
   movesAtNextTurn: false,
+  restorable: false,
 });
 
 let served: ThreadWorktreeStatus = statusWith([]);

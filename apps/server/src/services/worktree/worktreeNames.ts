@@ -59,11 +59,12 @@ export const pickFreeName = (input: {
     const next = candidate(attempt);
     if (NodeFS.existsSync(next.worktreePath)) continue;
     if (requestedBranch !== undefined) return next;
+    const taken = findBranchConflict(localBranches, next.branch);
+    if (taken === null) return next;
+    if (taken.toLowerCase() === next.branch.toLowerCase()) continue;
     // A `scuttle` branch blocks every `scuttle/...` name, so generated names fall back to `scuttle-...`.
-    const branch = [next.branch, next.branch.replaceAll("/", "-")].find(
-      (name) => findBranchConflict(localBranches, name) === null,
-    );
-    if (branch !== undefined) return { ...next, branch };
+    const flat = next.branch.replaceAll("/", "-");
+    if (findBranchConflict(localBranches, flat) === null) return { ...next, branch: flat };
   }
   return candidate(1);
 };

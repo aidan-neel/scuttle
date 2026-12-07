@@ -36,6 +36,7 @@ import {
   sanitizeSlug,
   type WorktreeCheckout,
 } from "./worktree/gitWorktree.ts";
+import { findRestoreBlocker } from "./worktree/restoreBlocker.ts";
 import { resolveStartPoint, type StartPoint } from "./worktree/startPoint.ts";
 import {
   describeBranchConflict,
@@ -98,6 +99,8 @@ interface RestoreWorktreeInput {
   readonly runSetupScript: boolean;
 }
 
+type RestoreTarget = Pick<RestoreWorktreeInput, "worktreePath" | "branch">;
+
 interface AttachedWorktree {
   readonly path: string;
   readonly branch: string;
@@ -111,10 +114,15 @@ interface WorktreeServiceShape {
   readonly provision: (
     input: ProvisionWorktreeInput,
   ) => Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
-  /** Recreates a missing worktree on its old branch, or null when that branch can't be reused. */
+  /** Recreates a missing Scuttle-managed worktree at its old path on its old branch. */
   readonly restore: (
     input: RestoreWorktreeInput,
-  ) => Effect.Effect<ProvisionedWorktree | null, WorktreeServiceError>;
+  ) => Effect.Effect<ProvisionedWorktree, WorktreeServiceError>;
+  readonly restorable: (
+    project: Project,
+    worktreePath: string,
+    branch: string,
+  ) => Effect.Effect<boolean>;
   readonly resolveAttached: (
     project: Project,
     path: string,
@@ -208,20 +216,24 @@ const make = Effect.gen(function* () {
   }) {
     const { root, worktreePath, checkout } = input;
     const discard = discardCreated(root, worktreePath, checkout);
-    yield* addWorktree({ repoRoot: root, path: worktreePath, checkout }).pipe(
+    yield* addWorktree({ repoRoot: root, path: worktreePath, checkout, onCancel: discard }).pipe(
       Effect.mapError(invalid),
-      Effect.onInterrupt(() => discard),
     );
     let carriedChanges = false;
     // Once local changes move in, the worktree is their only copy, so a later failure keeps it.
+    // The move and the flag that records it can't be split by an interruption.
     const finish = Effect.gen(function* () {
       if (input.carryChangesLabel !== null) {
-        carriedChanges = yield* carryChangesInto({
+        yield* carryChangesInto({
           sourceRoot: root,
           worktreePath,
           branch: checkout.branch,
           label: input.carryChangesLabel,
-        }).pipe(Effect.mapError(conflict));
+        }).pipe(
+          Effect.tap((carried) => Effect.sync(() => (carriedChanges = carried))),
+          Effect.uninterruptible,
+          Effect.mapError(conflict),
+        );
       }
       if (checkout.kind === "new-branch") {
         const startSha = yield* readHeadSha(worktreePath);
@@ -325,14 +337,31 @@ const make = Effect.gen(function* () {
     });
   });
 
+  const restoreBlocker = (repoRoot: string, target: RestoreTarget) =>
+    findRestoreBlocker({
+      db,
+      repoRoot,
+      managedRoot: readWorktreeSettings(db, config.worktreeRoot).worktreeRoot,
+      ...target,
+    });
+
+  const restorable = Effect.fn("WorktreeService.restorable")(function* (
+    project: Project,
+    worktreePath: string,
+    branch: string,
+  ) {
+    const topLevel = yield* runGit(project.path, ["rev-parse", "--show-toplevel"]);
+    if (topLevel.exitCode !== 0) return false;
+    const root = topLevel.stdout.trim() || project.path;
+    return (yield* restoreBlocker(root, { worktreePath, branch })) === null;
+  });
+
   const restore = Effect.fn("WorktreeService.restore")(function* (input: RestoreWorktreeInput) {
     const { worktreePath, branch } = input;
-    if (NodeFS.existsSync(worktreePath)) return null;
     const root = yield* requireRepoRoot(input.project);
+    const blocker = yield* restoreBlocker(root, input);
+    if (blocker !== null) return yield* conflict(blocker);
     yield* runGit(root, ["worktree", "prune"]);
-    if (!(yield* refExists(root, `refs/heads/${branch}`))) return null;
-    const worktrees = yield* listWorktrees(root).pipe(Effect.mapError(invalid));
-    if (worktrees.some((wt) => wt.branch === branch)) return null;
     return yield* createWorktree({
       root,
       project: input.project,
@@ -454,6 +483,7 @@ const make = Effect.gen(function* () {
     updateSettings,
     provision,
     restore,
+    restorable,
     resolveAttached,
     listProjectWorktrees,
     removeProjectWorktree,

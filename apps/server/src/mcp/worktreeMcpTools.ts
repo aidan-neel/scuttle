@@ -45,7 +45,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_worktree_status",
     title: "Worktree Status",
     description:
-      "Report whether a thread (echoed as threadId, with its agentId and threadRole: agent-primary, worker, or thread) runs in a Git worktree: attached path, whether that checkout still `exists` on disk, branch, project root, dirty plus changedFileCount and up to 20 changedFiles, and startFromOriginDefault, plus `delegatedWorktrees` (the worktrees of the 10 latest workers that thread delegated). changedFileCount counts each untracked file on its own (`git status --porcelain --untracked-files=all`), so it can exceed the line count of `git status --short`, which folds untracked directories. That default applies to new threads and delegated workers; scuttle_worktree_handoff carries HEAD and uncommitted changes unless you pass startFromOrigin or baseRef.",
+      "Report whether a thread (echoed as threadId, with its agentId and threadRole: agent-primary, worker, or thread) runs in a Git worktree: attached path, whether that checkout still `exists` on disk, branch, project root, dirty plus changedFileCount and up to 20 changedFiles, startFromOriginDefault, and `restorable` (a missing Scuttle-managed worktree whose branch is free, so scuttle_worktree_handoff with restore: true can recreate it), plus `delegatedWorktrees` (the worktrees of the 10 latest workers that thread delegated). changedFileCount counts each untracked file on its own (`git status --porcelain --untracked-files=all`), so it can exceed the line count of `git status --short`, which folds untracked directories. That default applies to new threads and delegated workers; scuttle_worktree_handoff carries HEAD and uncommitted changes unless you pass startFromOrigin or baseRef.",
     inputSchema: { type: "object", properties: { threadId: threadIdProp }, required: [] },
   },
   {
@@ -66,7 +66,7 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
     name: "scuttle_worktree_handoff",
     title: "Hand Off Thread To Worktree",
     description:
-      "Move a local-checkout thread into a new Git worktree on a new branch. By default the current HEAD and uncommitted changes move (not copy) into the worktree, and carriedChanges: true confirms the local checkout no longer has them; pass baseRef or startFromOrigin: true to start clean instead. A worktree thread whose worktree folder was deleted gets it recreated at the same path on its old branch when that branch still exists and no other worktree has it checked out; otherwise it moves to a new branch. Runs the project's worktree setup script unless runSetupScript is false and returns `setup` (script, exitCode, timedOut, durationMs, and the script's own stdout and stderr, time-ordered and trimmed to its first and last lines); when the script fails or times out, `warnings` has a setup_failed entry. If called mid-turn, movesAtNextTurn is true and thread.cwd still shows the old checkout: end the turn, and the next turn runs in the new worktree.",
+      "Move a local-checkout thread into a new Git worktree on a new branch. By default the current HEAD and uncommitted changes move (not copy) into the worktree, and carriedChanges: true confirms the local checkout no longer has them; pass baseRef or startFromOrigin: true to start clean instead. When a worktree thread's Scuttle-managed worktree folder was deleted (status reports exists: false and restorable: true), pass restore: true to recreate it at the same path on its old branch instead. Runs the project's worktree setup script unless runSetupScript is false and returns `setup` (script, exitCode, timedOut, durationMs, and the script's own stdout and stderr, time-ordered and trimmed to its first and last lines); when the script fails or times out, `warnings` has a setup_failed entry. If called mid-turn, movesAtNextTurn is true and thread.cwd still shows the old checkout: end the turn, and the next turn runs in the new worktree.",
     inputSchema: {
       type: "object",
       properties: {
@@ -82,6 +82,11 @@ export const WORKTREE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "boolean",
           default: true,
           description: "Run the project's worktree setup script in the new worktree.",
+        },
+        restore: {
+          type: "boolean",
+          description:
+            "Recreate this thread's missing worktree at its old path on its own branch. Takes no branch, baseRef, or startFromOrigin.",
         },
       },
       required: [],

@@ -63,6 +63,8 @@ const make = Effect.gen(function* () {
     const checkout = path ?? thread.cwd;
     const exists = NodeFS.existsSync(checkout);
     const changed = exists ? yield* worktrees.changedFiles(checkout) : [];
+    const restorable =
+      path !== null && !exists && (yield* worktrees.restorable(project, path, thread.branch));
     return {
       attached: path !== null,
       path,
@@ -76,6 +78,7 @@ const make = Effect.gen(function* () {
       changedFiles: changed.slice(0, 20),
       cwd: thread.cwd,
       movesAtNextTurn: path !== null && exists && canonicalPath(thread.cwd) !== canonicalPath(path),
+      restorable,
     };
   });
 
@@ -93,30 +96,37 @@ const make = Effect.gen(function* () {
       });
     }
     const startsClean = input.baseRef !== undefined || input.startFromOrigin === true;
-    const restored =
-      currentWorktree !== null && input.branch === undefined && !startsClean
+    if (
+      input.restore === true &&
+      (currentWorktree === null || input.branch !== undefined || startsClean)
+    ) {
+      return yield* new WorktreeServiceError({
+        reason: "invalid",
+        detail:
+          "restore recreates a worktree thread's missing worktree on its own branch; it takes no branch, baseRef, or startFromOrigin.",
+      });
+    }
+    if (currentWorktree !== null && input.restore !== true)
+      yield* worktrees.release(project.path, currentWorktree, thread.id, { discardChanges: false });
+    const created =
+      currentWorktree !== null && input.restore === true
         ? yield* worktrees.restore({
             project,
             worktreePath: currentWorktree,
             branch: thread.branch,
             runSetupScript: input.runSetupScript !== false,
           })
-        : null;
-    if (currentWorktree !== null && restored === null)
-      yield* worktrees.release(project.path, currentWorktree, thread.id, { discardChanges: false });
-    const created =
-      restored ??
-      (yield* worktrees.provision({
-        project,
-        baseBranch: thread.branch || project.defaultBranch,
-        titleHint: thread.title,
-        threadId: thread.id,
-        branch: input.branch,
-        baseRef: input.baseRef,
-        startFromOrigin: input.startFromOrigin,
-        carryChanges: currentWorktree === null && !startsClean,
-        runSetupScript: input.runSetupScript !== false,
-      }));
+        : yield* worktrees.provision({
+            project,
+            baseBranch: thread.branch || project.defaultBranch,
+            titleHint: thread.title,
+            threadId: thread.id,
+            branch: input.branch,
+            baseRef: input.baseRef,
+            startFromOrigin: input.startFromOrigin,
+            carryChanges: currentWorktree === null && !startsClean,
+            runSetupScript: input.runSetupScript !== false,
+          });
     const moved = yield* threads
       .update(thread.id, { runtime: "worktree", worktreePath: created.worktreePath })
       .pipe(

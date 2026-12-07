@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { ProviderId } from "@scuttle/shared/ids";
+import { ProviderId, type ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import type * as Layer from "effect/Layer";
@@ -58,6 +58,24 @@ describe("branch name conflicts", () => {
     expect(picked).toEqual({
       branch: "scuttle-fix-abc123",
       worktreePath: "/nowhere/worktrees/app/fix-abc123",
+    });
+  });
+
+  it("moves to the next numbered name when the generated branch itself exists", () => {
+    const picked = pickFreeName({
+      root: "/repos/app",
+      settings: {
+        worktreeRoot: "/nowhere/worktrees",
+        branchPrefix: "scuttle/",
+        startFromOrigin: true,
+      },
+      leaf: "fix-abc123",
+      requestedBranch: undefined,
+      localBranches: ["scuttle/fix-abc123"],
+    });
+    expect(picked).toEqual({
+      branch: "scuttle/fix-abc123-2",
+      worktreePath: "/nowhere/worktrees/app/fix-abc123-2",
     });
   });
 });
@@ -195,32 +213,68 @@ describe("worktree provisioning", () => {
     expect(worktreeLines(repo)).toHaveLength(1);
   });
 
-  it("moves a thread to a new branch when its missing worktree's branch is checked out elsewhere", async () => {
+  const missingWorktreeThread = (repo: string, attachPath?: string) =>
+    Effect.gen(function* () {
+      const project = yield* projectFor(repo);
+      const thread = yield* (yield* ThreadService.ThreadService).createIdle({
+        projectId: project.id,
+        title: NodePath.basename(repo),
+        runtime: "worktree",
+        branch: "main",
+        modelSelection: MODEL,
+        ...(attachPath === undefined ? { setupWorktree: true } : { worktreePath: attachPath }),
+      });
+      NodeFS.rmSync(thread.worktreePath!, { recursive: true, force: true });
+      return thread;
+    });
+  const restoreFailure = (thread: { readonly id: ThreadId }) =>
+    Effect.gen(function* () {
+      const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
+      const status = yield* handoffs.status(thread.id);
+      const error = yield* Effect.flip(handoffs.handoff(thread.id, { restore: true }));
+      return { restorable: status.restorable, error };
+    });
+
+  it("refuses to restore a worktree whose branch another worktree now has", async () => {
     const repo = makeTempGitRepo(root, "claimed");
-    const result = await run(
+    const other = NodePath.join(root, "claimed-other");
+    const { restorable, error } = await run(
       Effect.gen(function* () {
-        const project = yield* projectFor(repo);
-        const thread = yield* (yield* ThreadService.ThreadService).createIdle({
-          projectId: project.id,
-          title: "claimed",
-          runtime: "worktree",
-          branch: "main",
-          modelSelection: MODEL,
-          setupWorktree: true,
-        });
-        NodeFS.rmSync(thread.worktreePath!, { recursive: true, force: true });
+        const thread = yield* missingWorktreeThread(repo);
         gitSync(repo, "worktree", "prune");
-        gitSync(repo, "worktree", "add", "-q", NodePath.join(root, "claimed-other"), thread.branch);
-        const handoff = yield* (yield* ThreadWorktreeService.ThreadWorktreeService).handoff(
-          thread.id,
-          {},
-        );
-        return { thread, handoff };
+        gitSync(repo, "worktree", "add", "-q", other, thread.branch);
+        return yield* restoreFailure(thread);
       }),
     );
 
-    expect(result.handoff.branch).not.toBe(result.thread.branch);
-    expect(NodeFS.existsSync(result.handoff.worktreePath)).toBe(true);
-    expect(result.handoff.carriedChanges).toBe(false);
+    expect(restorable).toBe(false);
+    expect(error.message).toContain(`is checked out at ${other}`);
+  });
+
+  it("refuses to recreate a worktree that was attached from outside Scuttle", async () => {
+    const repo = makeTempGitRepo(root, "external");
+    const outside = NodePath.join(root, "external-wt");
+    gitSync(repo, "worktree", "add", "-q", "-b", "external-branch", outside);
+
+    const { restorable, error } = await run(
+      Effect.flatMap(missingWorktreeThread(repo, outside), restoreFailure),
+    );
+
+    expect(restorable).toBe(false);
+    expect(error.message).toContain("was attached from outside Scuttle");
+    expect(NodeFS.existsSync(outside)).toBe(false);
+  });
+
+  it("rejects restore combined with a branch or a clean start", async () => {
+    const repo = makeTempGitRepo(root, "restore-args");
+    const error = await run(
+      Effect.gen(function* () {
+        const thread = yield* missingWorktreeThread(repo);
+        const handoffs = yield* ThreadWorktreeService.ThreadWorktreeService;
+        return yield* Effect.flip(handoffs.handoff(thread.id, { restore: true, branch: "x" }));
+      }),
+    );
+
+    expect(error).toMatchObject({ reason: "invalid" });
   });
 });

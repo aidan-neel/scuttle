@@ -173,7 +173,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         onOpenView={openView}
         onSwitchToLocal={() => void control.onSwitchToLocal().then(finish)}
         onRecreateWorktree={() =>
-          void control.onMoveToWorktree({ startFromOrigin: false }).then(finish)
+          void control.onRestoreWorktree().then((ok) => {
+            if (ok) loadStatus();
+            finish(ok);
+          })
         }
       />
     );

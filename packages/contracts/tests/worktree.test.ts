@@ -14,6 +14,7 @@ const status = {
   changedFiles: [],
   cwd: "/repo/worktrees/feature",
   movesAtNextTurn: false,
+  restorable: false,
 };
 
 describe("ThreadWorktreeStatus", () => {

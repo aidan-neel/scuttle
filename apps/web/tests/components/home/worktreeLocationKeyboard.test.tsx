@@ -50,6 +50,7 @@ const STATUS: ThreadWorktreeStatus = {
   changedFiles: [],
   cwd: PATH,
   movesAtNextTurn: false,
+  restorable: false,
 };
 
 const WORKTREES: ReadonlyArray<WorktreeInfo> = [
@@ -144,6 +145,7 @@ const control = (running: boolean, thread: Thread = THREAD): ThreadLocationContr
   branches: BRANCHES,
   onBranchChange: (branch) => switchedBranches.push(branch),
   onMoveToWorktree: async () => true,
+  onRestoreWorktree: async () => true,
   onAttachWorktree: async () => true,
   onSwitchToLocal: async () => true,
   setupFailure: null,

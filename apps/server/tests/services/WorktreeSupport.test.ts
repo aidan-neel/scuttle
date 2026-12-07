@@ -267,6 +267,7 @@ describe("worktree support", () => {
           changedFiles: ["README.md", "new-file.txt"],
           cwd: result.worktreePath,
           movesAtNextTurn: false,
+          restorable: false,
         });
         unsub();
         return { result, before };

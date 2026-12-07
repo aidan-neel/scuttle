@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import { refExists, runGit } from "./gitWorktree.ts";
+import { runCommand } from "../gitForge/processRunner.ts";
+import { isValidBranchName, refExists, runGit } from "./gitWorktree.ts";
 
 const FETCH_TIMEOUT_MS = 20_000;
 const HEADS = "refs/heads/";
@@ -67,15 +68,21 @@ const resolveBaseRemote = Effect.fn("startPoint.resolveBaseRemote")(function* (
   });
 });
 
+type RemoteStart =
+  | { readonly kind: "found"; readonly start: StartPoint }
+  | { readonly kind: "missing" }
+  | { readonly kind: "unavailable" };
+
+const UNAVAILABLE: RemoteStart = { kind: "unavailable" };
+
 const fetchRemoteBranch = Effect.fn("startPoint.fetchRemoteBranch")(function* (
   repoRoot: string,
   target: RemoteBranch,
 ) {
   const refspec = `+${HEADS}${target.branch}:refs/remotes/${target.remote}/${target.branch}`;
-  const res = yield* runGit(
-    repoRoot,
-    ["fetch", "--quiet", "--no-tags", "--", target.remote, refspec],
-    FETCH_TIMEOUT_MS,
+  const res = yield* runCommand(
+    ["git", "fetch", "--quiet", "--no-tags", "--", target.remote, refspec],
+    { cwd: repoRoot, timeoutMs: FETCH_TIMEOUT_MS, env: { LC_ALL: "C" } },
   );
   if (res.exitCode === 0) return "fetched" satisfies FetchOutcome;
   return (/couldn't find remote ref/i.test(res.stderr) ? "missing" : "unreachable") as FetchOutcome;
@@ -85,11 +92,13 @@ const remoteStart = Effect.fn("startPoint.remoteStart")(function* (
   repoRoot: string,
   target: RemoteBranch,
 ) {
+  if (!(yield* isValidBranchName(repoRoot, target.branch))) return UNAVAILABLE;
   const outcome = yield* fetchRemoteBranch(repoRoot, target);
   // A missing remote branch leaves a stale tracking ref behind, which must not become the base.
-  if (outcome === "missing") return null;
+  if (outcome === "missing") return { kind: "missing" } satisfies RemoteStart;
   const ref = `${target.remote}/${target.branch}`;
-  return (yield* refExists(repoRoot, `refs/remotes/${ref}`)) ? { ref, fromOrigin: true } : null;
+  if (!(yield* refExists(repoRoot, `refs/remotes/${ref}`))) return UNAVAILABLE;
+  return { kind: "found", start: { ref, fromOrigin: true } } satisfies RemoteStart;
 });
 
 const remoteDefaultStart = Effect.fn("startPoint.remoteDefaultStart")(function* (
@@ -107,10 +116,9 @@ const remoteDefaultStart = Effect.fn("startPoint.remoteDefaultStart")(function* 
   const prefix = `refs/remotes/${remote}/`;
   if (!target.startsWith(prefix)) return null;
   const branch = target.slice(prefix.length);
-  if (startFromOrigin) {
-    const fresh = yield* remoteStart(repoRoot, { remote, branch });
-    if (fresh !== null) return fresh;
-  }
+  const fresh = startFromOrigin ? yield* remoteStart(repoRoot, { remote, branch }) : UNAVAILABLE;
+  if (fresh.kind === "found") return fresh.start;
+  if (fresh.kind === "missing") return null;
   return (yield* refExists(repoRoot, target))
     ? { ref: `${remote}/${branch}`, fromOrigin: false }
     : null;
@@ -124,13 +132,13 @@ export const resolveStartPoint = Effect.fn("startPoint.resolveStartPoint")(funct
   const { repoRoot, baseBranch, startFromOrigin } = input;
   if (baseBranch.startsWith("-") || baseBranch.trim().length === 0) return HEAD;
 
-  if (startFromOrigin) {
-    const target = yield* resolveBaseRemote(repoRoot, baseBranch);
-    const fromRemote = target === null ? null : yield* remoteStart(repoRoot, target);
-    if (fromRemote !== null) return fromRemote;
-  }
+  const target = startFromOrigin ? yield* resolveBaseRemote(repoRoot, baseBranch) : null;
+  const fromRemote = target === null ? UNAVAILABLE : yield* remoteStart(repoRoot, target);
+  if (fromRemote.kind === "found") return fromRemote.start;
 
-  if (yield* refExists(repoRoot, baseBranch)) return { ref: baseBranch, fromOrigin: false };
+  // After the remote reports the branch gone, only a local branch may stand in for it.
+  const local = fromRemote.kind === "missing" ? `${HEADS}${baseBranch}` : baseBranch;
+  if (yield* refExists(repoRoot, local)) return { ref: baseBranch, fromOrigin: false };
 
   return (yield* remoteDefaultStart(repoRoot, startFromOrigin)) ?? HEAD;
 });
