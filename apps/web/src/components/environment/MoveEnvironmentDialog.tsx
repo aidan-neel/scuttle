@@ -3,13 +3,12 @@ import {
   ArrowDown as ArrowDownIcon,
   Link as LinkIcon,
   Monitor as MonitorIcon,
+  Servers as ServersIcon,
 } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import {
   type Agent,
-  environmentLabel,
   isWorkspacePath,
-  LOCAL_ENVIRONMENT_LABEL,
   type MoveEnvironmentInput,
   type Thread,
 } from "@scuttle/contracts";
@@ -24,6 +23,8 @@ import {
 } from "@/components/ui/DialogShell.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { bindingLabel, remoteEnvironments } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { getEnvironmentApi } from "./environmentClient.ts";
 import { EnvironmentStatusDot } from "./EnvironmentStatusDot.tsx";
@@ -64,16 +65,18 @@ export function MoveEnvironmentDialog({
   const navigate = useNavigate();
   const pathId = useId();
   const [linked, retryLinked] = useLinkedEnvironments(open);
-  const environments = linkedList(linked);
+  const machine = useLocalMachine();
+  const environments = remoteEnvironments(machine, linkedList(linked));
   const currentId = thread.environment?.id ?? null;
+  const currentLocal = currentId === null;
   const [targetChoice, setTarget] = useState<TargetKey | null>(null);
-  const target = targetChoice ?? (currentId === null ? null : LOCAL_TARGET);
+  const target = targetChoice ?? (currentLocal ? null : LOCAL_TARGET);
   const [path, setPath] = useState("");
   const [moving, setMoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const targetEnvironment = target === LOCAL_TARGET ? null : findLinked(linked, target);
-  const targetName = target === null ? null : (targetEnvironment?.name ?? LOCAL_ENVIRONMENT_LABEL);
+  const targetName = target === null ? null : (targetEnvironment?.name ?? machine.label);
   const trimmed = path.trim();
   const pathInvalid = trimmed.length > 0 && !isWorkspacePath(trimmed);
   const subjectName = subject.kind === "bot" ? subject.agent.name : thread.title;
@@ -144,8 +147,8 @@ export function MoveEnvironmentDialog({
           <p className={SECTION_LABEL}>From</p>
           <div className="flex h-11 items-center gap-3 rounded-row bg-fg/4 px-3">
             <span className="grid size-4 shrink-0 place-items-center text-fg-muted">
-              {currentId === null ? (
-                <Icon icon={MonitorIcon} className="size-4" />
+              {currentLocal ? (
+                <Icon icon={machine.viewerIsHere ? MonitorIcon : ServersIcon} className="size-4" />
               ) : (
                 <EnvironmentStatusDot
                   status={findLinked(linked, currentId)?.status ?? "offline"}
@@ -155,7 +158,7 @@ export function MoveEnvironmentDialog({
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-body leading-5 font-medium text-fg">
-                {environmentLabel(thread.environment ?? null)}
+                {bindingLabel(machine, thread.environment)}
               </span>
               <span className="truncate font-mono text-meta text-fg-muted" title={thread.cwd}>
                 {thread.cwd}

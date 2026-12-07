@@ -1,8 +1,11 @@
 import type { HealthStatus } from "@scuttle/contracts";
+import * as NodeOS from "node:os";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { MachineHeartbeat } from "../cloud/MachineHeartbeat.ts";
 import * as ServerConfig from "../config.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 
@@ -24,6 +27,7 @@ export class HealthService extends Context.Service<
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const sqlite = yield* Sqlite.SqliteDatabase;
+  const heartbeat = yield* Effect.serviceOption(MachineHeartbeat);
   const startedAt = Date.now();
 
   const check = Effect.fn("HealthService.check")(function* () {
@@ -34,6 +38,8 @@ const make = Effect.gen(function* () {
     const wslDistro =
       process.platform === "linux" ? process.env.WSL_DISTRO_NAME?.trim() || undefined : undefined;
 
+    const linkedEnvironment = Option.isSome(heartbeat) ? yield* heartbeat.value.current() : null;
+
     return {
       status: "ok" as const,
       service: "scuttle-server",
@@ -42,6 +48,8 @@ const make = Effect.gen(function* () {
       databaseReady,
       timestamp: new Date().toISOString(),
       platform: process.platform,
+      hostname: NodeOS.hostname(),
+      ...(linkedEnvironment !== null ? { linkedEnvironment } : {}),
       ...(wslDistro !== undefined ? { wslDistro } : {}),
     };
   });

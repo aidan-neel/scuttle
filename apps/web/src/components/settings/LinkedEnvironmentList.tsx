@@ -7,6 +7,8 @@ import type { Feedback } from "@/components/git/fields.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { isSelfEnvironment } from "@/lib/localMachine.ts";
+import { useLocalMachine } from "@/lib/useLocalMachine.ts";
 import { cn } from "@/lib/utils";
 import { getCloudApi } from "./cloudClient.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
@@ -65,10 +67,12 @@ export function EnvironmentsEmptyState({
 function EnvironmentRow({
   environment,
   nowMs,
+  selfLabel,
   onRemove,
 }: {
   readonly environment: LinkedEnvironment;
   readonly nowMs: number;
+  readonly selfLabel: string | null;
   readonly onRemove: () => void;
 }) {
   const online = environment.status === "online";
@@ -82,6 +86,7 @@ function EnvironmentRow({
           <StatusPill tone={online ? "success" : "neutral"}>
             {online ? "Online" : "Offline"}
           </StatusPill>
+          {selfLabel !== null && <StatusPill tone="neutral">{selfLabel}</StatusPill>}
         </div>
         <div className="mt-0.5 truncate text-label text-fg-muted">
           {environmentPlatform(environment)} · v{environment.scuttleVersion} ·{" "}
@@ -121,6 +126,8 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
   const [target, setTarget] = useState<LinkedEnvironment | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const machine = useLocalMachine();
+  const selfLabel = machine.viewerIsHere ? "This machine" : "This server";
 
   const apply = (result: EnvironmentsFetch) => {
     setCheckedAt(Date.now());
@@ -183,6 +190,7 @@ export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken:
           key={environment.id}
           environment={environment}
           nowMs={checkedAt}
+          selfLabel={isSelfEnvironment(machine, environment.id) ? selfLabel : null}
           onRemove={() => {
             setTarget(environment);
             setConfirmOpen(true);

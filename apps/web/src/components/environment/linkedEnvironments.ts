@@ -9,6 +9,7 @@ export type LinkedEnvironments =
   | { readonly kind: "ready"; readonly environments: ReadonlyArray<LinkedEnvironment> }
   | { readonly kind: "error"; readonly message: string };
 
+const REFRESH_MS = 30_000;
 const LOADING: LinkedEnvironments = { kind: "loading" };
 
 const loadLinkedEnvironments = async (): Promise<LinkedEnvironments> => {
@@ -20,7 +21,7 @@ const loadLinkedEnvironments = async (): Promise<LinkedEnvironments> => {
   return { kind: "ready", environments };
 };
 
-/** Lists the machines linked to the Scuttle Connect account each time `active` turns on. */
+/** Lists the machines linked to the Scuttle Connect account each time `active` turns on and every 30 seconds while it stays on. */
 export function useLinkedEnvironments(
   active: boolean,
 ): readonly [LinkedEnvironments, retry: () => void] {
@@ -30,17 +31,22 @@ export function useLinkedEnvironments(
   useEffect(() => {
     if (!active) return;
     let current = true;
-    loadLinkedEnvironments().then(
-      (next) => current && setState(next),
-      (error: unknown) =>
-        current &&
-        setState({
-          kind: "error",
-          message: describeApiError(error, "Couldn’t load linked machines."),
-        }),
-    );
+    const load = () =>
+      loadLinkedEnvironments().then(
+        (next) => current && setState(next),
+        (error: unknown) =>
+          current &&
+          setState({
+            kind: "error",
+            message: describeApiError(error, "Couldn’t load linked machines."),
+          }),
+      );
+    void load();
+    const timer = setInterval(() => void load(), REFRESH_MS);
+
     return () => {
       current = false;
+      clearInterval(timer);
     };
   }, [active, attempt]);
 
