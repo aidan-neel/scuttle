@@ -55,9 +55,10 @@ export interface EndRoom {
   readonly relax: (content: HTMLElement, viewEndPx: number) => boolean;
   /**
    * The view resized: the room it stood on resizes with it, like an anchored turn's reserve.
-   * Returns how far the room grew, which is neither content growth nor a move of the view.
+   * With `keepView`, a view that grows gets that room even when it stood on none, so its offset
+   * holds. Returns how far the room grew, which is neither content growth nor a move of the view.
    */
-  readonly resize: (content: HTMLElement, viewportShrinkPx: number) => number;
+  readonly resize: (content: HTMLElement, viewportShrinkPx: number, keepView: boolean) => number;
   /** Layout changed: content or a reserve that reaches the view's end spends the room. */
   readonly fill: (content: HTMLElement) => void;
   readonly clear: (content: HTMLElement | null) => void;
@@ -250,14 +251,16 @@ export const makeEndRoom = (
       const slackPx = content.getBoundingClientRect().bottom - viewEndPx;
       return writeRoom(content, relaxedRoomPx(roomPx, slackPx));
     },
-    resize: (content, viewportShrinkPx) => {
+    resize: (content, viewportShrinkPx, keepView) => {
       if (held !== null) {
         held.floorPx -= viewportShrinkPx;
         setFloor(content, held.floorPx);
         return -viewportShrinkPx;
       }
       const beforePx = roomPx;
-      if (roomPx > 0) writeRoom(content, roomPx - viewportShrinkPx);
+      if (roomPx > 0 || (keepView && viewportShrinkPx < 0)) {
+        writeRoom(content, roomPx - viewportShrinkPx);
+      }
       return roomPx - beforePx;
     },
     fill: (content) => {

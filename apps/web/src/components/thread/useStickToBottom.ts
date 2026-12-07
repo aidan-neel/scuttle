@@ -127,7 +127,7 @@ export function useStickToBottom(
   const suppressPinUntilRef = useRef(0);
   const easeFromMsRef = useRef(0);
   const prevTrackRef = useRef<TurnTrack>({ key: resetKey, lastTurnId, count: turns.length });
-  const settleRef = useRef<((paced: boolean) => void) | null>(null);
+  const settleRef = useRef<((paced: boolean, keepView?: boolean) => void) | null>(null);
   const [room] = useState(makeEndRoom);
   const hasTurns = turns.length > 0;
   const [layoutStepped] = useState(() => () => settleRef.current?.(true));
@@ -270,14 +270,14 @@ export function useStickToBottom(
     let contentPx = el.scrollHeight;
     let endRow = endRowOf(content, el);
     let resizedAtMs = Number.NEGATIVE_INFINITY;
-    const settle = (paced: boolean) => {
+    const settle = (paced: boolean, keepView = false) => {
       const nowMs = performance.now();
       const sinceResizeMs = nowMs - resizedAtMs;
       resizedAtMs = nowMs;
       const resizedPx = viewportPx - el.clientHeight;
       viewportPx = el.clientHeight;
       // The room is what the view stands on, so it resizes with the view before any layout reads it.
-      const roomGrowthPx = room.resize(content, resizedPx);
+      const roomGrowthPx = room.resize(content, resizedPx, keepView);
       // The anchored turn's reserve has to shrink in this frame, or the end it pins moves twice.
       if (resizedPx !== 0) flushSync(() => setViewportHeight(viewportPx));
       const viewportShrinkPx = resizedPx + roomGrowthPx;
@@ -477,7 +477,11 @@ export function useStickToBottom(
     if (!el) return;
     pinnedRef.current = true;
     suppressPinUntilRef.current = 0;
+    // A send clears the composer before this runs. The view that grew would pull the offset up
+    // until the new turn arrives, so room under the content holds it where it was.
+    settleRef.current?.(false, true);
     relaxRoom(el);
+    scroller.cancel();
     scroller.toBottom(el, prefersSmooth(), "reach");
   };
 
