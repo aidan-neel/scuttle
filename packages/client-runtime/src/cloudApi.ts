@@ -1,4 +1,5 @@
 import {
+  type ChangePasswordInput,
   CloudSignInPoll,
   CloudSignInStart,
   CloudStatus,
@@ -8,9 +9,17 @@ import {
   type PasswordSignInInput,
   type SyncSettingsInput,
   SyncSettingsResult,
+  type UpdateProfileInput,
 } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
-import { lazyDecode, postJson, putJson, requestJsonSync, requestVoid } from "./httpHelpers.ts";
+import {
+  lazyDecode,
+  patchJson,
+  postJson,
+  putJson,
+  requestJsonSync,
+  requestVoid,
+} from "./httpHelpers.ts";
 
 const decodeCloudStatus = lazyDecode(CloudStatus);
 const decodeSignInStart = lazyDecode(CloudSignInStart);
@@ -26,6 +35,8 @@ export interface ScuttleCloudApi {
   readonly startSignIn: () => Promise<CloudSignInStart>;
   readonly pollSignIn: () => Promise<CloudSignInPoll>;
   readonly signInWithPassword: (input: PasswordSignInInput) => Promise<CloudStatus>;
+  readonly updateProfile: (input: UpdateProfileInput) => Promise<CloudStatus>;
+  readonly changePassword: (input: ChangePasswordInput) => Promise<CloudStatus>;
   readonly signOut: () => Promise<void>;
   readonly deleteAccount: () => Promise<void>;
   readonly syncSettings: (input: SyncSettingsInput) => Promise<SyncSettingsResult>;
@@ -51,6 +62,9 @@ export const createScuttleCloudApi = (baseUrl?: string): ScuttleCloudApi => {
     pollSignIn: () => json("/api/cloud/signin/poll", postJson(), decodeSignInPoll),
     signInWithPassword: (input) =>
       json("/api/cloud/signin/password", postJson(input), decodeCloudStatus),
+    updateProfile: (input) => json("/api/cloud/profile", patchJson(input), decodeCloudStatus),
+    changePassword: (input) =>
+      json("/api/cloud/password/change", postJson(input), decodeCloudStatus),
     signOut: () => empty("/api/cloud/signout", postJson()),
     deleteAccount: () => empty("/api/cloud/account", { method: "DELETE" }),
     syncSettings: (input) => json("/api/cloud/settings/sync", postJson(input), decodeSyncResult),

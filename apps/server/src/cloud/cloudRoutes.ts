@@ -1,8 +1,10 @@
 import {
+  ChangePasswordInput,
   PairApproveRequest,
   PasswordSignInInput,
   strictParseOptions,
   SyncSettingsInput,
+  UpdateProfileInput,
   UpdateSettingsSyncInput,
   UpdateTelemetryInput,
 } from "@scuttle/contracts";
@@ -102,6 +104,16 @@ export const handleCloudApiRequest = (
     }
     if (method === "POST" && pathname === "/api/cloud/signin/poll") {
       return yield* cloudResponders.respond(cloud.pollSignIn());
+    }
+    if (method === "PATCH" && pathname === "/api/cloud/profile") {
+      return yield* cloudResponders.respond(
+        readStrict(request, UpdateProfileInput).pipe(Effect.flatMap(cloud.updateProfile)),
+      );
+    }
+    if (method === "POST" && pathname === "/api/cloud/password/change") {
+      return yield* cloudResponders.respond(
+        readStrict(request, ChangePasswordInput).pipe(Effect.flatMap(cloud.changePassword)),
+      );
     }
     if (method === "POST" && pathname === "/api/cloud/signout") {
       return yield* cloudResponders.respondEmpty(cloud.signOut());

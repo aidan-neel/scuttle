@@ -1,6 +1,6 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { ThreadTurn, type ServerPushEvent } from "@scuttle/contracts";
+import { ThreadTurn, type ServerPushEvent, UpdateProfileRequest } from "@scuttle/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { CloudFetch } from "../../src/cloud/cloudClient.ts";
@@ -43,6 +43,19 @@ export const ACCOUNT_HASH = "a".repeat(64);
 
 export const SESSION_TOKEN = "session-token-0123456789abcdef";
 
+const updatedProfile = (body: string | null) => {
+  const { displayName, email } = Schema.decodeUnknownSync(UpdateProfileRequest)(
+    JSON.parse(body ?? "{}"),
+  );
+
+  return {
+    ...PASSWORD_USER,
+    ...(displayName === undefined ? {} : { name: displayName }),
+    ...(email === undefined ? {} : { email }),
+    hasPassword: true,
+  };
+};
+
 export const standardHandler: CloudHandler = (call) => {
   const { pathname } = new URL(call.url);
   if (pathname === "/v1/auth/device/start") {
@@ -63,6 +76,12 @@ export const standardHandler: CloudHandler = (call) => {
   }
   if (pathname === "/v1/auth/password/login" || pathname === "/v1/auth/password/signup") {
     return json({ sessionToken: SESSION_TOKEN, user: PASSWORD_USER });
+  }
+  if (pathname === "/v1/auth/profile" && call.method === "PATCH") {
+    return json({ user: updatedProfile(call.body) });
+  }
+  if (pathname === "/v1/auth/password/change") {
+    return json({ ok: true, user: { ...PASSWORD_USER, hasPassword: true } });
   }
   if (pathname === "/v1/auth/logout" || pathname === "/v1/account") {
     return new Response(null, { status: 204 });

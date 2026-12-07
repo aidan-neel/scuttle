@@ -17,11 +17,8 @@ import {
   strictParseOptions,
 } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
-
-interface StubUser {
-  readonly id: string;
-  readonly login: string;
-}
+import { makeStubAccounts } from "./connectStubAccounts.ts";
+import { bearerToken, decodeBody, jsonError, randomHex } from "./connectStubHttp.ts";
 
 interface StoredEnvironment {
   readonly ownerId: string;
@@ -71,8 +68,6 @@ const encodePairPoll = Schema.encodeSync(PairPollResponse);
 const encodeHeartbeat = Schema.encodeSync(HeartbeatResponse);
 const encodeEnvironmentList = Schema.encodeSync(EnvironmentList);
 
-const randomHex = (bytes: number) => randomBytes(bytes).toString("hex");
-
 const makePairingCode = (): PairingCode => {
   const bytes = randomBytes(8);
   const chars = [...bytes].map(
@@ -82,40 +77,14 @@ const makePairingCode = (): PairingCode => {
   return PairingCode.make(`${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}`);
 };
 
-const bearerToken = (request: Request): string | null => {
-  const header = request.headers.get("authorization");
-  if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice(7).trim();
-
-  return token.length > 0 ? token : null;
-};
-
-const decodeBody = async <A>(request: Request, schema: Schema.Decoder<A>): Promise<A | null> => {
-  try {
-    const raw: unknown = await request.json();
-
-    return Schema.decodeUnknownSync(schema)(raw, strictParseOptions);
-  } catch {
-    return null;
-  }
-};
-
-const jsonError = (message: string, status: number) =>
-  Response.json({ error: message }, { status });
-
 export const startConnectStub = (): ConnectStub => {
-  const sessions = new Map<string, StubUser>();
+  const accounts = makeStubAccounts();
   const pairingsByCode = new Map<string, PairingRecord>();
   const pairingsBySecret = new Map<string, PairingRecord>();
   const environments = new Map<string, StoredEnvironment>();
-  let nextUser = 1;
   let nextEnv = 1;
 
-  const sessionUser = (request: Request): StubUser | null => {
-    const token = bearerToken(request);
-
-    return token === null ? null : (sessions.get(token) ?? null);
-  };
+  const sessionUser = (request: Request) => accounts.userForToken(bearerToken(request));
 
   const handlePairStart = async (request: Request, origin: string) => {
     const machine = await decodeBody(request, MachineInfo);
@@ -233,7 +202,7 @@ export const startConnectStub = (): ConnectStub => {
   const handleDeleteEnvironment = (request: Request, envId: string) => {
     const token = bearerToken(request);
     const stored = environments.get(envId);
-    const user = token === null ? null : (sessions.get(token) ?? null);
+    const user = accounts.userForToken(token);
     const allowed =
       stored !== undefined &&
       ((user !== null && stored.ownerId === user.id) || token === stored.machineToken);
@@ -250,6 +219,8 @@ export const startConnectStub = (): ConnectStub => {
     fetch: async (request) => {
       const { origin, pathname } = new URL(request.url);
       const method = request.method.toUpperCase();
+      const accountRoute = accounts.route(method, pathname);
+      if (accountRoute !== undefined) return accountRoute(request);
 
       if (method === "POST" && pathname === "/v1/environments/pair/start") {
         return handlePairStart(request, origin);
@@ -309,16 +280,9 @@ export const startConnectStub = (): ConnectStub => {
     };
   };
 
-  const signIn = (login: string) => {
-    const sessionToken = `scs_${randomHex(24)}`;
-    sessions.set(sessionToken, { id: `user_${nextUser++}`, login });
-
-    return { sessionToken };
-  };
-
   return {
     url,
-    signIn,
+    signIn: accounts.signIn,
     call,
     json,
     stop: async () => {

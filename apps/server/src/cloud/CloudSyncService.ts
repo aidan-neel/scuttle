@@ -1,5 +1,7 @@
 import {
   AuthMeResponse,
+  type ChangePasswordInput,
+  ChangePasswordResponse,
   type CloudSignInPoll,
   type CloudSignInStart,
   type CloudUser,
@@ -16,13 +18,15 @@ import {
   SettingsSnapshot,
   type SyncSettingsInput,
   type SyncSettingsResult,
+  type UpdateProfileInput,
+  UpdateProfileResponse,
 } from "@scuttle/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "../config.ts";
-import { type CloudFetch, makeCloudClient } from "./cloudClient.ts";
+import { type CloudCall, type CloudFetch, makeCloudClient } from "./cloudClient.ts";
 import { type CloudError, CloudRequestError, CloudSignedOutError } from "./cloudErrors.ts";
 import { type CloudState, CloudStateStore } from "./cloudStateStore.ts";
 import { decideSync } from "./settingsSyncDecision.ts";
@@ -53,6 +57,8 @@ export class CloudSyncService extends Context.Service<
     readonly signInWithPassword: (
       input: PasswordSignInInput,
     ) => Effect.Effect<CloudStatus, CloudError>;
+    readonly updateProfile: (input: UpdateProfileInput) => Effect.Effect<CloudStatus, CloudError>;
+    readonly changePassword: (input: ChangePasswordInput) => Effect.Effect<CloudStatus, CloudError>;
     readonly signOut: () => Effect.Effect<void, CloudError>;
     readonly deleteAccount: () => Effect.Effect<void, CloudError>;
     readonly syncSettings: (
@@ -283,6 +289,42 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         return yield* status();
       });
 
+      const writeAccount = (
+        write: Pick<CloudCall, "method" | "path" | "body">,
+        schema: Schema.Decoder<{ readonly user: CloudUser }>,
+      ) =>
+        authed(({ baseUrl, token }) =>
+          client
+            .request({ ...write, baseUrl, token }, schema)
+            .pipe(
+              Effect.flatMap(({ user }) =>
+                store.update((state) =>
+                  state.session?.token === token
+                    ? { ...state, session: { ...state.session, user } }
+                    : state,
+                ),
+              ),
+            ),
+        ).pipe(Effect.andThen(status()));
+
+      const updateProfile = Effect.fn("CloudSyncService.updateProfile")(function* (
+        input: UpdateProfileInput,
+      ) {
+        return yield* writeAccount(
+          { method: "PATCH", path: "/v1/auth/profile", body: input },
+          UpdateProfileResponse,
+        );
+      });
+
+      const changePassword = Effect.fn("CloudSyncService.changePassword")(function* (
+        input: ChangePasswordInput,
+      ) {
+        return yield* writeAccount(
+          { method: "POST", path: "/v1/auth/password/change", body: input },
+          ChangePasswordResponse,
+        );
+      });
+
       const signOut = Effect.fn("CloudSyncService.signOut")(function* () {
         const session = activeSession();
         if (!session) return;
@@ -423,6 +465,8 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         startSignIn,
         pollSignIn,
         signInWithPassword,
+        updateProfile,
+        changePassword,
         signOut,
         deleteAccount,
         syncSettings,
