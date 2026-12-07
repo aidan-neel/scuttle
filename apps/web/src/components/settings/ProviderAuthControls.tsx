@@ -45,7 +45,7 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
 
   const openChange = (next: boolean) => {
     setOpen(next);
-    if (!next) sync();
+    if (!next && target !== null) sync(target);
   };
 
   return (
@@ -55,7 +55,9 @@ export function ProviderAuthScope({ children }: { readonly children: ReactNode }
         provider={provider}
         open={open && provider !== null}
         onOpenChange={openChange}
-        onStatusChange={sync}
+        onStatusChange={() => {
+          if (target !== null) sync(target);
+        }}
       />
     </ProviderAuthContext>
   );

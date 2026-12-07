@@ -155,7 +155,7 @@ function PanelRows({
   const saved = (info: ProviderAuthInfo) => {
     setKeyFormOpen(false);
     scope.replace(info);
-    scope.sync();
+    scope.sync(provider.id);
   };
   const keyOption = (spec: ProviderApiKeySpec | null): ReactNode =>
     spec !== null && (
@@ -329,7 +329,7 @@ function SignInRows({
   const recheck = async () => {
     setRecheckError(null);
     try {
-      await scope.recheck();
+      await scope.recheck(provider.id);
     } catch (cause) {
       setRecheckError(describeApiError(cause, `Couldn't re-check ${provider.name}.`));
     }

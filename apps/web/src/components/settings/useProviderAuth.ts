@@ -13,8 +13,8 @@ type ProviderAuthList =
 export interface ProviderAuthScopeValue {
   readonly list: ProviderAuthList;
   readonly reload: () => Promise<void>;
-  readonly recheck: () => Promise<void>;
-  readonly sync: () => void;
+  readonly recheck: (providerId: string) => Promise<void>;
+  readonly sync: (providerId: string) => void;
   readonly replace: (info: ProviderAuthInfo) => void;
   readonly openSignIn: (providerId: string) => void;
 }
@@ -30,7 +30,7 @@ export const useProviderAuthInfo = (providerId: string): ProviderAuthInfo | null
 };
 
 export function useProviderAuthList() {
-  const { providers, refreshProviders } = useWorkspace();
+  const { providers, updateProvider } = useWorkspace();
   const [list, setList] = useState<ProviderAuthList>({ kind: "loading" });
   const latest = useRef(0);
 
@@ -57,13 +57,13 @@ export function useProviderAuthList() {
     });
   };
 
-  const recheck = async () => {
-    await refreshProviders();
+  const recheck = async (providerId: string) => {
+    await updateProvider(providerId, {});
     await reload();
   };
 
-  const sync = () => {
-    void Promise.allSettled([refreshProviders(), reload()]);
+  const sync = (providerId: string) => {
+    void Promise.allSettled([updateProvider(providerId, {}), reload()]);
   };
 
   const onProvidersChanged = useEffectEvent(() => void reload());
