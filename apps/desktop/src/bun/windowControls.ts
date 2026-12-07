@@ -4,7 +4,7 @@ import Electrobun, { type Display, Screen, Utils } from "electrobun/bun";
 import type { DesktopUpdaterController } from "./desktopUpdater.ts";
 import type { DesktopFileSaver } from "./fileSave.ts";
 import type { GlobalVoiceHotkeyController } from "./globalVoiceHotkey.ts";
-import { parseHostCommand } from "./hostCommand.ts";
+import { type HostCommand, parseHostCommand, type RendererErrorReport } from "./hostCommand.ts";
 import type { VoiceHudController } from "./voiceHud.ts";
 import { applyDesktopWindowIcon } from "./windowIcon.ts";
 
@@ -165,6 +165,8 @@ export const attachWindowControls = (
     readonly voiceHud?: VoiceHudController;
     readonly runtime?: DesktopRuntimeBridgeController;
     readonly fileSaver?: DesktopFileSaver;
+    readonly onHostCommandError?: (kind: string, error: unknown) => void;
+    readonly onRendererError?: (report: RendererErrorReport) => void;
   },
 ): void => {
   applyDesktopWindowIcon(mainWindow);
@@ -193,20 +195,26 @@ export const attachWindowControls = (
       if (requestId) emitToWebview({ kind: replyKind, requestId });
       return;
     }
-    void task().then(
-      (value) => {
-        if (!requestId) return;
-        emitToWebview({ kind: replyKind, requestId, ...(buildPayload ? buildPayload(value) : {}) });
-      },
-      (err: unknown) => {
-        if (!requestId) return;
-        emitToWebview({
-          kind: replyKind,
-          requestId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      },
-    );
+    void Promise.resolve()
+      .then(task)
+      .then(
+        (value) => {
+          if (!requestId) return;
+          emitToWebview({
+            kind: replyKind,
+            requestId,
+            ...(buildPayload ? buildPayload(value) : {}),
+          });
+        },
+        (err: unknown) => {
+          if (!requestId) return;
+          emitToWebview({
+            kind: replyKind,
+            requestId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        },
+      );
   };
 
   const pushUpdateState = (): void => {
@@ -298,6 +306,14 @@ export const attachWindowControls = (
     const command = parseHostCommand(detail);
     if (command === null) return;
 
+    try {
+      runHostCommand(command);
+    } catch (error) {
+      options?.onHostCommandError?.(command.kind, error);
+    }
+  });
+
+  const runHostCommand = (command: HostCommand): void => {
     switch (command.kind) {
       case "window.minimize":
         mainWindow.minimize();
@@ -400,6 +416,9 @@ export const attachWindowControls = (
           (state) => ({ state }),
         );
         break;
+      case "renderer.error":
+        options?.onRendererError?.(command.report);
+        break;
     }
-  });
+  };
 };

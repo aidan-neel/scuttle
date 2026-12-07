@@ -77,6 +77,28 @@ export const buildDesktopBridgePreload = (options: BridgePreloadOptions): string
       return false;
     };
 
+    let rendererErrorWindowStart = 0;
+    let rendererErrorCount = 0;
+    const reportRendererError = (source, error, fallbackMessage) => {
+      const now = Date.now();
+      if (now - rendererErrorWindowStart > 60000) {
+        rendererErrorWindowStart = now;
+        rendererErrorCount = 0;
+      }
+      if (rendererErrorCount >= 20) return;
+      rendererErrorCount += 1;
+      const clip = (value) => String(value).slice(0, 8000);
+      const message = error && typeof error === "object" && "message" in error ? error.message : (error ?? fallbackMessage);
+      const stack = error && typeof error === "object" && typeof error.stack === "string" ? clip(error.stack) : null;
+      try {
+        postToHost({ kind: "renderer.error", report: { source, message: clip(message ?? "Unknown error"), stack, url: clip(window.location?.href ?? "").slice(0, 2048) } });
+      } catch {}
+    };
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("error", (event) => reportRendererError("error", event.error, event.message));
+      window.addEventListener("unhandledrejection", (event) => reportRendererError("unhandledrejection", event.reason, "Unhandled promise rejection"));
+    }
+
     const callHostRequest = (prefix, kind, payload, fallback, timeoutMs) => new Promise((resolve, reject) => {
       const requestId = prefix + "-" + (++reqSeq);
       const settleWithoutReply = (reason) => {

@@ -16,6 +16,21 @@ const SaveFileCommand = Schema.Struct({
 const decodeSaveFileCommand = (raw: unknown) =>
   Option.getOrUndefined(Schema.decodeUnknownOption(SaveFileCommand)(raw));
 
+const RENDERER_ERROR_FIELD_MAX = 8_000;
+const RendererErrorCommand = Schema.Struct({
+  kind: Schema.Literal("renderer.error"),
+  report: Schema.Struct({
+    source: Schema.Literals(["error", "unhandledrejection"]),
+    message: Schema.String.check(Schema.isMaxLength(RENDERER_ERROR_FIELD_MAX)),
+    stack: Schema.NullOr(Schema.String.check(Schema.isMaxLength(RENDERER_ERROR_FIELD_MAX))),
+    url: Schema.String.check(Schema.isMaxLength(2_048)),
+  }),
+});
+export type RendererErrorReport = typeof RendererErrorCommand.Type.report;
+
+const decodeRendererErrorCommand = (raw: unknown) =>
+  Option.getOrNull(Schema.decodeUnknownOption(RendererErrorCommand)(raw));
+
 export type HostCommand =
   | { readonly kind: "window.minimize" }
   | { readonly kind: "window.toggleMaximize" }
@@ -41,6 +56,7 @@ export type HostCommand =
     }
   | { readonly kind: "voice.hud"; readonly state: VoiceHudState }
   | typeof SaveFileCommand.Type
+  | typeof RendererErrorCommand.Type
   | { readonly kind: "file.save.invalid"; readonly requestId: string };
 
 export const parseHostCommand = (raw: unknown): HostCommand | null => {
@@ -107,6 +123,9 @@ export const parseHostCommand = (raw: unknown): HostCommand | null => {
     const command = decodeSaveFileCommand(raw);
     if (command !== undefined) return command;
     return typeof requestId === "string" ? { kind: "file.save.invalid", requestId } : null;
+  }
+  if (kind === "renderer.error") {
+    return decodeRendererErrorCommand(raw);
   }
   if (kind === "voice.hud") {
     const state = parseVoiceHudState((raw as { readonly state?: unknown }).state);
