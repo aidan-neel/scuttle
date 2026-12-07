@@ -3,7 +3,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { ProjectsSection } from "@/components/settings/AgentSections.tsx";
 import { CloudSection } from "@/components/settings/CloudSection.tsx";
-import { EnvironmentSection } from "@/components/settings/EnvironmentSection.tsx";
+import { BackendSection } from "@/components/settings/BackendSection.tsx";
+import { EnvironmentsSection } from "@/components/settings/EnvironmentsSection.tsx";
 import { GitSection } from "@/components/settings/GitSection.tsx";
 import { McpServersSection } from "@/components/settings/McpServersSection.tsx";
 import {
@@ -15,6 +16,7 @@ import { ProvidersSection } from "@/components/settings/ProvidersSection.tsx";
 import {
   DEFAULT_SECTION,
   parseSectionId,
+  resolveSectionId,
   type SectionId,
   sectionById,
 } from "@/components/settings/sections.ts";
@@ -34,18 +36,13 @@ import {
 import { parseSettingsSearch } from "@/lib/settingsSearch.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 
-const SECTION_REDIRECTS: Readonly<Record<string, SectionId>> = {
-  models: "providers",
-  connect: "cloud",
-};
-
 export const Route = createFileRoute("/settings/$section")({
   validateSearch: parseSettingsSearch,
   beforeLoad: ({ params }) => {
     if (parseSectionId(params.section) === undefined) {
       throw redirect({
         to: "/settings/$section",
-        params: { section: SECTION_REDIRECTS[params.section] ?? DEFAULT_SECTION },
+        params: { section: resolveSectionId(params.section) },
         replace: true,
       });
     }
@@ -104,10 +101,12 @@ function SectionBody({
       return <GitSection />;
     case "updates":
       return <UpdatesSection />;
-    case "environment":
-      return <EnvironmentSection />;
+    case "backend":
+      return <BackendSection />;
     case "cloud":
       return <CloudSection />;
+    case "environments":
+      return <EnvironmentsSection />;
   }
 }
 

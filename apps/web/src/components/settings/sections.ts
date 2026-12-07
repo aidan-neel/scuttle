@@ -13,6 +13,7 @@ import {
   Microphone as MicrophoneIcon,
   Paint as PaintIcon,
   Servers as ServersIcon,
+  HardDrive as HardDriveIcon,
   Zap as ZapIcon,
   Cog as CogIcon,
 } from "@mynaui/icons-react";
@@ -35,8 +36,9 @@ export const SECTION_IDS = [
   "projects",
   "git",
   "updates",
-  "environment",
+  "backend",
   "cloud",
+  "environments",
 ] as const;
 
 export type SectionId = (typeof SECTION_IDS)[number];
@@ -83,6 +85,65 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
             keywords: ["alert", "desktop notifications", "away"],
           },
           { id: "new-threads", label: "New threads", keywords: ["default model"] },
+        ],
+      },
+      {
+        id: "cloud",
+        label: "Connect & Account",
+        description: "Optional Scuttle Connect account, settings sync, and usage metrics.",
+        icon: CloudIcon,
+        keywords: [
+          "connect",
+          "scuttle connect",
+          "cloud",
+          "account",
+          "sign in",
+          "sync",
+          "telemetry",
+          "metrics",
+          "privacy",
+        ],
+        groups: [
+          {
+            id: "account",
+            label: "Account",
+            keywords: [
+              "sign in",
+              "sign out",
+              "login",
+              "email",
+              "password",
+              "display name",
+              "profile",
+              "github",
+            ],
+          },
+          { id: "sync", label: "Settings sync", keywords: ["sync", "devices", "backup"] },
+          {
+            id: "metrics",
+            label: "Usage metrics",
+            keywords: ["telemetry", "analytics", "privacy", "do not track", "opt out"],
+          },
+          {
+            id: "danger",
+            label: "Danger zone",
+            keywords: ["delete account", "remove account", "danger"],
+          },
+        ],
+      },
+      {
+        id: "environments",
+        label: "Environments",
+        description: "Remote machines linked to your Scuttle Connect account.",
+        icon: MonitorIcon,
+        keywords: [
+          "environments",
+          "pair",
+          "pairing code",
+          "link machine",
+          "machine",
+          "remote",
+          "scuttle pair",
         ],
       },
       {
@@ -361,58 +422,20 @@ export const SETTINGS_GROUPS: ReadonlyArray<SectionGroup> = [
         ],
       },
       {
-        id: "environment",
-        label: "Environment",
+        id: "backend",
+        label: "Backend",
         description: "Where Scuttle is running and the state of its local server.",
-        icon: MonitorIcon,
-        keywords: ["server", "runtime", "version", "database", "desktop", "uptime"],
-      },
-      {
-        id: "cloud",
-        label: "Connect & Account",
-        description:
-          "Optional Scuttle Connect account, settings sync, linked machines, and usage metrics.",
-        icon: CloudIcon,
+        icon: HardDriveIcon,
         keywords: [
-          "connect",
-          "scuttle connect",
-          "cloud",
-          "account",
-          "github",
-          "sign in",
-          "sync",
-          "pair",
+          "server",
+          "runtime",
+          "version",
+          "database",
+          "desktop",
+          "uptime",
+          "port",
           "environment",
-          "machine",
-          "telemetry",
-          "metrics",
-          "privacy",
-        ],
-        groups: [
-          {
-            id: "account",
-            label: "Account",
-            keywords: [
-              "sign in",
-              "sign out",
-              "login",
-              "email",
-              "password",
-              "github",
-              "delete account",
-            ],
-          },
-          { id: "sync", label: "Settings sync", keywords: ["sync", "devices", "backup"] },
-          {
-            id: "environments",
-            label: "Linked environments",
-            keywords: ["pair", "pairing code", "link machine", "machine", "remote", "scuttle pair"],
-          },
-          {
-            id: "metrics",
-            label: "Usage metrics",
-            keywords: ["telemetry", "analytics", "privacy", "do not track", "opt out"],
-          },
+          "wsl",
         ],
       },
     ],
@@ -425,6 +448,18 @@ export const DEFAULT_SECTION: SectionId = "general";
 
 export const parseSectionId = (value: unknown): SectionId | undefined =>
   SECTION_IDS.find((id) => id === value);
+
+const SECTION_ALIASES: Readonly<Record<string, SectionId>> = {
+  models: "providers",
+  connect: "cloud",
+  environment: "backend",
+};
+
+/** Old and alternate section slugs, so saved links and bookmarks still land somewhere real. */
+export const resolveSectionId = (value: unknown): SectionId =>
+  parseSectionId(value) ??
+  (typeof value === "string" ? SECTION_ALIASES[value] : undefined) ??
+  DEFAULT_SECTION;
 
 export const sectionById = (id: SectionId): SectionEntry => {
   const entry = ALL_SECTIONS.find((section) => section.id === id);

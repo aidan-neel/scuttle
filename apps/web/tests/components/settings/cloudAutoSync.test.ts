@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   activeSyncScope,
   createSyncQueue,
-  syncStatusLine,
+  syncBadge,
 } from "../../../src/components/settings/cloudAutoSync.ts";
 
 const decodeStatus = Schema.decodeUnknownSync(CloudStatus);
@@ -123,28 +123,33 @@ describe("activeSyncScope", () => {
   });
 });
 
-describe("syncStatusLine", () => {
+describe("syncBadge", () => {
   const now = Date.parse("2026-12-06T12:00:00Z");
   const idle = { phase: "idle" } as const;
 
-  test("says how long ago settings synced", () => {
-    expect(syncStatusLine(SIGNED_IN, idle, now)).toBe("Synced 2m ago");
-    expect(syncStatusLine(withSync({ version: null, lastSyncedAt: null }), idle, now)).toBe(
-      "Not synced yet",
-    );
+  test("shows a green badge with how long ago settings synced", () => {
+    expect(syncBadge(SIGNED_IN, idle, now)).toEqual({ tone: "success", label: "Synced 2m ago" });
+    expect(syncBadge(withSync({ version: null, lastSyncedAt: null }), idle, now)).toEqual({
+      tone: "neutral",
+      label: "Not synced yet",
+    });
   });
 
-  test("shows a run in progress and the reason a run failed", () => {
-    expect(syncStatusLine(SIGNED_IN, { phase: "syncing" }, now)).toBe("Syncing…");
-    expect(syncStatusLine(SIGNED_IN, { phase: "failed", message: "Cloud is down." }, now)).toBe(
-      "Couldn't sync: Cloud is down.",
-    );
+  test("shows a run in progress and a red badge when a run failed", () => {
+    expect(syncBadge(SIGNED_IN, { phase: "syncing" }, now)).toEqual({
+      tone: "neutral",
+      label: "Syncing…",
+    });
+    expect(syncBadge(SIGNED_IN, { phase: "failed", message: "Cloud is down." }, now)).toEqual({
+      tone: "danger",
+      label: "Error",
+    });
   });
 
-  test("asks to sign in when signed out and says when sync is off", () => {
-    expect(syncStatusLine(SIGNED_OUT, idle, now)).toBe("Sign in to sync");
-    expect(syncStatusLine(withSync({ enabled: false }), { phase: "syncing" }, now)).toBe(
-      "Off on this machine",
+  test("reads Sync off when signed out or when sync is off, even mid-run", () => {
+    expect(syncBadge(SIGNED_OUT, idle, now).label).toBe("Sync off");
+    expect(syncBadge(withSync({ enabled: false }), { phase: "syncing" }, now).label).toBe(
+      "Sync off",
     );
   });
 });

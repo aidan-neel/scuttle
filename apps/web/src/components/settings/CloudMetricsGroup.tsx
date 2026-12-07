@@ -1,11 +1,11 @@
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudStatus, TelemetryBlocker } from "@scuttle/contracts";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Feedback } from "@/components/git/fields.tsx";
 import { setCloudStatus } from "@/lib/cloudAccount.ts";
 import { getCloudApi } from "./cloudClient.ts";
 import { CloudFeedbackRow } from "./CloudFeedback.tsx";
-import { CloudPrivacyPolicy } from "./CloudPrivacyPolicy.tsx";
+import { PrivacyPolicyDialog, WhatsCollectedDialog } from "./CloudMetricsDialogs.tsx";
 import { SettingsGroup, SwitchRow } from "./primitives.tsx";
 import { settingsGroupAnchor } from "./sections.ts";
 
@@ -14,37 +14,46 @@ const BLOCKED_TEXT: Record<TelemetryBlocker, string> = {
   SCUTTLE_TELEMETRY: "Turned off by SCUTTLE_TELEMETRY=0 in the environment that started Scuttle.",
 };
 
-const SENT = [
-  "What happened, such as app started or turn completed",
-  "A random install id, made on this machine and replaced every 30 days",
-  "Provider, model, token counts, turn duration, and estimated cost",
-  "App version, operating system, and whether it is the desktop app",
-  "When signed in, a keyed hash of your account id (never your name, email, or GitHub handle)",
-] as const;
-
-const NEVER_SENT = [
-  "Prompts, replies, thinking, or tool output",
-  "File names, paths, contents, or repository names",
-  "Your name, GitHub handle, email, or raw account id",
-  "API keys, tokens, or any other secret",
-] as const;
-
-function FactList({
-  title,
-  items,
+export function InlineLink({
+  onClick,
+  children,
 }: {
-  readonly title: string;
-  readonly items: ReadonlyArray<string>;
+  readonly onClick: () => void;
+  readonly children: ReactNode;
 }) {
   return (
-    <div className="min-w-0">
-      <div className="text-label font-medium text-fg-secondary">{title}</div>
-      <ul className="mt-1 list-outside list-disc space-y-0.5 pl-4 text-label text-fg-muted">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </div>
+    <button
+      type="button"
+      tabIndex={0}
+      onClick={onClick}
+      className="cursor-pointer rounded-[0.25rem] text-label text-fg-secondary underline decoration-fg/25 underline-offset-[3px] outline-none transition-colors duration-(--dur-hover) ease-hover hover:text-fg hover:decoration-fg/60 focus-visible:shadow-focus"
+    >
+      {children}
+    </button>
+  );
+}
+
+export function PrivacyPolicyLink() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <InlineLink onClick={() => setOpen(true)}>Privacy policy</InlineLink>
+      <PrivacyPolicyDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function MetricsLinks() {
+  const [collectedOpen, setCollectedOpen] = useState(false);
+
+  return (
+    <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <InlineLink onClick={() => setCollectedOpen(true)}>What's collected</InlineLink>
+      <span aria-hidden className="size-0.5 rounded-full bg-fg-faint" />
+      <PrivacyPolicyLink />
+      <WhatsCollectedDialog open={collectedOpen} onOpenChange={setCollectedOpen} />
+    </span>
   );
 }
 
@@ -73,20 +82,18 @@ export function CloudMetricsGroup({ status }: { readonly status: CloudStatus }) 
       <SwitchRow
         title="Send usage metrics"
         description={
-          blockedBy === null
-            ? "Counts of which providers and models people use and how the app performs. No account needed."
-            : BLOCKED_TEXT[blockedBy]
+          <>
+            {blockedBy === null
+              ? "Anonymous counts that help improve Scuttle. No prompts, code, or secrets."
+              : BLOCKED_TEXT[blockedBy]}
+            <MetricsLinks />
+          </>
         }
         checked={enabled && blockedBy === null}
         disabled={busy || blockedBy !== null}
         onCheckedChange={(next) => void setEnabled(next)}
       />
-      <div className="grid gap-4 px-4 py-3 sm:grid-cols-2">
-        <FactList title="What is sent" items={SENT} />
-        <FactList title="Never sent" items={NEVER_SENT} />
-      </div>
       <CloudFeedbackRow feedback={feedback} />
-      <CloudPrivacyPolicy />
     </SettingsGroup>
   );
 }

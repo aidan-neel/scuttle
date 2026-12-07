@@ -1,6 +1,7 @@
 import type { CloudStatus } from "@scuttle/contracts";
 import type { CloudAccountLoad } from "@/lib/cloudAccount.ts";
 import { relativeAgo } from "./cloudFormat.ts";
+import type { PillTone } from "./primitives.tsx";
 import type { SyncScope } from "./cloudSync.ts";
 
 export type SyncJob = () => Promise<void>;
@@ -54,18 +55,22 @@ export const activeSyncScope = (load: CloudAccountLoad): SyncScope | null => {
   return { cloudUrl, userId: account.user.id };
 };
 
-export const syncStatusLine = (
-  status: CloudStatus,
-  run: AutoSyncRun,
-  nowMs = Date.now(),
-): string => {
-  if (status.account.kind !== "signed-in") return "Sign in to sync";
-  if (!status.sync.enabled) return "Off on this machine";
-  if (run.phase === "syncing") return "Syncing…";
-  if (run.phase === "failed") return `Couldn't sync: ${run.message}`;
+export interface SyncBadge {
+  readonly tone: PillTone;
+  readonly label: string;
+}
+
+export const syncBadge = (status: CloudStatus, run: AutoSyncRun, nowMs = Date.now()): SyncBadge => {
+  if (status.account.kind !== "signed-in" || !status.sync.enabled) {
+    return { tone: "neutral", label: "Sync off" };
+  }
+  if (run.phase === "syncing") return { tone: "neutral", label: "Syncing…" };
+  if (run.phase === "failed") return { tone: "danger", label: "Error" };
 
   const ago = relativeAgo(status.sync.lastSyncedAt, nowMs);
-  if (ago !== null) return `Synced ${ago}`;
+  if (ago !== null) return { tone: "success", label: `Synced ${ago}` };
 
-  return status.sync.version === null ? "Not synced yet" : "Synced";
+  return status.sync.version === null
+    ? { tone: "neutral", label: "Not synced yet" }
+    : { tone: "success", label: "Synced" };
 };

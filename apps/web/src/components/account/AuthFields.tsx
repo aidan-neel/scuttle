@@ -203,6 +203,7 @@ function PasswordRule({ id, password }: { readonly id: string; readonly password
 }
 
 export function PasswordField({
+  label = "Password",
   signUp,
   ruleId,
   revealed,
@@ -212,6 +213,7 @@ export function PasswordField({
   AuthInputProps,
   "label" | "type" | "autoComplete" | "describedBy" | "trailing" | "below"
 > & {
+  readonly label?: string;
   readonly value: string;
   readonly signUp: boolean;
   readonly ruleId: string;
@@ -230,7 +232,7 @@ export function PasswordField({
 
   return (
     <AuthInput
-      label="Password"
+      label={label}
       type={revealed ? "text" : "password"}
       name="password"
       autoComplete={signUp ? "new-password" : "current-password"}

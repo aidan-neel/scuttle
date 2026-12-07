@@ -255,6 +255,41 @@ export function providerSummary(provider: ProviderSnapshot): string {
   }
 }
 
+export type PillTone = "success" | "neutral" | "danger";
+
+const PILL_TONE: Record<PillTone, { readonly pill: string; readonly dot: string }> = {
+  success: { pill: "bg-success/12 text-success", dot: "bg-success" },
+  neutral: { pill: "bg-fg/6 text-fg-muted", dot: "bg-fg-faint" },
+  danger: { pill: "bg-danger/12 text-danger", dot: "bg-danger" },
+};
+
+export function StatusPill({
+  tone,
+  leading,
+  children,
+  className,
+}: {
+  readonly tone: PillTone;
+  readonly leading?: ReactNode;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  const look = PILL_TONE[tone];
+
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1.5 rounded-full px-2 text-meta font-medium whitespace-nowrap",
+        look.pill,
+        className,
+      )}
+    >
+      {leading ?? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", look.dot)} />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
 export function Kbd({ children }: { readonly children: ReactNode }) {
   return (
     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-fg/6 px-1.5 font-mono text-meta text-fg-secondary shadow-[inset_0_0_0_1px_var(--color-edge)]">

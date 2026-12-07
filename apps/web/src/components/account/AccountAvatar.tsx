@@ -2,11 +2,12 @@ import type { CloudUser } from "@scuttle/contracts";
 import { externalHref } from "@/components/git/gitApi.ts";
 import { cn } from "@/lib/utils.ts";
 
-type AvatarSize = "sm" | "md";
+type AvatarSize = "sm" | "md" | "lg";
 
 const SIZES: Record<AvatarSize, string> = {
   sm: "size-6 text-meta",
   md: "size-8 text-label",
+  lg: "size-10 text-body",
 };
 
 export const accountDisplayName = (user: CloudUser): string => user.name ?? user.login;
