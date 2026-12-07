@@ -1,11 +1,12 @@
 import { prefersSmooth } from "@/lib/motion.ts";
-import { MAX_FOLLOW_STEP_PX, stepSpring } from "./autoScroller.ts";
+import { stepSpring } from "./autoScroller.ts";
 import { relaxedRoomPx } from "./pinRules.ts";
 
 const ROUNDING_PX = 0.5;
 const FRAME_MS = 1000 / 60;
 const MAX_FRAME_MS = 64;
 const MIN_DRAIN_STEP_PX = 1;
+const MAX_DRAIN_STEP_PX = 32;
 
 /** Set on the live end of a transcript while nothing there is live: no activity, ask or worker. */
 export const QUIET_END = "data-end-quiet";
@@ -143,7 +144,7 @@ export const makeEndRoom = (
       const dtMs = lastMs === null ? FRAME_MS : Math.min(MAX_FRAME_MS, nowMs - lastMs);
       lastMs = nowMs;
       const sprung = stepSpring({ offset: roomPx, velocity }, dtMs);
-      const capPx = (MAX_FOLLOW_STEP_PX * Math.min(dtMs, FRAME_MS)) / FRAME_MS;
+      const capPx = (MAX_DRAIN_STEP_PX * Math.min(dtMs, FRAME_MS)) / FRAME_MS;
       velocity = sprung.velocity;
       const nextPx = Math.max(sprung.offset, roomPx - capPx);
       writeRoom(content, Math.max(0, Math.min(roomPx - MIN_DRAIN_STEP_PX, nextPx)));

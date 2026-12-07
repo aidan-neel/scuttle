@@ -5,15 +5,19 @@ const FIRST_FRAME_MS = 1000 / 60;
 const MAX_FRAME_MS = 64;
 const SETTLED_PX = 0.5;
 const DRIFT_PX = 1.5;
-/** The most a nearby follow moves the view in a 60Hz frame, counting what a shift or layout moved. */
-export const MAX_FOLLOW_STEP_PX = 32;
 /**
- * A trip the reader asked for from far away moves faster, so it still covers its distance in
- * about this many frames.
+ * The most a follow the reader didn't ask for moves the view in a 60Hz frame, however far it goes,
+ * counting what a shift or layout moved. Rows on screen move with it, so it stays under 40px.
  */
-const FOLLOW_FRAMES = 16;
-/** The most a follow the reader didn't ask for moves the view in a 60Hz frame, however far it goes. */
-export const MAX_PINNED_STEP_PX = 36;
+export const MAX_FOLLOW_STEP_PX = 38;
+/**
+ * A trip the reader asked for from further than this moves faster, so its lead covers the extra
+ * distance in about `REACH_FRAMES` frames. A nearer one keeps the follow's pace on screen.
+ */
+const REACH_NEAR_PX = 1_200;
+const REACH_FRAMES = 10;
+const FOLLOW_OMEGA = 56;
+const REACH_OMEGA = 64;
 
 /** `follow` keeps a pinned view on content that grew; `reach` is the reader asking for the end. */
 export type ScrollPace = "follow" | "reach";
@@ -98,14 +102,18 @@ export const carriedScrollPx = ({ viewportShrinkPx, growthPx, ...step }: ResizeS
  * One frame of a critically damped spring pulling `offset` to zero. The closed form stays stable
  * for any frame length, and from rest it settles in about 250ms without overshooting.
  */
-export const stepSpring = ({ offset, velocity }: Spring, dtMs: number): Spring => {
+export const stepSpring = (
+  { offset, velocity }: Spring,
+  dtMs: number,
+  omega = SPRING_OMEGA,
+): Spring => {
   const dt = dtMs / 1000;
-  const decay = Math.exp(-SPRING_OMEGA * dt);
-  const drive = (velocity + SPRING_OMEGA * offset) * dt;
+  const decay = Math.exp(-omega * dt);
+  const drive = (velocity + omega * offset) * dt;
 
   return {
     offset: (offset + drive) * decay,
-    velocity: (velocity - SPRING_OMEGA * drive) * decay,
+    velocity: (velocity - omega * drive) * decay,
   };
 };
 
@@ -119,12 +127,14 @@ const animationFrames: FrameClock = {
 interface Run {
   readonly el: ScrollBox;
   frameId: number;
+  pace: ScrollPace;
   position: number;
   velocity: number;
+  /** How far ahead of the view the point the spring chases is. It nears the end at `leadPx` a frame. */
+  gapPx: number;
+  leadPx: number;
   lastMs: number | null;
   movedPx: number;
-  stepPx: number;
-  readonly maxStepPx: number;
   /** What the last frame's step moved the view, and that frame, which `yieldStep` can take back. */
   steppedPx: number;
   steppedFrameMs: number;
@@ -151,8 +161,9 @@ interface AutoScroller {
 /**
  * Eases a scroll box to its bottom one animation frame at a time. The target is read every
  * frame, so content that keeps growing extends the same run instead of starting a new one, and
- * an offset that layout moved between frames becomes the new start. Callers cancel the run when
- * the reader takes over.
+ * an offset that layout moved between frames becomes the new start. The spring chases a lead that
+ * nears the end at a capped pace, so the view eases in from rest, glides, and eases out with no
+ * speed cliff and no overshoot. Callers cancel the run when the reader takes over.
  */
 export const makeAutoScroller = (
   onEnd: (el: ScrollBox) => void,
@@ -188,35 +199,38 @@ export const makeAutoScroller = (
       run.movedPx += driftPx;
     }
 
-    // A frame that ran long doesn't catch up, so a stall never turns into a jump.
-    const offset = run.position - target;
-    run.stepPx = Math.min(run.maxStepPx, Math.max(run.stepPx, -offset / FOLLOW_FRAMES));
-    const sprung = stepSpring({ offset, velocity: run.velocity }, dtMs);
-    const yieldedPx = run.yieldedFrameMs === frameMs ? run.yieldedPx : 0;
-    const roomPx = Math.max(
-      0,
-      (run.stepPx * Math.min(dtMs, FIRST_FRAME_MS)) / FIRST_FRAME_MS -
-        Math.abs(run.movedPx) -
-        yieldedPx,
-    );
-    run.movedPx = 0;
-    run.yieldedPx = 0;
-    const next =
-      sprung.offset - offset <= roomPx
-        ? sprung
-        : {
-            offset: offset + roomPx,
-            velocity: Math.min(sprung.velocity, (run.stepPx * 1000) / FIRST_FRAME_MS),
-          };
-    if (next.offset > -SETTLED_PX) {
+    const distancePx = target - run.position;
+    if (distancePx <= SETTLED_PX) {
       land(el);
       return;
     }
 
-    run.steppedPx = Math.max(0, target + next.offset - run.position);
+    if (run.pace === "reach") {
+      run.leadPx = Math.max(run.leadPx, (distancePx - REACH_NEAR_PX) / REACH_FRAMES);
+    }
+    const omega = run.pace === "reach" ? REACH_OMEGA : FOLLOW_OMEGA;
+    const maxVelocity = (run.leadPx * 1000) / FIRST_FRAME_MS;
+    run.gapPx = Math.min(distancePx, run.gapPx + (run.leadPx * dtMs) / FIRST_FRAME_MS);
+    const sprung = stepSpring({ offset: -run.gapPx, velocity: run.velocity }, dtMs, omega);
+    const yieldedPx = run.yieldedFrameMs === frameMs ? run.yieldedPx : 0;
+    // A frame that ran long doesn't catch up, so a stall never paints as a jump.
+    const roomPx =
+      (run.leadPx * Math.min(dtMs, FIRST_FRAME_MS)) / FIRST_FRAME_MS - Math.abs(run.movedPx);
+    const sprungPx = Math.min(run.gapPx + sprung.offset, run.gapPx, roomPx);
+    const stepPx = Math.max(0, sprungPx - yieldedPx);
+    run.movedPx = 0;
+    run.yieldedPx = 0;
+    const leftPx = distancePx - stepPx;
+    if (leftPx <= SETTLED_PX) {
+      land(el);
+      return;
+    }
+
+    run.steppedPx = stepPx;
     run.steppedFrameMs = frameMs;
-    run.position = target + next.offset;
-    run.velocity = next.velocity;
+    run.position = target - leftPx;
+    run.gapPx -= stepPx;
+    run.velocity = Math.max(0, Math.min(sprung.velocity, maxVelocity));
     el.scrollTop = run.position;
     run.frameId = clock.request(tick);
   };
@@ -227,17 +241,22 @@ export const makeAutoScroller = (
       return;
     }
 
-    if (run?.el === el) return;
+    if (run?.el === el) {
+      if (pace === "reach") run.pace = pace;
+      return;
+    }
+
     cancel();
     run = {
       el,
       frameId: clock.request(tick),
+      pace,
       position: el.scrollTop,
       velocity: 0,
+      gapPx: 0,
+      leadPx: MAX_FOLLOW_STEP_PX,
       lastMs: null,
       movedPx: 0,
-      stepPx: MAX_FOLLOW_STEP_PX,
-      maxStepPx: pace === "reach" ? Number.POSITIVE_INFINITY : MAX_PINNED_STEP_PX,
       steppedPx: 0,
       steppedFrameMs: Number.NaN,
       yieldedPx: 0,
