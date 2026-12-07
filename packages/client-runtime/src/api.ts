@@ -24,6 +24,7 @@ import {
   type DelegateAgentTaskInput,
   DirectoryListing,
   type EditQueuedTurnInput,
+  type EnsureScratchProjectInput,
   GitBranchInfo,
   ProjectGithubSync,
   type InstallAcpAgentInput,
@@ -155,6 +156,7 @@ export interface ScuttleApiClient {
   ) => Promise<ScopedModelTierConfigs>;
   readonly setModelStackEnabled: (enabled: boolean) => Promise<ScopedModelTierConfigs>;
   readonly createProject: (input: CreateProjectInput) => Promise<Project>;
+  readonly ensureScratchProject: (input: EnsureScratchProjectInput) => Promise<Project>;
   readonly deleteProject: (projectId: string) => Promise<void>;
   readonly listBranches: (projectId: string) => Promise<ReadonlyArray<GitBranchInfo>>;
   readonly listDirectory: (
@@ -334,6 +336,7 @@ export const createScuttleApiClient = (baseUrl?: string): ScuttleApiClient => {
     setModelStackEnabled: (enabled) =>
       json("/api/model-tiers/enabled", putJson({ enabled }), decodeModelTiers),
     createProject: (input) => json("/api/projects", postJson(input), decodeProject),
+    ensureScratchProject: (input) => json("/api/projects/scratch", postJson(input), decodeProject),
     deleteProject: (projectId) =>
       empty(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" }),
     listBranches: (projectId) =>

@@ -3,8 +3,10 @@ import { ensureColumn } from "./legacyDelegationMigration.ts";
 
 const PATH_UNIQUE = /\bpath\s+TEXT\s+NOT\s+NULL\s+UNIQUE\b/i;
 const CREATE_PROJECTS = /^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?projects["`]?/i;
-const PATH_SCOPE_INDEX = `CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path_environment
-  ON projects(path, IFNULL(environment_id, ''))`;
+const PROJECT_SCOPE_INDEXES = `CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_path_environment
+  ON projects(path, IFNULL(environment_id, ''));
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_scratch_environment
+  ON projects(IFNULL(environment_id, '')) WHERE is_scratch = 1`;
 
 export const ensureEnvironmentSchemas = (db: Database): void => {
   ensureColumn(db, "projects", "environment_id", "TEXT");
@@ -42,15 +44,15 @@ const countProjects = (db: Database, table: string): number =>
 
 /**
  * Makes a folder path unique per machine rather than overall, so a linked machine can hold a
- * project at a path this machine also uses. Older databases declared `path UNIQUE`, which only a
- * table rebuild removes. It runs outside any transaction because SQLite ignores a
+ * project at a path this machine also uses, and keeps one "No project" folder per machine.
+ * Older databases declared `path UNIQUE`, which only a table rebuild removes. It runs outside any transaction because SQLite ignores a
  * `foreign_keys` change inside one, and dropping `projects` with it on would cascade.
  */
 export const scopeProjectPathsByEnvironment = (db: Database): void => {
   const sql = readProjectsSql(db);
   if (sql === null) return;
   if (!PATH_UNIQUE.test(sql) || !CREATE_PROJECTS.test(sql)) {
-    db.run(PATH_SCOPE_INDEX);
+    db.run(PROJECT_SCOPE_INDEXES);
     return;
   }
 
@@ -71,7 +73,7 @@ export const scopeProjectPathsByEnvironment = (db: Database): void => {
       }
       db.run("DROP TABLE projects");
       db.run("ALTER TABLE projects_scoped RENAME TO projects");
-      db.run(PATH_SCOPE_INDEX);
+      db.run(PROJECT_SCOPE_INDEXES);
     })();
   } finally {
     if (fkWasOn) db.run("PRAGMA foreign_keys = ON;");

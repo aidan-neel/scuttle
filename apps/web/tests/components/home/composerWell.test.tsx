@@ -30,6 +30,7 @@ const PROJECT: Project = {
   path: "/tmp/scuttle-enterprise-monorepo-with-a-long-name",
   defaultBranch: "main",
   isGitRepo: true,
+  isScratch: false,
   createdAt: AT,
   updatedAt: AT,
 };
@@ -207,6 +208,7 @@ const mountTray = () =>
         projects: [PROJECT],
         activeProject: PROJECT,
         onSelectProject: noop,
+        onSelectScratch: noop,
         onAddProject: noop,
       }}
       status={{

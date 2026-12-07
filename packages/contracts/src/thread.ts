@@ -1,4 +1,5 @@
 import { ActivityId, ApprovalId, ProjectId, ThreadId, TurnId } from "@scuttle/shared/ids";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { EnvironmentBinding, EnvironmentChoice, EnvironmentHandoff } from "./environment.ts";
 import { InteractionMode, ModelSelection, RuntimeMode } from "./provider.ts";
@@ -12,6 +13,8 @@ export const Project = Schema.Struct({
   name: Schema.String,
   path: Schema.String,
   isGitRepo: Schema.Boolean,
+  /** The managed "No project" folder threads use when no code folder is picked. */
+  isScratch: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   defaultBranch: Schema.String,
   createdAt: Schema.String,
   updatedAt: Schema.String,
@@ -299,6 +302,13 @@ export const CreateProjectInput = Schema.Struct({
   environmentId: Schema.optionalKey(EnvironmentChoice),
 });
 export type CreateProjectInput = typeof CreateProjectInput.Type;
+
+export const EnsureScratchProjectInput = Schema.Struct({
+  environmentId: Schema.optionalKey(EnvironmentChoice),
+});
+export type EnsureScratchProjectInput = typeof EnsureScratchProjectInput.Type;
+
+export const SCRATCH_PROJECT_NAME = "No project";
 
 export const UpdateProjectInput = Schema.Struct({
   name: Schema.optionalKey(Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(200))),

@@ -28,6 +28,7 @@ const project: Project = {
   path: "/repo/scuttle-web",
   defaultBranch: "main",
   isGitRepo: true,
+  isScratch: false,
   createdAt: TEST_TIME,
   updatedAt: TEST_TIME,
 };
@@ -50,6 +51,7 @@ describe("composer tray chips in a narrow tray", () => {
           projects: [project],
           activeProject: project,
           onSelectProject: () => undefined,
+          onSelectScratch: () => undefined,
           onAddProject: () => undefined,
         }}
       />,
@@ -103,6 +105,32 @@ describe("composer tray chips in a narrow tray", () => {
 
     expect(labelSpan(html, "main")).not.toContain(TRAY_ICON_LABEL);
     expect(html).toContain('title="Local · main"');
+  });
+
+  test("a thread without a project shows no branch, worktree, or folder chip", () => {
+    const html = markup(
+      <ComposerTrayLocation
+        status={{ runtime: "local", branch: "main", gitRepo: false, scratch: true }}
+      />,
+    );
+
+    expect(html).toBe("");
+  });
+
+  test("the project picker names No project and still offers Add project", () => {
+    const html = markup(
+      <ProjectPicker
+        project={{
+          projects: [project],
+          activeProject: null,
+          onSelectProject: () => undefined,
+          onSelectScratch: () => undefined,
+          onAddProject: () => undefined,
+        }}
+      />,
+    );
+
+    expect(html).toContain('aria-label="Project: No project"');
   });
 
   test("the icon-only rule is a tray container query, so wide trays keep every label", () => {

@@ -7,6 +7,7 @@ import type { ComposerSubmitOutcome } from "@/components/home/ComposerBottomBar.
 import { ScuttleLogo } from "@/components/ui/ScuttleLogo.tsx";
 import { useNewThreadCheckout } from "@/components/home/NewThreadCheckout.tsx";
 import { NewThreadCheckoutPicker } from "@/components/home/NewThreadCheckoutPicker.tsx";
+import { localScratchProject, resolveNewThreadTarget } from "@/components/home/newThreadTarget.ts";
 import {
   useDitherBackground,
   usePreferences,
@@ -34,8 +35,13 @@ function HomePage() {
   const selectedProjectId = useWorkspaceSelector((s) => s.selectedProjectId);
   const branchesByProject = useWorkspaceSelector((s) => s.branchesByProject);
   const defaultModelSelection = useWorkspaceSelector((s) => s.defaultModelSelection);
-  const { selectProject, loadBranches, setDefaultModelSelection, createThread } =
-    useWorkspaceActions();
+  const {
+    selectProject,
+    loadBranches,
+    setDefaultModelSelection,
+    createThread,
+    ensureScratchProject,
+  } = useWorkspaceActions();
 
   const ditherBackground = useDitherBackground();
   const [interactionMode, setInteractionMode] = useState<InteractionMode>("default");
@@ -45,13 +51,15 @@ function HomePage() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [addProjectMounted, setAddProjectMounted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [scratchChosen, setScratchChosen] = useState(false);
 
   const openAddProject = () => {
     setAddProjectMounted(true);
     setAddProjectOpen(true);
   };
 
-  const activeProject = projects.find((p) => p.id === selectedProjectId) ?? projects[0] ?? null;
+  const target = resolveNewThreadTarget({ projects, selectedProjectId, scratchChosen });
+  const activeProject = target.kind === "project" ? target.project : null;
   const checkout = useNewThreadCheckout(activeProject);
 
   useEffect(() => {
@@ -98,16 +106,16 @@ function HomePage() {
   const handleSubmit = async (
     payload: ComposerSubmitPayload,
   ): Promise<ComposerSubmitOutcome | void> => {
-    if (!activeProject) {
-      openAddProject();
-      return { kind: "failed" };
-    }
     setSubmitError(null);
     try {
+      const project = target.project ?? (await ensureScratchProject(null));
+      if (activeProject === null) selectProject(project.id);
       const detail = await createThread({
-        projectId: activeProject.id,
+        projectId: project.id,
         prompt: payload.prompt,
-        ...checkout.fields(effectiveBranch),
+        ...(activeProject === null
+          ? { runtime: "local", branch: project.defaultBranch }
+          : checkout.fields(effectiveBranch)),
         modelSelection: payload.modelSelection,
         runtimeMode,
         interactionMode,
@@ -160,7 +168,6 @@ function HomePage() {
             providers={providers}
             modelSelection={defaultModelSelection}
             onModelSelectionChange={setDefaultModelSelection}
-            disabled={!activeProject}
             onSubmit={handleSubmit}
             interactionMode={interactionMode}
             onInteractionModeChange={setInteractionMode}
@@ -169,22 +176,34 @@ function HomePage() {
             project={{
               projects,
               activeProject,
-              onSelectProject: (project) => selectProject(project.id),
+              onSelectProject: (project) => {
+                setScratchChosen(false);
+                selectProject(project.id);
+              },
+              onSelectScratch: () => {
+                const scratch = localScratchProject(projects);
+                setScratchChosen(scratch === null);
+                if (scratch !== null) selectProject(scratch.id);
+              },
               onAddProject: openAddProject,
             }}
-            status={{
-              runtime: checkout.fields(effectiveBranch).runtime,
-              ...(activeProject?.isGitRepo === false ? { gitRepo: false } : {}),
-              locationSlot: activeProject ? (
-                <NewThreadCheckoutPicker
-                  checkout={checkout}
-                  branches={branches}
-                  branch={effectiveBranch}
-                  onBranchChange={setBranch}
-                />
-              ) : undefined,
-            }}
-            filesRoot={activeProject?.path}
+            status={
+              activeProject === null
+                ? undefined
+                : {
+                    runtime: checkout.fields(effectiveBranch).runtime,
+                    ...(activeProject.isGitRepo ? {} : { gitRepo: false }),
+                    locationSlot: (
+                      <NewThreadCheckoutPicker
+                        checkout={checkout}
+                        branches={branches}
+                        branch={effectiveBranch}
+                        onBranchChange={setBranch}
+                      />
+                    ),
+                  }
+            }
+            filesRoot={target.project?.path}
           />
         </motion.div>
         {(addProjectMounted || addProjectOpen) && (

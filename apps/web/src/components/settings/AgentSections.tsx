@@ -7,7 +7,7 @@ import { AddProjectDialog } from "@/components/shell/AddProjectDialog.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
-import { Identicon } from "@/components/ui/Identicon.tsx";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { removalNeighbors, useRemovalFocus } from "@/lib/removalFocus.ts";
 import { useSlowLoading } from "@/lib/useSlowLoading.ts";
@@ -15,6 +15,12 @@ import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { SettingsGroup } from "./primitives.tsx";
 import { ProjectSetupDialog } from "./ProjectSetupDialog.tsx";
 import { ProjectsListSkeleton } from "./SettingsSkeletons.tsx";
+
+const projectKindLabel = (project: Project) => {
+  if (project.isScratch) return "Threads without a folder";
+
+  return project.isGitRepo ? "Git repository" : "Local folder";
+};
 
 export function ProjectsSection() {
   const navigate = useNavigate();
@@ -58,7 +64,7 @@ export function ProjectsSection() {
               const age = formatRelativeAge(project.lastActivityAt);
               return (
                 <div key={project.id} className="flex items-center gap-3 px-4 py-3">
-                  <Identicon name={project.name} size="md" />
+                  <ProjectMark project={project} size="md" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-body font-medium text-fg">{project.name}</span>
@@ -74,18 +80,20 @@ export function ProjectsSection() {
                       )}
                     </div>
                     <div className="text-label text-fg-muted">
-                      {project.isGitRepo ? "Git repository" : "Local folder"}
+                      {projectKindLabel(project)}
                       {age.length > 0 && ` · active ${age === "now" ? "just now" : `${age} ago`}`}
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSetupId(project.id)}
-                    className="text-meta text-fg-muted"
-                  >
-                    Setup
-                  </Button>
+                  {!project.isScratch && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSetupId(project.id)}
+                      className="text-meta text-fg-muted"
+                    >
+                      Setup
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -126,8 +134,16 @@ export function ProjectsSection() {
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
-        title={`Remove ${removing?.name ?? "project"}?`}
-        description="This removes the project and all of its threads from Scuttle. Files on disk are not touched."
+        title={
+          removing?.isScratch === true
+            ? "Remove threads without a project?"
+            : `Remove ${removing?.name ?? "project"}?`
+        }
+        description={
+          removing?.isScratch === true
+            ? "This removes every thread without a project from Scuttle. Files in its folder are not touched."
+            : "This removes the project and all of its threads from Scuttle. Files on disk are not touched."
+        }
         confirmLabel="Remove project"
         returnFocus={removalFocus.returnFocus}
         onConfirm={async () => {

@@ -25,6 +25,7 @@ const PROJECT: Project = {
   path: "/repo/scuttle",
   defaultBranch: "main",
   isGitRepo: true,
+  isScratch: false,
   createdAt: TEST_TIME,
   updatedAt: TEST_TIME,
 };

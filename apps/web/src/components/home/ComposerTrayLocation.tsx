@@ -39,6 +39,8 @@ function TrayLabel({
 }
 
 export function ComposerTrayLocation({ status }: { readonly status: ComposerStatus }) {
+  if (status.scratch === true) return null;
+
   if (status.gitRepo === false) {
     return (
       <TrayLabel

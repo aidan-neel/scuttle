@@ -119,6 +119,7 @@ describe("workspaceReducer syncEpoch and monotonic delegation merge", () => {
           name: "Scuttle",
           path: "/tmp/scuttle",
           isGitRepo: true,
+          isScratch: false,
           defaultBranch: "main",
           createdAt: TEST_TIME,
           updatedAt: TEST_TIME,

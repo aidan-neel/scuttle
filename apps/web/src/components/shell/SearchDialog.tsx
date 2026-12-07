@@ -10,10 +10,12 @@ import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { BotIdenticon } from "@/components/ui/BotIdenticon.tsx";
 import { Identicon } from "@/components/ui/Identicon.tsx";
+import { ProjectMark } from "@/components/ui/ProjectMark.tsx";
 import { SearchInitialSkeleton, SearchMessagesSkeleton } from "@/components/ui/SkeletonSamples.tsx";
 import { useEditorReturnFocus } from "@/lib/editorReturnFocus.ts";
 import { formatRelativeAge } from "@/lib/format.ts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { threadProjectMark } from "@/lib/scratchProjects.ts";
 import { useWorkspaceActions, useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { NEW_THREAD_LOCATION } from "@/lib/workspaceTabRestore.ts";
 import { focusComposerWhenNavigated } from "./composerIds.ts";
@@ -332,7 +334,7 @@ function SearchDialogContent({
                     {...rowProps(threadOffset + index)}
                     onChoose={() => choose({ kind: "thread", thread })}
                   >
-                    <Identicon name={thread.projectName} size="sm" />
+                    <ProjectMark project={threadProjectMark(projects, thread)} />
                     <span className="min-w-0 flex-1 truncate text-body text-fg">
                       {thread.title}
                     </span>
@@ -384,7 +386,7 @@ function SearchDialogContent({
                     {...rowProps(projectOffset + index)}
                     onChoose={() => choose({ kind: "project", project })}
                   >
-                    <Identicon name={project.name} size="sm" />
+                    <ProjectMark project={project} />
                     <span className="min-w-0 flex-1 truncate text-body font-medium text-fg">
                       {project.name}
                     </span>

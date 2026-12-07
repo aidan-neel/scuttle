@@ -25,6 +25,7 @@ const project = (id: string, name: string): Project => ({
   path: `/repo/${id}`,
   defaultBranch: "main",
   isGitRepo: false,
+  isScratch: false,
   createdAt: AT,
   updatedAt: AT,
 });

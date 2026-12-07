@@ -23,6 +23,7 @@ export interface ServerConfigValues {
   readonly dbPath: string;
   readonly dataDir: string;
   readonly worktreeRoot: string;
+  readonly scratchRoot: string;
   readonly webDistDir: string | undefined;
   readonly skillsRoot: string;
   /** Model tiers of last resort. Unset unless an entrypoint opts in. */
@@ -132,6 +133,12 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
         ? NodePath.join(dataDir, "worktrees")
         : NodePath.join(NodeOS.homedir(), ".scuttle", "worktrees")),
   );
+  const scratchRoot = expandHomeDir(
+    overrides?.scratchRoot ??
+      (isolatedDataDir
+        ? NodePath.join(dataDir, "scratch")
+        : NodePath.join(NodeOS.homedir(), ".scuttle", "scratch")),
+  );
   const rawWebDistDir = overrides?.webDistDir ?? process.env.SCUTTLE_WEB_DIST_DIR;
   const webDistDir = rawWebDistDir !== undefined ? expandHomeDir(rawWebDistDir) : undefined;
   const skillsRoot = expandHomeDir(
@@ -144,6 +151,7 @@ export const defaultServerConfig = (overrides?: ServerConfigOverrides): ServerCo
     dbPath,
     dataDir,
     worktreeRoot,
+    scratchRoot,
     webDistDir,
     skillsRoot,
     astackModelsPath: overrides?.astackModelsPath,

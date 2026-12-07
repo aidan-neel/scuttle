@@ -44,9 +44,10 @@ const fetchGitStatus = (cacheKey: string, target: GitTargetRef): Promise<GitStat
 export function useGitStatus(
   target: GitTargetRef,
   refreshKey: string,
-  options?: { readonly paused?: boolean },
+  options?: { readonly paused?: boolean; readonly skip?: boolean },
 ): GitStatusState {
   const paused = options?.paused ?? false;
+  const skip = options?.skip ?? false;
   const cacheKey = targetCacheKey(target);
   const activeKeyRef = useRef(cacheKey);
   useLayoutEffect(() => {
@@ -94,6 +95,7 @@ export function useGitStatus(
     let active = true;
     const cached = statusCache.get(cacheKey);
     setState({ key: cacheKey, status: cached?.status ?? null, error: null });
+    if (skip) return;
     if (paused && cached !== undefined) {
       setLoading(false);
       return () => {
@@ -117,7 +119,7 @@ export function useGitStatus(
     return () => {
       active = false;
     };
-  }, [cacheKey, refreshKey, paused]);
+  }, [cacheKey, refreshKey, paused, skip]);
 
   const current = state.key === cacheKey;
   return {
