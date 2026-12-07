@@ -1,9 +1,8 @@
-import {
-  PREVIEW_PRESET_DIMENSIONS,
-  type PreviewActionInput,
-  type PreviewColorScheme,
-  type PreviewTab,
-  type PreviewViewportPreset,
+import type {
+  PreviewActionInput,
+  PreviewColorScheme,
+  PreviewResizeInput,
+  PreviewTab,
 } from "@scuttle/contracts";
 
 interface ElementRect {
@@ -67,46 +66,21 @@ export const displayPreviewAddress = (url: string): string => {
   return `${host}${path}${parsed.search}${parsed.hash}`;
 };
 
-export interface PresetOption {
-  readonly value: PreviewViewportPreset | "custom";
-  readonly label: string;
-}
+export type ViewportMode = "desktop" | "mobile";
 
-const PRESET_LABELS: ReadonlyArray<readonly [PreviewViewportPreset, string]> = [
-  ["desktop", "Desktop"],
-  ["laptop", "Laptop"],
-  ["ipad-air", "iPad Air"],
-  ["iphone-14-pro", "iPhone 14 Pro"],
-  ["pixel-7", "Pixel 7"],
-];
+export const VIEWPORT_MODES: ReadonlyArray<ViewportMode> = ["desktop", "mobile"];
 
-const PREVIEW_PRESET_OPTIONS: ReadonlyArray<PresetOption> = PRESET_LABELS.map(([value, label]) => ({
-  value,
-  label,
-}));
-
-const matchListedPreset = (
-  tab: Pick<PreviewTab, "width" | "height" | "mobile" | "preset">,
-): PreviewViewportPreset | undefined => {
-  if (tab.preset !== undefined && PRESET_LABELS.some(([value]) => value === tab.preset)) {
-    return tab.preset;
-  }
-  return PRESET_LABELS.find(([value]) => {
-    const dims = PREVIEW_PRESET_DIMENSIONS[value];
-    return dims.width === tab.width && dims.height === tab.height && dims.mobile === tab.mobile;
-  })?.[0];
+export const VIEWPORT_SIZE: Record<ViewportMode, PreviewResizeInput> = {
+  desktop: { width: 1024, height: 768, mobile: false },
+  mobile: { width: 390, height: 844, mobile: true },
 };
 
-export const presetPickerState = (
-  tab: Pick<PreviewTab, "width" | "height" | "mobile" | "preset">,
-): { readonly value: PresetOption["value"]; readonly options: ReadonlyArray<PresetOption> } => {
-  const listed = matchListedPreset(tab);
-  if (listed !== undefined) return { value: listed, options: PREVIEW_PRESET_OPTIONS };
-  const custom = {
-    value: "custom",
-    label: `${Math.round(tab.width)}×${Math.round(tab.height)}`,
-  } as const;
-  return { value: "custom", options: [...PREVIEW_PRESET_OPTIONS, custom] };
+export const viewportModeLabel = (
+  mode: ViewportMode,
+  tab: Pick<PreviewTab, "width" | "mobile">,
+): string => {
+  const active = tab.mobile === (mode === "mobile");
+  return String(Math.round(active ? tab.width : (VIEWPORT_SIZE[mode].width ?? 0)));
 };
 
 const SCHEME_ORDER: ReadonlyArray<PreviewColorScheme> = ["system", "light", "dark"];

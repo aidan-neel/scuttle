@@ -1,7 +1,7 @@
 import type { GitTargetRef } from "@scuttle/client-runtime";
 import type { DesignFileId } from "@scuttle/shared/ids";
 import { AnimatePresence } from "motion/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { GitStatusState } from "@/components/git/useGitStatus.ts";
 import { ThreadDesignPanel } from "@/components/design/ThreadDesignPanel.tsx";
 import { useThreadDesign } from "@/components/design/useThreadDesign.ts";
@@ -12,7 +12,7 @@ import {
   PREVIEW_SIDEBAR,
 } from "@/components/preview/sidebarModel.ts";
 import { ThreadSidebar } from "@/components/preview/ThreadSidebar.tsx";
-import { useThreadSidebar } from "@/components/preview/useThreadSidebar.ts";
+import { type SidebarAgent, useThreadSidebar } from "@/components/preview/useThreadSidebar.ts";
 import { paneToReopen } from "./panelDoors.ts";
 
 type SidePane =
@@ -45,8 +45,8 @@ const initialState = (threadId: string, designWidth: number): SidePaneState => (
   designWidth,
 });
 
-export function useThreadSidePane(threadId: string, mayOpen: () => boolean) {
-  const sidebar = useThreadSidebar(threadId, mayOpen);
+export function useThreadSidePane(threadId: string, mayOpen: () => boolean, agent: SidebarAgent) {
+  const sidebar = useThreadSidebar(threadId, mayOpen, agent);
   const [state, setState] = useState(() => initialState(threadId, initialDesignWidth()));
   let current = state.threadId === threadId ? state : initialState(threadId, state.designWidth);
   if (sidebar.open !== current.previewSeen) {
@@ -112,6 +112,7 @@ interface ThreadSidePaneProps {
   readonly projectId: string | null;
   readonly gitTarget: GitTargetRef;
   readonly git: GitStatusState;
+  readonly rail: ReactNode;
   readonly onShow: (surface: LaunchableSurface) => void;
   readonly onClose: () => void;
   readonly onSendToThread: (message: string) => Promise<void>;
@@ -123,6 +124,7 @@ export function ThreadSidePane({
   projectId,
   gitTarget,
   git,
+  rail,
   onShow,
   onClose,
   onSendToThread,
@@ -138,6 +140,7 @@ export function ThreadSidePane({
           sidebar={sidePane.sidebar}
           gitTarget={gitTarget}
           git={git}
+          rail={rail}
           onShow={onShow}
           onClose={onClose}
         />
@@ -152,15 +155,20 @@ export function ThreadSidePane({
           onResizeEnd={() => undefined}
           onReset={() => sidePane.setDesignWidth(initialDesignWidth())}
         >
-          <ThreadDesignPanel
-            design={sidePane.design}
-            threadId={threadId}
-            projectId={projectId}
-            fullscreen={fullscreen}
-            onToggleFullscreen={() => sidePane.setFullscreen(!fullscreen)}
-            onSelectFile={sidePane.openDesign}
-            onSendToThread={onSendToThread}
-          />
+          <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <ThreadDesignPanel
+                design={sidePane.design}
+                threadId={threadId}
+                projectId={projectId}
+                fullscreen={fullscreen}
+                onToggleFullscreen={() => sidePane.setFullscreen(!fullscreen)}
+                onSelectFile={sidePane.openDesign}
+                onSendToThread={onSendToThread}
+              />
+            </div>
+            {!fullscreen && rail}
+          </div>
         </AnimatedRightPane>
       )}
     </AnimatePresence>

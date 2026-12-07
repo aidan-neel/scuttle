@@ -1,51 +1,61 @@
 import {
-  Check as CheckIcon,
-  ClockCircle as ClockCircleIcon,
   GitCommit as GitCommitIcon,
-  GitMerge as GitMergeIcon,
   GitPullRequest as GitPullRequestIcon,
   Globe as GlobeIcon,
   Monitor as MonitorIcon,
   PanelRight as PanelRightIcon,
-  X as XIcon,
+  Terminal as TerminalIcon,
 } from "@mynaui/icons-react";
 import type { ReactNode, RefObject } from "react";
 import { Kbd } from "@/components/settings/primitives.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils.ts";
-import { type CheckState, checkStateText, type Door, type DoorId } from "./panelDoors.ts";
+import type { Door, DoorBadge, DoorId, DoorTone } from "./panelDoors.ts";
 
 const DOOR_ICON: Record<DoorId, UiIcon> = {
+  browser: GlobeIcon,
   changes: GitCommitIcon,
   requests: GitPullRequestIcon,
-  browser: GlobeIcon,
+  console: TerminalIcon,
   design: MonitorIcon,
 };
 
-const CHECK_STYLE: Record<CheckState["kind"], { readonly icon: UiIcon; readonly tone: string }> = {
-  failing: { icon: XIcon, tone: "text-danger" },
-  running: { icon: ClockCircleIcon, tone: "text-warning" },
-  passing: { icon: CheckIcon, tone: "text-success" },
-  merged: { icon: GitMergeIcon, tone: "text-fg-muted" },
-  closed: { icon: XIcon, tone: "text-fg-muted" },
+const DOT_TONE: Record<DoorTone, string> = {
+  success: "bg-success",
+  warning: "bg-warning",
+  danger: "bg-danger",
+  muted: "bg-fg-faint",
 };
 
 const PRESSABLE = "hover:bg-selected aria-pressed:bg-selected aria-pressed:text-fg";
-const TOUCH_HEIGHT = "@max-[42rem]/header:after:absolute @max-[42rem]/header:after:-inset-y-2";
 
-function CheckSummary({ state }: { readonly state: CheckState }) {
-  const { icon, tone } = CHECK_STYLE[state.kind];
+function RailBadge({ badge }: { readonly badge: DoorBadge }) {
+  if (badge.kind === "dot") {
+    return (
+      <span
+        aria-hidden
+        className={cn(
+          "absolute top-0 -right-0.5 size-1.5 rounded-full ring-2 ring-canvas",
+          DOT_TONE[badge.tone],
+        )}
+      />
+    );
+  }
   return (
-    <span className={cn("flex items-center gap-1.5 font-medium", tone)}>
-      <span className="@max-[42rem]/header:hidden">{checkStateText(state)}</span>
-      <Icon icon={icon} className="hidden size-[0.8125rem] @max-[42rem]/header:block" />
-      {"count" in state && <span className="hidden @max-[42rem]/header:block">{state.count}</span>}
+    <span
+      aria-hidden
+      className={cn(
+        "absolute -top-1.5 left-[calc(100%-0.375rem)] min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-medium tabular-nums ring-2 ring-canvas",
+        badge.tone === "danger" ? "bg-danger text-on-primary" : "bg-(--wash-strong) text-fg",
+      )}
+    >
+      {badge.value > 99 ? "99+" : badge.value}
     </span>
   );
 }
 
-function PanelDoor({ door, onOpen }: { readonly door: Door; readonly onOpen: () => void }) {
+function RailItem({ door, onOpen }: { readonly door: Door; readonly onOpen: () => void }) {
   return (
     <Button
       variant="ghost"
@@ -56,7 +66,7 @@ function PanelDoor({ door, onOpen }: { readonly door: Door; readonly onOpen: () 
       aria-keyshortcuts={door.shortcut ?? undefined}
       disabled={door.disabled}
       focusableWhenDisabled
-      tooltipSide="bottom"
+      tooltipSide="left"
       tooltip={
         <span className="flex items-center gap-2">
           {door.tooltip}
@@ -65,58 +75,78 @@ function PanelDoor({ door, onOpen }: { readonly door: Door; readonly onOpen: () 
       }
       onClick={onOpen}
       className={cn(
-        "gap-[0.4375rem] tabular-nums data-disabled:pointer-events-auto data-disabled:hover:bg-transparent @max-[42rem]/header:gap-1.5 @max-[42rem]/header:px-2",
+        "h-auto w-full flex-col gap-1.5 rounded-control px-0.5 py-2 text-[0.6875rem] leading-none data-disabled:pointer-events-auto data-disabled:hover:bg-transparent",
         PRESSABLE,
-        TOUCH_HEIGHT,
-        "@max-[42rem]/header:after:inset-x-0",
       )}
     >
-      <Icon icon={DOOR_ICON[door.id]} />
-      <span className="@max-[42rem]/header:hidden">{door.label}</span>
-      {door.count !== null && <span className="text-fg-muted">{door.count}</span>}
-      {door.checks !== null && <CheckSummary state={door.checks} />}
+      <span className="relative">
+        <Icon icon={DOOR_ICON[door.id]} className="size-[1.0625rem]" />
+        {door.badge !== null && <RailBadge badge={door.badge} />}
+      </span>
+      <span className="max-w-full truncate tabular-nums">{door.label}</span>
     </Button>
   );
 }
 
-interface PanelDoorsProps {
+interface WorkspaceRailProps {
   readonly doors: ReadonlyArray<Door>;
+  readonly onOpen: (door: DoorId) => void;
+  readonly onClose: () => void;
+}
+
+export function WorkspaceRail({ doors, onOpen, onClose }: WorkspaceRailProps) {
+  return (
+    <nav
+      aria-label="Workspace"
+      className="flex w-18 shrink-0 flex-col items-stretch gap-1 border-l border-line bg-sidebar px-1 py-2"
+    >
+      {doors.map((door) => (
+        <RailItem key={door.id} door={door} onOpen={() => onOpen(door.id)} />
+      ))}
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Hide workspace"
+        aria-keyshortcuts="Escape"
+        tooltipSide="left"
+        tooltip={
+          <span className="flex items-center gap-2">
+            Hide workspace
+            <Kbd>Esc</Kbd>
+          </span>
+        }
+        onClick={onClose}
+        className="mt-auto self-center"
+      >
+        <Icon icon={PanelRightIcon} />
+      </Button>
+    </nav>
+  );
+}
+
+interface PanelToggleProps {
   readonly paneOpen: boolean;
   readonly toggleRef: RefObject<HTMLButtonElement | null>;
-  readonly onOpen: (door: DoorId) => void;
   readonly onToggle: () => void;
   readonly menu: ReactNode;
 }
 
-export function PanelDoors({
-  doors,
-  paneOpen,
-  toggleRef,
-  onOpen,
-  onToggle,
-  menu,
-}: PanelDoorsProps) {
+export function PanelToggle({ paneOpen, toggleRef, onToggle, menu }: PanelToggleProps) {
   return (
     <>
-      <div role="group" aria-label="Side panels" className="flex items-center gap-0.5">
-        {doors.map((door) => (
-          <PanelDoor key={door.id} door={door} onOpen={() => onOpen(door.id)} />
-        ))}
-      </div>
       {menu}
       <Button
         ref={toggleRef}
         variant="ghost"
         size="icon"
         aria-pressed={paneOpen}
-        aria-label={paneOpen ? "Hide side panel" : "Show side panel"}
+        aria-label={paneOpen ? "Hide workspace" : "Show workspace"}
         aria-keyshortcuts={paneOpen ? "Escape" : undefined}
         tooltipSide="bottom"
         onClick={onToggle}
         className={cn(
-          "[&_svg]:size-4 @max-[42rem]/header:ml-0.5 @max-[42rem]/header:after:-right-3 @max-[42rem]/header:after:-left-1",
+          "[&_svg]:size-4 @max-[42rem]/header:ml-0.5 @max-[42rem]/header:after:absolute @max-[42rem]/header:after:-inset-y-2 @max-[42rem]/header:after:-right-3 @max-[42rem]/header:after:-left-1",
           PRESSABLE,
-          TOUCH_HEIGHT,
         )}
       >
         <Icon icon={PanelRightIcon} />

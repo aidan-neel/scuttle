@@ -1,8 +1,4 @@
-import {
-  ChevronDown as ChevronDownIcon,
-  CheckCircle as CheckCircleIcon,
-  Refresh as RefreshIcon,
-} from "@mynaui/icons-react";
+import { CheckCircle as CheckCircleIcon, Refresh as RefreshIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PreviewConsoleEntry, PreviewNetworkError, PreviewTab } from "@scuttle/contracts";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -39,12 +35,7 @@ const LEVEL_TONE: Record<PreviewConsoleEntry["level"], string> = {
   log: "bg-fg-faint",
 };
 
-interface PreviewDiagnosticsDrawerProps {
-  readonly tab: PreviewTab;
-  readonly onCollapse: () => void;
-}
-
-export function PreviewDiagnosticsDrawer({ tab, onCollapse }: PreviewDiagnosticsDrawerProps) {
+export function PreviewConsole({ tab }: { readonly tab: PreviewTab }) {
   const [state, setState] = useState<DiagnosticsState>(() => {
     const cached = diagnosticsCache.get(tab.id);
     return cached !== undefined ? { kind: "ready", ...cached } : { kind: "loading" };
@@ -85,12 +76,9 @@ export function PreviewDiagnosticsDrawer({ tab, onCollapse }: PreviewDiagnostics
   }, [tab.id, tab.consoleErrorCount, tab.networkErrorCount, reloadKey]);
 
   return (
-    <section
-      aria-label="Preview diagnostics"
-      className="flex max-h-[42%] min-h-40 shrink-0 flex-col border-t border-line bg-sidebar"
-    >
-      <header className="flex h-9 shrink-0 items-center gap-2 pr-1.5 pl-3">
-        <h2 className="text-label font-medium text-fg">Diagnostics</h2>
+    <section aria-label="Console" className="flex min-h-0 flex-1 flex-col">
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-3">
+        <h2 className="text-label font-medium text-fg">Console</h2>
         {errorCount > 0 ? (
           <span className="rounded-chip bg-danger/14 px-1.5 text-meta font-medium text-danger tabular-nums">
             {formatErrorCount(errorCount)} {errorCount === 1 ? "error" : "errors"}
@@ -116,12 +104,9 @@ export function PreviewDiagnosticsDrawer({ tab, onCollapse }: PreviewDiagnostics
             )}
             Refresh
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Hide diagnostics" onClick={onCollapse}>
-            <Icon icon={ChevronDownIcon} />
-          </Button>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-1.5 pb-2">
         <DiagnosticsBody state={state} onRetry={() => setReloadKey((key) => key + 1)} />
       </div>
     </section>
