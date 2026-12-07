@@ -1,5 +1,6 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -285,13 +286,31 @@ const checkInstaller = async (
   return { checks, installer: { identifier: metadata.identifier, archive } };
 };
 
+const DETACH_ATTEMPTS = 3;
+
+const detachVolume = async (mountPoint: string): Promise<MacCheck> => {
+  const label = "disk image detaches cleanly";
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await capture(["hdiutil", "detach", mountPoint, "-force"]);
+    if (result.exitCode === 0) {
+      NodeFS.rmdirSync(mountPoint);
+      return { label, ok: true, detail: mountPoint };
+    }
+    if (attempt === DETACH_ATTEMPTS) {
+      return { label, ok: false, detail: `still mounted at ${mountPoint}: ${result.stderr}` };
+    }
+    await Bun.sleep(1_000 * attempt);
+  }
+};
+
+// The mount point lives outside the work directory, so a volume that fails to detach is
+// reported as a failed check instead of breaking the work directory cleanup.
 const checkMountedImage = async (
   dmg: string,
-  mountPoint: string,
   feedArchive: string,
   requireNotarized: boolean,
 ): Promise<{ readonly checks: ReadonlyArray<MacCheck>; readonly installer: Installer | null }> => {
-  NodeFS.mkdirSync(mountPoint);
+  const mountPoint = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "scuttle-macos-volume-"));
   await captureChecked([
     "hdiutil",
     "attach",
@@ -302,22 +321,28 @@ const checkMountedImage = async (
     mountPoint,
     dmg,
   ]);
+  let detached: MacCheck | null = null;
   try {
     const entries = readVolume(mountPoint);
     const volumeChecks = checkVolumeEntries(entries);
     const appEntry = entries.find(
       (entry) => entry.kind === "directory" && entry.name.endsWith(".app"),
     );
-    if (appEntry === undefined) return { checks: volumeChecks, installer: null };
-
-    const installer = await checkInstaller(
-      NodePath.join(mountPoint, appEntry.name),
-      feedArchive,
-      requireNotarized,
-    );
-    return { checks: [...volumeChecks, ...installer.checks], installer: installer.installer };
+    const installer =
+      appEntry === undefined
+        ? { checks: [], installer: null }
+        : await checkInstaller(
+            NodePath.join(mountPoint, appEntry.name),
+            feedArchive,
+            requireNotarized,
+          );
+    detached = await detachVolume(mountPoint);
+    return {
+      checks: [...volumeChecks, ...installer.checks, detached],
+      installer: installer.installer,
+    };
   } finally {
-    await capture(["hdiutil", "detach", mountPoint, "-force"]);
+    if (detached === null) await detachVolume(mountPoint);
   }
 };
 
@@ -334,12 +359,7 @@ const verifyDiskImage = (artifactsDir: string, requireNotarized: boolean) =>
       ok: imageCheck.exitCode === 0,
       detail: `${imageCheck.stdout}\n${imageCheck.stderr}`.trim().split("\n").at(-1) ?? "",
     };
-    const mounted = await checkMountedImage(
-      dmg,
-      NodePath.join(workDir, "volume"),
-      feedArchive,
-      requireNotarized,
-    );
+    const mounted = await checkMountedImage(dmg, feedArchive, requireNotarized);
     if (mounted.installer === null) return [imageChecksum, ...mounted.checks];
 
     const installed = await checkInstalledApp(
