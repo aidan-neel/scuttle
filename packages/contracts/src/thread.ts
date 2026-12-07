@@ -20,6 +20,8 @@ export const Project = Schema.Struct({
   worktreeSetupScript: Schema.optionalKey(Schema.String),
   threadCode: Schema.optionalKey(Schema.String),
   environment: Schema.optionalKey(EnvironmentBinding),
+  /** Set when the project has no linked machine and its folder isn't on this server's disk. */
+  folderMissing: Schema.optionalKey(Schema.Literal(true)),
 });
 export type Project = typeof Project.Type;
 

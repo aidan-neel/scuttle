@@ -22,7 +22,7 @@ import {
   AgentMemory,
 } from "./agent.ts";
 import { AgentIssue, AgentIssueActivity } from "./agentIssue.ts";
-import { EnvironmentHandoff } from "./environment.ts";
+import { EnvironmentBinding, EnvironmentHandoff } from "./environment.ts";
 import { ScopedModelTierConfigs, SkillSettings } from "./astack.ts";
 import {
   DesignArtboard,
@@ -53,6 +53,9 @@ export const HealthStatus = Schema.Struct({
   timestamp: Schema.String,
   platform: Schema.optionalKey(Schema.String),
   wslDistro: Schema.optionalKey(Schema.String),
+  hostname: Schema.optionalKey(Schema.String),
+  /** This server's own machine in Scuttle Connect, once a heartbeat for it succeeded. */
+  linkedEnvironment: Schema.optionalKey(EnvironmentBinding),
 });
 export type HealthStatus = typeof HealthStatus.Type;
 
