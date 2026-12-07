@@ -32,7 +32,6 @@ export const TRACKS: ReadonlyArray<Track> = [
   { name: "work row", selector: "[data-work-row]" },
   { name: "Lead permission card", selector: "[data-permission-card]" },
   { name: "turn error", selector: TRACK_SELECTOR.turnError, text: true },
-  { name: "checkpoint pill", selector: 'article span[title^="Checkpoint #"]', text: true },
   { name: "answer receipt", selector: '[aria-label="Answered question"]' },
   { name: "crew row", selector: "[data-crew-row]" },
   {
@@ -176,7 +175,6 @@ const REVEAL_TRACKS = [
   "work row",
   "Lead permission card",
   "answer receipt",
-  "checkpoint pill",
   "turn error",
   "crew roster row",
 ];

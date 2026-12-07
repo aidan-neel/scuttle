@@ -3,7 +3,6 @@ import type {
   AssistantAttachment,
   PendingApproval,
   RespondApprovalInput,
-  ThreadCheckpoint,
   ThreadTurn,
   ThreadVisualization,
 } from "@scuttle/contracts";
@@ -46,7 +45,6 @@ interface ThreadTurnViewProps {
   readonly opening?: boolean;
   /** Lay the turn out in full even off screen, so its real height can be measured at once. */
   readonly eager?: boolean;
-  readonly checkpoint?: ThreadCheckpoint | undefined;
   readonly visualizations?: ReadonlyArray<ThreadVisualization>;
   readonly onRewind?: ((turnId: string) => void) | undefined;
   readonly hidePrompt?: boolean;
@@ -69,20 +67,6 @@ const USER_TEXT = { userPlainText: true };
  */
 const enteringFrom = (reduced: boolean) =>
   reduced ? ({ opacity: 0 } as const) : ({ opacity: 0, y: 8 } as const);
-
-function CheckpointPill({ checkpoint }: { readonly checkpoint: ThreadCheckpoint }) {
-  const files = checkpoint.filesChanged === 1 ? "1 file" : `${checkpoint.filesChanged} files`;
-  return (
-    <span
-      title={`Checkpoint #${checkpoint.ordinal} · ${files} changed in this turn`}
-      className="inline-flex h-5 items-center gap-1.5 rounded-chip bg-fg/5 px-1.5 font-mono text-[0.6875rem] text-fg-muted tabular-nums"
-    >
-      <span className="text-success/85">+{checkpoint.insertions}</span>
-      <span className="text-danger/85">−{checkpoint.deletions}</span>
-      <span className="font-sans text-fg-faint">{files}</span>
-    </span>
-  );
-}
 
 /**
  * Fades a hidden box in once the reveal reaches it, since an opening turn and the scroll that
@@ -199,7 +183,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
   entering = false,
   opening = false,
   eager = false,
-  checkpoint,
   visualizations = [],
   hidePrompt = false,
   agentPromptAuthor,
@@ -340,13 +323,6 @@ export const ThreadTurnView = memo(function ThreadTurnView({
           <AnimatePresence initial={false}>{permissions.map(renderApproval)}</AnimatePresence>
         </div>
       </div>
-      <LiveReveal shown={!streaming && checkpoint !== undefined && checkpoint.filesChanged > 0}>
-        {checkpoint !== undefined && (
-          <div className="flex pt-5">
-            <CheckpointPill checkpoint={checkpoint} />
-          </div>
-        )}
-      </LiveReveal>
       <LiveReveal
         shown={turn.status === "failed" && turn.error !== undefined && turn.error.length > 0}
       >

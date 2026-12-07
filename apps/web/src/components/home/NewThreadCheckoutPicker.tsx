@@ -167,9 +167,10 @@ export function NewThreadCheckoutPicker({
                 />
               </div>
             </MorphHeight>
-            <div className="border-t border-edge p-1">
+            <div className="px-1 pb-1">
               <SegmentedControl
                 label="Checkout"
+                className="[--segment-radius:0.25rem]"
                 value={mode}
                 options={SEGMENTS}
                 onValueChange={(next) => {

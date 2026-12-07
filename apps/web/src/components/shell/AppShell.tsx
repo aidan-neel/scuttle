@@ -53,7 +53,6 @@ import { SettingsReturnBinding } from "./settingsNavigation.ts";
 import { COMPOSER_ID } from "./composerIds.ts";
 import { desktopChromeStyle } from "./desktopChromeVars.ts";
 import { Sidebar } from "./Sidebar.tsx";
-import { SkillsOptInPrompt } from "./SkillsOptInToast.tsx";
 import { ExpandSidebarButton, SidebarChromeProvider } from "./SidebarContext.tsx";
 import { NarrowSidebarButton, SidebarDrawer } from "./SidebarDrawer.tsx";
 import {
@@ -337,7 +336,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                         )}
                         {children}
                         <GlobalVoiceIndicator />
-                        <SkillsOptInPrompt />
                       </div>
                     </main>
                   </div>

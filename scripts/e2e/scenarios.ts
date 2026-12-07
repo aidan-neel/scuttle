@@ -41,7 +41,7 @@ import { SEARCH_JUMP_SCENARIOS } from "./scenariosSearchJump.ts";
 import { SEND_SCROLL_SCENARIOS } from "./scenariosSendScroll.ts";
 import { SETTINGS_RETURN_SCENARIOS } from "./scenariosSettingsReturn.ts";
 import { SIDEBAR_KEYBOARD_SCENARIOS } from "./scenariosSidebarKeyboard.ts";
-import { SKILLS_TOAST_SCENARIOS } from "./scenariosSkillsToast.ts";
+import { SKILLS_CARD_SCENARIOS } from "./scenariosSkillsCard.ts";
 import { SWARM_SCENARIOS } from "./scenariosSwarm.ts";
 import { BOT_POLISH_SCENARIOS } from "./scenariosBotPolish.ts";
 import { TAIL_STREAM_SCENARIOS } from "./scenariosTailStream.ts";
@@ -95,7 +95,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
   ...COMPOSER_UNIFIED_SCENARIOS,
   ...COMPOSER_PICKER_SCENARIOS,
   ...MARKDOWN_SCENARIOS,
-  ...SKILLS_TOAST_SCENARIOS,
+  ...SKILLS_CARD_SCENARIOS,
   ...NARROW_SIDEBAR_SCENARIOS,
   ...SEARCH_JUMP_SCENARIOS,
   ...LIVE_CREW_SCENARIOS,

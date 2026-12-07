@@ -38,20 +38,20 @@ export function SegmentedControl<Value extends string>({
         if (picked !== undefined) onValueChange(picked.value);
       }}
       className={cn(
-        "relative flex h-7 items-center gap-0.5 rounded-control bg-(--wash) p-0.5",
+        "relative flex h-7 items-center gap-0.5 rounded-(--segment-radius) bg-(--wash) p-0.5 [--segment-radius:var(--radius-control)]",
         className,
       )}
     >
       <HorizontalSlidingIndicator
         activeKey={value}
-        className="rounded-chip bg-menu shadow-[inset_0_0_0_1px_var(--color-edge)]"
+        className="rounded-[calc(var(--segment-radius)-2px)] bg-menu shadow-[inset_0_0_0_1px_var(--color-edge)]"
       />
       {options.map((option) => (
         <Radio.Root
           key={option.value}
           value={option.value}
           title={option.hint}
-          className="relative z-10 flex h-6 flex-1 cursor-pointer items-center justify-center gap-1 rounded-chip px-2 text-meta whitespace-nowrap text-fg-muted outline-none transition-colors duration-(--dur-hover) select-none hover:text-fg-secondary focus-visible:shadow-focus data-checked:text-fg data-disabled:cursor-default data-disabled:opacity-40 [&_svg]:size-3 [&_svg]:shrink-0"
+          className="relative z-10 flex h-6 flex-1 cursor-pointer items-center justify-center gap-1 rounded-[calc(var(--segment-radius)-2px)] px-2 text-meta whitespace-nowrap text-fg-muted outline-none transition-colors duration-(--dur-hover) select-none hover:text-fg-secondary focus-visible:shadow-focus data-checked:text-fg data-disabled:cursor-default data-disabled:opacity-40 [&_svg]:size-3 [&_svg]:shrink-0"
         >
           {option.icon}
           <span>{option.label}</span>
