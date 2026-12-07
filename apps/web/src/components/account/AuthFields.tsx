@@ -26,7 +26,7 @@ const BOX = [
 ].join(" ");
 
 const INPUT =
-  "h-full min-w-0 flex-1 bg-transparent px-2.5 text-body text-fg outline-none placeholder:text-fg-faint read-only:text-fg-secondary";
+  "h-full min-w-0 flex-1 bg-transparent px-2.5 text-body text-fg outline-none placeholder:text-fg-faint read-only:text-fg-secondary selection:bg-primary/30 selection:text-fg";
 
 export type AuthInputProps = Omit<ComponentProps<"input">, "ref"> & {
   readonly label: string;
@@ -64,8 +64,8 @@ export function AuthInput({
   const describers = [invalid ? errorId : undefined, describedBy].filter(Boolean).join(" ");
 
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-label text-fg-secondary">
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-label text-fg-secondary">
         {label}
       </label>
       <div ref={row} data-invalid={invalid || undefined} className={BOX}>
@@ -80,16 +80,16 @@ export function AuthInput({
         />
         {trailing}
       </div>
-      {below}
       <AnimatePresence initial={false}>
         {invalid && (
           <HeightReveal key="error">
-            <div id={errorId} className="pt-0.5">
+            <div id={errorId} className="pt-2">
               <DialogAlert message={error} wrap />
             </div>
           </HeightReveal>
         )}
       </AnimatePresence>
+      {below}
     </div>
   );
 }
@@ -104,6 +104,7 @@ export function RevealToggle({
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-label="Show password"
       aria-pressed={shown}
       onMouseDown={(event) => event.preventDefault()}
@@ -187,7 +188,7 @@ export function PasswordRule({ id, password }: { readonly id: string; readonly p
   const progress = passwordProgress(password);
 
   return (
-    <p id={id} className="flex items-center gap-1.5 pt-0.5 text-meta">
+    <p id={id} className="flex items-center gap-1.5 pt-2 text-meta">
       <LengthRing fraction={progress.fraction} met={progress.met} />
       <span
         className={cn(

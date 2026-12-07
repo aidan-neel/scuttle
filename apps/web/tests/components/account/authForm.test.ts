@@ -3,9 +3,9 @@ import { ServerFetchError } from "@scuttle/client-runtime";
 import {
   type AuthError,
   errorAfterEdit,
-  isCredentialRejection,
   parseAuthDraft,
   passwordProgress,
+  rejectedField,
 } from "../../../src/components/account/authForm.ts";
 
 const draft = {
@@ -93,7 +93,7 @@ describe("errorAfterEdit", () => {
   });
 });
 
-describe("isCredentialRejection", () => {
+describe("rejectedField", () => {
   const failure = (status?: number) =>
     new ServerFetchError({
       endpoint: "/api/cloud/signin/password",
@@ -101,13 +101,18 @@ describe("isCredentialRejection", () => {
       cause: new Error("x"),
     });
 
-  test("treats a 4xx answer as refused credentials", () => {
-    expect(isCredentialRejection(failure(401))).toBe(true);
+  test("points wrong credentials at the password", () => {
+    expect(rejectedField(failure(401))).toBe("password");
   });
 
-  test("does not blame the credentials when the request failed or the server broke", () => {
-    expect(isCredentialRejection(failure())).toBe(false);
-    expect(isCredentialRejection(failure(502))).toBe(false);
-    expect(isCredentialRejection(new Error("offline"))).toBe(false);
+  test("points an address that already has an account at the email", () => {
+    expect(rejectedField(failure(409))).toBe("email");
+  });
+
+  test("leaves lockouts, server faults and lost requests to the form", () => {
+    expect(rejectedField(failure(429))).toBeNull();
+    expect(rejectedField(failure(502))).toBeNull();
+    expect(rejectedField(failure())).toBeNull();
+    expect(rejectedField(new Error("offline"))).toBeNull();
   });
 });

@@ -5,7 +5,10 @@ import { Icon } from "@/components/ui/Icon.tsx";
 import { crossfade } from "@/lib/motion.ts";
 import { cn } from "@/lib/utils";
 
-type CopyState = "idle" | "copied" | "failed";
+type CopyStatus = "idle" | "copied" | "failed";
+
+/** Each copy is its own object, so a repeat copy restarts the feedback timer. */
+type CopyState = { readonly status: CopyStatus; readonly attempt: number };
 
 const FEEDBACK_MS = 1600;
 
@@ -16,27 +19,34 @@ const LOOK = {
 } as const;
 
 export function CopyCodeButton({ code }: { readonly code: string }) {
-  const [state, setState] = useState<CopyState>("idle");
-  const look = LOOK[state];
+  const [state, setState] = useState<CopyState>({ status: "idle", attempt: 0 });
+  const look = LOOK[state.status];
 
   useEffect(() => {
-    if (state === "idle") return;
-    const timer = setTimeout(() => setState("idle"), FEEDBACK_MS);
+    if (state.status === "idle") return;
+    const timer = setTimeout(
+      () => setState((current) => (current === state ? { ...current, status: "idle" } : current)),
+      FEEDBACK_MS,
+    );
     return () => clearTimeout(timer);
   }, [state]);
 
   const copy = async () => {
+    const attempt = state.attempt + 1;
+    const settle = (status: CopyStatus) =>
+      setState((current) => (current.attempt < attempt ? { status, attempt } : current));
     try {
       await navigator.clipboard.writeText(code);
-      setState("copied");
+      settle("copied");
     } catch {
-      setState("failed");
+      settle("failed");
     }
   };
 
   return (
     <button
       type="button"
+      tabIndex={0}
       aria-label="Copy code"
       onClick={() => void copy()}
       className={cn(
@@ -47,7 +57,7 @@ export function CopyCodeButton({ code }: { readonly code: string }) {
       <span className="relative grid size-3.5 place-items-center">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
-            key={state}
+            key={state.status}
             initial={{ opacity: 0, scale: 0.6 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.6 }}
@@ -60,7 +70,7 @@ export function CopyCodeButton({ code }: { readonly code: string }) {
       </span>
       <span aria-hidden>{look.label}</span>
       <span role="status" className="sr-only">
-        {state === "idle" ? "" : look.label}
+        {state.status === "idle" ? "" : look.label}
       </span>
     </button>
   );

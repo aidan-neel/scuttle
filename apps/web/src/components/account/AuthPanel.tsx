@@ -14,8 +14,8 @@ import {
   type AuthField,
   type AuthMode,
   errorAfterEdit,
-  isCredentialRejection,
   parseAuthDraft,
+  rejectedField,
 } from "./authForm.ts";
 import { SUCCESS_HOLD_MS } from "./authMotion.ts";
 import { GitHubSignIn } from "./GitHubSignIn.tsx";
@@ -34,11 +34,14 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function AuthPanel({
   autoFocus = false,
+  holdSuccess = false,
   emailRef,
   onModeChange,
   onSignedIn,
 }: {
   readonly autoFocus?: boolean;
+  /** Holds the submit button's check for a beat before the screen that follows takes over. */
+  readonly holdSuccess?: boolean;
   readonly emailRef?: RefObject<HTMLInputElement | null>;
   readonly onModeChange?: (mode: AuthMode) => void;
   readonly onSignedIn?: (status: CloudStatus) => void;
@@ -71,7 +74,7 @@ export function AuthPanel({
 
   const signedIn = (status: CloudStatus) => {
     setCloudStatus(status);
-    onSignedIn?.(status);
+    if (mounted.current) onSignedIn?.(status);
   };
 
   const fail = (next: AuthError) => {
@@ -84,12 +87,13 @@ export function AuthPanel({
     setError((current) => errorAfterEdit(current, field));
   };
 
+  const inputs = { email: emailInput, password: passwordInput, name: nameInput };
+
   const submit = async () => {
-    if (inFlight.current) return;
+    if (inFlight.current || deviceFlow) return;
     const parsed = parseAuthDraft({ mode, email, password, name });
     if (!parsed.ok) {
       fail({ kind: "field", field: parsed.field, message: parsed.message });
-      const inputs = { email: emailInput, password: passwordInput, name: nameInput };
       inputs[parsed.field].current?.focus();
       return;
     }
@@ -102,18 +106,14 @@ export function AuthPanel({
       const api = await getCloudApi();
       const status = await api.signInWithPassword(parsed.input);
       if (mounted.current) setPhase("done");
-      await wait(SUCCESS_HOLD_MS);
+      if (holdSuccess) await wait(SUCCESS_HOLD_MS);
       signedIn(status);
     } catch (cause) {
       if (!mounted.current) return;
-      const rejected = isCredentialRejection(cause);
+      const field = rejectedField(cause);
       setPhase("idle");
-      fail({
-        kind: "server",
-        field: rejected ? "password" : null,
-        message: describeApiError(cause, AUTH_COPY[mode].failure),
-      });
-      if (rejected) passwordInput.current?.select();
+      fail({ kind: "server", field, message: describeApiError(cause, AUTH_COPY[mode].failure) });
+      if (field !== null) inputs[field].current?.select();
     }
     inFlight.current = false;
   };
@@ -180,7 +180,12 @@ export function AuthPanel({
         </div>
         <AnimatePresence initial={false}>
           {signUp && (
-            <HeightReveal key="name">
+            <HeightReveal
+              key="name"
+              onLeave={(box) => {
+                if (box.contains(document.activeElement)) emailInput.current?.focus();
+              }}
+            >
               <div className="pt-3 pb-0.5">
                 <AuthInput
                   label="Name (optional)"
@@ -207,11 +212,11 @@ export function AuthPanel({
           )}
         </AnimatePresence>
         <div className="pt-4">
-          <AuthSubmit mode={mode} phase={phase} quiet={deviceFlow} />
+          <AuthSubmit mode={mode} phase={phase} waiting={deviceFlow} />
         </div>
       </form>
       <OrDivider />
-      <GitHubSignIn onSignedIn={signedIn} onFlowChange={setDeviceFlow} />
+      <GitHubSignIn locked={busy} onSignedIn={signedIn} onFlowChange={setDeviceFlow} />
     </div>
   );
 }

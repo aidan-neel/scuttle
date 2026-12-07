@@ -64,7 +64,7 @@ function GateScreen({ onGuest }: { readonly onGuest: () => void }) {
               </motion.div>
             </div>
             <motion.div {...gateEntrance(2)} className={`mt-6 ${CARD}`}>
-              <AuthPanel autoFocus onModeChange={setMode} />
+              <AuthPanel autoFocus holdSuccess onModeChange={setMode} />
             </motion.div>
             <motion.div {...gateEntrance(3)} className="mt-3 space-y-1 text-center">
               <Button

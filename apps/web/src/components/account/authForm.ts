@@ -24,7 +24,11 @@ export type ParsedAuthDraft =
 
 export type AuthError =
   | { readonly kind: "field"; readonly field: AuthField; readonly message: string }
-  | { readonly kind: "server"; readonly field: "password" | null; readonly message: string }
+  | {
+      readonly kind: "server";
+      readonly field: "email" | "password" | null;
+      readonly message: string;
+    }
   | null;
 
 const NAME_MAX_LENGTH = 100;
@@ -69,12 +73,20 @@ export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): Pars
 export const errorAfterEdit = (error: AuthError, edited: AuthField): AuthError =>
   error === null || error.kind === "server" || error.field === edited ? null : error;
 
-/** The cloud answered and refused the credentials, as opposed to the request never landing. */
-export const isCredentialRejection = (cause: unknown): boolean =>
-  cause instanceof ServerFetchError &&
-  cause.status !== undefined &&
-  cause.status >= 400 &&
-  cause.status < 500;
+const REJECTED_FIELD: Partial<Record<number, "email" | "password">> = {
+  401: "password",
+  409: "email",
+};
+
+/**
+ * The field a cloud refusal is about: wrong credentials point at the password, an address that
+ * already has an account at the email. Anything else, such as a lockout or a request that never
+ * landed, belongs to the form.
+ */
+export const rejectedField = (cause: unknown): "email" | "password" | null =>
+  cause instanceof ServerFetchError && cause.status !== undefined
+    ? (REJECTED_FIELD[cause.status] ?? null)
+    : null;
 
 export interface PasswordProgress {
   readonly met: boolean;

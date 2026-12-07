@@ -2,7 +2,7 @@ import { ExternalLink as ExternalLinkIcon, Github as GithubIcon } from "@mynaui/
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudSignInStart, CloudStatus } from "@scuttle/contracts";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { externalHref, openExternalUrl } from "@/components/git/gitApi.ts";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
 import { Button } from "@/components/ui/Button.tsx";
@@ -25,7 +25,7 @@ const STEP = {
 
 function CodeGlyphs({ code }: { readonly code: string }) {
   return (
-    <span aria-hidden className="flex">
+    <span className="flex">
       {[...code]
         .map((char, position) => ({ char, position }))
         .map((glyph) => (
@@ -44,9 +44,11 @@ function CodeGlyphs({ code }: { readonly code: string }) {
 
 function SignInCode({
   flow,
+  takeFocus,
   onCancel,
 }: {
   readonly flow: CloudSignInStart;
+  readonly takeFocus: boolean;
   readonly onCancel: () => void;
 }) {
   const href = externalHref(flow.verificationUriComplete);
@@ -57,11 +59,10 @@ function SignInCode({
         <span className="text-meta text-fg-muted">Your GitHub code</span>
         <CopyCodeButton code={flow.userCode} />
       </div>
-      <div className="mt-1 font-mono text-[1.3125rem] leading-8 font-medium tracking-[0.12em] text-fg tabular-nums select-all">
-        <span className="sr-only">{flow.userCode}</span>
+      <div className="mt-1 font-mono text-[1.3125rem] leading-8 font-medium tracking-[0.06em] text-fg tabular-nums select-all">
         <CodeGlyphs code={flow.userCode} />
       </div>
-      <div className="mt-1 flex items-center gap-1.5 text-label text-fg-muted">
+      <div className="mt-1 flex items-center gap-1.5 text-meta text-fg-muted">
         <DotSpinner variant="loading" label="Waiting for GitHub" className="size-3.5" />
         <span aria-hidden>Confirm it on GitHub. Waiting…</span>
       </div>
@@ -72,6 +73,7 @@ function SignInCode({
         <Button
           variant="primary"
           size="md"
+          autoFocus={takeFocus}
           disabled={href === null}
           onClick={() => {
             if (href !== null) openExternalUrl(href);
@@ -86,17 +88,23 @@ function SignInCode({
 }
 
 export function GitHubSignIn({
+  locked,
   onSignedIn,
   onFlowChange,
 }: {
+  /** Another sign-in is in flight, so this one waits rather than racing it. */
+  readonly locked: boolean;
   readonly onSignedIn: (status: CloudStatus) => void;
   readonly onFlowChange?: (active: boolean) => void;
 }) {
   const [flow, setFlowState] = useState<CloudSignInStart | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [handoff, setHandoff] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
 
   const setFlow = (next: CloudSignInStart | null) => {
+    setHandoff(box.current?.contains(document.activeElement) === true);
     setFlowState(next);
     onFlowChange?.(next !== null);
   };
@@ -112,11 +120,15 @@ export function GitHubSignIn({
       try {
         const api = await getCloudApi();
         const result = await api.pollSignIn();
+        if (result.status === "signed-in") {
+          if (active) setFlow(null);
+          onSignedIn(result.cloud);
+          return;
+        }
         if (!active) return;
         if (result.status === "pending") return schedule(result.intervalSeconds);
         setFlow(null);
-        if (result.status === "signed-in") onSignedIn(result.cloud);
-        else setError("The code expired. Start GitHub sign-in again.");
+        setError("The code expired. Start GitHub sign-in again.");
       } catch (cause) {
         if (!active) return;
         setFlow(null);
@@ -132,7 +144,7 @@ export function GitHubSignIn({
   }, [flow]);
 
   const start = async () => {
-    if (starting) return;
+    if (starting || locked) return;
     setStarting(true);
     setError(null);
     try {
@@ -145,7 +157,7 @@ export function GitHubSignIn({
   };
 
   return (
-    <div>
+    <div ref={box}>
       <MorphHeight>
         <AnimatePresence mode="popLayout" initial={false}>
           {flow === null ? (
@@ -154,6 +166,8 @@ export function GitHubSignIn({
                 variant="secondary"
                 size="lg"
                 aria-busy={starting || undefined}
+                autoFocus={handoff}
+                disabled={locked}
                 className="h-9 w-full active:scale-[0.99]"
                 onClick={() => void start()}
               >
@@ -171,7 +185,7 @@ export function GitHubSignIn({
             </motion.div>
           ) : (
             <motion.div key="code" {...STEP}>
-              <SignInCode flow={flow} onCancel={() => setFlow(null)} />
+              <SignInCode flow={flow} takeFocus={handoff} onCancel={() => setFlow(null)} />
             </motion.div>
           )}
         </AnimatePresence>

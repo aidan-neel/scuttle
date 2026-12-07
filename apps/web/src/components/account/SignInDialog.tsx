@@ -26,14 +26,14 @@ export function SignInDialog({
     >
       <DialogCloseButton />
       <DialogBody>
-        <div className="space-y-5 px-5 pt-5 pb-5">
+        <div className="space-y-5 px-5 pt-3 pb-5">
           <div className="space-y-1 pr-6">
             <DialogTitle>Sync your environments</DialogTitle>
             <Dialog.Description className="text-label leading-5 text-fg-muted">
               Link your machines and keep settings in step.
             </Dialog.Description>
           </div>
-          <AuthPanel emailRef={emailRef} onSignedIn={() => onOpenChange(false)} />
+          <AuthPanel holdSuccess emailRef={emailRef} onSignedIn={() => onOpenChange(false)} />
         </div>
       </DialogBody>
     </DialogShell>

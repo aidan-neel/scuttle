@@ -18,6 +18,17 @@ const gateShown = (page: Page) =>
 const buttonText = (text: string) =>
   `[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === ${js(text)})`;
 
+const RADIO = '[role="radio"]';
+
+const radioText = (text: string) =>
+  `[...document.querySelectorAll(${js(RADIO)})].find((r) => r.textContent?.trim() === ${js(text)})`;
+
+const pickMode = async (page: Page, text: string) => {
+  const picked = await page.pick(RADIO, { text, exact: true });
+  if (picked === null) throw new Error(`No mode radio reads "${text}".`);
+  await page.click(picked);
+};
+
 const clickButton = async (page: Page, text: string) => {
   const picked = await page.pick("button", { text, exact: true });
   if (picked === null) throw new Error(`No button reads "${text}".`);
@@ -59,7 +70,13 @@ const checkGate = async (ctx: ScenarioContext) => {
     (await page.eval(`document.querySelector(${js(EMAIL)})?.autocomplete`)) === "email",
   );
   check("Password field is present", await page.exists(PASSWORD));
-  for (const label of ["Create account", "Continue with GitHub", "Continue as guest"]) {
+  check(
+    "Sign in and Create account are one radio group with Sign in checked",
+    (await page.eval(
+      `${radioText("Sign in")}?.getAttribute("aria-checked") === "true" && ${radioText("Create account")} !== undefined`,
+    )) === true,
+  );
+  for (const label of ["Continue with GitHub", "Continue as guest"]) {
     check(
       `"${label}" button is present`,
       (await page.eval(`${buttonText(label)} !== undefined`)) === true,
@@ -109,7 +126,7 @@ const checkPasswordReveal = async ({ page, check }: ScenarioContext) => {
 
 const checkCreateToggle = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  await clickButton(page, "Create account");
+  await pickMode(page, "Create account");
   await submitReads(page, "Create account");
   const signUp = await formState(page);
   check(
@@ -122,7 +139,7 @@ const checkCreateToggle = async (ctx: ScenarioContext) => {
   check(
     "The Create account segment is checked",
     (await page.eval(
-      `document.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.trim()`,
+      `document.querySelector('${RADIO}[aria-checked="true"]')?.textContent?.trim()`,
     )) === "Create account",
   );
   check(
@@ -143,13 +160,31 @@ const checkCreateToggle = async (ctx: ScenarioContext) => {
   await Bun.sleep(300);
   await ctx.shot("create-account");
 
-  await clickButton(page, "Sign in");
+  await pickMode(page, "Sign in");
   await submitReads(page, "Sign in");
   const signIn = await formState(page);
   check(
     "Sign in toggles back to the current password",
     getString(signIn, "autocomplete") === "current-password",
     signIn,
+  );
+};
+
+const checkModeKeys = async ({ page, check }: ScenarioContext) => {
+  await page.eval(`${radioText("Sign in")}?.focus()`);
+  await page.press("ArrowRight");
+  await submitReads(page, "Create account");
+  check(
+    "ArrowRight on the mode switch selects Create account and keeps focus on it",
+    (await page.eval(
+      `document.activeElement?.textContent?.trim() === "Create account" && document.activeElement.getAttribute("aria-checked") === "true"`,
+    )) === true,
+  );
+  await page.press("ArrowLeft");
+  await submitReads(page, "Sign in");
+  check(
+    "ArrowLeft returns to Sign in",
+    (await page.eval(`${radioText("Sign in")}?.getAttribute("aria-checked") === "true"`)) === true,
   );
 };
 
@@ -231,6 +266,7 @@ export const AUTH_GATE_SCENARIOS: ReadonlyArray<Scenario> = [
       await checkGate(ctx);
       await checkPasswordReveal(ctx);
       await checkCreateToggle(ctx);
+      await checkModeKeys(ctx);
       await checkGuestEntry(ctx);
       await checkGuestCta(ctx);
       await checkCloudSettings(ctx);
