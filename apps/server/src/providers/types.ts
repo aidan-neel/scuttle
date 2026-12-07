@@ -130,7 +130,7 @@ export interface HarnessTurnInput {
         readonly url: string;
         readonly authorizationHeader: string;
         readonly threadId: string;
-        readonly offersAskUser: boolean;
+        readonly offersQuestionTool: boolean;
       }
     | undefined;
   readonly externalMcpServers?: ReadonlyArray<ExternalMcpServer> | undefined;

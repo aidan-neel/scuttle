@@ -7,14 +7,12 @@ const DISALLOWED_TOOLS_FLAGS: ReadonlySet<string> = new Set([
 
 /**
  * Claude built-ins that duplicate a tool Scuttle's MCP server already lists for the session.
- * Plan mode keeps Claude's own question tool, because Scuttle MCP tools ask for approval there.
+ * The answer ignores the interaction and runtime modes, so switching them keeps the prompt cache.
  */
 export const claudeDuplicateBuiltIns = (
-  input: Pick<HarnessTurnInput, "mcpServer" | "interactionMode">,
+  input: Pick<HarnessTurnInput, "mcpServer">,
 ): ReadonlyArray<string> =>
-  input.mcpServer?.offersAskUser === true && input.interactionMode !== "plan"
-    ? ["AskUserQuestion"]
-    : [];
+  input.mcpServer?.offersQuestionTool === true ? ["AskUserQuestion"] : [];
 
 /**
  * Folds every `--disallowedTools` value in `launchArgs` and `extra` into one trailing flag, so the

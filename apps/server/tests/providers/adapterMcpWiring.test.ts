@@ -16,7 +16,7 @@ const mcpFor = (tok: string, threadId: string) => ({
   url: "http://127.0.0.1:4310/mcp",
   authorizationHeader: `Bearer ${tok}`,
   threadId,
-  offersAskUser: true,
+  offersQuestionTool: true,
 });
 describe("StdioJsonRpcProcess env stripping", () => {
   it("does not leak stripped process.env keys when replaceEnv is true", async () => {

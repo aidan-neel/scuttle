@@ -74,6 +74,29 @@ describe("Claude can_use_tool by runtime mode", () => {
     await done;
   });
 
+  it.each([
+    ["mcp__scuttle__scuttle_ask_user", {}],
+    ["mcp__scuttle__scuttle_ask_parent", {}],
+    ["mcp__scuttle__scuttle_tool_call", { name: "scuttle_ask_user" }],
+  ])("runs the question tool %s %j without an approval in plan mode", async (tool, toolInput) => {
+    const { input, events } = makeHarnessInput("approval-required", { interactionMode: "plan" });
+    const { written, done } = await request(input, tool, toolInput);
+    await done;
+    expect(events).toEqual([]);
+    expect(behaviorOf(written)).toBe("allow");
+  });
+
+  it("still asks before another Scuttle tool in plan mode", async () => {
+    const { input, events } = makeHarnessInput("full-access", { interactionMode: "plan" });
+    const { done } = await request(input, "mcp__scuttle__scuttle_tool_call", {
+      name: "scuttle_memory_save",
+    });
+    await Promise.resolve();
+    expect(events[0]).toMatchObject({ kind: "approval.requested" });
+    if (events[0]?.kind === "approval.requested") events[0].resolve({ optionId: "deny" });
+    await done;
+  });
+
   it("asks before a Bash command in full-access while plan interaction is on", async () => {
     const { input, events } = makeHarnessInput("full-access", { interactionMode: "plan" });
     const { done } = await request(input, "Bash", { command: "ls" });
