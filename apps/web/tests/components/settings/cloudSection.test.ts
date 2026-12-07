@@ -7,12 +7,14 @@ import {
   lastSeenLabel,
 } from "../../../src/components/settings/cloudFormat.ts";
 import {
-  filterSettingsGroups,
-  matchingGroupAnchor,
   resolveSectionId,
   sectionById,
   settingsGroupAnchor,
 } from "../../../src/components/settings/sections.ts";
+import {
+  filterSettingsGroups,
+  matchingGroupAnchor,
+} from "../../../src/components/settings/sectionSearch.ts";
 
 const visibleSectionIds = (query: string) =>
   filterSettingsGroups(query).flatMap((group) => group.sections.map((section) => section.id));

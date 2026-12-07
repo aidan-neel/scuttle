@@ -3,6 +3,7 @@ import { CloudUser } from "@scuttle/contracts";
 import * as Schema from "effect/Schema";
 import {
   accountHasPassword,
+  canSetPassword,
   parseDisplayName,
   parseEmailChange,
   parsePasswordChange,
@@ -37,14 +38,19 @@ describe("accountHasPassword", () => {
 });
 
 describe("parseDisplayName", () => {
-  test("trims the name and rejects blank, too long, or unchanged names", () => {
+  test("trims the name and rejects too long or unchanged names", () => {
     expect(parseDisplayName(EMAIL_USER, "  Lisa ")).toEqual({
       ok: true,
       input: { displayName: "Lisa" },
     });
-    expect(parseDisplayName(EMAIL_USER, "   ").ok).toBe(false);
-    expect(parseDisplayName(EMAIL_USER, "x".repeat(101)).ok).toBe(false);
+    expect(parseDisplayName(EMAIL_USER, "x".repeat(120)).ok).toBe(true);
+    expect(parseDisplayName(EMAIL_USER, "x".repeat(121)).ok).toBe(false);
     expect(parseDisplayName(EMAIL_USER, "Mona ")).toMatchObject({ ok: false, field: "name" });
+  });
+
+  test("clears a set name when left blank and rejects blank when no name is set", () => {
+    expect(parseDisplayName(EMAIL_USER, "   ")).toEqual({ ok: true, input: { displayName: null } });
+    expect(parseDisplayName(GITHUB_USER, "")).toMatchObject({ ok: false, field: "name" });
   });
 });
 
@@ -99,5 +105,13 @@ describe("parsePasswordChange", () => {
     expect(
       parsePasswordChange(GITHUB_USER, { currentPassword: "", newPassword: "first-pass" }),
     ).toEqual({ ok: true, input: { newPassword: "first-pass" } });
+  });
+});
+
+describe("canSetPassword", () => {
+  test("needs an email on the account unless it already has a password", () => {
+    expect(canSetPassword(EMAIL_USER)).toBe(true);
+    expect(canSetPassword(GITHUB_USER)).toBe(false);
+    expect(canSetPassword({ ...GITHUB_USER, email: "o@example.com" })).toBe(true);
   });
 });

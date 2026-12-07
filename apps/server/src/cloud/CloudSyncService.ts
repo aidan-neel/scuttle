@@ -38,6 +38,9 @@ const SIGN_IN_REPLACED_MESSAGE = "A new sign-in started before this one finished
 
 const SYNC_DISABLED_MESSAGE = "Turn on settings sync first.";
 
+/** Connect answers 401 for a wrong current password too, so a write checks the session before signing out. */
+const WRONG_PASSWORD_MESSAGE = "The current password is incorrect.";
+
 const ACCOUNT_CHANGED_MESSAGE =
   "The signed-in account changed. Settings will sync with the new one.";
 
@@ -294,17 +297,26 @@ export const layer = (options: CloudSyncServiceOptions = {}) =>
         schema: Schema.Decoder<{ readonly user: CloudUser }>,
       ) =>
         authed(({ baseUrl, token }) =>
-          client
-            .request({ ...write, baseUrl, token }, schema)
-            .pipe(
-              Effect.flatMap(({ user }) =>
-                store.update((state) =>
-                  state.session?.token === token
-                    ? { ...state, session: { ...state.session, user } }
-                    : state,
+          client.request({ ...write, baseUrl, token }, schema).pipe(
+            Effect.catchTag("CloudSignedOutError", () =>
+              client
+                .request({ baseUrl, method: "GET", path: "/v1/auth/me", token }, AuthMeResponse)
+                .pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      new CloudRequestError({ status: 403, detail: WRONG_PASSWORD_MESSAGE }),
+                    ),
+                  ),
                 ),
+            ),
+            Effect.flatMap(({ user }) =>
+              store.update((state) =>
+                state.session?.token === token
+                  ? { ...state, session: { ...state.session, user } }
+                  : state,
               ),
             ),
+          ),
         ).pipe(Effect.andThen(status()));
 
       const updateProfile = Effect.fn("CloudSyncService.updateProfile")(function* (

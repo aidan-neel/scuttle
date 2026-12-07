@@ -2,7 +2,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import type { ConnectionState } from "@scuttle/client-runtime";
 import { act } from "react";
-import { filterSettingsGroups } from "../../../src/components/settings/sections.ts";
+import { filterSettingsGroups } from "../../../src/components/settings/sectionSearch.ts";
 
 type SectionModule = typeof import("../../../src/components/settings/BackendSection.tsx");
 

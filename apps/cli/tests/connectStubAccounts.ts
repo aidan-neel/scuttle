@@ -40,7 +40,7 @@ const publicUser = ({ user, password }: StubAccount): CloudUser => ({
 
 const duplicateEmail = () => jsonError("An account with that email already exists.", 409);
 
-const wrongPassword = () => jsonError("Current password is incorrect.", 403);
+const wrongPassword = () => jsonError("The current password is incorrect.", 401);
 
 export const makeStubAccounts = () => {
   const accounts = new Map<string, StubAccount>();
@@ -149,7 +149,11 @@ export const makeStubAccounts = () => {
     if (emailChanged && email !== null && accountForEmail(email) !== undefined) {
       return duplicateEmail();
     }
-    account.user = { ...account.user, email, name: body.displayName ?? account.user.name };
+    account.user = {
+      ...account.user,
+      email,
+      name: body.displayName === undefined ? account.user.name : body.displayName || null,
+    };
 
     return Response.json(encodeProfile({ user: publicUser(account) }));
   });

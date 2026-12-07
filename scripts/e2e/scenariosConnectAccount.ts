@@ -93,10 +93,10 @@ const checkConnectPage = async (ctx: ScenarioContext) => {
   const layout = asRecord(
     await page.eval(`(() => ({
       headings: [...document.querySelectorAll("main h2, h2")].map((h) => h.textContent).join("|"),
-      badge: document.querySelector('[role="status"][aria-label^="Settings sync:"]')?.getAttribute("aria-label") ?? "",
+      badge: document.querySelector("[data-sync-state]")?.textContent ?? "",
       inlineFacts: document.body.textContent.includes("What is sent"),
       installCommand: document.querySelector('code[aria-label="Install command"]') !== null,
-      rows: ["Edit", "Change", "Change password"].every((label) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === label)),
+      rows: ["Edit display name", "Change email", "Change password"].every((label) => document.querySelector(\`button[aria-label="\${label}"]\`) !== null),
     }))()`),
     "connect layout",
   );
@@ -105,24 +105,19 @@ const checkConnectPage = async (ctx: ScenarioContext) => {
     getString(layout, "headings").endsWith("Account|Settings sync|Usage metrics|Danger zone"),
     layout,
   );
-  check("Sync status is a badge", getString(layout, "badge").startsWith("Settings sync: "), layout);
-  check("Account has Edit, Change, and Change password rows", layout.rows === true, layout);
+  check("Sync status is a badge", getString(layout, "badge").length > 0, layout);
+  check("Account has display name, email, and password rows", layout.rows === true, layout);
   check(
     "Usage metrics and the page hold no inline fact list or install command",
     layout.inlineFacts === false && layout.installCommand === false,
     layout,
   );
-  await page.waitFor(
-    `document.querySelector('[role="status"][aria-label^="Settings sync:"]')?.getAttribute("aria-label")?.includes("Synced") === true`,
-    10_000,
-  );
+  await page.waitFor(`document.querySelector('[data-sync-state="synced"]') !== null`, 10_000);
   check(
     "Auto-sync against the stub settles on a Synced badge",
-    String(
-      await page.eval(
-        `document.querySelector('[aria-label^="Settings sync:"]')?.getAttribute("aria-label")`,
-      ),
-    ).includes("Synced"),
+    String(await page.eval(`document.querySelector("[data-sync-state]")?.textContent`)).includes(
+      "Synced",
+    ),
   );
 };
 
@@ -156,7 +151,7 @@ const checkMetricsDialogs = async (
 
 const checkAccountDialogs = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  await clickText(page, "button", "Change password");
+  await page.click('button[aria-label="Change password"]');
   await dialogOpen(page, "Change password");
   check(
     "Change password asks for the current and the new password",
@@ -169,7 +164,7 @@ const checkAccountDialogs = async (ctx: ScenarioContext) => {
   await page.waitForGone(DIALOG, 5_000);
   check("Changing the password saves and closes the dialog", true);
 
-  await clickText(page, "button", "Change");
+  await page.click('button[aria-label="Change email"]');
   await dialogOpen(page, "Change email");
   await typeInto(page, `${DIALOG} input[type="email"]`, "countess@example.com");
   await typeInto(page, `${DIALOG} input[name="currentPassword"]`, `${PASSWORD}-2`);
@@ -182,7 +177,7 @@ const checkAccountDialogs = async (ctx: ScenarioContext) => {
   );
   check("Changing the email shows the new address in the Account group", true);
 
-  await clickText(page, "button", "Edit");
+  await page.click('button[aria-label="Edit display name"]');
   await dialogOpen(page, "Edit display name");
   await page.eval(`document.activeElement?.select?.()`);
   await page.type("Countess Lovelace");
@@ -220,7 +215,7 @@ const checkEnvironments = async (ctx: ScenarioContext, theme: string) => {
   await ctx.shot(`${theme}-environments`);
 
   await clickText(page, "button", "Link environment");
-  await dialogOpen(page, "Link a machine");
+  await dialogOpen(page, "Link an environment");
   const scroller = asRecord(
     await page.eval(`(() => {
       const code = document.querySelector('code[aria-label="Install command"]');
@@ -251,7 +246,7 @@ const linkMachine = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
   const code = await startPairing(ctx);
   await clickText(page, "button", "Link environment");
-  await dialogOpen(page, "Link a machine");
+  await dialogOpen(page, "Link an environment");
   await page.type(code.toLowerCase().replace("-", ""));
   await page.press("Enter");
   await page.waitFor(
@@ -293,13 +288,15 @@ export const CONNECT_ACCOUNT_SCENARIOS: ReadonlyArray<Scenario> = [
     name: "Connect and Environments settings",
     run: async (ctx) => {
       await ctx.page.resize(1440, 1200);
+      await openSettings(ctx, "environments", "Sign in to link environments");
+      await ctx.shot("obsidian-environments-signed-out");
       await signUp(ctx);
       await checkNav(ctx);
       await checkConnectPage(ctx);
       await checkAccountDialogs(ctx);
       await openSettings(ctx, "environments", "Linked environments");
       await ctx.page.waitFor(
-        `document.body.textContent.includes("No machines linked yet")`,
+        `document.body.textContent.includes("No linked environments yet")`,
         10_000,
       );
       await ctx.shot("obsidian-environments-empty");

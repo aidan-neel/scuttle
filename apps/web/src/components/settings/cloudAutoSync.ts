@@ -56,21 +56,22 @@ export const activeSyncScope = (load: CloudAccountLoad): SyncScope | null => {
 };
 
 export interface SyncBadge {
+  readonly kind: "off" | "syncing" | "failed" | "synced" | "pending";
   readonly tone: PillTone;
   readonly label: string;
 }
 
 export const syncBadge = (status: CloudStatus, run: AutoSyncRun, nowMs = Date.now()): SyncBadge => {
   if (status.account.kind !== "signed-in" || !status.sync.enabled) {
-    return { tone: "neutral", label: "Sync off" };
+    return { kind: "off", tone: "neutral", label: "Sync off" };
   }
-  if (run.phase === "syncing") return { tone: "neutral", label: "Syncing…" };
-  if (run.phase === "failed") return { tone: "danger", label: "Error" };
+  if (run.phase === "syncing") return { kind: "syncing", tone: "neutral", label: "Syncing…" };
+  if (run.phase === "failed") return { kind: "failed", tone: "danger", label: "Error" };
 
   const ago = relativeAgo(status.sync.lastSyncedAt, nowMs);
-  if (ago !== null) return { tone: "success", label: `Synced ${ago}` };
+  if (ago !== null) return { kind: "synced", tone: "success", label: `Synced ${ago}` };
 
   return status.sync.version === null
-    ? { tone: "neutral", label: "Not synced yet" }
-    : { tone: "success", label: "Synced" };
+    ? { kind: "pending", tone: "neutral", label: "Not synced yet" }
+    : { kind: "synced", tone: "success", label: "Synced" };
 };

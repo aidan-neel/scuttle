@@ -91,6 +91,7 @@ function EnvironmentRow({
       <Button
         variant="ghost"
         size="md"
+        className="-mr-2"
         aria-label={`Remove ${environment.name}`}
         onClick={onRemove}
       >
@@ -113,13 +114,7 @@ function EnvironmentsSkeleton() {
   );
 }
 
-export function LinkedEnvironmentList({
-  refreshToken,
-  emptyAction,
-}: {
-  readonly refreshToken: number;
-  readonly emptyAction: ReactNode;
-}) {
+export function LinkedEnvironmentList({ refreshToken }: { readonly refreshToken: number }) {
   const [environments, setEnvironments] = useState<ReadonlyArray<LinkedEnvironment> | null>(null);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -171,12 +166,7 @@ export function LinkedEnvironmentList({
   const count = environments?.length ?? 0;
 
   return (
-    <SettingsGroup
-      title="Linked environments"
-      action={
-        count > 0 ? <span className="text-meta text-fg-muted tabular-nums">{count}</span> : null
-      }
-    >
+    <SettingsGroup title={count > 0 ? `Linked environments · ${count}` : "Linked environments"}>
       {environments === null && error === null && (
         <Skeleton loading id="settings-environments-list" label="Loading linked environments">
           <EnvironmentsSkeleton />
@@ -184,9 +174,8 @@ export function LinkedEnvironmentList({
       )}
       {environments !== null && environments.length === 0 && (
         <EnvironmentsEmptyState
-          title="No machines linked yet"
-          description="Link a remote machine to see when it is online and which version of Scuttle it runs."
-          action={emptyAction}
+          title="No linked environments yet"
+          description="Use Link environment to add a remote machine."
         />
       )}
       {environments?.map((environment) => (

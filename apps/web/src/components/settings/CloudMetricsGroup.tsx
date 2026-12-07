@@ -84,7 +84,7 @@ export function CloudMetricsGroup({ status }: { readonly status: CloudStatus }) 
         description={
           <>
             {blockedBy === null
-              ? "Anonymous counts that help improve Scuttle. No prompts, code, or secrets."
+              ? "Usage events that help improve Scuttle. No prompts, code, or secrets."
               : BLOCKED_TEXT[blockedBy]}
             <MetricsLinks />
           </>

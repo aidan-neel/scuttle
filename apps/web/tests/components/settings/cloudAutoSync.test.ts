@@ -128,8 +128,13 @@ describe("syncBadge", () => {
   const idle = { phase: "idle" } as const;
 
   test("shows a green badge with how long ago settings synced", () => {
-    expect(syncBadge(SIGNED_IN, idle, now)).toEqual({ tone: "success", label: "Synced 2m ago" });
+    expect(syncBadge(SIGNED_IN, idle, now)).toEqual({
+      kind: "synced",
+      tone: "success",
+      label: "Synced 2m ago",
+    });
     expect(syncBadge(withSync({ version: null, lastSyncedAt: null }), idle, now)).toEqual({
+      kind: "pending",
       tone: "neutral",
       label: "Not synced yet",
     });
@@ -137,10 +142,12 @@ describe("syncBadge", () => {
 
   test("shows a run in progress and a red badge when a run failed", () => {
     expect(syncBadge(SIGNED_IN, { phase: "syncing" }, now)).toEqual({
+      kind: "syncing",
       tone: "neutral",
       label: "Syncing…",
     });
     expect(syncBadge(SIGNED_IN, { phase: "failed", message: "Cloud is down." }, now)).toEqual({
+      kind: "failed",
       tone: "danger",
       label: "Error",
     });

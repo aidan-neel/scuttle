@@ -69,17 +69,16 @@ function Step({
 }) {
   return (
     <section className="relative grid grid-cols-[1.375rem_minmax(0,1fr)] gap-x-3">
-      <span
-        aria-hidden
-        className="relative z-10 grid size-[1.375rem] place-items-center rounded-full bg-fg/[0.07] text-meta font-medium text-fg-secondary tabular-nums shadow-[inset_0_0_0_1px_var(--color-edge)]"
-      >
-        {number}
+      <span aria-hidden className="relative z-10 flex h-7 items-center">
+        <span className="grid size-[1.375rem] place-items-center rounded-full bg-fg/[0.07] text-meta font-medium text-fg-secondary tabular-nums shadow-[inset_0_0_0_1px_var(--color-edge)]">
+          {number}
+        </span>
       </span>
       {!last && (
         <span aria-hidden className="absolute top-7 bottom-1 left-[0.65625rem] w-px bg-line" />
       )}
       <div className={cn("min-w-0", !last && "pb-6")}>
-        <div className="flex min-h-[1.375rem] flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <h3 className="text-label font-medium text-fg">
             <span className="sr-only">Step {number}: </span>
             {title}
@@ -101,7 +100,7 @@ function CommandBlock({ command }: { readonly command: string }) {
       <code
         tabIndex={0}
         aria-label="Install command"
-        className="scrollbar-none min-w-0 flex-1 overflow-x-auto rounded-[0.25rem] py-1 font-mono text-label whitespace-nowrap text-fg outline-none select-all focus-visible:shadow-focus"
+        className="min-w-0 flex-1 overflow-x-auto rounded-[0.25rem] pt-1 pb-1.5 font-mono [scrollbar-color:var(--color-edge-strong)_transparent] [scrollbar-width:thin] text-label whitespace-nowrap text-fg outline-none select-all focus-visible:shadow-focus"
       >
         {command}
       </code>
@@ -110,7 +109,37 @@ function CommandBlock({ command }: { readonly command: string }) {
   );
 }
 
-function PairingCodeField({
+function InstallStep({
+  mode,
+  command,
+  onModeChange,
+}: {
+  readonly mode: InstallMode;
+  readonly command: string;
+  readonly onModeChange: (mode: InstallMode) => void;
+}) {
+  const aside = (
+    <SegmentedControl
+      label="Is Scuttle installed on the remote machine?"
+      value={mode}
+      options={INSTALL_MODES}
+      onValueChange={onModeChange}
+    />
+  );
+
+  return (
+    <Step number={1} title="On your remote machine" aside={aside}>
+      <CommandBlock command={command} />
+      <p className="mt-2 text-meta text-fg-muted">
+        {mode === "install"
+          ? "Installs the scuttle CLI, then prints an 8-character pairing code."
+          : "Prints an 8-character pairing code and waits for you to link it."}
+      </p>
+    </Step>
+  );
+}
+
+function PairingStep({
   inputRef,
   code,
   error,
@@ -138,7 +167,7 @@ function PairingCodeField({
   }, [attempt]);
 
   return (
-    <>
+    <Step number={2} title="Enter the pairing code" last>
       <div
         ref={box}
         data-invalid={error !== null || undefined}
@@ -176,7 +205,7 @@ function PairingCodeField({
           </HeightReveal>
         )}
       </AnimatePresence>
-    </>
+    </Step>
   );
 }
 
@@ -197,6 +226,7 @@ export function LinkEnvironmentDialog({
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<LinkPhase>({ kind: "idle" });
   const [attempt, setAttempt] = useState(0);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const command = mode === "install" ? cloudInstallCommand(cloudUrl) : "scuttle pair";
 
   const requestOpenChange = (next: boolean) => {
@@ -221,7 +251,7 @@ export function LinkEnvironmentDialog({
       const { environment } = await api.approvePairing({ code: pairingCode });
       setPhase({ kind: "linked", environment });
       onLinked();
-      setTimeout(() => onOpenChange(false), LINKED_HOLD_MS);
+      closeTimer.current = setTimeout(() => onOpenChange(false), LINKED_HOLD_MS);
     } catch (cause) {
       setError(describeApiError(cause, "Could not link the machine."));
       setPhase({ kind: "idle" });
@@ -235,6 +265,8 @@ export function LinkEnvironmentDialog({
       onOpenChange={requestOpenChange}
       initialFocus={inputRef}
       onExitComplete={() => {
+        if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+        closeTimer.current = null;
         setMode("install");
         setCode("");
         setError(null);
@@ -253,46 +285,25 @@ export function LinkEnvironmentDialog({
       >
         <DialogBody>
           <div className="space-y-1 px-5 pt-4 pr-12 pb-5">
-            <DialogTitle>Link a machine</DialogTitle>
+            <DialogTitle>Link an environment</DialogTitle>
             <Dialog.Description className="text-label leading-5 text-fg-muted">
-              Run Scuttle on the remote machine, then enter the code it prints. The machine shows up
-              under Linked environments.
+              Run Scuttle on the remote machine, then enter the code it prints.
             </Dialog.Description>
           </div>
           <div className="px-5 pb-5">
-            <Step
-              number={1}
-              title="On your remote machine"
-              aside={
-                <SegmentedControl
-                  label="Is Scuttle installed on the remote machine?"
-                  value={mode}
-                  options={INSTALL_MODES}
-                  onValueChange={setMode}
-                />
-              }
-            >
-              <CommandBlock command={command} />
-              <p className="mt-2 text-meta text-fg-muted">
-                {mode === "install"
-                  ? "Installs the scuttle CLI, then prints an 8-character pairing code."
-                  : "Prints an 8-character pairing code and waits for you to link it."}
-              </p>
-            </Step>
-            <Step number={2} title="Enter the pairing code" last>
-              <PairingCodeField
-                inputRef={inputRef}
-                code={code}
-                error={error}
-                locked={phase.kind !== "idle"}
-                linkedName={phase.kind === "linked" ? phase.environment.name : null}
-                attempt={attempt}
-                onCodeChange={(next) => {
-                  setCode(next);
-                  setError(null);
-                }}
-              />
-            </Step>
+            <InstallStep mode={mode} command={command} onModeChange={setMode} />
+            <PairingStep
+              inputRef={inputRef}
+              code={code}
+              error={error}
+              locked={phase.kind !== "idle"}
+              linkedName={phase.kind === "linked" ? phase.environment.name : null}
+              attempt={attempt}
+              onCodeChange={(next) => {
+                setCode(next);
+                setError(null);
+              }}
+            />
           </div>
         </DialogBody>
         <DialogSubmitFooter

@@ -26,21 +26,26 @@ export function DialogSubmitFooter({
   return (
     <DialogFooter>
       <div className="flex-1" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="dialog"
-        disabled={phase === "working"}
-        onClick={onCancel}
-      >
-        Cancel
-      </Button>
+      {phase !== "done" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="dialog"
+          disabled={phase === "working"}
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+      )}
       <Button
         type="submit"
         variant="primary"
         size="dialog"
         disabled={phase !== "idle" || disabled}
-        className={cn("min-w-[6.5rem]", phase !== "idle" && "disabled:opacity-100")}
+        className={cn(
+          "min-w-[6.5rem]",
+          phase !== "idle" && "disabled:opacity-100 data-disabled:opacity-100",
+        )}
       >
         {phase === "working" && <DotSpinner variant="working" label={workingLabel} />}
         {phase === "done" && <Icon icon={CheckIcon} strokeWidth={2.4} />}

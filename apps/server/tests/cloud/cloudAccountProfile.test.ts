@@ -72,6 +72,38 @@ describe("account profile update", () => {
   });
 });
 
+describe("profile update rules", () => {
+  it("forwards a null display name so Connect clears it", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn();
+        const reply = yield* call("PATCH", "/api/cloud/profile", { displayName: null });
+
+        expect(reply.status).toBe(200);
+        expect(JSON.parse(callsTo(fake, "/v1/auth/profile")[0]?.body ?? "null")).toEqual({
+          displayName: null,
+        });
+      }),
+    );
+  });
+
+  it("rejects an update that changes neither the name nor the email", async () => {
+    const fake = makeFakeCloud();
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn();
+        const reply = yield* call("PATCH", "/api/cloud/profile", { currentPassword: "hunter2" });
+
+        expect(reply.status).toBe(400);
+        expect(callsTo(fake, "/v1/auth/profile")).toEqual([]);
+      }),
+    );
+  });
+});
+
 describe("password change", () => {
   it("forwards the body and records that the account has a password", async () => {
     const dataDir = dirs.make("scuttle-cloud-");
@@ -161,6 +193,47 @@ describe.each(accountWrites)("$method $route", ({ method, route, upstream, body 
         expect(after.body).toMatchObject({
           account: { kind: "signed-in", user: { name: "Grace" } },
         });
+      }),
+    );
+  });
+  it("keeps the session when Connect rejects the current password with 401", async () => {
+    const fake = makeFakeCloud((entry) =>
+      entry.url.endsWith(upstream)
+        ? json({ error: "The current password is incorrect." }, 401)
+        : standardHandler(entry),
+    );
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn();
+        const reply = yield* call(method, route, body);
+
+        expect(reply.status).toBe(403);
+        expect(reply.body).toEqual({ error: "The current password is incorrect." });
+        expect(callsTo(fake, "/v1/auth/me").length).toBeGreaterThan(0);
+
+        const after = yield* call("GET", "/api/cloud/status");
+        expect(after.body).toMatchObject({ account: { kind: "signed-in" } });
+      }),
+    );
+  });
+
+  it("signs out when Connect no longer accepts the session", async () => {
+    const fake = makeFakeCloud((entry) =>
+      entry.url.endsWith(upstream) || entry.url.endsWith("/v1/auth/me")
+        ? json({ error: "Sign in required." }, 401)
+        : standardHandler(entry),
+    );
+
+    await runCloudApp({ dataDir: dirs.make("scuttle-cloud-"), fake }, () =>
+      Effect.gen(function* () {
+        yield* signIn();
+        const reply = yield* call(method, route, body);
+
+        expect(reply.status).toBe(401);
+
+        const after = yield* call("GET", "/api/cloud/status");
+        expect(after.body).toMatchObject({ account: { kind: "signed-out" } });
       }),
     );
   });

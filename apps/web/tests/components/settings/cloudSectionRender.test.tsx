@@ -3,6 +3,7 @@ import { act } from "react";
 import { CloudSection } from "../../../src/components/settings/CloudSection.tsx";
 import {
   buttonByText,
+  buttonNamed,
   EMAIL_USER,
   inputLabelled,
   radioByText,
@@ -61,9 +62,7 @@ describe("CloudSection", () => {
     expect(host.textContent).not.toContain("Cloud server");
     expect(host.querySelector('input[aria-label="Cloud server URL"]')).toBeNull();
     expect(switchNamed(host, "Settings sync")?.hasAttribute("data-disabled")).toBe(true);
-    expect(
-      host.querySelector('[role="status"][aria-label="Settings sync: Sync off"]'),
-    ).not.toBeNull();
+    expect(host.querySelector('[data-sync-state="off"]')).not.toBeNull();
     expect(host.textContent).not.toContain("curl -fsSL");
     expect(host.textContent).not.toContain("Danger zone");
     expect(switchNamed(host, "Send usage metrics")?.getAttribute("aria-checked")).toBe("true");
@@ -153,14 +152,14 @@ describe("CloudSection", () => {
   test("shows the profile, account rows, sync badge, and danger zone last when signed in", async () => {
     setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_IN } });
 
-    const host = await renderSection("@octocat on GitHub");
+    const host = await renderSection("Signed in with GitHub as @octocat");
 
     expect(switchNamed(host, "Settings sync")?.getAttribute("aria-checked")).toBe("true");
-    expect(
-      host.querySelector('[role="status"][aria-label="Settings sync: Synced"]'),
-    ).not.toBeNull();
-    expect(buttonByText(host, "Set password")).toBeDefined();
-    expect(buttonByText(host, "Add")).toBeDefined();
+    expect(host.querySelector('[data-sync-state="synced"]')).not.toBeNull();
+    expect(buttonNamed(host, "Edit display name")).not.toBeNull();
+    expect(buttonNamed(host, "Add email")).not.toBeNull();
+    expect(buttonNamed(host, "Set password")).toBeNull();
+    expect(host.textContent).toContain("Add an email first to set a password.");
     const headings = [...host.querySelectorAll("h2")].map((h) => h.textContent);
     expect(headings).toEqual(["Account", "Settings sync", "Usage metrics", "Danger zone"]);
     expect(host.textContent).not.toContain("What is sent");
@@ -191,7 +190,7 @@ describe("CloudSection", () => {
     });
     const host = await renderSection("mona@example.com");
 
-    await act(async () => buttonByText(host, "Edit")?.click());
+    await act(async () => buttonNamed(host, "Edit display name")?.click());
     await waitForText(document.body, "Edit display name");
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     if (dialog === null) throw new Error("The display name dialog did not open.");
@@ -208,7 +207,7 @@ describe("CloudSection", () => {
     setRoutes({ "/api/cloud/status": { status: 200, body: EMAIL_USER } });
     const host = await renderSection("mona@example.com");
 
-    await act(async () => buttonByText(host, "Change")?.click());
+    await act(async () => buttonNamed(host, "Change email")?.click());
     await waitForText(document.body, "Current password");
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
     if (dialog === null) throw new Error("The email dialog did not open.");

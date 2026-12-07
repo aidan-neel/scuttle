@@ -1,4 +1,4 @@
-import type { CloudUser } from "@scuttle/contracts";
+import { type CloudUser, DISPLAY_NAME_MAX_LENGTH } from "@scuttle/contracts";
 import { useId, useRef, useState } from "react";
 import { AuthInput, PasswordField } from "@/components/account/AuthFields.tsx";
 import { AccountFormDialog } from "./AccountFormDialog.tsx";
@@ -42,15 +42,14 @@ function DisplayNameDialog({ user, open, onOpenChange }: EditDialogProps) {
   const [name, setName] = useState(user.name ?? "");
   const errors = useFieldError<"name">();
 
-  const submit = async () => {
+  const prepare = () => {
     const parsed = parseDisplayName(user, name);
     if (!parsed.ok) {
       errors.fail(parsed.field, parsed.message);
       return null;
     }
-    const api = await getCloudApi();
 
-    return api.updateProfile(parsed.input);
+    return async () => (await getCloudApi()).updateProfile(parsed.input);
   };
 
   return (
@@ -58,11 +57,11 @@ function DisplayNameDialog({ user, open, onOpenChange }: EditDialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Edit display name"
-      description="Shown in Scuttle and on the machines you link."
+      description="Shown in Scuttle and on the machines you link. Leave it empty to use your username."
       submitLabel="Save"
       failureText="Could not update your display name."
       initialFocus={inputRef}
-      onSubmit={submit}
+      prepare={prepare}
       onReset={() => {
         setName(user.name ?? "");
         errors.reset();
@@ -73,7 +72,7 @@ function DisplayNameDialog({ user, open, onOpenChange }: EditDialogProps) {
         inputRef={inputRef}
         name="displayName"
         autoComplete="name"
-        maxLength={100}
+        maxLength={DISPLAY_NAME_MAX_LENGTH}
         value={name}
         error={errors.messageFor("name")}
         attempt={errors.attempt}
@@ -95,15 +94,14 @@ function EmailDialog({ user, open, onOpenChange }: EditDialogProps) {
   const ruleId = useId();
   const hasPassword = accountHasPassword(user);
 
-  const submit = async () => {
+  const prepare = () => {
     const parsed = parseEmailChange(user, { email, currentPassword });
     if (!parsed.ok) {
       errors.fail(parsed.field, parsed.message);
       return null;
     }
-    const api = await getCloudApi();
 
-    return api.updateProfile(parsed.input);
+    return async () => (await getCloudApi()).updateProfile(parsed.input);
   };
 
   return (
@@ -119,7 +117,7 @@ function EmailDialog({ user, open, onOpenChange }: EditDialogProps) {
       submitLabel={user.email === null ? "Add email" : "Change email"}
       failureText="Could not change your email."
       initialFocus={inputRef}
-      onSubmit={submit}
+      prepare={prepare}
       onReset={() => {
         setEmail("");
         setCurrentPassword("");
@@ -176,15 +174,14 @@ function PasswordDialog({ user, open, onOpenChange }: EditDialogProps) {
   const newRuleId = useId();
   const hasPassword = accountHasPassword(user);
 
-  const submit = async () => {
+  const prepare = () => {
     const parsed = parsePasswordChange(user, { currentPassword, newPassword });
     if (!parsed.ok) {
       errors.fail(parsed.field, parsed.message);
       return null;
     }
-    const api = await getCloudApi();
 
-    return api.changePassword(parsed.input);
+    return async () => (await getCloudApi()).changePassword(parsed.input);
   };
 
   return (
@@ -194,13 +191,13 @@ function PasswordDialog({ user, open, onOpenChange }: EditDialogProps) {
       title={hasPassword ? "Change password" : "Set password"}
       description={
         hasPassword
-          ? "Other devices stay signed in. Use the new password the next time you sign in."
+          ? "You stay signed in here. Other devices sign out and need the new password."
           : "Add a password so you can also sign in with your email."
       }
       submitLabel={hasPassword ? "Change password" : "Set password"}
       failureText="Could not change your password."
       initialFocus={hasPassword ? currentRef : nextRef}
-      onSubmit={submit}
+      prepare={prepare}
       onReset={() => {
         setCurrentPassword("");
         setNewPassword("");

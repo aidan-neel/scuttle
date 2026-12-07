@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/DialogShell.tsx";
 import { Icon, type UiIcon } from "@/components/ui/Icon.tsx";
 import { cn } from "@/lib/utils";
-import privacyPolicy from "../../../../../PRIVACY.md?raw";
+import privacyPolicyFile from "../../../../../PRIVACY.md?raw";
+
+const privacyPolicy = privacyPolicyFile.replace(/^# .*\n+/, "");
 
 const SENT = [
   "What happened, such as app started or turn completed",
@@ -87,8 +89,8 @@ export function WhatsCollectedDialog({ open, onOpenChange }: DialogProps) {
       <div className="space-y-1 px-5 pt-4 pr-12 pb-4">
         <DialogTitle>What usage metrics include</DialogTitle>
         <Dialog.Description className="text-label leading-5 text-fg-muted">
-          Anonymous counts that show which providers and models people use and how Scuttle performs.
-          No account needed, and you can turn them off any time.
+          Usage events that show which providers and models people use and how Scuttle performs.
+          They never include prompts, code, or secrets, and you can turn them off any time.
         </Dialog.Description>
       </div>
       <DialogBody>
@@ -128,7 +130,7 @@ export function PrivacyPolicyDialog({ open, onOpenChange }: DialogProps) {
         ref={bodyRef}
         tabIndex={0}
         aria-label="Privacy policy text"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 outline-none focus-visible:shadow-[inset_var(--shadow-focus)]"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 outline-none focus-visible:shadow-[inset_var(--shadow-focus)] [&_:not(pre)>code]:whitespace-nowrap"
       >
         <MarkdownView content={privacyPolicy} softWrapped />
       </div>

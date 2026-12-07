@@ -98,11 +98,23 @@ export type PasswordSignInRequest = typeof PasswordSignInRequest.Type;
 export const PasswordAuthResponse = Schema.Struct({ sessionToken: Secret, user: CloudUser });
 export type PasswordAuthResponse = typeof PasswordAuthResponse.Type;
 
+export const DISPLAY_NAME_MAX_LENGTH = 120;
+
+const requireProfileChange = Schema.makeFilter(
+  (input: { readonly displayName?: string | null; readonly email?: string }) =>
+    input.displayName !== undefined ||
+    input.email !== undefined ||
+    "Send a display name or an email to change.",
+);
+
+/** A null or empty `displayName` clears the name. */
 export const UpdateProfileRequest = Schema.Struct({
-  displayName: Schema.optionalKey(Bounded(100)),
+  displayName: Schema.optionalKey(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(DISPLAY_NAME_MAX_LENGTH))),
+  ),
   email: Schema.optionalKey(AccountEmail),
   currentPassword: Schema.optionalKey(ExistingPassword),
-});
+}).check(requireProfileChange);
 export type UpdateProfileRequest = typeof UpdateProfileRequest.Type;
 
 export const UpdateProfileResponse = Schema.Struct({ user: CloudUser });

@@ -2,6 +2,7 @@ import {
   AccountEmail,
   type ChangePasswordInput,
   type CloudUser,
+  DISPLAY_NAME_MAX_LENGTH,
   normalizeEmail,
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
@@ -13,8 +14,6 @@ export type Parsed<Field extends string, Input> =
   | { readonly ok: true; readonly input: Input }
   | { readonly ok: false; readonly field: Field; readonly message: string };
 
-const NAME_MAX_LENGTH = 100;
-
 const isEmail = Schema.is(AccountEmail);
 
 const invalid = <Field extends string>(field: Field, message: string) =>
@@ -24,16 +23,25 @@ const invalid = <Field extends string>(field: Field, message: string) =>
 export const accountHasPassword = (user: CloudUser): boolean =>
   user.hasPassword ?? user.provider === "email";
 
+/** Connect needs an email on the account before it will store a password. */
+export const canSetPassword = (user: CloudUser): boolean =>
+  accountHasPassword(user) || user.email !== null;
+
 export const parseDisplayName = (
   user: CloudUser,
   draft: string,
 ): Parsed<"name", UpdateProfileInput> => {
-  const displayName = draft.trim();
-  if (displayName === "") return invalid("name", "Enter a display name.");
-  if (displayName.length > NAME_MAX_LENGTH) {
-    return invalid("name", `Keep the name to ${NAME_MAX_LENGTH} characters.`);
+  const trimmed = draft.trim();
+  const displayName = trimmed === "" ? null : trimmed;
+  if (displayName !== null && displayName.length > DISPLAY_NAME_MAX_LENGTH) {
+    return invalid("name", `Keep the name to ${DISPLAY_NAME_MAX_LENGTH} characters.`);
   }
-  if (displayName === user.name) return invalid("name", "That is already your display name.");
+  if (displayName === user.name) {
+    return invalid(
+      "name",
+      displayName === null ? "Enter a display name." : "That is already your display name.",
+    );
+  }
 
   return { ok: true, input: { displayName } };
 };

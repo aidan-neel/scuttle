@@ -145,6 +145,9 @@ export const renderComponent = async (component: () => ReactNode, settledText: s
 export const buttonByText = (host: HTMLElement, text: string) =>
   [...host.querySelectorAll("button")].find((button) => button.textContent?.includes(text));
 
+export const buttonNamed = (host: HTMLElement, name: string) =>
+  host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+
 export const radioByText = (host: HTMLElement, text: string) =>
   [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find(
     (radio) => radio.textContent === text,

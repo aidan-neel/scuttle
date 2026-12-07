@@ -12,7 +12,7 @@ import { EnvironmentsEmptyState, LinkedEnvironmentList } from "./LinkedEnvironme
 import { SettingsGroup } from "./primitives.tsx";
 
 const INTRO =
-  "Machines linked to your Scuttle Connect account. Link one to see when it is online and which version it runs.";
+  "Remote machines linked to your Scuttle Connect account, with whether each is online and which version of Scuttle it runs.";
 
 function Intro({ action }: { readonly action?: ReactNode }) {
   return (
@@ -33,8 +33,8 @@ function SignedOut() {
       <Intro />
       <SettingsGroup title="Linked environments">
         <EnvironmentsEmptyState
-          title="Sign in to link machines"
-          description="Linked machines belong to your Scuttle Connect account. Sign in first, then link a machine with a pairing code."
+          title="Sign in to link environments"
+          description="Linked environments belong to your Scuttle Connect account."
           action={
             <Button variant="primary" size="lg" onClick={() => setSignInOpen(true)}>
               Sign in
@@ -61,14 +61,7 @@ function SignedIn({ status }: { readonly status: CloudStatus }) {
           </Button>
         }
       />
-      <LinkedEnvironmentList
-        refreshToken={refreshToken}
-        emptyAction={
-          <Button variant="secondary" size="md" onClick={() => setLinkOpen(true)}>
-            Link your first machine
-          </Button>
-        }
-      />
+      <LinkedEnvironmentList refreshToken={refreshToken} />
       <LinkEnvironmentDialog
         open={linkOpen}
         onOpenChange={setLinkOpen}

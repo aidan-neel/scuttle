@@ -39,7 +39,12 @@ export function CloudDangerZone() {
         title="Delete Scuttle Connect account"
         description="Removes your account, synced settings, and linked environments from Scuttle Connect. Threads, code, and settings on this machine stay."
         control={
-          <Button variant="destructive" size="md" onClick={() => setConfirmOpen(true)}>
+          <Button
+            variant="destructive"
+            size="md"
+            className="text-[color-mix(in_oklab,var(--color-danger)_78%,var(--color-fg))]"
+            onClick={() => setConfirmOpen(true)}
+          >
             Delete account
           </Button>
         }

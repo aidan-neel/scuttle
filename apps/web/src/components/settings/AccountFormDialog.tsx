@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { CloudStatus } from "@scuttle/contracts";
 import { AnimatePresence } from "motion/react";
-import { type ReactNode, type RefObject, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import {
   DialogAlert,
   DialogCloseButton,
@@ -23,8 +23,8 @@ export interface AccountFormDialogProps {
   readonly submitLabel: string;
   readonly failureText: string;
   readonly initialFocus: RefObject<HTMLInputElement | null>;
-  /** Resolves to the new status, or null when a field failed validation and nothing was sent. */
-  readonly onSubmit: () => Promise<CloudStatus | null>;
+  /** Validates the fields and returns the request to send, or null when a field failed. */
+  readonly prepare: () => (() => Promise<CloudStatus>) | null;
   readonly onReset: () => void;
   readonly children: ReactNode;
 }
@@ -37,12 +37,18 @@ export function AccountFormDialog({
   submitLabel,
   failureText,
   initialFocus,
-  onSubmit,
+  prepare,
   onReset,
   children,
 }: AccountFormDialogProps) {
   const [phase, setPhase] = useState<SubmitPhase>("idle");
   const [serverError, setServerError] = useState<string | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelClose = () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
 
   const requestOpenChange = (next: boolean) => {
     if (!next && phase === "working") return;
@@ -52,16 +58,14 @@ export function AccountFormDialog({
   const submit = async () => {
     if (phase !== "idle") return;
     setServerError(null);
+    const send = prepare();
+    if (send === null) return;
+
     setPhase("working");
     try {
-      const status = await onSubmit();
-      if (status === null) {
-        setPhase("idle");
-        return;
-      }
-      setCloudStatus(status);
+      setCloudStatus(await send());
       setPhase("done");
-      setTimeout(() => onOpenChange(false), SAVED_HOLD_MS);
+      closeTimer.current = setTimeout(() => onOpenChange(false), SAVED_HOLD_MS);
     } catch (error) {
       setServerError(describeApiError(error, failureText));
       setPhase("idle");
@@ -74,6 +78,7 @@ export function AccountFormDialog({
       onOpenChange={requestOpenChange}
       initialFocus={initialFocus}
       onExitComplete={() => {
+        cancelClose();
         setPhase("idle");
         setServerError(null);
         onReset();

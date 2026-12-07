@@ -17,14 +17,13 @@ function SyncBadge({ status }: { readonly status: CloudStatus }) {
   const run = useAutoSyncRun();
   const nowMs = useLiveNow(status.sync.enabled && status.sync.lastSyncedAt !== null);
   const badge = syncBadge(status, run, nowMs);
-  const syncing = badge.label === "Syncing…";
 
   return (
-    <span role="status" aria-label={`Settings sync: ${badge.label}`}>
+    <span data-sync-state={badge.kind}>
       <StatusPill
         tone={badge.tone}
         leading={
-          syncing ? (
+          badge.kind === "syncing" ? (
             <DotSpinner variant="loading" label="Syncing" className="size-[0.6875rem]" />
           ) : undefined
         }
@@ -65,7 +64,7 @@ export function CloudSyncGroup({ status }: { readonly status: CloudStatus }) {
   return (
     <SettingsGroup title="Settings sync" anchor={settingsGroupAnchor("cloud", "sync")}>
       <SettingsRow
-        title="Settings sync"
+        title="Sync settings across devices"
         description={
           <>
             {signedIn

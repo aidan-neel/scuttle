@@ -38,7 +38,7 @@ describe("EnvironmentsSection", () => {
   test("asks a signed-out user to sign in and never shows the install command", async () => {
     setRoutes({ "/api/cloud/status": { status: 200, body: SIGNED_OUT } });
 
-    const host = await renderSection("Sign in to link machines");
+    const host = await renderSection("Sign in to link environments");
 
     expect(buttonByText(host, "Sign in")).toBeDefined();
     expect(buttonByText(host, "Link environment")).toBeUndefined();
@@ -60,15 +60,18 @@ describe("EnvironmentsSection", () => {
     expect(host.textContent).not.toContain("curl -fsSL");
   });
 
-  test("shows an empty state with a link action when no machine is linked", async () => {
+  test("shows an empty state with only the header link action when nothing is linked", async () => {
     setRoutes({
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
     });
 
-    const host = await renderSection("No machines linked yet");
+    const host = await renderSection("No linked environments yet");
 
-    expect(buttonByText(host, "Link your first machine")).toBeDefined();
+    const linkButtons = [...host.querySelectorAll("button")].filter((button) =>
+      button.textContent?.includes("Link"),
+    );
+    expect(linkButtons.map((button) => button.textContent)).toEqual(["Link environment"]);
   });
 
   test("shows the list error without sample rows when the list fails to load", async () => {
@@ -92,7 +95,7 @@ describe("EnvironmentsSection", () => {
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
       "/api/cloud/pair/approve": { status: 200, body: { environment: BUILD_BOX } },
     });
-    const host = await renderSection("No machines linked yet");
+    const host = await renderSection("No linked environments yet");
     const dialog = await openLinkDialog(host);
 
     const command = () => dialog.querySelector('code[aria-label="Install command"]')?.textContent;
@@ -118,7 +121,7 @@ describe("EnvironmentsSection", () => {
       "/api/cloud/status": { status: 200, body: SIGNED_IN },
       "/api/cloud/environments": { status: 200, body: { environments: [] } },
     });
-    const host = await renderSection("No machines linked yet");
+    const host = await renderSection("No linked environments yet");
     const dialog = await openLinkDialog(host);
 
     await typeInto(codeInput(dialog), "K7QD");
