@@ -331,7 +331,7 @@ export const SCUTTLE_MCP_TOOLS: ReadonlyArray<McpToolDefinition> = [
           type: "string",
           enum: [...WorkerRuntimeMode.literals],
           description:
-            "approval-required makes the worker pause for the user to approve tool calls. Each prompt shows inline in your thread, and the user answers it there; scuttle_task_status `resolvedApprovals` and your wakeup report each answer. Omitted, it matches yours: approval-required when this thread is, otherwise auto. A worker of an approval-required thread is always approval-required.",
+            "approval-required (Ask) pauses the worker for every tool call; auto-accept-edits lets it edit files and asks for shell commands and anything else; auto lets the provider judge routine work and asks only for what it escalates. Each prompt shows inline in your thread, and the user answers it there; scuttle_task_status `resolvedApprovals` and your wakeup report each answer. Omitted, it matches yours, and full access is inherited, never requested. A worker never runs looser than your thread: an approval-required thread always gets approval-required workers.",
         },
         providerId: { ...s, description: "Provider instance ID from scuttle_capabilities." },
         model: { ...s, description: "Target model slug." },

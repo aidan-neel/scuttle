@@ -70,6 +70,23 @@ describe("delegated worker approvals", () => {
     for (const title of ["Plain", "Explicit", "Inherited", "Loosened"]) crew.finish(title);
   });
 
+  it("lets a full-access parent's worker inherit full access and clamps explicit requests to the parent", async () => {
+    crew = await makeCrewHarness();
+    await setCaptainMode(crew, "full-access");
+    const inherited = await delegateOverMcp(crew, "FullInherited");
+    expect(inherited).toMatchObject({ threadMode: "full-access", turnMode: "full-access" });
+    const explicit = await delegateOverMcp(crew, "FullExplicit", "auto-accept-edits");
+    expect(explicit).toMatchObject({
+      threadMode: "auto-accept-edits",
+      turnMode: "auto-accept-edits",
+    });
+
+    await setCaptainMode(crew, "auto-accept-edits");
+    const clamped = await delegateOverMcp(crew, "EditsClamped", "auto");
+    expect(clamped.threadMode).toBe("auto-accept-edits");
+    for (const title of ["FullInherited", "FullExplicit", "EditsClamped"]) crew.finish(title);
+  });
+
   it("pauses an Ask worker's shell command until the parent view approves it", async () => {
     crew = await makeCrewHarness();
     await setCaptainMode(crew, "approval-required");

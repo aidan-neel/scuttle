@@ -36,6 +36,7 @@ import {
   tokenizeLaunchArgs,
 } from "./catalog.ts";
 import { asString, isObject } from "./guards.ts";
+import { type ApprovalRequestKind, approvalDisposition } from "./runtimePolicy.ts";
 import type { ResolvedProviderRuntime } from "./shadowHomes.ts";
 import { StdioJsonRpcProcess } from "./stdioJsonRpc.ts";
 import { presentToolActivity } from "./toolLabel.ts";
@@ -191,7 +192,21 @@ const parseAcpPermissionOptions = (agentId: string, rawOptions: unknown) => {
   return filterPermissionOptions(agentId, parsed);
 };
 
-const handleAcpPermission = async (
+const ACP_REQUEST_KINDS: ReadonlyMap<string, ApprovalRequestKind> = new Map([
+  ["read", "read"],
+  ["search", "read"],
+  ["think", "read"],
+  ["fetch", "read"],
+  ["edit", "edit"],
+  ["delete", "edit"],
+  ["move", "edit"],
+  ["execute", "command"],
+]);
+
+const acpRequestKind = (kind: string | undefined): ApprovalRequestKind =>
+  ACP_REQUEST_KINDS.get(kind ?? "") ?? "other";
+
+export const handleAcpPermission = async (
   agentId: string,
   input: HarnessTurnInput,
   id: string | number,
@@ -200,16 +215,18 @@ const handleAcpPermission = async (
   if (!isObject(params)) return {};
   const options = parseAcpPermissionOptions(agentId, params.options);
 
-  if (input.runtimeMode === "full-access" || input.runtimeMode === "auto") {
+  const toolCall = isObject(params.toolCall) ? params.toolCall : {};
+  if (
+    approvalDisposition(input.runtimeMode, acpRequestKind(asString(toolCall.kind)), "scuttle") ===
+    "allow"
+  ) {
     const allow =
-      options.find((option) => option.kind === "allow_once" || option.kind === "allow_always") ??
-      options[0];
+      options.find((option) => option.kind === "allow_once") ??
+      options.find((option) => option.kind === "allow_always");
     if (allow) return selectedOutcome(allow.id);
   }
 
-  const title =
-    (isObject(params.toolCall) ? asString(params.toolCall.title) : undefined) ??
-    "Approve tool action";
+  const title = asString(toolCall.title) ?? "Approve tool action";
   const promptOptions =
     options.length > 0
       ? options.map((option) => ({ id: option.id, label: option.label }))

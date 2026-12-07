@@ -2,7 +2,6 @@ import type {
   EffortLevel,
   ExternalMcpServer,
   ProviderModel,
-  RuntimeMode,
   UserInputQuestion,
 } from "@scuttle/contracts";
 import { ALL_EFFORT_LEVELS, tokenizeLaunchArgs } from "./catalog.ts";
@@ -60,12 +59,6 @@ export const codexAppServerArgs = (runtime: ResolvedProviderRuntime, launchArgs:
   ...runtime.extraLaunchArgs,
   ...tokenizeLaunchArgs(launchArgs),
 ];
-
-export const mapApprovalPolicy = (mode: RuntimeMode): string =>
-  mode === "full-access" ? "never" : mode === "auto" ? "on-request" : "untrusted";
-
-export const mapSandbox = (mode: RuntimeMode): string =>
-  mode === "full-access" ? "danger-full-access" : "workspace-write";
 
 export const describeCodexItem = (item: Record<string, unknown>) => {
   const itemType = asString(item.type) ?? "tool";
