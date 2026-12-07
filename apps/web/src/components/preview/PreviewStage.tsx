@@ -1,7 +1,7 @@
 import { X as XIcon } from "@mynaui/icons-react";
 import { describeApiError } from "@scuttle/client-runtime";
 import type { PreviewActionInput, PreviewTab } from "@scuttle/contracts";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import { Button } from "@/components/ui/Button.tsx";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
@@ -21,7 +21,11 @@ import {
 const TYPE_FLUSH_MS = 120;
 const WHEEL_FLUSH_MS = 70;
 
-function usePreviewInput(tabId: string, report: (message: string | null) => void) {
+function usePreviewInput(
+  tabId: string,
+  report: (message: string | null) => void,
+  onAction: (action: PreviewActionInput) => void,
+) {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const typed = useRef("");
   const wheel = useRef(0);
@@ -29,6 +33,7 @@ function usePreviewInput(tabId: string, report: (message: string | null) => void
   const wheelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const send = (action: PreviewActionInput) => {
+    onAction(action);
     chain.current = chain.current.then(async () => {
       try {
         await (await getPlatformApi()).actPreviewTab(tabId, action);
@@ -82,24 +87,28 @@ function usePreviewInput(tabId: string, report: (message: string | null) => void
   };
 }
 
-const MOBILE_FRAME_PX = 7;
+const MOBILE_FRAME_PX = 9;
 
 interface PreviewStageProps {
   readonly tab: PreviewTab;
   readonly screenshotUrl: string | null;
   readonly notice: string | null;
+  readonly surfaceRef: Ref<HTMLDivElement>;
   readonly onNotice: (message: string | null) => void;
   readonly onReload: () => void;
+  readonly onAction: (action: PreviewActionInput) => void;
 }
 
 export function PreviewStage({
   tab,
   screenshotUrl,
   notice,
+  surfaceRef,
   onNotice,
   onReload,
+  onAction,
 }: PreviewStageProps) {
-  const input = usePreviewInput(tab.id, onNotice);
+  const input = usePreviewInput(tab.id, onNotice, onAction);
   const stageRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [failedRevision, setFailedRevision] = useState<number | null>(null);
@@ -128,6 +137,7 @@ export function PreviewStage({
     >
       {fit.width > 0 && (
         <div
+          ref={surfaceRef}
           role="application"
           tabIndex={0}
           aria-roledescription="live preview"
@@ -146,8 +156,8 @@ export function PreviewStage({
           className={cn(
             "relative shrink-0 outline-none",
             tab.mobile
-              ? "rounded-[1.75rem] bg-chrome shadow-raised focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]"
-              : "rounded-card shadow-raised focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
+              ? "rounded-[2.25rem] bg-chrome shadow-[inset_0_0_0_1px_var(--color-edge-strong),var(--shadow-raised)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]"
+              : "rounded-card shadow-[0_0_0_1px_var(--color-edge),var(--shadow-raised)] focus-visible:shadow-[var(--shadow-focus),var(--shadow-raised)]",
           )}
           style={tab.mobile ? { padding: MOBILE_FRAME_PX } : undefined}
         >
@@ -171,7 +181,7 @@ export function PreviewStage({
               }}
               className={cn(
                 "block bg-panel select-none",
-                tab.mobile ? "rounded-[1.3rem]" : "rounded-card",
+                tab.mobile ? "rounded-[1.75rem]" : "rounded-card",
               )}
               style={{ width: fit.width, height: fit.height }}
             />
@@ -179,7 +189,7 @@ export function PreviewStage({
             <div
               className={cn(
                 "flex flex-col items-center justify-center gap-2 bg-panel px-6 text-center",
-                tab.mobile ? "rounded-[1.3rem]" : "rounded-card",
+                tab.mobile ? "rounded-[1.75rem]" : "rounded-card",
               )}
               style={{ width: fit.width, height: fit.height }}
             >

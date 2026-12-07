@@ -10,13 +10,13 @@ import {
   type LaunchableSurface,
 } from "@/components/preview/sidebarModel.ts";
 import { useSidebarShortcuts } from "@/components/preview/useThreadSidebar.ts";
-import { WorkspaceHeaderActions } from "@/components/shell/WorkspaceHeaderContext.tsx";
+import { previewErrorCount } from "@/components/preview/previewModel.ts";
 import { isEditableElement } from "@/lib/globalShortcuts.ts";
 import { cn } from "@/lib/utils.ts";
 import { isScratchProjectId } from "@/lib/scratchProjects.ts";
 import { useWorkspaceSelector } from "@/lib/workspace.tsx";
 import { CrewRailLayout } from "./crew/CrewRailLayout.tsx";
-import { PanelDoors } from "./PanelDoors.tsx";
+import { PanelToggle, WorkspaceRail } from "./PanelDoors.tsx";
 import { buildDoors, type DoorId } from "./panelDoors.ts";
 import { ThreadPanelContext } from "./panelContext.ts";
 import { findPendingInput } from "./pendingInput.ts";
@@ -30,8 +30,6 @@ const QUESTION = "[data-question-panel]";
 const addOnce = (ids: ReadonlyArray<ApprovalId>, id: ApprovalId) =>
   ids.includes(id) ? ids : [...ids, id];
 
-export const THREAD_RIGHT_SIDEBAR_ENABLED = false;
-
 interface ThreadPanelsProps {
   readonly thread: Thread;
   readonly turns: ReadonlyArray<ThreadTurn> | undefined;
@@ -41,18 +39,7 @@ interface ThreadPanelsProps {
   readonly children: ReactNode;
 }
 
-export function ThreadPanels(props: ThreadPanelsProps) {
-  if (!THREAD_RIGHT_SIDEBAR_ENABLED) {
-    return (
-      <CrewRailLayout thread={props.thread} headerMenu={props.headerMenu}>
-        {props.children}
-      </CrewRailLayout>
-    );
-  }
-  return <ActiveThreadPanels {...props} />;
-}
-
-function ActiveThreadPanels({
+export function ThreadPanels({
   thread,
   turns,
   headerMenu,
@@ -70,7 +57,13 @@ function ActiveThreadPanels({
     const typing = isEditableElement(active) && threadRef.current?.contains(active) === true;
     return layout !== "cover" || !typing;
   };
-  const sidePane = useThreadSidePane(thread.id, mayOpen);
+  const botName = useWorkspaceSelector(
+    (s) => s.agents.find((agent) => agent.primaryThreadId === thread.id)?.name,
+  );
+  const sidePane = useThreadSidePane(thread.id, mayOpen, {
+    name: botName ?? "Agent",
+    running: thread.status.kind === "running",
+  });
   const scratch = useWorkspaceSelector((s) => isScratchProjectId(s.projects, thread.projectId));
   const gitTarget = { projectId: thread.projectId, threadId: thread.id };
   const tracked = useGitStatus(
@@ -102,6 +95,7 @@ function ActiveThreadPanels({
     hasDesign: design.files.length > 0,
     scratch,
     pane: pane.kind === "preview" ? { kind: "preview", surface: sidebar.surface } : pane,
+    pageErrors: sidebar.activeTab === null ? null : previewErrorCount(sidebar.activeTab),
   });
 
   const showSurface = (surface: LaunchableSurface) => {
@@ -153,7 +147,7 @@ function ActiveThreadPanels({
   const panel = {
     layout,
     covered,
-    title: doors.find((door) => door.pressed)?.label ?? "Side panel",
+    title: doors.find((door) => door.pressed)?.label ?? "Workspace",
     inputNeeded: pendingIds.length > 0,
     onClose: closePane,
     onRevealInput: revealInput,
@@ -164,16 +158,6 @@ function ActiveThreadPanels({
   return (
     <ThreadPanelContext value={panel}>
       <div ref={areaRef} className="relative flex min-h-0 flex-1 overflow-clip">
-        <WorkspaceHeaderActions>
-          <PanelDoors
-            doors={doors}
-            paneOpen={paneOpen}
-            toggleRef={toggleRef}
-            onOpen={openDoor}
-            onToggle={paneOpen ? closePane : sidePane.toggle}
-            menu={headerMenu}
-          />
-        </WorkspaceHeaderActions>
         <div
           className={cn(
             "min-h-0 min-w-0 flex-1",
@@ -194,7 +178,19 @@ function ActiveThreadPanels({
               stacked && "h-[calc(100%-var(--stacked-panel))] self-end",
             )}
           >
-            {children}
+            <CrewRailLayout
+              thread={thread}
+              headerMenu={
+                <PanelToggle
+                  paneOpen={paneOpen}
+                  toggleRef={toggleRef}
+                  onToggle={paneOpen ? closePane : sidePane.toggle}
+                  menu={headerMenu}
+                />
+              }
+            >
+              {children}
+            </CrewRailLayout>
           </section>
           <div ref={paneRef} data-side-pane="" className="contents">
             <span role="status" className="sr-only">
@@ -208,6 +204,7 @@ function ActiveThreadPanels({
               projectId={thread.projectId}
               gitTarget={gitTarget}
               git={git}
+              rail={<WorkspaceRail doors={doors} onOpen={openDoor} onClose={closePane} />}
               onShow={showSurface}
               onClose={closePane}
               onSendToThread={onSendToThread}

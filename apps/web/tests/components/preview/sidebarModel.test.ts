@@ -10,9 +10,12 @@ import {
   initialSidebarState,
   isSurfaceDisabled,
   keyResizeSidebarWidth,
+  mergeLoadedTabs,
   PREVIEW_SIDEBAR,
   parseStoredSidebarWidth,
+  recordUserAction,
   resolveSidebarKey,
+  setTakenOver,
   type SidebarKeyEvent,
   showSurface,
 } from "../../../src/components/preview/sidebarModel.ts";
@@ -75,6 +78,31 @@ describe("sidebar preview events", () => {
     expect(next.surface).toBe("browser");
   });
 
+  it("stays on the console while the open tab navigates", () => {
+    const opened = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1));
+    const onConsole = showSurface(opened, "console");
+    const next = applyPreviewUpdated(onConsole, makeTab("tab_a", 2, "http://127.0.0.1:3000/"));
+    expect(next.surface).toBe("console");
+  });
+
+  it("logs each tab change in the browser activity", () => {
+    let state = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1));
+    state = applyPreviewUpdated(state, makeTab("tab_a", 2, "http://127.0.0.1:5173/login"));
+    expect(state.activity.entries.map((entry) => entry.event)).toEqual([
+      { kind: "opened", url: "127.0.0.1:5173" },
+      { kind: "navigated", url: "127.0.0.1:5173/login" },
+    ]);
+  });
+
+  it("logs tabs that were already open when the thread loads, once each", () => {
+    const loaded = [makeTab("tab_a", 3)];
+    let state = mergeLoadedTabs(initialSidebarState("t1"), loaded);
+    state = mergeLoadedTabs(state, loaded);
+    expect(state.activity.entries.map((entry) => entry.event)).toEqual([
+      { kind: "opened", url: "127.0.0.1:5173" },
+    ]);
+  });
+
   it("falls back to the newest remaining tab after the selected tab closes", () => {
     let state = applyPreviewUpdated(initialSidebarState("t1"), makeTab("tab_a", 1));
     state = applyPreviewUpdated(state, makeTab("tab_b", 1, "http://127.0.0.1:3000/"));
@@ -89,12 +117,41 @@ describe("sidebar preview events", () => {
   });
 });
 
+describe("browser takeover", () => {
+  const AT = "2026-12-07T10:42:00.000Z";
+
+  it("hands control to the user on their first input and logs the takeover once", () => {
+    let state = recordUserAction(initialSidebarState("t1"), { kind: "click", x: 4, y: 8 }, AT);
+    state = recordUserAction(state, { kind: "press", key: "Enter" }, AT);
+    expect(state.takenOver).toBe(true);
+    expect(state.activity.entries.map((entry) => entry.event.kind)).toEqual([
+      "take-over",
+      "click",
+      "press",
+    ]);
+  });
+
+  it("takes over and hands back from the strip, ignoring a repeat of either", () => {
+    const initial = initialSidebarState("t1");
+    expect(setTakenOver(initial, false, AT)).toBe(initial);
+    const taken = setTakenOver(initial, true, AT);
+    expect(setTakenOver(taken, true, AT)).toBe(taken);
+    const back = setTakenOver(taken, false, AT);
+    expect(back.takenOver).toBe(false);
+    expect(back.activity.entries.map((entry) => entry.event.kind)).toEqual([
+      "take-over",
+      "hand-back",
+    ]);
+  });
+});
+
 describe("surface availability", () => {
   it("disables git surfaces only outside a Git repository", () => {
     expect(isSurfaceDisabled("changes", "not-a-repo")).toBe(true);
     expect(isSurfaceDisabled("requests", "not-a-repo")).toBe(true);
     expect(isSurfaceDisabled("changes", "unknown")).toBe(false);
     expect(isSurfaceDisabled("browser", "not-a-repo")).toBe(false);
+    expect(isSurfaceDisabled("console", "not-a-repo")).toBe(false);
   });
 });
 
@@ -127,6 +184,7 @@ describe("sidebar shortcuts", () => {
     expect(resolveSidebarKey(key("b"), false, true)).toEqual({ kind: "show", surface: "browser" });
     expect(resolveSidebarKey(key("d"), false, true)).toEqual({ kind: "show", surface: "changes" });
     expect(resolveSidebarKey(key("p"), false, true)).toEqual({ kind: "show", surface: "requests" });
+    expect(resolveSidebarKey(key("c"), false, true)).toEqual({ kind: "show", surface: "console" });
     expect(resolveSidebarKey(key("Escape"), false, true)).toEqual({ kind: "close" });
   });
 

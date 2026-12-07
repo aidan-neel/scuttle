@@ -75,6 +75,7 @@ const doorsFor = (input: Partial<Parameters<typeof buildDoors>[0]>) =>
     hasDesign: false,
     pane: CLOSED,
     scratch: false,
+    pageErrors: null,
     ...input,
   });
 
@@ -87,53 +88,91 @@ const doorOf = (doors: ReadonlyArray<Door>, id: DoorId): Door => {
 const ids = (doors: ReadonlyArray<Door>) => doors.map((door) => door.id);
 
 describe("buildDoors", () => {
-  it("lists Changes, Pull request, and Browser, then Design only with a design file", () => {
-    expect(ids(doorsFor({}))).toEqual(["changes", "requests", "browser"]);
+  it("lists Browser, Changes, Pull request, and Console, then Design only with a design file", () => {
+    expect(ids(doorsFor({}))).toEqual(["browser", "changes", "requests", "console"]);
     expect(ids(doorsFor({ hasDesign: true }))).toEqual([
+      "browser",
       "changes",
       "requests",
-      "browser",
+      "console",
       "design",
     ]);
   });
 
   it("drops the Changes and Pull request doors for a thread without a project", () => {
-    expect(ids(doorsFor({ scratch: true, git: null }))).toEqual(["browser"]);
-    expect(ids(doorsFor({ scratch: true, hasDesign: true }))).toEqual(["browser", "design"]);
+    expect(ids(doorsFor({ scratch: true, git: null }))).toEqual(["browser", "console"]);
+    expect(ids(doorsFor({ scratch: true, hasDesign: true }))).toEqual([
+      "browser",
+      "console",
+      "design",
+    ]);
   });
 
-  it("counts changed files and puts the count in the accessible name", () => {
+  it("badges the changed file count and puts it in the accessible name", () => {
     const clean = doorOf(doorsFor({}), "changes");
-    expect([clean.count, clean.name]).toEqual([null, "Changes"]);
+    expect([clean.badge, clean.name]).toEqual([null, "Changes"]);
 
     const changed = (count: number) =>
       doorOf(
         doorsFor({ git: repo({ summary: { ...repo().summary, changed: count } }) }),
         "changes",
       );
-    expect([changed(1).count, changed(1).name]).toEqual([1, "Changes, 1 file"]);
-    expect([changed(7).count, changed(7).name]).toEqual([7, "Changes, 7 files"]);
+    expect([changed(1).badge, changed(1).name]).toEqual([
+      { kind: "count", value: 1, tone: "neutral" },
+      "Changes, 1 file",
+    ]);
+    expect(changed(7).name).toBe("Changes, 7 files");
+  });
+
+  it("dots the request door with the tone of its checks", () => {
+    const tone = (checks: Partial<PrSnapshot> | null) =>
+      doorOf(doorsFor({ watches: [watch(258, checks)] }), "requests").badge;
+    expect(tone({ pendingChecks: 2 })).toEqual({ kind: "dot", tone: "warning" });
+    expect(tone({ failedChecks: 1 })).toEqual({ kind: "dot", tone: "danger" });
+    expect(tone({ passedChecks: 3 })).toEqual({ kind: "dot", tone: "success" });
+    expect(tone(null)).toBeNull();
+    expect(doorOf(doorsFor({ watches: [watch(258, null)] }), "requests").label).toBe("#258");
+  });
+
+  it("counts page errors on the console door and stays plain without a page", () => {
+    const consoleDoor = (pageErrors: number | null) => doorOf(doorsFor({ pageErrors }), "console");
+    expect([consoleDoor(null).badge, consoleDoor(null).name]).toEqual([null, "Console"]);
+    expect([consoleDoor(0).badge, consoleDoor(0).name]).toEqual([
+      { kind: "dot", tone: "success" },
+      "Console, no errors",
+    ]);
+    expect([consoleDoor(3).badge, consoleDoor(3).name]).toEqual([
+      { kind: "count", value: 3, tone: "danger" },
+      "Console, 3 errors",
+    ]);
   });
 
   it("disables only the git doors outside a repository and drops their shortcuts", () => {
     const doors = doorsFor({ git: { kind: "not-a-repo", path: "/tmp/plain" } });
     expect(doors.map((door) => [door.id, door.disabled, door.shortcut])).toEqual([
+      ["browser", false, "B"],
       ["changes", true, null],
       ["requests", true, null],
-      ["browser", false, "B"],
+      ["console", false, "C"],
     ]);
     expect(doorOf(doors, "changes").tooltip).toBe("Changes: not a Git repository");
   });
 
   it("keeps the git doors enabled while the status is still loading", () => {
-    expect(doorsFor({ git: null }).map((door) => door.disabled)).toEqual([false, false, false]);
+    expect(doorsFor({ git: null }).map((door) => door.disabled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 
-  it("carries D, P, and B as shortcuts and none for Design", () => {
+  it("carries B, D, P, and C as shortcuts and none for Design", () => {
     expect(doorsFor({ hasDesign: true }).map((door) => door.shortcut)).toEqual([
+      "B",
       "D",
       "P",
-      "B",
+      "C",
       null,
     ]);
   });
@@ -142,19 +181,20 @@ describe("buildDoors", () => {
     const pressed = (pane: PaneView) =>
       ids(doorsFor({ pane, hasDesign: true }).filter((door) => door.pressed));
     expect(pressed(CLOSED)).toEqual([]);
-    expect(pressed({ kind: "preview", surface: "launcher" })).toEqual([]);
     expect(pressed({ kind: "preview", surface: "changes" })).toEqual(["changes"]);
     expect(pressed({ kind: "preview", surface: "requests" })).toEqual(["requests"]);
     expect(pressed({ kind: "preview", surface: "browser" })).toEqual(["browser"]);
     expect(pressed({ kind: "preview", surface: "new-tab" })).toEqual(["browser"]);
+    expect(pressed({ kind: "preview", surface: "console" })).toEqual(["console"]);
     expect(pressed({ kind: "design" })).toEqual(["design"]);
   });
 
-  it("names the request door after the forge when nothing is watched", () => {
-    expect(doorOf(doorsFor({}), "requests").label).toBe("Pull request");
-    expect(doorOf(doorsFor({ git: repo({ forge: "gitlab" }) }), "requests").label).toBe(
-      "Merge request",
-    );
+  it("labels the request door with the forge's short noun when nothing is watched", () => {
+    expect(doorOf(doorsFor({}), "requests")).toMatchObject({ label: "PR", name: "Pull request" });
+    expect(doorOf(doorsFor({ git: repo({ forge: "gitlab" }) }), "requests")).toMatchObject({
+      label: "MR",
+      name: "Merge request",
+    });
   });
 });
 

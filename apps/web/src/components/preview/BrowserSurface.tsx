@@ -1,20 +1,32 @@
 import { describeApiError, type ScuttlePlatformApi } from "@scuttle/client-runtime";
-import type { PreviewTab } from "@scuttle/contracts";
-import { useEffect, useState } from "react";
+import type { PreviewActionInput, PreviewTab } from "@scuttle/contracts";
+import { useEffect, useRef, useState } from "react";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
+import { BrowserActivityLog } from "./BrowserActivityLog.tsx";
+import { BrowserDriveStrip } from "./BrowserDriveStrip.tsx";
 import { BrowserQuickOpen } from "./BrowserQuickOpen.tsx";
-import { PreviewDiagnosticsDrawer } from "./PreviewDiagnosticsDrawer.tsx";
+import type { BrowserActivity, BrowserDriver } from "./browserActivity.ts";
 import { PreviewStage } from "./PreviewStage.tsx";
 import { type PreviewCommand, PreviewToolbar } from "./PreviewToolbar.tsx";
+import { previewErrorCount } from "./previewModel.ts";
+
+export interface BrowserControl {
+  readonly driver: BrowserDriver;
+  readonly activity: ReadonlyArray<BrowserActivity>;
+  readonly takeOver: () => void;
+  readonly handBack: () => void;
+  readonly recordAction: (action: PreviewActionInput) => void;
+  readonly showConsole: () => void;
+}
 
 interface BrowserSurfaceProps {
   readonly threadId: string;
   readonly tab: PreviewTab | null;
+  readonly control: BrowserControl;
   readonly onClose: () => void;
 }
 
-export function BrowserSurface({ threadId, tab, onClose }: BrowserSurfaceProps) {
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+export function BrowserSurface({ threadId, tab, control, onClose }: BrowserSurfaceProps) {
   if (tab === null) {
     return (
       <div className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
@@ -25,24 +37,19 @@ export function BrowserSurface({ threadId, tab, onClose }: BrowserSurfaceProps) 
       </div>
     );
   }
-  return (
-    <ActivePreview
-      tab={tab}
-      diagnosticsOpen={diagnosticsOpen}
-      onDiagnosticsOpenChange={setDiagnosticsOpen}
-    />
-  );
+  return <ActivePreview tab={tab} control={control} />;
 }
 
-interface ActivePreviewProps {
+function ActivePreview({
+  tab,
+  control,
+}: {
   readonly tab: PreviewTab;
-  readonly diagnosticsOpen: boolean;
-  readonly onDiagnosticsOpenChange: (open: boolean) => void;
-}
-
-function ActivePreview({ tab, diagnosticsOpen, onDiagnosticsOpenChange }: ActivePreviewProps) {
+  readonly control: BrowserControl;
+}) {
   const [notice, setNotice] = useState<string | null>(null);
   const [api, setApi] = useState<ScuttlePlatformApi | null>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -74,8 +81,13 @@ function ActivePreview({ tab, diagnosticsOpen, onDiagnosticsOpenChange }: Active
       client.navigatePreviewTab(tab.id, { url: tab.url }),
     );
 
+  const takeOver = () => {
+    control.takeOver();
+    surfaceRef.current?.focus({ preventScroll: true });
+  };
+
   return (
-    <>
+    <div className="@container/browser flex min-h-0 flex-1 flex-col">
       <PreviewToolbar
         tab={tab}
         onReload={reload}
@@ -83,20 +95,27 @@ function ActivePreview({ tab, diagnosticsOpen, onDiagnosticsOpenChange }: Active
           setNotice("Enter a port like 5173 or a URL like https://example.com.")
         }
         command={command}
-        diagnosticsOpen={diagnosticsOpen}
-        onToggleDiagnostics={() => onDiagnosticsOpenChange(!diagnosticsOpen)}
+        onShowConsole={control.showConsole}
       />
       <PreviewStage
         key={tab.id}
         tab={tab}
         screenshotUrl={api === null ? null : api.previewScreenshotUrl(tab.id, tab.revision)}
         notice={notice}
+        surfaceRef={surfaceRef}
         onNotice={setNotice}
         onReload={reload}
+        onAction={control.recordAction}
       />
-      {diagnosticsOpen && (
-        <PreviewDiagnosticsDrawer tab={tab} onCollapse={() => onDiagnosticsOpenChange(false)} />
-      )}
-    </>
+      <BrowserDriveStrip
+        driver={control.driver}
+        latest={control.activity.at(-1)}
+        errorCount={previewErrorCount(tab)}
+        onTakeOver={takeOver}
+        onHandBack={control.handBack}
+        onShowConsole={control.showConsole}
+      />
+      <BrowserActivityLog entries={control.activity} />
+    </div>
   );
 }

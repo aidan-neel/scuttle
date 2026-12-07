@@ -8,10 +8,10 @@ import {
   keyToPreviewIntent,
   nextColorScheme,
   parsePreviewTarget,
-  presetPickerState,
   projectClickToViewport,
   removePreviewTab,
   upsertPreviewTab,
+  viewportModeLabel,
 } from "../../../src/components/preview/previewModel.ts";
 
 const rect = { left: 100, top: 50, width: 720, height: 450 };
@@ -120,16 +120,15 @@ describe("fitViewport", () => {
   });
 });
 
-describe("presetPickerState", () => {
-  it("selects a listed preset by name or matching dimensions", () => {
-    expect(presetPickerState(makeTab("a", 1, { preset: "pixel-7" })).value).toBe("pixel-7");
-    expect(presetPickerState(makeTab("a", 1, { width: 1280, height: 800 })).value).toBe("laptop");
-  });
+describe("viewportModeLabel", () => {
+  it("shows the real width for the active mode and the target width for the other", () => {
+    const desktop = makeTab("a", 1, { width: 1440, mobile: false });
+    expect(viewportModeLabel("desktop", desktop)).toBe("1440");
+    expect(viewportModeLabel("mobile", desktop)).toBe("390");
 
-  it("adds a custom option labelled with the real size when nothing matches", () => {
-    const state = presetPickerState(makeTab("a", 1, { width: 1000, height: 700 }));
-    expect(state.value).toBe("custom");
-    expect(state.options.at(-1)).toEqual({ value: "custom", label: "1000×700" });
+    const phone = makeTab("a", 1, { width: 393, mobile: true });
+    expect(viewportModeLabel("desktop", phone)).toBe("1024");
+    expect(viewportModeLabel("mobile", phone)).toBe("393");
   });
 });
 

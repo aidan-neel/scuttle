@@ -1,8 +1,15 @@
 import type { GitStatus, PreviewTab } from "@scuttle/contracts";
+import {
+  type ActivityLog,
+  type BrowserEvent,
+  EMPTY_ACTIVITY,
+  recordActivity,
+  tabEvents,
+} from "./browserActivity.ts";
 import { removePreviewTab, upsertPreviewTab } from "./previewModel.ts";
 
-export type SidebarSurface = "launcher" | "browser" | "new-tab" | "changes" | "requests";
-export type LaunchableSurface = "browser" | "changes" | "requests";
+export type LaunchableSurface = "browser" | "changes" | "requests" | "console";
+export type SidebarSurface = LaunchableSurface | "new-tab";
 
 export interface SidebarState {
   readonly threadId: string;
@@ -10,6 +17,8 @@ export interface SidebarState {
   readonly selectedId: string | null;
   readonly open: boolean;
   readonly surface: SidebarSurface;
+  readonly activity: ActivityLog;
+  readonly takenOver: boolean;
 }
 
 export const initialSidebarState = (threadId: string): SidebarState => ({
@@ -17,13 +26,24 @@ export const initialSidebarState = (threadId: string): SidebarState => ({
   tabs: [],
   selectedId: null,
   open: false,
-  surface: "launcher",
+  surface: "browser",
+  activity: EMPTY_ACTIVITY,
+  takenOver: false,
 });
 
 export const mergeLoadedTabs = (
   state: SidebarState,
   loaded: ReadonlyArray<PreviewTab>,
-): SidebarState => ({ ...state, tabs: loaded.reduce(upsertPreviewTab, state.tabs) });
+): SidebarState => {
+  const fresh = loaded.filter((tab) => !state.tabs.some((known) => known.id === tab.id));
+  const activity = fresh.reduce(
+    (log, tab) => recordActivity(log, tabEvents(undefined, tab), tab.updatedAt),
+    state.activity,
+  );
+  return { ...state, tabs: loaded.reduce(upsertPreviewTab, state.tabs), activity };
+};
+
+const showsPage = (surface: SidebarSurface) => surface === "browser" || surface === "console";
 
 export const applyPreviewUpdated = (
   state: SidebarState,
@@ -37,9 +57,37 @@ export const applyPreviewUpdated = (
     tabs: upsertPreviewTab(state.tabs, tab),
     selectedId: previous === undefined ? tab.id : state.selectedId,
     open: state.open || (navigated && mayOpen),
-    surface: navigated ? "browser" : state.surface,
+    surface: navigated && !showsPage(state.surface) ? "browser" : state.surface,
+    activity: recordActivity(state.activity, tabEvents(previous, tab), tab.updatedAt),
   };
 };
+
+export const recordUserAction = (
+  state: SidebarState,
+  event: BrowserEvent,
+  at: string,
+): SidebarState => ({
+  ...state,
+  takenOver: true,
+  activity: recordActivity(
+    state.activity,
+    state.takenOver ? [event] : [{ kind: "take-over" }, event],
+    at,
+  ),
+});
+
+export const setTakenOver = (state: SidebarState, takenOver: boolean, at: string): SidebarState =>
+  state.takenOver === takenOver
+    ? state
+    : {
+        ...state,
+        takenOver,
+        activity: recordActivity(
+          state.activity,
+          [{ kind: takenOver ? "take-over" : "hand-back" }],
+          at,
+        ),
+      };
 
 export const applyPreviewClosed = (state: SidebarState, tabId: string): SidebarState => {
   const tabs = removePreviewTab(state.tabs, tabId);
@@ -68,7 +116,7 @@ export const gitAvailability = (status: GitStatus | null): GitAvailability =>
   status === null ? "unknown" : status.kind === "repo" ? "repo" : "not-a-repo";
 
 export const isSurfaceDisabled = (surface: LaunchableSurface, git: GitAvailability): boolean =>
-  surface !== "browser" && git === "not-a-repo";
+  (surface === "changes" || surface === "requests") && git === "not-a-repo";
 
 export interface PaneWidthBounds {
   readonly min: number;
@@ -78,9 +126,9 @@ export interface PaneWidthBounds {
 }
 
 export const PREVIEW_SIDEBAR = {
-  min: 360,
-  max: 960,
-  initial: 560,
+  min: 400,
+  max: 1040,
+  initial: 640,
   step: 16,
 } as const satisfies PaneWidthBounds;
 
@@ -135,9 +183,10 @@ export const SURFACE_KEYS: Record<LaunchableSurface, string> = {
   browser: "B",
   changes: "D",
   requests: "P",
+  console: "C",
 };
 
-const LAUNCHABLE: ReadonlyArray<LaunchableSurface> = ["browser", "changes", "requests"];
+const LAUNCHABLE: ReadonlyArray<LaunchableSurface> = ["browser", "changes", "requests", "console"];
 
 const SURFACE_BY_KEY = new Map(
   LAUNCHABLE.map((surface) => [SURFACE_KEYS[surface].toLowerCase(), surface] as const),
