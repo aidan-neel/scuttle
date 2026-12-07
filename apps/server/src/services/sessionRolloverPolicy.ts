@@ -1,57 +1,88 @@
 import {
   contextOccupancyTokens,
-  defaultCompactAtTokens,
+  effectiveCompactAtTokens,
+  estimateEpochContextTokens,
   sessionWindowTokens,
   type Thread,
   type ThreadTurn,
 } from "@scuttle/contracts";
 
-export const MIN_TURNS_BEFORE_AUTO_ROLLOVER = 2;
-// A session that starts this close to the budget cannot be saved by a reset.
-const BASELINE_HEADROOM = 0.9;
-
 export type AutoRolloverDecision =
   | { readonly kind: "rollover"; readonly usedTokens: number; readonly budgetTokens: number }
-  | {
-      readonly kind: "skip";
-      readonly reason:
-        | "no-usage"
-        | "disabled"
-        | "under-budget"
-        | "too-few-turns"
-        | "baseline-over-budget";
-    };
+  | { readonly kind: "skip"; readonly reason: "under-budget" | "no-completed-turn" };
 
-/** The tokens a thread may fill before Scuttle resets it, or null when the user opted out. */
-export const compactBudgetTokens = (
-  thread: Thread,
+/** The tokens a thread may fill before Scuttle resets it. */
+export const compactBudgetTokens = (thread: Thread, turns: ReadonlyArray<ThreadTurn>): number =>
+  effectiveCompactAtTokens(
+    thread.compactAtTokens,
+    sessionWindowTokens(thread.modelSelection.model, thread.lastUsage, turns),
+  );
+
+const hasCompletedTurn = (
   turns: ReadonlyArray<ThreadTurn>,
-): number | null => {
-  const window = sessionWindowTokens(thread.modelSelection.model, thread.lastUsage, turns);
-  const budget = thread.compactAtTokens ?? defaultCompactAtTokens(window);
-  return budget >= window ? null : budget;
-};
+  epoch: number,
+  except?: ThreadTurn,
+): boolean =>
+  turns.some(
+    (t) =>
+      t.id !== except?.id &&
+      (t.sessionEpoch ?? 0) === epoch &&
+      t.status === "completed" &&
+      t.origin !== "bounce",
+  );
 
-/** Whether a Bot's thread should reset its session now that a turn completed. */
+const sessionOccupancyTokens = (thread: Thread, turns: ReadonlyArray<ThreadTurn>): number =>
+  thread.lastUsage !== undefined
+    ? contextOccupancyTokens(thread.lastUsage)
+    : estimateEpochContextTokens({
+        turns,
+        sessionEpoch: thread.sessionEpoch ?? 0,
+        activeSummary: thread.activeSummary,
+      });
+
+/** Whether a thread should reset its session now that a turn completed. */
 export const decideAutoRollover = (
   thread: Thread,
   turns: ReadonlyArray<ThreadTurn>,
 ): AutoRolloverDecision => {
-  if (thread.lastUsage === undefined) return { kind: "skip", reason: "no-usage" };
   const budgetTokens = compactBudgetTokens(thread, turns);
-  if (budgetTokens === null) return { kind: "skip", reason: "disabled" };
-  const usedTokens = contextOccupancyTokens(thread.lastUsage);
+  const usedTokens = sessionOccupancyTokens(thread, turns);
   if (usedTokens < budgetTokens) return { kind: "skip", reason: "under-budget" };
-  const epoch = thread.sessionEpoch ?? 0;
-  const completed = turns.filter(
-    (t) => (t.sessionEpoch ?? 0) === epoch && t.status === "completed" && t.origin !== "bounce",
-  );
-  if (completed.length < MIN_TURNS_BEFORE_AUTO_ROLLOVER) {
-    return { kind: "skip", reason: "too-few-turns" };
+  if (!hasCompletedTurn(turns, thread.sessionEpoch ?? 0)) {
+    return { kind: "skip", reason: "no-completed-turn" };
   }
-  const baseline = completed.find((t) => t.usage !== undefined)?.usage;
-  if (baseline && contextOccupancyTokens(baseline) >= budgetTokens * BASELINE_HEADROOM) {
-    return { kind: "skip", reason: "baseline-over-budget" };
-  }
+
   return { kind: "rollover", usedTokens, budgetTokens };
+};
+
+const CONTEXT_OVERFLOW_PATTERNS: ReadonlyArray<RegExp> = [
+  /context[_ ]length[_ ]exceeded/i,
+  /maximum context length/i,
+  /prompt is too long/i,
+  /input length.*exceeds/i,
+  /exceeds? (?:the )?(?:model'?s? )?context window/i,
+  /too many tokens/i,
+];
+
+export const isContextOverflowError = (message: string): boolean =>
+  CONTEXT_OVERFLOW_PATTERNS.some((pattern) => pattern.test(message));
+
+/**
+ * Whether a turn that overflowed its context should be retried in a compacted session. A turn
+ * that overflowed a session with no completed turn before it cannot be saved by a reset, which is
+ * also what stops the retry itself from retrying.
+ */
+export const decideOverflowRecovery = (
+  thread: Thread,
+  turns: ReadonlyArray<ThreadTurn>,
+  failed: ThreadTurn,
+): boolean => {
+  const epoch = failed.sessionEpoch ?? 0;
+
+  return (
+    failed.status === "failed" &&
+    isContextOverflowError(failed.error ?? "") &&
+    (thread.sessionEpoch ?? 0) === epoch &&
+    hasCompletedTurn(turns, epoch, failed)
+  );
 };

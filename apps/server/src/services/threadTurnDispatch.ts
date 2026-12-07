@@ -34,6 +34,7 @@ import { maybeRolloverThreadSession } from "./threadCompaction.ts";
 import {
   type ClaimQueuedTurn,
   drainNextQueuedTurn,
+  queueRetryFirst,
   type QueueDrainOutcome,
   startingTurn,
   type SupersedeRun,
@@ -341,7 +342,10 @@ export const buildTurnRunnerDeps = (deps: {
   readonly maxTurnMs: number | null;
   readonly updateThreadStatus: (threadId: ThreadId, status: ThreadStatus) => Thread | null;
   readonly isDisposed: () => boolean;
-  readonly rollovers?: Pick<SessionRollovers, "afterTurnSettled" | "inProgress">;
+  readonly rollovers?: Pick<
+    SessionRollovers,
+    "afterTurnSettled" | "afterTurnFailed" | "inProgress"
+  >;
 }): {
   readonly runnerDeps: TurnRunnerDeps;
   readonly drainQueue: (threadId: ThreadId, queuedId?: string) => Promise<QueueDrainOutcome>;
@@ -400,6 +404,13 @@ export const buildTurnRunnerDeps = (deps: {
           ),
         ),
       );
+    },
+    onTurnFailed: (threadId, turn) => {
+      void deps.rollovers?.afterTurnFailed(threadId, turn)?.then((recovered) => {
+        if (!recovered || deps.isDisposed()) return;
+        queueRetryFirst({ db: deps.db, eventBus: deps.eventBus, threadId, turn });
+        void drainQueue(threadId);
+      });
     },
     updateThreadStatus: deps.updateThreadStatus,
     onProjectActivity: (thread, summary) => {

@@ -11,7 +11,6 @@ import {
 import * as Schema from "effect/Schema";
 import { errorMessage, isObject } from "../providers/guards.ts";
 import type { McpSessionContext, McpSessionRegistry } from "./McpSessionRegistry.ts";
-import { preloadCoreTools } from "./captainTools.ts";
 import {
   decodeDelegateTaskArgs,
   type DelegateSeatsMcpInput,
@@ -24,6 +23,13 @@ import type {
   TaskStatusMcpResult,
 } from "./delegationMcpTypes.ts";
 import { SCUTTLE_MCP_TOOLS } from "./mcpToolDefs.ts";
+import {
+  listSessionTools,
+  searchTools,
+  TOOL_CALL_NAME,
+  TOOL_SEARCH_NAME,
+  ToolCallArgs,
+} from "./sessionTools.ts";
 
 type MaybePromise<T> = Promise<T> | T;
 
@@ -176,10 +182,6 @@ const JsonRpcRequestSchema = Schema.Struct({
   id: Schema.optionalKey(Schema.Union([Schema.String, Schema.Number, Schema.Null])),
   method: NonEmpty,
   params: Schema.optionalKey(Schema.Unknown),
-});
-const ToolCallParamsSchema = Schema.Struct({
-  name: NonEmpty,
-  arguments: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
 const UpdateVizArgsSchema = Schema.Struct({
   vizId: NonEmpty,
@@ -346,6 +348,17 @@ const dispatchToolCall = async (
       return await deps.readThread(session, Schema.decodeUnknownSync(ThreadReadArgsSchema)(args));
     case "scuttle_ask_user":
       return await deps.askUser(session, Schema.decodeUnknownSync(AskUserArgsSchema)(args));
+    case TOOL_SEARCH_NAME:
+      return searchTools(listedTools(deps), args);
+    case TOOL_CALL_NAME: {
+      const call = Schema.decodeUnknownSync(ToolCallArgs)(args);
+      if (!listedTools(deps).some((tool) => tool.name === call.name)) {
+        throw new Error(
+          `Unknown Scuttle tool "${call.name}". Find the exact name with scuttle_tool_search.`,
+        );
+      }
+      return await dispatchToolCall(call.name, call.arguments ?? {}, session, deps);
+    }
     default: {
       if (deps.dispatchExtension) {
         const ext = await deps.dispatchExtension(name, args, session);
@@ -363,9 +376,9 @@ const callTool = async (
   deps: ScuttleMcpDeps,
   headers: Record<string, string>,
 ): Promise<Response> => {
-  let callParams: typeof ToolCallParamsSchema.Type;
+  let callParams: typeof ToolCallArgs.Type;
   try {
-    callParams = Schema.decodeUnknownSync(ToolCallParamsSchema)(params ?? {});
+    callParams = Schema.decodeUnknownSync(ToolCallArgs)(params ?? {});
   } catch (error) {
     const message = `Invalid tools/call params: ${errorMessage(error)}`;
     return jsonRpcError(requestId, -32602, message, 200, headers);
@@ -446,7 +459,7 @@ export const createScuttleMcpHandler = (
       case "ping":
         return jsonRpcSuccess(requestId, {}, responseHeaders);
       case "tools/list": {
-        const tools = preloadCoreTools(listedTools(deps), session);
+        const tools = listSessionTools(listedTools(deps), session);
         return jsonRpcSuccess(requestId, { tools }, responseHeaders);
       }
       case "tools/call":

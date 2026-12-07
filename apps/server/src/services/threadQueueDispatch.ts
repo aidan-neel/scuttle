@@ -131,6 +131,23 @@ export const queueTurn = (input: {
   return { kind: "queued", queuedTurn };
 };
 
+/** Puts a turn that failed back at the front of the queue so it runs before anything sent since. */
+export const queueRetryFirst = (input: {
+  readonly db: Database;
+  readonly eventBus: EventBus.EventBus["Service"];
+  readonly threadId: ThreadId;
+  readonly turn: ThreadTurn;
+}): void => {
+  const { db, threadId, turn } = input;
+  const queued = enqueueTurn(db, {
+    threadId,
+    prompt: turn.userMessage,
+    ...omitUndefined({ attachments: turn.attachments, origin: turn.origin }),
+  });
+  moveQueuedTurnToFront(db, threadId, queued.id);
+  publishQueue(db, input.eventBus, threadId);
+};
+
 /** Queues a person's turn while a session rollover runs, or waits it out for an automated one. */
 export const deferDuringRollover = async (
   rolling: Promise<void> | undefined,

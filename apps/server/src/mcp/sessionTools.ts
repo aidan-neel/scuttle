@@ -1,0 +1,144 @@
+import * as Schema from "effect/Schema";
+import type { McpToolDefinition } from "./mcpToolDefs.ts";
+import type { McpSessionContext } from "./McpSessionRegistry.ts";
+
+export const TOOL_SEARCH_NAME = "scuttle_tool_search";
+export const TOOL_CALL_NAME = "scuttle_tool_call";
+
+const DEFAULT_SEARCH_LIMIT = 5;
+const MAX_SEARCH_LIMIT = 20;
+
+const DISCOVERY_TOOLS: ReadonlyArray<McpToolDefinition> = [
+  {
+    name: TOOL_SEARCH_NAME,
+    title: "Find Scuttle tools",
+    description:
+      'Find Scuttle tools that are not loaded yet and get their input schemas. Scuttle has more tools than the ones listed: design canvas (scuttle_design_*), browser preview (scuttle_preview_*), pull request watching (scuttle_pr_*), schedules, worktrees, issues, memories, scratchpad, threads, delegation follow-ups, visualizations, and model performance. Search by keywords, or pass "select:<name>,<name>" for exact tools. Then run one with scuttle_tool_call.',
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", minLength: 1, maxLength: 500 },
+        limit: { type: "integer", minimum: 1, maximum: MAX_SEARCH_LIMIT },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: TOOL_CALL_NAME,
+    title: "Call a Scuttle tool",
+    description:
+      "Run any Scuttle tool by its exact name, including tools not listed here. Get its input schema from scuttle_tool_search first.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", minLength: 1 },
+        arguments: { type: "object", additionalProperties: true },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const PLAIN_TOOL_NAMES: ReadonlySet<string> = new Set(["scuttle_ask_user", "scuttle_send_image"]);
+
+const LEAD_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "scuttle_delegate_task",
+  "scuttle_task_status",
+  "scuttle_task_answer",
+  "scuttle_memory_save",
+  "scuttle_send_image",
+  "scuttle_preview_open",
+  "scuttle_preview_snapshot",
+]);
+
+const WORKER_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "scuttle_ask_parent",
+  "scuttle_delegate_task",
+  "scuttle_task_status",
+]);
+
+export const sessionToolNames = (
+  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+): ReadonlySet<string> => {
+  if (session.delegationId !== undefined) return WORKER_TOOL_NAMES;
+  return session.agentId !== undefined ? LEAD_TOOL_NAMES : PLAIN_TOOL_NAMES;
+};
+
+/**
+ * The tools a session loads up front. Every other catalog tool stays callable by name and through
+ * scuttle_tool_call, so harnesses that send every listed schema with each request stay lean.
+ * Claude Code defers listed MCP tools unless `anthropic/alwaysLoad` opts them out.
+ */
+export const listSessionTools = (
+  catalog: ReadonlyArray<McpToolDefinition>,
+  session: Pick<McpSessionContext, "agentId" | "delegationId">,
+) => {
+  const names = sessionToolNames(session);
+
+  return [...catalog.filter((tool) => names.has(tool.name)), ...DISCOVERY_TOOLS].map((tool) => ({
+    ...tool,
+    _meta: { "anthropic/alwaysLoad": true },
+  }));
+};
+
+const ToolSearchArgs = Schema.Struct({
+  query: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+  limit: Schema.optionalKey(
+    Schema.Number.check(
+      Schema.isInt(),
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_SEARCH_LIMIT),
+    ),
+  ),
+});
+
+export const ToolCallArgs = Schema.Struct({
+  name: Schema.String.check(Schema.isMinLength(1)),
+  arguments: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+const SELECT_PREFIX = "select:";
+
+const scoreTool = (tool: McpToolDefinition, terms: ReadonlyArray<string>): number => {
+  const name = tool.name.toLowerCase().replaceAll("_", " ");
+  const title = tool.title.toLowerCase();
+  const description = tool.description.toLowerCase();
+
+  return terms.reduce(
+    (score, term) =>
+      score +
+      (name.includes(term) ? 3 : 0) +
+      (title.includes(term) ? 2 : 0) +
+      (description.includes(term) ? 1 : 0),
+    0,
+  );
+};
+
+/** Catalog tools matching a keyword query or a `select:` list, best match first. */
+export const searchTools = (catalog: ReadonlyArray<McpToolDefinition>, rawArgs: unknown) => {
+  const args = Schema.decodeUnknownSync(ToolSearchArgs)(rawArgs);
+  const query = args.query.trim();
+  const limit = args.limit ?? DEFAULT_SEARCH_LIMIT;
+
+  if (query.toLowerCase().startsWith(SELECT_PREFIX)) {
+    const wanted = query
+      .slice(SELECT_PREFIX.length)
+      .split(",")
+      .map((name) => name.trim());
+    const tools = wanted.flatMap((name) => catalog.filter((tool) => tool.name === name));
+    return { tools: tools.slice(0, MAX_SEARCH_LIMIT), total: tools.length };
+  }
+
+  const terms = query
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((term) => term.length > 0 && term !== "scuttle");
+  const ranked = catalog
+    .map((tool, index) => ({ tool, index, score: scoreTool(tool, terms) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+
+  return { tools: ranked.slice(0, limit).map((entry) => entry.tool), total: ranked.length };
+};

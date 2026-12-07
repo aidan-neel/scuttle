@@ -134,11 +134,14 @@ describe("Bot session rollover", () => {
           flushGate.resolve();
 
           yield* Effect.promise(() => waitUntil(() => completed("Benchmark it")));
+          yield* Effect.promise(() =>
+            waitUntil(() => readThreadById(db, threadId)?.sessionEpoch === 2),
+          );
           const thread = readThreadById(db, threadId)!;
-          expect(thread.sessionEpoch).toBe(1);
           expect(thread.activeSummary).toContain("SEMANTIC_DECISION");
-          expect(thread.activeSummary).toContain("# Session handoff (epoch 0 -> 1)");
-          expect(calls.summarizer).toHaveLength(1);
+          expect(thread.activeSummary).toContain("# Session handoff (epoch 1 -> 2)");
+          expect(calls.summarizer).toHaveLength(2);
+          expect(calls.flush).toEqual(["sess-1", "sess-2"]);
           expect(calls.summarizer[0]!.model).toBe("claude-haiku-4-5");
           expect(calls.summarizer[0]!.interactionMode).toBe("default");
           expect(calls.summarizer[0]!.runtimeMode).toBe("approval-required");
@@ -148,10 +151,7 @@ describe("Bot session rollover", () => {
           const resumed = calls.turns[calls.turns.length - 1]!;
           expect(resumed.providerSessionId).toBeUndefined();
           expect(resumed.prompt).toContain("SEMANTIC_DECISION");
-          // One turn in the new epoch is over budget, but too few turns to reset again.
-          yield* Effect.promise(() => Bun.sleep(50));
-          expect(readThreadById(db, threadId)?.sessionEpoch).toBe(1);
-          expect(calls.flush).toHaveLength(1);
+          expect(resumed.prompt).toContain("# Session handoff (epoch 0 -> 1)");
 
           const visible = (yield* threads.getDetail(threadId)).turns.map((t) => t.userMessage);
           expect(visible).toEqual([
