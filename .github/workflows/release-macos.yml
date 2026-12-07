@@ -116,24 +116,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: TEMP inspect the v0.2.0 release DMG
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          mkdir -p /tmp/v020 && gh release download v0.2.0 --repo "${REPO}" -p 'macos-arm64-Scuttle.dmg' -p 'stable-macos-arm64-*' -D /tmp/v020
-          hdiutil attach -nobrowse -readonly -mountpoint /tmp/v020mnt /tmp/v020/macos-arm64-Scuttle.dmg
-          rm -rf /tmp/v020app && ditto /tmp/v020mnt/Scuttle.app /tmp/v020app/Scuttle.app
-          hdiutil detach /tmp/v020mnt -force
-          codesign -dvvv /tmp/v020app/Scuttle.app || true
-          codesign --verify --deep --strict --verbose=2 /tmp/v020app/Scuttle.app || true
-          xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" /tmp/v020app/Scuttle.app
-          spctl --assess --type execute -vv /tmp/v020app/Scuttle.app || true
-          syspolicy_check distribution /tmp/v020app/Scuttle.app || true
-          bun scripts/desktop-verify-macos.ts --artifacts /tmp/v020 || true
-
       # Developer ID signing and notarization turn on only when these secrets exist, and never for
       # pull requests; otherwise the build signs ad hoc. See README "Releasing".
       - name: Build app
