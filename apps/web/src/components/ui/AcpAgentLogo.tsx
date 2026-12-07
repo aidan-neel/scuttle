@@ -100,8 +100,35 @@ const MASK_TINT_BY_ACP_ID: Readonly<Record<string, string>> = {
 
 type IconProbeState = "pending" | "ok" | "error";
 const iconProbeCache = new Map<string, IconProbeState>();
+const iconProbeListeners = new Map<string, Set<(state: "ok" | "error") => void>>();
 
-function useRemoteIconAvailable(url: string | null): boolean {
+const probeRemoteIcon = (url: string, onDone: (state: "ok" | "error") => void): (() => void) => {
+  let listeners = iconProbeListeners.get(url);
+  if (listeners === undefined) {
+    listeners = new Set();
+    iconProbeListeners.set(url, listeners);
+    const img = new Image();
+    const finish = (state: "ok" | "error") => {
+      img.onload = null;
+      img.onerror = null;
+      iconProbeCache.set(url, state);
+      const waiting = iconProbeListeners.get(url);
+      iconProbeListeners.delete(url);
+      if (waiting !== undefined) {
+        for (const fn of waiting) fn(state);
+      }
+    };
+    img.onload = () => finish("ok");
+    img.onerror = () => finish("error");
+    img.src = url;
+  }
+  listeners.add(onDone);
+  return () => {
+    listeners.delete(onDone);
+  };
+};
+
+function useRemoteIconState(url: string | null): IconProbeState {
   const [status, setStatus] = useState<IconProbeState>(() =>
     url === null ? "error" : (iconProbeCache.get(url) ?? "pending"),
   );
@@ -116,23 +143,11 @@ function useRemoteIconAvailable(url: string | null): boolean {
       setStatus(cached);
       return;
     }
-    let active = true;
-    const img = new Image();
-    img.onload = () => {
-      iconProbeCache.set(url, "ok");
-      if (active) setStatus("ok");
-    };
-    img.onerror = () => {
-      iconProbeCache.set(url, "error");
-      if (active) setStatus("error");
-    };
-    img.src = url;
-    return () => {
-      active = false;
-    };
+    setStatus("pending");
+    return probeRemoteIcon(url, setStatus);
   }, [url]);
 
-  return status !== "error";
+  return status;
 }
 
 function GeminiBrandMark({ className }: { readonly className?: string | undefined }) {
@@ -175,7 +190,7 @@ export function AcpAgentLogo({
   const simpleIcon = id ? SIMPLE_ICON_BY_ACP_ID[id] : undefined;
   const isGemini = id === "gemini";
   const needsProxy = !builtInBrand && !simpleIcon && !isGemini;
-  const proxyOk = useRemoteIconAvailable(needsProxy ? proxyUrl : null);
+  const proxyState = useRemoteIconState(needsProxy ? proxyUrl : null);
 
   if (builtInBrand !== undefined) {
     return <BrandLogo brand={builtInBrand} className={className} />;
@@ -199,7 +214,7 @@ export function AcpAgentLogo({
     );
   }
 
-  if (proxyUrl !== null && proxyOk) {
+  if (proxyUrl !== null && proxyState === "ok") {
     const tint = (id ? MASK_TINT_BY_ACP_ID[id] : undefined) ?? "var(--color-fg)";
     const maskExpr = `url("${proxyUrl}")`;
     return (
@@ -220,6 +235,10 @@ export function AcpAgentLogo({
         }}
       />
     );
+  }
+
+  if (proxyUrl !== null && proxyState === "pending") {
+    return <span aria-hidden className={cn("inline-block shrink-0", className)} />;
   }
 
   return (
