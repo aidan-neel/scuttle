@@ -1,7 +1,6 @@
 import {
   TrendingUp as TrendingUpIcon,
   Calendar as CalendarIcon,
-  Cloud as CloudIcon,
   Command as CommandIcon,
   Monitor as MonitorIcon,
   Microchip as MicrochipIcon,
@@ -17,6 +16,7 @@ import {
   Zap as ZapIcon,
   Cog as CogIcon,
 } from "@mynaui/icons-react";
+import { CloudIcon } from "@/components/ui/CloudIcon.tsx";
 import type { UiIcon } from "@/components/ui/Icon.tsx";
 import { composerShortcutSearchTerms } from "@/lib/composerShortcutList.ts";
 import { shortcutSearchTerms } from "@/lib/globalShortcutList.ts";
