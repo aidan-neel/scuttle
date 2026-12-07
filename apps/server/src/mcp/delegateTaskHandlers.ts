@@ -12,8 +12,10 @@ import {
 } from "../services/agent/agentWorkStore.ts";
 import type * as AgentService from "../services/AgentService.ts";
 import { readCallerProviderKind } from "../services/antigravityOrchestration.ts";
+import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import { readThreadById } from "../services/threadStore.ts";
+import type * as UsageLimitService from "../services/UsageLimitService.ts";
 import { describeSetupFailure } from "../services/worktree/gitWorktree.ts";
 import type * as WorktreeService from "../services/WorktreeService.ts";
 import type { DelegateSeatsMcpInput, DelegateTaskMcpInput } from "./delegateTaskArgs.ts";
@@ -28,7 +30,13 @@ import type {
   DelegationWarning,
   ModelSource,
 } from "./delegationMcpTypes.ts";
-import { fallthroughWarning, pickModel, pickSeats, singleSeatWarning } from "./delegationModels.ts";
+import {
+  fallBackOnQuota,
+  fallthroughWarning,
+  pickModel,
+  pickSeats,
+  singleSeatWarning,
+} from "./delegationModels.ts";
 import { linkedIssueRef, threadLocation } from "./delegationRows.ts";
 import { unknownIssueMessage } from "./issueRefs.ts";
 import type { McpSessionContext } from "./McpSessionRegistry.ts";
@@ -66,6 +74,8 @@ export const makeDelegateTaskHandlers = (deps: {
   readonly provSvc: ProviderService.ProviderService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];
   readonly worktrees: WorktreeService.WorktreeService["Service"];
+  readonly modelTiers: ModelTierService.ModelTierService["Service"];
+  readonly usageLimits: UsageLimitService.UsageLimitService["Service"];
 }) => {
   const { db, provSvc, agentSvc, worktrees } = deps;
 
@@ -225,13 +235,14 @@ export const makeDelegateTaskHandlers = (deps: {
       callerProviderKind: callerProviderKind ?? null,
       callerThreadId: Ids.ThreadId.make(session.threadId),
     };
-    const choice = pickModel(
+    const picked = pickModel(
       db,
       session,
       input,
       await run(provSvc.listSnapshots()),
       callerProviderKind,
     );
+    const choice = await run(fallBackOnQuota(deps, picked, input.effort));
     const { agentId, task } = taskFor(session, input);
     const request = {
       ...task,
@@ -247,13 +258,10 @@ export const makeDelegateTaskHandlers = (deps: {
         ? agentSvc.delegateTask(agentId, request, caller)
         : agentSvc.delegateFromThread(Ids.ThreadId.make(session.threadId), request, caller),
     );
-    return describeDelegated(
-      session,
-      input,
-      delegation,
-      choice.source,
-      modelChoiceWarnings(choice.source, input, delegation),
-    );
+    return describeDelegated(session, input, delegation, choice.source, [
+      ...modelChoiceWarnings(choice.source, input, delegation),
+      ...(choice.warning ? [choice.warning] : []),
+    ]);
   };
 
   const delegateSeats = async (

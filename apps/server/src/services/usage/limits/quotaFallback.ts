@@ -73,6 +73,8 @@ export const pickQuotaAwareSeat = (input: {
   readonly size: ModelTierSize;
   readonly limits: ReadonlyArray<ProviderUsageLimitSnapshot>;
   readonly minRemainingPercent?: number;
+  /** Rules out substitute seats the caller could not start. */
+  readonly eligible?: (selection: ModelSelection) => boolean;
 }): SeatQuotaDecision => {
   const { tiers, size, limits } = input;
   const minRemaining = input.minRemainingPercent ?? DEFAULT_MIN_REMAINING_PERCENT;
@@ -84,7 +86,7 @@ export const pickQuotaAwareSeat = (input: {
 
   for (const candidateSize of fallbackSizes(size)) {
     const candidate = tiers.sizes[candidateSize].value;
-    if (candidate === undefined) continue;
+    if (candidate === undefined || input.eligible?.(candidate) === false) continue;
     if (selectionQuotaPressure(candidate, limits, minRemaining) !== undefined) continue;
     return {
       kind: "fallback",

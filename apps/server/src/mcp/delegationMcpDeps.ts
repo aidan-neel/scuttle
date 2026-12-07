@@ -9,8 +9,10 @@ import { finalReportTail } from "../services/agent/agentBounceDispatcher.ts";
 import { formatThreadLink } from "../services/agent/agentLinks.ts";
 import { listQuestionsByDelegationId } from "../services/agent/agentWorkStore.ts";
 import type * as ModelPerformanceService from "../services/ModelPerformanceService.ts";
+import type * as ModelTierService from "../services/ModelTierService.ts";
 import type * as ProviderService from "../services/ProviderService.ts";
 import type * as ThreadService from "../services/ThreadService.ts";
+import type * as UsageLimitService from "../services/UsageLimitService.ts";
 import {
   compactionTelemetry,
   helperCostWarning,
@@ -71,6 +73,8 @@ export const makeDelegationMcpHandlers = (deps: {
   readonly threadSvc: ThreadService.ThreadService["Service"];
   readonly agentSvc: AgentService.AgentService["Service"];
   readonly worktrees: WorktreeService.WorktreeService["Service"];
+  readonly modelTiers: ModelTierService.ModelTierService["Service"];
+  readonly usageLimits: UsageLimitService.UsageLimitService["Service"];
 }) => {
   const { db, perfSvc, threadSvc } = deps;
 

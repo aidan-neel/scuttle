@@ -31,6 +31,8 @@ export interface UsageLimitServiceOptions {
 
 interface UsageLimitServiceShape {
   readonly list: (options?: { readonly refresh?: boolean }) => Effect.Effect<UsageLimitsReport>;
+  /** The readings already held. Never probes, so callers can't stall on a provider. */
+  readonly cached: () => Effect.Effect<ReadonlyArray<ProviderUsageLimitSnapshot>>;
 }
 
 export class UsageLimitService extends Context.Service<UsageLimitService, UsageLimitServiceShape>()(
@@ -170,6 +172,12 @@ export const layer = (options?: UsageLimitServiceOptions) =>
         };
       });
 
+      const cached = () =>
+        Effect.sync(() => {
+          const nowMs = now();
+          return [...cache.values()].map((entry) => settleSnapshot(entry.snapshot, nowMs));
+        });
+
       const recordWindows = (config: ProviderConfig, windows: ReadonlyArray<UsageLimitWindow>) => {
         const nowMs = now();
         const previous = cache.get(config.id)?.snapshot.windows ?? [];
@@ -187,6 +195,6 @@ export const layer = (options?: UsageLimitServiceOptions) =>
         (unsubscribe) => Effect.sync(unsubscribe),
       );
 
-      return { list };
+      return { list, cached };
     }),
   );
