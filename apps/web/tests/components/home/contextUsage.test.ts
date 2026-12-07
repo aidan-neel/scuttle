@@ -355,4 +355,9 @@ describe("parseCompactAtInput", () => {
     expect(parseCompactAtInput("nope", 200_000)).toBeNull();
     expect(parseCompactAtInput("", 200_000)).toBeNull();
   });
+
+  test("accepts the 400K default on windows whose tenth is larger", () => {
+    expect(compactAtBounds(5_000_000).min).toBeLessThanOrEqual(400_000);
+    expect(parseCompactAtInput("400,000", 5_000_000)).toBe(400_000);
+  });
 });
