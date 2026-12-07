@@ -4,17 +4,20 @@ import { describeApiError } from "@scuttle/client-runtime";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DotSpinner } from "@/components/ui/DotSpinner.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
+import { MorphHeight, settleMorphedContent } from "@/components/ui/MorphHeight.tsx";
 import { pillTriggerClass } from "@/components/ui/Picker.tsx";
 import { cn } from "@/lib/utils";
 import type { ThreadWorktreeStatus, WorktreeInfo } from "@scuttle/contracts";
 import { getPlatformApi } from "@/lib/platformEvents.ts";
 import { moveRovingFocus } from "@/lib/rovingFocus.ts";
-import { BranchList, TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { TRAY_YIELDS_FIRST } from "./ComposerContextBar.tsx";
+import { BranchList } from "./SearchList.tsx";
 import type { ThreadLocationControl } from "./useThreadLocationControls.ts";
 import { LocationMainView, type LocationView, worktreeMissing } from "./WorktreeLocationMain.tsx";
 import {
   AttachWorktreeView,
   LOCATION_POPUP_CLASS,
+  LOCATION_POSITIONER,
   type Loadable,
   ManageWorktreesView,
   NewWorktreeView,
@@ -40,6 +43,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<LocationView>("main");
   const popupRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const focusAfterSwitchRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState<{
     readonly threadId: string;
@@ -92,6 +96,7 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
     if (next === "main") focusAfterSwitchRef.current = `[data-location-view="${view}"]`;
     else if (next === "branch") focusAfterSwitchRef.current = "input";
     else if (next !== "new") focusAfterSwitchRef.current = "[data-roving-item]:not(:disabled)";
+    settleMorphedContent(bodyRef.current);
     setView(next);
   };
 
@@ -122,11 +127,10 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         <BranchList
           branches={control.branches}
           value={thread.branch}
+          placeholder="Search branch…"
           disabled={busy}
-          onValueChange={(next) => {
-            control.onBranchChange(next);
-            finish(true);
-          }}
+          onValueChange={control.onBranchChange}
+          onPicked={() => finish(true)}
         />
       </>
     );
@@ -204,14 +208,18 @@ export function WorktreeLocationPopover({ control }: { readonly control: ThreadL
         />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
+        <Popover.Positioner {...LOCATION_POSITIONER}>
           <Popover.Popup
             ref={popupRef}
             aria-label="Thread location"
             onKeyDown={moveRovingFocus}
             className={LOCATION_POPUP_CLASS}
           >
-            {body}
+            <MorphHeight>
+              <div ref={bodyRef} className="p-1">
+                {body}
+              </div>
+            </MorphHeight>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

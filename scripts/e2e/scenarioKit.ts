@@ -311,11 +311,23 @@ export const openLocation = async (page: Page) => {
   await Bun.sleep(250);
 };
 
+/** Waits until a popup's finite animations (a height morph, a content settle) have finished, so clicks land where rows rest. Two frames first, so a morph that the last input will start has started. */
+export const waitForStill = async (page: Page, popup: string) => {
+  await page.eval(
+    "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+  );
+  await page.waitFor(
+    `(document.querySelector(${js(popup)})?.getAnimations({ subtree: true }) ?? []).every((a) => a.effect?.getTiming().iterations === Infinity)`,
+    5_000,
+  );
+};
+
 export const clickPopupButton = async (page: Page, text: string) => {
   await page.waitFor(
     `[...document.querySelectorAll(${js(`${LOCATION_POPUP} button`)})].some((b) => b.textContent.includes(${js(text)}) && !b.disabled)`,
     8_000,
   );
+  await waitForStill(page, LOCATION_POPUP);
   const button = await page.pick(`${LOCATION_POPUP} button`, { text });
   if (button === null) throw new Error(`Popup button "${text}" not found`);
   await page.click(button);
@@ -364,6 +376,7 @@ export const chooseCheckoutMode = async (page: Page, segment: string) => {
 export const pickBranch = async (page: Page, popup: string, branch: string) => {
   await page.focus(`${popup} input[aria-label="Search branches"]`);
   await page.type(branch);
+  await waitForStill(page, popup);
   const option = await page.pick(`${popup} [role="option"]`, { text: branch, exact: true });
   if (option === null) throw new Error(`Branch "${branch}" not listed`);
   await page.click(option);

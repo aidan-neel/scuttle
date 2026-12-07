@@ -1,5 +1,17 @@
 import type { Page } from "./cdpDriver.ts";
-import { getThreadDetail, threadOf } from "./fixtures.ts";
+import {
+  checkBarFill,
+  checkCheckoutSearch,
+  checkSwitchBranchSearch,
+} from "./composerPickerLook.ts";
+import { addWorktree, getThreadDetail, threadOf } from "./fixtures.ts";
+import { GPU_PROBE_STUB } from "./gpuProbeStub.ts";
+import {
+  checkAnchoredModeSwitch,
+  checkCheckoutKeyboard,
+  checkModesAtBottom,
+  checkReducedMotionModeSwitch,
+} from "./popoverMorph.ts";
 import {
   CHECKOUT,
   CHECKOUT_POPUP,
@@ -20,7 +32,6 @@ const PROJECT = `${BAR} [aria-label^="Project:"]`;
 const MODEL = `${BAR} button:not([aria-label])`;
 const APPROVALS = '[role="radiogroup"][aria-label="Approvals"]';
 const LONG_BRANCH = "feat/unify-checkout-and-branch-into-one-picker-with-a-very-long-name";
-const CLEAR = "rgba(0, 0, 0, 0)";
 
 const homeIn = async (ctx: ScenarioContext, theme: string) => {
   const { page } = ctx;
@@ -45,27 +56,6 @@ const barButtons = async (page: Page): Promise<ReadonlyArray<string>> => {
     `[...document.querySelectorAll(${js(`${BAR} button`)})].map((el) => el.getAttribute("aria-label") ?? "model")`,
   );
   return Array.isArray(value) ? value.map(String) : [];
-};
-
-const fill = async (page: Page, selector: string) =>
-  (await page.style(selector, ["background-color"]))["background-color"];
-
-/** Opens a bar control, closes it with a second click, and reads its fill while open and after. */
-const clickAndClose = async (ctx: ScenarioContext, name: string, selector: string) => {
-  const { page, check } = ctx;
-  await page.click(selector);
-  await page.waitFor(`document.querySelector(${js(selector)})?.hasAttribute("data-popup-open")`);
-  const open = await fill(page, selector);
-  await page.click(selector);
-  await page.waitFor(`!document.querySelector(${js(selector)})?.hasAttribute("data-popup-open")`);
-  await page.hover(selector);
-  await Bun.sleep(250);
-  const after = await fill(page, selector);
-  check(
-    `${name}: no fill while open or after it closes under the pointer`,
-    open === CLEAR && after === CLEAR,
-    { open, after },
-  );
 };
 
 const checkApprovals = async (ctx: ScenarioContext) => {
@@ -125,7 +115,9 @@ const composerPickers: Scenario = {
   name: "Composer bar: project, checkout with branch, and model with approvals",
   run: async (ctx) => {
     const { h, fx, page, check } = ctx;
+    await page.addInitScript(GPU_PROBE_STUB);
     createBranch(fx.repoDir, LONG_BRANCH);
+    addWorktree(fx, h, "e2e-existing-80");
     await page.goto(ctx.url("/"));
     await page.waitForSelector(COMPOSER, 20_000);
     await page.eval(
@@ -150,9 +142,9 @@ const composerPickers: Scenario = {
       buttons,
     );
 
-    await clickAndClose(ctx, "Project", PROJECT);
-    await clickAndClose(ctx, "Checkout", CHECKOUT);
-    await clickAndClose(ctx, "Model", MODEL);
+    await checkBarFill(ctx, "Project", PROJECT);
+    await checkBarFill(ctx, "Checkout", CHECKOUT, "dark");
+    await checkBarFill(ctx, "Model", MODEL);
     await ctx.shot("home-dark-after-click");
     await page.moveAway();
     check(
@@ -163,8 +155,15 @@ const composerPickers: Scenario = {
     );
 
     await openCheckout(page);
+    await checkModesAtBottom(ctx);
     await ctx.shot("checkout-popover");
+    await checkAnchoredModeSwitch(ctx, "Existing");
+    await ctx.shot("checkout-popover-existing");
+    await checkReducedMotionModeSwitch(ctx, "New worktree");
     await closeCheckout(page);
+    await checkCheckoutSearch(ctx, "dark");
+    await openCheckout(page);
+    await checkCheckoutKeyboard(ctx);
     await checkApprovals(ctx);
     await checkNarrow(ctx);
 
@@ -187,11 +186,19 @@ const composerPickers: Scenario = {
         !threadButtons.some((label) => label.startsWith("Approvals")),
       threadButtons,
     );
-    await clickAndClose(ctx, "Location", LOCATION);
+    await checkBarFill(ctx, "Location", LOCATION);
     await ctx.shot("thread-dark");
+    await checkSwitchBranchSearch(ctx, "dark");
 
     await homeIn(ctx, "daylight");
     await ctx.shot("home-light");
+    await checkBarFill(ctx, "Checkout (Daylight)", CHECKOUT, "light");
+    await checkCheckoutSearch(ctx, "light");
+    await openCheckout(page);
+    await checkModesAtBottom(ctx);
+    await ctx.shot("checkout-popover-light");
+    await closeCheckout(page);
+    await checkSwitchBranchSearch(ctx, "light");
     await homeIn(ctx, "obsidian");
   },
 };
