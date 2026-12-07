@@ -1,4 +1,12 @@
-import { PrCiLogsInput, PrReadInput, WatchPrInput } from "@scuttle/contracts";
+import {
+  LinkPrInput,
+  PrCiLogsInput,
+  PrMergeInput,
+  PrReadInput,
+  PrSectionsInput,
+  UnlinkPrInput,
+  WatchPrInput,
+} from "@scuttle/contracts";
 import { PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import { jsonError, makeResponders, matchRoute, readAndDecode } from "./httpHelpers.ts";
@@ -7,6 +15,7 @@ import * as PrWatchService from "./services/PrWatchService.ts";
 const ERROR_STATUS: Record<PrWatchService.PrWatchErrorReason, number> = {
   invalid: 400,
   "not-found": 404,
+  conflict: 409,
   unavailable: 503,
   "command-failed": 502,
 };
@@ -26,7 +35,11 @@ export const handlePrWatchApiRequest = (
   Effect.gen(function* () {
     const method = request.method.toUpperCase();
     const pathname = url.pathname;
-    if (!pathname.startsWith("/api/pr-watches") && !pathname.startsWith("/api/pull-requests/")) {
+    if (
+      !pathname.startsWith("/api/pr-watches") &&
+      !pathname.startsWith("/api/pr-links") &&
+      !pathname.startsWith("/api/pull-requests/")
+    ) {
       return null;
     }
 
@@ -54,6 +67,45 @@ export const handlePrWatchApiRequest = (
     const watchPoll = matchRoute(pathname, /^\/api\/pr-watches\/([^/]+)\/poll$/);
     if (method === "POST" && watchPoll !== null) {
       return yield* respond(service.pollOne(PrWatchId.make(watchPoll[0]!)));
+    }
+
+    if (method === "GET" && pathname === "/api/pr-links") {
+      const rawThreadId = url.searchParams.get("threadId");
+      const threadId =
+        rawThreadId !== null && rawThreadId.length > 0 ? ThreadId.make(rawThreadId) : undefined;
+      return yield* service.listLinks(threadId).pipe(Effect.map((list) => Response.json(list)));
+    }
+
+    if (method === "POST" && pathname === "/api/pr-links") {
+      return yield* respond(
+        readAndDecode(request, LinkPrInput).pipe(Effect.flatMap((input) => service.linkPr(input))),
+        201,
+      );
+    }
+
+    if (method === "POST" && pathname === "/api/pr-links/remove") {
+      return yield* respond(
+        readAndDecode(request, UnlinkPrInput).pipe(
+          Effect.flatMap((input) => service.unlinkPr(input)),
+          Effect.map((removedCount) => ({ removedCount })),
+        ),
+      );
+    }
+
+    if (method === "POST" && pathname === "/api/pull-requests/sections") {
+      return yield* respond(
+        readAndDecode(request, PrSectionsInput).pipe(
+          Effect.flatMap((input) => service.readPrSections(input)),
+        ),
+      );
+    }
+
+    if (method === "POST" && pathname === "/api/pull-requests/merge") {
+      return yield* respond(
+        readAndDecode(request, PrMergeInput).pipe(
+          Effect.flatMap((input) => service.mergePr(input)),
+        ),
+      );
     }
 
     if (method === "POST" && pathname === "/api/pull-requests/read") {

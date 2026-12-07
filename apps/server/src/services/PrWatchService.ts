@@ -1,16 +1,27 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import type {
-  ForgeKind,
+  LinkPrInput,
+  PrActionResult,
   PrCiLogsInput,
   PrCiLogsResult,
+  PrLink,
+  PrMergeInput,
+  PrMergeResult,
   PrReadInput,
+  PrRespondInput,
+  PrRespondResult,
+  PrReviewInput,
+  PrSectionsInput,
+  PrSectionsResult,
   PrSnapshot,
+  PrUpdateInput,
   PrWatch,
   PrWatchStatus,
   PrWatchUntil,
+  UnlinkPrInput,
   WatchPrInput,
 } from "@scuttle/contracts";
-import { ProjectId, PrWatchId, ThreadId } from "@scuttle/shared/ids";
+import { PrWatchId, ThreadId } from "@scuttle/shared/ids";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -23,30 +34,42 @@ import * as EventBus from "./EventBus.ts";
 import * as GitService from "./GitService.ts";
 import { type CommandRunner, runCommand } from "./gitForge/processRunner.ts";
 import {
+  mergePullRequest,
+  respondToPullRequest,
+  reviewPullRequest,
+  updatePullRequest,
+} from "./gitForge/pullRequestMutations.ts";
+import { fetchPrSections } from "./gitForge/pullRequestSections.ts";
+import {
   diffPrSnapshots,
   fetchCiLogs,
   fetchPrSnapshot,
-  parsePrUrl,
   type PrCiRerunResult,
   type PrPollingError,
   rerunFailedChecks,
 } from "./prWatch/prPolling.ts";
 import { hasCiConfig, unreachableChecksWarning } from "./prWatch/prWatchCreateInfo.ts";
-import { formatWakePrompt } from "./prWatch/prWatchHelpers.ts";
+import { makePrLinkStore } from "./prWatch/prLinks.ts";
 import {
-  defaultPrUrl,
-  PR_WATCH_COLS,
-  type PrWatchRow,
-  readWatch,
-  rowToWatch,
-} from "./prWatch/prWatchRows.ts";
+  makePrTargetResolver,
+  type PrTargetInput,
+  type ResolvedPrTarget,
+  type SavedPrTarget,
+} from "./prWatch/prTarget.ts";
+import { formatWakePrompt } from "./prWatch/prWatchHelpers.ts";
+import { PR_WATCH_COLS, type PrWatchRow, readWatch, rowToWatch } from "./prWatch/prWatchRows.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as ThreadService from "./ThreadService.ts";
 
-export type PrWatchErrorReason = "invalid" | "not-found" | "unavailable" | "command-failed";
+export type PrWatchErrorReason =
+  | "invalid"
+  | "not-found"
+  | "conflict"
+  | "unavailable"
+  | "command-failed";
 
 export class PrWatchError extends Schema.TaggedError<PrWatchError>()("PrWatchError", {
-  reason: Schema.Literals(["invalid", "not-found", "unavailable", "command-failed"]),
+  reason: Schema.Literals(["invalid", "not-found", "conflict", "unavailable", "command-failed"]),
   detail: Schema.String,
 }) {
   override get message(): string {
@@ -80,6 +103,16 @@ export interface PrWatchServiceShape {
   readonly readPr: (input: PrReadInput) => Effect.Effect<PrSnapshot, PrWatchError>;
   readonly getCiLogs: (input: PrCiLogsInput) => Effect.Effect<PrCiLogsResult, PrWatchError>;
   readonly rerunCi: (input: PrCiLogsInput) => Effect.Effect<PrCiRerunResult, PrWatchError>;
+  readonly listLinks: (threadId?: ThreadId) => Effect.Effect<ReadonlyArray<PrLink>>;
+  readonly linkPr: (input: LinkPrInput) => Effect.Effect<PrLink, PrWatchError>;
+  readonly unlinkPr: (input: UnlinkPrInput) => Effect.Effect<number>;
+  readonly readPrSections: (
+    input: PrSectionsInput,
+  ) => Effect.Effect<PrSectionsResult, PrWatchError>;
+  readonly mergePr: (input: PrMergeInput) => Effect.Effect<PrMergeResult, PrWatchError>;
+  readonly updatePr: (input: PrUpdateInput) => Effect.Effect<PrActionResult, PrWatchError>;
+  readonly respondPr: (input: PrRespondInput) => Effect.Effect<PrRespondResult, PrWatchError>;
+  readonly reviewPr: (input: PrReviewInput) => Effect.Effect<PrActionResult, PrWatchError>;
 }
 
 export class PrWatchService extends Context.Service<PrWatchService, PrWatchServiceShape>()(
@@ -120,94 +153,31 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         return rows.map(rowToWatch);
       });
 
-    const resolveTarget = (
-      input: {
-        readonly threadId?: ThreadId;
-        readonly projectId?: ProjectId;
-        readonly url?: string;
-        readonly repo?: string;
-        readonly number?: number;
-      },
-      opts: { readonly preferSavedWatch: boolean; readonly requireThread: boolean },
-    ) =>
-      Effect.gen(function* () {
-        let cwd: string | undefined;
-        let projectId = input.projectId;
-        if (input.threadId) {
-          const detail = yield* threads.getDetail(input.threadId).pipe(
-            Effect.map((d) => d.thread),
-            Effect.catch((err) =>
-              opts.requireThread ? failWatch("not-found", err.message) : Effect.succeed(null),
-            ),
-          );
-          if (detail) {
-            cwd = detail.cwd;
-            projectId = detail.projectId;
-          }
-        } else if (input.projectId) {
-          const p = yield* projects.get(input.projectId).pipe(Effect.option);
-          cwd = p._tag === "Some" ? p.value.path : undefined;
-        }
-        const ok = (
-          forge: ForgeKind,
-          repo: string,
-          number: number,
-          url: string,
-          pid = projectId,
-        ) => ({ forge, repo, number, url, projectId: pid, ...(cwd ? { cwd } : {}) });
-        if (input.url) {
-          const parsed = parsePrUrl(input.url);
-          return parsed
-            ? ok(parsed.forge, parsed.repo, parsed.number, parsed.url)
-            : yield* failWatch("invalid", `Invalid GitHub/GitLab PR URL: "${input.url}".`);
-        }
-        if (opts.preferSavedWatch && input.threadId) {
-          const watches = yield* listWatches(input.threadId);
-          const match =
-            input.number !== undefined
-              ? watches.find((w) => w.number === input.number)
-              : (watches.find((w) => w.status === "watching") ?? watches[0]);
-          if (match && (!input.repo || input.repo === match.repo))
-            return ok(match.forge, match.repo, match.number, match.url, match.projectId);
-        }
-        const gitStatus = cwd ? yield* git.status(cwd, { github: [], gitlab: [] }) : null;
-        const r = gitStatus?.kind === "repo" ? gitStatus.remote : null;
-        const inferred =
-          r && (r.forge === "github" || r.forge === "gitlab") && r.owner && r.repo
-            ? { forge: r.forge, repo: `${r.owner}/${r.repo}` }
-            : null;
-        if ((input.repo || inferred) && input.number !== undefined) {
-          const forge = inferred?.forge ?? "github";
-          const repo = input.repo ?? inferred!.repo;
-          return ok(forge, repo, input.number, defaultPrUrl(forge, repo, input.number));
-        }
-        if (cwd && inferred) {
-          const prView = yield* runner(
-            inferred.forge === "gitlab"
-              ? ["glab", "mr", "view", "-F", "json"]
-              : ["gh", "pr", "view", "--json", "url,number"],
-            { cwd, timeoutMs: 20_000 },
-          );
-          if (prView.exitCode === 0) {
-            try {
-              const raw: unknown = JSON.parse(prView.stdout);
-              const url =
-                typeof raw === "object" && raw !== null
-                  ? (Reflect.get(raw, "url") ?? Reflect.get(raw, "web_url"))
-                  : null;
-              const detected = typeof url === "string" ? parsePrUrl(url) : null;
-              if (detected) return ok(detected.forge, detected.repo, detected.number, detected.url);
-            } catch {}
-          }
-        }
-        return yield* failWatch(
-          "invalid",
-          "Provide a PR url, or repo and number, or run from a branch with an open PR.",
-        );
-      });
+    const links = makePrLinkStore(db);
+    const savedTargets = (threadId: ThreadId): ReadonlyArray<SavedPrTarget> => {
+      const watches = db
+        .query<PrWatchRow, [string]>(
+          `SELECT ${PR_WATCH_COLS} FROM pr_watches WHERE thread_id = ? ORDER BY updated_at DESC`,
+        )
+        .all(threadId)
+        .map(rowToWatch);
+      return [
+        ...watches.filter((w) => w.status === "watching"),
+        ...watches.filter((w) => w.status !== "watching"),
+        ...links.list(threadId),
+      ];
+    };
+    const resolveTarget = makePrTargetResolver({
+      threads,
+      projects,
+      git,
+      runner,
+      savedTargets,
+      fail: (reason, detail) => new PrWatchError({ reason, detail }),
+    });
 
     const watch = Effect.fn("PrWatchService.watch")(function* (input: WatchPrInput) {
-      const target = yield* resolveTarget(input, { preferSavedWatch: false, requireThread: true });
+      const target = yield* resolveTarget(input, { preferSaved: false, requireThread: true });
       const threadDetail = yield* threads.getDetail(input.threadId).pipe(Effect.option);
       if (threadDetail._tag === "Some") {
         const sel = threadDetail.value.thread.modelSelection;
@@ -252,6 +222,10 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         db.query("UPDATE pr_watches SET title = ? WHERE id = ?").run(first.value.title, id);
       const saved = readWatch(db, id);
       if (!saved) return yield* failWatch("not-found", "The watch was removed while being added.");
+      links.upsert(
+        { ...target, threadId: input.threadId, projectId: saved.projectId, title: saved.title },
+        now,
+      );
       eventBus.publishSync({ kind: "prWatch.updated", watch: saved });
       const warning =
         first._tag === "Some"
@@ -396,23 +370,23 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
     });
 
     const resolveAndRun = <A>(
-      input: {
-        readonly threadId?: ThreadId;
-        readonly projectId?: ProjectId;
-        readonly url?: string;
-        readonly repo?: string;
-        readonly number?: number;
-      },
-      fn: (target: {
-        readonly forge: ForgeKind;
-        readonly repo: string;
-        readonly number: number;
-        readonly cwd?: string;
-      }) => Effect.Effect<A, PrPollingError>,
+      input: PrTargetInput,
+      fn: (target: ResolvedPrTarget) => Effect.Effect<A, PrPollingError>,
     ) =>
-      resolveTarget(input, { preferSavedWatch: true, requireThread: false }).pipe(
+      resolveTarget(input, { preferSaved: true, requireThread: false }).pipe(
         Effect.flatMap((t) => fn(t).pipe(Effect.mapError(mapPollErr))),
       );
+
+    const linkPr = Effect.fn("PrWatchService.linkPr")(function* (input: LinkPrInput) {
+      const target = yield* resolveTarget(input, { preferSaved: false, requireThread: true });
+      if (target.projectId === undefined) {
+        return yield* failWatch("not-found", `Thread "${input.threadId}" has no project.`);
+      }
+      const first = yield* fetchPrSnapshot(runner, target).pipe(Effect.option);
+      const title = first._tag === "Some" ? first.value.title : "";
+      const link = { ...target, threadId: input.threadId, projectId: target.projectId, title };
+      return links.upsert(link, new Date().toISOString());
+    });
 
     if (enablePolling) {
       const interval = Duration.millis(pollIntervalMs);
@@ -443,6 +417,21 @@ const makePrWatchService = (options?: PrWatchServiceOptions) =>
         ),
       rerunCi: (input: PrCiLogsInput) =>
         resolveAndRun(input, (t) => rerunFailedChecks(runner, t, input.check)),
+      listLinks: (threadId) => Effect.sync(() => links.list(threadId)),
+      linkPr,
+      unlinkPr: (input) =>
+        Effect.sync(() => links.remove(input.threadId, input.repo, input.number)),
+      readPrSections: (input) =>
+        resolveAndRun(input, (t) =>
+          fetchPrSections(runner, t, {
+            include: input.include ?? [],
+            includeResolved: input.includeResolved === true,
+          }),
+        ),
+      mergePr: (input) => resolveAndRun(input, (t) => mergePullRequest(runner, t, input)),
+      updatePr: (input) => resolveAndRun(input, (t) => updatePullRequest(runner, t, input)),
+      respondPr: (input) => resolveAndRun(input, (t) => respondToPullRequest(runner, t, input)),
+      reviewPr: (input) => resolveAndRun(input, (t) => reviewPullRequest(runner, t, input)),
     });
   });
 

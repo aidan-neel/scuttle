@@ -13,6 +13,7 @@ import { Button, buttonClass } from "@/components/ui/Button.tsx";
 import { Icon } from "@/components/ui/Icon.tsx";
 import { PullChecksSection } from "./PullChecksSection.tsx";
 import { PullCommentsSection } from "./PullCommentsSection.tsx";
+import { PullMergeCard } from "./PullMergeCard.tsx";
 import { PullRequestStateIcon } from "./PullRequestList.tsx";
 import {
   PULL_REQUEST_GROUP_LABEL,
@@ -236,6 +237,14 @@ export function PullRequestDetail({
       </header>
 
       <PullFacts pull={pull} />
+
+      {activity.state.kind !== "error" && (
+        <PullMergeCard
+          entry={entry}
+          facts={activity.state.kind === "ready" ? activity.state.activity.merge : null}
+          onMerged={activity.retry}
+        />
+      )}
 
       <OriginCard thread={thread} watch={watch} watchThread={watchThread} />
 
