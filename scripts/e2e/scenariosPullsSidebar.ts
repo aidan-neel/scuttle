@@ -352,7 +352,7 @@ const reducedMotion = async (ctx: ScenarioContext) => {
 };
 
 const pullsSidebar: Scenario = {
-  id: 80,
+  id: 81,
   name: "Pull request detail sidebar size, motion and themes",
   run: async (ctx) => {
     await ctx.page.addInitScript(STUB_PULLS);
