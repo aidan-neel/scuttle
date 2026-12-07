@@ -1,3 +1,4 @@
+import { asBoolean, getNumber, records } from "./json.ts";
 import { js, type Scenario, type ScenarioContext } from "./scenarioKit.ts";
 
 const THEME_KEY = "scuttle.preferences.v1";
@@ -6,6 +7,7 @@ const PANE = "[data-pull-detail]";
 const ROW = "[data-pull-row]";
 const HANDLE = '[role="separator"][aria-label="Resize pull request details"]';
 const TITLE = "#pull-detail-title";
+const LONG_BASE = "release/customer-portal/2026-q4-enterprise-rollout-hardening";
 
 const known = (passed: number, failed: number, pending: number, review: string) => ({
   kind: "known",
@@ -62,7 +64,7 @@ const PULLS = [
   ...pull,
   url: `https://github.com/scuttle-e2e/fixture/pull/${pull.number}`,
   state: "open",
-  baseBranch: "main",
+  baseBranch: pull.number === 224 ? LONG_BASE : "main",
   updatedAt: new Date(Date.UTC(2026, 11, 7, 9 - index)).toISOString(),
 }));
 
@@ -142,39 +144,79 @@ const openPulls = async (ctx: ScenarioContext, search = "") => {
   await ctx.page.waitForSelector(ROW, 15_000);
 };
 
-const sampleWidths = (ctx: ScenarioContext, durationMs: number) =>
+interface Frame {
+  readonly width: number;
+  readonly panes: number;
+  readonly handle: boolean;
+  readonly bodies: number;
+  readonly opacity: number;
+}
+
+const sampleFrames = (ctx: ScenarioContext, durationMs: number) =>
   ctx.page.eval(`(() => {
-    const widths = [];
-    window.__pullWidths = widths;
+    const frames = [];
+    window.__pullFrames = frames;
     const until = performance.now() + ${durationMs};
     const tick = () => {
-      widths.push(Math.round(document.querySelector(${js(PANE)})?.getBoundingClientRect().width ?? 0));
+      const pane = document.querySelector(${js(PANE)});
+      const bodies = [...(pane?.querySelectorAll("[data-pull-body]") ?? [])];
+      frames.push({
+        width: Math.round(pane?.getBoundingClientRect().width ?? 0),
+        panes: document.querySelectorAll(${js(PANE)}).length,
+        handle: document.querySelector(${js(HANDLE)}) !== null,
+        bodies: bodies.length,
+        opacity: bodies.reduce((sum, body) => sum + Number(getComputedStyle(body).opacity), 0),
+      });
       if (performance.now() < until) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   })()`);
 
-const sampledWidths = async (ctx: ScenarioContext): Promise<ReadonlyArray<number>> => {
-  const value = await ctx.page.eval("window.__pullWidths ?? []");
-  return Array.isArray(value) ? value.filter((item) => typeof item === "number") : [];
-};
+const sampledFrames = async (ctx: ScenarioContext): Promise<ReadonlyArray<Frame>> =>
+  records(await ctx.page.eval("window.__pullFrames ?? []"), "frames").map((frame) => ({
+    width: getNumber(frame, "width", "frame"),
+    panes: getNumber(frame, "panes", "frame"),
+    handle: asBoolean(frame["handle"], "frame.handle"),
+    bodies: getNumber(frame, "bodies", "frame"),
+    opacity: getNumber(frame, "opacity", "frame"),
+  }));
+
+const widthsOf = (frames: ReadonlyArray<Frame>) =>
+  frames.map((frame) => frame.width).filter((width) => width > 0);
 
 const openAndSwitch = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
-  await sampleWidths(ctx, 600);
+  await sampleFrames(ctx, 600);
   await page.click(ROW);
   await Bun.sleep(700);
-  const opening = await sampledWidths(ctx);
+  const opening = await sampledFrames(ctx);
   const final = await paneWidth(ctx);
-  const mid = opening.filter((width) => width > 0 && width < final - 8);
+  const mid = opening.filter((frame) => frame.width > 0 && frame.width < final - 8);
   check("The detail sidebar opens at the larger default width", Math.abs(final - 600) <= 2, final);
-  check("The sidebar widens over several frames as it opens", mid.length >= 3, opening);
+  check("The sidebar widens over several frames as it opens", mid.length >= 3, widthsOf(opening));
+  check(
+    "The resize handle waits until the sidebar has opened",
+    mid.every((frame) => !frame.handle) && (await page.exists(HANDLE)),
+  );
   await ctx.shot("obsidian-open");
 
   await page.eval(`void (window.__pullPane = document.querySelector(${js(PANE)}))`);
   const second = String(await page.eval(rowKey(2)));
+  await sampleFrames(ctx, 400);
   await page.click(`[data-pull-key=${js(second)}]`);
   await page.waitFor(`document.querySelector(${js(TITLE)})?.textContent.includes("crew row")`);
+  await Bun.sleep(450);
+  const switching = (await sampledFrames(ctx)).filter((frame) => frame.bodies > 0);
+  check(
+    "The outgoing body stays while the incoming one fades in",
+    switching.some((frame) => frame.bodies === 2),
+    switching.map((frame) => frame.bodies),
+  );
+  check(
+    "The sidebar never goes blank while switching",
+    switching.every((frame) => frame.opacity >= 0.8),
+    switching.map((frame) => Number(frame.opacity.toFixed(2))),
+  );
   check(
     "Switching pull requests keeps the same sidebar shell",
     (await page.eval(`window.__pullPane === document.querySelector(${js(PANE)})`)) === true,
@@ -216,10 +258,10 @@ const escapeCloses = async (ctx: ScenarioContext) => {
     await page.eval(`document.querySelector("[data-pull-row][aria-current]")?.dataset.pullKey`),
   );
   await page.focus('[aria-label="Close pull request details"]');
-  await sampleWidths(ctx, 600);
+  await sampleFrames(ctx, 600);
   await page.press("Escape");
   await page.waitForGone(PANE, 3_000);
-  const closing = (await sampledWidths(ctx)).filter((width) => width > 0);
+  const closing = widthsOf(await sampledFrames(ctx));
   check("The sidebar narrows over several frames as it closes", closing.length >= 3, closing);
   check(
     "Escape returns focus to the selected row",
@@ -245,8 +287,20 @@ const daylight = async (ctx: ScenarioContext) => {
 
 const narrow = async (ctx: ScenarioContext) => {
   const { page, check } = ctx;
+  await page.focus('[aria-label="Close pull request details"]');
+  await sampleFrames(ctx, 400);
   await page.resize(1024, 768);
-  await Bun.sleep(300);
+  await Bun.sleep(450);
+  const frames = await sampledFrames(ctx);
+  check(
+    "Crossing the breakpoint never shows two detail panes",
+    frames.every((frame) => frame.panes <= 1),
+    frames.map((frame) => frame.panes),
+  );
+  check(
+    "Focus moves to the back link when the layout stacks",
+    (await page.eval("document.activeElement?.hasAttribute('data-pull-back')")) === true,
+  );
   check(
     "At 1024px the detail fills the page with a back link",
     await page.exists("[data-pull-back]"),
@@ -268,15 +322,31 @@ const reducedMotion = async (ctx: ScenarioContext) => {
   await page.emulateReducedMotion(true);
   await page.eval(`localStorage.setItem(${js(THEME_KEY)}, JSON.stringify({ theme: "obsidian" }))`);
   await openPulls(ctx);
-  await sampleWidths(ctx, 300);
-  await page.click(ROW);
+  const longBase = String(await page.eval(rowKey(3)));
+  await sampleFrames(ctx, 300);
+  await page.click(`[data-pull-key=${js(longBase)}]`);
   await Bun.sleep(400);
-  const widths = (await sampledWidths(ctx)).filter((width) => width > 0);
   const final = await paneWidth(ctx);
+  const opening = widthsOf(await sampledFrames(ctx));
   check(
     "Reduced motion opens the sidebar at full width at once",
-    widths.every((width) => Math.abs(width - final) <= 1),
-    widths,
+    opening.every((width) => Math.abs(width - final) <= 1),
+    opening,
+  );
+  const overflow = await page.eval(
+    `(() => { const body = document.querySelector("[data-pull-body]"); return body.scrollWidth - body.clientWidth; })()`,
+  );
+  check("A long base branch does not scroll the body sideways", overflow === 0, overflow);
+
+  await page.focus('[aria-label="Close pull request details"]');
+  await sampleFrames(ctx, 300);
+  await page.press("Escape");
+  await Bun.sleep(350);
+  const closing = widthsOf(await sampledFrames(ctx));
+  check(
+    "Reduced motion closes the sidebar at once",
+    closing.every((width) => Math.abs(width - final) <= 1) && !(await page.exists(PANE)),
+    closing,
   );
   await page.emulateReducedMotion(false);
 };

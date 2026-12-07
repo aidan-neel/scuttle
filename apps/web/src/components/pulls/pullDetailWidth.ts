@@ -18,6 +18,9 @@ export const pullDetailBounds = (rowWidth: number | null): PaneWidthBounds => {
   return { ...PULL_DETAIL, max: Math.max(PULL_DETAIL.min, Math.min(PULL_DETAIL.max, room)) };
 };
 
+export const fitsSplit = (rowWidth: number | null): boolean =>
+  rowWidth === null || rowWidth >= PULL_DETAIL.min + LIST_MIN_WIDTH;
+
 export const parsePullDetailWidth = (stored: string | null, legacy: string | null): number => {
   if (stored !== null) return parseStoredSidebarWidth(stored, PULL_DETAIL);
   const previous = parseStoredSidebarWidth(legacy, PULL_DETAIL);

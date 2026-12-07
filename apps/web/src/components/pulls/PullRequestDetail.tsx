@@ -131,11 +131,14 @@ function StatePill({ entry }: { readonly entry: PullRequestEntry }) {
 
 function BranchPill({ pull }: { readonly pull: PullRequest }) {
   return (
-    <span className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip border border-edge bg-panel px-2 font-mono text-meta text-fg-secondary">
+    <span
+      title={`${pull.headBranch} → ${pull.baseBranch}`}
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-chip border border-edge bg-panel px-2 font-mono text-meta text-fg-secondary"
+    >
       <Icon icon={GitBranchIcon} className="size-3.5 shrink-0 text-fg-muted" />
       <span className="min-w-0 truncate">{pull.headBranch}</span>
       <span className="shrink-0 text-fg-muted">→</span>
-      <span className="shrink-0">{pull.baseBranch}</span>
+      <span className="min-w-0 truncate">{pull.baseBranch}</span>
     </span>
   );
 }

@@ -5,6 +5,7 @@ import {
   parseStoredSidebarWidth,
 } from "../../../src/components/preview/sidebarModel.ts";
 import {
+  fitsSplit,
   PULL_DETAIL,
   parsePullDetailWidth,
   pullDetailBounds,
@@ -43,6 +44,12 @@ describe("pull request detail width", () => {
     expect(pullDetailBounds(1150).max).toBe(790);
     expect(pullDetailBounds(1000).max).toBe(640);
     expect(pullDetailBounds(600).max).toBe(420);
+  });
+
+  test("splits only when the row fits the minimum pane beside a 360px list", () => {
+    expect(fitsSplit(null)).toBe(true);
+    expect(fitsSplit(780)).toBe(true);
+    expect(fitsSplit(724)).toBe(false);
   });
 
   test("shows a stored width no wider than the row allows", () => {

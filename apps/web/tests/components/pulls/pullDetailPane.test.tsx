@@ -121,7 +121,7 @@ const render = async () => {
       const navigate = pullsRoute.useNavigate();
       const detailWidth = usePullDetailWidth();
       const selected = ENTRIES.find((entry) => entry.key === pr);
-      useDetailPaneFocus(selected?.key ?? null);
+      useDetailPaneFocus(selected?.key ?? null, true);
 
       return (
         <div>
@@ -129,7 +129,7 @@ const render = async () => {
           <AnimatePresence initial={false}>
             {selected !== undefined && (
               <PullDetailPane
-                split
+                key="detail"
                 width={detailWidth.width}
                 bounds={PULL_DETAIL}
                 contentKey={selected.key}
