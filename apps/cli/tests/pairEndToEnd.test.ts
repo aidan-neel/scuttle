@@ -61,7 +61,7 @@ const readText = (stream: ReturnType<typeof run>["stdout"]) => {
 
 test("the compiled binary pairs, reports status, and unpairs against a Connect stub", async () => {
   const { sessionToken } = connect.signIn("ada");
-  const pair = run(["pair", "--server", connect.url, "--name", "e2e-box"]);
+  const pair = run(["pair", "--server", connect.url, "--name", "e2e-box", "--no-service"]);
   const readStdout = readText(pair.stdout);
   const printed = await readStdout(CODE_PATTERN);
   const code = CODE_PATTERN.exec(printed)?.[0] ?? "";

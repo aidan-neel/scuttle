@@ -106,15 +106,15 @@ export function browserUrl(host: string, port: number): string {
 export const isLoopback = (host: string): boolean =>
   host === "localhost" || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 
-function describeStartFailure(error: unknown, host: string, port: number): string {
+export function describeStartFailure(error: unknown, host: string, port: number): string {
   if (error instanceof Error && "code" in error && error.code === "EADDRINUSE") {
-    return `Port ${port} on ${host} is already in use. Stop the other server, or pass --port <n> (--port 0 picks a free port).`;
+    return `Port ${port} on ${host} is already in use. If \`scuttle service status\` says running, Scuttle is already there. Otherwise stop the other server, or pass --port <n> (--port 0 picks a free port).`;
   }
 
   return `Scuttle could not start: ${error instanceof Error ? error.message : String(error)}`;
 }
 
-const untilAborted = (signal: AbortSignal): Promise<void> =>
+export const untilAborted = (signal: AbortSignal): Promise<void> =>
   new Promise((done) => {
     if (signal.aborted) return done();
 

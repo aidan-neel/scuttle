@@ -10,6 +10,12 @@ export interface RunningServer {
   stop: () => Promise<void>;
 }
 
+export interface ExecResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
 export interface CliDeps {
   fetch: typeof fetch;
   env: Readonly<Record<string, string | undefined>>;
@@ -18,7 +24,10 @@ export interface CliDeps {
   stderr: (text: string) => void;
   sleep: (ms: number, signal: AbortSignal) => Promise<void>;
   now: () => number;
+  random: () => number;
   hostname: string;
+  username: string;
+  uid: number;
   platform: string;
   arch: string;
   version: string;
@@ -26,6 +35,7 @@ export interface CliDeps {
   signal: AbortSignal;
   spawnDetached: (command: readonly string[], logFile: string) => number;
   kill: (pid: number, signal: NodeJS.Signals | 0) => void;
+  exec: (command: readonly string[]) => Promise<ExecResult>;
   cwd: string;
   webUiEmbedded: boolean;
   startServer: (request: ServeRequest) => Promise<RunningServer>;

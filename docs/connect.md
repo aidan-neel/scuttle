@@ -102,8 +102,50 @@ approved in its last second still pairs. Device sign-in codes follow the same ru
 
 ## Environments
 
-An environment is `online` when its last heartbeat is under 90 seconds old. `scuttle connect`
-heartbeats every 30 seconds in the foreground; `scuttle agent` runs the same loop in the
-background. Each heartbeat reports whether a local Scuttle server answers on the machine. By
-default both probe `http://127.0.0.1:4310`, where `scuttle serve` listens. Pass `--local-url` when
-`serve` runs on another port or address.
+An environment is `online` when its last heartbeat is under 90 seconds old. Each heartbeat reports
+whether a local Scuttle server answers on the machine.
+
+### The always-on service
+
+After approval, `scuttle pair` installs and starts a background service that runs
+`scuttle service run`. That command serves Scuttle at `http://127.0.0.1:4310` and heartbeats every
+30 seconds until it gets SIGTERM. Pass `--no-service` to `scuttle pair` to only save the
+credentials.
+
+| Platform | Service                                                             | Logs                                      |
+| -------- | ------------------------------------------------------------------- | ----------------------------------------- |
+| Linux    | systemd user unit `~/.config/systemd/user/scuttle-connect.service`  | `journalctl --user -u scuttle-connect -f` |
+| macOS    | launchd agent `~/Library/LaunchAgents/com.usescuttle.connect.plist` | `~/Library/Logs/Scuttle/connect.log`      |
+| Windows  | Not supported yet. Keep `scuttle service run` open in a terminal.   | The terminal                              |
+
+The systemd unit uses `Restart=always`, `RestartSec=3`, and `StartLimitIntervalSec=0`, and is
+wanted by `default.target`. Pairing also runs `loginctl enable-linger` so the service starts at
+boot and keeps running after logout. When that needs privileges, `scuttle pair` prints the
+`sudo loginctl enable-linger <user>` command instead. When there is no systemd user manager, such
+as in a container, the unit is still written and pairing still succeeds. The launchd agent uses
+`RunAtLoad`, `KeepAlive`, and `ThrottleInterval=5`. It runs in the `gui/<uid>` domain, so on macOS
+the service runs only while that user is logged in to the desktop. On a headless Mac, turn on
+automatic login.
+
+The service carries over `PATH`, `SCUTTLE_HOME` when set, and `SCUTTLE_CONNECT_URL` when the
+machine paired with a server other than `https://api.usescuttle.com`.
+
+The service stays up through outages:
+
+- Failed heartbeats (DNS, network, 5xx) retry after 5, 10, 20, then 30 seconds, each spread by
+  ±20%. The first success returns to the normal cadence.
+- It waits in 5-second steps and compares the wall clock, so after sleep it heartbeats within
+  5 seconds of waking instead of finishing the old wait.
+- A revoked token, or a missing pairing, makes it wait for new credentials instead of exiting, so
+  the supervisor does not restart it in a loop. It tries a revoked token again every 15 minutes,
+  and switches to new credentials as soon as `scuttle pair --force` saves them.
+- When port 4310 is taken, it retries the bind every 30 seconds and meanwhile reports whichever
+  server answers there.
+
+`scuttle service install|uninstall|status|restart` manages the service. `scuttle status` shows
+it next to the pairing, and `scuttle unpair` stops and removes it before deleting the credentials.
+
+`scuttle connect` runs the same heartbeat loop in the foreground, and `scuttle agent` runs it in
+the background until logout. Neither is needed while the service runs. Both probe
+`http://127.0.0.1:4310`; pass `--local-url` when `scuttle serve` runs on another port or address.
+While the service runs, it holds port 4310, so `scuttle serve` needs another `--port`.

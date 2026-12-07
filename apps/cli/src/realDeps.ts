@@ -1,17 +1,19 @@
 import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
-import { homedir, hostname } from "node:os";
+import { homedir, hostname, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 
 import { omitUndefined } from "@scuttle/shared/object";
 
-import type { CliDeps, RunningServer, ServeRequest } from "./deps.ts";
+import type { CliDeps, ExecResult, RunningServer, ServeRequest } from "./deps.ts";
 import { embeddedSkills, embeddedSkillsId, embeddedWebAssets } from "./embedded.ts";
 import { installSkills } from "./skills.ts";
 
 declare const __SCUTTLE_VERSION__: string | undefined;
 
 const VERSION = typeof __SCUTTLE_VERSION__ === "string" ? __SCUTTLE_VERSION__ : "0.0.0-dev";
+
+const EXEC_TIMEOUT_MS = 20_000;
 
 const runsUnderBun = (): boolean => /^bun(\.exe)?$/.test(basename(process.execPath));
 
@@ -37,7 +39,10 @@ export function realDeps(signal: AbortSignal): CliDeps {
         abort.addEventListener("abort", done, { once: true });
       }),
     now: Date.now,
+    random: Math.random,
     hostname: hostname(),
+    username: currentUsername(),
+    uid: process.getuid?.() ?? -1,
     platform: process.platform,
     arch: process.arch,
     version: VERSION,
@@ -45,6 +50,7 @@ export function realDeps(signal: AbortSignal): CliDeps {
     signal,
     spawnDetached,
     kill: (pid, sig) => void process.kill(pid, sig),
+    exec,
     cwd: process.cwd(),
     webUiEmbedded: embeddedWebAssets.size > 0,
     startServer,
@@ -101,5 +107,37 @@ function spawnDetached(command: readonly string[], logFile: string): number {
     return child.pid;
   } finally {
     closeSync(log);
+  }
+}
+
+function currentUsername(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return process.env.USER ?? process.env.LOGNAME ?? "";
+  }
+}
+
+async function exec(command: readonly string[]): Promise<ExecResult> {
+  try {
+    const child = Bun.spawn([...command], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: EXEC_TIMEOUT_MS,
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+
+    return { code, stdout, stderr };
+  } catch (error) {
+    return {
+      code: 127,
+      stdout: "",
+      stderr: error instanceof Error ? error.message : String(error),
+    };
   }
 }

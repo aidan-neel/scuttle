@@ -1,6 +1,7 @@
 import { deleteEnvironment, describeFailure, serverMismatch } from "../cloud.ts";
 import { credsPath, readCreds, removeFile } from "../creds.ts";
 import { type CliDeps, say, warn } from "../deps.ts";
+import { removeService } from "./service.ts";
 
 export async function unpairCommand(
   deps: CliDeps,
@@ -9,7 +10,7 @@ export async function unpairCommand(
   const state = readCreds(deps);
 
   if (state.kind === "missing") {
-    say(deps, "Not paired. Nothing to remove.");
+    if (!(await removeService(deps))) say(deps, "Not paired. Nothing to remove.");
 
     return 0;
   }
@@ -24,6 +25,7 @@ export async function unpairCommand(
       return 1;
     }
 
+    await removeService(deps);
     removeFile(credsPath(deps));
     say(deps, "Deleted the unreadable credentials.");
 
@@ -53,6 +55,7 @@ export async function unpairCommand(
     return 1;
   }
 
+  await removeService(deps);
   removeFile(credsPath(deps));
   say(deps, `✓ Unpaired "${creds.environmentName}".`);
 
