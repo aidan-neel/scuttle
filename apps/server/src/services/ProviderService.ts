@@ -18,6 +18,7 @@ import * as Sqlite from "../persistence/Sqlite.ts";
 import {
   type AcpRegistryAgent,
   type AcpRegistryDistributionPreference,
+  type AcpRegistryIndex,
   fetchRegistry,
   resolveDistribution,
 } from "../providers/acpRegistry.ts";
@@ -311,22 +312,20 @@ const make = (options: ProviderServiceOptions = {}) =>
         }),
       );
 
-    const listAcpRegistry = Effect.fn("ProviderService.listAcpRegistry")(function* (listOptions?: {
-      readonly refresh?: boolean;
-    }) {
-      const index = yield* fetchRegistryIndex(listOptions?.refresh);
-      const installed = new Map<string, ProviderConfig>();
-      for (const c of readConfigs()) {
-        if (c.kind === "acp-registry" && c.acpAgentId && !installed.has(c.acpAgentId))
-          installed.set(c.acpAgentId, c);
-      }
-      return index.agents.map((agent): AcpRegistryAgentSummary => {
+    const registrySummariesCache = new WeakMap<
+      AcpRegistryIndex,
+      ReadonlyArray<Omit<AcpRegistryAgentSummary, "installed" | "installedInstanceId">>
+    >();
+
+    const baseRegistrySummaries = (index: AcpRegistryIndex) => {
+      const cached = registrySummariesCache.get(index);
+      if (cached !== undefined) return cached;
+      const built = index.agents.map((agent) => {
         const distributions = (["binary", "npx", "uvx"] as const).filter(
           (k) =>
             resolveDistribution(agent, k, options.registryPlatform, options.registryArch) !==
             undefined,
         );
-        const match = installed.get(agent.id);
         return {
           id: agent.id,
           name: agent.name,
@@ -338,6 +337,25 @@ const make = (options: ProviderServiceOptions = {}) =>
             repository: agent.repository || undefined,
           }),
           distributions,
+        };
+      });
+      registrySummariesCache.set(index, built);
+      return built;
+    };
+
+    const listAcpRegistry = Effect.fn("ProviderService.listAcpRegistry")(function* (listOptions?: {
+      readonly refresh?: boolean;
+    }) {
+      const index = yield* fetchRegistryIndex(listOptions?.refresh);
+      const installed = new Map<string, ProviderConfig>();
+      for (const c of readConfigs()) {
+        if (c.kind === "acp-registry" && c.acpAgentId && !installed.has(c.acpAgentId))
+          installed.set(c.acpAgentId, c);
+      }
+      return baseRegistrySummaries(index).map((summary): AcpRegistryAgentSummary => {
+        const match = installed.get(summary.id);
+        return {
+          ...summary,
           installed: match !== undefined,
           ...(match ? { installedInstanceId: match.id } : {}),
         };
@@ -362,8 +380,8 @@ const make = (options: ProviderServiceOptions = {}) =>
     ) {
       const agentId = input.agentId.trim();
       const targetAgent =
-        (yield* fetchRegistryIndex(false)).agents.find((agent) => agent.id === agentId) ??
-        (yield* fetchRegistryIndex(true)).agents.find((agent) => agent.id === agentId);
+        (yield* fetchRegistryIndex(false)).agentsById.get(agentId) ??
+        (yield* fetchRegistryIndex(true)).agentsById.get(agentId);
       if (!targetAgent)
         return yield* new ProviderServiceError({
           detail: `ACP Registry agent "${agentId}" was not found.`,
@@ -402,9 +420,7 @@ const make = (options: ProviderServiceOptions = {}) =>
           detail: `Provider "${id}" is not an ACP Registry agent.`,
         });
       }
-      const targetAgent = (yield* fetchRegistryIndex(true)).agents.find(
-        (agent) => agent.id === cur.acpAgentId,
-      );
+      const targetAgent = (yield* fetchRegistryIndex(true)).agentsById.get(cur.acpAgentId);
       if (!targetAgent) {
         return yield* new ProviderServiceError({
           detail: `ACP Registry agent "${cur.acpAgentId}" was not found.`,

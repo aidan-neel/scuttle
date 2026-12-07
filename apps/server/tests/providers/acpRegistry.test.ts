@@ -430,4 +430,24 @@ describe("acpQuirks", () => {
     expect(shouldAlwaysSetModel("github-copilot-cli")).toBe(true);
     expect(shouldAlwaysSetModel("devin")).toBe(false);
   });
+
+  it("coalesces concurrent fetchRegistry calls into a single upstream request and indexes agentsById", async () => {
+    const dataDir = makeTempDir("scuttle-reg-coalesce-");
+    let fetchCount = 0;
+    const slowFetch = (async () => {
+      fetchCount += 1;
+      await Bun.sleep(20);
+      return new Response(sampleRegistryJson, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const results = await Promise.all([
+      fetchRegistry({ dataDir, fetchFn: slowFetch, nowMs: 1_000 }),
+      fetchRegistry({ dataDir, fetchFn: slowFetch, nowMs: 1_000 }),
+      fetchRegistry({ dataDir, fetchFn: slowFetch, nowMs: 1_000 }),
+    ]);
+
+    expect(fetchCount).toBe(1);
+    expect(results[0]).toBe(results[1]);
+    expect(results[0]?.agentsById.get("demo-agent")?.name).toBe("Demo Agent");
+  });
 });

@@ -1,15 +1,14 @@
 import { omitUndefined } from "@scuttle/shared/object";
 import {
   AcpDistributionKind,
-  AntigravityAuthMethod,
-  EffortLevel,
+  type AntigravityAuthMethod,
   type ProviderConfig,
-  ProviderKind,
   type ProviderSnapshot,
 } from "@scuttle/contracts";
 import { ProviderId } from "@scuttle/shared/ids";
 import * as Schema from "effect/Schema";
 import { getBuiltInProviderSpec } from "../providers/catalog.ts";
+import { EFFORT_LEVELS, lookupEnum, PROVIDER_KINDS } from "./rowDecoders.ts";
 
 export interface ProviderConfigRow {
   readonly id: string;
@@ -30,9 +29,13 @@ export interface ProviderConfigRow {
 export const SELECT_PROVIDER_COLUMNS =
   "id, kind, name, enabled, binary_path, launch_args, default_model, default_effort, home_path, shadow_home_path, env_json, auth_method, acp_registry_json";
 
-const decodeKind = Schema.decodeUnknownOption(ProviderKind);
-const decodeEffort = Schema.decodeUnknownOption(EffortLevel);
-const decodeAuthMethod = Schema.decodeUnknownOption(AntigravityAuthMethod);
+const ANTIGRAVITY_AUTH_METHODS = {
+  "oauth-personal": "oauth-personal",
+  "gemini-api-key": "gemini-api-key",
+  "agent-platform": "agent-platform",
+  "oauth-business": "oauth-business",
+} as const satisfies Record<AntigravityAuthMethod, AntigravityAuthMethod>;
+
 const decodeEnvJson = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 );
@@ -73,30 +76,30 @@ export const resolveOptionalText = (
 ) => (patch === undefined ? current : patch === null ? undefined : patch.trim() || undefined);
 
 export const rowToConfig = (row: ProviderConfigRow): ProviderConfig | null => {
-  const kind = decodeKind(row.kind);
-  if (kind._tag === "None") return null;
-  const effort = row.default_effort ? decodeEffort(row.default_effort) : null;
+  const kind = lookupEnum(PROVIDER_KINDS, row.kind);
+  if (kind === undefined) return null;
+  const effort = lookupEnum(EFFORT_LEVELS, row.default_effort);
   const envOpt = row.env_json ? decodeEnvJson(row.env_json) : null;
   const env = envOpt?._tag === "Some" ? cleanEnvRecord(envOpt.value) : undefined;
-  const auth = row.auth_method ? decodeAuthMethod(row.auth_method) : null;
+  const auth = lookupEnum(ANTIGRAVITY_AUTH_METHODS, row.auth_method);
   const acp = row.acp_registry_json ? decodeAcpMetaJson(row.acp_registry_json) : null;
   const acpVal = acp?._tag === "Some" ? acp.value : undefined;
   return {
     id: ProviderId.make(row.id),
-    kind: kind.value,
+    kind,
     name: row.name,
     enabled: row.enabled === 1,
     binaryPath: row.binary_path,
     launchArgs: row.launch_args,
-    isBuiltIn: kind.value !== "acp-registry" && row.id === kind.value,
+    isBuiltIn: kind !== "acp-registry" && row.id === kind,
     ...(row.default_model ? { defaultModel: row.default_model } : {}),
-    ...(effort?._tag === "Some" ? { defaultEffort: effort.value } : {}),
+    ...(effort !== undefined ? { defaultEffort: effort } : {}),
     ...omitUndefined({
       homePath: row.home_path || undefined,
       shadowHomePath: row.shadow_home_path || undefined,
       env,
     }),
-    ...(auth?._tag === "Some" ? { authMethod: auth.value } : {}),
+    ...(auth !== undefined ? { authMethod: auth } : {}),
     ...acpVal,
   };
 };

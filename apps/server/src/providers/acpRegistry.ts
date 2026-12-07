@@ -60,9 +60,10 @@ export const AcpRegistryAgent = Schema.Struct({
   }),
 });
 export type AcpRegistryAgent = typeof AcpRegistryAgent.Type;
-interface AcpRegistryIndex {
+export interface AcpRegistryIndex {
   readonly version: string;
   readonly agents: ReadonlyArray<AcpRegistryAgent>;
+  readonly agentsById: ReadonlyMap<string, AcpRegistryAgent>;
 }
 
 export class AcpRegistryError extends Schema.TaggedError<AcpRegistryError>()("AcpRegistryError", {
@@ -99,7 +100,11 @@ interface ResolvedDistribution {
 export type ErrReason = AcpRegistryError["reason"];
 export type EnvMap = Record<string, string | undefined>;
 const cache = new Map<string, { readonly index: AcpRegistryIndex; readonly fetchedAtMs: number }>();
-export const clearRegistryCache = (): void => cache.clear();
+const inFlight = new Map<string, Promise<AcpRegistryIndex>>();
+export const clearRegistryCache = (): void => {
+  cache.clear();
+  inFlight.clear();
+};
 export const mkdirP = (dir: string) => fs.mkdirSync(dir, { recursive: true });
 export const rmRf = (target: string) => fs.rmSync(target, { recursive: true, force: true });
 export const fail = (reason: ErrReason, detail: string, cause?: unknown): never => {
@@ -128,7 +133,11 @@ export const parseRegistryJson = (raw: string | unknown): AcpRegistryIndex => {
       const decoded = decodeAgent(entry);
       return decoded._tag === "Some" ? [decoded.value] : [];
     });
-    return { version: envelope.version, agents };
+    const agentsById = new Map<string, AcpRegistryAgent>();
+    for (const agent of agents) {
+      if (!agentsById.has(agent.id)) agentsById.set(agent.id, agent);
+    }
+    return { version: envelope.version, agents, agentsById };
   } catch (cause) {
     return fail("registry_unavailable", "Invalid ACP Registry JSON or schema.", cause);
   }
@@ -193,30 +202,42 @@ export const fetchRegistry = async (options: {
   const age = cached ? now - cached.fetchedAtMs : -1;
   if (!forceRefresh && cached && age >= 0 && age < REGISTRY_CACHE_TTL_MS) return cached.index;
 
-  const cachePath = path.join(dir, "cache", "acp-registry", "registry.json");
-  try {
-    const response = await fetchFn(url, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
-    if (!response.ok) fail("registry_unavailable", `Registry HTTP ${response.status}.`);
-    const chunks: Uint8Array[] = [];
-    await readStream(response, MAX_REGISTRY_BYTES, "registry_unavailable", (chunk) =>
-      chunks.push(chunk),
-    );
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-    const index = parseRegistryJson(text);
-    writeRegistryCache(cachePath, text);
-    cache.set(key, { index, fetchedAtMs: now });
-    return index;
-  } catch (error) {
-    if (!forceRefresh && fs.existsSync(cachePath)) {
-      try {
-        const index = parseRegistryJson(fs.readFileSync(cachePath, "utf8"));
-        cache.set(key, { index, fetchedAtMs: now });
-        return index;
-      } catch {}
-    }
-    if (error instanceof AcpRegistryError) throw error;
-    return fail("registry_unavailable", `Registry fetch failed: ${String(error)}`, error);
+  if (!forceRefresh) {
+    const pending = inFlight.get(key);
+    if (pending !== undefined) return pending;
   }
+
+  const cachePath = path.join(dir, "cache", "acp-registry", "registry.json");
+  const load = (async (): Promise<AcpRegistryIndex> => {
+    try {
+      const response = await fetchFn(url, { signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
+      if (!response.ok) fail("registry_unavailable", `Registry HTTP ${response.status}.`);
+      const chunks: Uint8Array[] = [];
+      await readStream(response, MAX_REGISTRY_BYTES, "registry_unavailable", (chunk) =>
+        chunks.push(chunk),
+      );
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+      const index = parseRegistryJson(text);
+      writeRegistryCache(cachePath, text);
+      cache.set(key, { index, fetchedAtMs: now });
+      return index;
+    } catch (error) {
+      if (!forceRefresh && fs.existsSync(cachePath)) {
+        try {
+          const index = parseRegistryJson(fs.readFileSync(cachePath, "utf8"));
+          cache.set(key, { index, fetchedAtMs: now });
+          return index;
+        } catch {}
+      }
+      if (error instanceof AcpRegistryError) throw error;
+      return fail("registry_unavailable", `Registry fetch failed: ${String(error)}`, error);
+    }
+  })().finally(() => {
+    if (inFlight.get(key) === load) inFlight.delete(key);
+  });
+
+  if (!forceRefresh) inFlight.set(key, load);
+  return load;
 };
 
 export const resolvePlatformTarget = (

@@ -251,42 +251,36 @@ export function McpServersSection() {
               Retry
             </Button>
           </div>
-        ) : (
-          <Skeleton
-            loading={state.kind === "loading"}
-            id="settings-mcp-servers"
-            label="Loading MCP servers"
-          >
-            {state.kind === "loading" ? (
-              <McpServersSkeleton />
-            ) : state.servers.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-                <span className="grid size-9 place-items-center rounded-card bg-fg/6 text-fg-muted">
-                  <Icon icon={ServersIcon} className="size-[1.0625rem]" />
-                </span>
-                <p className="text-label font-medium text-fg">No external MCP servers</p>
-                <Button variant="secondary" size="md" className="mt-1" onClick={openCreate}>
-                  <Icon icon={PlusIcon} />
-                  Add server
-                </Button>
-              </div>
-            ) : (
-              <div className="divide-y divide-line">
-                {state.servers.map((server) => (
-                  <McpServerRow
-                    key={server.id}
-                    server={server}
-                    projectName={
-                      server.projectId ? (projectNames.get(server.projectId) ?? "Project") : null
-                    }
-                    onEdit={() => openEdit(server)}
-                    onDelete={() => setDeleting(server)}
-                    onToggle={(enabled) => toggleServer(server, enabled)}
-                  />
-                ))}
-              </div>
-            )}
+        ) : state.kind === "loading" ? (
+          <Skeleton loading id="settings-mcp-servers" label="Loading MCP servers">
+            <McpServersSkeleton />
           </Skeleton>
+        ) : state.servers.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+            <span className="grid size-9 place-items-center rounded-card bg-fg/6 text-fg-muted">
+              <Icon icon={ServersIcon} className="size-[1.0625rem]" />
+            </span>
+            <p className="text-label font-medium text-fg">No external MCP servers</p>
+            <Button variant="secondary" size="md" className="mt-1" onClick={openCreate}>
+              <Icon icon={PlusIcon} />
+              Add server
+            </Button>
+          </div>
+        ) : (
+          <div className="divide-y divide-line">
+            {state.servers.map((server) => (
+              <McpServerRow
+                key={server.id}
+                server={server}
+                projectName={
+                  server.projectId ? (projectNames.get(server.projectId) ?? "Project") : null
+                }
+                onEdit={() => openEdit(server)}
+                onDelete={() => setDeleting(server)}
+                onToggle={(enabled) => toggleServer(server, enabled)}
+              />
+            ))}
+          </div>
         )}
       </SettingsGroup>
 
