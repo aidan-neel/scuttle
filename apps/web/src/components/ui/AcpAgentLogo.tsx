@@ -214,7 +214,7 @@ export function AcpAgentLogo({
     );
   }
 
-  if (proxyUrl !== null && proxyState === "ok") {
+  if (proxyUrl !== null && proxyState !== "error") {
     const tint = (id ? MASK_TINT_BY_ACP_ID[id] : undefined) ?? "var(--color-fg)";
     const maskExpr = `url("${proxyUrl}")`;
     return (
@@ -235,10 +235,6 @@ export function AcpAgentLogo({
         }}
       />
     );
-  }
-
-  if (proxyUrl !== null && proxyState === "pending") {
-    return <span aria-hidden className={cn("inline-block shrink-0", className)} />;
   }
 
   return (

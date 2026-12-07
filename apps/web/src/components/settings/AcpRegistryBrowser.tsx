@@ -18,7 +18,6 @@ import { SearchField, SettingsGroupHeading } from "./primitives.tsx";
 import { AcpRegistrySkeleton } from "./SettingsSkeletons.tsx";
 
 const apiClient = createScuttleApiClient();
-const ACP_CACHE_TTL_MS = 60_000;
 const AGENT_ROW_HEIGHT_REM = 5.25;
 
 interface IndexedAcpAgent {
@@ -30,15 +29,11 @@ interface AcpRegistryCache {
   readonly agents: ReadonlyArray<AcpRegistryAgentSummary>;
   readonly indexed: ReadonlyArray<IndexedAcpAgent>;
   readonly installedCount: number;
-  readonly fetchedAt: number;
 }
 
 let cachedAcpRegistry: AcpRegistryCache | null = null;
 
-const indexAcpAgents = (
-  agents: ReadonlyArray<AcpRegistryAgentSummary>,
-  fetchedAt: number,
-): AcpRegistryCache => {
+const indexAcpAgents = (agents: ReadonlyArray<AcpRegistryAgentSummary>): AcpRegistryCache => {
   let installedCount = 0;
   const indexed = agents.map((agent) => {
     if (agent.installed) installedCount += 1;
@@ -47,7 +42,7 @@ const indexAcpAgents = (
       searchText: `${agent.name}\0${agent.id}\0${agent.description}`.toLowerCase(),
     };
   });
-  return { agents, indexed, installedCount, fetchedAt };
+  return { agents, indexed, installedCount };
 };
 
 interface AcpRegistryBrowserProps {
@@ -72,7 +67,7 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
     setError(null);
     try {
       const list = await apiClient.listAcpRegistry(refresh ? { refresh: true } : undefined);
-      const next = indexAcpAgents(list, Date.now());
+      const next = indexAcpAgents(list);
       cachedAcpRegistry = next;
       if (mountedRef.current) setRegistry(next);
     } catch (err) {
@@ -89,11 +84,7 @@ export function AcpRegistryBrowser({ onInstalled }: AcpRegistryBrowserProps) {
 
   useEffect(() => {
     mountedRef.current = true;
-    const isFresh =
-      cachedAcpRegistry !== null && Date.now() - cachedAcpRegistry.fetchedAt < ACP_CACHE_TTL_MS;
-    if (!isFresh) {
-      void loadRegistry(false, cachedAcpRegistry !== null);
-    }
+    void loadRegistry(false, cachedAcpRegistry !== null);
     return () => {
       mountedRef.current = false;
     };

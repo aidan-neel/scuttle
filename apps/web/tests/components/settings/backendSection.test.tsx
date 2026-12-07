@@ -33,8 +33,9 @@ beforeAll(async () => {
   await mock.module(WORKSPACE, () => ({
     ...originals[WORKSPACE],
     useWorkspace: () => ({ providers: [] }),
-    useWorkspaceSelector: (selector: (state: { readonly providers: ReadonlyArray<never> }) => unknown) =>
-      selector({ providers: [] }),
+    useWorkspaceSelector: (
+      selector: (state: { readonly providers: ReadonlyArray<never> }) => unknown,
+    ) => selector({ providers: [] }),
   }));
   await mock.module(CONNECTION, () => ({ useServerConnection: () => CONNECTED }));
   section = await import("../../../src/components/settings/BackendSection.tsx");

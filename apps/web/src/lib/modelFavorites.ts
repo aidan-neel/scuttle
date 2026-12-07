@@ -16,11 +16,13 @@ const EMPTY_SNAPSHOT: FavoriteSnapshot = {
 };
 
 let cache: FavoriteSnapshot = EMPTY_SNAPSHOT;
+let unsavedRaw: string | null = null;
 
 export const modelFavoriteKey = (providerId: string, slug: string): string =>
   `${providerId}::${slug}`;
 
 const readRaw = (): string | null => {
+  if (unsavedRaw !== null) return unsavedRaw;
   try {
     return localStorage.getItem(FAVORITES_KEY);
   } catch {
@@ -51,10 +53,12 @@ const readFavoriteSnapshot = (): FavoriteSnapshot => {
 export const readFavoriteModels = (): ReadonlyArray<string> => readFavoriteSnapshot().list;
 
 export const writeFavoriteModels = (favorites: ReadonlyArray<string>): void => {
+  const raw = JSON.stringify(favorites);
   try {
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    localStorage.setItem(FAVORITES_KEY, raw);
+    unsavedRaw = null;
   } catch {
-    return;
+    unsavedRaw = raw;
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 };
