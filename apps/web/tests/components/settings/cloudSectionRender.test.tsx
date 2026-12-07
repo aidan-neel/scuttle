@@ -123,6 +123,11 @@ const renderSection = async (settledText: string) => {
 const buttonByText = (host: HTMLElement, text: string) =>
   [...host.querySelectorAll("button")].find((button) => button.textContent?.includes(text));
 
+const radioByText = (host: HTMLElement, text: string) =>
+  [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (radio) => radio.textContent === text,
+  );
+
 const switchNamed = (host: HTMLElement, name: string) =>
   host.querySelector(`[role="switch"][aria-label="${name}"]`);
 
@@ -169,7 +174,7 @@ describe("CloudSection", () => {
 
     expect(inputLabelled(host, "Email").autocomplete).toBe("email");
     expect(inputLabelled(host, "Password").autocomplete).toBe("current-password");
-    expect(buttonByText(host, "Create account")).toBeDefined();
+    expect(radioByText(host, "Create account")).toBeDefined();
     expect(buttonByText(host, "Sync now")).toBeUndefined();
     expect(host.textContent).not.toContain("Cloud server");
     expect(host.querySelector('input[aria-label="Cloud server URL"]')).toBeNull();
@@ -223,7 +228,7 @@ describe("CloudSection", () => {
     routes = { "/api/cloud/status": { status: 200, body: SIGNED_OUT } };
     const host = await renderSection("Continue with GitHub");
 
-    await act(async () => buttonByText(host, "Create account")?.click());
+    await act(async () => radioByText(host, "Create account")?.click());
     await typeInto(inputLabelled(host, "Email"), "mona@example.com");
     await typeInto(inputLabelled(host, "Password"), "short");
     await act(async () => host.querySelector("form")?.requestSubmit());

@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { parseAuthDraft } from "../../../src/components/account/authForm.ts";
+import { ServerFetchError } from "@scuttle/client-runtime";
+import {
+  type AuthError,
+  errorAfterEdit,
+  parseAuthDraft,
+  passwordProgress,
+  rejectedField,
+} from "../../../src/components/account/authForm.ts";
 
 const draft = {
   mode: "sign-in",
@@ -54,5 +61,58 @@ describe("parseAuthDraft", () => {
       ok: true,
       input: { mode: "sign-up", email: "mona@example.com", password: "12345678", name: "Mona" },
     });
+  });
+});
+
+describe("passwordProgress", () => {
+  test("is empty and unmet before typing", () => {
+    expect(passwordProgress("")).toEqual({ met: false, remaining: 8, fraction: 0 });
+  });
+
+  test("fills toward the minimum and is met at 8 characters", () => {
+    expect(passwordProgress("hunt")).toEqual({ met: false, remaining: 4, fraction: 0.5 });
+    expect(passwordProgress("hunter22")).toEqual({ met: true, remaining: 0, fraction: 1 });
+    expect(passwordProgress("x".repeat(40)).fraction).toBe(1);
+  });
+});
+
+describe("errorAfterEdit", () => {
+  const emailError: AuthError = { kind: "field", field: "email", message: "Enter a valid email." };
+  const rejected: AuthError = { kind: "server", field: "password", message: "No match." };
+
+  test("clears a field error once that field is edited", () => {
+    expect(errorAfterEdit(emailError, "email")).toBeNull();
+  });
+
+  test("keeps a field error while another field is edited", () => {
+    expect(errorAfterEdit(emailError, "password")).toBe(emailError);
+  });
+
+  test("clears a server error on any edit", () => {
+    expect(errorAfterEdit(rejected, "email")).toBeNull();
+  });
+});
+
+describe("rejectedField", () => {
+  const failure = (status?: number) =>
+    new ServerFetchError({
+      endpoint: "/api/cloud/signin/password",
+      ...(status === undefined ? {} : { status }),
+      cause: new Error("x"),
+    });
+
+  test("points wrong credentials at the password", () => {
+    expect(rejectedField(failure(401))).toBe("password");
+  });
+
+  test("points an address that already has an account at the email", () => {
+    expect(rejectedField(failure(409))).toBe("email");
+  });
+
+  test("leaves lockouts, server faults and lost requests to the form", () => {
+    expect(rejectedField(failure(429))).toBeNull();
+    expect(rejectedField(failure(502))).toBeNull();
+    expect(rejectedField(failure())).toBeNull();
+    expect(rejectedField(new Error("offline"))).toBeNull();
   });
 });

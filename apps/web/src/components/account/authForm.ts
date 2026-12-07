@@ -4,6 +4,7 @@ import {
   PASSWORD_MIN_LENGTH,
   type PasswordSignInInput,
 } from "@scuttle/contracts";
+import { ServerFetchError } from "@scuttle/client-runtime";
 import * as Schema from "effect/Schema";
 
 export type AuthMode = PasswordSignInInput["mode"];
@@ -21,6 +22,15 @@ export type ParsedAuthDraft =
   | { readonly ok: true; readonly input: PasswordSignInInput }
   | { readonly ok: false; readonly field: AuthField; readonly message: string };
 
+export type AuthError =
+  | { readonly kind: "field"; readonly field: AuthField; readonly message: string }
+  | {
+      readonly kind: "server";
+      readonly field: "email" | "password" | null;
+      readonly message: string;
+    }
+  | null;
+
 const NAME_MAX_LENGTH = 100;
 
 const isEmail = Schema.is(AccountEmail);
@@ -31,7 +41,6 @@ const invalid = (field: AuthField, message: string): ParsedAuthDraft => ({
   message,
 });
 
-/** Mirrors the cloud's rules so most mistakes surface before a round trip. */
 export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): ParsedAuthDraft => {
   const trimmedEmail = email.trim();
   if (!isEmail(trimmedEmail)) return invalid("email", "Enter a valid email address.");
@@ -59,25 +68,53 @@ export const parseAuthDraft = ({ mode, email, password, name }: AuthDraft): Pars
   return { ok: true, input };
 };
 
+export const errorAfterEdit = (error: AuthError, edited: AuthField): AuthError =>
+  error === null || error.kind === "server" || error.field === edited ? null : error;
+
+const REJECTED_FIELD: Partial<Record<number, "email" | "password">> = {
+  401: "password",
+  409: "email",
+};
+
+export const rejectedField = (cause: unknown): "email" | "password" | null =>
+  cause instanceof ServerFetchError && cause.status !== undefined
+    ? (REJECTED_FIELD[cause.status] ?? null)
+    : null;
+
+export const passwordProgress = (password: string) => {
+  const remaining = Math.max(0, PASSWORD_MIN_LENGTH - password.length);
+
+  return {
+    met: remaining === 0,
+    remaining,
+    fraction: Math.min(1, password.length / PASSWORD_MIN_LENGTH),
+  };
+};
+
+export const AUTH_MODES: ReadonlyArray<AuthMode> = ["sign-in", "sign-up"];
+
 export const AUTH_COPY: Record<
   AuthMode,
   {
+    readonly tab: string;
     readonly submit: string;
     readonly busy: string;
-    readonly switchPrompt: string;
-    readonly switchLabel: string;
+    readonly done: string;
+    readonly failure: string;
   }
 > = {
   "sign-in": {
+    tab: "Sign in",
     submit: "Sign in",
     busy: "Signing in…",
-    switchPrompt: "New to Scuttle Cloud?",
-    switchLabel: "Create account",
+    done: "Signed in",
+    failure: "Could not sign in.",
   },
   "sign-up": {
+    tab: "Create account",
     submit: "Create account",
     busy: "Creating account…",
-    switchPrompt: "Already have an account?",
-    switchLabel: "Sign in",
+    done: "Account created",
+    failure: "Could not create the account.",
   },
 };

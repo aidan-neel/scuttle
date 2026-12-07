@@ -1,49 +1,24 @@
 import { describeApiError } from "@scuttle/client-runtime";
-import { type CloudStatus, PASSWORD_MIN_LENGTH } from "@scuttle/contracts";
-import { type ComponentProps, type Ref, useId, useState } from "react";
-import { GitInput } from "@/components/git/fields.tsx";
+import type { CloudStatus } from "@scuttle/contracts";
+import { AnimatePresence } from "motion/react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { getCloudApi } from "@/components/settings/cloudClient.ts";
-import { Button } from "@/components/ui/Button.tsx";
 import { DialogAlert } from "@/components/ui/DialogShell.tsx";
+import { HeightReveal } from "@/components/ui/HeightReveal.tsx";
 import { setCloudStatus } from "@/lib/cloudAccount.ts";
-import { AUTH_COPY, type AuthField, type AuthMode, parseAuthDraft } from "./authForm.ts";
+import { AuthInput, PasswordField } from "./AuthFields.tsx";
+import { AuthModeSwitch, AuthSubmit, type SubmitPhase } from "./AuthControls.tsx";
+import {
+  AUTH_COPY,
+  type AuthError,
+  type AuthField,
+  type AuthMode,
+  errorAfterEdit,
+  parseAuthDraft,
+  rejectedField,
+} from "./authForm.ts";
+import { SUCCESS_HOLD_MS } from "./authMotion.ts";
 import { GitHubSignIn } from "./GitHubSignIn.tsx";
-
-type AuthError = { readonly field: AuthField | null; readonly message: string } | null;
-
-function AuthInput({
-  label,
-  hint,
-  invalid,
-  ...input
-}: ComponentProps<"input"> & {
-  readonly label: string;
-  readonly hint?: string;
-  readonly invalid: boolean;
-}) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-
-  return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-label text-fg-secondary">
-        {label}
-      </label>
-      <GitInput
-        id={id}
-        aria-invalid={invalid || undefined}
-        aria-describedby={hint === undefined ? undefined : hintId}
-        className="h-9 text-body"
-        {...input}
-      />
-      {hint !== undefined && (
-        <p id={hintId} className="text-meta text-fg-muted">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
 
 function OrDivider() {
   return (
@@ -55,74 +30,122 @@ function OrDivider() {
   );
 }
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function AuthPanel({
   autoFocus = false,
+  holdSuccess = false,
   emailRef,
+  onModeChange,
+  onBusyChange,
   onSignedIn,
 }: {
   readonly autoFocus?: boolean;
-  readonly emailRef?: Ref<HTMLInputElement>;
+  readonly holdSuccess?: boolean;
+  readonly emailRef?: RefObject<HTMLInputElement | null>;
+  readonly onModeChange?: (mode: AuthMode) => void;
+  readonly onBusyChange?: (busy: boolean) => void;
   readonly onSignedIn?: (status: CloudStatus) => void;
 }) {
   const [mode, setMode] = useState<AuthMode>("sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const [phase, setPhase] = useState<SubmitPhase>("idle");
   const [error, setError] = useState<AuthError>(null);
-  const copy = AUTH_COPY[mode];
+  const [attempt, setAttempt] = useState(0);
+  const [deviceFlow, setDeviceFlow] = useState(false);
+  const ownEmailRef = useRef<HTMLInputElement>(null);
+  const emailInput = emailRef ?? ownEmailRef;
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const inFlight = useRef(false);
+  const mounted = useRef(false);
+  const ruleId = useId();
+  const signUp = mode === "sign-up";
+  const busy = phase !== "idle";
+  const frozen = busy || deviceFlow;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const signedIn = (status: CloudStatus) => {
     setCloudStatus(status);
-    onSignedIn?.(status);
+    if (mounted.current) onSignedIn?.(status);
   };
 
+  const changePhase = (next: SubmitPhase) => {
+    setPhase(next);
+    onBusyChange?.(next !== "idle");
+  };
+
+  const fail = (next: AuthError) => {
+    setError(next);
+    setAttempt((count) => count + 1);
+  };
+
+  const edit = (field: AuthField, set: (value: string) => void, value: string) => {
+    set(value);
+    setError((current) => errorAfterEdit(current, field));
+  };
+
+  const inputs = { email: emailInput, password: passwordInput, name: nameInput };
+
   const submit = async () => {
+    if (inFlight.current || deviceFlow) return;
     const parsed = parseAuthDraft({ mode, email, password, name });
     if (!parsed.ok) {
-      setError({ field: parsed.field, message: parsed.message });
+      fail({ kind: "field", field: parsed.field, message: parsed.message });
+      inputs[parsed.field].current?.focus();
       return;
     }
 
-    setBusy(true);
+    inFlight.current = true;
+    changePhase("busy");
     setError(null);
+    setRevealed(false);
     try {
       const api = await getCloudApi();
-      signedIn(await api.signInWithPassword(parsed.input));
+      const status = await api.signInWithPassword(parsed.input);
+      if (mounted.current) changePhase("done");
+      if (holdSuccess) await wait(SUCCESS_HOLD_MS);
+      signedIn(status);
     } catch (cause) {
-      const fallback = mode === "sign-in" ? "Could not sign in." : "Could not create the account.";
-      setError({ field: null, message: describeApiError(cause, fallback) });
+      if (!mounted.current) return;
+      const field = rejectedField(cause);
+      changePhase("idle");
+      fail({ kind: "server", field, message: describeApiError(cause, AUTH_COPY[mode].failure) });
+      if (field !== null) inputs[field].current?.select();
     }
-    setBusy(false);
+    inFlight.current = false;
   };
 
-  const switchMode = () => {
-    setMode(mode === "sign-in" ? "sign-up" : "sign-in");
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
     setError(null);
+    onModeChange?.(next);
   };
+
+  const fieldError = (field: AuthField) => (error?.field === field ? error.message : null);
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
+      <AuthModeSwitch mode={mode} locked={busy} onChange={switchMode} />
       <form
         noValidate
-        aria-label={copy.submit}
-        className="space-y-3"
+        aria-label={AUTH_COPY[mode].submit}
+        aria-busy={busy || undefined}
+        className="flex flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
         }}
       >
-        {mode === "sign-up" && (
-          <AuthInput
-            label="Name (optional)"
-            name="name"
-            autoComplete="name"
-            spellCheck={false}
-            value={name}
-            invalid={error?.field === "name"}
-            onChange={(event) => setName(event.target.value)}
-          />
-        )}
         <AuthInput
           label="Email"
           type="email"
@@ -130,39 +153,66 @@ export function AuthPanel({
           autoComplete="email"
           inputMode="email"
           autoFocus={autoFocus}
-          ref={emailRef}
+          inputRef={emailInput}
+          readOnly={frozen}
           value={email}
-          invalid={error?.field === "email"}
-          onChange={(event) => setEmail(event.target.value)}
+          error={fieldError("email")}
+          attempt={attempt}
+          onChange={(event) => edit("email", setEmail, event.target.value)}
         />
-        <AuthInput
-          label="Password"
-          type="password"
-          name="password"
-          autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
-          {...(mode === "sign-up" ? { hint: `At least ${PASSWORD_MIN_LENGTH} characters.` } : {})}
-          value={password}
-          invalid={error?.field === "password"}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {error !== null && <DialogAlert message={error.message} wrap />}
-        <Button type="submit" variant="primary" size="lg" disabled={busy} className="w-full">
-          {busy ? copy.busy : copy.submit}
-        </Button>
+        <div className="pt-3">
+          <PasswordField
+            signUp={signUp}
+            ruleId={ruleId}
+            revealed={revealed}
+            onRevealedChange={setRevealed}
+            inputRef={passwordInput}
+            readOnly={frozen}
+            value={password}
+            error={fieldError("password")}
+            attempt={attempt}
+            onChange={(event) => edit("password", setPassword, event.target.value)}
+          />
+        </div>
+        <AnimatePresence initial={false}>
+          {signUp && (
+            <HeightReveal
+              key="name"
+              onLeave={(box) => {
+                if (box.contains(document.activeElement)) emailInput.current?.focus();
+              }}
+            >
+              <div className="pt-3 pb-0.5">
+                <AuthInput
+                  label="Name (optional)"
+                  name="name"
+                  autoComplete="name"
+                  inputRef={nameInput}
+                  readOnly={frozen}
+                  value={name}
+                  error={fieldError("name")}
+                  attempt={attempt}
+                  onChange={(event) => edit("name", setName, event.target.value)}
+                />
+              </div>
+            </HeightReveal>
+          )}
+        </AnimatePresence>
+        <AnimatePresence initial={false}>
+          {error?.field === null && (
+            <HeightReveal key="server-error">
+              <div className="pt-3">
+                <DialogAlert message={error.message} wrap />
+              </div>
+            </HeightReveal>
+          )}
+        </AnimatePresence>
+        <div className="pt-4">
+          <AuthSubmit mode={mode} phase={phase} waiting={deviceFlow} />
+        </div>
       </form>
       <OrDivider />
-      <GitHubSignIn onSignedIn={signedIn} />
-      <p className="text-center text-label text-fg-muted">
-        {copy.switchPrompt}{" "}
-        <button
-          type="button"
-          tabIndex={0}
-          onClick={switchMode}
-          className="rounded-chip font-medium text-fg-secondary underline-offset-2 outline-none hover:text-fg hover:underline focus-visible:shadow-focus"
-        >
-          {copy.switchLabel}
-        </button>
-      </p>
+      <GitHubSignIn locked={busy} onSignedIn={signedIn} onFlowChange={setDeviceFlow} />
     </div>
   );
 }
