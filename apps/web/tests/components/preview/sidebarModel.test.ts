@@ -185,6 +185,10 @@ describe("sidebar shortcuts", () => {
     expect(resolveSidebarKey(key("d"), false, true)).toEqual({ kind: "show", surface: "changes" });
     expect(resolveSidebarKey(key("p"), false, true)).toEqual({ kind: "show", surface: "requests" });
     expect(resolveSidebarKey(key("c"), false, true)).toEqual({ kind: "show", surface: "console" });
+    expect(resolveSidebarKey(key("s"), false, true)).toEqual({
+      kind: "show",
+      surface: "simulator",
+    });
     expect(resolveSidebarKey(key("Escape"), false, true)).toEqual({ kind: "close" });
   });
 

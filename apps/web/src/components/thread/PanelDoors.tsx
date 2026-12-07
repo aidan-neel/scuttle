@@ -2,6 +2,7 @@ import {
   GitCommit as GitCommitIcon,
   GitPullRequest as GitPullRequestIcon,
   Globe as GlobeIcon,
+  Mobile as MobileIcon,
   Monitor as MonitorIcon,
   PanelRight as PanelRightIcon,
   Terminal as TerminalIcon,
@@ -18,6 +19,7 @@ const DOOR_ICON: Record<DoorId, UiIcon> = {
   changes: GitCommitIcon,
   requests: GitPullRequestIcon,
   console: TerminalIcon,
+  simulator: MobileIcon,
   design: MonitorIcon,
 };
 

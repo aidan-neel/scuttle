@@ -200,6 +200,7 @@ export const buildDoors = (input: {
     surfaceDoor("browser", { label: "Browser", name: "Browser", badge: null }),
     ...gitDoors,
     surfaceDoor("console", { label: "Console", ...consoleDoor(pageErrors) }),
+    surfaceDoor("simulator", { label: "Simulator", name: "Simulator", badge: null }),
   ];
   if (!hasDesign) return doors;
   return [

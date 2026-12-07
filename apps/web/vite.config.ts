@@ -83,6 +83,7 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: serverTarget,
+        ws: true,
         changeOrigin: true,
       },
       "/ws": {

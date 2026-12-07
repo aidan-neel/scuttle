@@ -1,6 +1,7 @@
 import type { GitTargetRef } from "@scuttle/client-runtime";
 import { type ReactNode, useRef, useState } from "react";
 import type { GitStatusState } from "@/components/git/useGitStatus.ts";
+import { SimulatorSurface } from "@/components/device/SimulatorSurface.tsx";
 import { AnimatedRightPane } from "./AnimatedRightPane.tsx";
 import { BrowserSurface } from "./BrowserSurface.tsx";
 import { GitSurface } from "./GitSurface.tsx";
@@ -119,6 +120,7 @@ function SidebarSurfaceView({
   onClose,
 }: Omit<ThreadSidebarProps, "rail">) {
   const { surface, activeTab } = sidebar;
+  if (surface === "simulator") return <SimulatorSurface />;
   if (surface === "changes" || surface === "requests") {
     return <GitSurface kind={surface} target={gitTarget} git={git} />;
   }

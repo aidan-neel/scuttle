@@ -136,6 +136,17 @@ The waiting line, bare keys, panel layout and settings:
 66. Auth gate (79): with no stored entry choice, the startup gate shows Email and Password (email focused, Tab reaches Password, Enter flags an empty email without a request), a Create account toggle that switches the password to `new-password` and adds an optional name, Continue with GitHub, and Continue as guest. Guest stores `scuttle.authGate.v1=guest` and enters the app, a reload does not gate again, the bottom-left Sync your environments prompt opens the sign-in dialog with email focused, and Settings → Connect & Account has no cloud server field, a Settings sync switch and a focusable install command. Every other scenario's page seeds `scuttle.authGate.v1=guest` (`Driver.newPage`), so it starts past the gate; a scenario sets `authGate: "unset"` to opt out.
 67. Bot states (92): idle, writing, tool-running, needs-you, error, done and offline bots each show their own face, status words and corner badge in the sidebar, in Obsidian and Daylight. Status words reach 4.5:1, needs-you and error badges differ in colour, and each badge sits on its face's corner clear of the name. Dropping Scuttle's socket turns every face offline after the grace window and reconnecting brings them back. A tool-running bot's conversation header wears the working face while its work row carries none, and reduced motion stills every face.
 
+## Simulator tab
+
+```bash
+bun scripts/e2e/simulatorUi.ts                             # against the live tree through Vite
+bun scripts/e2e/simulatorUi.ts --web dist --screenshots-dir <dir>
+```
+
+`simulatorUi.ts` drives the Simulator tab and Settings → Devices against the real server without Xcode or an Android SDK. `deviceRig.ts` builds a fake SDK (no-op `adb` and `emulator`), a fake `xcrun` that logs each call and remembers the appearance, and an installed expo-device-hub 0.26.2 whose `cli.mjs` starts `deviceHubMock.ts`. The mock serves one booted-on-demand iPhone the way serve-sim does: `/api/devices`, boot and shutdown, an animated MJPEG stream of PNG frames drawn by `deviceMockScreen.ts`, the tagged binary input socket, `/ax` and screenshots. `GET /__mock/inputs` reports every input it received.
+
+The run checks that opening the tab starts nothing, then enables simulators, finds and boots the device, and requires changing frames, a tap that reaches the hub at the same normalized point, `h` and `i` as HID usages 0x0b and 0x0c, the Home button, Dark appearance and Open link as `simctl` calls, the AX overlay, dragging the floating window and docking it back, and adding, testing and removing an SSH host. It fails on any console error or failed request and saves eight screenshots in Obsidian and Daylight.
+
 ## Tab switch benchmark
 
 ```bash

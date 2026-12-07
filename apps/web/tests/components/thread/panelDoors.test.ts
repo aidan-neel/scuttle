@@ -88,22 +88,28 @@ const doorOf = (doors: ReadonlyArray<Door>, id: DoorId): Door => {
 const ids = (doors: ReadonlyArray<Door>) => doors.map((door) => door.id);
 
 describe("buildDoors", () => {
-  it("lists Browser, Changes, Pull request, and Console, then Design only with a design file", () => {
-    expect(ids(doorsFor({}))).toEqual(["browser", "changes", "requests", "console"]);
+  it("lists Browser, Changes, Pull request, Console, and Simulator, then Design only with a design file", () => {
+    expect(ids(doorsFor({}))).toEqual(["browser", "changes", "requests", "console", "simulator"]);
     expect(ids(doorsFor({ hasDesign: true }))).toEqual([
       "browser",
       "changes",
       "requests",
       "console",
+      "simulator",
       "design",
     ]);
   });
 
   it("drops the Changes and Pull request doors for a thread without a project", () => {
-    expect(ids(doorsFor({ scratch: true, git: null }))).toEqual(["browser", "console"]);
+    expect(ids(doorsFor({ scratch: true, git: null }))).toEqual([
+      "browser",
+      "console",
+      "simulator",
+    ]);
     expect(ids(doorsFor({ scratch: true, hasDesign: true }))).toEqual([
       "browser",
       "console",
+      "simulator",
       "design",
     ]);
   });
@@ -154,6 +160,7 @@ describe("buildDoors", () => {
       ["changes", true, null],
       ["requests", true, null],
       ["console", false, "C"],
+      ["simulator", false, "S"],
     ]);
     expect(doorOf(doors, "changes").tooltip).toBe("Changes: not a Git repository");
   });
@@ -164,15 +171,17 @@ describe("buildDoors", () => {
       false,
       false,
       false,
+      false,
     ]);
   });
 
-  it("carries B, D, P, and C as shortcuts and none for Design", () => {
+  it("carries B, D, P, C, and S as shortcuts and none for Design", () => {
     expect(doorsFor({ hasDesign: true }).map((door) => door.shortcut)).toEqual([
       "B",
       "D",
       "P",
       "C",
+      "S",
       null,
     ]);
   });

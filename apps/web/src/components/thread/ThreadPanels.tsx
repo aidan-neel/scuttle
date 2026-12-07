@@ -2,6 +2,8 @@ import type { Thread, ThreadTurn } from "@scuttle/contracts";
 import type { ApprovalId } from "@scuttle/shared/ids";
 import { type ReactNode, useLayoutEffect, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
+import { FloatingSimulatorLayer } from "@/components/device/FloatingSimulatorLayer.tsx";
+import { SimulatorDockContext, useSimulatorDockState } from "@/components/device/simulatorDock.ts";
 import { useThreadPrWatches } from "@/components/git/PrWatchSection.tsx";
 import { useGitStatus } from "@/components/git/useGitStatus.ts";
 import {
@@ -102,6 +104,7 @@ export function ThreadPanels({
     if (isSurfaceDisabled(surface, gitAvailability(git.status))) return;
     sidebar.show(surface === "browser" && sidebar.tabs.length === 0 ? "new-tab" : surface);
   };
+  const simulatorDock = useSimulatorDockState(() => showSurface("simulator"));
   const openDoor = (door: DoorId) =>
     door === "design" ? sidePane.openDesign(null) : showSurface(door);
 
@@ -157,61 +160,64 @@ export function ThreadPanels({
 
   return (
     <ThreadPanelContext value={panel}>
-      <div ref={areaRef} className="relative flex min-h-0 flex-1 overflow-clip">
-        <div
-          className={cn(
-            "min-h-0 min-w-0 flex-1",
-            layout === "beside"
-              ? "flex"
-              : "grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] [--stacked-panel:max(50%,17.5rem)]",
-          )}
-        >
-          <section
-            ref={threadRef}
-            data-thread-view=""
-            inert={covered}
-            data-panel-layout={stacked ? "stacked" : undefined}
+      <SimulatorDockContext value={simulatorDock}>
+        <div ref={areaRef} className="relative flex min-h-0 flex-1 overflow-clip">
+          <div
             className={cn(
-              "min-h-0 min-w-0 flex-1 flex-col",
-              fullscreen ? "hidden" : "flex",
-              layout !== "beside" && "col-start-1 row-start-1",
-              stacked && "h-[calc(100%-var(--stacked-panel))] self-end",
+              "min-h-0 min-w-0 flex-1",
+              layout === "beside"
+                ? "flex"
+                : "grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] [--stacked-panel:max(50%,17.5rem)]",
             )}
           >
-            <CrewRailLayout
-              thread={thread}
-              headerMenu={
-                <PanelToggle
-                  paneOpen={paneOpen}
-                  toggleRef={toggleRef}
-                  onToggle={paneOpen ? closePane : sidePane.toggle}
-                  menu={headerMenu}
-                />
-              }
-            >
-              {children}
-            </CrewRailLayout>
-          </section>
-          <div ref={paneRef} data-side-pane="" className="contents">
-            <span role="status" className="sr-only">
-              {lastAnnounced !== undefined && pendingIds.includes(lastAnnounced) && (
-                <span key={lastAnnounced}>Input needed</span>
+            <section
+              ref={threadRef}
+              data-thread-view=""
+              inert={covered}
+              data-panel-layout={stacked ? "stacked" : undefined}
+              className={cn(
+                "relative min-h-0 min-w-0 flex-1 flex-col",
+                fullscreen ? "hidden" : "flex",
+                layout !== "beside" && "col-start-1 row-start-1",
+                stacked && "h-[calc(100%-var(--stacked-panel))] self-end",
               )}
-            </span>
-            <ThreadSidePane
-              sidePane={sidePane}
-              threadId={thread.id}
-              projectId={thread.projectId}
-              gitTarget={gitTarget}
-              git={git}
-              rail={<WorkspaceRail doors={doors} onOpen={openDoor} onClose={closePane} />}
-              onShow={showSurface}
-              onClose={closePane}
-              onSendToThread={onSendToThread}
-            />
+            >
+              <CrewRailLayout
+                thread={thread}
+                headerMenu={
+                  <PanelToggle
+                    paneOpen={paneOpen}
+                    toggleRef={toggleRef}
+                    onToggle={paneOpen ? closePane : sidePane.toggle}
+                    menu={headerMenu}
+                  />
+                }
+              >
+                {children}
+              </CrewRailLayout>
+              {simulatorDock.floating && <FloatingSimulatorLayer />}
+            </section>
+            <div ref={paneRef} data-side-pane="" className="contents">
+              <span role="status" className="sr-only">
+                {lastAnnounced !== undefined && pendingIds.includes(lastAnnounced) && (
+                  <span key={lastAnnounced}>Input needed</span>
+                )}
+              </span>
+              <ThreadSidePane
+                sidePane={sidePane}
+                threadId={thread.id}
+                projectId={thread.projectId}
+                gitTarget={gitTarget}
+                git={git}
+                rail={<WorkspaceRail doors={doors} onOpen={openDoor} onClose={closePane} />}
+                onShow={showSurface}
+                onClose={closePane}
+                onSendToThread={onSendToThread}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </SimulatorDockContext>
     </ThreadPanelContext>
   );
 }

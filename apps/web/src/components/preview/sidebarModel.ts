@@ -8,7 +8,7 @@ import {
 } from "./browserActivity.ts";
 import { removePreviewTab, upsertPreviewTab } from "./previewModel.ts";
 
-export type LaunchableSurface = "browser" | "changes" | "requests" | "console";
+export type LaunchableSurface = "browser" | "changes" | "requests" | "console" | "simulator";
 export type SidebarSurface = LaunchableSurface | "new-tab";
 
 export interface SidebarState {
@@ -184,9 +184,16 @@ export const SURFACE_KEYS: Record<LaunchableSurface, string> = {
   changes: "D",
   requests: "P",
   console: "C",
+  simulator: "S",
 };
 
-const LAUNCHABLE: ReadonlyArray<LaunchableSurface> = ["browser", "changes", "requests", "console"];
+const LAUNCHABLE: ReadonlyArray<LaunchableSurface> = [
+  "browser",
+  "changes",
+  "requests",
+  "console",
+  "simulator",
+];
 
 const SURFACE_BY_KEY = new Map(
   LAUNCHABLE.map((surface) => [SURFACE_KEYS[surface].toLowerCase(), surface] as const),

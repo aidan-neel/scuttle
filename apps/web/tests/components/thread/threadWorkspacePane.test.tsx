@@ -215,7 +215,7 @@ describe("thread workspace pane", () => {
     expect(labels).toEqual(["Show live crew rail", "Show workspace"]);
   });
 
-  test("switches between Browser, Changes, PR, and Console from the rail", async () => {
+  test("switches between Browser, Changes, PR, and Console from the rail, which also lists Simulator", async () => {
     await mount(BOT_THREAD);
     await openTab(BOT_THREAD);
     expect(railButtons().map((b) => b.getAttribute("aria-label"))).toEqual([
@@ -223,6 +223,7 @@ describe("thread workspace pane", () => {
       "Changes, 3 files",
       "Pull request",
       "Console, no errors",
+      "Simulator",
       "Hide workspace",
     ]);
 
@@ -243,6 +244,7 @@ describe("thread workspace pane", () => {
     expect(railButtons().map((b) => b.getAttribute("aria-label"))).toEqual([
       "Browser",
       "Console, no errors",
+      "Simulator",
       "Hide workspace",
     ]);
     expect(document.body.textContent).toContain("Agent is idle");
