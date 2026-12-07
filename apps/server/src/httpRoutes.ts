@@ -1,21 +1,14 @@
 import {
-  CompactThreadInput,
   CreateProjectInput,
-  CreateThreadInput,
   EnsureScratchProjectInput,
-  RenameThreadInput,
-  RespondApprovalInput,
-  SendTurnInput,
-  SettleThreadInput,
   UpdateModelStackEnabledInput,
   UpdateModelTierConfigInput,
   UpdateProjectInput,
   UpdateSkillSettingsInput,
-  UpdateThreadInput,
   UsageProviderFilter,
   UsageRange,
 } from "@scuttle/contracts";
-import { ApprovalId, ProjectId, ThreadId } from "@scuttle/shared/ids";
+import { ProjectId } from "@scuttle/shared/ids";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { handleAgentApiRequest } from "./agentRoutes.ts";
@@ -33,7 +26,6 @@ import {
   matchRoute,
   notFound,
   readAndDecode,
-  readOptionalAndDecode,
 } from "./httpHelpers.ts";
 import { handlePreviewApiRequest } from "./previewRoutes.ts";
 import { handleProviderAuthApiRequest } from "./providerAuthRoutes.ts";
@@ -68,6 +60,7 @@ import type * as WorktreeService from "./services/WorktreeService.ts";
 import type * as SpeechService from "./speech/SpeechService.ts";
 import { handleSpeechApiRequest } from "./speech/speechRoutes.ts";
 import { handleThreadExtraApiRequest } from "./threadExtraRoutes.ts";
+import { handleThreadApiRequest } from "./threadRoutes.ts";
 import { handleUpdateApiRequest } from "./updateRoutes.ts";
 import { handleUsageLimitApiRequest } from "./usageLimitRoutes.ts";
 import { handleWorktreeApiRequest } from "./worktreeRoutes.ts";
@@ -121,6 +114,7 @@ const API_ROUTE_MODULES = [
   handleUsageLimitApiRequest,
   handleCloudApiRequest,
   handleSpeechApiRequest,
+  handleThreadApiRequest,
 ] as const;
 
 const attachmentResponders = makeResponders((err) =>
@@ -391,110 +385,6 @@ export const handleApiRequest = (
 
     if (method === "DELETE" && projectById !== null) {
       return yield* notFound.respondEmpty(removeProjectCascade(ProjectId.make(projectById[0]!)));
-    }
-
-    if (method === "POST" && pathname === "/api/threads") {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respond(
-        readAndDecode(request, CreateThreadInput).pipe(
-          Effect.flatMap((input) => threadService.create(input)),
-        ),
-        201,
-      );
-    }
-
-    const threadApproval = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/approvals\/([^/]+)$/);
-    if (method === "POST" && threadApproval !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respondEmpty(
-        readAndDecode(request, RespondApprovalInput).pipe(
-          Effect.flatMap((input) =>
-            threadService.respondApproval(
-              ThreadId.make(threadApproval[0]!),
-              ApprovalId.make(threadApproval[1]!),
-              input,
-            ),
-          ),
-        ),
-      );
-    }
-
-    const threadTurns = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/turns$/);
-    if (method === "POST" && threadTurns !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* readAndDecode(request, SendTurnInput).pipe(
-        Effect.flatMap((input) =>
-          threadService.dispatchTurn(ThreadId.make(threadTurns[0]!), input),
-        ),
-        Effect.map((outcome) =>
-          Response.json(
-            outcome.kind === "queued"
-              ? { kind: "queued", disposition: "queued", queuedTurn: outcome.queuedTurn }
-              : {
-                  ...outcome.turn,
-                  kind: outcome.kind,
-                  disposition: outcome.kind,
-                  turn: outcome.turn,
-                },
-            { status: 201 },
-          ),
-        ),
-        Effect.catch((err) => Effect.succeed(jsonError(err.message, 400))),
-      );
-    }
-
-    const threadSettle = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/settle$/);
-    if (method === "POST" && threadSettle !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respond(
-        readAndDecode(request, SettleThreadInput).pipe(
-          Effect.flatMap((input) =>
-            threadService.settle(ThreadId.make(threadSettle[0]!), input.settled),
-          ),
-        ),
-      );
-    }
-
-    const threadRename = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/rename$/);
-    if (method === "POST" && threadRename !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respond(
-        readAndDecode(request, RenameThreadInput).pipe(
-          Effect.flatMap((input) =>
-            threadService.rename(ThreadId.make(threadRename[0]!), input.title),
-          ),
-        ),
-      );
-    }
-
-    const threadCompact = matchRoute(pathname, /^\/api\/threads\/([^/]+)\/compact$/);
-    if (method === "POST" && threadCompact !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      return yield* badRequest.respond(
-        readOptionalAndDecode(request, CompactThreadInput, {}).pipe(
-          Effect.flatMap((input) => threadService.compact(ThreadId.make(threadCompact[0]!), input)),
-        ),
-      );
-    }
-
-    const threadById = matchRoute(pathname, /^\/api\/threads\/([^/]+)$/);
-    if (threadById !== null) {
-      const threadService = yield* ThreadService.ThreadService;
-      const id = ThreadId.make(threadById[0]!);
-      if (method === "GET") {
-        return yield* notFound.respond(threadService.getDetail(id));
-      }
-      if (method === "PATCH") {
-        return yield* badRequest.respond(
-          readAndDecode(request, UpdateThreadInput).pipe(
-            Effect.flatMap((input) => threadService.update(id, input)),
-          ),
-        );
-      }
-      if (method === "DELETE") {
-        const discardWorktreeChanges = url.searchParams.get("discardWorktreeChanges") === "1";
-        return yield* notFound.respondEmpty(threadService.remove(id, { discardWorktreeChanges }));
-      }
     }
 
     return null;
